@@ -25,6 +25,35 @@ Most of the poem's words have close Kannada cognates, so the Ellara version can 
 தீது அற விளங்கிய திகிரியோனே.
 ```
 
+**As pronounced**, in Eke and in Kannada script. The Kannada script uses the Old Kannada letters that match Tamil: ಱ for ற, ೞ for ழ, and ಐ/ಔ for ஐ/ஔ.
+
+```
+mA nilam sEvaDi Aga, tUnIr
+vaLay naral pavvam uDukkay Aga,
+visumbu^ mey Aga, tisay kay Aga,
+pasun gadir madiyamoDu^ suDar kaN Aga,
+iyan:dRa ellAm payin:dRu^ agattu^ aDakkiya
+vEda mudalvan: en:ba
+tIdu^ aRa viLangiya tigiriyOn:E.
+
+ಮಾ ನಿಲಮ್ ಸೇವಡಿ ಆಗ, ತೂನೀರ್
+ವಳೈ ನರಲ್ ಪೌವಮ್ ಉಡುಕ್ಕೈ ಆಗ,
+ವಿಸುಂಬು್ ಮೆಯ್ ಆಗ, ತಿಸೈ ಕೈ ಆಗ,
+ಪಸುಂ ಗದಿರ್ ಮದಿಯಮೊಡು್ ಸುಡರ್ ಕಣ್ ಆಗ,
+ಇಯನ಼್ದ್ಱ ಎಲ್ಲಾಮ್ ಪಯಿನ಼್ದ್ಱು್ ಅಗತ್ತು್ ಅಡಕ್ಕಿಯ
+ವೇದ ಮುದಲ್ವನ಼್ ಎನ಼್ಬ
+ತೀದು್ ಅಱ ವಿಳಂಗಿಯ ತಿಗಿರಿಯೋನ಼ೇ.
+```
+
+This follows the conventions used for *Aiṅkuṟunūṟu* 323 in [Ellara Kannada Deep Dives](https://vwulf.github.io/ettuge/Reflection/ellara-kannada-deep-dives.html):
+- **Stops** are voiced after nasals (visumbu, pasun gadir, viLangiya) and between vowels (sEvaDi, Aga, madiyam, vEda, tigiri). They stay voiceless at the start of a word and when doubled (uDukkay, agattu, aDakkiya).
+- **ச** is pronounced s when single (sEvaDi, tisay, suDar).
+- **ன்ற** is written n:dR / ನ಼್ದ್ಱ, following its spoken [ndr] (iyan:dRa, payin:dRu).
+- **ஐ/ஔ** are written ay/av in Eke (so பௌவம் → pavvam) and ಐ/ಔ in the Kannada script (ವಳೈ, ಪೌವಮ್).
+- **Final ம்** is written as a full m.
+- **ன** (alveolar ṉ) takes the nukta: `n:` in Eke and ನ಼ in Kannada script (mudalvan:, en:ba, tigiriyOn:E). Dental ந stays plain n / ನ.
+- **The unrounded short u** (*kuṟṟiyalukaram*) is u^ in Eke and ಉ್ / ು್ in Kannada script (ವಿಸುಂಬು್, ತೀದು್). This is the same sound and spelling Bhat uses for the coastal Gowda Kannada ದುಂಡಗಿಲ್ಲದ ಉ್ in [Book 17](../dnsbhat/17-kannaDa-nuDi-naDeDu-banda-dAri/), e.g. ಕಟ್ಟು್, ಹೇಳು್; the Havyaka marker is the same.
+
 *Naṟṟiṇai*, kaṭavuḷ vāḻttu, by **பாரதம் பாடிய பெருந்தேவனார்** (Pāratam pāṭiya Peruntēvaṉār). The verse praises Tirumāl as the one who has the whole world as his body ([Tamil Wikisource](https://ta.wikisource.org/wiki/%E0%AE%AA%E0%AE%95%E0%AF%8D%E0%AE%95%E0%AE%AE%E0%AF%8D:%E0%AE%A4%E0%AE%AE%E0%AE%BF%E0%AE%B4%E0%AF%8D_%E0%AE%A8%E0%AF%82%E0%AE%B2%E0%AF%8D_%E0%AE%85%E0%AE%B1%E0%AE%BF%E0%AE%AE%E0%AF%81%E0%AE%95%E0%AE%AE%E0%AF%8D.pdf/96)). The first critical edition of Naṟṟiṇai, with commentary, was by Pinnattūr A. Nārāyaṇacāmi Aiyar.
 
 **Date:** this poet is usually placed in the 9th century CE, later than the Sangam poems themselves. He is credited with adding the invocation verses to the Eight Anthologies (Eṭṭuttokai) ([Wikipedia](https://en.wikipedia.org/wiki/Baratham_Paadiya_Perundevanar)).
@@ -63,27 +92,27 @@ kEDaRa beLagida tigariyavanE.
 
 ## Word by word
 
-| Tamil | Ellara kannaDa | Eke | Note |
-|-------|----------------|-----|------|
-| மா நிலம் | ಹಿರಿನೆಲ | hirinela | nilam = ನೆಲ; *mā* → ಹಿರಿ "great" |
-| சேவடி | ಕೆಂಪಡಿ | kempaDi | *cē* = ಕೆಂ "red", *aṭi* = ಅಡಿ "foot" |
-| தூநீர் | ತಿಳಿನೀರ್ | tiLinIr | "clear water" |
-| வளை நரல் | ಚಿಪ್ಪು ಮೊರೆವ | cippu moreva | "where shells roar" |
-| பௌவம் | ಕಡಲ್ | kaDal | ocean |
-| உடுக்கை | ಉಡುಗೆ | uDuge | exact cognate |
-| விசும்பு | ಬಾನ್ | bAn | sky |
-| மெய் | ಮಯ್ | may | exact cognate (ಮೈ) |
-| திசை | ಕಡೆ | kaDe | *ticai* is from Sanskrit *diśā*; ದೆಸೆ would only be its tadbhava |
-| கை · கண் | ಕಯ್ · ಕಣ್ | kay · kaN | exact cognates |
-| பசுங் கதிர் | ಹಸಿಗದಿರ | hasigadira | *pacu* = ಹಸಿ "fresh, cool"; *katir* = ಕದಿರ್ "ray" |
-| மதியம் | ತಿಂಗಳ್ | tingaL | moon |
-| சுடர் | ಸುಡು- | suDu- | same root, "burn", with ನೇಸರ್ "sun" added |
-| அகத்து அடக்கிய | ಒಳಗೆ ಅಡಗಿಸಿದ | oLage aDagisida | *aṭakku* = ಅಡಗಿಸು, exact cognate |
-| வேத | ಓದು | Odu | *vēda* is Sanskrit. Tamil itself uses *ōtu/ōttu* for Vedic recitation, so ಓದು is a natural native stand-in |
-| முதல்வன் என்ப | ಮೊದಲಿಗನ್ ಎಂಬರ್ | modaligan embar | both are exact cognates |
-| தீது அற | ಕೇಡಱ | kEDaRa | ಅಱು "cut off", the cognate of *aṟa* |
-| விளங்கிய | ಬೆಳಗಿದ | beLagida | exact cognate |
-| திகிரி | ತಿಗರಿ | tigari | native "wheel" (now mostly a potter's wheel), used instead of Sanskrit ಚಕ್ರ |
+| Tamil | Tamil (Eke) | Ellara kannaDa | Ellara (Eke) | Note |
+|-------|-------------|----------------|--------------|------|
+| மா நிலம் | mA nilam | ಹಿರಿನೆಲ | hirinela | nilam = ನೆಲ; *mā* → ಹಿರಿ "great" |
+| சேவடி | sEvaDi | ಕೆಂಪಡಿ | kempaDi | *cē* = ಕೆಂ "red", *aṭi* = ಅಡಿ "foot" |
+| தூநீர் | tUnIr | ತಿಳಿನೀರ್ | tiLinIr | "clear water" |
+| வளை நரல் | vaLay naral | ಚಿಪ್ಪು ಮೊರೆವ | cippu moreva | "where shells roar" |
+| பௌவம் | pavvam | ಕಡಲ್ | kaDal | ocean |
+| உடுக்கை | uDukkay | ಉಡುಗೆ | uDuge | exact cognate |
+| விசும்பு | visumbu^ | ಬಾನ್ | bAn | sky |
+| மெய் | mey | ಮಯ್ | may | exact cognate (ಮೈ) |
+| திசை | tisay | ಕಡೆ | kaDe | *ticai* is from Sanskrit *diśā*; ದೆಸೆ would only be its tadbhava |
+| கை · கண் | kay · kaN | ಕಯ್ · ಕಣ್ | kay · kaN | exact cognates |
+| பசுங் கதிர் | pasun gadir | ಹಸಿಗದಿರ | hasigadira | *pacu* = ಹಸಿ "fresh, cool"; *katir* = ಕದಿರ್ "ray" |
+| மதியம் | madiyam | ತಿಂಗಳ್ | tingaL | moon |
+| சுடர் | suDar | ಸುಡು- | suDu- | same root, "burn", with ನೇಸರ್ "sun" added |
+| அகத்து அடக்கிய | agattu^ aDakkiya | ಒಳಗೆ ಅಡಗಿಸಿದ | oLage aDagisida | *aṭakku* = ಅಡಗಿಸು, exact cognate |
+| வேத | vEda | ಓದು | Odu | *vēda* is Sanskrit. Tamil itself uses *ōtu/ōttu* for Vedic recitation, so ಓದು is a natural native stand-in |
+| முதல்வன் என்ப | mudalvan: en:ba | ಮೊದಲಿಗನ್ ಎಂಬರ್ | modaligan embar | both are exact cognates |
+| தீது அற | tIdu^ aRa | ಕೇಡಱ | kEDaRa | ಅಱು "cut off", the cognate of *aṟa* |
+| விளங்கிய | viLangiya | ಬೆಳಗಿದ | beLagida | exact cognate |
+| திகிரி | tigiri | ತಿಗರಿ | tigari | native "wheel" (now mostly a potter's wheel), used instead of Sanskrit ಚಕ್ರ |
 
 ---
 
@@ -91,6 +120,7 @@ kEDaRa beLagida tigariyavanE.
 
 - **ಕಡೆ for "direction":** Tamil *ticai* and Kannada ದೆಸೆ/ದಿಕ್ಕು all go back to Sanskrit, and there is no settled native word yet. Check Bhat's dictionary (Books 15 and 31) before treating ಕಡೆ as final.
 - **ಓದು for the Veda:** a coinage by analogy with Tamil *ōtu*. The same root appears in the poet name Ōtalāntaiyār (*Aiṅkuṟunūṟu* 323, in [Ellara Kannada Deep Dives](https://vwulf.github.io/ettuge/Reflection/ellara-kannada-deep-dives.html)).
+- **ன with nukta:** Eke and Kannada script have no letter for alveolar ன (ṉ), so it is marked with the nukta, `n:` / ನ಼, the same device Eke uses for other dialect sounds. This keeps it apart from dental ந in iyan:dRa, payin:dRu, mudalvan:, en:ba and tigiriyOn:E.
 - **ತಿಗರಿ:** in modern use it mainly means a potter's wheel. To make the discus explicit you could say ಸುತ್ತುಗಾಲಿ, but *tigari* is the true cognate of *tikiri*.
 
 ---

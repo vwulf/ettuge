@@ -111,7 +111,7 @@ kaLLiyan gaDattiDayk kEZal pArkkum,
 venjurak kavalay nIndi
 vanda nenjam, nI nayandOL paNbE.
 
-ವಳ್ ಎಯಿತ್ತ್ಱುಚ್ ಚೆನ್ನಾಯ್, ವಯವುಱು ಪಿಣವಿಱ್ಕುಕ್
+ವಳ್ ಎಯಿತ್ತ್ಱು್ಚ್ ಚೆನ್ನಾಯ್, ವಯವುಱು್ ಪಿಣವಿಱ್ಕು್ಕ್
 ಕಳ್ಳಿಯಂ ಗಡತ್ತಿಡಯ್ಕ್ ಕೇೞಲ್ ಪಾರ್ಕ್ಕುಮ್,
 ವೆಂಜುರಕ್ ಕವಲಯ್ ನೀಂದಿ
 ವಂದ ನೆಂಜಮ್, ನೀ ನಯಂದೋಳ್ ಪಣ್ಬೇ.
@@ -125,9 +125,9 @@ How the transliteration was done:
 - A single ற is written R/ಱ, while double ற்ற, pronounced [tːr], is written ttR/ತ್ತ್ಱ.
 - ழ is written Z/ೞ, and ஐ is written ay.
 - Word-final ம் is written as a full m.
-- The short unrounded *kuṟṟiyalukaram* is marked u^ in Eke but left as plain ು in the Kannada script.
+- The short unrounded *kuṟṟiyalukaram* is u^ in Eke and ು್ in the Kannada script, Bhat's spelling for the unrounded u (Book 17).
 
-Kannada cognates: ಕೆನ್ನಾಯಿ (dhole), ಕಳ್ಳಿ, ಕವಲು (fork), Old Kannada ನೀಂದು (swim). Still open: whether to show u^ in the Kannada script as ಉ್.
+Kannada cognates: ಕೆನ್ನಾಯಿ (dhole), ಕಳ್ಳಿ, ಕವಲು (fork), Old Kannada ನೀಂದು (swim).
 → [Technical › Writing Systems and Unicode](https://vwulf.github.io/ettuge/Books/Technical#writing-systems-and-unicode)
 
 ---

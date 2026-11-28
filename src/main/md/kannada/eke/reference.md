@@ -40,7 +40,7 @@ Uppercase letters mark retroflex consonants, long vowels, or special sounds:
 | `X` | vocalic ṝ ೠ/ೄ (long) — extremely rare | — |
 | `q` | vocalic ḷ ಌ/ೢ (short) — rare; Sanskrit only | — |
 | `Q` | vocalic ḹ ೡ/ೣ (long) — extremely rare | — |
-| `:` | nuktā diacritic — marks dialect sounds absent from standard Kannada (e.g. Toda retroflex laterals) | — |
+| `:` | nuktā diacritic — marks dialect sounds absent from standard Kannada (e.g. Toda retroflex laterals, Tamil alveolar ன) | `n:` ನ಼ (Tamil ன) |
 | `^` | rounding modifier — marks Havyaka unrounded-u vowel ಉ್ | `u^` ಉ್ |
 
 **Critical distinction:** `r` (lowercase) is always ರ. `R` (uppercase) is only archaic ಱ. Never use `R` for ರ.
