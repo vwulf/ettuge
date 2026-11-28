@@ -38,11 +38,11 @@ tIdu^ aRa viLangiya tigiriyOnE.
 
 ಮಾ ನಿಲಮ್ ಸೇವಡಿ ಆಗ, ತೂನೀರ್
 ವಳೈ ನರಲ್ ಪೌವಮ್ ಉಡುಕ್ಕೈ ಆಗ,
-ವಿಸುಂಬು ಮೆಯ್ ಆಗ, ತಿಸೈ ಕೈ ಆಗ,
-ಪಸುಂ ಗದಿರ್ ಮದಿಯಮೊಡು ಸುಡರ್ ಕಣ್ ಆಗ,
-ಇಯಂದ್ಱ ಎಲ್ಲಾಮ್ ಪಯಿಂದ್ಱು ಅಗತ್ತು ಅಡಕ್ಕಿಯ
+ವಿಸುಂಬು್ ಮೆಯ್ ಆಗ, ತಿಸೈ ಕೈ ಆಗ,
+ಪಸುಂ ಗದಿರ್ ಮದಿಯಮೊಡು್ ಸುಡರ್ ಕಣ್ ಆಗ,
+ಇಯಂದ್ಱ ಎಲ್ಲಾಮ್ ಪಯಿಂದ್ಱು್ ಅಗತ್ತು್ ಅಡಕ್ಕಿಯ
 ವೇದ ಮುದಲ್ವನ್ ಎನ್ಬ
-ತೀದು ಅಱ ವಿಳಂಗಿಯ ತಿಗಿರಿಯೋನೇ.
+ತೀದು್ ಅಱ ವಿಳಂಗಿಯ ತಿಗಿರಿಯೋನೇ.
 ```
 
 This follows the conventions used for *Aiṅkuṟunūṟu* 323 in [Ellara Kannada Deep Dives](https://vwulf.github.io/ettuge/Reflection/ellara-kannada-deep-dives.html):
@@ -52,7 +52,7 @@ This follows the conventions used for *Aiṅkuṟunūṟu* 323 in [Ellara Kannad
 - **ஐ/ஔ** are written ay/av in Eke (so பௌவம் → pavvam) and ಐ/ಔ in the Kannada script (ವಳೈ, ಪೌವಮ್).
 - **Final ம்** is written as a full m.
 - **ன** (alveolar ṉ) is written n / ನ, the same as ந. Neither Eke nor Kannada script has a symbol for it (see below).
-- **The unrounded short u** (*kuṟṟiyalukaram*) is marked u^ in Eke but left as plain ು in the Kannada script.
+- **The unrounded short u** (*kuṟṟiyalukaram*) is u^ in Eke and ಉ್ / ು್ in Kannada script (ವಿಸುಂಬು್, ತೀದು್). This is the same sound and spelling Bhat uses for the coastal Gowda Kannada ದುಂಡಗಿಲ್ಲದ ಉ್ in [Book 17](../dnsbhat/17-kannaDa-nuDi-naDeDu-banda-dAri/), e.g. ಕಟ್ಟು್, ಹೇಳು್; the Havyaka marker is the same.
 
 *Naṟṟiṇai*, kaṭavuḷ vāḻttu, by **பாரதம் பாடிய பெருந்தேவனார்** (Pāratam pāṭiya Peruntēvaṉār). The verse praises Tirumāl as the one who has the whole world as his body ([Tamil Wikisource](https://ta.wikisource.org/wiki/%E0%AE%AA%E0%AE%95%E0%AF%8D%E0%AE%95%E0%AE%AE%E0%AF%8D:%E0%AE%A4%E0%AE%AE%E0%AE%BF%E0%AE%B4%E0%AF%8D_%E0%AE%A8%E0%AF%82%E0%AE%B2%E0%AF%8D_%E0%AE%85%E0%AE%B1%E0%AE%BF%E0%AE%AE%E0%AF%81%E0%AE%95%E0%AE%AE%E0%AF%8D.pdf/96)). The first critical edition of Naṟṟiṇai, with commentary, was by Pinnattūr A. Nārāyaṇacāmi Aiyar.
 
