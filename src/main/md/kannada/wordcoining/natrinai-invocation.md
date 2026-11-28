@@ -25,6 +25,34 @@ Most of the poem's words have close Kannada cognates, so the Ellara version can 
 தீது அற விளங்கிய திகிரியோனே.
 ```
 
+**As pronounced**, in Eke and in Kannada script:
+
+```
+mA nilam sEvaDi Aga, tUnIr
+vaLay naral pavvam uDukkay Aga,
+visumbu^ mey Aga, tisay kay Aga,
+pasun gadir madiyamoDu^ suDar kaN Aga,
+iyandRa ellAm payindRu^ agattu^ aDakkiya
+vEda mudalvan enba
+tIdu^ aRa viLangiya tigiriyOnE.
+
+ಮಾ ನಿಲಮ್ ಸೇವಡಿ ಆಗ, ತೂನೀರ್
+ವಳಯ್ ನರಲ್ ಪವ್ವಮ್ ಉಡುಕ್ಕಯ್ ಆಗ,
+ವಿಸುಂಬು ಮೆಯ್ ಆಗ, ತಿಸಯ್ ಕಯ್ ಆಗ,
+ಪಸುಂ ಗದಿರ್ ಮದಿಯಮೊಡು ಸುಡರ್ ಕಣ್ ಆಗ,
+ಇಯಂದ್ಱ ಎಲ್ಲಾಮ್ ಪಯಿಂದ್ಱು ಅಗತ್ತು ಅಡಕ್ಕಿಯ
+ವೇದ ಮುದಲ್ವನ್ ಎನ್ಬ
+ತೀದು ಅಱ ವಿಳಂಗಿಯ ತಿಗಿರಿಯೋನೇ.
+```
+
+This follows the conventions used for *Aiṅkuṟunūṟu* 323 in [Ellara Kannada Deep Dives](https://vwulf.github.io/ettuge/Reflection/ellara-kannada-deep-dives.html):
+- **Stops** are voiced after nasals (visumbu, pasun gadir, viLangiya) and between vowels (sEvaDi, Aga, madiyam, vEda, tigiri). They stay voiceless at the start of a word and when doubled (uDukkay, agattu, aDakkiya).
+- **ச** is pronounced s when single (sEvaDi, tisay, suDar).
+- **ன்ற** is written ndR / ಂದ್ಱ, following its spoken [ndr] (iyandRa, payindRu).
+- **ஐ** is written ay and **ஔ** av, so பௌவம் → pavvam.
+- **Final ம்** is written as a full m.
+- **The unrounded short u** (*kuṟṟiyalukaram*) is marked u^ in Eke but left as plain ು in the Kannada script.
+
 *Naṟṟiṇai*, kaṭavuḷ vāḻttu, by **பாரதம் பாடிய பெருந்தேவனார்** (Pāratam pāṭiya Peruntēvaṉār). The verse praises Tirumāl as the one who has the whole world as his body ([Tamil Wikisource](https://ta.wikisource.org/wiki/%E0%AE%AA%E0%AE%95%E0%AF%8D%E0%AE%95%E0%AE%AE%E0%AF%8D:%E0%AE%A4%E0%AE%AE%E0%AE%BF%E0%AE%B4%E0%AF%8D_%E0%AE%A8%E0%AF%82%E0%AE%B2%E0%AF%8D_%E0%AE%85%E0%AE%B1%E0%AE%BF%E0%AE%AE%E0%AF%81%E0%AE%95%E0%AE%AE%E0%AF%8D.pdf/96)). The first critical edition of Naṟṟiṇai, with commentary, was by Pinnattūr A. Nārāyaṇacāmi Aiyar.
 
 **Date:** this poet is usually placed in the 9th century CE, later than the Sangam poems themselves. He is credited with adding the invocation verses to the Eight Anthologies (Eṭṭuttokai) ([Wikipedia](https://en.wikipedia.org/wiki/Baratham_Paadiya_Perundevanar)).
@@ -63,27 +91,27 @@ kEDaRa beLagida tigariyavanE.
 
 ## Word by word
 
-| Tamil | Ellara kannaDa | Eke | Note |
-|-------|----------------|-----|------|
-| மா நிலம் | ಹಿರಿನೆಲ | hirinela | nilam = ನೆಲ; *mā* → ಹಿರಿ "great" |
-| சேவடி | ಕೆಂಪಡಿ | kempaDi | *cē* = ಕೆಂ "red", *aṭi* = ಅಡಿ "foot" |
-| தூநீர் | ತಿಳಿನೀರ್ | tiLinIr | "clear water" |
-| வளை நரல் | ಚಿಪ್ಪು ಮೊರೆವ | cippu moreva | "where shells roar" |
-| பௌவம் | ಕಡಲ್ | kaDal | ocean |
-| உடுக்கை | ಉಡುಗೆ | uDuge | exact cognate |
-| விசும்பு | ಬಾನ್ | bAn | sky |
-| மெய் | ಮಯ್ | may | exact cognate (ಮೈ) |
-| திசை | ಕಡೆ | kaDe | *ticai* is from Sanskrit *diśā*; ದೆಸೆ would only be its tadbhava |
-| கை · கண் | ಕಯ್ · ಕಣ್ | kay · kaN | exact cognates |
-| பசுங் கதிர் | ಹಸಿಗದಿರ | hasigadira | *pacu* = ಹಸಿ "fresh, cool"; *katir* = ಕದಿರ್ "ray" |
-| மதியம் | ತಿಂಗಳ್ | tingaL | moon |
-| சுடர் | ಸುಡು- | suDu- | same root, "burn", with ನೇಸರ್ "sun" added |
-| அகத்து அடக்கிய | ಒಳಗೆ ಅಡಗಿಸಿದ | oLage aDagisida | *aṭakku* = ಅಡಗಿಸು, exact cognate |
-| வேத | ಓದು | Odu | *vēda* is Sanskrit. Tamil itself uses *ōtu/ōttu* for Vedic recitation, so ಓದು is a natural native stand-in |
-| முதல்வன் என்ப | ಮೊದಲಿಗನ್ ಎಂಬರ್ | modaligan embar | both are exact cognates |
-| தீது அற | ಕೇಡಱ | kEDaRa | ಅಱು "cut off", the cognate of *aṟa* |
-| விளங்கிய | ಬೆಳಗಿದ | beLagida | exact cognate |
-| திகிரி | ತಿಗರಿ | tigari | native "wheel" (now mostly a potter's wheel), used instead of Sanskrit ಚಕ್ರ |
+| Tamil | Tamil (Eke) | Ellara kannaDa | Ellara (Eke) | Note |
+|-------|-------------|----------------|--------------|------|
+| மா நிலம் | mA nilam | ಹಿರಿನೆಲ | hirinela | nilam = ನೆಲ; *mā* → ಹಿರಿ "great" |
+| சேவடி | sEvaDi | ಕೆಂಪಡಿ | kempaDi | *cē* = ಕೆಂ "red", *aṭi* = ಅಡಿ "foot" |
+| தூநீர் | tUnIr | ತಿಳಿನೀರ್ | tiLinIr | "clear water" |
+| வளை நரல் | vaLay naral | ಚಿಪ್ಪು ಮೊರೆವ | cippu moreva | "where shells roar" |
+| பௌவம் | pavvam | ಕಡಲ್ | kaDal | ocean |
+| உடுக்கை | uDukkay | ಉಡುಗೆ | uDuge | exact cognate |
+| விசும்பு | visumbu^ | ಬಾನ್ | bAn | sky |
+| மெய் | mey | ಮಯ್ | may | exact cognate (ಮೈ) |
+| திசை | tisay | ಕಡೆ | kaDe | *ticai* is from Sanskrit *diśā*; ದೆಸೆ would only be its tadbhava |
+| கை · கண் | kay · kaN | ಕಯ್ · ಕಣ್ | kay · kaN | exact cognates |
+| பசுங் கதிர் | pasun gadir | ಹಸಿಗದಿರ | hasigadira | *pacu* = ಹಸಿ "fresh, cool"; *katir* = ಕದಿರ್ "ray" |
+| மதியம் | madiyam | ತಿಂಗಳ್ | tingaL | moon |
+| சுடர் | suDar | ಸುಡು- | suDu- | same root, "burn", with ನೇಸರ್ "sun" added |
+| அகத்து அடக்கிய | agattu^ aDakkiya | ಒಳಗೆ ಅಡಗಿಸಿದ | oLage aDagisida | *aṭakku* = ಅಡಗಿಸು, exact cognate |
+| வேத | vEda | ಓದು | Odu | *vēda* is Sanskrit. Tamil itself uses *ōtu/ōttu* for Vedic recitation, so ಓದು is a natural native stand-in |
+| முதல்வன் என்ப | mudalvan enba | ಮೊದಲಿಗನ್ ಎಂಬರ್ | modaligan embar | both are exact cognates |
+| தீது அற | tIdu^ aRa | ಕೇಡಱ | kEDaRa | ಅಱು "cut off", the cognate of *aṟa* |
+| விளங்கிய | viLangiya | ಬೆಳಗಿದ | beLagida | exact cognate |
+| திகிரி | tigiri | ತಿಗರಿ | tigari | native "wheel" (now mostly a potter's wheel), used instead of Sanskrit ಚಕ್ರ |
 
 ---
 
