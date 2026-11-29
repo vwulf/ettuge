@@ -630,5 +630,13 @@
   "The condensed Lean proof of RH and GRH: a reading",
   "riemann-rev (AI readers and writer)",
   "1,353-page reading of the compact Lean proof: Landau criterion, main inequality, Theorems A, B and C, the twists; unrefereed."
+ ],
+ [
+  "rubinstein-rh-outline",
+  "rhoutline",
+  "Mathematics",
+  "An Outline of the Shortened Proof of the Riemann Hypothesis",
+  "Michael O. Rubinstein (AI-assisted)",
+  "46-page outline of the shortened Lean proof by an analytic number theorist: Landau, Chebyshev's principle, CM divisibility, a Gram determinant, Theorems A–C."
  ]
 ]

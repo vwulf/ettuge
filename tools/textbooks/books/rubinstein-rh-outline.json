@@ -1,0 +1,633 @@
+{
+ "url": "https://drive.google.com/file/d/1pHeR4aNwP0badZDEMCSDkoY8b-Ylex3A/view",
+ "chapters": [
+  {
+   "title": "0. The outline",
+   "start": 1,
+   "end": 5,
+   "sections": [
+    {
+     "title": "The argument in brief",
+     "start": 2,
+     "end": 4,
+     "summary": "The argument in brief: the analytic side (the sum S_d with one prime parameter d, why Q is a multiple of 1680), the divisibility-and-size mechanism, and the three theorems",
+     "terms": [
+      "outline",
+      "sum over inert primes",
+      "modulus 1680",
+      "Chebyshev principle",
+      "Theorems A B C"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=2"
+    },
+    {
+     "title": "Notation",
+     "start": 5,
+     "end": 5,
+     "summary": "Notation",
+     "terms": [
+      "notation"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=5"
+    },
+    {
+     "title": "Background and status",
+     "start": 5,
+     "end": 5,
+     "summary": "Background and status: the two formal proofs, their sizes, independent checking, what is retained from Alpöge (theta derivatives with prescribed divisibility compared with size) and what is replaced (explicit local formulas, Poisson summation, a Gram determinant instead of lattice slopes, no Vandiver-type bound)",
+     "terms": [
+      "Alpöge",
+      "Sernau",
+      "readable edition",
+      "proof checkers",
+      "Vandiver"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=5"
+    }
+   ],
+   "summary": "A two-page summary of all fifteen steps, the notation, and the provenance: Alpöge's proof with Claude, the shortened proof by Sernau et al. that this outline follows, and what the outline proves versus what it only states.",
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=1"
+  },
+  {
+   "title": "1. A one-sided bound is enough",
+   "start": 6,
+   "end": 6,
+   "sections": [],
+   "summary": "Landau's lemma (a Laplace transform of a non-negative function is singular at its abscissa of convergence) shows that an upper bound alone on ψ(x) − x excludes zeros right of the bound; a zero off the line makes ψ(x) − x swing both ways, so ruling out large positive swings is enough.",
+   "terms": [
+    "Landau lemma",
+    "one-sided bound",
+    "Laplace transform",
+    "abscissa of convergence",
+    "positivity",
+    "ψ(x) − x"
+   ],
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=6"
+  },
+  {
+   "title": "2. A sum over inert primes",
+   "start": 7,
+   "end": 8,
+   "sections": [],
+   "summary": "Defines the prime sum: Q = 18480, a prime d ≡ 9239 mod Q, the Legendre symbol χ_d as the character of K = ℚ(√−d), and the smoothed sum S_d over n ≡ 1 mod Q with weight Λ(n)(1 − χ_d(n)), which counts odd powers of inert primes; proves its expected value by the prime number theorem in progressions.",
+   "terms": [
+    "prime sum",
+    "inert primes",
+    "Legendre symbol",
+    "quadratic reciprocity",
+    "smoothing ramp",
+    "expected value",
+    "prime number theorem in progressions",
+    "remainder R"
+   ],
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=7"
+  },
+  {
+   "title": "3. Why it is not circular",
+   "start": 9,
+   "end": 10,
+   "sections": [],
+   "summary": "Why bounding R doesn't need RH for the 3,840 twists: in the Mellin transform of R, zeros of L(s, ψ) and of L(s, ψχ_d) appear as simple poles with residues of opposite sign, and for n ≡ 1 mod Q all weights are 1 so shared zeros add; the one-sided criterion follows.",
+   "terms": [
+    "circularity",
+    "twists",
+    "Mellin transform",
+    "residues",
+    "opposite sign",
+    "one-sided criterion",
+    "Landau"
+   ],
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=9"
+  },
+  {
+   "title": "4. Choosing d by a zero-density estimate",
+   "start": 11,
+   "end": 11,
+   "sections": [
+    {
+     "title": "Why this is plausible although zeros get denser",
+     "start": 11,
+     "end": 11,
+     "summary": "Why this is plausible although zeros get denser: the box sits a fixed distance right of the line",
+     "terms": [
+      "zero density",
+      "conductor",
+      "box",
+      "Heath-Brown"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=11"
+    },
+    {
+     "title": "The proof in outline",
+     "start": 11,
+     "end": 11,
+     "summary": "The proof in outline: a three-lines argument for one character, then a mean-square bound for the theta series of Jacobi-symbol characters by Pólya–Vinogradov",
+     "terms": [
+      "three-lines theorem",
+      "mollifier",
+      "theta series",
+      "Pólya–Vinogradov",
+      "Jacobi symbol"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=11"
+    }
+   ],
+   "summary": "For fixed β > 1/2 and height H, all but a power-saving proportion of primes d ≡ 9239 mod Q have no twist zeros in the box Re s ≥ β, |Im s| ≤ H; zeros get denser with the conductor, but a zero-density estimate counts characters with any zero in the box. Proved with theta series, a mollifier and the Pólya–Vinogradov inequality, much weaker than Heath-Brown's bound.",
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=11"
+  },
+  {
+   "title": "5. Chebyshev's principle",
+   "start": 12,
+   "end": 12,
+   "sections": [],
+   "summary": "Chebyshev's 1850 idea (the central binomial coefficient is divisible by every prime between n and 2n but is at most 4ⁿ) generalised: a quantity forced to be divisible by many prime powers but of bounded size bounds a prime sum from above. Two changes: a Gram determinant in place of an integer, with the product formula in place of the norm; and smooth ramps of divisibility, rounded once per prime, so the rounding loss is negligible.",
+   "terms": [
+    "Chebyshev principle",
+    "central binomial coefficient",
+    "divisibility versus size",
+    "product formula",
+    "ramp",
+    "rounding",
+    "Legendre formula"
+   ],
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=12"
+  },
+  {
+   "title": "6. Complex multiplication forces divisibility by the inert primes",
+   "start": 13,
+   "end": 18,
+   "sections": [
+    {
+     "title": "The fields K and E, and the partner congruence",
+     "start": 13,
+     "end": 14,
+     "summary": "The fields K and E, embeddings as residues mod q, the partner residue −p^h τ, and why every prime dividing q must split in K",
+     "terms": [
+      "CM field",
+      "cyclotomic field",
+      "embeddings",
+      "partner residue",
+      "Frobenius",
+      "split primes"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=13"
+    },
+    {
+     "title": "The lemniscate model",
+     "start": 15,
+     "end": 16,
+     "summary": "The lemniscate model: Gauss's lemniscate sine, its integer derivatives, and the divisibility theorem for p ≡ 3 mod 4, with numerical examples",
+     "terms": [
+      "lemniscate sine",
+      "Gauss",
+      "Hurwitz",
+      "divisibility"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=15"
+    },
+    {
+     "title": "Why the inert primes divide",
+     "start": 17,
+     "end": 17,
+     "summary": "Why the inert primes divide: a congruence at every prime, and why split primes divide only sporadically (the Hasse invariant)",
+     "terms": [
+      "supersingular reduction",
+      "Hasse invariant"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=17"
+    },
+    {
+     "title": "Two kinds of CM functions",
+     "start": 17,
+     "end": 17,
+     "summary": "Two kinds of CM functions",
+     "terms": [
+      "CM functions"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=17"
+    },
+    {
+     "title": "In the proof",
+     "start": 18,
+     "end": 18,
+     "summary": "In the proof: the translated, normalised sigma function of a lattice with CM by O_K, algebraic derivatives, and the pairing of a derivative with its partner variable",
+     "terms": [
+      "sigma function",
+      "Weierstrass",
+      "half-period",
+      "theta derivatives"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=18"
+    }
+   ],
+   "summary": "Why inert primes divide: at an inert prime Frobenius acts on K as complex conjugation and CM curves are supersingular. The cyclotomic CM field E = K(ζ_q), its embeddings indexed by residues, and the partner congruence α(τ)^(p^h) ≡ conjugate of α(−p^h τ) mod p; the lemniscate model, where derivatives of sl(z) at 0 are divisible by p^⌊ap/(p²−1)⌋ for p ≡ 3 mod 4 (checked numerically, attained 99.6% of the time); the normalised sigma function θ the proof differentiates.",
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=13"
+  },
+  {
+   "title": "7. A Gaussian norm and the period",
+   "start": 19,
+   "end": 20,
+   "sections": [],
+   "summary": "Divisibility must be compared with size, and to leading order: a single lemniscate derivative has only half its size explained by inert primes. Vectors of derivatives measured in the Gaussian (Bargmann–Fock) norm, where zʲ has squared length j!, fix the leading term; the CM period fixes the linear term, and by Chowla–Selberg and Lerch's formula its logarithm is exactly the constant L′/L(1, χ_d) − γ of the prime sum.",
+   "terms": [
+    "Gaussian norm",
+    "Bargmann–Fock",
+    "Fischer inner product",
+    "CM period",
+    "Chowla–Selberg formula",
+    "Lerch formula",
+    "class number formula",
+    "L′/L(1)"
+   ],
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=19"
+  },
+  {
+   "title": "8. A Gram determinant",
+   "start": 21,
+   "end": 29,
+   "sections": [
+    {
+     "title": "Why a Gram determinant",
+     "start": 22,
+     "end": 22,
+     "summary": "Why a Gram determinant: a bound at one embedding isn't enough, and the product formula needs all conjugates",
+     "terms": [
+      "Gram determinant",
+      "product formula",
+      "conjugates"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=22"
+    },
+    {
+     "title": "How the vectors are built",
+     "start": 23,
+     "end": 25,
+     "summary": "How the vectors are built: hermitian lattices, genus and classes, theta derivatives as class-sum matrices, orders of differentiation, source and target forms, and the definite and indefinite chains",
+     "terms": [
+      "hermitian lattice",
+      "genus",
+      "classes",
+      "class sums",
+      "source forms",
+      "target forms"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=23"
+    },
+    {
+     "title": "The vectors vi",
+     "start": 26,
+     "end": 26,
+     "summary": "The vectors vᵢ as finite class sums of products of theta derivatives",
+     "terms": [
+      "vectors",
+      "theta derivatives"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=26"
+    },
+    {
+     "title": "How large D and n are",
+     "start": 27,
+     "end": 27,
+     "summary": "How large the dimension D and the number of vectors n are (heuristic estimates)",
+     "terms": [
+      "dimension estimates"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=27"
+    },
+    {
+     "title": "How the inner products are used",
+     "start": 28,
+     "end": 29,
+     "summary": "How the inner products are used: never evaluated entry by entry; bounded above through lengths and below as a whole, through twisted determinants and squared norms of single lifts given by Siegel–Weil and Hecke L-values",
+     "terms": [
+      "Hadamard inequality",
+      "twisted determinants",
+      "Siegel–Weil",
+      "Hecke L-values"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=28"
+    }
+   ],
+   "summary": "Replaces Chebyshev's single integer by the Gram determinant H of many vectors of theta derivatives on definite unitary lattices: bounded above at every conjugate by Hadamard's inequality, and below as a whole through the product formula, with denominators controlled by an index. Three properties (H1)–(H3), and how the vectors are built through source forms, target forms and chains of lifts.",
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=21"
+  },
+  {
+   "title": "9. One main term, bounded from both sides",
+   "start": 30,
+   "end": 32,
+   "sections": [
+    {
+     "title": "The main inequality",
+     "start": 30,
+     "end": 30,
+     "summary": "The main inequality (M)",
+     "terms": [
+      "main inequality"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=30"
+    },
+    {
+     "title": "Two scales in one identity",
+     "start": 30,
+     "end": 30,
+     "summary": "Two scales in one identity: the bijection of residues that brings in the progression 1 mod Q",
+     "terms": [
+      "two-scale identity",
+      "residues"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=30"
+    },
+    {
+     "title": "Why a single number fails",
+     "start": 31,
+     "end": 31,
+     "summary": "Why a single number fails: the cofactor not made of inert primes",
+     "terms": [
+      "cofactor"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=31"
+    },
+    {
+     "title": "The proof's way out",
+     "start": 32,
+     "end": 32,
+     "summary": "The proof's way out: a common enormous baseline h",
+     "terms": [
+      "main term h"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=32"
+    },
+    {
+     "title": "The cancellation",
+     "start": 32,
+     "end": 32,
+     "summary": "The cancellation: n ≤ D and h ≥ 0 drop the h term",
+     "terms": [
+      "cancellation"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=32"
+    }
+   ],
+   "summary": "The core deduction. A two-scale identity writes the prime-sum remainder rem through R at the scales x and x₁; a single comparison fails because of an uncontrolled cofactor, so the proof bounds one family above (A, B) and below (C) relative to the same main term h, which cancels without being evaluated and leaves the main inequality m·rem ≤ f·a·(log b)⁵.",
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=30"
+  },
+  {
+   "title": "10. Iteration and the square root",
+   "start": 33,
+   "end": 33,
+   "sections": [
+    {
+     "title": "From (M) to the bound for R",
+     "start": 33,
+     "end": 33,
+     "summary": "From (M) to the bound for R, with the constant 64·φ(Q) + 3",
+     "terms": [
+      "iteration",
+      "theta lifts",
+      "square root",
+      "de la Vallée Poussin",
+      "gain linear",
+      "cost quadratic",
+      "exponent 1/2"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=33"
+    }
+   ],
+   "summary": "From the main inequality to R(y) ≤ y^(−1/2+η): de la Vallée Poussin's error term makes the second-scale terms negligible, and since m ≥ √x the bound is y^(−1/2+ε). Why √x: each lift's gain is linear in m and the accumulated costs are quadratic.",
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=33"
+  },
+  {
+   "title": "11. The seesaw identity",
+   "start": 34,
+   "end": 35,
+   "sections": [
+    {
+     "title": "The data at scale x",
+     "start": 34,
+     "end": 34,
+     "summary": "The data at scale x: the ordering of the scales and the Behrend-type set of residues",
+     "terms": [
+      "scales",
+      "Behrend set"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=34"
+    },
+    {
+     "title": "Spaces, lifts and twists",
+     "start": 35,
+     "end": 35,
+     "summary": "Spaces, lifts and twists: the definite chain X_j, the indefinite chain Y_j, twists as finite-order characters of norm-one ideles",
+     "terms": [
+      "definite chain",
+      "indefinite chain",
+      "twists",
+      "ideles"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=35"
+    },
+    {
+     "title": "The Poincaré series and the finite group",
+     "start": 35,
+     "end": 35,
+     "summary": "The Poincaré series and the finite group",
+     "terms": [
+      "Poincaré series",
+      "finite group"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=35"
+    },
+    {
+     "title": "The identity",
+     "start": 35,
+     "end": 35,
+     "summary": "The identity Θ_ξ(Pφ) = c·L_ξ φ, an iterated seesaw in Kudla's sense",
+     "terms": [
+      "seesaw identity",
+      "Kudla"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=35"
+    }
+   ],
+   "summary": "The seesaw identity makes the construction computable: lifts along a chain starting at an indefinite unitary group, which are integrals, equal a fixed constant times lifts along definite lattices, which are finite matrices of CM theta derivatives. The data at scale x (scales, residues, a Behrend-type set) and the spaces, twists and Poincaré series.",
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=34"
+  },
+  {
+   "title": "12. Short forms: Theorem A",
+   "start": 36,
+   "end": 38,
+   "sections": [
+    {
+     "title": "The statement",
+     "start": 36,
+     "end": 36,
+     "summary": "The statement: size, divisibility and normalisation",
+     "terms": [
+      "Theorem A",
+      "size charge"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=36"
+    },
+    {
+     "title": "Where hmain-mrem comes from",
+     "start": 36,
+     "end": 37,
+     "summary": "Where h_main − m·rem comes from: subtracting guaranteed divisibility from size",
+     "terms": [
+      "main term",
+      "remainder"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=36"
+    },
+    {
+     "title": "What goes into the divisibility",
+     "start": 38,
+     "end": 38,
+     "summary": "What goes into the divisibility: the partner coupling through a resolution of the identity, the prime N, and Hecke repairs",
+     "terms": [
+      "divisibility",
+      "partner coupling",
+      "resolution of identity",
+      "level prime N"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=38"
+    }
+   ],
+   "summary": "Theorem A: normalised ramified source forms have short lifts at every conjugate. Each derivative is charged a size log j! + j log(M/Ω); at non-split primes the composite lift is divisible by p^gain up to a bounded loss; dividing out gives a squared length at most the main term minus m·rem plus errors.",
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=36"
+  },
+  {
+   "title": "13. Enough forms: Theorem B",
+   "start": 39,
+   "end": 39,
+   "sections": [],
+   "summary": "Theorem B: a controlled number of translates of the Poincaré images span all but a proportion 4/b² of the target space, by a four-step second-moment argument.",
+   "terms": [
+    "Theorem B",
+    "enough forms",
+    "second moment",
+    "translates",
+    "Poincaré map",
+    "spanning"
+   ],
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=39"
+  },
+  {
+   "title": "14. Integral forms are long: Theorem C",
+   "start": 40,
+   "end": 40,
+   "sections": [],
+   "summary": "Theorem C, the analogue of 'a nonzero integer is at least 1' and the hard part: complete the family to a basis cheaply, apply the product formula to the Gram determinant of the whole chain, and estimate each local valuation with a twist chosen per prime and embedding, through ratios of Hecke L-values, Galois representations of unitary groups (in a weak form built through Shimura varieties and p-adic Hodge theory), class field theory and Euler systems.",
+   "terms": [
+    "Theorem C",
+    "product formula",
+    "completion to basis",
+    "twists per prime",
+    "Hecke L-values",
+    "Galois representations",
+    "Shimura varieties",
+    "p-adic Hodge theory",
+    "Euler systems"
+   ],
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=40"
+  },
+  {
+   "title": "15. Dirichlet L-functions",
+   "start": 41,
+   "end": 41,
+   "sections": [],
+   "summary": "GRH for all Dirichlet L-functions by three substitutions: Q → Q·q_χ, the class Q/2 − 1 accordingly, and the induced character's Euler factors at the end.",
+   "terms": [
+    "Dirichlet L-functions",
+    "GRH",
+    "induced character",
+    "modulus"
+   ],
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=41"
+  },
+  {
+   "title": "What is classical and what is new",
+   "start": 41,
+   "end": 41,
+   "sections": [],
+   "summary": "The author's verdict. Classical: the analytic reduction, the local CM arithmetic (℘, Deuring's supersingular reduction, Chowla–Selberg) and Chebyshev's principle, though the uniform many-variable estimate is new to the formal development. New: Gram determinants of algebraic modular forms on unitary groups built from iterated theta lifts, and Theorem C. Open: whether it can be simplified, e.g. with classical theta series of quadratic forms or a more transparent Theorem C.",
+   "terms": [
+    "classical versus new",
+    "Deuring",
+    "Chowla–Selberg",
+    "Chebyshev",
+    "Gram determinants",
+    "Theorem C",
+    "simplification"
+   ],
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=41"
+  },
+  {
+   "title": "Appendix A. Worked examples",
+   "start": 42,
+   "end": 46,
+   "sections": [
+    {
+     "title": "A.1. One vector: size against the prime sum",
+     "start": 42,
+     "end": 42,
+     "summary": "One vector: the size of a lemniscate derivative against the prime-sum ramp",
+     "terms": [
+      "lemniscate",
+      "size",
+      "ramp"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=42"
+    },
+    {
+     "title": "A.2. An 8×8 Gram determinant",
+     "start": 43,
+     "end": 43,
+     "summary": "An 8×8 Gram determinant and its factorisation",
+     "terms": [
+      "Gram determinant",
+      "factorisation"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=43"
+    },
+    {
+     "title": "A.3. Three classes: K=Q(-23)",
+     "start": 44,
+     "end": 44,
+     "summary": "Three lattice classes for K = ℚ(√−23)",
+     "terms": [
+      "class number",
+      "ℚ(√−23)"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=44"
+    },
+    {
+     "title": "A.4. Class sums and a chain of lifts",
+     "start": 45,
+     "end": 45,
+     "summary": "Class sums and a chain of lifts",
+     "terms": [
+      "class sums",
+      "chain of lifts"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=45"
+    },
+    {
+     "title": "A.5. How the proof deals with the cofactor",
+     "start": 46,
+     "end": 46,
+     "summary": "How the proof deals with the cofactor",
+     "terms": [
+      "cofactor"
+     ],
+     "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=46"
+    }
+   ],
+   "summary": "Small exact computations on one-variable models showing the upper-bound bookkeeping: size against divisibility, the period, a Gram determinant and its factorisation, classes of lattices and class sums. They omit Poincaré series, twists and anything like Theorem C.",
+   "href": "https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=42"
+  }
+ ],
+ "title": "An Outline of the Shortened Proof of the Riemann Hypothesis",
+ "byline": "Michael O. Rubinstein (Waterloo) · version 1.5.6, 29 November 2026 · written with Claude, Codex and Gemini, which the author says did most of the writing; he shaped and guided it · [online PDF](https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf)",
+ "note": "PDF page = printed page. This is the **recommended starting point** among the write-ups so far: a 46-page outline by a working analytic number theorist, following the shortened proof (Sernau et al., the 300,000-line readable edition). Every claim carries a tag: [proved], [from the Lean], [computed], or a label as heuristic, so you can see what is argued here and what is only reported from the code. It proves or sketches the analytic reduction (Steps 1–4), the two-scale identity, the main inequality from Theorems A, B and C, and the final bound. Theorems A, B and C are stated precisely and outlined, not proved; that is where the length of the Lean lies. Rubinstein updates the online file in place (we read 1.5.1 on 27 Nov and 1.5.6 is saved in Drive), so the online page links below can drift between versions. For the other accounts see the [riemann-rev handout](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/grh-condensed-lean-reading), [Dupuy's notes](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/alpoge-riemann-hypothesis-notes) and [Math Deep Dives › RH](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-rewrite). Summaries are in our own words; the text stays in the PDF.",
+ "summary": "A 15-step outline of the shortened proof. Steps 1–4 are classical in their tools: Landau's 1905 positivity lemma means only an *upper* bound on a prime-sum error is needed; the sum runs over odd powers of primes inert in K = ℚ(√−d), congruent to 1 mod Q = 18480 (1680 would do); zeros of the twists L(s, ψχ_d) enter with the opposite sign to zeros of ζ, so there is no circularity; and a zero-density estimate picks a d whose twists have no zeros in a box. Steps 5–8 explain the mechanism. Chebyshev's 1850 principle: a number forced to be divisible by many prime powers but not too large bounds a sum over those primes. At inert primes, CM elliptic curves are supersingular, which forces derivatives of CM theta functions to be divisible by p at the rate ap/(p²−1); the lemniscate sine and primes p ≡ 3 mod 4 are the worked model. A Gaussian (Fischer) norm makes size and divisibility agree to leading order, and the Chowla–Selberg period supplies the constant L′/L(1, χ_d) − γ. A Gram determinant replaces the single integer of Chebyshev. Steps 9–10: Theorems A and B bound it above and C below, relative to the same enormous main term h that is never evaluated; h cancels, giving m·rem ≤ f·a·(log b)⁵, and since the gain is linear in the number m of theta lifts while the costs are quadratic, m ≍ √x gives the exponent 1/2. Steps 11–14 outline the seesaw identity and Theorems A, B and C; Step 15 extends to all Dirichlet L-functions. The author's verdict on novelty: the analytic reduction and the local CM arithmetic are classical; what is new is the global object, Gram determinants of algebraic modular forms built from iterated theta lifts, and Theorem C. Whether the proof can be simplified is open. An appendix works small numerical models."
+}
