@@ -346,7 +346,8 @@ A checker that accepts everything is useless. [`MiniLean/Rejections.lean`](https
 
 1. **The companion, [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/)**, now exists. The first companion showed Lean's *output* at each stage; this one shows MiniLean doing each stage, with `#mini_trace` printing every β, δ and ι step, and the source of every kernel module on the same site.
 2. **[How a Theorem Prover Is Written](minilean-step-by-step.md)** follows one proof, `zero_add`, through MiniLean's code one function at a time, from Lean's parser to the kernel's derivation, with the real output of each step.
-3. **Later, perhaps:** translate Lean's own proof term into MiniLean and check it there. That would mean handling numerals, instances and `Nat.brecOn`, so it is a project of its own.
+3. **[Validating MiniLean](minilean-validation.md)** plans the way from today's pinned tests to a proof that everything MiniLean accepts is true, phase by phase, with Lean 4's verified kernels as the comparison.
+4. **Later, perhaps:** translate Lean's own proof term into MiniLean and check it there. That would mean handling numerals, instances and `Nat.brecOn`, so it is a project of its own.
 
 [↑ Contents](#contents)
 
