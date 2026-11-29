@@ -1,0 +1,241 @@
+# Validating MiniLean: A Long-Term Plan, Measured Against Lean 4
+
+*Started Nov 29, 2026 · last updated Nov 29, 2026 · Vishwas*
+
+> **Work in progress.** This is a plan, not a result. The effort figures are estimates for one experienced person working with AI assistance, and they will be revised as the work is done. Sizes of Lean's kernel were measured on Lean 4's `master` branch on Nov 28, 2026 (commit `80362ee`).
+
+<!-- section-index:begin -->
+## Contents {#contents}
+
+- [Summary](#summary)
+- [1. What "validated" means: a ladder](#s1)
+- [2. Where Lean 4 stands](#s2)
+- [3. Where MiniLean stands](#s3)
+- [4. How much smaller MiniLean is](#s4)
+- [5. The plan](#s5)
+  - [5.1 Phase 1: property-based tests](#s5-1)
+  - [5.2 Phase 2: differential testing](#s5-2)
+  - [5.3 Phase 3: a provable kernel and a written spec](#s5-3)
+  - [5.4 Phase 4: soundness, by one of two routes](#s5-4)
+  - [5.5 Phase 5: a second toolchain](#s5-5)
+- [6. What the MiniLean4 book gives, and what it does not](#s6)
+- [7. What stays trusted at the end](#s7)
+- [8. The plan at a glance](#s8)
+- [References](#references)
+
+*Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
+<!-- section-index:end -->
+
+## Summary {#summary}
+
+[MiniLean](minilean.md) is a 745-line kernel that checks the [No Magic](lean-no-magic.md) proof, and [How a Theorem Prover Is Written](minilean-step-by-step.md) follows one proof through all of its code. Today MiniLean is *tested*: its outputs are pinned, and it refuses five known-bad declarations. Nothing yet shows that it is *right*.
+
+This page plans the way up, rung by rung, and compares each rung with where Lean 4 stands after the [summer 2026 soundness bugs](lean-ai-formalization.md#s11) and the verified kernels that followed. In short:
+
+- **Testing gets most of the bug-finding value for about a tenth of the cost.** Property-based tests and differential testing against Lean's kernel come to roughly 1–2 months and 2,000 lines.
+- **A soundness proof is a 3–9 month project**, and the route matters. The syntactic route (as MetaCoq and Lean4Lean take) must assume strong normalization to reach consistency. The semantic route, the one Lean's verified kernel con-leche took, proves that everything the checker accepts has a model, and consistency follows directly. For MiniLean, the semantic route looks shorter.
+- **MiniLean is about 11 times smaller than Lean's C++ kernel** (745 lines against 8,126), and the difference is mostly features whose theory is hard: η, definitional proof irrelevance, nested and mutual inductives, quotients. That is what makes a full proof feasible for one person.
+
+[↑ Contents](#contents)
+
+## 1. What "validated" means: a ladder {#s1}
+
+"The checker is correct" can mean several things, each stronger than the last:
+
+| Rung | Claim | Evidence |
+| --- | --- | --- |
+| 0 | It works on the examples | pinned outputs, a test suite |
+| 1 | It refuses known-bad input | rejection tests |
+| 2 | It survives random input | property-based tests |
+| 3 | It agrees with an independent checker | differential testing |
+| 4 | It implements a written specification | a proof that the code matches the rules |
+| 5 | Anything it accepts is true | a proof that every accepted declaration has a model, or rung 4 plus consistency of the rules |
+
+Each rung up removes one way to be wrong. Rungs 0–3 find bugs; only rungs 4–5 rule them out. And even rung 5 leaves something trusted underneath ([§7](#s7)).
+
+[↑ Contents](#contents)
+
+## 2. Where Lean 4 stands {#s2}
+
+Lean 4 reached the top of this ladder in October 2026, after AI-assisted work in July showed that its C++ kernel accepted a proof of `False` through a bug in nested inductive types ([Lean and AI Formalization §11](lean-ai-formalization.md#s11)). As of v4.35.0:
+
+| Rung | Lean 4 |
+| --- | --- |
+| 0–1 | a large test suite; the official C++ kernel, built with a hardened allocator |
+| 2 | security-focused AI review of the kernel (OpenAI, Jul 30 – Aug 20, 2026), which found several more implementation bugs |
+| 3 | independent kernels: nanoda (Rust, unverified), lean4lean (Lean), run together by `lake check --paranoid` |
+| 4 | lean4lean, which follows the C++ kernel closely; its verification is expected "in the next few months" |
+| 5 | **con-leche**, a kernel written in Lean and proved consistent: every environment it accepts has a model in set theory, following Carneiro's model of Lean's type theory. Implemented and proved by Claude (Fable and Opus) under Joachim Breitner's supervision |
+| 5, second toolchain | **con-ron**, a Rust translation of con-leche, proved with Aeneas to refine con-leche's algorithm |
+
+Three lessons for MiniLean:
+
+1. **The logic was sound; the code was not.** Every 2026 bug was an implementation bug. Rung 4 or 5 is what catches those, not a better paper proof.
+2. **The semantic route worked at full scale.** con-leche proved "accepted implies has a model" for all of Lean's kernel, which is the strongest claim on the ladder, and it did not need a proof of strong normalization.
+3. **Independent checkers catch what proofs assume.** con-leche's proof trusts Lean's compiler and runtime. con-ron exists so that a compiler or bignum bug would have to occur in two toolchains at once.
+
+[↑ Contents](#contents)
+
+## 3. Where MiniLean stands {#s3}
+
+| Rung | MiniLean today |
+| --- | --- |
+| 0 | every output in the articles is pinned with `#guard_msgs` in `Checks.lean`; the build fails if any changes |
+| 1 | five pinned refusals in `Rejections.lean`: a false equation, `Type : Type`, a non-positive type, an oversized field, and data computed from a proof of a disjunction ([MiniLean §7](minilean.md#s7)) |
+| 1½ | the display commands in `Explain.lean` retrace `isDefEq` and `infer` and fail if the retrace disagrees with the real function |
+| 2–5 | nothing yet |
+
+MiniLean has one advantage Lean's kernel did not: it implements a system with a published description, the [MiniLean4 book](https://learn.h5i.dev/), which also has its own kernel in Rust. And one disadvantage: nobody but us has looked at it.
+
+[↑ Contents](#contents)
+
+## 4. How much smaller MiniLean is {#s4}
+
+Lean's kernel is `src/kernel` in the Lean 4 repository: 8,126 lines of C++ in 36 files (about 6,800 without blank lines and comments).
+
+| Part | Lean 4 (C++) | MiniLean (Lean) | Ratio |
+| --- | --- | --- | --- |
+| Type checker (`infer`, `whnf`, `isDefEq`) | `type_checker.cpp`, 1,345 | `Kernel.lean`, 393, for both rows | ~7× |
+| Inductive types and recursors | `inductive.cpp`, 1,432 | | |
+| Universe levels | `level.cpp` + `level.h`, 725 | `Level.lean`, 110 | ~6.6× |
+| Terms, substitution, equality | `expr*`, `instantiate`, `replace_fn`, `for_each_fn` and others, ~2,000 | `Expr.lean`, 180 | ~11× |
+| Declarations and environment | `declaration.*`, `environment.cpp`, ~1,060 | `Env.lean`, 62 | ~17× |
+| Everything else (errors, quotients, local contexts…) | ~1,500 | — | |
+| **Total** | **8,126** | **745** | **~11×** |
+
+The extra code buys three things:
+
+- **Features MiniLean leaves out:** η for functions and structures, definitional proof irrelevance, `let` and projections, mutual and nested inductive types (most of `inductive.cpp`), quotients, and literals with fast arithmetic.
+- **Speed:** caches for `infer` and `whnf`, shared subterms, and lazy unfolding guided by definition heights. MiniLean has none, which is fine for a dozen lemmas and hopeless for Mathlib.
+- **C++ itself:** headers, manual memory management, error types.
+
+For a proof, the features are what count. η, proof irrelevance and nested inductives are exactly where Lean's theory is hardest, and the July 2026 bug was in nested inductives. MiniLean's smaller feature set is why rung 5 is a one-person project here and was a supervised AI project for Lean.
+
+[↑ Contents](#contents)
+
+## 5. The plan {#s5}
+
+### 5.1 Phase 1: property-based tests {#s5-1}
+
+**Rung 2. About two weeks, 600 lines.** Lean has a property-testing library, [Plausible](https://github.com/leanprover-community/plausible), already among MiniLean's dependencies through Verso.
+
+| Test | Property | What it catches | Effort |
+| --- | --- | --- | --- |
+| Universe levels | `Level.isEquiv l m` agrees with evaluating `l` and `m` under random values of their parameters | the bounded equality check, which is the least obviously correct code in the kernel | 1–2 days |
+| Substitution | on random terms: opening a binder and closing it again is the identity; substituting into a term with no loose indices changes nothing; `eqv` is an equivalence | off-by-one errors in de Bruijn indices, variable capture | 2–3 days |
+| Mutation | change the prelude's accepted proofs (swap an argument, change a constant or a universe level); every mutant MiniLean still accepts must also pass Lean's kernel ([5.2](#s5-2)) | checks missing from `infer` and `isDefEq` | about a week |
+
+Generators are most of the cost. Random untyped terms are trivial to generate; well-typed dependent terms are not, which is why mutation of real proofs comes first.
+
+These properties are also the first lemmas of Phase 4. Testing them first is the cheapest way to find a statement that is false before spending a week failing to prove it.
+
+### 5.2 Phase 2: differential testing {#s5-2}
+
+**Rung 3. Two to four weeks, 800–1,200 lines.** Two oracles, each catching different bugs:
+
+- **Lean's kernel.** Translate MiniLean declarations into a fresh Lean environment (MiniLean's `Nat` and `Eq` under new names) and compare verdicts with `Kernel.Environment.addDecl`, the API the NoMagicCompile companion already uses. Lean accepts more than MiniLean (η, proof irrelevance), so only one direction is a bug: **MiniLean accepts, Lean rejects** means MiniLean is unsound. Inductive declarations can be compared too: Lean generates its own recursors, so their types are an independent check of MiniLean's recipe.
+- **The book's Rust kernel.** The MiniLean4 book's kernel implements the *same* system, in under three thousand lines of Rust with no dependencies. Against it, disagreement in *either* direction is a bug in one of the two. It needs a translator to the book's input language (its Appendix E).
+
+Then generate well-typed terms by type (generate a term to fit a given type) and check the metatheory's properties on them: reduction preserves types, the type of a type is a sort, each term has one type up to conversion.
+
+This is rung 3 for MiniLean, Lean's rung 3 in miniature: several independent checkers, so a proof is only as weak as a bug they all share.
+
+### 5.3 Phase 3: a provable kernel and a written spec {#s5-3}
+
+**Groundwork for rungs 4–5. Two to four weeks, 1,000–1,500 lines.**
+
+- **Make the kernel provable.** `whnf`, `isDefEq` and `infer` are `partial def`, and Lean cannot prove anything about a `partial def`. Rewrite them with a step budget ("fuel"): when it runs out, reject. That is enough for soundness ("accepts only good declarations"), though not for completeness. About a hundred lines change, and the tests from Phases 1–2 confirm nothing else did.
+- **Write the specification.** Typing and conversion as Lean inductive relations: sorts, Π, λ and application; δ, β and ι; universe levels; what counts as a valid inductive declaration and its recursor. The book's Figure 3.1, Chapter 13 (universes) and Chapter 8 (the recipe for inductive types) are a ready-made spec, and MiniLean already follows them, so this is mostly transcription.
+
+### 5.4 Phase 4: soundness, by one of two routes {#s5-4}
+
+**Rungs 4–5. Four to nine months.** There are two ways up, and the difference decides the cost.
+
+**Route A, syntactic** (MetaCoq, Lean4Lean). Prove that the kernel implements the spec, then that the spec is consistent.
+
+| Step | Content | Size | Effort |
+| --- | --- | --- | --- |
+| A1. Variable plumbing | substitution, `abstract`, shifting, scoping, fresh free variables | 2–5k | 1–3 months |
+| A2. The checker | each `whnf` step is a conversion of the spec; `isDefEq` yes means convertible; `infer` returning T means "has type T"; `addTheorem` adds only well-typed declarations | 2–6k | 2–4 months |
+| A3. Universes and inductives | the level check is correct; the recursor generator matches the spec; positivity and elimination checks | 1–3k | 1–2 months |
+| A4. Consistency | the book's Appendix D, mechanized: no closed term has type `∀ P : Prop, P` | 1–3k | 1–2 months, **assuming** strong normalization and subject reduction |
+
+A4 is where the route gets stuck. The book's consistency proof covers only the core system without inductive types (so without `Nat` and `Eq`, which every MiniLean proof uses), and it takes strong normalization and subject reduction from Chapter 14, which cites them rather than proving them. MetaCoq, the most complete project of this kind, also postulates strong normalization. Proving it for an impredicative `Prop` with universes and inductive types is research.
+
+**Route B, semantic** (con-leche). Skip the syntactic metatheory. Define a model: each MiniLean type is interpreted as a Lean type (a set), each term as an element of it, and `Prop` as Lean's `Prop`. Then prove that every environment `addTheorem` and `addInductive` accept has a model in which each theorem's statement is true. Consistency is immediate: `False` has no element in any model.
+
+| Step | Content | Size | Effort |
+| --- | --- | --- | --- |
+| B1. Variable plumbing | as A1, but only the lemmas the interpretation needs | 1.5–4k | 1–2 months |
+| B2. The model | interpret levels, sorts, Π, λ, application, and each inductive type with its recursor; show the interpretation respects δ, β and ι | 2–4k | 1–3 months |
+| B3. The checker | each check the kernel makes preserves "has a model" | 2–4k | 1–3 months |
+
+Route B never needs strong normalization, subject reduction or confluence: the model does their job. It needs care in two places. The model must interpret `Prop` impredicatively, which Lean's own `Prop` makes direct. And it must interpret MiniLean's universes, including universe-polymorphic declarations such as `Eq.{u}`: Lean's own hierarchy is the natural home for them, and how far that stretches is the main technical question of the route. Carneiro's model answers it with inaccessible cardinals, and con-leche shows the whole approach can be carried out for Lean's full kernel.
+
+**Recommendation: Route B.** It reaches rung 5, the claim that matters, for about the cost of Route A's first three steps, and it avoids the step Route A cannot finish. Route A's step A2 is still worth having later, because a spec-level proof also gives completeness results and documents what each check is for.
+
+Route B claims less than it seems in one respect. It proves that accepted declarations are *true in the model*, not that the kernel implements the book's typing rules. A kernel that rejected everything would satisfy it. Completeness, that every well-typed term is accepted, needs normalization, so it stays out of reach on either route; the tests of Phases 1–2 are what cover it.
+
+### 5.5 Phase 5: a second toolchain {#s5-5}
+
+**Optional. One to two months.** Route B's proof trusts the Lean compiler and runtime that run MiniLean. Lean answered this with con-ron: a Rust translation proved with Aeneas to refine con-leche. For MiniLean, the cheaper equivalent is to keep the book's Rust kernel as a permanent differential oracle (Phase 2), and to prove the refinement only if MiniLean is ever used for something that matters more than this proof.
+
+[↑ Contents](#contents)
+
+## 6. What the MiniLean4 book gives, and what it does not {#s6}
+
+| Book part | What it contains | Use in this plan |
+| --- | --- | --- |
+| Figure 3.1, Chapters 8 and 13 | the typing rules, the recipe for inductive types, universes | Phase 3's spec, nearly verbatim |
+| Appendix B | a paper proof that algorithmic α-equivalence matches the mathematical definition, via de Bruijn forms | a guide to Phase 4's variable lemmas; MiniLean uses indices directly, so the theorem itself is trivial for it |
+| Chapter 14 | uniqueness of types, type correctness, subject reduction, strong normalization, consistency | statements only: cited to Barendregt, Girard, Coquand, Luo and Werner, not proved |
+| Appendix D | a paper proof of consistency for the core system, from strong normalization and subject reduction | Route A's step A4; excludes inductive types |
+| Appendix C | Hurkens' paradox under `Type : Type` | the reason for one of MiniLean's rejection tests |
+| The Rust kernel | under three thousand lines, the same system | Phase 2's second oracle |
+
+On the Rust code, the book is explicit that its theorems are about the type system, not the implementation: formulas were checked against the Rust kernel, but no correspondence between code and rules is proved. Its kernel stands where MiniLean stands today, at rungs 0–1.
+
+[↑ Contents](#contents)
+
+## 7. What stays trusted at the end {#s7}
+
+After Route B, a proof accepted by MiniLean would rest on:
+
+- **The statement.** Does `NatEq (mul two (sumTo n)) (mul n (succ n))` say what we mean? Only a person reading it can answer. This is the same for Lean ([No Magic §6](lean-no-magic.md#s6)).
+- **The front end, but only for display.** The DSL could, in principle, show one statement and hand the kernel another. As with Lean's Comparator, the remedy is to re-check the stored declarations against a held-out copy of the statement.
+- **Lean's kernel**, which checks the soundness proof. con-leche is in the same position, and runs under `lake check --paranoid` alongside the other kernels.
+- **Lean's compiler and runtime**, which run MiniLean. Phase 5 is the defence.
+- **The consistency of the set theory** behind the model: for a model built in Lean's types, the consistency of Lean's own logic, which con-leche's model in turn reduces to ZFC with inaccessible cardinals ([No Magic §6.1](lean-no-magic.md#s6-1)).
+
+That last item is unavoidable. By Gödel's second incompleteness theorem, no checker can prove its own logic consistent without assuming something stronger.
+
+[↑ Contents](#contents)
+
+## 8. The plan at a glance {#s8}
+
+| Phase | Rung | Effort | Size | Lean 4 counterpart |
+| --- | --- | --- | --- | --- |
+| Today | 0–1 | done | pinned outputs, 5 rejections | test suite |
+| 1. Property tests | 2 | ~2 weeks | ~600 lines | AI security review, Jul–Aug 2026 |
+| 2. Differential testing (Lean, the book's Rust kernel) | 3 | 2–4 weeks | 800–1,200 | nanoda, lean4lean, `lake check --paranoid` |
+| 3. Fuel and spec | groundwork | 2–4 weeks | 1,000–1,500 | the formal statement of Lean's type theory |
+| 4. Soundness, Route B | 5 | 3–8 months | 5,500–12,000 | con-leche |
+| 5. Second toolchain | 5, twice | 1–2 months (optional) | — | con-ron |
+
+Phases 1–3 take about two to three months and leave MiniLean tested, cross-checked and specified. Phase 4 is the long one. With every phase, the earlier ones keep it honest: the tests run on each change to the proofs as well as to the kernel.
+
+The first concrete step is the smallest: the universe-level property test, which checks the one piece of the kernel whose correctness is least obvious from reading it.
+
+[↑ Contents](#contents)
+
+## References {#references}
+
+- [MiniLean: The No Magic Proof in a Kernel You Can Read](minilean.md) and [How a Theorem Prover Is Written](minilean-step-by-step.md), the kernel this page plans to validate.
+- [No Magic §6, who checks the checker](lean-no-magic.md#s6), and [Lean and AI Formalization §11](lean-ai-formalization.md#s11): the summer 2026 bugs and the kernels that followed.
+- Leonardo de Moura, [Lean now ships with verified kernels](https://leodemoura.github.io/blog/2026-10-15-lean-now-ships-with-verified-kernels/), Oct 15, 2026: con-leche, con-ron and lean4lean.
+- Mario Carneiro, [Lean4Lean: Verifying a Typechecker for Lean, in Lean](https://arxiv.org/abs/2403.14064), TYPES 2025.
+- Matthieu Sozeau, [Touring the MetaCoq Project](https://arxiv.org/abs/2107.07670), 2021; and [Correct and Complete Type Checking and Certified Erasure for Coq, in Coq](https://rocq-prover.org/papers/correct-and-complete-type-checking-and-certified-erasure-for-coq-in-coq).
+- Mario Carneiro, *The Type Theory of Lean*, MS thesis, Carnegie Mellon University, 2019: the set-theoretic model.
+- [MiniLean4](https://learn.h5i.dev/): Chapter 14 (properties), [Appendix B](https://learn.h5i.dev/b-proof-alpha.html) (α-equivalence), [Appendix D](https://learn.h5i.dev/d-proof-consistency.html) (consistency).
+- Benjamin Werner, *Une théorie des constructions inductives*, PhD thesis, Université Paris 7, 1994: normalization and consistency with inductive types.
+- [Plausible](https://github.com/leanprover-community/plausible), property-based testing for Lean 4.
