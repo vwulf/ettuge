@@ -223,6 +223,18 @@ info: Type : Sort 2
 #guard_msgs in
 #mini_check Type
 
+/--
+info: modus_ponens : ∀ (A : Prop), ∀ (B : Prop), (A → B) → A → B
+-/
+#guard_msgs in
+#mini_check modus_ponens
+
+/--
+info: succ_add_term two three : NatEq (add (Nat.succ two) three) (Nat.succ (add two three))
+-/
+#guard_msgs in
+#mini_check succ_add_term two three
+
 /-! ## `MiniLean/Walkthrough/S7_Computation.lean` -/
 
 /--

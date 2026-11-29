@@ -163,7 +163,7 @@ The companion walked through nine stages. Here is what each becomes when the che
 | 3. Tactics become terms | the same, on a smaller scale: six tactics, each a term builder you can read |
 | 4. Recursion becomes a recursor | skipped: `add`, `mul` and `sumTo` are written with `Nat.rec` from the start |
 | 5. The primitives | the same idea, now visible as code: the recursor generator *is* the recipe |
-| 6. Curry–Howard | the same: `∀` is Π, and the theorem is a function from `n` to a proof |
+| 6. Curry–Howard | the same: `∀` is Π, and the theorem is a function from `n` to a proof; two proofs are also written directly as terms ([§5.3](#s5-3)) |
 | 7. Computation | β, δ and ι only; each `refl` that checks is a run of `whnf` |
 | 8. The kernel alone | this is all of MiniLean: `check env decl` accepts the proof and rejects `2 · S(3) = 13` |
 | 9. Checking the checker | MiniLean becomes one more checker, and a second implementation to compare against Lean |
@@ -294,6 +294,24 @@ Lines marked ≡ cost nothing: the kernel checks them by computing. Lines marked
 `induction` became `Nat.rec`. `rw [ih]` became an `Eq.rec` (transport), wrapped around a second `Eq.rec` that flips `ih` around. Nothing else is in it: no axiom, no lemma from anywhere else.
 
 > **Step by step:** how this term is assembled, one tactic and one hole at a time ([§5.2](minilean-step-by-step.md#s5-2)), and the kernel's derivation that checks it ([§6.2](minilean-step-by-step.md#s6-2)).
+
+**Curry–Howard in action.** Every proof above was built by tactics. [Stage 6 of the companion](https://vwulf.github.io/ettuge/FP/minilean-literate/MiniLean/Walkthrough/S6_CurryHoward/) writes two proofs directly as terms, so the correspondence does the proving:
+
+```lean
+mini_theorem modus_ponens (A B : Prop) (h : A → B) (a : A) : B := h a
+
+mini_theorem succ_add_term (m n : Nat) : NatEq (add (succ m) n) (succ (add m n)) :=
+  Nat.rec.{0} (λ (n : Nat) => NatEq (add (succ m) n) (succ (add m n)))
+    (Eq.refl.{1} Nat (succ m))
+    (λ (k : Nat) (ih : NatEq (add (succ m) k) (succ (add m k))) =>
+      Eq.rec.{0, 1} Nat (add (succ m) k)
+        (λ (b : Nat) (h : Eq.{1} Nat (add (succ m) k) b) => NatEq (succ (add (succ m) k)) (succ b))
+        (Eq.refl.{1} Nat (succ (add (succ m) k)))
+        (succ (add m k)) ih)
+    n
+```
+
+A proof of `A → B` is a function, and using it is applying it. Induction is `Nat.rec` applied to the property (the motive), a proof for `zero`, and a function from `k` and a proof for `k` to a proof for `succ k`. The one equational step, "apply `succ` to both sides of `ih`", is a single `Eq.rec`; the tactic version of the same lemma uses two, because `rw` first flips `ih` around. The kernel checks the hand-written term exactly as it checks the tactics' terms.
 
 **The kernel's verdicts** on the claims that stage 8 of the companion tested on Lean:
 

@@ -353,9 +353,15 @@ The correspondence is not a metaphor. Each logical connective *is* a type former
 - **It is constructive at the core.** A proof of "A or B" must say which. Classical reasoning, such as the law of excluded middle, comes from three named axioms: `propext`, `Quot.sound` and `Classical.choice` ([Lean and AI Formalization §1](lean-ai-formalization.md#s1)). `#print axioms` tells you which of them a proof used. Ours uses only `propext`, and only through two library lemmas ([section 2](#s2)).
 - **Types are stratified.** `Prop` is `Sort 0`, `Type` is `Sort 1`, and so on up. The hierarchy is there for consistency. If `Type` were allowed to contain itself, you could build a term of type `False` (Hurkens' paradox; [MiniLean4](https://learn.h5i.dev/), Appendix C), and every statement would be provable.
 
+**Curry–Howard in action in this article.** The correspondence is explained here, but it does its work in three other places:
+
+- **[Section 2](#s2), `sumTo_eq`:** `Nat.mul_div_cancel_left (sumTo n) two_pos` passes the proof `two_pos : 0 < 2` as an argument, exactly as `sumTo n` is passed, and `.symm` is a function from proofs of `a = b` to proofs of `b = a`. Using a lemma is applying a function.
+- **[Section 3](#s3), the whole proof as one term:** `Nat.rec (motive := …) rfl (fun k ih => …) n` is the hand proof written as a program. `Nat.rec` is induction, `fun k ih =>` is "assume P(k)", `rfl` is the evidence for an equation that holds by computation.
+- **[Section 5](#s5), the kernel:** checking the proof *is* inferring the term's type and comparing it with the statement. Nothing else is checked.
+
 So "is this proof valid?" becomes "does this term have this type?" That question can be answered mechanically, and [section 5](#s5) shows how.
 
-> **MiniLean:** the same picture with a single binder, Π. [Stage 6](https://vwulf.github.io/ettuge/FP/minilean-literate/MiniLean/Walkthrough/S6_CurryHoward/) checks that `∀ (n : Nat), NatEq n n` is a `Prop` and that `Type : Sort 2`. Declaring `Type : Type` is refused ([MiniLean §7](minilean.md#s7)).
+> **MiniLean:** the same picture with a single binder, Π. [Stage 6](https://vwulf.github.io/ettuge/FP/minilean-literate/MiniLean/Walkthrough/S6_CurryHoward/) checks that `∀ (n : Nat), NatEq n n` is a `Prop` and that `Type : Sort 2`. Declaring `Type : Type` is refused ([MiniLean §7](minilean.md#s7)). The same page now proves two theorems as terms, with no tactics: modus ponens as function application (`h a`), and `succ_add` as a hand-written `Nat.rec` with one `Eq.rec` for the step.
 
 [↑ Contents](#contents)
 
