@@ -57,6 +57,7 @@ Partial PDFs (samples, excerpts, unfinished drafts) are marked as such on their 
 
 - [A Synopsis of Elementary Results in Pure Mathematics](carr-synopsis-of-pure-mathematics) (G. S. Carr): The 1886 compendium Ramanujan learned from: thousands of results in algebra, calculus, geometry, with journal index.
 - [An Infinite Descent into Pure Mathematics](newstead-infinite-descent) (Clive Newstead): Intro to proof: logic, sets, functions, induction, relations, then number theory, combinatorics, reals, probability.
+- [An Outline of the Shortened Proof of the Riemann Hypothesis](rubinstein-rh-outline) (Michael O. Rubinstein (AI-assisted)): 46-page outline of the shortened Lean proof by an analytic number theorist: Landau, Chebyshev's principle, CM divisibility, a Gram determinant, Theorems A–C.
 - [Basic Category Theory for Computer Scientists](pierce-basic-category-theory) (Pierce): limits, adjoints, CCCs, domain equations
 - [Book of Proof](hammack-book-of-proof) (Richard Hammack): Transition-to-proofs text: sets, logic, proof techniques, induction, relations, functions, cardinality.
 - [Category Theory for Programmers (Scala edition)](milewski-category-theory-for-programmers) (Bartosz Milewski): Category theory through code: functors, Yoneda, adjunctions, monads, comonads, F-algebras, ends, Kan extensions.
