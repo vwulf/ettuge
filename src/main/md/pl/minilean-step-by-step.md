@@ -399,6 +399,8 @@ pure fun ps => eqRec r motive ps[0]! l symmH          -- transport the new goal'
 
 A rewrite is a proof by `Eq.rec` with a motive the tactic invents. `findMatch` is plain one-way matching, outermost first; `abstractTerm` turns every occurrence of the match into a bound variable, which makes the goal a function of it. `Eq.rec` transports along an equation `a = b` from `motive a` to `motive b`. Here we have a proof for the *new* goal (with `k`) and need the old one (with `add zero k`), so we transport along `k = add zero k`: the flipped `ih`, which is itself an `Eq.rec`. If the new goal holds by `refl`, `rw` closes it, as Lean's does.
 
+Each tactic is one logical rule written as a term former: `intro` is ∀- or →-introduction (a `λ`), `induction` is the induction principle (`Nat.rec`), `rw` is substitution of equals (`Eq.rec`), and a hypothesis like `ih` is a variable whose type is a proposition. That is Curry–Howard at work. The same rules can be written by hand, with no tactics at all: [MiniLean §5.3](minilean.md#s5-3) proves `succ_add` directly as a term.
+
 ### 5.4 The computation refl and show relied on {#s5-4}
 
 `refl` needed `add zero zero` to compute to `zero`. `whnfStep?` ([`Kernel.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/minilean/MiniLean/Kernel.lean)) takes one head step at a time, and each step is one of three rules:
