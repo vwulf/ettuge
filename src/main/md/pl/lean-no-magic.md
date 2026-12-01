@@ -4,6 +4,8 @@
 
 > **Work in progress.** The Lean code below builds with Lean 4.36.0 (core Lean only, no Mathlib), checked Nov 26, 2026. It lives in the repo as a Lake project, [`src/main/lean/no-magic`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/no-magic), whose build also checks the `#print axioms` results quoted below. Its companion, [No Magic, compiled](https://vwulf.github.io/ettuge/FP/no-magic-literate/), walks the same proof down through every layer as literate Lean, with Lean's own output at each step. A follow-up, [MiniLean](minilean.md), checks the same proof with a small type checker written in Lean 4, and its companion, [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/), shows the code that does each step. Notes marked **MiniLean** below point to the matching part. Still to do: check the inaccessible-cardinals claim in [6.1](#s6-1) against Carneiro's thesis.
 
+> **New to the terms?** [A Short Primer](lean-primer.md) defines the words used here (β, δ, ι, whnf, de Bruijn indices, judgments, motive, model, …) in a page.
+
 <!-- section-index:begin -->
 ## Contents {#contents}
 

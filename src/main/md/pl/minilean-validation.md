@@ -4,6 +4,8 @@
 
 > **Work in progress.** This is a plan, not a result. The effort figures are estimates for one experienced person working with AI assistance, and they will be revised as the work is done. Sizes of Lean's kernel were measured on Lean 4's `master` branch on Nov 28, 2026 (commit `80362ee`).
 
+> **New to the terms?** [A Short Primer](lean-primer.md) defines the words used here (β, δ, ι, whnf, de Bruijn indices, judgments, motive, model, …) in a page.
+
 <!-- section-index:begin -->
 ## Contents {#contents}
 
