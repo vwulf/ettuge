@@ -77,6 +77,33 @@ jobs:
         working-directory: ${{ env.PROOFS_DIR }}
         run: lake check --paranoid 2>&1 | tee check.log
 
+      - name: "Probe: axioms of every NoMagic declaration"
+        working-directory: ${{ env.PROOFS_DIR }}
+        run: |
+          cat > Probe.lean <<'LEAN'
+          import Lean
+          import NoMagic
+          open Lean in
+          #eval show CoreM Unit from do
+            let env ← getEnv
+            let some idx := env.getModuleIdx? `NoMagic.SumFormula | throwError "no module"
+            let names := env.header.moduleData[idx.toNat]!.constNames
+            IO.println s!"NoMagic.SumFormula exports {names.size} declarations"
+            for n in names do
+              IO.println s!"  {n}: {← collectAxioms n}"
+          LEAN
+          lake env lean Probe.lean
+
+      - name: "Probe: lake check on a package with one trivial theorem"
+        run: |
+          d="$RUNNER_TEMP/empty-probe"; mkdir -p "$d"; cd "$d"
+          cp "$PROOFS_DIR/lean-toolchain" .
+          printf 'name = "probe"\ndefaultTargets = ["Probe"]\n\n[[lean_lib]]\nname = "Probe"\n' > lakefile.toml
+          echo '{"version": "1.3.0", "packagesDir": ".lake/packages", "packages": [], "name": "probe", "lakeDir": ".lake", "fixedToolchain": false}' > lake-manifest.json
+          echo 'theorem t : True := trivial' > Probe.lean
+          lake build
+          lake check 2>&1 | tail -6
+
       # The theorems must state exactly what the frozen statement states, about
       # the same definitions, with no axiom beyond propext. Three negative
       # controls (a changed statement, a changed definition, no axioms allowed)
