@@ -1,6 +1,6 @@
 # MiniLean: The No Magic Proof in a Kernel You Can Read
 
-*Started Nov 26, 2026 · last updated Nov 28, 2026 · Vishwas*
+*Started Nov 26, 2026 · last updated Nov 30, 2026 · Vishwas*
 
 > **Work in progress.** MiniLean now exists: [`src/main/lean/minilean`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/minilean), about 1,400 lines of Lean 4. It builds with Lean 4.36.0, and the build checks every proof on this page with MiniLean's own kernel. Its companion, [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/), walks the sum formula through MiniLean stage by stage, with the kernel's source alongside. [How a Theorem Prover Is Written](minilean-step-by-step.md) goes one level deeper: it follows one proof through MiniLean's code, function by function.
 
@@ -98,6 +98,8 @@ The same idea as the [keywords table in No Magic](lean-no-magic.md#s2-1), for Mi
 | `#mini_trace t` | shows each β, δ or ι step that `whnf` takes on `t` | nothing built in |
 | `#mini_expr t` | shows `t` as the kernel stores it, with de Bruijn indices | nothing built in |
 | `#mini_verdict … := term` | reports whether the kernel accepts the term, without failing the build | an `example` checked with `#guard_msgs` |
+| `mini_statement t (binders) : statement` | freezes a statement without a proof, after checking it is a proposition ([§7](#s7)) | a `theorem … := sorry` in a challenge file |
+| `#mini_compare C against S` | checks that module `S` proves exactly the statements frozen in module `C`, about identical definitions ([§7](#s7)) | `lake comparator` |
 | `#guard_msgs` | Lean's own command, used here to pin each output above, so the build fails if one changes | same |
 
 **Tactics**
@@ -355,6 +357,19 @@ A checker that accepts everything is useless. [`MiniLean/Rejections.lean`](https
 | `Bad` with `mk : (Bad → Nat) → Bad` | a non-positive type allows non-termination, and so a proof of anything | strict positivity: `Bad` may only appear as a field's whole type |
 | `Big : Type` with `mk : Type → Big` | storing a `Type` inside a `Type` breaks the universe hierarchy | a field lives in a universe larger than `Big`'s |
 | `Or (a b : Prop)` with two constructors | a proof of `a ∨ b` must not be used to compute data | allowed, but `Or.rec` can only eliminate into `Prop` |
+
+**What the kernel cannot refuse: a proof of the wrong statement.** The kernel checks a proof against the statement it is given. If the definition of `sumTo` were wrong, or the theorem quietly weaker, every proof above would still be accepted. So the statement is also frozen apart from the proofs, in [`MiniLean/Challenge/SumFormula.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/minilean/MiniLean/Challenge/SumFormula.lean): its own copies of `Nat`, `Eq`, `NatEq`, `add`, `mul`, `sumTo` and `two`, and the statement, recorded unproved by `mini_statement`. Then
+
+```lean
+#mini_compare MiniLean.Challenge.SumFormula against MiniLean.Prelude
+```
+
+rebuilds the two environments separately and requires the prelude's `two_mul_sumTo` to state exactly the frozen statement, about the same twelve constants (`Eq`, `Eq.rec`, `Eq.refl`, `Nat`, `Nat.rec`, `Nat.succ`, `Nat.zero`, `NatEq`, `add`, `mul`, `sumTo`, `two`), declared identically. It is MiniLean's version of Lean's `lake comparator` ([No Magic §6](lean-no-magic.md#s6)), and like it, it has negative controls, both pinned:
+
+| Frozen version | `#mini_compare` says |
+| --- | --- |
+| the statement claims 2 · S(n) = n · n | theorem `two_mul_sumTo`: the statements differ |
+| `sumTo` adds `k` instead of `succ k`, statement unchanged | `sumTo` is declared differently in the solution |
 
 > **Step by step:** for contrast, a declaration that passes: `addTheorem`'s checks on `zero_add`, one by one, with the kernel's derivation ([§6](minilean-step-by-step.md#s6)).
 

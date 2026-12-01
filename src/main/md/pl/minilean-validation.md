@@ -1,6 +1,6 @@
 # Validating MiniLean: A Long-Term Plan, Measured Against Lean 4
 
-*Started Nov 29, 2026 · last updated Nov 29, 2026 · Vishwas*
+*Started Nov 29, 2026 · last updated Nov 30, 2026 · Vishwas*
 
 > **Work in progress.** This is a plan, not a result. The effort figures are estimates for one experienced person working with AI assistance, and they will be revised as the work is done. Sizes of Lean's kernel were measured on Lean 4's `master` branch on Nov 28, 2026 (commit `80362ee`).
 
@@ -83,6 +83,7 @@ Three lessons for MiniLean:
 | 0 | every output in the articles is pinned with `#guard_msgs` in `Checks.lean`; the build fails if any changes |
 | 1 | five pinned refusals in `Rejections.lean`: a false equation, `Type : Type`, a non-positive type, an oversized field, and data computed from a proof of a disjunction ([MiniLean §7](minilean.md#s7)) |
 | 1½ | the display commands in `Explain.lean` retrace `isDefEq` and `infer` and fail if the retrace disagrees with the real function |
+| 1½ | the statement is frozen apart from the proofs (`MiniLean/Challenge/`), and `#mini_compare` checks the prelude against it, with two negative controls ([MiniLean §7](minilean.md#s7)) |
 | 2–5 | nothing yet |
 
 MiniLean has one advantage Lean's kernel did not: it implements a system with a published description, the [MiniLean4 book](https://learn.h5i.dev/), which also has its own kernel in Rust. And one disadvantage: nobody but us has looked at it.
@@ -202,7 +203,7 @@ On the Rust code, the book is explicit that its theorems are about the type syst
 After Route B, a proof accepted by MiniLean would rest on:
 
 - **The statement.** Does `NatEq (mul two (sumTo n)) (mul n (succ n))` say what we mean? Only a person reading it can answer. This is the same for Lean ([No Magic §6](lean-no-magic.md#s6)).
-- **The front end, but only for display.** The DSL could, in principle, show one statement and hand the kernel another. As with Lean's Comparator, the remedy is to re-check the stored declarations against a held-out copy of the statement.
+- **The front end, but only for display.** The DSL could, in principle, show one statement and hand the kernel another. As with Lean's Comparator, the remedy is to re-check the stored declarations against a held-out copy of the statement, which `#mini_compare` now does for the sum formula. It reads only what the kernel stored, so what remains is the frozen file itself, which a person reads.
 - **Lean's kernel**, which checks the soundness proof. con-leche is in the same position, and runs under `lake check --paranoid` alongside the other kernels.
 - **Lean's compiler and runtime**, which run MiniLean. Phase 5 is the defence.
 - **The consistency of the set theory** behind the model: for a model built in Lean's types, the consistency of Lean's own logic, which con-leche's model in turn reduces to ZFC with inaccessible cardinals ([No Magic §6.1](lean-no-magic.md#s6-1)).
@@ -215,7 +216,7 @@ That last item is unavoidable. By Gödel's second incompleteness theorem, no che
 
 | Phase | Rung | Effort | Size | Lean 4 counterpart |
 | --- | --- | --- | --- | --- |
-| Today | 0–1 | done | pinned outputs, 5 rejections | test suite |
+| Today | 0–1½ | done | pinned outputs, 5 rejections, a frozen statement checked by `#mini_compare` with 2 negative controls | test suite; `lake comparator` |
 | 1. Property tests | 2 | ~2 weeks | ~600 lines | AI security review, Jul–Aug 2026 |
 | 2. Differential testing (Lean, the book's Rust kernel) | 3 | 2–4 weeks | 800–1,200 | nanoda, lean4lean, `lake check --paranoid` |
 | 3. Fuel and spec | groundwork | 2–4 weeks | 1,000–1,500 | the formal statement of Lean's type theory |
