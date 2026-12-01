@@ -32,17 +32,22 @@ open Lean Elab Command
 structure State where
   env : MiniLean.Env := {}
   opens : List MiniLean.Name := []
+  /-- Statements recorded by `mini_statement`, unproved (used only by `#mini_compare`). -/
+  statements : List (MiniLean.Name × MiniLean.Expr) := []
   deriving Inhabited
 
-/-- What a module records: a declaration the kernel accepted, or a `mini_open`. -/
+/-- What a module records: a declaration the kernel accepted, a `mini_open`,
+or a statement frozen by `mini_statement`. -/
 inductive Entry where
   | decl (n : MiniLean.Name) (c : MiniLean.ConstInfo)
   | opn (n : MiniLean.Name)
+  | stmt (n : MiniLean.Name) (type : MiniLean.Expr)
   deriving Inhabited
 
 def State.apply (s : State) : Entry → State
   | .decl n c => { s with env := s.env.add n c }
   | .opn n => { s with opens := s.opens ++ [n] }
+  | .stmt n t => { s with statements := s.statements ++ [(n, t)] }
 
 initialize stateExt : SimplePersistentEnvExtension Entry State ←
   registerSimplePersistentEnvExtension {

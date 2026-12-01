@@ -11,3 +11,5 @@ import MiniLean.Checks
 import MiniLean.Walkthrough
 import MiniLean.Explain
 import MiniLean.StepByStep
+import MiniLean.Compare
+import MiniLean.Challenge.Check
