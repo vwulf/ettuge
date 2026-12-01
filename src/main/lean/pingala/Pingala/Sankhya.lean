@@ -34,11 +34,11 @@ theorem sankhya_eq_pow : ∀ n, sankhya n = 2 ^ n
   | 0 => by simp [sankhya]
   | n + 1 => by
     by_cases h : (n + 1) % 2 = 0
-    · have e : sankhya (n + 1) = sankhya ((n + 1) / 2) ^ 2 := by simp only [sankhya, if_pos h]
+    · have e : sankhya (n + 1) = sankhya ((n + 1) / 2) ^ 2 := by simp only [sankhya, h, ↓reduceIte]
       rw [e, sankhya_eq_pow ((n + 1) / 2), ← Nat.pow_mul]
       congr 1
       omega
-    · have e : sankhya (n + 1) = 2 * sankhya n := by simp only [sankhya, if_neg h]
+    · have e : sankhya (n + 1) = 2 * sankhya n := by simp only [sankhya, h, ↓reduceIte]
       rw [e, sankhya_eq_pow n, Nat.pow_succ]
       omega
 
@@ -70,13 +70,13 @@ theorem unstack_marks : ∀ n, unstack (marks n) = sankhya n
   | 0 => by simp [marks, unstack, sankhya]
   | n + 1 => by
     by_cases h : (n + 1) % 2 = 0
-    · have e1 : marks (n + 1) = .dvi :: marks ((n + 1) / 2) := by simp only [marks, if_pos h]
-      have e2 : sankhya (n + 1) = sankhya ((n + 1) / 2) ^ 2 := by simp only [sankhya, if_pos h]
+    · have e1 : marks (n + 1) = .dvi :: marks ((n + 1) / 2) := by simp only [marks, h, ↓reduceIte]
+      have e2 : sankhya (n + 1) = sankhya ((n + 1) / 2) ^ 2 := by simp only [sankhya, h, ↓reduceIte]
       rw [e1, e2]
       show unstack (marks ((n + 1) / 2)) ^ 2 = _
       rw [unstack_marks ((n + 1) / 2)]
-    · have e1 : marks (n + 1) = .shunya :: marks n := by simp only [marks, if_neg h]
-      have e2 : sankhya (n + 1) = 2 * sankhya n := by simp only [sankhya, if_neg h]
+    · have e1 : marks (n + 1) = .shunya :: marks n := by simp only [marks, h, ↓reduceIte]
+      have e2 : sankhya (n + 1) = 2 * sankhya n := by simp only [sankhya, h, ↓reduceIte]
       rw [e1, e2]
       show 2 * unstack (marks n) = _
       rw [unstack_marks n]
@@ -102,7 +102,7 @@ theorem adhvayoga_add_two : ∀ n, adhvayoga n + 2 = 2 ^ (n + 1)
   | 0 => rfl
   | n + 1 => by
     have ih := adhvayoga_add_two n
-    have e : 2 ^ (n + 1 + 1) = 2 ^ (n + 1) * 2 := Nat.pow_succ
+    have e : 2 ^ (n + 1 + 1) = 2 ^ (n + 1) * 2 := by simp [Nat.pow_succ]
     show adhvayoga n + 2 ^ (n + 1) + 2 = 2 ^ (n + 1 + 1)
     rw [e]
     omega

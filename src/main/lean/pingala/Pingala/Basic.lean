@@ -38,7 +38,7 @@ def Syl.toChar : Syl → Char
   | .L => 'l'
 
 /-- A pattern written the way Piṅgala writes it, e.g. `"ggl"`. -/
-def showP (p : List Syl) : String := String.mk (p.map Syl.toChar)
+def showP (p : List Syl) : String := String.ofList (p.map Syl.toChar)
 
 /-- **naṣṭa**: the pattern of `k` syllables in row `n` (rows counted from 1).
 *lardhe*: if `n` halves, write `l` and go on with `n / 2`;
@@ -65,11 +65,11 @@ def placeSum : List Syl → Nat
 
 theorem nashta_even (k n : Nat) (h : n % 2 = 0) :
     nashta (k + 1) n = .L :: nashta k (n / 2) := by
-  simp only [nashta, if_pos h]
+  simp only [nashta, h, ↓reduceIte]
 
 theorem nashta_odd (k n : Nat) (h : n % 2 ≠ 0) :
     nashta (k + 1) n = .G :: nashta k ((n + 1) / 2) := by
-  simp only [nashta, if_neg h]
+  simp only [nashta, h, ↓reduceIte]
 
 theorem uddishta_G (r : List Syl) : uddishta (.G :: r) = 2 * uddishta r - 1 := rfl
 theorem uddishta_L (r : List Syl) : uddishta (.L :: r) = 2 * uddishta r := rfl
