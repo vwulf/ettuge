@@ -184,6 +184,10 @@ So "divide by 2" reaches back, through one induction, to division as repeated su
 
 **One axiom, and where it comes from.** `#print axioms` reports exactly one axiom, `propext` (two propositions that imply each other are equal). It does not come from the induction. `sumTo`, the `rfl` base case, `Nat.mul_add` and `Nat.mul_comm` use no axioms at all. It comes in through the core library's own proofs of `Nat.add_mul` and `Nat.mul_div_cancel_left`. There is no `Classical.choice`, so the proof is constructive.
 
+**Every declaration, not just the theorems.** `def sumTo` also produces declarations you never wrote: the compiled recursion `sumTo._f`, its unfolding lemma `sumTo._sunfold`, the pattern match `sumTo.match_1`, and `sumTo._unsafe_rec` for the code generator. Listing the axioms of all eight declarations the module exports gives `propext` for the three theorems and nothing for the other five.
+
+**A puzzle in the CI log.** `lake check --paranoid` ends with `Uses axioms: Classical.choice, propext, Quot.sound`, which looks like a contradiction. It isn't: `lake check` replays the module's whole import closure, 58,550 declarations, nearly all of them Lean's core library, which does use all three. A package containing only `theorem t : True := trivial` gets the same line. The answer for *our* theorems comes from `#print axioms`, pinned in the source, and from `lake comparator` ([§6](#s6)), which permits only `propext` and replays just the 505 declarations the statements and proofs actually reach.
+
 **Why not Mathlib?** With Mathlib, the last four `calc` steps collapse into `rw [Nat.mul_add, ih]; ring`. That is shorter, but `ring` hides the algebra, and here the algebra is the point.
 
 > **MiniLean:** goes one step further and drops the library too. `mul_add`, `add_mul` and `mul_comm` are proved in the same file, each by one induction, so the finished proof uses no axioms at all, not even `propext` ([MiniLean §5.2](minilean.md#s5-2)).

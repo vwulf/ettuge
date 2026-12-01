@@ -57,6 +57,9 @@ These make `lake build` fail if a claim in the article stops being true. -/
 /-- info: 'NoMagic.sumTo_eq' depends on axioms: [propext] -/
 #guard_msgs in #print axioms sumTo_eq
 
+/-- info: 'NoMagic.two_mul_sumTo' depends on axioms: [propext] -/
+#guard_msgs in #print axioms two_mul_sumTo
+
 /-- info: 'NoMagic.two_mul_sumTo'' depends on axioms: [propext] -/
 #guard_msgs in #print axioms two_mul_sumTo'
 
