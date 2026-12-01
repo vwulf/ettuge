@@ -16,6 +16,7 @@ on:
       - "src/main/lean/no-magic/NoMagic/**"
       - "src/main/lean/no-magic/NoMagic.lean"
       - "src/main/lean/no-magic/lean-toolchain"
+      - "src/main/lean/no-magic/challenge/**"
       - "src/main/lean/minilean/**"
       - ".github/workflows/no-magic-check.yml"
   workflow_dispatch:
@@ -74,7 +75,62 @@ jobs:
 
       - name: lake check --paranoid
         working-directory: ${{ env.PROOFS_DIR }}
-        run: lake check --paranoid
+        run: lake check --paranoid 2>&1 | tee check.log
+
+      # The theorems must state exactly what the frozen statement states, about
+      # the same definitions, with no axiom beyond propext. Three negative
+      # controls (a changed statement, a changed definition, no axioms allowed)
+      # must be rejected, which shows the comparison is not vacuous.
+      - name: Add the frozen statement (challenge/)
+        run: |
+          cp src/main/lean/no-magic/challenge/*.lean src/main/lean/no-magic/challenge/*.json "$PROOFS_DIR/"
+          for m in Challenge ChallengeWrongStatement ChallengeWrongDef; do
+            printf '\n[[lean_lib]]\nname = "%s"\n' "$m" >> "$PROOFS_DIR/lakefile.toml"
+          done
+
+      - name: lake comparator --paranoid, and the negative controls
+        working-directory: ${{ env.PROOFS_DIR }}
+        run: |
+          set +e
+          lake comparator --paranoid --config comparator.json 2>&1 | tee comparator.log
+          accept=${PIPESTATUS[0]}
+          results="\"comparator --paranoid\": $accept"
+          fail=0
+          [ "$accept" -eq 0 ] || { echo "::error::lake comparator rejected the proofs (exit $accept)"; fail=1; }
+          for cfg in wrong-statement wrong-def no-axioms; do
+            lake comparator --config "$cfg.json" > "$cfg.log" 2>&1
+            code=$?
+            tail -5 "$cfg.log"
+            results="$results, \"$cfg (must be 1)\": $code"
+            if [ "$code" -ne 1 ]; then
+              echo "::error::negative control $cfg was not rejected (exit $code, expected 1)"
+              fail=1
+            fi
+          done
+          {
+            echo "{"
+            echo "  \"commit\": \"$GITHUB_SHA\","
+            echo "  \"lean\": \"$(lake env lean --version | head -1)\","
+            echo "  \"lake check --paranoid\": \"passed\","
+            echo "  \"exit codes\": { $results },"
+            echo "  \"permitted axioms\": [\"propext\"],"
+            echo "  \"files (sha256)\": {"
+            sha256sum NoMagic/SumFormula.lean Challenge.lean ChallengeWrongStatement.lean ChallengeWrongDef.lean *.json \
+              | grep -v report.json | awk '{printf "    \"%s\": \"%s\",\n", $2, $1}' | sed '$ s/,$//'
+            echo "  }"
+            echo "}"
+          } > report.json
+          cat report.json
+          exit $fail
+
+      - name: Upload the validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: no-magic-validation-report
+          path: |
+            ${{ env.PROOFS_DIR }}/report.json
+            ${{ env.PROOFS_DIR }}/*.log
 
   # MiniLean: building the project runs MiniLean's own kernel on the sum formula
   # (MiniLean/Prelude.lean) and on the declarations it must refuse

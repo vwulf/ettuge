@@ -46,6 +46,23 @@ lake check --paranoid --inadvisably-no-sandbox # macOS; fine for code you wrote
 Stage 8 imports `Lean` (for the metaprogram), so the export includes Lean's
 own library and the paranoid check takes a while.
 
+## The frozen statement
+
+`challenge/Challenge.lean` holds `sumTo` and the three theorem statements with
+`sorry` in place of the proofs: the file a reader checks against the
+mathematics. CI copies it into the proofs-only package
+(see `.github/workflows/no-magic-check.yml`) and runs
+
+```sh
+lake comparator --paranoid --config comparator.json   # Linux only (needs bwrap)
+```
+
+which accepts only if each theorem in `NoMagic/SumFormula.lean` states exactly
+what `Challenge.lean` states, about the same `sumTo`, using no axiom but
+`propext`. Three negative controls must be rejected: `wrong-statement.json`,
+`wrong-def.json` and `no-axioms.json`. Each run uploads `report.json` (versions,
+exit codes, file hashes) as an artifact.
+
 ## Layout
 
 | File | Purpose |
@@ -54,6 +71,7 @@ own library and the paranoid check takes a while.
 | `lakefile.toml` | Lake build config: one library, `NoMagic` |
 | `NoMagic.lean` | Library root |
 | `NoMagic/SumFormula.lean` | `sumTo`, the tactic proof, the `Nat.rec` term proof, `sumTo_eq` |
+| `challenge/` | The frozen statement, the comparator configs and three negative controls |
 | `flake.nix` | Nix dev shell providing elan |
 | `literate.toml` | Verso literate-site settings: landing page, order, visible output |
 | `NoMagicCompile.lean` | Root of the companion library |

@@ -1,0 +1,6 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "NoMagic.SumFormula",
+  "theorem_names": ["NoMagic.two_mul_sumTo", "NoMagic.two_mul_sumTo'", "NoMagic.sumTo_eq"],
+  "permitted_axioms": ["propext"]
+}

@@ -446,7 +446,30 @@ Source: [Lean and AI Formalization §11](lean-ai-formalization.md#s11). `lake ch
 - the kernel that checked con-leche's proof;
 - the compilers and runtimes (including the big-number library) used to build each checker. Running con-leche on the Lean toolchain and con-ron on the Rust toolchain makes a shared compiler bug unlikely.
 
-**Two gaps no kernel closes.** A kernel checks the term it is given against the statement it is given. Metaprograms can, in principle, make what you read in the editor differ from what the kernel checked. Comparator closes that gap: it re-checks the exported declarations, in a sandbox, against a held-out copy of the statement ([Lean and AI Formalization §11.1](lean-ai-formalization.md#s11-1)). The last gap is **statement fidelity**: does `2 * sumTo n = n * (n + 1)` really say what you meant? Only a human can judge that. For our theorem it takes one glance at the three-line definition of `sumTo`. For a research theorem it can take serious expert reading.
+**Two gaps no kernel closes.** A kernel checks the term it is given against the statement it is given. Metaprograms can, in principle, make what you read in the editor differ from what the kernel checked. Comparator closes that gap: it re-checks the exported declarations, in a sandbox, against a held-out copy of the statement ([Lean and AI Formalization §11.1](lean-ai-formalization.md#s11-1)). The last gap is **statement fidelity**: does `2 * sumTo n = n * (n + 1)` really say what you meant? Only a human can judge that. For our theorem it takes a careful look at a few lines. For a research theorem it can take serious expert reading.
+
+**Both checks, for this article.** The statement is frozen in [`challenge/Challenge.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/no-magic/challenge/Challenge.lean): the definition of `sumTo` and the three theorem statements, with `sorry` in place of the proofs. On every change, CI runs
+
+```text
+lake comparator --paranoid --config comparator.json
+```
+
+which builds the proofs in a sandbox and accepts only if each theorem states exactly what `Challenge.lean` states, about exactly that `sumTo`, using no axiom but `propext`, and every bundled kernel agrees. A check that never fails proves nothing, so CI also runs three **negative controls**, each of which must be rejected, and each is, for the right reason:
+
+| Negative control | Comparator's verdict |
+| --- | --- |
+| `sumTo_eq` claims `n * n / 2` instead | statements do not match: `NoMagic.sumTo_eq` |
+| `sumTo` adds `k` instead of `k + 1`, statement unchanged | definitions do not match: `NoMagic.sumTo` (its compiled body, `sumTo._f`) |
+| no axioms permitted | illegal axiom: `propext` |
+
+The run's versions, exit codes and file hashes are kept as a JSON report with each CI run.
+
+**What the reader still has to check.** Comparator only moves the question to `Challenge.lean`, which is short on purpose. Reading it against the mathematics comes down to two questions:
+
+1. **Is `sumTo` really 1 + 2 + … + n?** The definition is part of the statement: `sumTo 0 = 0` and `sumTo (k + 1) = sumTo k + (k + 1)`. The second negative control shows why it matters. A one-character change makes it 0 + 1 + … + (n − 1), the theorem about it is false, and nothing in the proof's own file would have told you; only the comparison with the frozen definition does.
+2. **What does `/` mean?** On `Nat` it rounds down: `7 / 2 = 3`. So `n * (n + 1) / 2` equals the paper formula only when n(n + 1) is even; otherwise it silently rounds. It always is even, since one of n and n + 1 is, so the statement is the formula we mean. But the clean statement is `two_mul_sumTo`, `2 * sumTo n = n * (n + 1)`, with no division at all. When a formal statement contains truncating division, subtraction on `Nat` (where `3 - 5 = 0`) or a default value, look for the version without it.
+
+These are this proof's versions of the questions every formal statement raises: are the definitions the intended ones, and do the operations mean what they mean on paper?
 
 **The trust stack.** Every layer of trust ends in mathematics:
 
