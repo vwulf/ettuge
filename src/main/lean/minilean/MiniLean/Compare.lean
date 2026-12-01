@@ -133,8 +133,10 @@ partial def closure (env : Lean.Environment) (m : Lean.Name) (acc : Array Lean.N
       | none, _ => errors := errors.push s!"the challenge does not declare '{n}'"
     unless errors.isEmpty do
       throwErrorAt stx ("the solution does not prove the challenge:\n" ++ "\n".intercalate errors.toList)
-    logInfo s!"the solution proves the challenge: {ch.statements.length} statement(s), \
-      {checked.size} constants they depend on, all identical"
+    let names := checked.toList.mergeSort (· ≤ ·)
+    logInfo s!"the solution proves the challenge\n\
+      statements: {", ".intercalate (ch.statements.map (·.1))}\n\
+      identical in both, with everything they depend on: {", ".intercalate names}"
   | _ => throwUnsupportedSyntax
 
 end MiniLean.Compare
