@@ -2,7 +2,7 @@
 
 *Started Dec 1, 2026 · Vishwas*
 
-> **Work in progress.** The Lean code lives in the repo as a Lake project, [`src/main/lean/pingala`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/pingala) (Lean 4.36.0, core Lean only, no Mathlib); CI builds it on every change, and the build fails if any proof or `#guard` fails. The Haskell snippets are sketches and have not been compiled. Still to do: check every sūtra's text and number below against the printed edition ([archive.org scan](https://archive.org/details/ChhandaSutra-Pingala/page/n199/mode/2up)).
+> **Work in progress.** The Lean code lives in the repo as a Lake project, [`src/main/lean/pingala`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/pingala) (Lean 4.36.0, core Lean only, no Mathlib); CI builds it on every change and fails if any proof or `#guard` fails; all of it checked Dec 1, 2026. The main theorems use only Lean's standard axioms (`propext`, `Quot.sound`, and `Classical.choice` for the meru count, via `simp`). The Haskell snippets are sketches and have not been compiled. Still to do: check every sūtra's text and number below against the printed edition ([archive.org scan](https://archive.org/details/ChhandaSutra-Pingala/page/n199/mode/2up)).
 
 <!-- section-index:begin -->
 ## Contents {#contents}
