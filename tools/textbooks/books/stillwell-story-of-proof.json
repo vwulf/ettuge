@@ -1,0 +1,1637 @@
+{
+ "url": "https://drive.google.com/file/d/1V523GMHdwiYfAAlJfKJKCUwn6IYCybPw/view",
+ "chapters": [
+  {
+   "title": "Preface",
+   "start": 12,
+   "end": 15,
+   "sections": [],
+   "summary": "Why proof deserves a history of its own: the book argues that proof is mathematics' defining feature yet is rarely studied as a subject, and previews the arc from Euclid to reverse mathematics, in which the axioms a theorem needs can be calibrated.\n\n*Landmark works:* Euclid, *Elements* (as the archetype); Simpson, *Subsystems of Second Order Arithmetic* (the endpoint).",
+   "terms": [
+    "proof",
+    "axiom",
+    "logic",
+    "history of mathematics",
+    "reverse mathematics"
+   ],
+   "links": [
+    [
+     "Hammack, Book of Proof",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hammack-book-of-proof"
+    ],
+    [
+     "Newstead, Infinite Descent · A Proof-writing",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch14"
+    ]
+   ]
+  },
+  {
+   "title": "1. Before Euclid",
+   "start": 16,
+   "end": 30,
+   "sections": [
+    {
+     "title": "1.1 The Pythagorean Theorem",
+     "start": 17,
+     "end": 18,
+     "summary": "Several proofs of the theorem, from dissection to similar triangles, as the start of both geometry and proof.",
+     "terms": [
+      "Pythagorean theorem",
+      "dissection proof"
+     ]
+    },
+    {
+     "title": "1.2 Pythagorean Triples",
+     "start": 19,
+     "end": 20,
+     "summary": "How Babylonian tables suggest a rule for generating triples, and the algebra behind it.",
+     "terms": [
+      "Pythagorean triples",
+      "Plimpton 322"
+     ]
+    },
+    {
+     "title": "1.3 Irrationality",
+     "start": 21,
+     "end": 21,
+     "summary": "The proof that √2 is irrational and why it shook Pythagorean number-mysticism.",
+     "terms": [
+      "irrationality of √2",
+      "incommensurable"
+     ]
+    },
+    {
+     "title": "1.4 From Irrationals to Infinity",
+     "start": 22,
+     "end": 24,
+     "summary": "Aristotle's odd/even hint, infinite descent, and how irrationals force infinite processes on us.",
+     "terms": [
+      "infinite descent",
+      "potential infinity"
+     ]
+    },
+    {
+     "title": "1.5 Fear of Infinity",
+     "start": 25,
+     "end": 26,
+     "summary": "Zeno's paradoxes, the golden ratio's self-similar pentagon, and the Greek preference for potential infinity.",
+     "terms": [
+      "Zeno",
+      "golden ratio",
+      "pentagon"
+     ]
+    },
+    {
+     "title": "1.6 Eudoxus",
+     "start": 27,
+     "end": 29,
+     "summary": "Eudoxus's definition of equal ratios (a forerunner of Dedekind cuts) and the method of exhaustion.",
+     "terms": [
+      "Eudoxus",
+      "theory of proportions",
+      "method of exhaustion"
+     ]
+    }
+   ],
+   "summary": "Proof before the axiomatic method: the Pythagorean theorem and triples, the discovery that the diagonal of a square is incommensurable with its side, and the Greek retreat from infinity that culminated in Eudoxus's theory of proportions and method of exhaustion. The Remarks link Eudoxus's idea to Dedekind cuts.\n\n*Landmark works:* Babylonian tablet Plimpton 322; Aristotle, *Prior Analytics* (the odd/even irrationality hint); Euclid, *Elements* Books V and XII (Eudoxus); Heath, *The Works of Archimedes*.",
+   "links": [
+    [
+     "Hammack, Book of Proof · III More on Proof (contradiction)",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hammack-book-of-proof/ch3"
+    ],
+    [
+     "Newstead, Infinite Descent · 9 Real numbers",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch10"
+    ]
+   ]
+  },
+  {
+   "title": "2. Euclid",
+   "start": 31,
+   "end": 53,
+   "sections": [
+    {
+     "title": "2.1 Definition, Theorem, and Proof",
+     "start": 32,
+     "end": 34,
+     "summary": "What the Elements does well and badly: undefined terms, common notions, postulates, and propositions in logical order.",
+     "terms": [
+      "definition",
+      "common notions",
+      "postulates"
+     ]
+    },
+    {
+     "title": "2.2 The Isosceles Triangle Theorem and SAS",
+     "start": 35,
+     "end": 36,
+     "summary": "SAS assumed via superposition, and the isosceles triangle theorem proved from it.",
+     "terms": [
+      "isosceles triangle theorem",
+      "SAS",
+      "pons asinorum"
+     ]
+    },
+    {
+     "title": "2.3 Variants of the Parallel Axiom",
+     "start": 37,
+     "end": 39,
+     "summary": "Statements equivalent to the parallel axiom: Playfair, angle sum, similar triangles.",
+     "terms": [
+      "parallel axiom",
+      "Playfair axiom",
+      "angle sum"
+     ]
+    },
+    {
+     "title": "2.4 The Pythagorean Theorem",
+     "start": 40,
+     "end": 40,
+     "summary": "Book I's climax, I.47, and how it uses parallels and area.",
+     "terms": [
+      "Proposition I.47"
+     ]
+    },
+    {
+     "title": "2.5 Glimpses of Algebra",
+     "start": 41,
+     "end": 43,
+     "summary": "Book II's geometric algebra and why products of lengths limited it.",
+     "terms": [
+      "geometric algebra",
+      "Book II"
+     ]
+    },
+    {
+     "title": "2.6 Number Theory and Induction",
+     "start": 44,
+     "end": 46,
+     "summary": "Books VII–IX: the Euclidean algorithm, primes, and arguments that are induction in all but name.",
+     "terms": [
+      "Euclidean algorithm",
+      "gcd",
+      "prime divisor property",
+      "induction"
+     ]
+    },
+    {
+     "title": "2.7 Geometric Series",
+     "start": 47,
+     "end": 50,
+     "summary": "Summing geometric series in Euclid and Archimedes's area of the parabola.",
+     "terms": [
+      "geometric series",
+      "Archimedes"
+     ]
+    }
+   ],
+   "summary": "Euclid's *Elements* as the first book of definitions, theorems and proofs in logical order, read critically: SAS taken on trust, the many equivalent forms of the parallel axiom, the Pythagorean theorem as Book I's goal, geometric algebra, number theory with an implicit induction, and summing geometric series.\n\n*Landmark works:* Euclid, *Elements* (Heath's translation; Byrne's colour edition); Playfair, *Elements of Geometry* (Playfair's axiom).",
+   "links": [
+    [
+     "Carr, Synopsis · Elementary geometry",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/carr-synopsis-of-pure-mathematics/ch6"
+    ],
+    [
+     "Newstead, Infinite Descent · 7 Number theory",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch8"
+    ],
+    [
+     "Rosen, Discrete Mathematics · 5 Induction and Recursion",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/rosen-discrete-mathematics/ch5"
+    ]
+   ]
+  },
+  {
+   "title": "3. After Euclid",
+   "start": 54,
+   "end": 75,
+   "sections": [
+    {
+     "title": "3.1 Incidence",
+     "start": 55,
+     "end": 55,
+     "summary": "Hilbert's first axiom group, on which points lie on which lines.",
+     "terms": [
+      "Hilbert axioms",
+      "incidence"
+     ]
+    },
+    {
+     "title": "3.2 Order",
+     "start": 56,
+     "end": 58,
+     "summary": "Betweenness and Pasch's axiom, the assumptions Euclid never stated.",
+     "terms": [
+      "betweenness",
+      "Pasch axiom"
+     ]
+    },
+    {
+     "title": "3.3 Congruence",
+     "start": 59,
+     "end": 59,
+     "summary": "Congruence axioms replacing superposition, and arithmetic of segments giving a field.",
+     "terms": [
+      "congruence axioms",
+      "segment arithmetic"
+     ]
+    },
+    {
+     "title": "3.4 Completeness",
+     "start": 60,
+     "end": 61,
+     "summary": "The completeness axiom and the Archimedean property, matching the line to ℝ.",
+     "terms": [
+      "completeness axiom",
+      "Archimedean"
+     ]
+    },
+    {
+     "title": "3.5 The Euclidean Plane",
+     "start": 62,
+     "end": 64,
+     "summary": "Proof that a model of Hilbert's axioms is ℝ² with Pythagorean distance.",
+     "terms": [
+      "model ℝ²",
+      "coordinates"
+     ]
+    },
+    {
+     "title": "3.6 The Triangle Inequality",
+     "start": 65,
+     "end": 65,
+     "summary": "The triangle inequality as a theorem, with the light-reflection argument.",
+     "terms": [
+      "triangle inequality"
+     ]
+    },
+    {
+     "title": "3.7 Projective Geometry",
+     "start": 66,
+     "end": 69,
+     "summary": "Adding a line at infinity: the projective plane and perspective drawing.",
+     "terms": [
+      "projective plane",
+      "line at infinity",
+      "perspective"
+     ]
+    },
+    {
+     "title": "3.8 The Pappus and Desargues Theorems",
+     "start": 70,
+     "end": 73,
+     "summary": "Pappus and Desargues theorems and how they force commutative and associative multiplication.",
+     "terms": [
+      "Pappus theorem",
+      "Desargues theorem",
+      "coordinatization",
+      "division ring"
+     ]
+    }
+   ],
+   "summary": "Hilbert's repair of Euclid: axiom groups for incidence, order (Pasch), congruence and completeness, then the proof that the Euclidean plane is exactly ℝ², the triangle inequality as a theorem, and projective geometry, where the Pappus and Desargues theorems turn out to encode the algebra (commutativity, associativity) of the underlying field.\n\n*Landmark works:* Hilbert, *Grundlagen der Geometrie* (1899); Pasch on betweenness; Desargues, *Brouillon projet* (1639); Hessenberg (1905), Desargues from Pappus.",
+   "links": [
+    [
+     "Goldman, Geometric Structures · 2 Projective geometry",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/goldman-geometric-structures-on-manifolds/ch2"
+    ],
+    [
+     "Tarski, Introduction to Logic · deductive method",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/tarski-introduction-to-logic"
+    ]
+   ]
+  },
+  {
+   "title": "4. Algebra",
+   "start": 76,
+   "end": 106,
+   "sections": [
+    {
+     "title": "4.1 Quadratic Equations",
+     "start": 77,
+     "end": 78,
+     "summary": "Solving quadratics by completing the square, from Babylon to al-Khwārizmī.",
+     "terms": [
+      "completing the square",
+      "al-Khwārizmī"
+     ]
+    },
+    {
+     "title": "4.2 Cubic Equations",
+     "start": 79,
+     "end": 82,
+     "summary": "The cubic formula, the casus irreducibilis, and Bombelli's calculations with √−1.",
+     "terms": [
+      "cubic formula",
+      "Cardano",
+      "Bombelli",
+      "complex numbers"
+     ]
+    },
+    {
+     "title": "4.3 Algebra as “Universal Arithmetick”",
+     "start": 83,
+     "end": 83,
+     "summary": "Newton's view of algebra as general arithmetic, and the question of what its axioms are.",
+     "terms": [
+      "Newton",
+      "algebraic identities as theorems"
+     ]
+    },
+    {
+     "title": "4.4 Polynomials and Symmetric Functions",
+     "start": 84,
+     "end": 87,
+     "summary": "Symmetric functions of the roots, and the theorem that every symmetric polynomial is a polynomial in them.",
+     "terms": [
+      "symmetric polynomials",
+      "fundamental theorem of symmetric polynomials"
+     ]
+    },
+    {
+     "title": "4.5 Modern Algebra: Groups",
+     "start": 88,
+     "end": 91,
+     "summary": "Permutations of roots, Lagrange and Galois, and the group concept.",
+     "terms": [
+      "groups",
+      "permutations",
+      "Galois",
+      "unsolvability of quintic"
+     ]
+    },
+    {
+     "title": "4.6 Modern Algebra: Fields and Rings",
+     "start": 92,
+     "end": 95,
+     "summary": "Field and ring axioms extracted from arithmetic, including finite fields.",
+     "terms": [
+      "field axioms",
+      "ring",
+      "finite fields"
+     ]
+    },
+    {
+     "title": "4.7 Linear Algebra",
+     "start": 96,
+     "end": 96,
+     "summary": "Elimination for linear equations from the Chinese Nine Chapters to determinants.",
+     "terms": [
+      "Gaussian elimination",
+      "Nine Chapters",
+      "determinants"
+     ]
+    },
+    {
+     "title": "4.8 Modern Algebra: Vector Spaces",
+     "start": 97,
+     "end": 99,
+     "summary": "Vector spaces, linear independence, basis and dimension, from Grassmann and Peano.",
+     "terms": [
+      "vector space",
+      "basis",
+      "dimension",
+      "Grassmann"
+     ]
+    }
+   ],
+   "summary": "Algebra from equation-solving to structure: quadratics and al-Khwārizmī, the cubic formula and Bombelli's complex numbers, Newton's \"universal arithmetick\", symmetric functions, then groups (Galois), fields and rings, the old Chinese and new linear algebra, and vector spaces, with the axioms of each extracted from what earlier proofs had used.\n\n*Landmark works:* al-Khwārizmī's *Algebra*; Cardano, *Ars magna* (1545); Bombelli, *L'algebra* (1572); Newton, *Universal Arithmetick* (1728); Lagrange (1770); Galois (1831); Grassmann, *Ausdehnungslehre* (1844/1862); Peano, *Calcolo geometrico* (1888).",
+   "links": [
+    [
+     "Carr, Synopsis · Theory of equations",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/carr-synopsis-of-pure-mathematics/ch3"
+    ],
+    [
+     "Blyth, Module Theory · 1 Modules; vector spaces",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/blyth-module-theory"
+    ],
+    [
+     "Treil, Linear Algebra Done Wrong",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/linear-algebra-done-wrong"
+    ]
+   ]
+  },
+  {
+   "title": "5. Algebraic Geometry",
+   "start": 107,
+   "end": 124,
+   "sections": [
+    {
+     "title": "5.1 Conic Sections",
+     "start": 108,
+     "end": 109,
+     "summary": "Cutting a cone: ellipse, parabola, hyperbola, and the focal property via Dandelin spheres.",
+     "terms": [
+      "ellipse",
+      "parabola",
+      "hyperbola",
+      "Dandelin spheres"
+     ]
+    },
+    {
+     "title": "5.2 Fermat and Descartes",
+     "start": 110,
+     "end": 111,
+     "summary": "Coordinates and the reduction of curves to equations.",
+     "terms": [
+      "coordinate geometry",
+      "Fermat",
+      "Descartes"
+     ]
+    },
+    {
+     "title": "5.3 Algebraic Curves",
+     "start": 112,
+     "end": 114,
+     "summary": "Classifying curves by degree, and Descartes's restriction to algebraic curves.",
+     "terms": [
+      "degree",
+      "algebraic curve"
+     ]
+    },
+    {
+     "title": "5.4 Cubic Curves",
+     "start": 115,
+     "end": 117,
+     "summary": "Newton's cubic curves, projective completion, and their reduction to a few types.",
+     "terms": [
+      "cubic curves",
+      "Newton classification",
+      "projective completion"
+     ]
+    },
+    {
+     "title": "5.5 Bézout’s Theorem",
+     "start": 118,
+     "end": 119,
+     "summary": "Bézout's count of intersection points, and the role of complex and infinite points.",
+     "terms": [
+      "Bézout theorem",
+      "intersection multiplicity"
+     ]
+    },
+    {
+     "title": "5.6 Linear Algebra and Geometry",
+     "start": 120,
+     "end": 122,
+     "summary": "Vectors, inner product and isometries as a linear-algebra route to Euclidean geometry.",
+     "terms": [
+      "inner product",
+      "isometries",
+      "vector geometry"
+     ]
+    }
+   ],
+   "summary": "Geometry by coordinates: conic sections from Apollonius to Fermat and Descartes, algebraic curves classified by degree, Newton's cubic curves, Bézout's theorem on how many points two curves share (once complex and infinite points are counted), and how linear algebra recovers Euclidean geometry.\n\n*Landmark works:* Apollonius, *Conics*; Descartes, *La Géométrie* (1637); Newton on cubic curves; Cramer, *Introduction à l'analyse des lignes courbes algébriques* (1750).",
+   "links": [
+    [
+     "Carr, Synopsis · Geometrical conics",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/carr-synopsis-of-pure-mathematics/ch7"
+    ],
+    [
+     "Carr, Synopsis · Plane coordinate geometry",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/carr-synopsis-of-pure-mathematics/ch13"
+    ]
+   ]
+  },
+  {
+   "title": "6. Calculus",
+   "start": 125,
+   "end": 159,
+   "sections": [
+    {
+     "title": "6.1 From Leonardo to Harriot",
+     "start": 126,
+     "end": 127,
+     "summary": "Infinite geometric processes by Leonardo and Harriot that anticipate calculus.",
+     "terms": [
+      "Leonardo",
+      "Harriot",
+      "loxodrome",
+      "limits"
+     ]
+    },
+    {
+     "title": "6.2 Infinite Sums",
+     "start": 128,
+     "end": 131,
+     "summary": "Infinite series, divergence of the harmonic series, and Mādhava's arctangent series.",
+     "terms": [
+      "infinite series",
+      "harmonic series",
+      "Mādhava"
+     ]
+    },
+    {
+     "title": "6.3 Newton’s Binomial Series",
+     "start": 132,
+     "end": 133,
+     "summary": "Newton's series for fractional powers, and series for sine.",
+     "terms": [
+      "binomial series",
+      "fractional exponents"
+     ]
+    },
+    {
+     "title": "6.4 Euler’s Solution of the Basel Problem",
+     "start": 134,
+     "end": 136,
+     "summary": "Euler's bold factorization of sine and the sum of reciprocal squares, later made rigorous.",
+     "terms": [
+      "Basel problem",
+      "ζ(2) = π²/6",
+      "Euler product for sine"
+     ]
+    },
+    {
+     "title": "6.5 Rates of Change",
+     "start": 137,
+     "end": 140,
+     "summary": "Derivatives as rates of change, the slopes of tangents, and the product rule.",
+     "terms": [
+      "derivative",
+      "tangent",
+      "rate of change"
+     ]
+    },
+    {
+     "title": "6.6 Area and Volume",
+     "start": 141,
+     "end": 144,
+     "summary": "Archimedes's and Cavalieri's areas and volumes and the integral of x^p.",
+     "terms": [
+      "quadrature",
+      "parabola",
+      "Cavalieri",
+      "volume"
+     ]
+    },
+    {
+     "title": "6.7 Infinitesimal Algebra and Geometry",
+     "start": 145,
+     "end": 150,
+     "summary": "Leibniz's infinitesimals, the fundamental theorem of calculus, and what it silently assumes.",
+     "terms": [
+      "infinitesimals",
+      "Leibniz",
+      "fundamental theorem of calculus"
+     ]
+    },
+    {
+     "title": "6.8 The Calculus of Series",
+     "start": 151,
+     "end": 152,
+     "summary": "Calculating with power series: differentiation and integration term by term.",
+     "terms": [
+      "power series",
+      "term-by-term integration"
+     ]
+    },
+    {
+     "title": "6.9 Algebraic Functions and Their Integrals",
+     "start": 153,
+     "end": 156,
+     "summary": "Integrals of algebraic functions and the arrival of elliptic integrals and functions.",
+     "terms": [
+      "algebraic functions",
+      "elliptic integrals",
+      "arc length"
+     ]
+    }
+   ],
+   "summary": "Calculus as a story of infinite processes made calculable: pre-calculus limits from Leonardo to Harriot, infinite sums, Newton's binomial series, Euler's solution of the Basel problem, derivatives, areas and volumes, Leibniz's infinitesimals and their hidden assumptions, power-series calculus, and integrals of algebraic functions leading toward elliptic functions.\n\n*Landmark works:* Archimedes, *The Method* and *Quadrature of the Parabola*; Mādhava's series; Harriot's papers; Newton's *Principia* (1687); Leibniz, *Nova methodus* (1684); Euler, *Introductio in analysin infinitorum* (1748); Jacobi, *Fundamenta nova* (1829).",
+   "links": [
+    [
+     "Carr, Synopsis · Differential calculus",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/carr-synopsis-of-pure-mathematics/ch8"
+    ],
+    [
+     "Carr, Synopsis · Integral calculus",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/carr-synopsis-of-pure-mathematics/ch9"
+    ]
+   ]
+  },
+  {
+   "title": "7. Number Theory",
+   "start": 160,
+   "end": 205,
+   "sections": [
+    {
+     "title": "7.1 Elementary Number Theory",
+     "start": 161,
+     "end": 164,
+     "summary": "Induction-based proofs of unique factorization and Fermat's little theorem.",
+     "terms": [
+      "induction",
+      "Fermat little theorem",
+      "unique prime factorization"
+     ]
+    },
+    {
+     "title": "7.2 Pythagorean Triples",
+     "start": 165,
+     "end": 168,
+     "summary": "Pythagorean triples via rational points on the unit circle.",
+     "terms": [
+      "rational points",
+      "chord construction",
+      "parametrization"
+     ]
+    },
+    {
+     "title": "7.3 Fermat’s Last Theorem",
+     "start": 169,
+     "end": 172,
+     "summary": "Fermat's descent proof for fourth powers and the long road to Wiles.",
+     "terms": [
+      "Fermat last theorem",
+      "infinite descent",
+      "n = 4"
+     ]
+    },
+    {
+     "title": "7.4 Geometry and Calculus in Number Theory",
+     "start": 173,
+     "end": 178,
+     "summary": "Pell's equation, sums of squares, and geometric and analytic arguments in arithmetic.",
+     "terms": [
+      "Pell equation",
+      "Lagrange four squares",
+      "lattice points"
+     ]
+    },
+    {
+     "title": "7.5 Gaussian Integers",
+     "start": 179,
+     "end": 185,
+     "summary": "Gaussian integers, their primes, and which primes are sums of two squares.",
+     "terms": [
+      "Gaussian integers",
+      "Gaussian primes",
+      "sums of two squares"
+     ]
+    },
+    {
+     "title": "7.6 Algebraic Number Theory",
+     "start": 186,
+     "end": 188,
+     "summary": "Euler's use of ℤ[√−2] to solve y³ = x² + 2, and the risks of assuming unique factorization.",
+     "terms": [
+      "algebraic integers",
+      "Euler y³ = x² + 2"
+     ]
+    },
+    {
+     "title": "7.7 Algebraic Number Fields",
+     "start": 189,
+     "end": 192,
+     "summary": "Number fields, norms, and when a Euclidean division algorithm exists.",
+     "terms": [
+      "number field",
+      "norm",
+      "Euclidean division in ℤ[√−2]"
+     ]
+    },
+    {
+     "title": "7.8 Rings and Ideals",
+     "start": 193,
+     "end": 197,
+     "summary": "Dedekind's ideals, illustrated by the failure of unique factorization in ℤ[√−5].",
+     "terms": [
+      "ideal",
+      "Dedekind",
+      "ℤ[√−5] failure of unique factorization"
+     ]
+    },
+    {
+     "title": "7.9 Divisibility and Prime Ideals",
+     "start": 198,
+     "end": 200,
+     "summary": "Prime ideals and the restoration of unique factorization for ideals.",
+     "terms": [
+      "prime ideal",
+      "ideal factorization"
+     ]
+    }
+   ],
+   "summary": "Number theory from Euclid to Dedekind: elementary results by induction, Pythagorean triples via rational points on the circle, Fermat's last theorem and descent, geometry and calculus in number theory, Gaussian integers, Euler's use of algebraic integers, number fields, and Dedekind's rings and ideals that restore unique factorization.\n\n*Landmark works:* Diophantus, *Arithmetica* (Heath); Fibonacci, *Liber quadratorum* (1225); Fermat's marginal note; Euler, *Elements of Algebra* (1770); Gauss, *Disquisitiones arithmeticae* (1801); Dirichlet–Dedekind, *Vorlesungen über Zahlentheorie* (1863); Wiles (1995).",
+   "links": [
+    [
+     "Newstead, Infinite Descent · 7 Number theory",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch8"
+    ],
+    [
+     "Rosen, Discrete Mathematics · 4 Number Theory and Cryptography",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/rosen-discrete-mathematics/ch4"
+    ],
+    [
+     "Blyth, Module Theory · 18 Modules over a PID",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/blyth-module-theory/ch18"
+    ]
+   ]
+  },
+  {
+   "title": "8. The Fundamental Theorem of Algebra",
+   "start": 206,
+   "end": 216,
+   "sections": [
+    {
+     "title": "8.1 The Theorem before Its Proof",
+     "start": 207,
+     "end": 208,
+     "summary": "The statement of FTA and its use long before any proof.",
+     "terms": [
+      "fundamental theorem of algebra",
+      "FTA"
+     ]
+    },
+    {
+     "title": "8.2 Early “Proofs” of FTA and Their Gaps",
+     "start": 209,
+     "end": 209,
+     "summary": "d'Alembert's and Gauss's attempts and where each relied on unproved continuity facts.",
+     "terms": [
+      "d’Alembert lemma",
+      "Gauss 1799",
+      "gaps"
+     ]
+    },
+    {
+     "title": "8.3 Continuity and the Real Numbers",
+     "start": 210,
+     "end": 211,
+     "summary": "Why the minimum of |p(z)| needs properties of ℝ no one had yet proved.",
+     "terms": [
+      "continuity",
+      "least upper bound",
+      "Bolzano"
+     ]
+    },
+    {
+     "title": "8.4 Dedekind’s Definition of Real Numbers",
+     "start": 212,
+     "end": 213,
+     "summary": "Bolzano's least upper bound property and Dedekind's construction of ℝ by cuts.",
+     "terms": [
+      "Dedekind cuts",
+      "completeness of ℝ"
+     ]
+    },
+    {
+     "title": "8.5 The Algebraist’s Fundamental Theorem",
+     "start": 214,
+     "end": 215,
+     "summary": "A proof using only the intermediate value theorem plus algebra of symmetric functions.",
+     "terms": [
+      "intermediate value theorem",
+      "symmetric functions proof",
+      "Gauss 1816"
+     ]
+    }
+   ],
+   "summary": "The fundamental theorem of algebra as the case that exposed analysis: believed long before it was proved, attempted by d'Alembert and Gauss with gaps that all rested on unproved properties of continuity, until Bolzano and Dedekind made the real numbers complete; ends with the algebraist's proof that needs only a sliver of analysis.\n\n*Landmark works:* d'Alembert (1746); Gauss's proofs of 1799 and 1816; Bolzano, *Rein analytischer Beweis* (1817); Dedekind, *Stetigkeit und irrationale Zahlen* (1872).",
+   "links": [
+    [
+     "Newstead, Infinite Descent · 9 Real numbers",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch10"
+    ],
+    [
+     "HoTT Book · 11 Real numbers (Dedekind and Cauchy reals)",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hott-book/ch12"
+    ]
+   ]
+  },
+  {
+   "title": "9. Non-Euclidean Geometry",
+   "start": 217,
+   "end": 242,
+   "sections": [
+    {
+     "title": "9.1 The Parallel Axiom",
+     "start": 218,
+     "end": 218,
+     "summary": "Attempts to prove the parallel axiom, culminating in Saccheri's near-discovery.",
+     "terms": [
+      "parallel axiom",
+      "Saccheri",
+      "independence"
+     ]
+    },
+    {
+     "title": "9.2 Spherical Geometry",
+     "start": 219,
+     "end": 221,
+     "summary": "Geometry on the sphere: great circles, angle excess, and Harriot's area theorem.",
+     "terms": [
+      "spherical geometry",
+      "Harriot area theorem",
+      "angle excess"
+     ]
+    },
+    {
+     "title": "9.3 A Planar Model of Spherical Geometry",
+     "start": 222,
+     "end": 224,
+     "summary": "Stereographic projection as a conformal planar model of the sphere.",
+     "terms": [
+      "stereographic projection",
+      "conformal"
+     ]
+    },
+    {
+     "title": "9.4 Differential Geometry",
+     "start": 225,
+     "end": 229,
+     "summary": "Gauss's curvature of surfaces and its intrinsic nature.",
+     "terms": [
+      "Gaussian curvature",
+      "theorema egregium"
+     ]
+    },
+    {
+     "title": "9.5 Geometry of Constant Curvature",
+     "start": 230,
+     "end": 233,
+     "summary": "Surfaces of constant curvature, the pseudosphere, and local models of non-Euclidean geometry.",
+     "terms": [
+      "pseudosphere",
+      "tractrix",
+      "constant negative curvature"
+     ]
+    },
+    {
+     "title": "9.6 Beltrami’s Models of Hyperbolic Geometry",
+     "start": 234,
+     "end": 237,
+     "summary": "Beltrami's projective and conformal disk models of the whole hyperbolic plane.",
+     "terms": [
+      "Beltrami–Klein model",
+      "Poincaré disk",
+      "half-plane model"
+     ]
+    },
+    {
+     "title": "9.7 Geometry of Complex Numbers",
+     "start": 238,
+     "end": 240,
+     "summary": "The half-plane model, linear fractional maps as isometries, and models as consistency proofs.",
+     "terms": [
+      "linear fractional transformations",
+      "hyperbolic plane",
+      "relative consistency"
+     ]
+    }
+   ],
+   "summary": "How the parallel axiom was shown independent: Saccheri's near-miss, spherical geometry and its planar model, Gauss's differential geometry and curvature, surfaces of constant negative curvature, Beltrami's models of the hyperbolic plane, and the half-plane and disk models in complex numbers, which make relative consistency a matter of building a model.\n\n*Landmark works:* Saccheri, *Euclid Vindicated* (1733); Lobachevsky (1829); J. Bolyai, *Appendix* (1832); Gauss, *Disquisitiones generales circa superficies curvas* (1827); Riemann, *Über die Hypothesen* (1854); Beltrami, *Saggio* (1868); Klein (1871).",
+   "links": [
+    [
+     "Goldman, Geometric Structures · 3 Duality and non-Euclidean geometry",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/goldman-geometric-structures-on-manifolds/ch3"
+    ],
+    [
+     "Goldman · 12 Hyperbolicity",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/goldman-geometric-structures-on-manifolds/ch12"
+    ],
+    [
+     "Carr, Synopsis · Spherical trigonometry",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/carr-synopsis-of-pure-mathematics/ch5"
+    ]
+   ]
+  },
+  {
+   "title": "10. Topology",
+   "start": 243,
+   "end": 277,
+   "sections": [
+    {
+     "title": "10.1 Graphs",
+     "start": 244,
+     "end": 248,
+     "summary": "Euler's Königsberg solution as the start of graph theory, and basic graph proofs.",
+     "terms": [
+      "Königsberg bridges",
+      "Euler path",
+      "graph"
+     ]
+    },
+    {
+     "title": "10.2 The Euler Polyhedron Formula",
+     "start": 249,
+     "end": 253,
+     "summary": "Euler's V − E + F = 2, its counterexamples, and a rigorous proof via spanning trees.",
+     "terms": [
+      "V − E + F = 2",
+      "spanning tree",
+      "Jordan curve theorem for polygons"
+     ]
+    },
+    {
+     "title": "10.3 Euler Characteristic and Genus",
+     "start": 254,
+     "end": 255,
+     "summary": "Euler characteristic, genus, and how they classify polyhedral surfaces.",
+     "terms": [
+      "Euler characteristic",
+      "genus"
+     ]
+    },
+    {
+     "title": "10.4 Algebraic Curves as Surfaces",
+     "start": 256,
+     "end": 258,
+     "summary": "Riemann's view of complex algebraic curves as surfaces.",
+     "terms": [
+      "Riemann surface",
+      "branch points"
+     ]
+    },
+    {
+     "title": "10.5 Topology of Surfaces",
+     "start": 259,
+     "end": 264,
+     "summary": "One- and two-sided surfaces, the classification, and Dehn's algorithm on fundamental groups.",
+     "terms": [
+      "orientability",
+      "classification of surfaces",
+      "fundamental group",
+      "Dehn algorithm"
+     ]
+    },
+    {
+     "title": "10.6 Curve Singularities and Knots",
+     "start": 265,
+     "end": 267,
+     "summary": "How singular points of complex curves produce torus knots.",
+     "terms": [
+      "torus knots",
+      "singularities",
+      "trefoil"
+     ]
+    },
+    {
+     "title": "10.7 Reidemeister Moves",
+     "start": 268,
+     "end": 270,
+     "summary": "Reidemeister's three moves on knot diagrams.",
+     "terms": [
+      "Reidemeister moves",
+      "knot diagrams"
+     ]
+    },
+    {
+     "title": "10.8 Simple Knot Invariants",
+     "start": 271,
+     "end": 275,
+     "summary": "Invariants unchanged by the moves, such as tricolourability, proving knots are knotted.",
+     "terms": [
+      "knot invariants",
+      "tricolourability",
+      "unknot"
+     ]
+    }
+   ],
+   "summary": "Topology as a field whose proofs lagged its intuitions: Euler's graphs and polyhedron formula (and its counterexamples), Euler characteristic and genus, Riemann surfaces of algebraic curves, classification of surfaces, singularities of curves giving knots, Reidemeister moves, and simple knot invariants such as colourability.\n\n*Landmark works:* Euler, Königsberg bridges (1736); Riemann (1851, 1857) on Riemann surfaces; Poincaré, *Analysis situs* (1895, 1904); Dehn (1910, 1912); Reidemeister, *Elementare Begründung der Knotentheorie* (1927).",
+   "links": [
+    [
+     "Prasolov, Intuitive Topology · 2 Knots and Links",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/prasolov-intuitive-topology/ch3"
+    ],
+    [
+     "Prasolov · 4 A Knot Invariant",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/prasolov-intuitive-topology/ch5"
+    ],
+    [
+     "Prasolov · 9 Two-Dimensional Surfaces",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/prasolov-intuitive-topology/ch10"
+    ],
+    [
+     "Rosen · 10 Graphs",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/rosen-discrete-mathematics/ch10"
+    ]
+   ]
+  },
+  {
+   "title": "11. Arithmetization",
+   "start": 278,
+   "end": 305,
+   "sections": [
+    {
+     "title": "11.1 The Completeness of R",
+     "start": 279,
+     "end": 279,
+     "summary": "Least upper bounds and the completeness of ℝ revisited.",
+     "terms": [
+      "completeness",
+      "least upper bound"
+     ]
+    },
+    {
+     "title": "11.2 The Line, the Plane, and Space",
+     "start": 280,
+     "end": 280,
+     "summary": "Cauchy sequences, and ℝⁿ with Euclidean distance as a model of space.",
+     "terms": [
+      "Cauchy sequence",
+      "ℝⁿ",
+      "Euclidean distance"
+     ]
+    },
+    {
+     "title": "11.3 Continuous Functions",
+     "start": 281,
+     "end": 282,
+     "summary": "Continuity defined by ε and δ.",
+     "terms": [
+      "continuity",
+      "ε–δ"
+     ]
+    },
+    {
+     "title": "11.4 Defining “Function” and “Integral”",
+     "start": 283,
+     "end": 287,
+     "summary": "Fourier series forcing general definitions of function and integral.",
+     "terms": [
+      "Fourier series",
+      "Dirichlet function",
+      "Riemann integral"
+     ]
+    },
+    {
+     "title": "11.5 Continuity and Differentiability",
+     "start": 288,
+     "end": 290,
+     "summary": "Continuous nowhere-differentiable functions and space-filling curves.",
+     "terms": [
+      "nowhere-differentiable function",
+      "Koch curve",
+      "Peano curve"
+     ]
+    },
+    {
+     "title": "11.6 Uniformity",
+     "start": 291,
+     "end": 293,
+     "summary": "Uniform convergence and uniform continuity.",
+     "terms": [
+      "uniform convergence",
+      "uniform continuity"
+     ]
+    },
+    {
+     "title": "11.7 Compactness",
+     "start": 294,
+     "end": 298,
+     "summary": "Compactness, Heine–Borel and Bolzano–Weierstrass, with extreme values and the FTA minimum.",
+     "terms": [
+      "compactness",
+      "Heine–Borel",
+      "Bolzano–Weierstrass",
+      "extreme value theorem"
+     ]
+    },
+    {
+     "title": "11.8 Encoding Continuous Functions",
+     "start": 299,
+     "end": 300,
+     "summary": "Continuous functions determined by their values on rationals, so coded by reals.",
+     "terms": [
+      "encoding continuous functions",
+      "values on rationals"
+     ]
+    }
+   ],
+   "summary": "The nineteenth-century rebuilding of analysis on ℝ: completeness and the Cauchy criterion, ℝⁿ as a model of space, continuity, what \"function\" and \"integral\" mean after Fourier series, continuous nowhere-differentiable and space-filling curves, uniform convergence and continuity, compactness (Heine–Borel, Bolzano–Weierstrass), and coding continuous functions by real numbers.\n\n*Landmark works:* Cauchy, *Cours d'analyse* (1821); Fourier, *Théorie analytique de la chaleur* (1822); Dirichlet (1829); Riemann's integral; Weierstrass's nowhere-differentiable function; Peano's space-filling curve (1890).",
+   "links": [
+    [
+     "Newstead, Infinite Descent · 9 Real numbers",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch10"
+    ],
+    [
+     "HoTT Book · 11 Real numbers",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hott-book/ch12"
+    ]
+   ]
+  },
+  {
+   "title": "12. Set Theory",
+   "start": 306,
+   "end": 330,
+   "sections": [
+    {
+     "title": "12.1 A Very Brief History of Infinity",
+     "start": 307,
+     "end": 308,
+     "summary": "From Aristotle's potential infinity to Cantor's acceptance of completed infinite sets.",
+     "terms": [
+      "potential vs actual infinity",
+      "Galileo"
+     ]
+    },
+    {
+     "title": "12.2 Equinumerous Sets",
+     "start": 309,
+     "end": 314,
+     "summary": "Bijections, countability of rationals and algebraic numbers, and the diagonal argument.",
+     "terms": [
+      "countable",
+      "bijection",
+      "diagonal argument",
+      "uncountability of ℝ"
+     ]
+    },
+    {
+     "title": "12.3 Sets Equinumerous with R",
+     "start": 315,
+     "end": 317,
+     "summary": "Sets of the same size as ℝ, including ℝ², and the continuum question.",
+     "terms": [
+      "Cantor–Schröder–Bernstein",
+      "ℝ² ~ ℝ",
+      "continuum hypothesis"
+     ]
+    },
+    {
+     "title": "12.4 Ordinal Numbers",
+     "start": 318,
+     "end": 319,
+     "summary": "Transfinite counting with ordinals and well-orderings.",
+     "terms": [
+      "ordinals",
+      "ω",
+      "transfinite induction"
+     ]
+    },
+    {
+     "title": "12.5 Realizing Ordinals by Sets",
+     "start": 320,
+     "end": 322,
+     "summary": "Von Neumann's realization of ordinals as sets.",
+     "terms": [
+      "von Neumann ordinals",
+      "well-ordering"
+     ]
+    },
+    {
+     "title": "12.6 Ordering Sets by Rank",
+     "start": 323,
+     "end": 324,
+     "summary": "The cumulative hierarchy Vα and the rank of a set.",
+     "terms": [
+      "rank",
+      "cumulative hierarchy Vα"
+     ]
+    },
+    {
+     "title": "12.7 Inaccessibility",
+     "start": 325,
+     "end": 325,
+     "summary": "Inaccessible levels that the power set and replacement cannot reach.",
+     "terms": [
+      "inaccessible cardinal"
+     ]
+    },
+    {
+     "title": "12.8 Paradoxes of the Infinite",
+     "start": 326,
+     "end": 326,
+     "summary": "Russell's and related paradoxes and why they demanded axioms.",
+     "terms": [
+      "Russell paradox",
+      "Burali-Forti"
+     ]
+    }
+   ],
+   "summary": "Cantor's actual infinity and its consequences: equinumerous sets and the countability of rationals and algebraic numbers, the diagonal argument and sets the size of ℝ, ordinals and their realization as von Neumann sets, the cumulative hierarchy Vα ordered by rank, inaccessible cardinals, and the paradoxes that forced axiomatization.\n\n*Landmark works:* Bolzano, *Paradoxien des Unendlichen* (1851); Cantor, *Grundlagen einer allgemeinen Mannigfaltigkeitslehre* (1883); Dedekind, *Was sind und was sollen die Zahlen?* (1888); Hausdorff, *Grundzüge der Mengenlehre* (1914); Brouwer (1912) on invariance of dimension.",
+   "links": [
+    [
+     "Newstead, Infinite Descent · 10 Infinity",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch11"
+    ],
+    [
+     "Hammack, Book of Proof · IV Relations, Functions and Cardinality",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hammack-book-of-proof/ch4"
+    ],
+    [
+     "HoTT Book · 10 Set theory",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hott-book/ch11"
+    ],
+    [
+     "Knuth, Surreal Numbers",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/surreal-numbers"
+    ]
+   ]
+  },
+  {
+   "title": "13. Axioms for Numbers, Geometry, and Sets",
+   "start": 331,
+   "end": 343,
+   "sections": [
+    {
+     "title": "13.1 Peano Arithmetic",
+     "start": 332,
+     "end": 334,
+     "summary": "Peano's axioms, recursive definitions of sum and product, and first-order PA with an induction schema.",
+     "terms": [
+      "Peano axioms",
+      "PA",
+      "induction schema",
+      "recursive definitions of + and ×"
+     ]
+    },
+    {
+     "title": "13.2 Geometry Axioms",
+     "start": 335,
+     "end": 336,
+     "summary": "Modern axioms for Euclidean and hyperbolic geometry and their models.",
+     "terms": [
+      "geometry axioms",
+      "hyperboloid model"
+     ]
+    },
+    {
+     "title": "13.3 Axioms for Real Numbers",
+     "start": 337,
+     "end": 338,
+     "summary": "ℝ characterized as a complete ordered field.",
+     "terms": [
+      "complete ordered field",
+      "Archimedean"
+     ]
+    },
+    {
+     "title": "13.4 Axioms for Set Theory",
+     "start": 339,
+     "end": 341,
+     "summary": "The ZF axioms and how they mirror the start/successor/induction pattern of PA.",
+     "terms": [
+      "ZF",
+      "extensionality",
+      "power set",
+      "replacement",
+      "foundation",
+      "infinity"
+     ]
+    }
+   ],
+   "summary": "The axiom systems that the earlier chapters were heading toward: Peano arithmetic (second-order and first-order with an induction schema), modern geometry axioms and models of the hyperbolic plane, axioms characterizing ℝ as the complete ordered field, and the Zermelo–Fraenkel axioms for sets.\n\n*Landmark works:* Grassmann, *Lehrbuch der Arithmetik* (1861); Dedekind (1888); Peano's axioms (1889); Hilbert (1899); Zermelo, *Untersuchungen über die Grundlagen der Mengenlehre* (1908); Fraenkel (1922); Skolem (1922).",
+   "links": [
+    [
+     "Newstead, Infinite Descent · 4 Mathematical induction (Peano)",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch5"
+    ],
+    [
+     "Sullivan · Rigorous Mathematical Induction",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/sullivan-everything-you-wanted-to-know-about-mathematics/ch5"
+    ],
+    [
+     "Theorem Proving in Lean 4 · 7 Inductive Types",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/theorem-proving-in-lean-4/ch7"
+    ],
+    [
+     "Tarski · Applications of logic (constructing arithmetic)",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/tarski-introduction-to-logic/ch2"
+    ]
+   ]
+  },
+  {
+   "title": "14. The Axiom of Choice",
+   "start": 344,
+   "end": 361,
+   "sections": [
+    {
+     "title": "14.1 AC and Infinity",
+     "start": 345,
+     "end": 345,
+     "summary": "AC stated, and its use in showing every infinite set has a countable subset.",
+     "terms": [
+      "axiom of choice",
+      "choice function",
+      "Dedekind-infinite"
+     ]
+    },
+    {
+     "title": "14.2 AC and Graph Theory",
+     "start": 346,
+     "end": 346,
+     "summary": "Colouring infinite graphs from finite colourings.",
+     "terms": [
+      "graph colouring",
+      "compactness"
+     ]
+    },
+    {
+     "title": "14.3 AC and Analysis",
+     "start": 347,
+     "end": 348,
+     "summary": "Sequential versus ε–δ continuity and other quiet uses in analysis.",
+     "terms": [
+      "sequential continuity",
+      "countable choice"
+     ]
+    },
+    {
+     "title": "14.4 AC and Measure Theory",
+     "start": 349,
+     "end": 351,
+     "summary": "Vitali's non-measurable set and the Banach–Tarski paradox.",
+     "terms": [
+      "Vitali set",
+      "non-measurable set",
+      "Banach–Tarski"
+     ]
+    },
+    {
+     "title": "14.5 AC and Set Theory",
+     "start": 352,
+     "end": 353,
+     "summary": "Well-ordering, comparability of cardinals, and their equivalence with AC.",
+     "terms": [
+      "well-ordering theorem",
+      "trichotomy of cardinals"
+     ]
+    },
+    {
+     "title": "14.6 AC and Algebra",
+     "start": 354,
+     "end": 356,
+     "summary": "Zorn's lemma giving bases of vector spaces and maximal ideals.",
+     "terms": [
+      "Zorn lemma",
+      "basis of vector space",
+      "maximal ideal"
+     ]
+    },
+    {
+     "title": "14.7 Weaker Axioms of Choice",
+     "start": 357,
+     "end": 358,
+     "summary": "Countable and dependent choice and what they suffice for.",
+     "terms": [
+      "countable choice",
+      "dependent choice",
+      "Cohen model"
+     ]
+    }
+   ],
+   "summary": "Where the axiom of choice is used, often invisibly: infinite sets having countable subsets, infinite graph colouring, analysis (sequential vs ε–δ continuity), non-measurable sets and Banach–Tarski, well-ordering and comparability of cardinals, bases of vector spaces and maximal ideals via Zorn's lemma, and weaker choice principles such as countable and dependent choice.\n\n*Landmark works:* Zermelo, *Beweis dass jede Menge wohlgeordnet werden kann* (1904); Vitali (1905); Banach and Tarski (1924); Zorn's lemma (1935); Gödel's and Cohen's independence results (1938, 1963).",
+   "links": [
+    [
+     "Theorem Proving in Lean 4 · 12 Axioms and Computation (Classical.choice)",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/theorem-proving-in-lean-4/ch12"
+    ],
+    [
+     "HoTT Book · 3 Sets and logic (AC in univalent foundations)",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hott-book/ch4"
+    ],
+    [
+     "Blyth, Module Theory · 7 Free modules; bases",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/blyth-module-theory/ch7"
+    ]
+   ]
+  },
+  {
+   "title": "15. Logic and Computation",
+   "start": 362,
+   "end": 395,
+   "sections": [
+    {
+     "title": "15.1 Propositional Logic",
+     "start": 363,
+     "end": 365,
+     "summary": "Truth tables, compound propositions, and satisfiability as a computational problem.",
+     "terms": [
+      "propositional logic",
+      "truth tables",
+      "SAT",
+      "P vs NP"
+     ]
+    },
+    {
+     "title": "15.2 Axioms for Propositional Logic",
+     "start": 366,
+     "end": 369,
+     "summary": "Post's axioms and proofs of completeness and consistency for propositional logic.",
+     "terms": [
+      "Post completeness",
+      "consistency",
+      "cut-free rules"
+     ]
+    },
+    {
+     "title": "15.3 Predicate Logic",
+     "start": 370,
+     "end": 371,
+     "summary": "Quantifiers, predicates and the language of first-order logic.",
+     "terms": [
+      "predicate logic",
+      "quantifiers"
+     ]
+    },
+    {
+     "title": "15.4 Gödel’s Completeness Theorem",
+     "start": 372,
+     "end": 375,
+     "summary": "A completeness proof for predicate logic via systematic falsification and Kőnig's lemma.",
+     "terms": [
+      "Gödel completeness theorem",
+      "falsification trees",
+      "Kőnig infinity lemma"
+     ]
+    },
+    {
+     "title": "15.5 Reducing Logic to Computation",
+     "start": 376,
+     "end": 377,
+     "summary": "Post's reduction of formal systems to string-rewriting normal systems.",
+     "terms": [
+      "Post canonical systems",
+      "normal systems",
+      "tag systems"
+     ]
+    },
+    {
+     "title": "15.6 Computably Enumerable Sets",
+     "start": 378,
+     "end": 379,
+     "summary": "Computably enumerable sets and a diagonal set with unsolvable membership.",
+     "terms": [
+      "computably enumerable",
+      "diagonal set D"
+     ]
+    },
+    {
+     "title": "15.7 Turing Machines",
+     "start": 380,
+     "end": 385,
+     "summary": "Turing machines, universal machines and the halting problem.",
+     "terms": [
+      "Turing machine",
+      "universal machine",
+      "halting problem"
+     ]
+    },
+    {
+     "title": "15.8 The Word Problem for Semigroups",
+     "start": 386,
+     "end": 390,
+     "summary": "Unsolvability of the word problem for semigroups via Thue systems.",
+     "terms": [
+      "word problem",
+      "semigroups",
+      "Thue systems",
+      "Post–Markov"
+     ]
+    }
+   ],
+   "summary": "Logic itself becomes mathematics, then computation: truth tables and the satisfiability problem, Post's complete axiom system for propositional logic, predicate logic and Gödel's completeness theorem (via a cut-free, falsification-tree style system), Post's reduction of logic to string rewriting, computably enumerable sets, Turing machines and the halting problem, and the unsolvable word problem for semigroups.\n\n*Landmark works:* Whitehead and Russell, *Principia Mathematica* (1910); Post (1921, 1936, 1943, 1944, 1947); Gentzen, *Untersuchungen über das logische Schliessen* (1935); Church (1936); Turing, *On computable numbers* (1936); Church, *Introduction to Mathematical Logic* (1956).",
+   "links": [
+    [
+     "Tarski, Introduction to Logic · Elements of logic",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/tarski-introduction-to-logic"
+    ],
+    [
+     "Simpson, Computability · 1 Computability",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/simpson-computability-randomness"
+    ],
+    [
+     "Simpson · 3 Unsolvability",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/simpson-computability-randomness/ch3"
+    ],
+    [
+     "Hindley–Seldin · 5 The undecidability theorem",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hindley-seldin-lambda-calculus-combinators/ch5"
+    ],
+    [
+     "Wigderson · Prelude: computation, undecidability",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/wigderson-mathematics-and-computation/ch2"
+    ]
+   ]
+  },
+  {
+   "title": "16. Incompleteness",
+   "start": 396,
+   "end": 419,
+   "sections": [
+    {
+     "title": "16.1 From Unsolvability to Unprovability",
+     "start": 397,
+     "end": 397,
+     "summary": "Incompleteness derived directly from the unsolvability of computably enumerable sets.",
+     "terms": [
+      "incompleteness",
+      "unprovability from unsolvability"
+     ]
+    },
+    {
+     "title": "16.2 The Arithmetization of Syntax",
+     "start": 398,
+     "end": 400,
+     "summary": "Coding formulas and proofs by numbers, and Gödel's second theorem on Con(PA).",
+     "terms": [
+      "Gödel numbering",
+      "Con(PA)",
+      "second incompleteness theorem"
+     ]
+    },
+    {
+     "title": "16.3 Gentzen’s Consistency Proof for PA",
+     "start": 401,
+     "end": 404,
+     "summary": "Gentzen's proof that PA is consistent using induction up to ε₀.",
+     "terms": [
+      "Gentzen",
+      "ε₀ induction",
+      "ordinal analysis"
+     ]
+    },
+    {
+     "title": "16.4 Hidden Occurrences of ε0 in Arithmetic",
+     "start": 405,
+     "end": 407,
+     "summary": "Goodstein sequences, the hydra and fusible numbers: true theorems PA cannot prove.",
+     "terms": [
+      "Goodstein theorem",
+      "hydra game",
+      "fusible numbers",
+      "Paris–Kirby"
+     ]
+    },
+    {
+     "title": "16.5 Constructivity",
+     "start": 408,
+     "end": 410,
+     "summary": "Constructive proof, intuitionism, and theorems that cannot be proved constructively.",
+     "terms": [
+      "constructive mathematics",
+      "Brouwer",
+      "intuitionism"
+     ]
+    },
+    {
+     "title": "16.6 Arithmetic Comprehension",
+     "start": 411,
+     "end": 413,
+     "summary": "Reverse mathematics: RCA₀ and ACA₀ and which theorems need arithmetic comprehension.",
+     "terms": [
+      "reverse mathematics",
+      "RCA₀",
+      "ACA₀"
+     ]
+    },
+    {
+     "title": "16.7 The Weak Kőnig Lemma",
+     "start": 414,
+     "end": 414,
+     "summary": "Weak Kőnig's lemma, trees, and the analysis theorems equivalent to it.",
+     "terms": [
+      "weak Kőnig lemma",
+      "WKL₀",
+      "infinite binary trees"
+     ]
+    },
+    {
+     "title": "16.8 The Big Five",
+     "start": 415,
+     "end": 417,
+     "summary": "The five standard subsystems into which most classical theorems fall.",
+     "terms": [
+      "Big Five",
+      "ATR₀",
+      "Π¹₁-CA₀",
+      "Bolzano–Weierstrass",
+      "Heine–Borel"
+     ]
+    }
+   ],
+   "summary": "From unsolvability to unprovability and on to measuring strength: Gödel's incompleteness via computably enumerable sets, arithmetization of syntax, Gentzen's consistency proof for PA by induction up to ε₀, natural theorems hiding ε₀ (Goodstein, hydra, fusible numbers), constructivity, and reverse mathematics: RCA₀, arithmetic comprehension, weak Kőnig's lemma and the \"Big Five\" subsystems.\n\n*Landmark works:* Gödel, *Über formal unentscheidbare Sätze der Principia Mathematica* (1931); Gentzen, *Die Widerspruchsfreiheit der reinen Zahlentheorie* (1936) and 1943; Goodstein (1944); Kirby–Paris (1982); Friedman (1975); Simpson, *Subsystems of Second Order Arithmetic* (2009).",
+   "links": [
+    [
+     "Smullyan, Scheherazade · XXIII Some Special Problems (incompleteness puzzles)",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/smullyan-riddle-of-scheherazade/ch23"
+    ],
+    [
+     "Simpson · 4 The arithmetical hierarchy",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/simpson-computability-randomness/ch4"
+    ],
+    [
+     "Simpson · 7 The Cantor space (Π⁰₁ classes)",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/simpson-computability-randomness/ch7"
+    ],
+    [
+     "Thompson · Constructive Mathematics",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/thompson-type-theory-functional-programming/ch4"
+    ],
+    [
+     "Martin-Löf, Intuitionistic Type Theory",
+     "https://vwulf.github.io/ettuge/Deep-Dives/textbooks/martin-lof-intuitionistic-type-theory"
+    ]
+   ]
+  }
+ ],
+ "title": "The Story of Proof: Logic and the History of Mathematics",
+ "byline": "John Stillwell · Princeton University Press, 2022",
+ "links_label": "Elsewhere in the library",
+ "note": "PDF pages run 15 ahead of the printed page numbers (printed p. 1 is PDF p. 16). The end-of-chapter *Remarks* sections (historical and philosophical asides) are folded into each chapter rather than listed; the bibliography (PDF pp. 420–433) and index are not broken out. Each chapter ends with two cross-reference lines: the *landmark works* Stillwell builds the chapter on (the primary sources in his bibliography), and the chapters elsewhere in this library that treat the same material more fully. Summaries are in our own words.",
+ "summary": "A history of mathematics told as a history of proof: what counted as a proof at each stage, which gaps later generations found, and which axioms had to be named to close them. It runs from Pythagorean irrationality and Euclid's *Elements* through algebra, calculus, number theory, non-Euclidean geometry and topology, then turns reflexive in the nineteenth and twentieth centuries: arithmetization of analysis, Cantor's set theory, axiom systems for numbers, geometry and sets, the axiom of choice, logic as computation (Post, Gödel, Turing) and finally incompleteness, Gentzen's ε₀, constructivity and reverse mathematics. The running theme is that proof keeps forcing hidden assumptions into the open, and that the strength of the assumptions a theorem needs can itself be measured."
+}
