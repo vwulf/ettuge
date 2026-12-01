@@ -1,0 +1,6 @@
+name = "pingala"
+version = "0.1.0"
+defaultTargets = ["Pingala"]
+
+[[lean_lib]]
+name = "Pingala"
