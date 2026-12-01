@@ -4,6 +4,8 @@
 
 > **Work in progress.** Every output on this page was produced by [MiniLean](minilean.md) and is pinned in its build: `MiniLean/Checks.lean` re-runs each command inside `#guard_msgs`, so the build fails if any of it changes. The same walk, as a literate Lean page with the source alongside, is **One proof, step by step** on the [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/) site.
 
+> **New to the terms?** [A Short Primer](lean-primer.md) defines the words used here (β, δ, ι, whnf, de Bruijn indices, judgments, motive, model, …) in a page.
+
 <!-- section-index:begin -->
 ## Contents {#contents}
 

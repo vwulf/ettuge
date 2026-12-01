@@ -4,6 +4,8 @@
 
 > **Work in progress.** MiniLean now exists: [`src/main/lean/minilean`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/minilean), about 1,400 lines of Lean 4. It builds with Lean 4.36.0, and the build checks every proof on this page with MiniLean's own kernel. Its companion, [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/), walks the sum formula through MiniLean stage by stage, with the kernel's source alongside. [How a Theorem Prover Is Written](minilean-step-by-step.md) goes one level deeper: it follows one proof through MiniLean's code, function by function.
 
+> **New to the terms?** [A Short Primer](lean-primer.md) defines the words used here (β, δ, ι, whnf, de Bruijn indices, judgments, motive, model, …) in a page.
+
 <!-- section-index:begin -->
 ## Contents {#contents}
 
