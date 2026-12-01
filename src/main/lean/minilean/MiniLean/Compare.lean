@@ -77,8 +77,8 @@ def deps (n : MiniLean.Name) : ConstInfo → List MiniLean.Name
   | c => consts c.type
 
 /-- The MiniLean state saved by the given modules, in import order. -/
-def stateOf (env : Lean.Environment) (mods : Array Lean.Name) : State := Id.run do
-  let mut s : State := {}
+def stateOf (env : Lean.Environment) (mods : Array Lean.Name) : MiniLean.DSL.State := Id.run do
+  let mut s : MiniLean.DSL.State := {}
   for m in env.header.moduleNames do
     if mods.contains m then
       if let some i := env.getModuleIdx? m then
@@ -110,7 +110,7 @@ partial def closure (env : Lean.Environment) (m : Lean.Name) (acc : Array Lean.N
     let mut checked : Array MiniLean.Name := #[]
     let mut todo : List MiniLean.Name := []
     for (n, t) in ch.statements do
-      match sol.env.find? n with
+      match (sol.env.find? n : Option ConstInfo) with
       | some (.thm lps t' _) =>
         if !lps.isEmpty then
           errors := errors.push s!"theorem '{n}': the solution's has universe parameters {lps}"
@@ -125,7 +125,7 @@ partial def closure (env : Lean.Environment) (m : Lean.Name) (acc : Array Lean.N
       todo := todo.tail
       if checked.contains n then continue
       checked := checked.push n
-      match ch.env.find? n, sol.env.find? n with
+      match (ch.env.find? n : Option ConstInfo), (sol.env.find? n : Option ConstInfo) with
       | some a, some b =>
         if !same a b then errors := errors.push s!"'{n}' is declared differently in the solution"
         todo := todo ++ deps n a
