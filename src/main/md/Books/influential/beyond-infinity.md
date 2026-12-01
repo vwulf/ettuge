@@ -41,3 +41,4 @@ Cheng is one of the best mathematics communicators currently writing; her books 
 - [Goodreads — Beyond Infinity](https://www.goodreads.com/book/show/25499858-beyond-infinity)
 - [Wikipedia — Cantor's diagonal argument](https://en.wikipedia.org/wiki/Cantor%27s_diagonal_argument)
 - [Wikipedia — Continuum hypothesis](https://en.wikipedia.org/wiki/Continuum_hypothesis)
+- Deeper, with the proofs: [Stillwell, *The Story of Proof* · ch. 1 Before Euclid](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/stillwell-story-of-proof/ch2), [Stillwell, *The Story of Proof* · ch. 12 Set Theory](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/stillwell-story-of-proof/ch13)

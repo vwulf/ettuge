@@ -3,7 +3,7 @@
 
 > John Stillwell · Princeton University Press, 2022 · [the PDF in Drive](https://drive.google.com/file/d/1V523GMHdwiYfAAlJfKJKCUwn6IYCybPw/view)
 
-PDF pages run 15 ahead of the printed page numbers (printed p. 1 is PDF p. 16). The end-of-chapter *Remarks* sections (historical and philosophical asides) are folded into each chapter rather than listed; the bibliography (PDF pp. 420–433) and index are not broken out. Each chapter ends with two cross-reference lines: the *landmark works* Stillwell builds the chapter on (the primary sources in his bibliography), and the chapters elsewhere in this library that treat the same material more fully. Summaries are in our own words.
+PDF pages run 15 ahead of the printed page numbers (printed p. 1 is PDF p. 16). The end-of-chapter *Remarks* sections (historical and philosophical asides) are folded into each chapter rather than listed; the bibliography (PDF pp. 420–433) and index are not broken out. Each chapter ends with two cross-reference lines: the *landmark works* Stillwell builds the chapter on (the primary sources in his bibliography), and the chapters elsewhere in this library that treat the same material more fully; where one of the popular books on the [influential shelf](https://vwulf.github.io/ettuge/Books/) covers the same story, it is linked too. Summaries are in our own words.
 
 ## The book in one paragraph
 
@@ -30,9 +30,13 @@ A history of mathematics told as a history of proof: what counted as a proof at 
 7. [6. Calculus](ch7): Calculus as a story of infinite processes made calculable: pre-calculus limits from Leonardo to Harriot, infinite sums, Newton's binomial series, Euler's solution of the Basel problem, derivatives, areas and volumes, Leibniz's infinitesimals and their hidden assumptions, power-series calculus, and integrals of algebraic functions leading toward elliptic functions.
 
 *Landmark works:* Archimedes, *The Method* and *Quadrature of the Parabola*; Mādhava's series; Harriot's papers; Newton's *Principia* (1687); Leibniz, *Nova methodus* (1684); Euler, *Introductio in analysin infinitorum* (1748); Jacobi, *Fundamenta nova* (1829).
+
+*From the influential shelf:* [Infinite Powers](https://vwulf.github.io/ettuge/Books/influential/infinite-powers).
 8. [7. Number Theory](ch8): Number theory from Euclid to Dedekind: elementary results by induction, Pythagorean triples via rational points on the circle, Fermat's last theorem and descent, geometry and calculus in number theory, Gaussian integers, Euler's use of algebraic integers, number fields, and Dedekind's rings and ideals that restore unique factorization.
 
 *Landmark works:* Diophantus, *Arithmetica* (Heath); Fibonacci, *Liber quadratorum* (1225); Fermat's marginal note; Euler, *Elements of Algebra* (1770); Gauss, *Disquisitiones arithmeticae* (1801); Dirichlet–Dedekind, *Vorlesungen über Zahlentheorie* (1863); Wiles (1995).
+
+*From the influential shelf:* [Fermat's Last Theorem](https://vwulf.github.io/ettuge/Books/influential/fermats-last-theorem).
 9. [8. The Fundamental Theorem of Algebra](ch9): The fundamental theorem of algebra as the case that exposed analysis: believed long before it was proved, attempted by d'Alembert and Gauss with gaps that all rested on unproved properties of continuity, until Bolzano and Dedekind made the real numbers complete; ends with the algebraist's proof that needs only a sliver of analysis.
 
 *Landmark works:* d'Alembert (1746); Gauss's proofs of 1799 and 1816; Bolzano, *Rein analytischer Beweis* (1817); Dedekind, *Stetigkeit und irrationale Zahlen* (1872).
@@ -48,6 +52,8 @@ A history of mathematics told as a history of proof: what counted as a proof at 
 13. [12. Set Theory](ch13): Cantor's actual infinity and its consequences: equinumerous sets and the countability of rationals and algebraic numbers, the diagonal argument and sets the size of ℝ, ordinals and their realization as von Neumann sets, the cumulative hierarchy Vα ordered by rank, inaccessible cardinals, and the paradoxes that forced axiomatization.
 
 *Landmark works:* Bolzano, *Paradoxien des Unendlichen* (1851); Cantor, *Grundlagen einer allgemeinen Mannigfaltigkeitslehre* (1883); Dedekind, *Was sind und was sollen die Zahlen?* (1888); Hausdorff, *Grundzüge der Mengenlehre* (1914); Brouwer (1912) on invariance of dimension.
+
+*From the influential shelf:* [Beyond Infinity](https://vwulf.github.io/ettuge/Books/influential/beyond-infinity).
 14. [13. Axioms for Numbers, Geometry, and Sets](ch14): The axiom systems that the earlier chapters were heading toward: Peano arithmetic (second-order and first-order with an induction schema), modern geometry axioms and models of the hyperbolic plane, axioms characterizing ℝ as the complete ordered field, and the Zermelo–Fraenkel axioms for sets.
 
 *Landmark works:* Grassmann, *Lehrbuch der Arithmetik* (1861); Dedekind (1888); Peano's axioms (1889); Hilbert (1899); Zermelo, *Untersuchungen über die Grundlagen der Mengenlehre* (1908); Fraenkel (1922); Skolem (1922).
@@ -57,9 +63,13 @@ A history of mathematics told as a history of proof: what counted as a proof at 
 16. [15. Logic and Computation](ch16): Logic itself becomes mathematics, then computation: truth tables and the satisfiability problem, Post's complete axiom system for propositional logic, predicate logic and Gödel's completeness theorem (via a cut-free, falsification-tree style system), Post's reduction of logic to string rewriting, computably enumerable sets, Turing machines and the halting problem, and the unsolvable word problem for semigroups.
 
 *Landmark works:* Whitehead and Russell, *Principia Mathematica* (1910); Post (1921, 1936, 1943, 1944, 1947); Gentzen, *Untersuchungen über das logische Schliessen* (1935); Church (1936); Turing, *On computable numbers* (1936); Church, *Introduction to Mathematical Logic* (1956).
+
+*From the influential shelf:* [Alan Turing: The Enigma](https://vwulf.github.io/ettuge/Books/influential/alan-turing-the-enigma), [The Universal History of Computing](https://vwulf.github.io/ettuge/Books/influential/universal-history-of-computing), [Gödel, Escher, Bach](https://vwulf.github.io/ettuge/Books/influential/godel-escher-bach).
 17. [16. Incompleteness](ch17): From unsolvability to unprovability and on to measuring strength: Gödel's incompleteness via computably enumerable sets, arithmetization of syntax, Gentzen's consistency proof for PA by induction up to ε₀, natural theorems hiding ε₀ (Goodstein, hydra, fusible numbers), constructivity, and reverse mathematics: RCA₀, arithmetic comprehension, weak Kőnig's lemma and the "Big Five" subsystems.
 
 *Landmark works:* Gödel, *Über formal unentscheidbare Sätze der Principia Mathematica* (1931); Gentzen, *Die Widerspruchsfreiheit der reinen Zahlentheorie* (1936) and 1943; Goodstein (1944); Kirby–Paris (1982); Friedman (1975); Simpson, *Subsystems of Second Order Arithmetic* (2009).
+
+*From the influential shelf:* [Gödel's Proof](https://vwulf.github.io/ettuge/Books/influential/godels-proof), [Gödel, Escher, Bach](https://vwulf.github.io/ettuge/Books/influential/godel-escher-bach).
 
 
 ---
@@ -89,6 +99,8 @@ Elsewhere in the library: [Hammack, Book of Proof](https://vwulf.github.io/ettug
 Proof before the axiomatic method: the Pythagorean theorem and triples, the discovery that the diagonal of a square is incommensurable with its side, and the Greek retreat from infinity that culminated in Eudoxus's theory of proportions and method of exhaustion. The Remarks link Eudoxus's idea to Dedekind cuts.
 
 *Landmark works:* Babylonian tablet Plimpton 322; Aristotle, *Prior Analytics* (the odd/even irrationality hint); Euclid, *Elements* Books V and XII (Eudoxus); Heath, *The Works of Archimedes*.
+
+*From the influential shelf:* [Beyond Infinity](https://vwulf.github.io/ettuge/Books/influential/beyond-infinity)
 
 Elsewhere in the library: [Hammack, Book of Proof · III More on Proof (contradiction)](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hammack-book-of-proof/ch3), [Newstead, Infinite Descent · 9 Real numbers](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch10)
 
@@ -335,6 +347,8 @@ Calculus as a story of infinite processes made calculable: pre-calculus limits f
 
 *Landmark works:* Archimedes, *The Method* and *Quadrature of the Parabola*; Mādhava's series; Harriot's papers; Newton's *Principia* (1687); Leibniz, *Nova methodus* (1684); Euler, *Introductio in analysin infinitorum* (1748); Jacobi, *Fundamenta nova* (1829).
 
+*From the influential shelf:* [Infinite Powers](https://vwulf.github.io/ettuge/Books/influential/infinite-powers)
+
 Elsewhere in the library: [Carr, Synopsis · Differential calculus](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/carr-synopsis-of-pure-mathematics/ch8), [Carr, Synopsis · Integral calculus](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/carr-synopsis-of-pure-mathematics/ch9)
 
 **6.1 From Leonardo to Harriot**  
@@ -393,6 +407,8 @@ Integrals of algebraic functions and the arrival of elliptic integrals and funct
 Number theory from Euclid to Dedekind: elementary results by induction, Pythagorean triples via rational points on the circle, Fermat's last theorem and descent, geometry and calculus in number theory, Gaussian integers, Euler's use of algebraic integers, number fields, and Dedekind's rings and ideals that restore unique factorization.
 
 *Landmark works:* Diophantus, *Arithmetica* (Heath); Fibonacci, *Liber quadratorum* (1225); Fermat's marginal note; Euler, *Elements of Algebra* (1770); Gauss, *Disquisitiones arithmeticae* (1801); Dirichlet–Dedekind, *Vorlesungen über Zahlentheorie* (1863); Wiles (1995).
+
+*From the influential shelf:* [Fermat's Last Theorem](https://vwulf.github.io/ettuge/Books/influential/fermats-last-theorem)
 
 Elsewhere in the library: [Newstead, Infinite Descent · 7 Number theory](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch8), [Rosen, Discrete Mathematics · 4 Number Theory and Cryptography](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/rosen-discrete-mathematics/ch4), [Blyth, Module Theory · 18 Modules over a PID](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/blyth-module-theory/ch18)
 
@@ -649,6 +665,8 @@ Cantor's actual infinity and its consequences: equinumerous sets and the countab
 
 *Landmark works:* Bolzano, *Paradoxien des Unendlichen* (1851); Cantor, *Grundlagen einer allgemeinen Mannigfaltigkeitslehre* (1883); Dedekind, *Was sind und was sollen die Zahlen?* (1888); Hausdorff, *Grundzüge der Mengenlehre* (1914); Brouwer (1912) on invariance of dimension.
 
+*From the influential shelf:* [Beyond Infinity](https://vwulf.github.io/ettuge/Books/influential/beyond-infinity)
+
 Elsewhere in the library: [Newstead, Infinite Descent · 10 Infinity](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/newstead-infinite-descent/ch11), [Hammack, Book of Proof · IV Relations, Functions and Cardinality](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hammack-book-of-proof/ch4), [HoTT Book · 10 Set theory](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hott-book/ch11), [Knuth, Surreal Numbers](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/surreal-numbers)
 
 **12.1 A Very Brief History of Infinity**  
@@ -786,6 +804,8 @@ Logic itself becomes mathematics, then computation: truth tables and the satisfi
 
 *Landmark works:* Whitehead and Russell, *Principia Mathematica* (1910); Post (1921, 1936, 1943, 1944, 1947); Gentzen, *Untersuchungen über das logische Schliessen* (1935); Church (1936); Turing, *On computable numbers* (1936); Church, *Introduction to Mathematical Logic* (1956).
 
+*From the influential shelf:* [Alan Turing: The Enigma](https://vwulf.github.io/ettuge/Books/influential/alan-turing-the-enigma), [The Universal History of Computing](https://vwulf.github.io/ettuge/Books/influential/universal-history-of-computing), [Gödel, Escher, Bach](https://vwulf.github.io/ettuge/Books/influential/godel-escher-bach)
+
 Elsewhere in the library: [Tarski, Introduction to Logic · Elements of logic](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/tarski-introduction-to-logic), [Simpson, Computability · 1 Computability](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/simpson-computability-randomness), [Simpson · 3 Unsolvability](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/simpson-computability-randomness/ch3), [Hindley–Seldin · 5 The undecidability theorem](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/hindley-seldin-lambda-calculus-combinators/ch5), [Wigderson · Prelude: computation, undecidability](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/wigderson-mathematics-and-computation/ch2)
 
 **15.1 Propositional Logic**  
@@ -839,6 +859,8 @@ Unsolvability of the word problem for semigroups via Thue systems.
 From unsolvability to unprovability and on to measuring strength: Gödel's incompleteness via computably enumerable sets, arithmetization of syntax, Gentzen's consistency proof for PA by induction up to ε₀, natural theorems hiding ε₀ (Goodstein, hydra, fusible numbers), constructivity, and reverse mathematics: RCA₀, arithmetic comprehension, weak Kőnig's lemma and the "Big Five" subsystems.
 
 *Landmark works:* Gödel, *Über formal unentscheidbare Sätze der Principia Mathematica* (1931); Gentzen, *Die Widerspruchsfreiheit der reinen Zahlentheorie* (1936) and 1943; Goodstein (1944); Kirby–Paris (1982); Friedman (1975); Simpson, *Subsystems of Second Order Arithmetic* (2009).
+
+*From the influential shelf:* [Gödel's Proof](https://vwulf.github.io/ettuge/Books/influential/godels-proof), [Gödel, Escher, Bach](https://vwulf.github.io/ettuge/Books/influential/godel-escher-bach)
 
 Elsewhere in the library: [Smullyan, Scheherazade · XXIII Some Special Problems (incompleteness puzzles)](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/smullyan-riddle-of-scheherazade/ch23), [Simpson · 4 The arithmetical hierarchy](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/simpson-computability-randomness/ch4), [Simpson · 7 The Cantor space (Π⁰₁ classes)](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/simpson-computability-randomness/ch7), [Thompson · Constructive Mathematics](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/thompson-type-theory-functional-programming/ch4), [Martin-Löf, Intuitionistic Type Theory](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/martin-lof-intuitionistic-type-theory)
 

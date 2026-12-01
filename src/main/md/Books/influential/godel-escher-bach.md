@@ -36,3 +36,4 @@ _To be written — Vishwas's personal takeaways._
 - [Wikipedia — Gödel, Escher, Bach](https://en.wikipedia.org/wiki/G%C3%B6del,_Escher,_Bach)
 - [Wikipedia — Douglas Hofstadter](https://en.wikipedia.org/wiki/Douglas_Hofstadter)
 - [Goodreads — Gödel, Escher, Bach](https://www.goodreads.com/search?q=Godel+Escher+Bach+Hofstadter)
+- Deeper, with the proofs: [Stillwell, *The Story of Proof* · ch. 15 Logic and Computation](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/stillwell-story-of-proof/ch16), [Stillwell, *The Story of Proof* · ch. 16 Incompleteness](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/stillwell-story-of-proof/ch17)

@@ -40,3 +40,4 @@ Gödel's proof works through a kind of mathematical version of the Liar's Parado
 - [Wikipedia — Gödel's incompleteness theorems](https://en.wikipedia.org/wiki/G%C3%B6del%27s_incompleteness_theorems)
 - [Goodreads — Gödel's Proof](https://www.goodreads.com/book/show/695429.Godel_s_Proof)
 - [Related: Gödel, Escher, Bach — Douglas Hofstadter](https://en.wikipedia.org/wiki/G%C3%B6del,_Escher,_Bach)
+- Deeper, with the proofs: [Stillwell, *The Story of Proof* · ch. 16 Incompleteness](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/stillwell-story-of-proof/ch17)

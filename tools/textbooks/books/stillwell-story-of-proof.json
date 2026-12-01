@@ -93,7 +93,7 @@
      ]
     }
    ],
-   "summary": "Proof before the axiomatic method: the Pythagorean theorem and triples, the discovery that the diagonal of a square is incommensurable with its side, and the Greek retreat from infinity that culminated in Eudoxus's theory of proportions and method of exhaustion. The Remarks link Eudoxus's idea to Dedekind cuts.\n\n*Landmark works:* Babylonian tablet Plimpton 322; Aristotle, *Prior Analytics* (the odd/even irrationality hint); Euclid, *Elements* Books V and XII (Eudoxus); Heath, *The Works of Archimedes*.",
+   "summary": "Proof before the axiomatic method: the Pythagorean theorem and triples, the discovery that the diagonal of a square is incommensurable with its side, and the Greek retreat from infinity that culminated in Eudoxus's theory of proportions and method of exhaustion. The Remarks link Eudoxus's idea to Dedekind cuts.\n\n*Landmark works:* Babylonian tablet Plimpton 322; Aristotle, *Prior Analytics* (the odd/even irrationality hint); Euclid, *Elements* Books V and XII (Eudoxus); Heath, *The Works of Archimedes*.\n\n*From the influential shelf:* [Beyond Infinity](https://vwulf.github.io/ettuge/Books/influential/beyond-infinity)",
    "links": [
     [
      "Hammack, Book of Proof · III More on Proof (contradiction)",
@@ -599,7 +599,7 @@
      ]
     }
    ],
-   "summary": "Calculus as a story of infinite processes made calculable: pre-calculus limits from Leonardo to Harriot, infinite sums, Newton's binomial series, Euler's solution of the Basel problem, derivatives, areas and volumes, Leibniz's infinitesimals and their hidden assumptions, power-series calculus, and integrals of algebraic functions leading toward elliptic functions.\n\n*Landmark works:* Archimedes, *The Method* and *Quadrature of the Parabola*; Mādhava's series; Harriot's papers; Newton's *Principia* (1687); Leibniz, *Nova methodus* (1684); Euler, *Introductio in analysin infinitorum* (1748); Jacobi, *Fundamenta nova* (1829).",
+   "summary": "Calculus as a story of infinite processes made calculable: pre-calculus limits from Leonardo to Harriot, infinite sums, Newton's binomial series, Euler's solution of the Basel problem, derivatives, areas and volumes, Leibniz's infinitesimals and their hidden assumptions, power-series calculus, and integrals of algebraic functions leading toward elliptic functions.\n\n*Landmark works:* Archimedes, *The Method* and *Quadrature of the Parabola*; Mādhava's series; Harriot's papers; Newton's *Principia* (1687); Leibniz, *Nova methodus* (1684); Euler, *Introductio in analysin infinitorum* (1748); Jacobi, *Fundamenta nova* (1829).\n\n*From the influential shelf:* [Infinite Powers](https://vwulf.github.io/ettuge/Books/influential/infinite-powers)",
    "links": [
     [
      "Carr, Synopsis · Differential calculus",
@@ -714,7 +714,7 @@
      ]
     }
    ],
-   "summary": "Number theory from Euclid to Dedekind: elementary results by induction, Pythagorean triples via rational points on the circle, Fermat's last theorem and descent, geometry and calculus in number theory, Gaussian integers, Euler's use of algebraic integers, number fields, and Dedekind's rings and ideals that restore unique factorization.\n\n*Landmark works:* Diophantus, *Arithmetica* (Heath); Fibonacci, *Liber quadratorum* (1225); Fermat's marginal note; Euler, *Elements of Algebra* (1770); Gauss, *Disquisitiones arithmeticae* (1801); Dirichlet–Dedekind, *Vorlesungen über Zahlentheorie* (1863); Wiles (1995).",
+   "summary": "Number theory from Euclid to Dedekind: elementary results by induction, Pythagorean triples via rational points on the circle, Fermat's last theorem and descent, geometry and calculus in number theory, Gaussian integers, Euler's use of algebraic integers, number fields, and Dedekind's rings and ideals that restore unique factorization.\n\n*Landmark works:* Diophantus, *Arithmetica* (Heath); Fibonacci, *Liber quadratorum* (1225); Fermat's marginal note; Euler, *Elements of Algebra* (1770); Gauss, *Disquisitiones arithmeticae* (1801); Dirichlet–Dedekind, *Vorlesungen über Zahlentheorie* (1863); Wiles (1995).\n\n*From the influential shelf:* [Fermat's Last Theorem](https://vwulf.github.io/ettuge/Books/influential/fermats-last-theorem)",
    "links": [
     [
      "Newstead, Infinite Descent · 7 Number theory",
@@ -1202,7 +1202,7 @@
      ]
     }
    ],
-   "summary": "Cantor's actual infinity and its consequences: equinumerous sets and the countability of rationals and algebraic numbers, the diagonal argument and sets the size of ℝ, ordinals and their realization as von Neumann sets, the cumulative hierarchy Vα ordered by rank, inaccessible cardinals, and the paradoxes that forced axiomatization.\n\n*Landmark works:* Bolzano, *Paradoxien des Unendlichen* (1851); Cantor, *Grundlagen einer allgemeinen Mannigfaltigkeitslehre* (1883); Dedekind, *Was sind und was sollen die Zahlen?* (1888); Hausdorff, *Grundzüge der Mengenlehre* (1914); Brouwer (1912) on invariance of dimension.",
+   "summary": "Cantor's actual infinity and its consequences: equinumerous sets and the countability of rationals and algebraic numbers, the diagonal argument and sets the size of ℝ, ordinals and their realization as von Neumann sets, the cumulative hierarchy Vα ordered by rank, inaccessible cardinals, and the paradoxes that forced axiomatization.\n\n*Landmark works:* Bolzano, *Paradoxien des Unendlichen* (1851); Cantor, *Grundlagen einer allgemeinen Mannigfaltigkeitslehre* (1883); Dedekind, *Was sind und was sollen die Zahlen?* (1888); Hausdorff, *Grundzüge der Mengenlehre* (1914); Brouwer (1912) on invariance of dimension.\n\n*From the influential shelf:* [Beyond Infinity](https://vwulf.github.io/ettuge/Books/influential/beyond-infinity)",
    "links": [
     [
      "Newstead, Infinite Descent · 10 Infinity",
@@ -1484,7 +1484,7 @@
      ]
     }
    ],
-   "summary": "Logic itself becomes mathematics, then computation: truth tables and the satisfiability problem, Post's complete axiom system for propositional logic, predicate logic and Gödel's completeness theorem (via a cut-free, falsification-tree style system), Post's reduction of logic to string rewriting, computably enumerable sets, Turing machines and the halting problem, and the unsolvable word problem for semigroups.\n\n*Landmark works:* Whitehead and Russell, *Principia Mathematica* (1910); Post (1921, 1936, 1943, 1944, 1947); Gentzen, *Untersuchungen über das logische Schliessen* (1935); Church (1936); Turing, *On computable numbers* (1936); Church, *Introduction to Mathematical Logic* (1956).",
+   "summary": "Logic itself becomes mathematics, then computation: truth tables and the satisfiability problem, Post's complete axiom system for propositional logic, predicate logic and Gödel's completeness theorem (via a cut-free, falsification-tree style system), Post's reduction of logic to string rewriting, computably enumerable sets, Turing machines and the halting problem, and the unsolvable word problem for semigroups.\n\n*Landmark works:* Whitehead and Russell, *Principia Mathematica* (1910); Post (1921, 1936, 1943, 1944, 1947); Gentzen, *Untersuchungen über das logische Schliessen* (1935); Church (1936); Turing, *On computable numbers* (1936); Church, *Introduction to Mathematical Logic* (1956).\n\n*From the influential shelf:* [Alan Turing: The Enigma](https://vwulf.github.io/ettuge/Books/influential/alan-turing-the-enigma), [The Universal History of Computing](https://vwulf.github.io/ettuge/Books/influential/universal-history-of-computing), [Gödel, Escher, Bach](https://vwulf.github.io/ettuge/Books/influential/godel-escher-bach)",
    "links": [
     [
      "Tarski, Introduction to Logic · Elements of logic",
@@ -1604,7 +1604,7 @@
      ]
     }
    ],
-   "summary": "From unsolvability to unprovability and on to measuring strength: Gödel's incompleteness via computably enumerable sets, arithmetization of syntax, Gentzen's consistency proof for PA by induction up to ε₀, natural theorems hiding ε₀ (Goodstein, hydra, fusible numbers), constructivity, and reverse mathematics: RCA₀, arithmetic comprehension, weak Kőnig's lemma and the \"Big Five\" subsystems.\n\n*Landmark works:* Gödel, *Über formal unentscheidbare Sätze der Principia Mathematica* (1931); Gentzen, *Die Widerspruchsfreiheit der reinen Zahlentheorie* (1936) and 1943; Goodstein (1944); Kirby–Paris (1982); Friedman (1975); Simpson, *Subsystems of Second Order Arithmetic* (2009).",
+   "summary": "From unsolvability to unprovability and on to measuring strength: Gödel's incompleteness via computably enumerable sets, arithmetization of syntax, Gentzen's consistency proof for PA by induction up to ε₀, natural theorems hiding ε₀ (Goodstein, hydra, fusible numbers), constructivity, and reverse mathematics: RCA₀, arithmetic comprehension, weak Kőnig's lemma and the \"Big Five\" subsystems.\n\n*Landmark works:* Gödel, *Über formal unentscheidbare Sätze der Principia Mathematica* (1931); Gentzen, *Die Widerspruchsfreiheit der reinen Zahlentheorie* (1936) and 1943; Goodstein (1944); Kirby–Paris (1982); Friedman (1975); Simpson, *Subsystems of Second Order Arithmetic* (2009).\n\n*From the influential shelf:* [Gödel's Proof](https://vwulf.github.io/ettuge/Books/influential/godels-proof), [Gödel, Escher, Bach](https://vwulf.github.io/ettuge/Books/influential/godel-escher-bach)",
    "links": [
     [
      "Smullyan, Scheherazade · XXIII Some Special Problems (incompleteness puzzles)",
@@ -1632,6 +1632,6 @@
  "title": "The Story of Proof: Logic and the History of Mathematics",
  "byline": "John Stillwell · Princeton University Press, 2022",
  "links_label": "Elsewhere in the library",
- "note": "PDF pages run 15 ahead of the printed page numbers (printed p. 1 is PDF p. 16). The end-of-chapter *Remarks* sections (historical and philosophical asides) are folded into each chapter rather than listed; the bibliography (PDF pp. 420–433) and index are not broken out. Each chapter ends with two cross-reference lines: the *landmark works* Stillwell builds the chapter on (the primary sources in his bibliography), and the chapters elsewhere in this library that treat the same material more fully. Summaries are in our own words.",
+ "note": "PDF pages run 15 ahead of the printed page numbers (printed p. 1 is PDF p. 16). The end-of-chapter *Remarks* sections (historical and philosophical asides) are folded into each chapter rather than listed; the bibliography (PDF pp. 420–433) and index are not broken out. Each chapter ends with two cross-reference lines: the *landmark works* Stillwell builds the chapter on (the primary sources in his bibliography), and the chapters elsewhere in this library that treat the same material more fully; where one of the popular books on the [influential shelf](https://vwulf.github.io/ettuge/Books/) covers the same story, it is linked too. Summaries are in our own words.",
  "summary": "A history of mathematics told as a history of proof: what counted as a proof at each stage, which gaps later generations found, and which axioms had to be named to close them. It runs from Pythagorean irrationality and Euclid's *Elements* through algebra, calculus, number theory, non-Euclidean geometry and topology, then turns reflexive in the nineteenth and twentieth centuries: arithmetization of analysis, Cantor's set theory, axiom systems for numbers, geometry and sets, the axiom of choice, logic as computation (Post, Gödel, Turing) and finally incompleteness, Gentzen's ε₀, constructivity and reverse mathematics. The running theme is that proof keeps forcing hidden assumptions into the open, and that the strength of the assumptions a theorem needs can itself be measured."
 }

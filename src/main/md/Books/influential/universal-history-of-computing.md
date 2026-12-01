@@ -40,3 +40,4 @@ Ifrah's prose is dense and encyclopedic rather than narrative—this is a refere
 - [Wikipedia — Georges Ifrah](https://en.wikipedia.org/wiki/Georges_Ifrah)
 - [Goodreads — The Universal History of Computing](https://www.goodreads.com/book/show/1011295.The_Universal_History_of_Computing)
 - [Related: The Universal History of Numbers (companion volume)](https://en.wikipedia.org/wiki/The_Universal_History_of_Numbers)
+- Deeper, with the proofs: [Stillwell, *The Story of Proof* · ch. 15 Logic and Computation](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/stillwell-story-of-proof/ch16)
