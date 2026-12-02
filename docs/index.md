@@ -9,6 +9,27 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ---
 
+## Recent
+
+- **2026-12-02** · [Mādhava's series for π, by Mādhava's route, in Lean](FP/madhava-read-the-verse) · *Read the Verse*
+- **2026-12-01** · [Virahāṅka's mātrā-meru, the so-called Fibonacci numbers](FP/virahanka-matra-meru) · *Read the Verse*
+- **2026-12-01** · [Piṅgala's algorithms, from sūtra to Lean proof](FP/pingala-read-the-verse) · *Read the Verse*
+- **2026-12-01** · [Lean's type theory: a reading outline](FP/lean-type-theory-reading) · *No Magic*
+- **2026-11-30** · [A short primer: the words used in No Magic and MiniLean](FP/lean-primer) · *No Magic*
+- **2026-11-29** · [Validating MiniLean](FP/minilean-validation) · *No Magic*
+
+---
+
+## [Essays](Essays/)
+
+Original writing, grouped into threads that cross each other: the scripts carry the verses, the verses give the algorithms, and Lean checks them.
+
+- **[No Magic: Lean all the way down](Essays/no-magic)**: 1 + 2 + … + n = n(n+1)/2 from a hand proof to Lean's kernel, then rebuilt in MiniLean, a kernel small enough to read
+- **[Read the Verse: Indian mathematics](Essays/read-the-verse)**: Piṅgala, Virahāṅka and Mādhava read from the verse, turned into algorithms, and proved correct in Lean
+- **[Scripts and Numerals](Essays/scripts-and-numerals)**: from older scripts to Brāhmī to ಕ, and the Dravidian case for zero
+
+---
+
 ## [Deep Dives](Deep-Dives/)
 
 Close readings of papers and books, written up after the fact. Each entry gives the claim, how it works, and what is still open.

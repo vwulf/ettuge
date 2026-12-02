@@ -41,6 +41,7 @@ ettuge/
     │   │   ├── Books.md         # Index of influential books (by author, with summaries)
     │   │   ├── Books-Top.md     # Modern Library Top 100 novels list with summaries
     │   │   └── influential/     # Individual book files (Summary, Critical Takeaways, My Takeaways)
+    │   ├── essays/              # Essays (top-level, nav_order 1.5): thread hubs (no-magic, read-the-verse, scripts-and-numerals); articles stay in pl/ and kannada/eke/, ESSAY_THREADS in pages.yml re-parents them
     │   ├── deep-dives/          # Deep Dives (top-level section): index.md hub + math/ai/fitness/ellara-kannada/physics topic pages
     │   ├── haskell/             # Haskell/FP documentation
     │   ├── kojo/                # Kojo programming articles

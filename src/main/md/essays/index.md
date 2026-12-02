@@ -1,0 +1,9 @@
+# Essays
+
+Original writing on this site, grouped into threads. Each thread page gives the reading order and links to where it meets the other threads. Deep Dives, by contrast, are notes on other people's books and papers.
+
+- **[No Magic: Lean All the Way Down](no-magic)**: one theorem followed from a hand proof to Lean's kernel, then rebuilt in MiniLean, a kernel small enough to read.
+- **[Read the Verse: Indian Mathematics](read-the-verse)**: Piṅgala, Virahāṅka and Mādhava read from the verse, turned into algorithms, and proved correct in Lean.
+- **[Scripts and Numerals](scripts-and-numerals)**: from older scripts to Brāhmī to ಕ, and the Dravidian case for zero.
+
+The threads cross: the scripts carry the verses, the verses give the algorithms, and Lean checks them.

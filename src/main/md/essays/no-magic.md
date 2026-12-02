@@ -1,0 +1,21 @@
+# No Magic: Lean All the Way Down
+
+One theorem, 1 + 2 + … + n = n(n+1)/2, followed from a hand proof down to the check Lean's kernel does, and then rebuilt in a kernel small enough to read. The claim is that nothing in a machine-checked proof is magic: every step is a definition, a rule, or a check you can look at.
+
+## Read in this order
+
+1. [No Magic: from Paper to Lean's Kernel](../FP/lean-no-magic) *(work in progress; Lean code checked)*: hand proof, Lean proof, elaboration to `Nat.rec`, Curry–Howard, the kernel's check, and who checks the checker. Companion: [No Magic, compiled](https://vwulf.github.io/ettuge/FP/no-magic-literate/), the same proof stage by stage as literate Lean.
+2. [MiniLean: The No Magic Proof in a Kernel You Can Read](../FP/minilean) *(work in progress)*: a small type checker written in Lean 4, after the MiniLean4 book; the sum formula proved from an empty environment with no axioms. Companion: [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/).
+3. [How a Theorem Prover Is Written: One MiniLean Proof, Step by Step](../FP/minilean-step-by-step) *(work in progress)*: `zero_add` followed through parser, name resolution, tactics, proof term and kernel derivation, with the real output of every step.
+4. [Validating MiniLean](../FP/minilean-validation) *(work in progress)*: from property-based tests to differential testing against Lean's kernel to a soundness proof.
+
+## Reference
+
+- [A Short Primer: The Words Used in No Magic and MiniLean](../FP/lean-primer): λ-terms, reduction, typing rules, inductive types and recursors on one page. Keep it open alongside the articles above.
+- [Lean's Type Theory: A Reading Outline](../FP/lean-type-theory-reading) *(work in progress)*: the papers behind Lean's kernel in reading order (Carneiro's thesis, Lean4Lean, MetaCoq), growing as they are read.
+
+## Where this thread meets the others
+
+- [Read the Verse](read-the-verse) uses the same Lean to prove that Piṅgala's, Virahāṅka's and Mādhava's algorithms are correct.
+- [Proof and Formalization](../FP/bucket-proof-formalization) collects the wider context: Lean and AI formalization, autoformalization, proofs over compiled binaries.
+- Textbooks: [Theorem Proving in Lean 4](../Deep-Dives/textbooks/theorem-proving-in-lean-4), [Functional Programming in Lean](../Deep-Dives/textbooks/functional-programming-in-lean), [Mathematics in Lean](../Deep-Dives/textbooks/mathematics-in-lean).

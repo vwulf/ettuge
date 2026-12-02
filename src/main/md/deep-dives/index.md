@@ -1,6 +1,6 @@
 # Deep Dives
 
-Close readings of papers and books, written up after the fact. Each entry gives the claim, how it works, and what is still open, not the paper's abstract. The papers and books themselves are catalogued (🔍) in [Papers](../Books/Papers) and [Technical](../Books/Technical). [Reflection](../Reflection/) has the older, unprocessed notes.
+Close readings of papers and books, written up after the fact. Each entry gives the claim, how it works, and what is still open, not the paper's abstract. The papers and books themselves are catalogued (🔍) in [Papers](../Books/Papers) and [Technical](../Books/Technical). [Reflection](../Reflection/) has the older, unprocessed notes. Original series written on top of these readings are in [Essays](../Essays/).
 
 ## Topics
 
