@@ -105,6 +105,12 @@ jobs:
           cp src/main/md/deep-dives/*.md docs/Deep-Dives/
           cp src/main/md/deep-dives/textbooks/*.md docs/Deep-Dives/textbooks/ 2>/dev/null || true
 
+      - name: Copy Essays thread hubs into docs/Essays/
+        run: |
+          rm -rf docs/Essays || true
+          mkdir -p docs/Essays
+          cp src/main/md/essays/*.md docs/Essays/
+
       - name: Copy Tinkering posts into docs/Tinkering/
         run: |
           rm -rf docs/Tinkering || true
@@ -840,18 +846,9 @@ jobs:
               ]),
               ('bucket-proof-formalization.md', 'Proof and Formalization', 5, [
                   ('lean-ai-formalization.md',      'Lean and AI Formalization',   1),
-                  ('lean-no-magic.md',              'No Magic: Sum Formula to Kernel (WIP)', 2),
-                  ('minilean.md',                   'MiniLean: No Magic in a Small Kernel (WIP)', 3),
-                  ('minilean-step-by-step.md',      'MiniLean, Step by Step (WIP)', 4),
-                  ('minilean-validation.md',        'Validating MiniLean (WIP)', 5),
-                  ('lean-primer.md',                'A Short Primer: Lambda Calculus, Semantics, Types', 6),
-                  ('lean-type-theory-reading.md',   "Lean's Type Theory: A Reading Outline (WIP)", 7),
+                  # The No Magic / MiniLean articles are in the Essays section (Pass 6a).
               ]),
-              ('bucket-read-the-verse.md', 'Read the Verse: Indian Mathematics', 7, [
-                  ('pingala-read-the-verse.md',     'Piṅgala: Sūtra to Lean Proof (WIP)', 1),
-                  ('virahanka-matra-meru.md',       'Virahāṅka: the Mātrā-meru (WIP)', 2),
-                  ('madhava-read-the-verse.md',     'Mādhava: the π Series (WIP)', 3),
-              ]),
+              # Read the Verse moved to the Essays section (Pass 6a).
               ('bucket-creative-coding.md', 'Creative Coding', 6, [
                   ('hsom.md',                       'rangapura vihAra',            1),
                   ('cloud_flowers_and.md',          'Kojo — Clouds and Flowers',   2),
@@ -877,8 +874,9 @@ jobs:
                           'discussions of papers and books behind them.\n\n')
                   for bfile, btitle, _, _ in FP_BUCKETS:
                       f.write(f'- [{btitle}]({bfile[:-3]})\n')
-                  f.write('\nOther deep dives (mathematics, ML, inference serving, linguistics, karate, health) '
-                          'are in [Deep Dives](../Deep-Dives/).\n')
+                  f.write('\nLonger original series (No Magic, MiniLean, Read the Verse) are in '
+                          '[Essays](../Essays/). Other deep dives (mathematics, ML, inference serving, '
+                          'linguistics, karate, health) are in [Deep Dives](../Deep-Dives/).\n')
               sidebar_files.add(idx_path)
 
               for bfile, btitle, border, articles in FP_BUCKETS:
@@ -892,6 +890,48 @@ jobs:
                           continue
                       write_fm(fpath, title=title, parent=btitle, grand_parent=FP_TITLE,
                                nav_order=nav_order)
+
+          # ── Pass 6a: Essays sidebar ───────────────────────────────────────────────
+          # Original writing grouped into threads. Thread hubs live in docs/Essays/;
+          # article files stay where they are (docs/FP/...) so their URLs don't change —
+          # only parent/grand_parent front matter moves them under a thread.
+          ESSDIR    = 'docs/Essays'
+          ESS_TITLE = 'Essays'
+          # (hub file, sidebar title, nav_order, redirect_from, [(article path, title, nav_order), ...])
+          ESSAY_THREADS = [
+              ('no-magic.md', 'No Magic: Lean All the Way Down', 1, [], [
+                  ('docs/FP/lean-no-magic.md',            'No Magic: Sum Formula to Kernel (WIP)', 1),
+                  ('docs/FP/minilean.md',                 'MiniLean: No Magic in a Small Kernel (WIP)', 2),
+                  ('docs/FP/minilean-step-by-step.md',    'MiniLean, Step by Step (WIP)', 3),
+                  ('docs/FP/minilean-validation.md',      'Validating MiniLean (WIP)', 4),
+                  ('docs/FP/lean-primer.md',              'A Short Primer: Lambda Calculus, Semantics, Types', 5),
+                  ('docs/FP/lean-type-theory-reading.md', "Lean's Type Theory: A Reading Outline (WIP)", 6),
+              ]),
+              ('read-the-verse.md', 'Read the Verse: Indian Mathematics', 2,
+               ['/FP/bucket-read-the-verse', '/FP/bucket-read-the-verse.html'], [
+                  ('docs/FP/pingala-read-the-verse.md',   'Piṅgala: Sūtra to Lean Proof (WIP)', 1),
+                  ('docs/FP/virahanka-matra-meru.md',     'Virahāṅka: the Mātrā-meru (WIP)', 2),
+                  ('docs/FP/madhava-read-the-verse.md',   'Mādhava: the π Series (WIP)', 3),
+              ]),
+              # Articles of this thread stay under ಕನ್ನಡ › Eke; the hub links to them.
+              ('scripts-and-numerals.md', 'Scripts and Numerals', 3, [], []),
+          ]
+
+          if os.path.isdir(ESSDIR):
+              idx_path = os.path.join(ESSDIR, 'index.md')
+              if os.path.exists(idx_path):
+                  write_fm(idx_path, title=ESS_TITLE, nav_order=1.5, has_children=True)
+              for hfile, htitle, horder, hredir, articles in ESSAY_THREADS:
+                  hpath = os.path.join(ESSDIR, hfile)
+                  if not os.path.exists(hpath):
+                      continue
+                  extra = {'redirect_from': hredir} if hredir else {}
+                  write_fm(hpath, title=htitle, parent=ESS_TITLE, nav_order=horder,
+                           has_children=bool(articles), **extra)
+                  for apath, atitle, aorder in articles:
+                      if os.path.exists(apath):
+                          write_fm(apath, title=atitle, parent=htitle, grand_parent=ESS_TITLE,
+                                   nav_order=aorder)
 
           # ── Pass 6b: Tinkering sidebar ────────────────────────────────────────────
           TINKDIR   = 'docs/Tinkering'
@@ -1162,7 +1202,7 @@ jobs:
                                   **({'redirect_from': [f'/Deep-Dives/{stem}', f'/Deep-Dives/{stem}.html']} if moved else {})})
 
           # ── Pass 8: nav_exclude all remaining .md files in all docs/ sections ─────
-          for scan_root in [KANNADADIR, FPDIR, TINKDIR, REFLDIR, DEEPDIR]:
+          for scan_root in [KANNADADIR, FPDIR, ESSDIR, TINKDIR, REFLDIR, DEEPDIR]:
               if not os.path.isdir(scan_root):
                   continue
               for walk_root, dirs, files in os.walk(scan_root):
