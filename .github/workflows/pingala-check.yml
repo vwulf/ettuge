@@ -1,0 +1,35 @@
+name: Pingala — build and check proofs
+
+# Builds src/main/lean/pingala (core Lean only). The build fails if any proof
+# or #guard fails, so a green run means every theorem in the article checks.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/pingala/**"
+      - ".github/workflows/pingala-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/pingala/**"
+      - ".github/workflows/pingala-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Pingala (checks every proof)
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/pingala
+          auto-config: "false"
+          build: "true"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
