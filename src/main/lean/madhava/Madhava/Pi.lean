@@ -110,7 +110,6 @@ theorem A_bounds (k n : ℕ) (hn : 0 < n) :
     have e : (1 / ((k : ℝ) + 1) - 1 / n) * ((n : ℝ) ^ k * n) =
         ((n : ℝ) ^ k * n - ((k : ℝ) + 1) * (n : ℝ) ^ k) / ((k : ℝ) + 1) := by
       field_simp
-      ring
     rw [e, div_le_iff₀ hc]
     rw [hp] at h1
     linarith
@@ -177,6 +176,7 @@ theorem R_bounds (n : ℕ) (hn : 0 < n) : R n - 1 / (2 * n) ≤ π / 4 ∧ π / 
       ring
     have hn0 : (1 / (n : ℝ)) * (1 / (1 + ((0 : ℝ) / n) ^ 2)) = 1 / n := by
       simp
+    have h2n : 1 / (2 * (n : ℝ)) = 1 / 2 * (1 / n) := by ring
     unfold R
     linarith
   · unfold R
@@ -198,9 +198,10 @@ theorem geom_bounds (x : ℝ) (N : ℕ) :
       rw [sum_range_succ, ← sub_sub, ih]
       field_simp
       ring
-  have ht0 : 0 ≤ x ^ (2 * N) / (1 + x ^ 2) := by positivity
+  have hxN : 0 ≤ x ^ (2 * N) := by rw [pow_mul]; positivity
+  have ht0 : 0 ≤ x ^ (2 * N) / (1 + x ^ 2) := div_nonneg hxN hx.le
   have ht1 : x ^ (2 * N) / (1 + x ^ 2) ≤ x ^ (2 * N) :=
-    div_le_self (by positivity) (by nlinarith [sq_nonneg x])
+    div_le_self hxN (by nlinarith [sq_nonneg x])
   rw [key N]
   rcases neg_one_pow_eq_or ℝ N with h | h <;> rw [h] <;> constructor <;> linarith
 

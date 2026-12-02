@@ -1,4 +1,5 @@
 import Madhava.Pi
+import Madhava.Value
 
 /-!
 # Read the Verse: Mādhava
@@ -12,3 +13,4 @@ remainder), in Lean 4 with Mathlib. Companion to the article
 -- Standard axioms only; in particular, not `Real.tendsto_sum_pi_div_four`.
 #print axioms Madhava.madhava_pi
 #print axioms Madhava.pi_near_L
+#print axioms Madhava.madhavaPi_eleven_places
