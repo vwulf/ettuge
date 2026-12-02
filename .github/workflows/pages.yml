@@ -63,6 +63,7 @@ jobs:
           cp src/main/md/pl/minilean-step-by-step.md docs/FP/
           cp src/main/md/pl/minilean-validation.md docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
+          cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
           cp src/main/md/pl/pingala-read-the-verse.md docs/FP/
           cp src/main/md/pl/virahanka-matra-meru.md docs/FP/
           cp src/main/md/pl/decision-points-as-effects.md docs/FP/
@@ -843,6 +844,7 @@ jobs:
                   ('minilean-step-by-step.md',      'MiniLean, Step by Step (WIP)', 4),
                   ('minilean-validation.md',        'Validating MiniLean (WIP)', 5),
                   ('lean-primer.md',                'A Short Primer: Lambda Calculus, Semantics, Types', 6),
+                  ('lean-type-theory-reading.md',   "Lean's Type Theory: A Reading Outline (WIP)", 7),
               ]),
               ('bucket-read-the-verse.md', 'Read the Verse: Indian Mathematics', 7, [
                   ('pingala-read-the-verse.md',     'Piṅgala: Sūtra to Lean Proof (WIP)', 1),

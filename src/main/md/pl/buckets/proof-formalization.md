@@ -10,6 +10,7 @@ Dependent types as a working tool: Lean, mathlib, and the 2026 wave of AI-produc
 - [How a Theorem Prover Is Written: One MiniLean Proof, Step by Step](minilean-step-by-step.md) *(work in progress)* — one declaration, `zero_add`, followed through MiniLean's code one function at a time: parser, `Raw`, name resolution to de Bruijn indices, tactics as goal-to-goals-plus-builder functions, the assembled proof term, and the kernel's derivation, with the real output of every step.
 - [Validating MiniLean: A Long-Term Plan, Measured Against Lean 4](minilean-validation.md) *(work in progress)* — a ladder from tests to a soundness proof: property-based tests, differential testing against Lean's kernel and the MiniLean4 book's Rust kernel, then a con-leche-style semantic soundness proof, with effort estimates and a size comparison against Lean's 8,126-line C++ kernel.
 - [A Short Primer: The Words Used in No Magic and MiniLean](lean-primer.md) — one-page reference: lambda-calculus terms (α, β, δ, ι, de Bruijn, locally nameless), reduction and definitional equality, operational vs denotational semantics, typing judgments and rules, inductive types and recursors, and the metatheoretic properties.
+- [Lean's Type Theory: A Reading Outline](lean-type-theory-reading.md) *(work in progress)* — the papers behind Lean's kernel in reading order: Carneiro's 2019 thesis, Lean4Lean, MetaCoq for comparison, with CoC/CIC as background and the 2026 definitional-inversion paper as the frontier; each section grows into deep-dive notes as the papers are read.
 
 ## Deep-dive gists
 
