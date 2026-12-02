@@ -288,15 +288,15 @@ Kulkarni's point is that the recursive versions came first, and the iterative on
 
 ## 10. And Fibonacci? {#s10}
 
-The sequence 1, 2, 3, 5, 8, … counts the patterns with a fixed total *duration* (l = 1 unit, g = 2) rather than a fixed number of syllables. It is often credited to Piṅgala, but the sūtras above do not contain it. The explicit sequence and the rule for building it were given by Virahāṅka (between 600 and 800 CE), Gopāla (before 1135) and Hemacandra (about 1150), all before Fibonacci's *Liber Abaci* (1202), as Parmanand Singh showed in 1985. The link to Piṅgala is the sūtra *miśrau ca* ("and mixed", 8.21), which some scholars read as the duration-counting construction (*mātrā-meru*). That is a reading, not something the sūtra states.
+The sequence 1, 2, 3, 5, 8, … counts the patterns with a fixed total *duration* (l = 1 unit, g = 2) rather than a fixed number of syllables. It is often credited to Piṅgala, but the sūtras above do not contain it. The explicit sequence and the rule for building it were given by Virahāṅka (between 600 and 800 CE), Gopāla (before 1135) and Hemacandra (about 1150), all before Fibonacci's *Liber Abaci* (1202), as Parmanand Singh showed in 1985. The link to Piṅgala is the sūtra *miśrau ca* ("and mixed", 8.21): Singh reports that the 10th-century commentator Yādava read it as also covering duration metres (the *mātrā-meru*), while Halāyudha, in the same century, glosses a different rule there. That is a reading, not something the sūtra states.
 
-So the honest name depends on what you are crediting. If it is the first written statement, it is Virahāṅka's. The next entry in this series takes his verse as the specification and proves, in Lean, that the number of l/g patterns lasting `n` units is the Fibonacci number `F(n + 1)`.
+So the honest name depends on what you are crediting. If it is the first written statement, it is Virahāṅka's. The [next entry](virahanka-matra-meru.md) takes his rule as the specification and proves, in Lean, that the l/g patterns lasting `n` units are listed exactly once each and number `F(n + 1)`.
 
 [↑ Contents](#contents)
 
 ## 11. Next in the series {#s11}
 
-1. **Virahāṅka and Hemacandra**: the mātrā-meru, as above.
+1. **Virahāṅka and Hemacandra**: [the mātrā-meru](virahanka-matra-meru.md), as above.
 2. **Mādhava of Saṅgamagrāma** (c. 1340–1425): the series for π, arctan, sine and cosine, and the proof of the π series as written down in Jyeṣṭhadeva's *Yuktibhāṣā*. Mathlib already proves the series themselves by modern methods (`Real.tendsto_sum_pi_div_four`, `Complex.hasSum_arctan`, `Real.hasSum_sin`); nobody has formalized Mādhava's own argument, which works with the length of the arc rather than the area under it. Starting points: John Stillwell's *The Story of Proof*, and Harikrishna, Rao and Bhat, *Madhava's Pi-Series in the Modern Context* (arXiv, February 2026), which restates the *Yuktibhāṣā* proof in modern notation.
 
 [↑ Contents](#contents)
