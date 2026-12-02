@@ -13,6 +13,7 @@
 - [3. The verse](#s3)
 - [4. The proof, step by step](#s4)
 - [5. The proof in Lean](#s5)
+- [5½. The end corrections](#s5b)
 - [6. Mādhava's route and Leibniz's](#s6)
 - [7. Eleven decimal places](#s7)
 - [8. Next](#s8)
@@ -69,7 +70,7 @@ The *Kriyākramakarī* quotes Mādhava's rule for the circumference. In Kim Plof
 circumference = 4d − 4d/3 + 4d/5 − 4d/7 + ⋯
 ```
 
-which is the series for π/4 multiplied by `4d`. *(The Sanskrit text and a word-by-word reading are still to be added.)* Mādhava also gave correction terms, which make the series usable by telling how to adjust it after stopping at any term; those are for a later entry.
+which is the series for π/4 multiplied by `4d`. *(The Sanskrit text and a word-by-word reading are still to be added.)* Mādhava also gave correction terms, which make the series usable by telling how to adjust it after stopping at any term; they are proved in [§5½](#s5b).
 
 [↑ Contents](#contents)
 
@@ -156,6 +157,49 @@ Stopping after `N` terms, the error is at most the next term, `1/(2N+1)`. This i
 
 [↑ Contents](#contents)
 
+## 5½. The end corrections {#s5b}
+
+The series converges slowly: stopping after `n` terms leaves an error of up to `1/(2n+1)`, so ten correct digits would need billions of terms. Mādhava's remedy, the end correction (*antya-saṃskāra*), is to stop after `n` terms and add one more cleverly chosen term instead of the rest. The texts give three, each better than the last:
+
+```text
+F₁(n) = 1/(4n)        F₂(n) = n/(4n² + 1)        F₃(n) = (n² + 1)/(4n³ + 5n)
+```
+
+added with the sign opposite to the last term kept: `π/4 ≈ L n + (−1)ⁿ F(n)`.
+
+**Why they work.** The corrected sums `L n + (−1)ⁿ F(n)` would be exactly constant, and so exactly `π/4`, if `F(k) + F(k+1) = 1/(2k+1)` for every `k`: the correction would hand over perfectly from one stopping point to the next. No simple `F` does that, but the mismatch `1/(2k+1) − F(k) − F(k+1)` can be made very small, and the total error is at most the sum of the mismatches from `n` on. For Mādhava's three corrections the mismatch has a constant numerator:
+
+```text
+F₁:  −4 / ((2k+1)·4k·4(k+1))                     about 1/k³
+F₂:  +4 / ((2k+1)(4k²+1)(4(k+1)²+1))             about 1/k⁵
+F₃:  −9 / ((2k+1)·k(4k²+5)·(k+1)(4(k+1)²+5))     about 1/k⁷
+```
+
+Each correction gains two orders of accuracy. (Read the other way, this is how the corrections can be found: choose `F` to make the mismatch as small as possible. They are the successive approximations of a continued fraction for the tail of the series.)
+
+**In Lean** ([`Madhava/Correction.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Correction.lean)), the principle is one theorem, for any correction `F`:
+
+```lean
+theorem correction_bound (F g : ℕ → ℝ) (n : ℕ) (hF : Tendsto F atTop (𝓝 0))
+    (hg : ∀ k, 0 ≤ g k)
+    (he : ∀ k, n ≤ k → |1 / (2 * (k : ℝ) + 1) - F k - F (k + 1)| ≤ g k - g (k + 1)) :
+    |π / 4 - corrected F n| ≤ g n
+```
+
+It rests on `madhava_pi`: the corrected sums still tend to `π/4`, and they move by at most the mismatch at each step. The three instances:
+
+```lean
+theorem madhava_f1 (n : ℕ) (hn : 1 ≤ n) : |π / 4 - corrected F1 n| ≤ 1 / (16 * (n : ℝ) ^ 2)
+theorem madhava_f2 (n : ℕ) (hn : 1 ≤ n) : |π / 4 - corrected F2 n| ≤ 1 / (16 * (n : ℝ) ^ 4)
+theorem madhava_f3 (n : ℕ) (hn : 1 ≤ n) : |π / 4 - corrected F3 n| ≤ 1 / (16 * (n : ℝ) ^ 6)
+```
+
+Each needs an inequality between rational functions of `k`, valid for every `k ≥ 1`. Writing `k = m + 1` turns it into "this polynomial in `m` is nonnegative", and in all three cases every coefficient is positive (for `F₃` the polynomial has degree 12, with coefficients from 48 to 2,494,731). The polynomials were computed outside Lean; inside, `ring` checks each identity and `positivity` checks the sign.
+
+**What it buys.** With `F₃`, the proved bound alone says that 61 terms of the series give π to eleven decimal places (four times `1/(16 · 61⁶)` is below `5 × 10⁻¹²`), which is the accuracy of Mādhava's own value in [§7](#s7). Without a correction, the same bound would need some 400 billion terms.
+
+[↑ Contents](#contents)
+
 ## 6. Mādhava's route and Leibniz's {#s6}
 
 Harikrishna, Rao and Bhat put the difference in one line: Mādhava's proof works with the *length* of the arc, Leibniz's with the *area* under a curve. Leibniz needs the fundamental theorem of calculus to turn the area into the arctangent; Mādhava divides the arc directly.
@@ -189,7 +233,6 @@ Correct to eleven decimal places, and not to twelve. The verse writes the number
 
 - **The Sanskrit**: Mādhava's verses as quoted in the *Kriyākramakarī* and *Yuktibhāṣā* (K. V. Sarma's editions), with word-by-word readings, and the *bhūtasaṅkhyā* decoding of the 11-digit value as a Lean `#guard`.
 - **The sine series**, following Stillwell §6.2. Making his "let `n` grow" rigorous needs a dominated-convergence argument (Tannery's theorem) for the infinitely many terms at once; Mathlib has the tool.
-- **Mādhava's correction terms**, which turn the `1/(2N+1)` error bound into a much smaller one.
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.
 
 [↑ Contents](#contents)
