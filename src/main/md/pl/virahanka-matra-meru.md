@@ -13,6 +13,7 @@
 - [3. From "mixing" to an algorithm](#s3)
 - [4. The theorems](#s4)
 - [5. Back to Piṅgala's meru](#s5)
+- [5½. naṣṭa and uddiṣṭa for duration metres](#s5b)
 - [6. So whose numbers are they?](#s6)
 - [7. Next](#s7)
 - [References](#references)
@@ -111,19 +112,50 @@ The proofs are short. Membership goes by cases on the first syllable: a pattern 
 
 ## 5. Back to Piṅgala's meru {#s5}
 
-The two counts are connected. A pattern of `k` syllables with `r` of them heavy lasts `k + r` mātrās. So the patterns of `n` mātrās with `r` gurus are exactly the patterns of `n − r` syllables with `n − 2r` laghus, and Piṅgala's meru counts those: `meru (n − r) (n − 2r)`. Adding over `r`:
+The two counts are connected. A pattern of `k` syllables with `r` of them heavy lasts `k + r` mātrās. So the patterns of `n` mātrās with `r` gurus are exactly the patterns of `n − r` syllables with `r` gurus, and Piṅgala's meru counts those (row `n − r`, cell `r`; the meru is symmetric, so counting gurus or laghus gives the same cell). Adding over `r`:
 
 ```text
-F(n + 1) = Σ_{2r ≤ n}  meru (n − r) (n − 2r)
+F(n + 1) = Σ_{r ≤ n}  meru (n − r) r
 ```
 
-The Fibonacci numbers are the sums along the shallow diagonals of the meru (Pascal's triangle). In the Lean file this is so far only **checked** by computation for `n ≤ 20`, not proved for every `n`:
+The Fibonacci numbers are the sums along the shallow diagonals of the meru (Pascal's triangle). This is now **proved** for every `n`, from the meru's addition rule alone:
 
 ```lean
-#guard (List.range 21).all fun n => diag n == fib (n + 1)
+def fibDiag (n : Nat) : Nat := sumTo (fun r => meru (n - r) r) (n + 1)
+
+theorem fibDiag_succ_succ (n : Nat) : fibDiag (n + 2) = fibDiag n + fibDiag (n + 1)
+theorem fibDiag_eq_fib : ∀ n, fibDiag n = fib (n + 1)
 ```
 
-A proof is the next step for this file.
+The proof is Hemacandra's rule read off the triangle. Take the diagonal for `n + 2`, split off its first cell (a 1), and split every other cell into the two cells above it by the meru's rule. One set of halves is the diagonal for `n`; the other, with the 1 put back, is the diagonal for `n + 1`. The last cell falls outside the triangle and is zero.
+
+[↑ Contents](#contents)
+
+## 5½. naṣṭa and uddiṣṭa for duration metres {#s5b}
+
+Piṅgala's naṣṭa and uddiṣṭa ([Piṅgala entry, §3–4](pingala-read-the-verse.md#s3)) have duration-metre versions. Singh describes the *Prākṛta Paiṅgala*'s naṣṭa as subtracting the numbers 1, 2, 3, 5, 8, … from the row number. For the table above, the rule is:
+
+> To find row `i` of the `n + 2` table: the first `F(n + 1)` rows start with **g**. If `i` is among them, write **g** and look up row `i` of the `n` table. Otherwise write **l**, subtract `F(n + 1)`, and look up that row of the `n + 1` table.
+
+Going back, each **l** followed by a rest lasting `d` mātrās adds `F(d)` to the row number. So a row number is one plus a sum of Fibonacci numbers, one per laghu: in effect writing the number in a Fibonacci (Zeckendorf-style) number system, as Piṅgala's naṣṭa writes it in binary.
+
+```lean
+def nashtaM : Nat → Nat → List Syl
+  | 0, _ => []
+  | 1, _ => [.L]
+  | n + 2, i => if i ≤ fib (n + 1) then .G :: nashtaM n i else .L :: nashtaM (n + 1) (i - fib (n + 1))
+
+def rankM : List Syl → Nat
+  | [] => 1
+  | .G :: r => rankM r
+  | .L :: r => fib (dur r) + rankM r
+
+theorem dur_nashtaM : ∀ n i, dur (nashtaM n i) = n
+theorem rankM_nashtaM : ∀ n i, 1 ≤ i → i ≤ fib (n + 1) → rankM (nashtaM n i) = i
+theorem nashtaM_rankM : ∀ p, nashtaM (dur p) (rankM p) = p
+```
+
+As in Piṅgala's case, the last two say the row numbers `1 … F(n + 1)` and the patterns of `n` mātrās match up one-to-one. That naṣṭa's rows come out in the same order as the `matra` table is so far only checked by computation, for `n ≤ 12`. Whether this is exactly the *Prākṛta Paiṅgala*'s procedure, rather than the same idea with a different row order, needs checking against the text.
 
 [↑ Contents](#contents)
 
@@ -145,8 +177,7 @@ Reading the texts, the credit splits like this:
 
 ## 7. Next {#s7}
 
-- **naṣṭa and uddiṣṭa for duration metres.** The *Prākṛta Paiṅgala* (as described by Singh) finds the pattern in a given row of the mātrā table by repeatedly subtracting the numbers 1, 2, 3, 5, 8, …, a greedy procedure that is in effect writing a number as a sum of Fibonacci numbers (what is now called the Zeckendorf representation). Proving it correct is the natural follow-up to this file.
-- **The diagonal identity** of [§5](#s5), proved rather than checked.
+- **Check §5½ against the *Prākṛta Paiṅgala*** itself: its row order, and its exact subtraction rule.
 - **Mādhava**: see the plan at the end of the [Piṅgala entry](pingala-read-the-verse.md#s11).
 
 [↑ Contents](#contents)

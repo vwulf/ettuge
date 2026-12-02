@@ -20,3 +20,6 @@ Lean 4. Companion to the article `src/main/md/pl/pingala-read-the-verse.md`.
 #print axioms Pingala.mem_matra
 #print axioms Pingala.nodup_matra
 #print axioms Pingala.length_matra
+#print axioms Pingala.fibDiag_eq_fib
+#print axioms Pingala.rankM_nashtaM
+#print axioms Pingala.nashtaM_rankM
