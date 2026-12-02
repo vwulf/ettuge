@@ -11,6 +11,7 @@ Indian mathematics read from the source: each entry puts the verse on the page, 
 ## Planned
 
 - **Mādhava, continued**: the Sanskrit of the verses and the sine series (after Stillwell §6.2).
+- **Powell's π paradox** (after Mathologer's video *Powell's Pi Paradox: the genius 14th century Indian solution*): why 4·(1 − 1/3 + 1/5 − ⋯) stopped after a million terms is wrong in the 6th decimal and then agrees with π again in long runs of digits. Mādhava's end corrections explain it; the plan is to prove the explanation in Lean on top of the corrections already proved.
 
 ## Where this thread meets the others
 
