@@ -82,6 +82,7 @@ Partial PDFs (samples, excerpts, unfinished drafts) are marked as such on their 
 - [Surreal Numbers (opening chapters)](surreal-numbers) (Knuth): Conway’s numbers rediscovered as a story
 - [The Discrete Algebra of the Fourier Transform](discrete-algebra-fourier-transform) (Gabriel Peyré): Fourier analysis on finite groups, the DFT and FFT, finite-field transforms and group representations.
 - [The Riddle of Scheherazade](smullyan-riddle-of-scheherazade) (Raymond M. Smullyan): Logic and recreational puzzles: liars and truth-tellers, coercive logic, Gödel-flavored puzzles, paradoxes.
+- [The Story of Proof: Logic and the History of Mathematics](stillwell-story-of-proof) (John Stillwell): History of mathematics as a history of proof: Euclid to Hilbert, algebra, calculus, number theory, non-Euclidean geometry, set theory, choice, computation, incompleteness and reverse mathematics.
 - [The condensed Lean proof of RH and GRH: a reading](grh-condensed-lean-reading) (riemann-rev (AI readers and writer)): 1,353-page reading of the compact Lean proof: Landau criterion, main inequality, Theorems A, B and C, the twists; unrefereed.
 
 ## Linguistics and Languages

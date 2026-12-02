@@ -41,3 +41,4 @@ The biographical context—Turing's experience as a gay man in a society that cr
 - [Goodreads — Alan Turing: The Enigma](https://www.goodreads.com/book/show/150731.Alan_Turing)
 - [Wikipedia — Turing machine](https://en.wikipedia.org/wiki/Turing_machine)
 - [Wikipedia — Enigma machine (WWII)](https://en.wikipedia.org/wiki/Enigma_machine)
+- Deeper, with the proofs: [Stillwell, *The Story of Proof* · ch. 15 Logic and Computation](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/stillwell-story-of-proof/ch16)

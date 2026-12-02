@@ -40,3 +40,4 @@ The book covers not only the historical development but the applications: the eq
 - [Wikipedia — Steven Strogatz](https://en.wikipedia.org/wiki/Steven_Strogatz)
 - [Goodreads — Infinite Powers](https://www.goodreads.com/book/show/40796176-infinite-powers)
 - [Wikipedia — Calculus](https://en.wikipedia.org/wiki/Calculus)
+- Deeper, with the proofs: [Stillwell, *The Story of Proof* · ch. 6 Calculus](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/stillwell-story-of-proof/ch7)

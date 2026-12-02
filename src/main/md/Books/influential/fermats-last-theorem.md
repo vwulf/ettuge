@@ -41,3 +41,4 @@ The book makes a genuine attempt to explain the mathematics: not just the histor
 - [Wikipedia — Simon Singh](https://en.wikipedia.org/wiki/Simon_Singh)
 - [Goodreads — Fermat's Last Theorem](https://www.goodreads.com/book/show/38412.Fermat_s_Last_Theorem)
 - [Wikipedia — Andrew Wiles](https://en.wikipedia.org/wiki/Andrew_Wiles)
+- Deeper, with the proofs: [Stillwell, *The Story of Proof* · ch. 7 Number Theory](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/stillwell-story-of-proof/ch8)
