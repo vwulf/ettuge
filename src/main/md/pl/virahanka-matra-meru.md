@@ -1,0 +1,159 @@
+# Read the Verse: Virahāṅka's Mātrā-meru, the So-called Fibonacci Numbers
+
+*Started Dec 1, 2026 · Vishwas*
+
+> **Work in progress.** Second entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md). The Lean code is [`Pingala/MatraMeru.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/pingala/Pingala/MatraMeru.lean) in the same Lake project, built by CI. Still to do: add Virahāṅka's Prakrit verse and Hemacandra's Sanskrit from the printed editions (Velankar); this page currently works from Singh's English translations.
+
+<!-- section-index:begin -->
+## Contents {#contents}
+
+- [Summary](#summary)
+- [1. The question: counting by duration](#s1)
+- [2. What the texts say](#s2)
+- [3. From "mixing" to an algorithm](#s3)
+- [4. The theorems](#s4)
+- [5. Back to Piṅgala's meru](#s5)
+- [6. So whose numbers are they?](#s6)
+- [7. Next](#s7)
+- [References](#references)
+
+*Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
+<!-- section-index:end -->
+
+## Summary {#summary}
+
+Piṅgala counted patterns of heavy and light syllables with a fixed number of syllables, and got powers of two. Later prosodists asked a different question: how many patterns have a fixed *duration*, where a light syllable lasts one unit and a heavy one two? The answers are 1, 2, 3, 5, 8, 13, …, each the sum of the two before. Virahāṅka stated the rule (between 600 and 800 CE), Gopāla worked examples (by 1135), and Hemacandra stated it again and listed the numbers (about 1150), all before Fibonacci's *Liber Abaci* (1202).
+
+This page takes the rule from the texts to an algorithm, and proves in Lean that the algorithm lists every pattern of a given duration exactly once, and that there are `F(n + 1)` of them.
+
+[↑ Contents](#contents)
+
+## 1. The question: counting by duration {#s1}
+
+In a *mātrā-vṛtta* (duration metre) the line has a fixed number of *mātrā*s (morae), not of syllables. A laghu (**l**) is one mātrā, a guru (**g**) is two. The four-mātrā patterns are:
+
+```text
+gg   gll   lgl   llg   llll
+```
+
+Five of them, of different lengths (two, three or four syllables), so Piṅgala's syllable-count table does not answer the question directly.
+
+```lean
+def dur : List Syl → Nat        -- duration in mātrās
+  | [] => 0
+  | .G :: r => dur r + 2
+  | .L :: r => dur r + 1
+```
+
+[↑ Contents](#contents)
+
+## 2. What the texts say {#s2}
+
+All three rules below are quoted from Parmanand Singh's 1985 paper, which works from H. D. Velankar's editions.
+
+**Virahāṅka**, *Vṛttajātisamuccaya* (written in Prakrit; Singh translates Velankar's Sanskrit rendering): the variations of two earlier metres, mixed, give the number for the next. *(The original verse is still to be added here.)*
+
+**Gopāla**, commentary on Virahāṅka (manuscript of 1133–35), works the rule out. For six mātrās, the variations of four and of five, mixed, give thirteen, and he says the same process applies to every mātrā metre.
+
+**Hemacandra**, *Chandonuśāsana* (about 1150): <q>sum of the last and the last but one</q> is the number for the duration that comes next. His commentary lists 1, 2, 3, 5, 8, 13, 21, 34, "and so on".
+
+**Piṅgala?** The sūtra *miśrau ca* ("and the two, mixed", 8.21) sits in the passage on building the syllable table. Singh reports that the 10th-century commentator Yādava read it as also covering duration metres, built by mixing the two earlier tables with a guru and a laghu respectively; Halāyudha, writing in the same century, glosses a different rule there. So the claim that Piṅgala had the sequence rests on one commentator's reading, a thousand years after the sūtra.
+
+[↑ Contents](#contents)
+
+## 3. From "mixing" to an algorithm {#s3}
+
+What does "mixing" the two earlier tables mean? Every pattern lasting `n + 2` mātrās begins either with a **g** (and the rest lasts `n`) or with an **l** (and the rest lasts `n + 1`). So the table for `n + 2` is the table for `n` with a **g** put in front, followed by the table for `n + 1` with an **l** put in front:
+
+```lean
+def matra : Nat → List (List Syl)
+  | 0 => [[]]
+  | 1 => [[.L]]
+  | n + 2 => (matra n).map (.G :: ·) ++ (matra (n + 1)).map (.L :: ·)
+
+#guard (matra 4).map showP = ["gg", "gll", "lgl", "llg", "llll"]
+#guard (List.range 8).map (fun n => (matra (n + 1)).length) = [1, 2, 3, 5, 8, 13, 21, 34]
+```
+
+The second check is Hemacandra's list. (The texts add the new syllable at one end; which end, and so the order of the rows, is a choice here. Putting it in front makes the proofs shortest. Section [§5 of the Piṅgala entry](pingala-read-the-verse.md#s5) adds at the back, to match Piṅgala's table.)
+
+In Haskell the same definition is the textbook example of a recursion that needs memoising:
+
+```haskell
+matra :: Int -> [String]
+matra 0 = [""]
+matra 1 = ["l"]
+matra n = map ('g':) (matra (n - 2)) ++ map ('l':) (matra (n - 1))
+```
+
+Counting instead of listing, and keeping the last two counts, is Hemacandra's rule and the usual linear-time Fibonacci.
+
+[↑ Contents](#contents)
+
+## 4. The theorems {#s4}
+
+Building the table by a recursion and then counting it would prove nothing on its own: the count follows from the construction. What makes it a theorem is showing that the table is *right*, judged by a definition that does not mention the construction, namely duration:
+
+```lean
+theorem mem_matra : ∀ n p, p ∈ matra n ↔ dur p = n          -- every pattern of duration n, and only those
+theorem nodup_matra : ∀ n, (matra n).Pairwise (· ≠ ·)      -- none listed twice
+theorem length_matra : ∀ n, (matra n).length = fib (n + 1) -- and there are F(n+1) of them
+
+theorem hemacandra (n : Nat) :
+    (matra (n + 2)).length = (matra n).length + (matra (n + 1)).length
+```
+
+The first two together say the table lists the patterns of duration `n`, each exactly once. So the third really counts patterns of duration `n`, not just the length of a list we happened to build. `fib` is defined in the file (`fib 0 = 0`, `fib 1 = 1`, `fib (n+2) = fib n + fib (n+1)`) because core Lean doesn't include it; Mathlib's `Nat.fib` is the same function.
+
+The proofs are short. Membership goes by cases on the first syllable: a pattern starting with **g** lasts `n + 2` exactly when its rest lasts `n`, which is in the first half by induction. No duplicates: within each half the patterns differ in their rest; across the halves they differ in the first syllable.
+
+[↑ Contents](#contents)
+
+## 5. Back to Piṅgala's meru {#s5}
+
+The two counts are connected. A pattern of `k` syllables with `r` of them heavy lasts `k + r` mātrās. So the patterns of `n` mātrās with `r` gurus are exactly the patterns of `n − r` syllables with `n − 2r` laghus, and Piṅgala's meru counts those: `meru (n − r) (n − 2r)`. Adding over `r`:
+
+```text
+F(n + 1) = Σ_{2r ≤ n}  meru (n − r) (n − 2r)
+```
+
+The Fibonacci numbers are the sums along the shallow diagonals of the meru (Pascal's triangle). In the Lean file this is so far only **checked** by computation for `n ≤ 20`, not proved for every `n`:
+
+```lean
+#guard (List.range 21).all fun n => diag n == fib (n + 1)
+```
+
+A proof is the next step for this file.
+
+[↑ Contents](#contents)
+
+## 6. So whose numbers are they? {#s6}
+
+Reading the texts, the credit splits like this:
+
+| Who | When | What the text contains |
+|---|---|---|
+| Piṅgala | last centuries BCE | the syllable table and the meru question; the duration rule only on Yādava's later reading of *miśrau ca* |
+| Virahāṅka | 600–800 CE | the rule: mix the two earlier tables |
+| Gopāla | by 1135 | worked examples, and the rule for all duration metres |
+| Hemacandra | c. 1150 | the rule as "sum of the last two", and the list 1, 2, 3, 5, 8, 13, 21, 34 |
+| Fibonacci | 1202 | the rabbit problem in *Liber Abaci* |
+
+"Fibonacci numbers" credits the last of these. "Virahāṅka numbers", or "Virahāṅka–Hemacandra", credits the first written statement, which is what Singh argued for in 1985 and what the texts support. "Piṅgala's sequence" claims more than the sūtra says.
+
+[↑ Contents](#contents)
+
+## 7. Next {#s7}
+
+- **naṣṭa and uddiṣṭa for duration metres.** The *Prākṛta Paiṅgala* (as described by Singh) finds the pattern in a given row of the mātrā table by repeatedly subtracting the numbers 1, 2, 3, 5, 8, …, a greedy procedure that is in effect writing a number as a sum of Fibonacci numbers (what is now called the Zeckendorf representation). Proving it correct is the natural follow-up to this file.
+- **The diagonal identity** of [§5](#s5), proved rather than checked.
+- **Mādhava**: see the plan at the end of the [Piṅgala entry](pingala-read-the-verse.md#s11).
+
+[↑ Contents](#contents)
+
+## References {#references}
+
+- Parmanand Singh, "The So-called Fibonacci Numbers in Ancient and Medieval India", *Historia Mathematica* 12 (1985) 229–244 ([PDF](https://courses.cs.cornell.edu/cs2110/2017fa/L25-Fibonacci/Singh-so-called-Fibs.pdf)): source for all the quotations and dates above
+- H. D. Velankar (ed.), Virahāṅka's *Vṛttajātisamuccaya* (1962) and Hemacandra's *Chandonuśāsana* (1961): the editions Singh works from
+- [Virahanka](https://en.wikipedia.org/wiki/Virahanka), Wikipedia
+- [Read the Verse: Piṅgala](pingala-read-the-verse.md): the syllable table, naṣṭa/uddiṣṭa and the meru that this page builds on

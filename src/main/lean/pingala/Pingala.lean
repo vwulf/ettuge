@@ -4,6 +4,7 @@ import Pingala.Prastara
 import Pingala.Sankhya
 import Pingala.Meru
 import Pingala.Mnemonic
+import Pingala.MatraMeru
 
 /-!
 # Read the Verse: Piṅgala
@@ -16,3 +17,6 @@ Lean 4. Companion to the article `src/main/md/pl/pingala-read-the-verse.md`.
 #print axioms Pingala.kedara_eq_pingala
 #print axioms Pingala.countL_prastara
 #print axioms Pingala.unstack_marks_eq_pow
+#print axioms Pingala.mem_matra
+#print axioms Pingala.nodup_matra
+#print axioms Pingala.length_matra
