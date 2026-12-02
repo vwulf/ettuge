@@ -297,7 +297,7 @@ So the honest name depends on what you are crediting. If it is the first written
 ## 11. Next in the series {#s11}
 
 1. **Virahāṅka and Hemacandra**: [the mātrā-meru](virahanka-matra-meru.md), as above.
-2. **Mādhava of Saṅgamagrāma** (c. 1340–1425): the series for π, arctan, sine and cosine, and the proof of the π series as written down in Jyeṣṭhadeva's *Yuktibhāṣā*. Mathlib already proves the series themselves by modern methods (`Real.tendsto_sum_pi_div_four`, `Complex.hasSum_arctan`, `Real.hasSum_sin`); nobody has formalized Mādhava's own argument, which works with the length of the arc rather than the area under it. Starting points: John Stillwell's *The Story of Proof*, and Harikrishna, Rao and Bhat, *Madhava's Pi-Series in the Modern Context* (arXiv, February 2026), which restates the *Yuktibhāṣā* proof in modern notation.
+2. **Mādhava of Saṅgamagrāma**: [the series for π, by Mādhava's route](madhava-read-the-verse.md), proved in Lean.
 
 [↑ Contents](#contents)
 
