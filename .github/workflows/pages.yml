@@ -66,6 +66,7 @@ jobs:
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
           cp src/main/md/pl/pingala-read-the-verse.md docs/FP/
           cp src/main/md/pl/virahanka-matra-meru.md docs/FP/
+          cp src/main/md/pl/madhava-read-the-verse.md docs/FP/
           cp src/main/md/pl/decision-points-as-effects.md docs/FP/
           cp src/main/md/pl/decision-cascade.png src/main/md/pl/latency-ladder.png docs/FP/
           # haskell/
@@ -849,6 +850,7 @@ jobs:
               ('bucket-read-the-verse.md', 'Read the Verse: Indian Mathematics', 7, [
                   ('pingala-read-the-verse.md',     'Piṅgala: Sūtra to Lean Proof (WIP)', 1),
                   ('virahanka-matra-meru.md',       'Virahāṅka: the Mātrā-meru (WIP)', 2),
+                  ('madhava-read-the-verse.md',     'Mādhava: the π Series (WIP)', 3),
               ]),
               ('bucket-creative-coding.md', 'Creative Coding', 6, [
                   ('hsom.md',                       'rangapura vihAra',            1),

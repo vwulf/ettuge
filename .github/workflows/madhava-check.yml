@@ -1,0 +1,35 @@
+name: Madhava — build and check proofs (Mathlib)
+
+# Builds src/main/lean/madhava (Mathlib). The build fails if any proof
+# or #guard fails, so a green run means every theorem in the article checks.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/madhava/**"
+      - ".github/workflows/madhava-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/madhava/**"
+      - ".github/workflows/madhava-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Madhava (checks every proof)
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/madhava
+          auto-config: "false"
+          build: "true"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "true"

@@ -1,0 +1,16 @@
+import Madhava.Pi
+import Madhava.Value
+
+/-!
+# Read the Verse: Mādhava
+
+Mādhava's series for π, proved by the Kerala school's route (power sums by
+repeated summation, the arc divided into bits, the geometric series with its
+remainder), in Lean 4 with Mathlib. Companion to the article
+`src/main/md/pl/madhava-read-the-verse.md`.
+-/
+
+-- Standard axioms only; in particular, not `Real.tendsto_sum_pi_div_four`.
+#print axioms Madhava.madhava_pi
+#print axioms Madhava.pi_near_L
+#print axioms Madhava.madhavaPi_eleven_places
