@@ -156,7 +156,8 @@ theorem tendsto_n_sin (x : ℝ) : Tendsto (fun n : ℕ => (n : ℝ) * sin (x / n
 theorem tendsto_cos_pow (x : ℝ) (j : ℕ) :
     Tendsto (fun n : ℕ => cos (x / n) ^ (n - j)) atTop (𝓝 1) := by
   have hlow : Tendsto (fun n : ℕ => 1 - (x ^ 2 / 2) / n) atTop (𝓝 1) := by
-    simpa using tendsto_const_nhds.sub (tendsto_const_div_atTop_nhds_zero_nat (x ^ 2 / 2))
+    have h1 : Tendsto (fun _ : ℕ => (1 : ℝ)) atTop (𝓝 1) := tendsto_const_nhds
+    simpa using h1.sub (tendsto_const_div_atTop_nhds_zero_nat (x ^ 2 / 2))
   obtain ⟨N, hN⟩ := exists_nat_ge |x|
   have key : ∀ n : ℕ, max N 1 ≤ n →
       1 - (x ^ 2 / 2) / n ≤ cos (x / n) ^ (n - j) ∧ cos (x / n) ^ (n - j) ≤ 1 := by
@@ -191,7 +192,7 @@ theorem tendsto_term (x : ℝ) (j : ℕ) :
     Tendsto (fun n : ℕ => term x n j) atTop (𝓝 (sgn j * x ^ j / j !)) := by
   have key := (((tendsto_choose j).mul_const (sgn j)).mul
     (((tendsto_n_sin x).pow j).div_const (j ! : ℝ))).mul (tendsto_cos_pow x j)
-  rw [show (1 : ℝ) * sgn j * (x ^ j / j !) * 1 = sgn j * x ^ j / j ! by ring] at key
+  rw [show (1 : ℝ) * sgn j * (x ^ j / (j ! : ℝ)) * 1 = sgn j * x ^ j / (j ! : ℝ) by ring] at key
   refine key.congr' (eventually_atTop.2 ⟨1, fun n hn => ?_⟩)
   have hn0 : (n : ℝ) ≠ 0 := by exact_mod_cast (show n ≠ 0 by omega)
   have hf : (j ! : ℝ) ≠ 0 := by positivity
@@ -217,6 +218,8 @@ theorem term_bound (x : ℝ) : ∀ᶠ n in atTop, ∀ j, ‖term x n j‖ ≤ |x
       ≤ ((n : ℝ) ^ j / j !) * 1 * (|x| / n) ^ j * 1 := by
         gcongr
     _ = |x| ^ j / j ! := by
+        have hn0 : (n : ℝ) ≠ 0 := hpos.ne'
+        rw [div_pow]
         field_simp
 
 /-! ## Passing to the limit -/
@@ -241,10 +244,14 @@ theorem madhava_sin (x : ℝ) :
       have : 0 ≤ |x| ^ j := by positivity
       gcongr
       nlinarith
-  have he : Summable (fun k => sgn (2 * k) * x ^ (2 * k) / (2 * k) !) :=
-    hs.comp_injective (fun a b h => by simpa using h)
-  have ho : Summable (fun k => sgn (2 * k + 1) * x ^ (2 * k + 1) / (2 * k + 1) !) :=
-    hs.comp_injective (fun a b h => by simpa using h)
+  have he : Summable (fun k => sgn (2 * k) * x ^ (2 * k) / ((2 * k) ! : ℝ)) :=
+    hs.comp_injective (i := fun k : ℕ => 2 * k) fun a b h => by
+      have : 2 * a = 2 * b := h
+      omega
+  have ho : Summable (fun k => sgn (2 * k + 1) * x ^ (2 * k + 1) / ((2 * k + 1) ! : ℝ)) :=
+    hs.comp_injective (i := fun k : ℕ => 2 * k + 1) fun a b h => by
+      have : 2 * a + 1 = 2 * b + 1 := h
+      omega
   rw [← tsum_even_add_odd he ho]
   simp only [sgn_even, sgn_odd, zero_mul, zero_div, tsum_zero, zero_add]
 
