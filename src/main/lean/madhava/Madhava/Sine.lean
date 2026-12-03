@@ -252,7 +252,7 @@ theorem madhava_sin (x : ℝ) :
     hs.comp_injective (i := fun k : ℕ => 2 * k + 1) fun a b h => by
       have : 2 * a + 1 = 2 * b + 1 := h
       omega
-  rw [← tsum_even_add_odd he ho]
+  refine (tsum_even_add_odd (f := fun j => sgn j * x ^ j / (j ! : ℝ)) he ho).symm.trans ?_
   simp only [sgn_even, sgn_odd, zero_mul, zero_div, tsum_zero, zero_add]
 
 end Madhava
