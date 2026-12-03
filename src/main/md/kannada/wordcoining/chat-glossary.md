@@ -105,6 +105,21 @@ grand_parent: "ಕನ್ನಡ"
 
 ---
 
+## Law and politics
+
+| English | Kannada | Eke | Status | Rationale |
+|---------|---------|-----|--------|-----------|
+| to delimit / demarcate | ಎಲ್ಲೆಕಟ್ಟು · ಗಡುವಿಡು | ellekaTTu · gaDuviDu | **Bhat** (B31) | His entries for *delimit*; *demarcate* is ಎಲ್ಲೆಕಟ್ಟು or ಎಲ್ಲೆ ಗುರುತಿಸು |
+| delimitation | ಎಲ್ಲೆಕಟ್ಟಿಕೆ | ellekaTTike | Coined | ಎಲ್ಲೆಕಟ್ಟು + abstract -ಇಕೆ |
+| electoral delimitation | ಆಯ್ಕೆಯ ಎಲ್ಲೆಕಟ್ಟಿಕೆ | Aykeya ellekaTTike | Coined | ಆಯ್ಕೆ (choice) + the above. No Bhat entry found for *constituency*. |
+| district | ನಾಕಂಪಣ | nAkampaNa | **Bhat** (B31) | |
+| border / limit | ಎಲ್ಲೆ · ಗಡಿ · ಮೇರೆ | elle · gaDi · mEre | **Bhat** (B31) | Source roots for the coinages here |
+| gerrymander (noun) | ಎಲ್ಲೆಕಯ್ಚಳಕ | ellekaycaLaka | Coined | ಎಲ್ಲೆ (boundary) + ಕಯ್ಚಳಕ (sleight of hand). Bhat's *manipulate* is ಕಯ್ಚಳಕ ತೋರು / ಕಯ್ವಾಡ ನಡೆಸು. |
+| to gerrymander | ಎಲ್ಲೆಕಯ್ಚಳಕ ತೋರು · ಎಲ್ಲೆಕಯ್ವಾಡ ನಡೆಸು | ellekaycaLaka tOru · ellekayvADa naDesu | Coined | Verb phrases modelled on Bhat's *manipulate* |
+| gerrymanderer | ಎಲ್ಲೆಕಯ್ಚಳಿಗ | ellekaycaLiga | Coined | Agent suffix -ಗ |
+
+---
+
 ## Open items
 
 - ಬೇಗ and the three words built on it (ನಡೆಬೇಗ, ತಿರುಗುಬೇಗ, ಬೇಗಏರಿಕೆ) need an etymology check, and probably a switch to Bhat's ಒತ್ತರ / ಉರುಬು if those are confirmed.
