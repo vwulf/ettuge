@@ -1,6 +1,7 @@
 import Madhava.Pi
 import Madhava.Value
 import Madhava.Correction
+import Madhava.Powell
 
 /-!
 # Read the Verse: Mādhava
@@ -16,3 +17,4 @@ remainder), in Lean 4 with Mathlib. Companion to the article
 #print axioms Madhava.pi_near_L
 #print axioms Madhava.madhavaPi_eleven_places
 #print axioms Madhava.madhava_f3
+#print axioms Madhava.powell_million

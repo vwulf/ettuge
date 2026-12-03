@@ -14,6 +14,7 @@
 - [4. The proof, step by step](#s4)
 - [5. The proof in Lean](#s5)
 - [5½. The end corrections](#s5b)
+- [5¾. Powell's π paradox](#s5c)
 - [6. Mādhava's route and Leibniz's](#s6)
 - [7. Eleven decimal places](#s7)
 - [8. Next](#s8)
@@ -200,6 +201,42 @@ Each needs an inequality between rational functions of `k`, valid for every `k �
 
 [↑ Contents](#contents)
 
+## 5¾. Powell's π paradox {#s5c}
+
+Add up a million terms of the series and multiply by 4. The result is wrong in the 6th decimal place, as you would expect from a series whose error is about the size of the next term. But then it agrees with π again, for long stretches, and disagrees only in short bursts (a `^` marks each decimal that differs):
+
+```text
+π      3.1415926535897932384626433832795028841971693993751058209749
+4·L    3.1415916535897932387126433832791903841971703525001058155647
+              ^            ^^          ^^^^      ^^ ^^^^^    ^^^^ ^
+```
+
+Martin Powell noticed this in 1983; Mathologer's video *Powell's Pi Paradox: the genius 14th century Indian solution* tells the story. The explanation is that the error is not random. It expands in powers of `1/n`, with the Euler numbers 1, 1, 5, 61, 1385, … as coefficients (J. M. Borwein, P. B. Borwein and K. Dilcher, 1989):
+
+```text
+π − 4·L n  =  (−1)ⁿ ( 1/n − 1/(4n³) + 5/(16n⁵) − 61/(64n⁷) + 1385/(256n⁹) − ⋯ )
+```
+
+For a million terms these are `10⁻⁶`, `2.5 × 10⁻¹⁹`, `3.125 × 10⁻³¹`, `9.53125 × 10⁻⁴³`, …: each one changes only the few digits where it lands (decimals 6, 19–20, 31–34, 41–48 above, with carries), and leaves the digits in between alone. The first term, read as π/4, is exactly Mādhava's first end correction `F₁(n) = 1/(4n)`; his `F₂` and `F₃` agree with the expansion to two and three terms.
+
+**In Lean** ([`Madhava/Powell.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Powell.lean)), the four-term expansion becomes an end correction in its own right, `FE`, and `correction_bound` from [§5½](#s5b) does the rest. Its mismatch is positive and about `2.7/k⁹`, and a degree-22 polynomial with positive coefficients certifies that it never exceeds the step of `1/(2k⁸)`:
+
+```lean
+theorem powell_bound (n : ℕ) (hn : 1 ≤ n) :
+    |π / 4 - corrected FE n| ≤ 1 / (2 * (n : ℝ) ^ 8)
+
+theorem powell_million :
+    |π - 4 * L 1000000 -
+        (1 / 10 ^ 6 - 1 / (4 * 10 ^ 18) + 5 / (16 * 10 ^ 30) - 61 / (64 * 10 ^ 42))| ≤
+      2 / 10 ^ 48
+```
+
+So the million-term sum is π, minus `10⁻⁶`, plus `2.5 × 10⁻¹⁹`, minus `3.125 × 10⁻³¹`, plus `9.53125 × 10⁻⁴³`, to within `2 × 10⁻⁴⁸`. Every coincidence and every disagreement up to the 47th decimal place follows from that line; Lean proves it without adding up the million terms. (Computing the sum to 80 digits separately agrees: the remaining difference is `5.41 × 10⁻⁵⁴`, the next Euler term `1385/(256n⁹)`.)
+
+The video also suggests how the corrections were found: by comparing partial sums with good approximations of π such as 355/113. That is a reconstruction; what the texts say about it is still to be checked.
+
+[↑ Contents](#contents)
+
 ## 6. Mādhava's route and Leibniz's {#s6}
 
 Harikrishna, Rao and Bhat put the difference in one line: Mādhava's proof works with the *length* of the arc, Leibniz's with the *area* under a curve. Leibniz needs the fundamental theorem of calculus to turn the area into the arctangent; Mādhava divides the arc directly.
@@ -234,7 +271,6 @@ Correct to eleven decimal places, and not to twelve. The verse writes the number
 - **The Sanskrit**: Mādhava's verses as quoted in the *Kriyākramakarī* and *Yuktibhāṣā* (K. V. Sarma's editions), with word-by-word readings, and the *bhūtasaṅkhyā* decoding of the 11-digit value as a Lean `#guard`.
 - **The sine series**, following Stillwell §6.2. Making his "let `n` grow" rigorous needs a dominated-convergence argument (Tannery's theorem) for the infinitely many terms at once; Mathlib has the tool.
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.
-- **Powell's π paradox.** Martin Powell noticed in 1983 that 4·(1 − 1/3 + ⋯) stopped after a million terms is wrong in the 6th decimal place, yet agrees with π again in long runs of later digits (Mathologer's video *Powell's Pi Paradox: the genius 14th century Indian solution* tells the story). The end corrections of [§5½](#s5b) explain it: for π the first correction is `1/N` (here `10⁻⁶`, the wrong 6th digit), and the later ones are so small that they only disturb a few digits at a time, with long blocks of 0s and 9s in between. The usual modern account expands the error in powers of `1/N` with the Euler numbers 1, 1, 5, 61, … as coefficients (J. M. Borwein, P. B. Borwein and K. Dilcher, 1989). Plan: prove the error expansion to a few terms with explicit bounds, reusing `correction_bound`, and check the digit pattern for `N = 500,000` (a million odd denominators) as a Lean computation. To check against the texts: the video's suggestion that the third correction was found by comparing with 355/113.
 
 [↑ Contents](#contents)
 
@@ -245,5 +281,7 @@ Correct to eleven decimal places, and not to twelve. The verse writes the number
 - Kim Plofker, *Mathematics in India*, Princeton University Press, 2009, pp. 235–246 (Stillwell's reference for the details)
 - K. V. Sarma (ed. and tr.), *Gaṇita-Yukti-Bhāṣā* of Jyeṣṭhadeva, Hindustan Book Agency / Springer, 2008
 - [Kriyakramakari](https://en.wikipedia.org/wiki/Kriyakramakari) and [Madhava series](https://en.wikipedia.org/wiki/Madhava_series), Wikipedia
+- J. M. Borwein, P. B. Borwein, K. Dilcher, "Pi, Euler numbers, and asymptotic expansions", *American Mathematical Monthly* 96 (1989): the expansion behind Powell's paradox
+- Mathologer, *Powell's Pi Paradox: the genius 14th century Indian solution* (YouTube)
 - *Sangamagrama Madhava*, episode 4 of *SAGA with Manu S Pillai*, with Litty Chacko: the recovered manuscripts and the Irinjalakuda identification
 - [Read the Verse: Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md): the earlier entries

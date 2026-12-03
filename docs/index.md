@@ -11,6 +11,7 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-02** · [Powell's π paradox, explained and proved](FP/madhava-read-the-verse#s5c) · *Read the Verse*
 - **2026-12-02** · [Mādhava's series for π, by Mādhava's route, in Lean](FP/madhava-read-the-verse) · *Read the Verse*
 - **2026-12-01** · [Virahāṅka's mātrā-meru, the so-called Fibonacci numbers](FP/virahanka-matra-meru) · *Read the Verse*
 - **2026-12-01** · [Piṅgala's algorithms, from sūtra to Lean proof](FP/pingala-read-the-verse) · *Read the Verse*
