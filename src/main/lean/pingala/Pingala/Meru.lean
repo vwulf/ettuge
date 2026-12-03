@@ -35,6 +35,8 @@ def meru : Nat → Nat → Nat
   | k + 1, r + 1 => meru k r + meru k (r + 1)
 
 #guard (List.range 5).map (meru 4) = [1, 4, 6, 4, 1]
+-- The Calcutta edition of Halāyudha (p. 188) misprints this row's fifth cell as 25.
+#guard (List.range 7).map (meru 6) = [1, 6, 15, 20, 15, 6, 1]
 
 theorem lcount_append_G : ∀ xs, lcount (xs ++ [.G]) = lcount xs
   | [] => rfl
