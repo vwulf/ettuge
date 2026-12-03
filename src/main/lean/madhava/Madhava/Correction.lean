@@ -6,8 +6,9 @@ import Madhava.Pi
 Stopping the series after `n` terms leaves an error of up to `1/(2n+1)`
 (`pi_near_L`). Mādhava's remedy (*antya-saṃskāra*, the end correction) is to
 add one more carefully chosen term, `(-1)^n · F(n)`, instead of the rest of
-the series. The *Yuktibhāṣā* and the *Kriyākramakarī* give three
-successively better choices:
+the series. Three successively better choices are known. The *Kriyākramakarī*
+(Sarma's edition, pp. 379 and 390) and the *Yuktidīpikā* state `F₂` and
+`F₃`; `F₁` is the natural first guess, included for the pattern:
 
     F₁(n) = 1/(4n),   F₂(n) = n/(4n² + 1),   F₃(n) = (n² + 1)/(4n³ + 5n).
 
