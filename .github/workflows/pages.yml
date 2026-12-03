@@ -1291,6 +1291,34 @@ jobs:
           cp -R "$out"/. "$dest"/
           ls "$dest" | head
 
+      # ── Read the Verse: literate pages for Piṅgala and Mādhava (Verso) ───────
+      # Each build also runs every #eval and #guard on the pages. Mādhava needs
+      # Mathlib, fetched from the Mathlib cache first.
+      - name: Build Piṅgala literate pages
+        if: steps.lean.outcome == 'success'
+        continue-on-error: true
+        working-directory: src/main/lean/pingala
+        run: |
+          out=$(lake query :literateHtml | tail -n 1)
+          echo "Verso output: $out"
+          dest="$GITHUB_WORKSPACE/docs/_site/FP/pingala-literate"
+          mkdir -p "$dest"
+          cp -R "$out"/. "$dest"/
+          ls "$dest" | head
+
+      - name: Build Mādhava literate pages
+        if: steps.lean.outcome == 'success'
+        continue-on-error: true
+        working-directory: src/main/lean/madhava
+        run: |
+          lake exe cache get
+          out=$(lake query :literateHtml | tail -n 1)
+          echo "Verso output: $out"
+          dest="$GITHUB_WORKSPACE/docs/_site/FP/madhava-literate"
+          mkdir -p "$dest"
+          cp -R "$out"/. "$dest"/
+          ls "$dest" | head
+
       - name: Index with Pagefind
         run: npx --yes pagefind --site docs/_site
 

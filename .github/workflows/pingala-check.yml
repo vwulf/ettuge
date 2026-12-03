@@ -33,3 +33,12 @@ jobs:
           test: "false"
           lint: "false"
           use-mathlib-cache: "false"
+
+      # The companion pages: render with Verso, to catch problems before they
+      # reach the Pages build (which deploys only from master).
+      - name: Render the literate pages
+        working-directory: src/main/lean/pingala
+        run: |
+          out=$(lake query :literateHtml | tail -n 1)
+          echo "Verso output: $out"
+          ls "$out" | head
