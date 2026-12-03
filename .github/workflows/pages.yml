@@ -16,8 +16,105 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ── Literate Lean pages (Verso), one package per runner, in parallel ────────
+  # Two caches per package:
+  #   1. the rendered HTML, keyed on every file in the package. If nothing in the
+  #      package changed, it is restored and Lean is never installed.
+  #   2. the package's .lake (Verso and the other dependencies, built), keyed on
+  #      the manifest and toolchain only. When the package's own files change,
+  #      Lake rebuilds just those modules instead of all of Verso.
+  # Mathlib's own build (Mādhava) is left out of cache 2: it is several GB, and
+  # `lake exe cache get` downloads it from Mathlib's cache in about a minute.
+  literate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [no-magic, minilean, pingala, madhava]
+    defaults:
+      run:
+        working-directory: src/main/lean/${{ matrix.pkg }}
+    env:
+      PKG_DIR: src/main/lean/${{ matrix.pkg }}
+      OUT_DIR: ${{ github.workspace }}/_literate/${{ matrix.pkg }}-literate
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache keys
+        id: keys
+        run: |
+          echo "src=${{ hashFiles(format('src/main/lean/{0}/**', matrix.pkg)) }}" >> "$GITHUB_OUTPUT"
+          echo "deps=${{ hashFiles(format('src/main/lean/{0}/lake-manifest.json', matrix.pkg), format('src/main/lean/{0}/lean-toolchain', matrix.pkg), format('src/main/lean/{0}/lakefile.toml', matrix.pkg)) }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore rendered pages
+        id: html
+        uses: actions/cache/restore@v4
+        with:
+          path: _literate/${{ matrix.pkg }}-literate
+          key: literate-html-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.src }}
+
+      - name: Set up Lean
+        if: steps.html.outputs.cache-hit != 'true'
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: ${{ env.PKG_DIR }}
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Restore Lake build
+        if: steps.html.outputs.cache-hit != 'true'
+        id: lake
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.PKG_DIR }}/.lake
+            !${{ env.PKG_DIR }}/.lake/packages/mathlib/.lake
+          key: literate-lake-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
+
+      - name: Render
+        if: steps.html.outputs.cache-hit != 'true'
+        run: |
+          if grep -q '"name": *"mathlib"' lake-manifest.json; then lake exe cache get; fi
+          out=$(lake query :literateHtml | tail -n 1)
+          echo "Verso output: $out"
+          mkdir -p "$OUT_DIR"
+          cp -R "$out"/. "$OUT_DIR"/
+          ls "$OUT_DIR" | head
+
+      - name: Save Lake build
+        if: always() && steps.html.outputs.cache-hit != 'true' && steps.lake.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.PKG_DIR }}/.lake
+            !${{ env.PKG_DIR }}/.lake/packages/mathlib/.lake
+          key: literate-lake-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
+
+      - name: Save rendered pages
+        if: steps.html.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: _literate/${{ matrix.pkg }}-literate
+          key: literate-html-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.src }}
+
+      - name: Upload rendered pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.pkg }}-literate
+          path: _literate/${{ matrix.pkg }}-literate
+          include-hidden-files: true
+          retention-days: 1
+
   build:
     runs-on: ubuntu-latest
+    needs: literate
+    if: ${{ !cancelled() }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -1241,83 +1338,15 @@ jobs:
         env:
           JEKYLL_ENV: production
 
-      # ── No Magic: literate Lean pages (Verso) ─────────────────────────────────
-      # Builds src/main/lean/no-magic (which also enforces every #guard_msgs in it)
-      # and renders its modules as literate HTML with Verso. The HTML is copied into
-      # the built site after Jekyll, so Jekyll never processes it. Failures here
-      # don't block the rest of the site's deploy.
-      - name: Set up Lean for No Magic
-        id: lean
-        continue-on-error: true
-        uses: leanprover/lean-action@v1
+      # ── Literate Lean pages (Verso) ──────────────────────────────────────────
+      # Rendered in parallel by the `literate` job above; copied into the built
+      # site after Jekyll, so Jekyll never processes them. A package whose render
+      # failed is simply missing, which doesn't block the rest of the deploy.
+      - name: Add the literate Lean pages
+        uses: actions/download-artifact@v4
         with:
-          lake-package-directory: src/main/lean/no-magic
-          auto-config: "false"
-          build: "false"
-          test: "false"
-          lint: "false"
-          use-mathlib-cache: "false"
-
-      - name: Build No Magic literate pages
-        if: steps.lean.outcome == 'success'
-        continue-on-error: true
-        working-directory: src/main/lean/no-magic
-        run: |
-          out=$(lake query :literateHtml | tail -n 1)
-          echo "Verso output: $out"
-          dest="$GITHUB_WORKSPACE/docs/_site/FP/no-magic-literate"
-          mkdir -p "$dest"
-          cp -R "$out"/. "$dest"/
-          ls "$dest" | head
-
-      # ── No Magic, implemented: MiniLean's literate pages (Verso) ─────────────
-      # Builds src/main/lean/minilean (MiniLean's kernel checks the sum formula and
-      # refuses the bad declarations) and renders it as literate HTML.
-      - name: Cache MiniLean build
-        uses: actions/cache@v4
-        with:
-          path: src/main/lean/minilean/.lake
-          key: minilean-lake-${{ hashFiles('src/main/lean/minilean/lake-manifest.json', 'src/main/lean/minilean/lean-toolchain') }}
-
-      - name: Build MiniLean literate pages
-        if: steps.lean.outcome == 'success'
-        continue-on-error: true
-        working-directory: src/main/lean/minilean
-        run: |
-          out=$(lake query :literateHtml | tail -n 1)
-          echo "Verso output: $out"
-          dest="$GITHUB_WORKSPACE/docs/_site/FP/minilean-literate"
-          mkdir -p "$dest"
-          cp -R "$out"/. "$dest"/
-          ls "$dest" | head
-
-      # ── Read the Verse: literate pages for Piṅgala and Mādhava (Verso) ───────
-      # Each build also runs every #eval and #guard on the pages. Mādhava needs
-      # Mathlib, fetched from the Mathlib cache first.
-      - name: Build Piṅgala literate pages
-        if: steps.lean.outcome == 'success'
-        continue-on-error: true
-        working-directory: src/main/lean/pingala
-        run: |
-          out=$(lake query :literateHtml | tail -n 1)
-          echo "Verso output: $out"
-          dest="$GITHUB_WORKSPACE/docs/_site/FP/pingala-literate"
-          mkdir -p "$dest"
-          cp -R "$out"/. "$dest"/
-          ls "$dest" | head
-
-      - name: Build Mādhava literate pages
-        if: steps.lean.outcome == 'success'
-        continue-on-error: true
-        working-directory: src/main/lean/madhava
-        run: |
-          lake exe cache get
-          out=$(lake query :literateHtml | tail -n 1)
-          echo "Verso output: $out"
-          dest="$GITHUB_WORKSPACE/docs/_site/FP/madhava-literate"
-          mkdir -p "$dest"
-          cp -R "$out"/. "$dest"/
-          ls "$dest" | head
+          pattern: "*-literate"
+          path: docs/_site/FP
 
       - name: Index with Pagefind
         run: npx --yes pagefind --site docs/_site
