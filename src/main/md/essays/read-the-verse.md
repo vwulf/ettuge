@@ -6,11 +6,11 @@ Indian mathematics read from the source: each entry puts the verse on the page, 
 
 1. [Piṅgala's Algorithms, from Sūtra to Lean Proof](../FP/pingala-read-the-verse) *(work in progress; Lean code checked in CI)*: the six procedures of *Chandaḥśāstra* 8 (prastāra, naṣṭa, uddiṣṭa, meru, saṅkhyā, adhvayoga) as binary counting, exponentiation by squaring with a stack, and the binomial triangle; Piṅgala's recursive versions proved equal to Kedārabhaṭṭa's iterative ones.
 2. [Virahāṅka's Mātrā-meru, the So-called Fibonacci Numbers](../FP/virahanka-matra-meru) *(work in progress; Lean code checked in CI)*: how many l/g patterns last `n` mātrās; Virahāṅka's "mix the two earlier" rule as an algorithm, proved to list every pattern exactly once and to give `F(n + 1)` of them; what each text actually contains, and whose numbers they are.
-3. [Mādhava's Series for π, by Mādhava's Route, in Lean](../FP/madhava-read-the-verse) *(work in progress; Lean code checked in CI, on Mathlib)*: starting from Stillwell's *The Story of Proof*, the *Yuktibhāṣā*'s proof of π/4 = 1 − 1/3 + 1/5 − ⋯ (arc divided into bits, geometric series, power sums by repeated summation) proved in Lean with the error bound 1/(2N+1), Mādhava's three end corrections proved with error bounds `1/(16n²)`, `1/(16n⁴)`, `1/(16n⁶)`, Powell's π paradox explained and proved (the million-term sum is π minus four Euler-number terms, to within `2·10⁻⁴⁸`), and his 11-decimal value of π checked.
+3. [Mādhava's Series for π, by Mādhava's Route, in Lean](../FP/madhava-read-the-verse) *(work in progress; Lean code checked in CI, on Mathlib)*: starting from Stillwell's *The Story of Proof*, the *Yuktibhāṣā*'s proof of π/4 = 1 − 1/3 + 1/5 − ⋯ (arc divided into bits, geometric series, power sums by repeated summation) proved in Lean with the error bound 1/(2N+1), Mādhava's three end corrections proved with error bounds `1/(16n²)`, `1/(16n⁴)`, `1/(16n⁶)`, Powell's π paradox explained and proved (the million-term sum is π minus four Euler-number terms, to within `2·10⁻⁴⁸`), the sine series by Stillwell's argument (completed with Tannery's theorem), and his 11-decimal value of π checked.
 
 ## Planned
 
-- **Mādhava, continued**: the Sanskrit of the verses and the sine series (after Stillwell §6.2).
+- **Mādhava, continued**: the Sanskrit of the verses, and the *Yuktibhāṣā*'s own derivation of the sine series.
 
 ## Where this thread meets the others
 

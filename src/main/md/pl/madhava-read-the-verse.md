@@ -2,7 +2,7 @@
 
 *Started Dec 2, 2026 · Vishwas*
 
-> **Work in progress.** Third entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md). The Lean code is a separate Lake project on Mathlib, [`src/main/lean/madhava`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/madhava) (Lean 4.36.0, Mathlib v4.36.0), built by CI; every theorem quoted below is checked. Still to do: add the Sanskrit of Mādhava's verses (from K. V. Sarma's editions), and the sine series.
+> **Work in progress.** Third entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md). The Lean code is a separate Lake project on Mathlib, [`src/main/lean/madhava`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/madhava) (Lean 4.36.0, Mathlib v4.36.0), built by CI; every theorem quoted below is checked. Still to do: add the Sanskrit of Mādhava's verses (from K. V. Sarma's editions).
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -16,6 +16,7 @@
 - [5½. The end corrections](#s5b)
 - [5¾. Powell's π paradox](#s5c)
 - [6. Mādhava's route and Leibniz's](#s6)
+- [6½. The sine series, by Stillwell's argument](#s6b)
 - [7. Eleven decimal places](#s7)
 - [8. Next](#s8)
 - [References](#references)
@@ -59,7 +60,7 @@ John Stillwell's *The Story of Proof* (2022) is the starting point for this entr
 - **§6.6 (pp. 128–130)**, on areas, shows that `1^p + 2^p + ⋯ + (n−1)^p` has leading term `n^(p+1)/(p+1)`, and notes that Mādhava essentially used this fact in his proof of the π series.
 - **§6.8 (p. 138)** gives the 17th-century rediscovery by Gregory and Leibniz: write `tan⁻¹ x` as the integral of `1/(1 + t²)`, expand the integrand as a geometric series, integrate term by term. Stillwell calls their argument distantly related to Mādhava's, streamlined by calculus.
 
-So Stillwell names the two ingredients of the π proof (the geometric series and the power sums) but tells the proof itself only in its calculus form. This page fills in the Kerala form, from the *Yuktibhāṣā*, and proves it.
+So Stillwell names the two ingredients of the π proof (the geometric series and the power sums) but tells the proof itself only in its calculus form. This page fills in the Kerala form, from the *Yuktibhāṣā*, and proves it; [§6½](#s6b) then completes his sine argument.
 
 [↑ Contents](#contents)
 
@@ -253,6 +254,49 @@ The key facts in the third row are the same fact: the integral of `t^k` is the l
 
 [↑ Contents](#contents)
 
+## 6½. The sine series, by Stillwell's argument {#s6b}
+
+Stillwell's §6.2 explains Mādhava's series for the sine,
+
+```text
+sin x = x − x³/3! + x⁵/5! − x⁷/7! + ⋯
+```
+
+by dividing the angle instead of the arc. Put `θ = x/n`. The multiple-angle formula (de Moivre's, in Stillwell's account Newton's) writes `sin nθ = sin x` exactly as a polynomial in `sin θ` and `cos θ`:
+
+```text
+sin x = Σ_j  C(n, j) · s_j · sin^j(x/n) · cos^(n−j)(x/n)
+```
+
+where `s_j` runs `0, 1, 0, −1, 0, 1, …`, so only odd powers of the sine appear, with alternating signs. Now let `n` grow. For each fixed `j`, `C(n, j)/n^j → 1/j!`, `n · sin(x/n) → x` and `cos^n(x/n) → 1`, so the `j`-th term tends to `s_j · x^j/j!`, and the sum becomes the series.
+
+Stillwell is explicit that this shows *why* Mādhava's series is right rather than exactly *how*. The gap is the last step: the number of terms grows with `n`, and a limit cannot always be passed through such a sum term by term. The step is justified by **Tannery's theorem**, dominated convergence for series: if every term is bounded, uniformly in `n`, by a sequence with a finite sum, the limit of the sums is the sum of the limits. Here the bound is easy:
+
+```text
+|C(n, j) · s_j · sin^j(x/n) · cos^(n−j)(x/n)|  ≤  (n^j/j!) · (|x|/n)^j  =  |x|^j/j!
+```
+
+and `Σ |x|^j/j!` is finite. Mathlib has Tannery's theorem (`tendsto_tsum_of_dominated_convergence`), and with it the argument goes through as Stillwell tells it ([`Madhava/Sine.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Sine.lean)):
+
+```lean
+theorem sin_nat_mul (n : ℕ) (θ : ℝ) :
+    sin (n * θ) = ∑ j ∈ range (n + 1), (n.choose j : ℝ) * sgn j * sin θ ^ j * cos θ ^ (n - j)
+
+theorem tendsto_term (x : ℝ) (j : ℕ) :
+    Tendsto (fun n : ℕ => term x n j) atTop (𝓝 (sgn j * x ^ j / j !))
+
+theorem term_bound (x : ℝ) : ∀ᶠ n in atTop, ∀ j, ‖term x n j‖ ≤ |x| ^ j / j !
+
+theorem madhava_sin (x : ℝ) :
+    sin x = ∑' k : ℕ, (-1) ^ k * x ^ (2 * k + 1) / ↑(2 * k + 1)!
+```
+
+The three limits inside `tendsto_term` are proved by squeezing: `C(n, j) · j!/n^j` lies between `(1 + (1 − j)/n)^j` and 1; `n · sin(x/n)` is within `|x|³/n` of `x`; and `cos^(n−j)(x/n)` lies between `1 − x²/(2n)` and 1, by `cos t ≥ 1 − t²/2` and Bernoulli's inequality. The last theorem is word for word Mathlib's `Real.sin_eq_tsum`. Mathlib proves its version from its definition of `sin` as a power series; this one uses only de Moivre's formula and the limits, which is the content of Stillwell's argument.
+
+The *Yuktibhāṣā*'s own derivation of the sine series is different again: it sums second differences of sines around the arc, with the same power sums as in [§4](#s4). That route, closer to the π proof, is for a later pass.
+
+[↑ Contents](#contents)
+
 ## 7. Eleven decimal places {#s7}
 
 The *Kriyākramakarī* also quotes Mādhava's value: for a diameter of nine *nikharva* (`9 × 10¹¹`), the circumference is `2,827,433,388,233`. That is `π ≈ 3.14159265359…`. Mathlib's 20-digit bounds on π settle the usual claim about it:
@@ -269,7 +313,7 @@ Correct to eleven decimal places, and not to twelve. The verse writes the number
 ## 8. Next {#s8}
 
 - **The Sanskrit**: Mādhava's verses as quoted in the *Kriyākramakarī* and *Yuktibhāṣā* (K. V. Sarma's editions), with word-by-word readings, and the *bhūtasaṅkhyā* decoding of the 11-digit value as a Lean `#guard`.
-- **The sine series**, following Stillwell §6.2. Making his "let `n` grow" rigorous needs a dominated-convergence argument (Tannery's theorem) for the infinitely many terms at once; Mathlib has the tool.
+- **The *Yuktibhāṣā*'s sine series**, by second differences and power sums, alongside Stillwell's route of [§6½](#s6b).
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.
 
 [↑ Contents](#contents)
