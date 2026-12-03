@@ -72,7 +72,73 @@ The *Kriyākramakarī* quotes Mādhava's rule for the circumference. In Kim Plof
 circumference = 4d − 4d/3 + 4d/5 − 4d/7 + ⋯
 ```
 
-which is the series for π/4 multiplied by `4d`. *(The Sanskrit text and a word-by-word reading are still to be added.)* Mādhava also gave correction terms, which make the series usable by telling how to adjust it after stopping at any term; they are proved in [§5½](#s5b).
+which is the series for π/4 multiplied by `4d`.
+
+**The source.** The verses below are read from the page images of K. V. Sarma's edition, *Līlāvatī of Bhāskarācārya with the Kriyākramakarī of Śaṅkara and Nārāyaṇa* (Vishveshvaranand Vedic Research Institute, Hoshiarpur, 1975), commentary on *Līlāvatī* 199, pp. 377–390. This part of the commentary is Śaṅkara Vāriyar's (his portion ends on p. 391). Śaṅkara first quotes Mādhava's 11-digit value (§7), then introduces the series with *ito 'pi laghutara-paridhy-ānayanopāyo amunaiva uktaḥ*: "a still easier way to get the circumference was given by him too." So the attribution to Mādhava is the commentator's, a century after Mādhava.
+
+**The series (p. 379).**
+
+> व्यासे वारिधिनिहते रूपहृते व्याससागराभिहते ।  
+> त्रिशरादिविषमसंख्याभक्तमृणं स्वं पृथक् क्रमात् कुर्यात् ॥ १ ॥  
+>
+> *vyāse vāridhi-nihate rūpa-hṛte vyāsa-sāgarābhihate /*  
+> *tri-śarādi-viṣama-saṅkhyā-bhaktam ṛṇaṃ svaṃ pṛthak kramāt kuryāt //*  
+
+| word | meaning |
+|---|---|
+| *vyāse vāridhi-nihate* | the diameter multiplied by the ocean (*vāridhi*, a word-numeral for 4) |
+| *rūpa-hṛte* | divided by one (*rūpa*, "form", is 1) |
+| *vyāsa-sāgarābhihate* | the diameter times the sea (*sāgara*, 4 again) |
+| *tri-śarādi-viṣama-saṅkhyā-bhaktam* | divided by the odd numbers three, five (*śara*, "arrow", is 5), and so on |
+| *ṛṇaṃ svaṃ pṛthak kramāt kuryāt* | make them negative and positive, each separately, in turn |
+
+That is `4d/1 − 4d/3 + 4d/5 − ⋯`: the whole rule in one verse. The next three verses give the correction for stopping early:
+
+> यत्संख्ययाऽत्र हरणे कृते निवृत्ता हृतिस्तु जामितया ।  
+> तस्या ऊर्ध्वगताया समसंख्या तद्दलं गुणोऽन्ते स्यात् ॥ २ ॥  
+> तद्वर्गो रूपयुतो हारो व्यासाब्धिघाततः प्राग्वत् ।  
+> ताभ्यामाप्तं स्वमृणे कृते धने क्षेप एव करणीयः ॥ ३ ॥  
+> लब्धः परिधिः सूक्ष्मो बहुकृत्वो हरणतोऽतिसूक्ष्मः स्यात् ॥ ४ ॥  
+>
+> *yat-saṅkhyayā 'tra haraṇe kṛte nivṛttā hṛtis tu jāmitayā /*  
+> *tasyā ūrdhva-gatāyā sama-saṅkhyā tad-dalaṃ guṇo 'nte syāt //*  
+> *tad-vargo rūpa-yuto hāro vyāsābdhi-ghātataḥ prāgvat /*  
+> *tābhyām āptaṃ svam ṛṇe kṛte dhane kṣepa eva karaṇīyaḥ //*  
+> *labdhaḥ paridhiḥ sūkṣmo bahu-kṛtvo haraṇato 'tisūkṣmaḥ syāt //*  
+
+| word | meaning |
+|---|---|
+| *yat-saṅkhyayā … nivṛttā hṛtiḥ … jāmitayā* | the number at which the dividing is stopped, out of weariness |
+| *tasyā ūrdhva-gatāyāḥ sama-saṅkhyā* | the even number above it |
+| *tad-dalaṃ guṇo 'nte syāt* | half of that is the multiplier, at the end |
+| *tad-vargo rūpa-yuto hāraḥ* | its square plus one is the divisor |
+| *vyāsābdhi-ghātataḥ prāgvat* | applied, as before, to diameter × ocean (4d) |
+| *tābhyām āptam* | what is got from those two (multiplier and divisor) |
+| *svam ṛṇe kṛte* | is positive if the last term was made negative |
+| *dhane kṣepa eva* | and if positive, … (see below) |
+| *labdhaḥ paridhiḥ sūkṣmaḥ* | the circumference got is accurate |
+| *bahu-kṛtvo haraṇato 'tisūkṣmaḥ syāt* | with more divisions, very accurate |
+
+Stop at the odd divisor `2n − 1`, after `n` terms. The even number above it is `2n`; half of it, `n`, is the multiplier; the square of `2n` plus one, `4n² + 1`, is the divisor. The correction is `4d · n/(4n² + 1)`, which is `F₂` of [§5½](#s5b). The sign must be opposite to the last term. Sarma prints *kṣepa eva* ("it is to be added") for the positive case, which says the opposite. His footnote 10 gives the *Yuktibhāṣā*'s reading *śodhanaṃ ca* ("and subtracted"), and that is the one the mathematics needs.
+
+**The better correction (p. 390).** Śaṅkara adds *ato 'pi kiñcit sūkṣmataraḥ saṃskāro likhyate*, "a correction finer still is written":
+
+> अन्ते समसंख्यादलवर्गः सैको गुणः स एव पुनः ।  
+> युगगुणितो रूपयुतः समसंख्यादलहतो भवेद्धारः ॥  
+>
+> *ante sama-saṅkhyā-dala-vargaḥ saiko guṇaḥ sa eva punaḥ /*  
+> *yuga-guṇito rūpa-yutaḥ sama-saṅkhyā-dala-hato bhaved hāraḥ //*  
+
+"At the end, the square of half the even number, plus one, is the multiplier. That same, times four (*yuga*, the four ages), plus one, times half the even number, is the divisor." With half the even number `n`: multiplier `n² + 1`, divisor `(4(n² + 1) + 1) · n = 4n³ + 5n`. That is `F₃`.
+
+The same page has more. Two verses give the series with the half-last-term correction, and an *athavā* ("or else") verse gives a variant. Two series converge faster from the start:
+
+- *vyāsād vāridhi-nihatāt pṛthag āptaṃ tryādy-ayug-vimūla-ghanaiḥ / triguṇa-vyāse svam ṛṇaṃ kramaśaḥ kṛtvāpi paridhir āneyaḥ*: "divide 4d separately by the cubes of the odd numbers from three, each minus its root, and add and subtract them in turn to three times the diameter." That is `π = 3 + 4/(3³−3) − 4/(5³−5) + ⋯`, the series usually credited to Nīlakaṇṭha.
+- *sama-pañcāhatayo yā rūpādy-ayujāṃ catur-ghna-mūla-yutāḥ / tābhiḥ ṣoḍaśa-guṇitād vyāsāt pṛthag āhṛteṣu viṣama-yute / sama-phala-yutim apahāya syād iṣṭa-vyāsa-sambhavaḥ paridhiḥ*: "the fifth powers of the odd numbers from one, each plus four times its root; divide 16d by them separately, add the odd-place results, take away the sum of the even-place ones." That is `π = 16 Σ (−1)ᵏ / (p⁵ + 4p)` over odd `p`. Twelve terms give six decimals.
+
+Reading these by word-numeral and word-by-word, and proving them, is for the next pass.
+
+Mādhava's end corrections are proved in [§5½](#s5b).
 
 [↑ Contents](#contents)
 
@@ -161,13 +227,15 @@ Stopping after `N` terms, the error is at most the next term, `1/(2N+1)`. This i
 
 ## 5½. The end corrections {#s5b}
 
-The series converges slowly: stopping after `n` terms leaves an error of up to `1/(2n+1)`, so ten correct digits would need billions of terms. Mādhava's remedy, the end correction (*antya-saṃskāra*), is to stop after `n` terms and add one more cleverly chosen term instead of the rest. The texts give three, each better than the last:
+The series converges slowly: stopping after `n` terms leaves an error of up to `1/(2n+1)`, so ten correct digits would need billions of terms. Mādhava's remedy, the end correction (*antya-saṃskāra*), is to stop after `n` terms and add one more cleverly chosen term instead of the rest. Three such corrections are known, each better than the last:
 
 ```text
 F₁(n) = 1/(4n)        F₂(n) = n/(4n² + 1)        F₃(n) = (n² + 1)/(4n³ + 5n)
 ```
 
 added with the sign opposite to the last term kept: `π/4 ≈ L n + (−1)ⁿ F(n)`.
+
+The *Kriyākramakarī* verses of [§3](#s3) state `F₂` and `F₃` (as do the *Yuktidīpikā*, 2.271–274 and 2.295–296). `F₁`, the plain "a quarter of the even number", is not stated as a rule of its own. It is the natural first guess, and modern accounts include it; see [arXiv:2405.11134](https://arxiv.org/abs/2405.11134). It is kept here because it shows the pattern most simply.
 
 **Why they work.** The corrected sums `L n + (−1)ⁿ F(n)` would be exactly constant, and so exactly `π/4`, if `F(k) + F(k+1) = 1/(2k+1)` for every `k`: the correction would hand over perfectly from one stopping point to the next. No simple `F` does that, but the mismatch `1/(2k+1) − F(k) − F(k+1)` can be made very small, and the total error is at most the sum of the mismatches from `n` on. For Mādhava's three corrections the mismatch has a constant numerator:
 
@@ -234,7 +302,7 @@ theorem powell_million :
 
 So the million-term sum is π, minus `10⁻⁶`, plus `2.5 × 10⁻¹⁹`, minus `3.125 × 10⁻³¹`, plus `9.53125 × 10⁻⁴³`, to within `2 × 10⁻⁴⁸`. Every coincidence and every disagreement up to the 47th decimal place follows from that line; Lean proves it without adding up the million terms. (Computing the sum to 80 digits separately agrees: the remaining difference is `5.41 × 10⁻⁵⁴`, the next Euler term `1385/(256n⁹)`.)
 
-The video also suggests how the corrections were found: by comparing partial sums with good approximations of π such as 355/113. That is a reconstruction; what the texts say about it is still to be checked.
+The video also suggests how the corrections were found: by comparing partial sums with good approximations of π such as 355/113. The texts do not say how they were found, so that is a reconstruction. The value was certainly at hand, though. Just before quoting Mādhava's 11-digit value, the *Kriyākramakarī* (p. 377) quotes a variant reading of *Līlāvatī* 199, *vyāse śareṣv-agni-hate vibhakte rāmendu-rūpaiḥ paridhiḥ su-sūkṣmaḥ*: "the diameter times arrow-arrow-fire (5, 5, 3, read from the right: 355), divided by Rāma-moon-form (3, 1, 1: 113), is the very accurate circumference." It adds that this reading is the one favoured by *yukti-vid*, those who know the rationale.
 
 [↑ Contents](#contents)
 
@@ -306,13 +374,61 @@ theorem madhavaPi_eleven_places : |π - madhavaPi| < 1 / (2 * 10 ^ 11)
 theorem madhavaPi_not_twelve : 1 / 10 ^ 12 < |π - madhavaPi|
 ```
 
-Correct to eleven decimal places, and not to twelve. The verse writes the number in word-numerals (*bhūtasaṅkhyā*); reading it digit by digit is for the Sanskrit pass on this page.
+Correct to eleven decimal places, and not to twelve.
+
+**The verse (p. 377).** *Mādhavācāryaḥ punar ato 'py āsannatamāṃ paridhi-saṅkhyām uktavān*, "Mādhavācārya gave a circumference closer still":
+
+> विबुधनेत्रगजाहिहुताशनत्रिगुणवेदभवारणबाहवः ।  
+> नवनिखर्वमिते वृतिविस्तरे परिधिमानमिदं जगदुर्बुधाः ॥  
+>
+> *vibudha-netra-gajāhi-hutāśana-tri-guṇa-veda-bha-vāraṇa-bāhavaḥ /*  
+> *nava-nikharva-mite vṛti-vistare paridhi-mānam idaṃ jagadur budhāḥ //*  
+
+"When the diameter of a circle measures nine *nikharva*, the wise have called this the measure of the circumference." The second line is plain; the first is the number, in word-numerals (*bhūtasaṅkhyā*). Each word stands for a number by a familiar count:
+
+| word | | value |
+|---|---|---|
+| *vibudha* | the gods | 33 |
+| *netra* | eyes | 2 |
+| *gaja* | elephants (of the quarters) | 8 |
+| *ahi* | serpents | 8 |
+| *hutāśana* | fires | 3 |
+| *tri* | three | 3 |
+| *guṇa* | qualities | 3 |
+| *veda* | Vedas | 4 |
+| *bha* | lunar mansions | 27 |
+| *vāraṇa* | elephants | 8 |
+| *bāhu* | arms | 2 |
+
+The words run from the units place up (*aṅkānāṃ vāmato gatiḥ*, "numerals go to the left"), so the number is read backwards: 2 8 27 4 3 3 3 8 8 2 33, that is `2,827,433,388,233`. Lean checks the decoding, and that it gives `madhavaPi`:
+
+```lean
+def bhuta : List ℕ → ℕ
+  | [] => 0
+  | w :: ws => w + 10 ^ (Nat.toDigits 10 w).length * bhuta ws
+
+theorem madhava_words :
+    bhuta [33, 2, 8, 8, 3, 3, 3, 4, 27, 8, 2] = 2827433388233 := by decide
+
+theorem madhavaPi_words :
+    madhavaPi = (bhuta [33, 2, 8, 8, 3, 3, 3, 4, 27, 8, 2] : ℝ) / (9 * 10 ^ 11)
+```
+
+The same page has two other values, so the commentary itself ranks three:
+
+| value | source on p. 377 | error | Lean |
+|---|---|---|---|
+| 355/113 | *śareṣv-agni* / *rāmendu-rūpa*, a variant of *Līlāvatī* 199 | 2.7 × 10⁻⁷ | `pi_355` |
+| 104348/33215 | *nāga-veda-vahny-abdhi-khendu* / *tithy-aśvi-vibudha*, "others" | 3.3 × 10⁻¹⁰ | `pi_104348` |
+| 2827433388233/(9 × 10¹¹) | Mādhava | 2.4 × 10⁻¹² | `madhavaPi_eleven_places` |
+
+The commentary lists Mādhava's value before the 104348/33215 verse, which it introduces as *sūkṣmatamam*, "finest". In fact Mādhava's value is the more accurate one.
 
 [↑ Contents](#contents)
 
 ## 8. Next {#s8}
 
-- **The Sanskrit**: Mādhava's verses as quoted in the *Kriyākramakarī* and *Yuktibhāṣā* (K. V. Sarma's editions), with word-by-word readings, and the *bhūtasaṅkhyā* decoding of the 11-digit value as a Lean `#guard`.
+- **The rest of the *Kriyākramakarī* page** ([§3](#s3)): the half-last-term verses, and the two fast series (`3 + 4/(p³−p)` and `16/(p⁵+4p)`), read word by word and proved.
 - **The *Yuktibhāṣā*'s sine series**, by second differences and power sums, alongside Stillwell's route of [§6½](#s6b).
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.
 
@@ -323,6 +439,8 @@ Correct to eleven decimal places, and not to twelve. The verse writes the number
 - John Stillwell, *The Story of Proof: Logic and the History of Mathematics*, Princeton University Press, 2022: §6.2 (power series for circular functions, pp. 115–117), §6.6 (power sums, pp. 128–130), §6.8 (rediscovery of the series for π, p. 138)
 - Harikrishna VJ, Vittal Rao, Srikrishna Bhat, *Madhava's Pi-Series in the Modern Context*, [arXiv:2602.14484](https://arxiv.org/abs/2602.14484) (2026): the *Yuktibhāṣā* proof in modern notation
 - Kim Plofker, *Mathematics in India*, Princeton University Press, 2009, pp. 235–246 (Stillwell's reference for the details)
+- K. V. Sarma (ed.), *Līlāvatī of Bhāskarācārya with the Kriyākramakarī of Śaṅkara and Nārāyaṇa*, Vishveshvaranand Vedic Research Institute, Hoshiarpur, 1975, pp. 377–390 ([scan, Internet Archive](https://archive.org/details/zNEE_lilavati-of-bhaskaracharya-with-kriya-karmakari-of-shankar-and-narayan-by-k.-v.-)): the verses of §3 and §7
+- [arXiv:2405.11134](https://arxiv.org/abs/2405.11134): which corrections the texts state, with the *Yuktidīpikā* verse numbers
 - K. V. Sarma (ed. and tr.), *Gaṇita-Yukti-Bhāṣā* of Jyeṣṭhadeva, Hindustan Book Agency / Springer, 2008
 - [Kriyakramakari](https://en.wikipedia.org/wiki/Kriyakramakari) and [Madhava series](https://en.wikipedia.org/wiki/Madhava_series), Wikipedia
 - J. M. Borwein, P. B. Borwein, K. Dilcher, "Pi, Euler numbers, and asymptotic expansions", *American Mathematical Monthly* 96 (1989): the expansion behind Powell's paradox
