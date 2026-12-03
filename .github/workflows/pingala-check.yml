@@ -18,27 +18,61 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch or PR cancels the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean/pingala
     steps:
       - uses: actions/checkout@v4
-      - name: Build Pingala (checks every proof)
+
+      - name: Set up Lean
         uses: leanprover/lean-action@v1
         with:
           lake-package-directory: src/main/lean/pingala
           auto-config: "false"
-          build: "true"
+          build: "false"
           test: "false"
           lint: "false"
           use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      # The package's .lake with Verso and the other dependencies built. Same key
+      # as the Pages workflow's `literate` job, so the two share one cache entry.
+      # Keyed on the manifest, toolchain and lakefile only: a change to the
+      # proofs rebuilds just the package's own modules, not Verso.
+      - name: Restore Lake build
+        id: lake
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            src/main/lean/pingala/.lake
+            !src/main/lean/pingala/.lake/packages/mathlib/.lake
+          key: literate-lake-v1-pingala-${{ hashFiles('src/main/lean/pingala/lake-manifest.json', 'src/main/lean/pingala/lean-toolchain', 'src/main/lean/pingala/lakefile.toml') }}
+
+      - name: Build (checks every proof)
+        run: lake build
 
       # The companion pages: render with Verso, to catch problems before they
       # reach the Pages build (which deploys only from master).
       - name: Render the literate pages
-        working-directory: src/main/lean/pingala
         run: |
           out=$(lake query :literateHtml | tail -n 1)
           echo "Verso output: $out"
           ls "$out" | head
+
+      - name: Save Lake build
+        if: always() && steps.lake.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            src/main/lean/pingala/.lake
+            !src/main/lean/pingala/.lake/packages/mathlib/.lake
+          key: literate-lake-v1-pingala-${{ hashFiles('src/main/lean/pingala/lake-manifest.json', 'src/main/lean/pingala/lean-toolchain', 'src/main/lean/pingala/lakefile.toml') }}
