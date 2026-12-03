@@ -2,7 +2,7 @@
 
 *Started Dec 1, 2026 · Vishwas*
 
-> **Work in progress.** Second entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md). The Lean code is [`Pingala/MatraMeru.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/pingala/Pingala/MatraMeru.lean) in the same Lake project, built by CI. Still to do: add Virahāṅka's Prakrit verse and Hemacandra's Sanskrit from the printed editions (Velankar); this page currently works from Singh's English translations.
+> **Work in progress.** Second entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md). The Lean code is [`Pingala/MatraMeru.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/pingala/Pingala/MatraMeru.lean) in the same Lake project, built by CI. The Prakrit and Sanskrit in §2 were read Dec 2, 2026 from page images of Velankar's printed editions (on jainqq.org); the English follows Singh's translations.
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -50,13 +50,29 @@ def dur : List Syl → Nat        -- duration in mātrās
 
 ## 2. What the texts say {#s2}
 
-All three rules below are quoted from Parmanand Singh's 1985 paper, which works from H. D. Velankar's editions.
+The original texts below are from H. D. Velankar's editions; the English follows Parmanand Singh's 1985 paper, which works from the same editions.
 
-**Virahāṅka**, *Vṛttajātisamuccaya* (written in Prakrit; Singh translates Velankar's Sanskrit rendering): the variations of two earlier metres, mixed, give the number for the next. *(The original verse is still to be added here.)*
+**Virahāṅka**, *Vṛttajātisamuccaya* (written in Prakrit; Singh translates Velankar's Sanskrit rendering): the variations of two earlier metres, mixed, give the number for the next. Velankar's edition, stanza 6.49 (p. 101):
+
+> एवं च वण्णवित्ते मत्तावित्ताण अन्नहा होइ ।<br>
+> दो दो पुव्वविअप्पे जा मेलविऊण जायए संखा ।<br>
+> सा उत्तरमत्ताणं संखाए एस निद्देसो ॥ ४९ ॥
+
+Velankar's Sanskrit rendering (*chāyā*), with his correction in brackets:
+
+> एवं च [वर्ण]वृत्ते मात्रावृत्तानामन्यथा भवति ।<br>
+> द्वौ द्वौ पूर्वविकल्पौ या मी(मे)लयित्वा जायते संख्या ।<br>
+> सा उत्तरमात्राणां संख्याया एष निदेशः ॥
+
+*do do puvva-viappe … melaviūṇa*, "the two previous variations, mixed": the count for the next duration is the sum of the counts for the two before it.
 
 **Gopāla**, commentary on Virahāṅka (manuscript of 1133–35), works the rule out. For six mātrās, the variations of four and of five, mixed, give thirteen, and he says the same process applies to every mātrā metre.
 
-**Hemacandra**, *Chandonuśāsana* (about 1150): <q>sum of the last and the last but one</q> is the number for the duration that comes next. His commentary lists 1, 2, 3, 5, 8, 13, 21, 34, "and so on".
+**Hemacandra**, *Chandonuśāsana* (about 1150): <q>sum of the last and the last but one</q> is the number for the duration that comes next. His commentary lists 1, 2, 3, 5, 8, 13, 21, 34, "and so on". Velankar's edition, sūtra 8.16 (p. 239):
+
+> अङ्कान्त्योपान्त्ययोगः परे परे मात्राणाम् ।
+
+and from the commentary: <q>१ । २ । ३ । ५ । ८ । १३ । २१ । ३४ । एवमुत्तरत्रापि</q> ("and so on further"). The next sūtra, 8.17 *dvighnānekādhvayogaḥ*, is Hemacandra's counterpart of Piṅgala's *adhvayoga* (8.32).
 
 **Piṅgala?** The sūtra *miśrau ca* ("and the two, mixed", 8.21) sits in the passage on building the syllable table. Singh reports that the 10th-century commentator Yādava read it as also covering duration metres, built by mixing the two earlier tables with a guru and a laghu respectively; Halāyudha, writing in the same century, glosses a different rule there. So the claim that Piṅgala had the sequence rests on one commentator's reading, a thousand years after the sūtra.
 
@@ -185,6 +201,7 @@ Reading the texts, the credit splits like this:
 ## References {#references}
 
 - Parmanand Singh, "The So-called Fibonacci Numbers in Ancient and Medieval India", *Historia Mathematica* 12 (1985) 229–244 ([PDF](https://courses.cs.cornell.edu/cs2110/2017fa/L25-Fibonacci/Singh-so-called-Fibs.pdf)): source for all the quotations and dates above
-- H. D. Velankar (ed.), Virahāṅka's *Vṛttajātisamuccaya* (1962) and Hemacandra's *Chandonuśāsana* (1961): the editions Singh works from
+- H. D. Velankar (ed.), Virahāṅka's *Vṛttajātisamuccaya*, Rajasthan Oriental Research Institute, Jodhpur (1962): stanza 6.49 on p. 101, with Gopāla's commentary
+- H. D. Velankar (ed.), Hemacandra's *Chandonuśāsana*, Singhi Jain Series 49, Bharatiya Vidya Bhavan, Bombay (1961): sūtras 8.15–8.17 on p. 239
 - [Virahanka](https://en.wikipedia.org/wiki/Virahanka), Wikipedia
 - [Read the Verse: Piṅgala](pingala-read-the-verse.md): the syllable table, naṣṭa/uddiṣṭa and the meru that this page builds on

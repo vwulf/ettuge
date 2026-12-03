@@ -2,7 +2,7 @@
 
 *Started Dec 1, 2026 · Vishwas*
 
-> **Work in progress.** The Lean code lives in the repo as a Lake project, [`src/main/lean/pingala`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/pingala) (Lean 4.36.0, core Lean only, no Mathlib); CI builds it on every change and fails if any proof or `#guard` fails; all of it checked Dec 1, 2026. The main theorems use only Lean's standard axioms (`propext`, `Quot.sound`, and `Classical.choice` for the meru count, via `simp`). The Haskell snippets are sketches and have not been compiled. Still to do: check every sūtra's text and number below against the printed edition ([archive.org scan](https://archive.org/details/ChhandaSutra-Pingala/page/n199/mode/2up)).
+> **Work in progress.** The Lean code lives in the repo as a Lake project, [`src/main/lean/pingala`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/pingala) (Lean 4.36.0, core Lean only, no Mathlib); CI builds it on every change and fails if any proof or `#guard` fails; all of it checked Dec 1, 2026. The main theorems use only Lean's standard axioms (`propext`, `Quot.sound`, and `Classical.choice` for the meru count, via `simp`). The Haskell snippets are sketches and have not been compiled. Every sūtra's text and number below was checked Dec 2, 2026 against the Calcutta edition with Halāyudha's commentary ([archive.org scan](https://archive.org/details/ChhandaSutra-Pingala/page/n194/mode/2up), printed pp. 178–188); where that edition reads differently, the section says so.
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -106,6 +106,8 @@ def nashta : Nat → Nat → List Syl
 ## 4. uddiṣṭa: from a pattern to its row number {#s4}
 
 **The sūtras.** 8.26 *pratiloma-gaṇaṃ dvir l-ādyam*, 8.27 *tato gy ekaṃ jahyāt*. "Counting in reverse order, double, starting with l"; "then, at g, drop one".
+
+The Calcutta edition (pp. 183–184) reads 8.27 as *tato 'py ekaṃ jahyāt*, "then drop one as well", with no *g* in the sūtra itself; Halāyudha's commentary supplies it: if the count falls on a g, double it and drop one. The same edition prints 8.26 as *pratiloma-guṇaṃ*, which its editor corrects in brackets to *-gaṇaṃ*.
 
 > Start at 1. Go through the pattern from the right. At each syllable double the number, and at a **g** take one away.
 
@@ -229,7 +231,7 @@ theorem adhvayoga_eq (n : Nat) : adhvayoga n = 2 * 2 ^ n - 2
 
 **The question** (*laghukriyā*): of the `2^k` patterns of `k` syllables, how many have exactly `r` light syllables? The answer is the *meru-prastāra*, a triangle in which each cell is the sum of the two cells above it, what Europe later called Pascal's triangle.
 
-**Who said it.** This one needs care. Kedārabhaṭṭa describes building the triangle explicitly. Crediting it to Piṅgala rests on Halāyudha's reading of the closing sūtra 8.33–8.34 *pare pūrṇam* ("in the next, full"); Albrecht Weber disputed that reading in the 19th century, and Kulkarni's course material on Piṅgala discusses the dispute. What the sūtras certainly contain is the question and a way to answer it; whether they contain the triangle is a matter of reading.
+**Who said it.** This one needs care. Kedārabhaṭṭa describes building the triangle explicitly. Crediting it to Piṅgala rests on Halāyudha's reading of the chapter's last two sūtras, 8.33 *pare pūrṇam* ("in the next, full") and 8.34 *pare pūrṇam iti*. In the Calcutta edition (p. 188) Halāyudha takes 8.33 as the doubling rule (the count for the next metre is the full double) and builds the triangle, his *varṇameru*, under 8.34; Albrecht Weber disputed that reading in the 19th century, and Kulkarni's course material on Piṅgala discusses the dispute. What the sūtras certainly contain is the question and a way to answer it; whether they contain the triangle is a matter of reading.
 
 ```lean
 def meru : Nat → Nat → Nat
@@ -238,11 +240,12 @@ def meru : Nat → Nat → Nat
   | k + 1, r + 1 => meru k r + meru k (r + 1)
 
 #guard (List.range 5).map (meru 4) = [1, 4, 6, 4, 1]
+#guard (List.range 7).map (meru 6) = [1, 6, 15, 20, 15, 6, 1]
 
 theorem countL_prastara : ∀ k r, countL r (prastara k) = meru k r
 ```
 
-`countL r xs` counts the patterns in `xs` with exactly `r` l's. The proof follows Piṅgala's recursion: a `k + 1`-syllable table is the `k`-syllable table with g added (same number of l's) and again with l added (one more l), so cell `r` of the new row is cell `r` plus cell `r − 1` of the old one, which is the meru's rule. (`meru k r` is `Nat.choose k r` in Mathlib; this project uses only core Lean.)
+`countL r xs` counts the patterns in `xs` with exactly `r` l's. The proof follows Piṅgala's recursion: a `k + 1`-syllable table is the `k`-syllable table with g added (same number of l's) and again with l added (one more l), so cell `r` of the new row is cell `r` plus cell `r − 1` of the old one, which is the meru's rule. (`meru k r` is `Nat.choose k r` in Mathlib; this project uses only core Lean.) The triangle printed on p. 188 of the Calcutta edition has 25 in place of 15 in the six-syllable row; the second `#guard` checks that row.
 
 [↑ Contents](#contents)
 
@@ -305,7 +308,7 @@ So the honest name depends on what you are crediting. If it is the first written
 
 - Amba Kulkarni, *Recursion and Combinatorial Mathematics in Chandaśāstra*, lecture at the Institute for Advanced Study, Paris (host: Jan Houben): the reading of the sūtras used throughout, and the recursive-vs-iterative thesis
 - Amba Kulkarni, *Algorithms in Ancient India*, course material on Piṅgala, University of Hyderabad ([PDF](https://sanskrit.uohyd.ac.in/Algorithms_in_Ancient_India/Material/Pingala.pdf)): also covers Weber's criticism of Halāyudha's meru attribution
-- Piṅgala, *Chandaḥsūtra*, with Halāyudha's commentary ([archive.org scan](https://archive.org/details/ChhandaSutra-Pingala/page/n199/mode/2up))
+- Piṅgala, *Chandaḥsūtra*, with Halāyudha's commentary and a Bengali translation, Calcutta edition ([archive.org scan](https://archive.org/details/ChhandaSutra-Pingala/page/n194/mode/2up)): sūtras 8.20–8.34 on printed pp. 178–188
 - Parmanand Singh, "The So-called Fibonacci Numbers in Ancient and Medieval India", *Historia Mathematica* 12 (1985) 229–244
 - [Pingala](https://en.wikipedia.org/wiki/Pingala), Wikipedia
 - Donald Knuth, *The Art of Computer Programming*, vol. 2, §4.6.3 (evaluation of powers) and vol. 4A, §7.2.1.7 (history of combinatorial generation)
