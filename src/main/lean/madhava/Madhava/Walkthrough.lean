@@ -34,7 +34,7 @@ turn." For diameter 1, the circumference is `4 · L n` after `n` terms, where
 `L n` is the partial sum of `1 − 1/3 + 1/5 − ⋯`:
 -/
 
-#print L
+example (N : ℕ) : L N = ∑ p ∈ range N, (-1 : ℝ) ^ p / (2 * p + 1) := rfl
 
 /-!
 `L` is a real number, which Lean cannot print. The same sum over the
@@ -47,8 +47,14 @@ def Lq (n : ℕ) : ℚ := ∑ i ∈ range n, (-1 : ℚ) ^ i / (2 * i + 1)
 theorem Lq_cast (n : ℕ) : (Lq n : ℝ) = L n := by
   simp [Lq, L]
 
-/-- A rational, as a decimal, for display only. -/
-def dec (q : ℚ) : Float := Float.ofInt q.num / Float.ofNat q.den
+/-- `m / 10^d` written out with `d` decimals (`m ≥ 0`), for display only. -/
+def placeDot (m d : ℕ) : String :=
+  let cs := (toString m).toList
+  let cs := List.replicate (d + 1 - cs.length) '0' ++ cs
+  String.ofList (cs.take (cs.length - d)) ++ "." ++ String.ofList (cs.drop (cs.length - d))
+
+/-- A nonnegative rational to 15 decimals (truncated), for display only. -/
+def dec (q : ℚ) : String := placeDot (q * 10 ^ 15).floor.toNat 15
 
 /-!
 Ten terms, and a hundred: the series creeps towards π.
@@ -98,7 +104,7 @@ the last term kept. -/
 def correctedq (F : ℕ → ℚ) (n : ℕ) : ℚ := Lq n + (-1) ^ n * F n
 
 /-!
-Ten terms of the series, with each correction. Compare π = 3.14159265358979…
+Ten terms of the series, with each correction. Compare π = 3.141592653589793…
 -/
 
 #eval dec (4 * Lq 10)
@@ -127,10 +133,11 @@ def fourLf (n : ℕ) : Float := Id.run do
     s := if i % 2 = 0 then s + t else s - t
   return s
 
-#eval fourLf 1000000
+#eval placeDot (fourLf 1000000 * 1e13).round.toUInt64.toNat 13
 
 /-!
-Most digits are right, but the sixth is off by exactly one: the sum is
+That is printed to 13 decimals, about as many as floating point carries
+here. Most digits are right, but the sixth is off by exactly one: the sum is
 π − 10⁻⁶ plus much smaller terms. Lean proves the expansion, to 48 places,
 without adding up the million terms:
 -/
@@ -158,7 +165,8 @@ serpents 8, fires 3, three 3, qualities 3, Vedas 4, lunar mansions 27,
 elephants 8, arms 2. They run from the units place up:
 -/
 
-#print bhuta
+example (w : ℕ) (ws : List ℕ) :
+    bhuta (w :: ws) = w + 10 ^ (Nat.toDigits 10 w).length * bhuta ws := rfl
 
 #eval bhuta [33, 2, 8, 8, 3, 3, 3, 4, 27, 8, 2]
 
@@ -171,7 +179,7 @@ The same page's other two values, *śara-iṣu-agni* / *rāma-indu-rūpa* and
 #eval (bhuta [8, 4, 3, 4, 0, 1], bhuta [15, 2, 33])
 
 /-!
-As decimals, against π = 3.14159265358979…:
+As decimals, against π = 3.141592653589793…:
 -/
 
 #eval dec (355 / 113)

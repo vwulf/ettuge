@@ -27,13 +27,15 @@ open Pingala
 halves; with one (added), g". A syllable is `G` (guru) or `L` (laghu):
 -/
 
-#print Syl
+#check (Syl.G : Syl)
+#check (Syl.L : Syl)
 
 /-!
 The rule, once per syllable:
 -/
 
-#print nashta
+example (k n : Nat) : nashta (k + 1) n =
+    if n % 2 = 0 then .L :: nashta k (n / 2) else .G :: nashta k ((n + 1) / 2) := rfl
 
 /-!
 Row 5 of the table of three-syllable patterns. 5 is odd, so add one, halve
@@ -55,7 +57,8 @@ All eight rows:
 "counting in reverse order, double, starting with l; then, at g, drop one".
 -/
 
-#print uddishta
+example (r : List Syl) : uddishta (.L :: r) = 2 * uddishta r := rfl
+example (r : List Syl) : uddishta (.G :: r) = 2 * uddishta r - 1 := rfl
 
 #eval uddishta [.G, .G, .L]
 
@@ -71,7 +74,8 @@ Kedārabhaṭṭa's iterative version adds the place values of the l's. It alway
 gives the same answer, less one. So rows are binary counting, from 1:
 -/
 
-#print placeSum
+example (r : List Syl) : placeSum (.L :: r) = 2 * placeSum r + 1 := rfl
+example (r : List Syl) : placeSum (.G :: r) = 2 * placeSum r := rfl
 #check @uddishta_eq_kedara
 
 /-!
@@ -82,7 +86,8 @@ trikāḥ*. The table for one more syllable is the whole table with a g added,
 then the whole table again with an l added:
 -/
 
-#print prastara
+example (k : Nat) : prastara (k + 1) =
+    (prastara k).map (· ++ [.G]) ++ (prastara k).map (· ++ [.L]) := rfl
 
 #eval (prastara 3).map showP
 
@@ -91,7 +96,8 @@ Kedārabhaṭṭa starts from all g's and repeatedly writes l under the first g,
 copying the rest and turning earlier l's into g's: adding one in binary.
 -/
 
-#print next
+example (r : List Syl) : next (.G :: r) = .L :: r := rfl
+example (r : List Syl) : next (.L :: r) = .G :: next r := rfl
 
 #eval (kedaraPrastara 3).map showP
 
@@ -110,15 +116,14 @@ The two tables agree for every number of syllables:
 *two* where it halves and *zero* (*śūnya*) where one is taken away:
 -/
 
-#print marks
-
 #eval marks 6
 
 /-!
 Going back up through the marks: at a *zero* double, at a *two* square.
 -/
 
-#print unstack
+example (r : List Mark) : unstack (.shunya :: r) = 2 * unstack r := rfl
+example (r : List Mark) : unstack (.dvi :: r) = unstack r ^ 2 := rfl
 
 #eval unstack (marks 6)
 
@@ -140,7 +145,7 @@ How many patterns of `k` syllables have exactly `r` laghus? Each cell is the
 sum of the two above it:
 -/
 
-#print meru
+example (k r : Nat) : meru (k + 1) (r + 1) = meru k r + meru k (r + 1) := rfl
 
 #eval (List.range 7).map (meru 6)
 
@@ -166,7 +171,8 @@ the patterns for `n` are those for `n − 1` with an l added, and those for
 `n − 2` with a g added.
 -/
 
-#print matra
+example (n : Nat) : matra (n + 2) =
+    (matra n).map (.G :: ·) ++ (matra (n + 1)).map (.L :: ·) := rfl
 
 #eval (matra 4).map showP
 
