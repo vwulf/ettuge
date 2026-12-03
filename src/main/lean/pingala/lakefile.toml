@@ -4,3 +4,12 @@ defaultTargets = ["Pingala"]
 
 [[lean_lib]]
 name = "Pingala"
+# Every module, including the walkthrough, which nothing imports.
+globs = ["Pingala.*"]
+
+# Documentation only: Verso renders the library as literate web pages
+# (`lake query :literateHtml`). The proofs import nothing from it.
+[[require]]
+name = "verso"
+git = "https://github.com/leanprover/verso"
+rev = "v4.36.0"

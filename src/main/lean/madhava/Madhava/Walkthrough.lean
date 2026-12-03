@@ -1,0 +1,211 @@
+import Madhava
+
+/-!
+# Read the Verse: Mādhava, compiled
+
+This is the companion to the article *Read the Verse: Mādhava's Series for π,
+by Mādhava's Route, in Lean*
+(<https://vwulf.github.io/ettuge/FP/madhava-read-the-verse>). It follows the
+article in order: the verse, the rule as a computation, and the theorem that
+proves it. The output under each command is Lean's own. This page is
+generated from a file that CI builds, so it cannot drift from the proofs.
+
+The proofs themselves are in the modules under **Madhava** in the sidebar:
+`Pi` (the series), `Correction` (the end corrections), `Powell` (Powell's π
+paradox), `Sine` (the sine series) and `Value` (the 11-digit value).
+
+The verses are quoted from K. V. Sarma's edition of the *Kriyākramakarī*
+(1975), commentary on *Līlāvatī* 199.
+-/
+
+open Real Finset
+
+namespace Madhava.Walkthrough
+
+/-!
+## §3. The verse (p. 379)
+
+> *vyāse vāridhi-nihate rūpa-hṛte vyāsa-sāgarābhihate /*
+> *tri-śarādi-viṣama-saṅkhyā-bhaktam ṛṇaṃ svaṃ pṛthak kramāt kuryāt //*
+
+"The diameter times four, divided by one; the diameter times four, divided by
+the odd numbers three, five and so on: make them negative and positive, in
+turn." For diameter 1, the circumference is `4 · L n` after `n` terms, where
+`L n` is the partial sum of `1 − 1/3 + 1/5 − ⋯`:
+-/
+
+example (N : ℕ) : L N = ∑ p ∈ range N, (-1 : ℝ) ^ p / (2 * p + 1) := rfl
+
+/-!
+`L` is a real number, which Lean cannot print. The same sum over the
+rationals can be computed exactly, and it is the same sum:
+-/
+
+/-- `L n`, computed in `ℚ`. -/
+def Lq (n : ℕ) : ℚ := ∑ i ∈ range n, (-1 : ℚ) ^ i / (2 * i + 1)
+
+theorem Lq_cast (n : ℕ) : (Lq n : ℝ) = L n := by
+  simp [Lq, L]
+
+/-- `m / 10^d` written out with `d` decimals (`m ≥ 0`), for display only. -/
+def placeDot (m d : ℕ) : String :=
+  let cs := (toString m).toList
+  let cs := List.replicate (d + 1 - cs.length) '0' ++ cs
+  String.ofList (cs.take (cs.length - d)) ++ "." ++ String.ofList (cs.drop (cs.length - d))
+
+/-- A nonnegative rational to 15 decimals (truncated), for display only. -/
+def dec (q : ℚ) : String := placeDot (q * 10 ^ 15).floor.toNat 15
+
+/-!
+Ten terms, and a hundred: the series creeps towards π.
+-/
+
+#eval dec (4 * Lq 10)
+#eval dec (4 * Lq 100)
+
+/-!
+## §4–5. The proof
+
+The *Yuktibhāṣā*'s proof, in Lean, gives the limit and an error bound for
+each partial sum:
+-/
+
+#check @madhava_pi
+#check @pi_near_L
+
+/-!
+## §5½. The end corrections (pp. 379, 390)
+
+> *yat-saṅkhyayā 'tra haraṇe kṛte nivṛttā hṛtis tu jāmitayā /*
+> *tasyā ūrdhva-gatāyā sama-saṅkhyā tad-dalaṃ guṇo 'nte syāt //*
+> *tad-vargo rūpa-yuto hāro …*
+
+"Where the dividing stops, out of weariness: half the even number above is
+the multiplier, its square plus one the divisor." After `n` terms the even
+number is `2n`, so the correction is `n / (4n² + 1)`:
+-/
+
+/-- `F₂`, in `ℚ`. -/
+def F2q (n : ℕ) : ℚ := n / (4 * n ^ 2 + 1)
+
+/-!
+> *ante sama-saṅkhyā-dala-vargaḥ saiko guṇaḥ sa eva punaḥ /*
+> *yuga-guṇito rūpa-yutaḥ sama-saṅkhyā-dala-hato bhaved hāraḥ //*
+
+"The square of half the even number, plus one, is the multiplier; that, times
+four, plus one, times half the even number, is the divisor":
+-/
+
+/-- `F₃`, in `ℚ`. -/
+def F3q (n : ℕ) : ℚ := (n ^ 2 + 1) / (4 * n ^ 3 + 5 * n)
+
+/-- Stop after `n` terms and add the correction, with the sign opposite to
+the last term kept. -/
+def correctedq (F : ℕ → ℚ) (n : ℕ) : ℚ := Lq n + (-1) ^ n * F n
+
+/-!
+Ten terms of the series, with each correction. Compare π = 3.141592653589793…
+-/
+
+#eval dec (4 * Lq 10)
+#eval dec (4 * correctedq F2q 10)
+#eval dec (4 * correctedq F3q 10)
+
+/-!
+The theorems give the error bounds `1/(16n⁴)` and `1/(16n⁶)` (for π/4), so
+ten terms with `F₃` are guaranteed to about seven decimals:
+-/
+
+#check @madhava_f2
+#check @madhava_f3
+
+/-!
+## §5¾. Powell's π paradox
+
+Sum the series to a million terms, in floating point:
+-/
+
+/-- `4 · L n` in floating point, for display only. -/
+def fourLf (n : ℕ) : Float := Id.run do
+  let mut s := 0.0
+  for i in [0:n] do
+    let t := 4.0 / (2.0 * i.toFloat + 1.0)
+    s := if i % 2 = 0 then s + t else s - t
+  return s
+
+#eval placeDot (fourLf 1000000 * 1e13).round.toUInt64.toNat 13
+
+/-!
+That is printed to 13 decimals, about as many as floating point carries
+here. Most digits are right, but the sixth is off by exactly one: the sum is
+π − 10⁻⁶ plus much smaller terms. Lean proves the expansion, to 48 places,
+without adding up the million terms:
+-/
+
+#check @powell_million
+
+/-!
+## §6½. The sine series
+
+Stillwell's argument, completed with Tannery's theorem:
+-/
+
+#check @stillwell_sine
+#check @madhava_sin
+
+/-!
+## §7. The value (p. 377)
+
+> *vibudha-netra-gajāhi-hutāśana-tri-guṇa-veda-bha-vāraṇa-bāhavaḥ /*
+> *nava-nikharva-mite vṛti-vistare paridhi-mānam idaṃ jagadur budhāḥ //*
+
+"When the diameter measures nine *nikharva*, the wise have called this the
+circumference." The words are numbers: gods 33, eyes 2, elephants 8,
+serpents 8, fires 3, three 3, qualities 3, Vedas 4, lunar mansions 27,
+elephants 8, arms 2. They run from the units place up:
+-/
+
+example (w : ℕ) (ws : List ℕ) :
+    bhuta (w :: ws) = w + 10 ^ (Nat.toDigits 10 w).length * bhuta ws := rfl
+
+#eval bhuta [33, 2, 8, 8, 3, 3, 3, 4, 27, 8, 2]
+
+/-!
+The same page's other two values, *śara-iṣu-agni* / *rāma-indu-rūpa* and
+*nāga-veda-vahni-abdhi-kha-indu* / *tithi-aśvi-vibudha*:
+-/
+
+#eval (bhuta [5, 5, 3], bhuta [3, 1, 1])
+#eval (bhuta [8, 4, 3, 4, 0, 1], bhuta [15, 2, 33])
+
+/-!
+As decimals, against π = 3.141592653589793…:
+-/
+
+#eval dec (355 / 113)
+#eval dec (104348 / 33215)
+#eval dec (2827433388233 / 900000000000)
+
+/-!
+And the theorems: Mādhava's value is correct to 11 places and no more, and
+it is the best of the three.
+-/
+
+#check @madhavaPi_words
+#check @madhavaPi_eleven_places
+#check @madhavaPi_not_twelve
+#check @pi_355
+#check @pi_104348
+
+/-!
+## What the proofs rest on
+
+Lean's standard axioms, and no theorem about π's series from Mathlib:
+-/
+
+#print axioms madhava_pi
+#print axioms madhava_f3
+#print axioms powell_million
+#print axioms madhavaPi_words
+
+end Madhava.Walkthrough

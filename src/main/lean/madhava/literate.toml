@@ -1,0 +1,19 @@
+# Verso literate-site configuration (`lake query :literateHtml`).
+landing_page = "Madhava.Walkthrough"
+hide_commands = ["import"]
+show_output = ["#eval", "#check", "#print"]
+docstrings_as_text = true
+
+[order_children]
+"Madhava" = [
+  "Madhava.Walkthrough",
+  "Madhava.Pi",
+  "Madhava.Correction",
+  "Madhava.Powell",
+  "Madhava.Sine",
+  "Madhava.Value",
+]
+
+[metadata]
+title = "Read the Verse: Mādhava, compiled"
+description = "Mādhava's verses on π, from the Kriyākramakarī to computation to proof, as literate Lean with Mathlib"

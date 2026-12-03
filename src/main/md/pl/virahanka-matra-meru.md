@@ -2,7 +2,7 @@
 
 *Started Dec 1, 2026 · Vishwas*
 
-> **Work in progress.** Second entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md). The Lean code is [`Pingala/MatraMeru.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/pingala/Pingala/MatraMeru.lean) in the same Lake project, built by CI. The Prakrit and Sanskrit in §2 were read Dec 2, 2026 from page images of Velankar's printed editions (on jainqq.org); the English follows Singh's translations.
+> **Work in progress.** Second entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md). The Lean code is [`Pingala/MatraMeru.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/pingala/Pingala/MatraMeru.lean) in the same Lake project, built by CI. Its companion, [Read the Verse: Piṅgala, compiled](https://vwulf.github.io/ettuge/FP/pingala-literate/), runs every rule as literate Lean, with Lean's own output at each step. The Prakrit and Sanskrit in §2 were read Dec 2, 2026 from page images of Velankar's printed editions (on jainqq.org); the English follows Singh's translations.
 
 <!-- section-index:begin -->
 ## Contents {#contents}
