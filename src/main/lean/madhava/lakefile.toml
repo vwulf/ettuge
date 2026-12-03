@@ -10,7 +10,7 @@ rev = "v4.36.0"
 [[lean_lib]]
 name = "Madhava"
 # Every module, including the walkthrough, which nothing imports.
-globs = ["Madhava.+"]
+globs = ["Madhava.*"]
 
 # Documentation only: Verso renders the library as literate web pages
 # (`lake query :literateHtml`). The proofs import nothing from it.
