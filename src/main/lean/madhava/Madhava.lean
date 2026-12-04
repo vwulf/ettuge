@@ -22,6 +22,9 @@ remainder), in Lean 4 with Mathlib. Companion to the article
 #print axioms Madhava.nila_tendsto
 #print axioms Madhava.fast_tendsto
 #print axioms Madhava.half_eq
+#print axioms Madhava.halfC_bound
+#print axioms Madhava.kunjaraA_tendsto
+#print axioms Madhava.kunjaraB_tendsto
 #print axioms Madhava.pi_104348
 #print axioms Madhava.madhava_f3
 #print axioms Madhava.powell_million

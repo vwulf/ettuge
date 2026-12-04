@@ -10,7 +10,7 @@ Indian mathematics read from the source: each entry puts the verse on the page, 
 
 ## Planned
 
-- **Mādhava, continued**: the two fast series on the same *Kriyākramakarī* page, and the *Yuktibhāṣā*'s own derivation of the sine series.
+- **Mādhava, continued**: the *Yuktibhāṣā*'s own derivation of the sine series, and its derivation of the faster series from the end corrections.
 
 ## Where this thread meets the others
 
