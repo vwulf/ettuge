@@ -77,6 +77,61 @@ latex_pp_app_rules (const := List.map)
     let l ← latexPP l
     return LatexData.atomString ("\\mathrm{map}\\left(" ++ f.latex.1 ++ ", " ++ l.latex.1 ++ "\\right)")
 
+/-- `n` is `m + 1` for a literal `1`? Then `m`. -/
+def predOf? : Expr → Option Expr
+  | mkAppN (.const ``HAdd.hAdd _) #[_, _, _, _, m, one] =>
+    if one.nat? == some 1 || one.rawNatLit? == some 1 then some m else none
+  | _ => none
+
+/-- `a + 1 + 1` is `a + 2`. -/
+latex_pp_app_rules (const := HAdd.hAdd)
+  | _, #[_, _, _, _, a, b] => do
+    unless b.nat? == some 1 || b.rawNatLit? == some 1 do failure
+    let some x := predOf? a | failure
+    let x ← latexPP x
+    return x.protectRight 65 ++ LatexData.leftAssocOp " + " 65 ++ LatexData.atomString "2"
+
+/-- `xs.length` is `|xs|`. -/
+latex_pp_app_rules (const := List.length)
+  | _, #[_, xs] => do
+    let xs ← latexPP xs
+    return LatexData.atomString ("\\left|" ++ xs.latex.1 ++ "\\right|")
+
+/-- `f 0 + f 1 + ⋯ + f (n − 1)` as `∑_{i=0}^{n-1} f(i)`; when `n = m + 1` the top is `m`. -/
+def sumBelow (f n : Expr) : LatexPrinterM LatexData := do
+  let top ← withExtraSmallness 2 <| match predOf? n with
+    | some m => latexPP m
+    | none => do
+      let n ← latexPP n
+      return n ++ LatexData.atomString " - 1"
+  let body (name : Name) (pbody : LatexData) : LatexData :=
+    let pbody := pbody.protectLeft 66
+    let psum := ((LatexData.atomString "\\sum" |>.bigger 1).sub
+        (LatexData.atomString (name.toLatex ++ " = 0"))).sup top ++ pbody
+    psum |>.resetBP (lbp := .Infinity) |>.mergeBP (rbp := .NonAssoc 65)
+  if f.isLambda then
+    withBindingBodyUnusedName' f `i fun name b => do return body name (← latexPP b)
+  else
+    let f ← latexPP f
+    return body `i (f ++ LatexData.atomString "(i)")
+
+/-- Readable names for inaccessible binders (`x✝`): `n, m, j, i` for numbers,
+`p, q, s` otherwise, avoiding the other binder names. -/
+partial def nameBinders (t : Expr) : Expr :=
+  go t (collect t [])
+where
+  collect : Expr → List Name → List Name
+    | .forallE n _ b _, acc => collect b (n :: acc)
+    | _, acc => acc
+  go : Expr → List Name → Expr
+    | .forallE n d b bi, used =>
+      if n.hasMacroScopes || n.isInaccessibleUserName then
+        let cands := if d.isConstOf ``Nat then ["n", "m", "j", "i"] else ["p", "q", "s", "t"]
+        let n' := (cands.map Name.mkSimple).find? (!used.contains ·) |>.getD n
+        .forallE n' d (go b (n' :: used)) bi
+      else .forallE n d (go b used) bi
+    | e, _ => e
+
 /-- The defining equations of `c`, opened up and aligned at `=`. -/
 def defEquations (c : Name) : MetaM (Array String) := do
   let eqns ← match ← getEqnsFor? c with
@@ -85,7 +140,7 @@ def defEquations (c : Name) : MetaM (Array String) := do
       | some u => pure #[u]
       | none => pure #[]
   eqns.mapM fun e => do
-    let t ← inferType (← mkConstWithLevelParams e)
+    let t := nameBinders (← inferType (← mkConstWithLevelParams e))
     forallTelescope t fun _ body => do
       if let some (_, lhs, rhs) := body.eq? then
         return (← run_latexPP lhs {}) ++ " &= " ++ (← run_latexPP rhs {})

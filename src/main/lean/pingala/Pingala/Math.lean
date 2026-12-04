@@ -79,11 +79,9 @@ latex_pp_app_rules (const := Pingala.fib)
     let n ← withExtraSmallness 2 <| latexPP n
     return (LatexData.atomString "F").sub n
 
-/-- `xs.length` is `|xs|`. -/
-latex_pp_app_rules (const := List.length)
-  | _, #[_, xs] => do
-    let xs ← latexPP xs
-    return LatexData.atomString ("\\left|" ++ xs.latex.1 ++ "\\right|")
+/-- `sumTo f n` is `∑_{i=0}^{n-1} f(i)`. -/
+latex_pp_app_rules (const := Pingala.sumTo)
+  | _, #[f, n] => LeanTeX.Extra.sumBelow f n
 
 /-- `l.Pairwise (· ≠ ·)`: no pattern occurs twice. -/
 latex_pp_app_rules (const := List.Pairwise)

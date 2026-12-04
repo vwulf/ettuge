@@ -32,23 +32,7 @@ latex_pp_app_rules (const := abs)
 latex_pp_app_rules (const := Finset.sum)
   | _, #[_, _, _, s, f] => do
     unless s.isAppOfArity ``Finset.range 1 do failure
-    let n := s.appArg!
-    let top ← withExtraSmallness 2 <|
-      match n with
-      | mkAppN (.const ``HAdd.hAdd _) #[_, _, _, _, m, one] =>
-        if one.nat? == some 1 || one.rawNatLit? == some 1 then latexPP m
-        else do
-          let n ← latexPP n
-          return n ++ LatexData.atomString " - 1"
-      | _ => do
-        let n ← latexPP n
-        return n ++ LatexData.atomString " - 1"
-    withBindingBodyUnusedName' f `i fun name body => do
-      let pbody ← latexPP body
-      let pbody := pbody.protectLeft 66
-      let psum := ((LatexData.atomString "\\sum" |>.bigger 1).sub
-          (LatexData.atomString (name.toLatex ++ " = 0"))).sup top ++ pbody
-      return psum |>.resetBP (lbp := .Infinity) |>.mergeBP (rbp := .NonAssoc 65)
+    LeanTeX.Extra.sumBelow f s.appArg!
 
 /-- `L n` is `Lₙ`, the partial sum of `1 − 1/3 + 1/5 − ⋯`. -/
 latex_pp_app_rules (const := Madhava.L)
