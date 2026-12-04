@@ -120,6 +120,51 @@ ten terms with `F₃` are guaranteed to about seven decimals:
 #check @madhava_f3
 
 /-!
+## §3, continued. The faster series (p. 390)
+
+> *sama-pañcāhatayo yā rūpādy-ayujāṃ catur-ghna-mūla-yutāḥ / …*
+
+"Sixteen times the diameter, divided by the fifth powers of the odd numbers,
+each plus four times its root; odd places added, even places taken away":
+-/
+
+/-- `16/(1⁵+4) − 16/(3⁵+12) + ⋯` in `ℚ`. -/
+def fastq (N : ℕ) : ℚ :=
+  ∑ k ∈ range N, (-1 : ℚ) ^ k * 16 / ((2 * k + 1) ^ 5 + 4 * (2 * k + 1))
+
+#eval dec (fastq 10)
+
+/-!
+> *vyāsād vāridhi-nihatāt pṛthag āptaṃ tryādy-ayug-vimūla-ghanaiḥ / …*
+
+"Four times the diameter, divided by the cubes of the odd numbers from three,
+each less its root, added and taken away in turn, on three times the
+diameter":
+-/
+
+/-- `3 + 4/(3³−3) − 4/(5³−5) + ⋯` in `ℚ`. -/
+def nilaq (N : ℕ) : ℚ :=
+  3 + ∑ k ∈ range N, (-1 : ℚ) ^ k * 4 / ((2 * k + 3) ^ 3 - (2 * k + 3))
+
+#eval dec (nilaq 10)
+
+/-!
+Both are the corrected sums of §5½, telescoped: the `F₂`-corrected sum, and
+the `F₁`-corrected sum one term further on. So they inherit the error bounds:
+-/
+
+#check @fast_eq
+#check @fast_bound
+#check @nila_eq
+#check @nila_bound
+
+/-!
+The half-last-term rule is the average of two consecutive partial sums:
+-/
+
+#check @half_eq
+
+/-!
 ## §5¾. Powell's π paradox
 
 Sum the series to a million terms, in floating point:
@@ -207,5 +252,7 @@ Lean's standard axioms, and no theorem about π's series from Mathlib:
 #print axioms madhava_f3
 #print axioms powell_million
 #print axioms madhavaPi_words
+#print axioms fast_tendsto
+#print axioms nila_tendsto
 
 end Madhava.Walkthrough
