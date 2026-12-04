@@ -1,6 +1,7 @@
 import Lean
 import NoMagic
 import NoMagicCompile.S8_Kernel
+import NoMagicCompile.Math
 
 /-!
 # Pinned outputs for the stage pages
@@ -14,6 +15,12 @@ the pages show. It is left off the literate site (see `literate.toml`).
 open Lean Meta NoMagic NoMagicCompile
 
 /-! ## Stage 1 -/
+
+/-- info: $$\forall n : \mathbb{N},\ 2 \cdot \sum^{n}_{i=1}i = n \cdot (n + 1)$$ -/
+#guard_msgs in #math two_mul_sumTo
+
+/-- info: $$\forall n : \mathbb{N},\ \sum^{n}_{i=1}i = \left\lfloor \frac{n \cdot (n + 1)}{2} \right\rfloor$$ -/
+#guard_msgs in #math sumTo_eq
 
 /-- info: sumTo : Nat → Nat -/
 #guard_msgs in #check @sumTo
