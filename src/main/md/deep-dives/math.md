@@ -48,6 +48,11 @@ These notes come from close readings of papers, preprints and books, mostly the 
     - [The quasi-Riemann hypothesis: 7/8 in Lean, 11/12 for humans](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#quasi-rh)
     - [Why a 7/8 wall suffices for most "assume RH" proofs](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#quasi-rh-applications)
     - [How Siegel zeros fell](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#siegel-zeros)
+    - [Start here: how the proof of RH was found](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start)
+    - [“Möbius is automorphic”](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-mobius)
+    - [Weil's proof as the template, and the breakthrough](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-breakthrough)
+    - [How quasi-RH led to RH](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-two-proofs)
+    - [A reading path](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-reading)
     - [Alpöge's proof of RH and GRH, found with Claude in Lean](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-claim)
     - [Status on the first day](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-status-day-one)
     - [Status on Nov 21: the community mirror and five statements](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-status-nov-21)
@@ -464,6 +469,33 @@ A Siegel zero would be a single real zero β of L(s, χ), for a real character �
 **[→ mathematics]**
 
 ---
+
+<a id="rh-start"></a>**Start here: how the proof of RH was found, in the words of the people involved.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start)
+
+The formal proofs are long, but the idea that drives them is short, and three posts from early December give the clearest account of it: Levent Alpöge's [reply on X](https://x.com/__alpoge__/status/2127854463473815749) on how he found it, [@acerfur](https://x.com/acerfur/status/2127938136667775449) pointing out that this reply is "probably the most enlightening information on how this was accomplished once one actually digs through what is being said", and Alex Kontorovich's [thread](https://x.com/alexkontorovich/status/2128635053496254732) decoding it with an explanation by Will Sawin from the Lean Zulip. What follows is our reading of them; the step-by-step glosses are ours, not theirs. (The quotes are from the posts as shared with us; X pages could not be fetched to re-check them.)
+
+<a id="rh-start-mobius"></a>**1. "Möbius is automorphic."** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-mobius) Both the quasi-RH proof and the full proof begin by catching the Möbius function μ as a product of Gauss sums. Kontorovich: "if you have an identity with Gauss sums where the root number is −1 at every prime, well, that's exactly what Mobius is!" In OpenAI's quasi-RH proof the identity is a Gauss–Jacobi identity: a sextic Gauss sum times a cubic one is μ times a simple factor. Sawin's point (as quoted by Kontorovich) is that the same product is a Whittaker coefficient of a theta function: by Theorem 1 of Brubaker–Bump–Friedberg–Hoffstein, *Coefficients of the n-fold theta function and Weyl group multiple Dirichlet series*, the coefficient τ₆,₄(3,0,0,1,0) of the theta function on a **sixfold metaplectic cover of GL₅**, at diag(a⁴, a, a, a, 1), is exactly that product. Pair the theta function with a Poincaré series that extracts this coefficient, sum over a, and the summatory function of μ becomes an **inner product ⟨θ, P⟩ of two automorphic forms**. (Kontorovich adds that he was Hoffstein's postdoc at Brown when that paper was written and never imagined it would bear on RH.)
+
+<a id="rh-start-davenport"></a>**2. The first attack gives quasi-RH, and stops there.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-davenport) Alpöge describes the obvious move: Cauchy–Schwarz, |⟨θ, P⟩| ≤ ‖θ‖·‖P‖; the theta norm is easy, and the Poincaré norm is fought for by organizing it along the mirabolic subgroup and summing over low-rank lattices. That gets "to like 9/10 naturally", a quasi-RH exponent, "but that's like davenport fighting for hasse": before Hasse's 1933 proof of the sharp bound for elliptic curves, Davenport and Mordell pushed elementary methods to exponents like 3/4, genuine results that could never reach 1/2. So he did not follow this line to the end.
+
+<a id="rh-start-weil"></a>**3. Weil's proof as the template.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-weil) Weil's proof of RH for curves is a single Cauchy–Schwarz on C × C: compute the intersection numbers of the diagonal Δ and the Frobenius graph, and the Hodge index theorem gives the inequality. Staring at it, Alpöge began to read the theta function as Δ and the Poincaré series as Frobenius ("because poincaré contains everything so to speak like \Frob does"), and the seesaw identity as the C × C. He is candid that this "line of thinking wasn't worth anything" on its own.
+
+<a id="rh-start-breakthrough"></a>**4. The breakthrough: a Weil pairing as a determinant of periods.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-breakthrough) What changed things came from the analytic side. RH is equivalent to positivity of Weil's explicit-formula functional on suitable test functions; Alpöge's note uses one of the form 1_(0,1] + X^η·1_(0,1/X]. The discovery was that such a Weil self-pairing equals **a determinant of periods coming from O(2, n) with n → ∞**. Then "theta lifting raised that 2", from O(2, n) to groups of higher rank, each lift adding one more order of multiplicity, as in Stepanov's elementary proof for curves. That gave "a relevant 'natively-automorphic' … Stepanov-style determinant", and at that point he felt there was "literally zero chance we were failing", though "obviously a lot of fighting was left".
+
+<a id="rh-start-holomorphy"></a>**5. Why everything stays automorphic.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-holomorphy) He recalls how tantalizing the simple proof of the Weil and Deligne bounds was, "just needing a sign on the left-hand side" (the identity qN = Mᵏ + R from his note; Dupuy's notes reconstruct it), and an integrality version for unit roots. He came to read definiteness and integrality as **holomorphy**: over a function field that connects to automorphic forms only through Lafforgue, and over ℚ he "figured we had to work wholly in the automorphic world". That is why the proof uses theta lifts and not cohomology at its core.
+
+<a id="rh-start-sqrt"></a>**6. √x lifts.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-sqrt) The number of theta lifts, about √x, is "simply forced", he says: read literally it is parameter optimization, not an idea (Rubinstein's version: the gain is linear in m and the cost quadratic). His emphasis is on how strange it is: "a variable, hell a freaking power, number of theta lifts is hilarious".
+
+<a id="rh-start-two-proofs"></a>**How quasi-RH led to RH.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-two-proofs) Kontorovich's summary of the puzzle: "at first the two proofs look *nothing* alike". Both catch μ through the same Jacobi identity. Quasi-RH then stays analytic: open the square in a second moment, Poisson summation, recognize the Gauss sums as theta coefficients, Voronoi, and the quadratic large sieve. Full RH reads the same identity as saying μ is a Whittaker coefficient on GL₅, moves into automorphic forms, and turns Weil's Cauchy–Schwarz into a Stepanov determinant. That is the precise sense of Alpöge's line that quasi-RH is "Stepanov without multiplicity".
+
+<a id="rh-start-reading"></a>**A reading path.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start-reading)
+1. The three posts above, for the idea and how it was found.
+2. Alpöge's four-page [*Remark*](https://alpo.ge/remark.pdf), for the timeline and the Stepanov analogy in his own words.
+3. Rubinstein's [*Outline of the Shortened Proof*](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/rubinstein-rh-outline) (46 pages), the best map of the proof as it now stands, with the lemniscate sine as a model.
+4. For depth: the [riemann-rev handout](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/grh-condensed-lean-reading) (the compact edition, unit by unit) or [Dupuy's notes](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/alpoge-riemann-hypothesis-notes) (the original archive, with the finite-field model in full).
+5. The Lean itself: the [community repository](https://github.com/leanprover-community/riemann-hypothesis), whose `GUIDE.md` maps the files.
+
+The entries below record the claim, the verification and the later write-ups in order. **[→ mathematics]**
 
 <a id="rh-claim"></a>**On Nov 20, 2026 Levent Alpöge (Anthropic) released a proof of RH and GRH, found with Claude as an axiom-free Lean archive; the Lean community declared it verified the next day.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-claim)
 <https://alpo.ge/remark.pdf>
