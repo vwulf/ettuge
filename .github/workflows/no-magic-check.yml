@@ -17,6 +17,12 @@ on:
       - "src/main/lean/no-magic/NoMagic.lean"
       - "src/main/lean/no-magic/lean-toolchain"
       - "src/main/lean/no-magic/challenge/**"
+      - "src/main/lean/no-magic/NoMagicCompile/**"
+      - "src/main/lean/no-magic/NoMagicCompile.lean"
+      - "src/main/lean/no-magic/lakefile.toml"
+      - "src/main/lean/no-magic/lake-manifest.json"
+      - "src/main/lean/no-magic/literate.toml"
+      - "src/main/lean/leantex/**"
       - "src/main/lean/minilean/**"
       - ".github/workflows/no-magic-check.yml"
   workflow_dispatch:
@@ -149,3 +155,54 @@ jobs:
           test: "false"
           lint: "false"
           use-mathlib-cache: "false"
+
+  # The companion stage pages (NoMagicCompile) and their pinned outputs, with
+  # Verso and LeanTeX: build everything, then render the literate pages, to
+  # catch problems before they reach the Pages build (which deploys only from
+  # master). Same Lake cache as the Pages workflow's `literate` job.
+  companion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: src/main/lean/no-magic
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/no-magic
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Restore Lake build
+        id: lake
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            src/main/lean/no-magic/.lake
+            !src/main/lean/no-magic/.lake/packages/mathlib/.lake
+          key: literate-lake-v1-no-magic-${{ hashFiles('src/main/lean/no-magic/lake-manifest.json', 'src/main/lean/no-magic/lean-toolchain', 'src/main/lean/no-magic/lakefile.toml') }}
+
+      - name: Build (proofs, stage pages, pinned outputs)
+        run: lake build
+
+      - name: Render the literate pages
+        run: |
+          out=$(lake query :literateHtml | tail -n 1)
+          echo "Verso output: $out"
+          ls "$out" | head
+
+      - name: Save Lake build
+        if: always() && steps.lake.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            src/main/lean/no-magic/.lake
+            !src/main/lean/no-magic/.lake/packages/mathlib/.lake
+          key: literate-lake-v1-no-magic-${{ hashFiles('src/main/lean/no-magic/lake-manifest.json', 'src/main/lean/no-magic/lean-toolchain', 'src/main/lean/no-magic/lakefile.toml') }}

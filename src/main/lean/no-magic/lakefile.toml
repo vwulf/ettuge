@@ -14,3 +14,9 @@ name = "NoMagicCompile"
 name = "verso"
 git = "https://github.com/leanprover/verso"
 rev = "v4.36.0"
+
+# LeanTeX, shared with the other Lean projects (documentation only): `#math`
+# on the companion pages. The proofs import nothing from it.
+[[require]]
+name = "leantex"
+path = "../leantex"
