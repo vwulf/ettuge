@@ -11,6 +11,10 @@ Technical terms (saṃjñā) the sandhi rules need.
 -/
 import Panini.Sivasutra
 
+-- The sounds are named by SLP1 letter (.v, .x, .c, ...), so ordinary local names like
+-- v, x, c look like constructors to this linter. Every such use here means a variable.
+set_option linter.constructorNameAsVariable false
+
 namespace Panini
 
 /-- The mouth-places only. Kāśikā on 1.1.9: āsye bhavam āsyam, so the nose does not count;

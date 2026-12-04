@@ -16,6 +16,10 @@ rules are settled.
 import Panini.Paribhasha
 import Panini.Sutra
 
+-- The sounds are named by SLP1 letter (.v, .x, .c, ...), so ordinary local names like
+-- v, x, c look like constructors to this linter. Every such use here means a variable.
+set_option linter.constructorNameAsVariable false
+
 namespace Panini
 
 /-- Where two sounds meet: the last sound of the left part, the first of the right,

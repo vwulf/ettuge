@@ -7,6 +7,10 @@ Meta-rules (paribhāṣā) that pick the substitute and say where it goes.
 -/
 import Panini.Samjna
 
+-- The sounds are named by SLP1 letter (.v, .x, .c, ...), so ordinary local names like
+-- v, x, c look like constructors to this linter. Every such use here means a variable.
+set_option linter.constructorNameAsVariable false
+
 namespace Panini
 
 /-- How close candidate `c` is to the places of the originals (`target`): places it shares,

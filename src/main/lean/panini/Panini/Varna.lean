@@ -4,6 +4,10 @@ with the phonetic facts the Siddhānta-kaumudī gives under 1.1.9
 tulyāsyaprayatnaṃ savarṇam: place (sthāna) and inner effort (ābhyantara prayatna).
 -/
 
+-- The sounds are named by SLP1 letter (.v, .x, .c, ...), so ordinary local names like
+-- v, x, c look like constructors to this linter. Every such use here means a variable.
+set_option linter.constructorNameAsVariable false
+
 namespace Panini
 
 /-! ## Small list helpers (kept local so the project needs only core Lean) -/

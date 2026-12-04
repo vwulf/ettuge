@@ -10,6 +10,10 @@ pratyāhāra formation.
 -/
 import Panini.Varna
 
+-- The sounds are named by SLP1 letter (.v, .x, .c, ...), so ordinary local names like
+-- v, x, c look like constructors to this linter. Every such use here means a variable.
+set_option linter.constructorNameAsVariable false
+
 namespace Panini
 
 /-- The Śiva-sūtras as ashtadhyayi.com lists them (data/shivasutra), written without
