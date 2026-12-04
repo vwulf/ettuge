@@ -40,7 +40,7 @@ turn." For diameter 1, the circumference is `4 · L n` after `n` terms, where
 `L n` is the partial sum of `1 − 1/3 + 1/5 − ⋯`:
 -/
 
-example (N : ℕ) : L N = ∑ p ∈ range N, (-1 : ℝ) ^ p / (2 * p + 1) := rfl
+#math L
 
 /-!
 `L` is a real number, which Lean cannot print. The same sum over the
@@ -52,6 +52,8 @@ def Lq (n : ℕ) : ℚ := ∑ i ∈ range n, (-1 : ℚ) ^ i / (2 * i + 1)
 
 theorem Lq_cast (n : ℕ) : (Lq n : ℝ) = L n := by
   simp [Lq, L]
+
+#math Lq
 
 /-- `m / 10^d` written out with `d` decimals (`m ≥ 0`), for display only. -/
 def placeDot (m d : ℕ) : String :=
@@ -96,6 +98,8 @@ number is `2n`, so the correction is `n / (4n² + 1)`:
 /-- `F₂`, in `ℚ`. -/
 def F2q (n : ℕ) : ℚ := n / (4 * n ^ 2 + 1)
 
+#math F2q
+
 /-!
 > *ante sama-saṅkhyā-dala-vargaḥ saiko guṇaḥ sa eva punaḥ /*
 > *yuga-guṇito rūpa-yutaḥ sama-saṅkhyā-dala-hato bhaved hāraḥ //*
@@ -106,6 +110,8 @@ four, plus one, times half the even number, is the divisor":
 
 /-- `F₃`, in `ℚ`. -/
 def F3q (n : ℕ) : ℚ := (n ^ 2 + 1) / (4 * n ^ 3 + 5 * n)
+
+#math F3q
 
 /-- Stop after `n` terms and add the correction, with the sign opposite to
 the last term kept. -/
@@ -142,6 +148,8 @@ each plus four times its root; odd places added, even places taken away":
 def fastq (N : ℕ) : ℚ :=
   ∑ k ∈ range N, (-1 : ℚ) ^ k * 16 / ((2 * k + 1) ^ 5 + 4 * (2 * k + 1))
 
+#math fastq
+
 #eval dec (fastq 10)
 
 /-!
@@ -155,6 +163,8 @@ diameter":
 /-- `3 + 4/(3³−3) − 4/(5³−5) + ⋯` in `ℚ`. -/
 def nilaq (N : ℕ) : ℚ :=
   3 + ∑ k ∈ range N, (-1 : ℚ) ^ k * 4 / ((2 * k + 3) ^ 3 - (2 * k + 3))
+
+#math nilaq
 
 #eval dec (nilaq 10)
 
@@ -196,6 +206,12 @@ def fourLf (n : ℕ) : Float := Id.run do
 #eval placeDot (fourLf 1000000 * 1e13).round.toUInt64.toNat 13
 
 /-!
+`fourLf` adds up four times Mādhava's partial sum, which is:
+-/
+
+#math L
+
+/-!
 That is printed to 13 decimals, about as many as floating point carries
 here. Most digits are right, but the sixth is off by exactly one: the sum is
 π − 10⁻⁶ plus much smaller terms. Lean proves the expansion, to 48 places,
@@ -228,8 +244,7 @@ serpents 8, fires 3, three 3, qualities 3, Vedas 4, lunar mansions 27,
 elephants 8, arms 2. They run from the units place up:
 -/
 
-example (w : ℕ) (ws : List ℕ) :
-    bhuta (w :: ws) = w + 10 ^ (Nat.toDigits 10 w).length * bhuta ws := rfl
+#math bhuta
 
 #eval bhuta [33, 2, 8, 8, 3, 3, 3, 4, 27, 8, 2]
 
@@ -248,6 +263,8 @@ As decimals, against π = 3.141592653589793…:
 #eval dec (355 / 113)
 #eval dec (104348 / 33215)
 #eval dec (2827433388233 / 900000000000)
+
+#math madhavaPi
 
 /-!
 And the theorems: Mādhava's value is correct to 11 places and no more, and

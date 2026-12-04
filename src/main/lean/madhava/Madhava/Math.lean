@@ -1,4 +1,5 @@
 import LeanTeXMathlib
+import LeanTeX.Extra
 import Madhava
 
 /-!
@@ -56,13 +57,16 @@ latex_pp_app_rules (const := Madhava.L)
     return (LatexData.atomString "L").sub n
 
 /-- `corrected F n` is `Lₙ + (−1)ⁿ F(n)`. -/
-latex_pp_app_rules (const := Madhava.corrected)
-  | _, #[F, n] => do
+def correctedPrinter : LatexAppPrinter
+  | _, #[F, n], _ => do
     let F ← latexPP F
     let n ← latexPP n
     let s := "\\left(L_{" ++ n.latex.1 ++ "} + (-1)^{" ++ n.latex.1 ++ "}\\, " ++
       F.latex.1 ++ "(" ++ n.latex.1 ++ ")\\right)"
     return LatexData.atomString s
+  | _, _, _ => failure
+
+@[latex_pp_app const.Madhava.corrected] def pp_corrected := correctedPrinter
 
 latex_pp_rules (kind := const.Madhava.F1) | _ => return LatexData.atomString "F_1"
 latex_pp_rules (kind := const.Madhava.F2) | _ => return LatexData.atomString "F_2"
@@ -85,6 +89,15 @@ def seqName (name : String) : LatexAppPrinter
 @[latex_pp_app const.Madhava.halfC] def pp_halfC := seqName "\\widehat{H}"
 @[latex_pp_app const.Madhava.kunjaraA] def pp_kA := seqName "K"
 @[latex_pp_app const.Madhava.kunjaraB] def pp_kB := seqName "K'"
+
+/-! The walkthrough's computable copies, in `ℚ`, print like the real ones. -/
+
+@[latex_pp_app const.Madhava.Walkthrough.correctedq] def pp_correctedq := correctedPrinter
+@[latex_pp_app const.Madhava.Walkthrough.Lq] def pp_Lq := seqName "L"
+@[latex_pp_app const.Madhava.Walkthrough.fastq] def pp_fastq := seqName "Q"
+@[latex_pp_app const.Madhava.Walkthrough.nilaq] def pp_nilaq := seqName "\\mathcal{N}"
+latex_pp_rules (kind := const.Madhava.Walkthrough.F2q) | _ => return LatexData.atomString "F_2"
+latex_pp_rules (kind := const.Madhava.Walkthrough.F3q) | _ => return LatexData.atomString "F_3"
 
 /-- `sgn j`, the sign pattern `0, 1, 0, −1, …` of the sine series. -/
 latex_pp_app_rules (const := Madhava.sgn)
@@ -120,11 +133,11 @@ latex_pp_app_rules (const := tsum)
       let body ← latexPP body
       return LatexData.ofString ("\\sum_{" ++ name.toLatex ++ " = 0}^{\\infty} " ++ body.latex.1)
 
-/-- `#math thm` prints the statement of `thm` as `$$ … $$` LaTeX. -/
+/-- `#math c` prints, as `$$ … $$` LaTeX, the statement of a theorem `c`, or the
+defining equations of a definition `c`. -/
 elab tk:"#math " id:ident : command => do
   let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let info ← getConstInfo c
-  let s ← liftTermElabM <| run_latexPP info.type {}
+  let s ← liftTermElabM <| LeanTeX.Extra.mathOf c
   logInfoAt tk m!"$${s}$$"
 
 end Madhava.Math

@@ -12,3 +12,9 @@ Both are Apache License 2.0 (see `LICENSE` here). Changes from upstream:
 
 Used by `Madhava/Math.lean` and `Pingala/Math.lean`, which define `#math` for the companion pages.
 None of the proofs import it.
+
+Additions here, not in upstream (opt-in, `import LeanTeX.Extra`):
+
+- `LeanTeX/Extra.lean`: `mathOf c`, which gives a theorem's statement or a
+  definition's equation lemmas as aligned LaTeX, and rules for `if`, lists,
+  `%`, `⌊a/b⌋` on `Nat`, and constants by their last name component.
