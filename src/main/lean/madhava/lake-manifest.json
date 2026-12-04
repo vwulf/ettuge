@@ -15,6 +15,15 @@
    "configFile": "lakefile.lean"
   },
   {
+   "type": "path",
+   "scope": "",
+   "name": "leantex",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "./../leantex",
+   "configFile": "lakefile.toml"
+  },
+  {
    "url": "https://github.com/leanprover/verso",
    "type": "git",
    "subDir": null,

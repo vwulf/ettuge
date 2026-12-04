@@ -1,0 +1,10 @@
+name = "leantex"
+version = "0.1.0"
+defaultTargets = ["LeanTeX"]
+
+# LeanTeX (Kyle Miller, Apache 2.0), vendored and ported to this Lean version.
+# Core Lean only. Shared by the pingala and madhava projects for `#math`.
+# See LeanTeX/README.md.
+[[lean_lib]]
+name = "LeanTeX"
+globs = ["LeanTeX.*"]

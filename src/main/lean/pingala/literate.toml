@@ -1,7 +1,10 @@
 # Verso literate-site configuration (`lake query :literateHtml`).
 landing_page = "Pingala.Walkthrough"
 hide_commands = ["import"]
-show_output = ["#eval", "#check", "#print"]
+show_output = ["#eval", "#check", "#print", "#math"]
+exclude = ["Pingala.Math"]
+# Renders the `$$ … $$` output of `#math` with the page's KaTeX.
+extra_js = ["leantex.js"]
 docstrings_as_text = true
 
 [order_children]

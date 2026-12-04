@@ -8,10 +8,12 @@ on:
     branches: ["master"]
     paths:
       - "src/main/lean/pingala/**"
+      - "src/main/lean/leantex/**"
       - ".github/workflows/pingala-check.yml"
   pull_request:
     paths:
       - "src/main/lean/pingala/**"
+      - "src/main/lean/leantex/**"
       - ".github/workflows/pingala-check.yml"
   workflow_dispatch:
 
