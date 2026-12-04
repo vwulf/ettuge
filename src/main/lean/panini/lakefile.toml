@@ -1,0 +1,7 @@
+name = "panini"
+version = "0.1.0"
+defaultTargets = ["Panini"]
+
+[[lean_lib]]
+name = "Panini"
+globs = ["Panini.*"]

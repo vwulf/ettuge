@@ -1,0 +1,67 @@
+name: Panini — build and check proofs
+
+# Builds src/main/lean/panini (core Lean only). The build fails if any #guard or
+# decide-proof fails, so a green run means every example checks.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/panini/**"
+      - ".github/workflows/panini-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/panini/**"
+      - ".github/workflows/panini-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR cancels the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean/panini
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/panini
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Restore Lake build
+        id: lake
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            src/main/lean/panini/.lake
+            !src/main/lean/panini/.lake/packages/mathlib/.lake
+          key: panini-lake-v1-${{ hashFiles('src/main/lean/panini/lake-manifest.json', 'src/main/lean/panini/lean-toolchain', 'src/main/lean/panini/lakefile.toml') }}
+
+      - name: Build (checks every proof)
+        run: lake build
+
+
+      - name: Save Lake build
+        if: always() && steps.lake.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            src/main/lean/panini/.lake
+            !src/main/lean/panini/.lake/packages/mathlib/.lake
+          key: panini-lake-v1-${{ hashFiles('src/main/lean/panini/lake-manifest.json', 'src/main/lean/panini/lean-toolchain', 'src/main/lean/panini/lakefile.toml') }}
