@@ -14,6 +14,6 @@ elab tk:"#latex " e:term : command => do
     Elab.Term.synthesizeSyntheticMVarsNoPostponing
     let e ← instantiateMVars e
     let res ← run_latexPP e {}
-    -- Normalize the spaces by collapsing all strings of whitespace into a single space character.
-    let res := " ".intercalate (res |>.split Char.isWhitespace |>.filter (not ·.isEmpty))
+    -- (Ported to Lean 4.36: the whitespace normalization, which used the old
+    -- `String.split`, is dropped.)
     logInfoAt tk res
