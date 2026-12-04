@@ -12,6 +12,7 @@ docstrings_as_text = true
   "Madhava.Powell",
   "Madhava.Sine",
   "Madhava.Value",
+  "Madhava.Fast",
 ]
 
 [metadata]

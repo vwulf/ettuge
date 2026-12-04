@@ -1,5 +1,6 @@
 import Madhava.Pi
 import Madhava.Value
+import Madhava.Fast
 import Madhava.Correction
 import Madhava.Powell
 import Madhava.Sine
@@ -18,6 +19,9 @@ remainder), in Lean 4 with Mathlib. Companion to the article
 #print axioms Madhava.pi_near_L
 #print axioms Madhava.madhavaPi_eleven_places
 #print axioms Madhava.madhavaPi_words
+#print axioms Madhava.nila_tendsto
+#print axioms Madhava.fast_tendsto
+#print axioms Madhava.half_eq
 #print axioms Madhava.pi_104348
 #print axioms Madhava.madhava_f3
 #print axioms Madhava.powell_million

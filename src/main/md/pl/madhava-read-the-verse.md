@@ -131,12 +131,37 @@ Stop at the odd divisor `2n − 1`, after `n` terms. The even number above it is
 
 "At the end, the square of half the even number, plus one, is the multiplier. That same, times four (*yuga*, the four ages), plus one, times half the even number, is the divisor." With half the even number `n`: multiplier `n² + 1`, divisor `(4(n² + 1) + 1) · n = 4n³ + 5n`. That is `F₃`.
 
-The same page has more. Two verses give the series with the half-last-term correction, and an *athavā* ("or else") verse gives a variant. Two series converge faster from the start:
+**Three more rules (p. 390), all corrections in disguise.** The same page goes on to three series that converge faster than Mādhava's from the start. Each one, it turns out, is a corrected sum rewritten as a series of its own. In Lean (`Madhava/Fast.lean`) each is a one-step induction on `corrected_succ`.
 
-- *vyāsād vāridhi-nihatāt pṛthag āptaṃ tryādy-ayug-vimūla-ghanaiḥ / triguṇa-vyāse svam ṛṇaṃ kramaśaḥ kṛtvāpi paridhir āneyaḥ*: "divide 4d separately by the cubes of the odd numbers from three, each minus its root, and add and subtract them in turn to three times the diameter." That is `π = 3 + 4/(3³−3) − 4/(5³−5) + ⋯`, the series usually credited to Nīlakaṇṭha.
-- *sama-pañcāhatayo yā rūpādy-ayujāṃ catur-ghna-mūla-yutāḥ / tābhiḥ ṣoḍaśa-guṇitād vyāsāt pṛthag āhṛteṣu viṣama-yute / sama-phala-yutim apahāya syād iṣṭa-vyāsa-sambhavaḥ paridhiḥ*: "the fifth powers of the odd numbers from one, each plus four times its root; divide 16d by them separately, add the odd-place results, take away the sum of the even-place ones." That is `π = 16 Σ (−1)ᵏ / (p⁵ + 4p)` over odd `p`. Twelve terms give six decimals.
+The first is introduced with *anayā dvārā paridhy-ānayanaṃ yathā*, "the circumference got by this route":
 
-Reading these by word-numeral and word-by-word, and proving them, is for the next pass.
+> समपञ्चाहतयो या रूपाद्ययुजां चतुर्घ्नमूलयुताः ।  
+> ताभिः षोडशगुणिताद् व्यासात् पृथगाहृतेषु विषमयुते ।  
+> समफलयुतिमपहाय स्यादिष्टव्याससम्भवः परिधिः ॥  
+>
+> *sama-pañcāhatayo yā rūpādy-ayujāṃ catur-ghna-mūla-yutāḥ /*  
+> *tābhiḥ ṣoḍaśa-guṇitād vyāsāt pṛthag āhṛteṣu viṣama-yute /*  
+> *sama-phala-yutim apahāya syād iṣṭa-vyāsa-sambhavaḥ paridhiḥ //*  
+
+"The fifth powers (*sama-pañcāhati*, a number multiplied by itself five times) of the odd numbers from one, each plus four times its root; divide sixteen times the diameter by them separately; from the sum of the odd-place results take away the sum of the even-place ones: that is the circumference for the chosen diameter." So `π = 16/(1⁵+4) − 16/(3⁵+12) + 16/(5⁵+20) − ⋯`.
+
+Why `p⁵ + 4p`? With `p = 2n + 1` it factors as `p · (4n² + 1) · (4(n+1)² + 1)`. Those are exactly the divisors of `F₂` at `n` and at `n + 1`. One term of this series is the change in the `F₂`-corrected sum from `n` terms to `n + 1`. So after `N` terms the series *is* the corrected sum (`fast_eq`), and it inherits the `F₂` error bound: within `1/(4N⁴)` of π (`fast_bound`). For ten terms the guarantee is `2.5 × 10⁻⁵`; the actual error is `2.4 × 10⁻⁶`.
+
+The second is introduced with *atha kevalāyā eva dvighna-viṣama-saṅkhyāyāḥ saṃskāra-hāratve kalpite kācit kriyā*, "now a procedure, when a plain doubled number is taken as the correction's divisor":
+
+> व्यासाद् वारिधिनिहतात् पृथगाप्तं त्र्याद्ययुग्विमूलघनैः ।  
+> त्रिघ्नव्यासे स्वमृणं क्रमशः कृत्वापि परिधिरानेयः ॥  
+>
+> *vyāsād vāridhi-nihatāt pṛthag āptaṃ tryādy-ayug-vimūla-ghanaiḥ /*  
+> *tri-ghna-vyāse svam ṛṇaṃ kramaśaḥ kṛtvāpi paridhir āneyaḥ //*  
+
+"From four times the diameter, divided separately by the cubes of the odd numbers from three, each less its root (*vimūla-ghana*): making these positive and negative in turn, on three times the diameter, the circumference is found too." So `π = 3 + 4/(3³−3) − 4/(5³−5) + ⋯`, the series usually credited to Nīlakaṇṭha.
+
+Here `p³ − p = (p−1)p(p+1)`, and the same telescoping gives the plainest correction, `F₁ = 1/(4n)`. After `N` terms the series is the `F₁`-corrected sum over `N + 1` terms (`nila_eq`). It is within `1/(4(N+1)²)` of π (`nila_bound`) and tends to it (`nila_tendsto`). It starts at 3 because the `F₁`-corrected sum after one term is `4 · (1 − 1/4) = 3`.
+
+The third, *atha yady ante viṣama-saṅkhyāptasya dalaṃ saṃskriyate*, "if at the end half of the last quotient is applied", is the half-last-term rule. It begins at `2d` and adds `±4d/(k² − 1)` for the even `k` from two. After `n` terms it is the average of Mādhava's sums over `n` and `n + 1` terms (`half_eq`), which is the same as stopping and adding half of the next term. The verse ends with a further correction for this series, and the *athavā* ("or else") verse after it gives a variant using *kuñjara*, eight. Both are still to be read closely.
+
+So the "faster" series of the *Kriyākramakarī* are not separate discoveries. They are the end corrections, telescoped. That is also how the *Yuktibhāṣā* derives them.
 
 Mādhava's end corrections are proved in [§5½](#s5b).
 
@@ -428,7 +453,7 @@ The commentary lists Mādhava's value before the 104348/33215 verse, which it in
 
 ## 8. Next {#s8}
 
-- **The rest of the *Kriyākramakarī* page** ([§3](#s3)): the half-last-term verses, and the two fast series (`3 + 4/(p³−p)` and `16/(p⁵+4p)`), read word by word and proved.
+- **The last two verses on p. 390** ([§3](#s3)): the further correction for the half-last-term series, and the *athavā* variant.
 - **The *Yuktibhāṣā*'s sine series**, by second differences and power sums, alongside Stillwell's route of [§6½](#s6b).
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.
 
