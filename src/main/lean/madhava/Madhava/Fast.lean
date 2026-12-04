@@ -95,7 +95,8 @@ theorem nila_bound (N : ℕ) : |π - nila N| ≤ 1 / (4 * ((N : ℝ) + 1) ^ 2) :
   push_cast at h
   rw [nila_eq]
   have e : π - 4 * corrected F1 (N + 1) = 4 * (π / 4 - corrected F1 (N + 1)) := by ring
-  have b : 1 / (4 * ((N : ℝ) + 1) ^ 2) = 4 * (1 / (16 * ((N : ℝ) + 1) ^ 2)) := by ring
+  have b : 1 / (4 * ((N : ℝ) + 1) ^ 2) = 4 * (1 / (16 * ((N : ℝ) + 1) ^ 2)) := by
+    field_simp <;> ring
   rw [e, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 4), b]
   linarith
 
