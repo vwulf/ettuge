@@ -51,6 +51,16 @@ def fnPrinter (name : String) (nsub : Nat := 0) (sup : String := "") : LatexAppP
 latex_pp_rules (kind := const.Pingala.yamata)
   | _ => return LatexData.atomString "\\textit{yamātārājabhānasalagā}"
 
+/-- A syllable is `g` or `l`. -/
+latex_pp_rules (kind := const.Pingala.Syl)
+  | _ => return LatexData.atomString "\\{g, l\\}"
+
+/-- `List α` is `α*`, the finite sequences. -/
+latex_pp_app_rules (const := List)
+  | _, #[α] => do
+    let α ← latexPP α
+    return α.sup (LatexData.atomString "*")
+
 /-- `fib n` is `Fₙ`. -/
 latex_pp_app_rules (const := Pingala.fib)
   | _, #[n] => do
