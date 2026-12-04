@@ -12,6 +12,16 @@ name = "Madhava"
 # Every module, including the walkthrough, which nothing imports.
 globs = ["Madhava.*"]
 
+# LeanTeX (Kyle Miller, Apache 2.0), vendored and ported to this Lean version:
+# renders statements as LaTeX for the companion pages (`#math`). See LeanTeX/README.md.
+[[lean_lib]]
+name = "LeanTeX"
+globs = ["LeanTeX.*"]
+
+[[lean_lib]]
+name = "LeanTeXMathlib"
+globs = ["LeanTeXMathlib.*"]
+
 # Documentation only: Verso renders the library as literate web pages
 # (`lake query :literateHtml`). The proofs import nothing from it.
 [[require]]

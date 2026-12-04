@@ -1,4 +1,5 @@
 import Madhava
+import Madhava.Math
 
 /-!
 # Read the Verse: Mādhava, compiled
@@ -9,6 +10,11 @@ by Mādhava's Route, in Lean*
 article in order: the verse, the rule as a computation, and the theorem that
 proves it. The output under each command is Lean's own. This page is
 generated from a file that CI builds, so it cannot drift from the proofs.
+
+Each main theorem is shown twice: first as mathematics, printed from the
+declaration itself by `#math` (using Kyle Miller's LeanTeX), then as Lean.
+Both come from the same statement, so the mathematics is exactly what Lean
+proved.
 
 The proofs themselves are in the modules under **Madhava** in the sidebar:
 `Pi` (the series), `Correction` (the end corrections), `Powell` (Powell's π
@@ -70,7 +76,9 @@ The *Yuktibhāṣā*'s proof, in Lean, gives the limit and an error bound for
 each partial sum:
 -/
 
+#math madhava_pi
 #check @madhava_pi
+#math pi_near_L
 #check @pi_near_L
 
 /-!
@@ -116,7 +124,9 @@ The theorems give the error bounds `1/(16n⁴)` and `1/(16n⁶)` (for π/4), so
 ten terms with `F₃` are guaranteed to about seven decimals:
 -/
 
+#math madhava_f2
 #check @madhava_f2
+#math madhava_f3
 #check @madhava_f3
 
 /-!
@@ -153,15 +163,20 @@ Both are the corrected sums of §5½, telescoped: the `F₂`-corrected sum, and
 the `F₁`-corrected sum one term further on. So they inherit the error bounds:
 -/
 
+#math fast_eq
 #check @fast_eq
+#math fast_bound
 #check @fast_bound
+#math nila_eq
 #check @nila_eq
+#math nila_bound
 #check @nila_bound
 
 /-!
 The half-last-term rule is the average of two consecutive partial sums:
 -/
 
+#math half_eq
 #check @half_eq
 
 /-!
@@ -187,6 +202,7 @@ here. Most digits are right, but the sixth is off by exactly one: the sum is
 without adding up the million terms:
 -/
 
+#math powell_million
 #check @powell_million
 
 /-!
@@ -195,7 +211,9 @@ without adding up the million terms:
 Stillwell's argument, completed with Tannery's theorem:
 -/
 
+#math stillwell_sine
 #check @stillwell_sine
+#math madhava_sin
 #check @madhava_sin
 
 /-!
@@ -237,9 +255,12 @@ it is the best of the three.
 -/
 
 #check @madhavaPi_words
+#math madhavaPi_eleven_places
 #check @madhavaPi_eleven_places
 #check @madhavaPi_not_twelve
+#math pi_355
 #check @pi_355
+#math pi_104348
 #check @pi_104348
 
 /-!
