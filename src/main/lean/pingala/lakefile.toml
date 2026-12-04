@@ -13,3 +13,8 @@ globs = ["Pingala.*"]
 name = "verso"
 git = "https://github.com/leanprover/verso"
 rev = "v4.36.0"
+
+# LeanTeX, shared with the other Lean projects (documentation only).
+[[require]]
+name = "leantex"
+path = "../leantex"

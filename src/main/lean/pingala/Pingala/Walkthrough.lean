@@ -1,4 +1,5 @@
 import Pingala
+import Pingala.Math
 
 /-!
 # Read the Verse: Piṅgala, compiled
@@ -13,6 +14,11 @@ function that carries it out, the function running on the article's examples,
 and the theorem that says it is right. The output under each command is
 Lean's own: this page is generated from a file that CI builds, so nothing
 here can drift from the proofs.
+
+Each theorem is shown twice: first as mathematics, printed from the
+declaration itself by `#math` (using Kyle Miller's LeanTeX), then as Lean.
+Both come from the same statement, so the mathematics is exactly what Lean
+proved.
 
 Every module of the proof is also on this site, under **Pingala** in the
 sidebar, with all of its proofs.
@@ -66,7 +72,9 @@ example (r : List Syl) : uddishta (.G :: r) = 2 * uddishta r - 1 := rfl
 The two procedures undo each other, on exactly the row numbers `1 … 2^k`:
 -/
 
+#math uddishta_nashta
 #check @uddishta_nashta
+#math nashta_uddishta
 #check @nashta_uddishta
 
 /-!
@@ -76,6 +84,7 @@ gives the same answer, less one. So rows are binary counting, from 1:
 
 example (r : List Syl) : placeSum (.L :: r) = 2 * placeSum r + 1 := rfl
 example (r : List Syl) : placeSum (.G :: r) = 2 * placeSum r := rfl
+#math uddishta_eq_kedara
 #check @uddishta_eq_kedara
 
 /-!
@@ -105,7 +114,9 @@ example (r : List Syl) : next (.L :: r) = .G :: next r := rfl
 The two tables agree for every number of syllables:
 -/
 
+#math kedara_eq_pingala
 #check @kedara_eq_pingala
+#math length_prastara
 #check @length_prastara
 
 /-!
@@ -127,6 +138,7 @@ example (r : List Mark) : unstack (.dvi :: r) = unstack r ^ 2 := rfl
 
 #eval unstack (marks 6)
 
+#math unstack_marks_eq_pow
 #check @unstack_marks_eq_pow
 
 /-!
@@ -136,6 +148,7 @@ together number twice the count for `n`, less two.
 
 #eval (List.range 6).map fun n => adhvayoga (n + 1)
 
+#math adhvayoga_eq
 #check @adhvayoga_eq
 
 /-!
@@ -149,6 +162,7 @@ example (k r : Nat) : meru (k + 1) (r + 1) = meru k r + meru k (r + 1) := rfl
 
 #eval (List.range 7).map (meru 6)
 
+#math countL_prastara
 #check @countL_prastara
 
 /-!
@@ -161,6 +175,7 @@ eight occur once:
 #eval showP yamata
 #eval (windows3 yamata).map showP
 
+#math yamata_complete
 #check @yamata_complete
 
 /-!
@@ -187,8 +202,11 @@ The list holds exactly the patterns of that duration, each once, and there
 are Fibonacci-many of them:
 -/
 
+#math mem_matra
 #check @mem_matra
+#math nodup_matra
 #check @nodup_matra
+#math length_matra
 #check @length_matra
 
 /-!
@@ -197,6 +215,7 @@ The same numbers lie on the shallow diagonals of Piṅgala's meru:
 
 #eval (List.range 10).map fibDiag
 
+#math fibDiag_eq_fib
 #check @fibDiag_eq_fib
 
 /-!
@@ -205,7 +224,9 @@ naṣṭa and uddiṣṭa for duration metres, inverse to each other:
 
 #eval (List.range 5).map fun i => showP (nashtaM 4 (i + 1))
 
+#math rankM_nashtaM
 #check @rankM_nashtaM
+#math nashtaM_rankM
 #check @nashtaM_rankM
 
 /-!

@@ -12,12 +12,7 @@ name = "Madhava"
 # Every module, including the walkthrough, which nothing imports.
 globs = ["Madhava.*"]
 
-# LeanTeX (Kyle Miller, Apache 2.0), vendored and ported to this Lean version:
-# renders statements as LaTeX for the companion pages (`#math`). See LeanTeX/README.md.
-[[lean_lib]]
-name = "LeanTeX"
-globs = ["LeanTeX.*"]
-
+# Mathlib rules for LeanTeX (Kyle Miller, Apache 2.0), vendored; see ../leantex.
 [[lean_lib]]
 name = "LeanTeXMathlib"
 globs = ["LeanTeXMathlib.*"]
@@ -28,3 +23,8 @@ globs = ["LeanTeXMathlib.*"]
 name = "verso"
 git = "https://github.com/leanprover/verso"
 rev = "v4.36.0"
+
+# LeanTeX, shared with the other Lean projects (documentation only).
+[[require]]
+name = "leantex"
+path = "../leantex"

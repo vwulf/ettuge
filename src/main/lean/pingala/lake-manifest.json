@@ -3,6 +3,15 @@
  "packagesDir": ".lake/packages",
  "packages": [
   {
+   "type": "path",
+   "scope": "",
+   "name": "leantex",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "./../leantex",
+   "configFile": "lakefile.toml"
+  },
+  {
    "url": "https://github.com/leanprover/verso",
    "type": "git",
    "subDir": null,
