@@ -46,8 +46,8 @@ latex_pp_rules (kind := const.Madhava.F2) | _ => return LatexData.atomString "F_
 latex_pp_rules (kind := const.Madhava.F3) | _ => return LatexData.atomString "F_3"
 latex_pp_rules (kind := const.Madhava.FH) | _ => return LatexData.atomString "F_H"
 latex_pp_rules (kind := const.Madhava.FE) | _ => return LatexData.atomString "F_E"
-latex_pp_rules (kind := const.Madhava.madhavaPi) | _ =>
-  return LatexData.atomString "\\pi_{\\text{M}}"
+latex_pp_rules (kind := const.Madhava.madhavaPi)
+  | _ => return LatexData.atomString "\\pi_{\\text{M}}"
 
 /-- A named sequence `s N`, written `s_N`. -/
 def seqName (name : String) : LatexAppPrinter
