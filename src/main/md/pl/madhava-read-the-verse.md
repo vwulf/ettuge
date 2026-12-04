@@ -159,7 +159,36 @@ The second is introduced with *atha kevalāyā eva dvighna-viṣama-saṅkhyāy�
 
 Here `p³ − p = (p−1)p(p+1)`, and the same telescoping gives the plainest correction, `F₁ = 1/(4n)`. After `N` terms the series is the `F₁`-corrected sum over `N + 1` terms (`nila_eq`). It is within `1/(4(N+1)²)` of π (`nila_bound`) and tends to it (`nila_tendsto`). It starts at 3 because the `F₁`-corrected sum after one term is `4 · (1 − 1/4) = 3`.
 
-The third, *atha yady ante viṣama-saṅkhyāptasya dalaṃ saṃskriyate*, "if at the end half of the last quotient is applied", is the half-last-term rule. It begins at `2d` and adds `±4d/(k² − 1)` for the even `k` from two. After `n` terms it is the average of Mādhava's sums over `n` and `n + 1` terms (`half_eq`), which is the same as stopping and adding half of the next term. The verse ends with a further correction for this series, and the *athavā* ("or else") verse after it gives a variant using *kuñjara*, eight. Both are still to be read closely.
+The third, *atha yady ante viṣama-saṅkhyāptasya dalaṃ saṃskriyate*, "if at the end half of the last quotient is applied", is the half-last-term rule. It begins at `2d` and adds `±4d/(k² − 1)` for the even `k` from two. After `n` terms it is the average of Mādhava's sums over `n` and `n + 1` terms (`half_eq`), which is the same as stopping and adding half of the next term. The verse:
+
+> द्व्यादियुजां कृतयो वा व्येका हाराद् द्विनिघ्नविष्कम्भे ।  
+> धनमृणमन्तेऽन्त्योर्ध्वगतौजकृतिर्द्विसहिता हरस्यार्धम् ॥  
+>
+> *dvy-ādi-yujāṃ kṛtayo vā vy-ekā hārād dvi-nighna-viṣkambhe /*  
+> *dhanam ṛṇam ante 'ntyordhva-gataujakṛtir dvi-sahitā harasyārdham //*  
+
+| word | meaning |
+|---|---|
+| *dvy-ādi-yujāṃ kṛtayo vy-ekāḥ* | the squares of the even numbers from two, less one |
+| *hārāt* | (are) the divisors; from them, (the quotients) |
+| *dvi-nighna-viṣkambhe* | on twice the diameter (the starting value, as *tri-ghna-vyāse* is in the series above) |
+| *dhanam ṛṇam* | positive, negative, in turn |
+| *ante 'ntyordhva-gataujakṛtiḥ* | at the end, the square of the odd number above the last |
+| *dvi-sahitā harasyārdham* | plus two, is half the divisor |
+
+Stopping at the even number `2n`, the end term is `4d/(2((2n+1)² + 2))`, with the sign continuing the alternation. In Lean this too is a corrected sum, with the hidden correction `FH k = (2k² − 3k + 2)/((2k − 1)(4k² − 4k + 3))` (`halfC_eq`). Its mismatch is exactly `−12/((4k² − 1)(16k⁴ + 8k² + 9))`. Four times the sum is within `1/(n+1)⁵` of π (`halfC_bound`); in practice the error is about `1/(10n⁶)`, as good as `F₃`.
+
+The last verse is an alternative, *athavā* ("or else"):
+
+> द्व्यादेश्चतुरादेर्वा चतुरधिकानां निरेकवर्गाश्चेत् ।  
+> हारः कुञ्जरगुणितो विष्कम्भः स्वमतिकल्पितो भाज्यः ।  
+> फलयुतिरेकत्र वृतिर्भाज्यदलं फलविहीनमन्यत्र ॥  
+>
+> *dvy-ādeś catur-āder vā catur-adhikānāṃ nireka-vargāś cet /*  
+> *hāraḥ kuñjara-guṇito viṣkambhaḥ sva-mati-kalpito bhājyaḥ /*  
+> *phala-yutir ekatra vṛtir bhājya-dalaṃ phala-vihīnam anyatra //*  
+
+"If the divisors are the squares, less one, of the numbers going up by four, from two or from four, then the dividend is the diameter of one's choice times the elephant (*kuñjara*, 8; the elephants of the eight quarters). In the first case the sum of the results is the circumference; in the other, half the dividend less the results." So `π = 8/(2²−1) + 8/(6²−1) + 8/(10²−1) + ⋯` and `π = 4 − 8/(4²−1) − 8/(8²−1) − ⋯`. Each term is a pair of consecutive terms of Mādhava's series added together, `1/(4j+1) − 1/(4j+3) = 2/((4j+2)² − 1)`. So these series have no signs to alternate. After `N` terms they are Mādhava's sums over `2N` and `2N + 1` terms (`kunjaraA_eq`, `kunjaraB_eq`), and they tend to π (`kunjaraA_tendsto`, `kunjaraB_tendsto`). They are no faster; the gain is that every term is added (or every term subtracted).
 
 So the "faster" series of the *Kriyākramakarī* are not separate discoveries. They are the end corrections, telescoped. That is also how the *Yuktibhāṣā* derives them.
 
@@ -453,7 +482,6 @@ The commentary lists Mādhava's value before the 104348/33215 verse, which it in
 
 ## 8. Next {#s8}
 
-- **The last two verses on p. 390** ([§3](#s3)): the further correction for the half-last-term series, and the *athavā* variant.
 - **The *Yuktibhāṣā*'s sine series**, by second differences and power sums, alongside Stillwell's route of [§6½](#s6b).
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.
 
