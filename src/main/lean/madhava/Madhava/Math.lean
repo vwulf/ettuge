@@ -56,12 +56,24 @@ def seqName (name : String) : LatexAppPrinter
     return (LatexData.atomString name).sub n
   | _, _, _ => failure
 
-@[latex_pp_app const.Madhava.nila] def pp_nila := seqName "N"
+@[latex_pp_app const.Madhava.nila] def pp_nila := seqName "\\mathcal{N}"
 @[latex_pp_app const.Madhava.fast] def pp_fast := seqName "Q"
 @[latex_pp_app const.Madhava.half] def pp_half := seqName "H"
 @[latex_pp_app const.Madhava.halfC] def pp_halfC := seqName "\\widehat{H}"
 @[latex_pp_app const.Madhava.kunjaraA] def pp_kA := seqName "K"
 @[latex_pp_app const.Madhava.kunjaraB] def pp_kB := seqName "K'"
+
+/-- `sgn j`, the sign pattern `0, 1, 0, −1, …` of the sine series. -/
+latex_pp_app_rules (const := Madhava.sgn)
+  | _, #[j] => do
+    let j ← latexPP j
+    return LatexData.atomString ("\\operatorname{sgn}(" ++ j.latex.1 ++ ")")
+
+/-- `n !`. -/
+latex_pp_app_rules (const := Nat.factorial)
+  | _, #[n] => do
+    let n ← latexPP n
+    return n.protectRight 1024 ++ LatexData.atomString "!"
 
 /-- `Tendsto f atTop (𝓝 a)` is `lim f = a`. -/
 latex_pp_app_rules (const := Filter.Tendsto)
