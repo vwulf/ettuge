@@ -6,7 +6,7 @@ show_output = ["#eval", "#check", "#print", "#reduce", "run_meta", "set_option",
 docstrings_as_text = true
 exclude = ["NoMagicCompile.Checks", "NoMagicCompile.Math"]
 # Renders the `$$ … $$` output of `#math` with the page's KaTeX.
-extra_js = ["leantex.js"]
+extra_js = ["math-index.js", "leantex.js"]
 
 [order_children]
 "NoMagicCompile" = [

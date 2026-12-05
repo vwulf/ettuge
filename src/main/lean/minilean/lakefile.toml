@@ -11,3 +11,9 @@ name = "MiniLean"
 name = "verso"
 git = "https://github.com/leanprover/verso"
 rev = "v4.36.0"
+
+# LeanTeX, shared with the other Lean projects (documentation only: the module
+# pages' math index, scripts/math_index.lean). MiniLean imports nothing from it.
+[[require]]
+name = "leantex"
+path = "../leantex"
