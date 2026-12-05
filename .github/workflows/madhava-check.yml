@@ -69,6 +69,9 @@ jobs:
       # reach the Pages build (which deploys only from master).
       - name: Render the literate pages
         run: |
+          lake build +LeanTeX.Index
+          lake env lean scripts/math_index.lean
+          head -c 300 math-index.js; echo
           out=$(lake query :literateHtml | tail -n 1)
           echo "Verso output: $out"
           ls "$out" | head
