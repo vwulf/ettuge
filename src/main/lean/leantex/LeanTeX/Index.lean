@@ -30,40 +30,73 @@ def metaTypes : List Name :=
    ``Lean.Elab.Term.TermElab, ``Lean.Elab.Tactic.Tactic,
    ``Lean.PrettyPrinter.Delaborator.Delab, ``Lean.PrettyPrinter.Unexpander]
 
-/-- Is `c` a metaprogram: of a metaprogram type, or about `Syntax`, `CommandElabM`,
-`TermElabM`, `TacticM` or `MacroM`? -/
-def isMetaprogram (info : ConstantInfo) : Bool :=
+/-- Constants whose presence in a type marks a program about Lean itself: its
+syntax, its elaborator, its environment. -/
+def isLeanInternal (n : Name) : Bool :=
+  n == ``Lean.Syntax || n == ``Lean.TSyntax || n == ``Lean.MacroM ||
+    n == ``Lean.Environment || n == ``Lean.Name ||
+    [`Lean.Parser, `Lean.Elab, `Lean.Meta, `Lean.PrettyPrinter].any (·.isPrefixOf n)
+
+/-- Is `c` a metaprogram: of a metaprogram type, a syntax category, or about Lean's
+syntax, elaborator or environment (`Syntax`, `TSyntax`, `CommandElabM`, …)? -/
+def isMetaprogram (env : Environment) (c : Name) (info : ConstantInfo) : Bool :=
   let t := info.type
   metaTypes.any (t.getForallBody.isConstOf ·) ||
-    (t.find? fun e => e.isConst && (e.constName! == ``Lean.Syntax ||
-      e.constName! == ``Lean.Elab.Command.CommandElabM || e.constName! == ``Lean.Elab.Term.TermElabM ||
-      e.constName! == ``Lean.Elab.Tactic.TacticM || e.constName! == ``Lean.MacroM)).isSome
+    Lean.Parser.isParserCategory env c ||
+    (t.find? fun e => e.isConst && isLeanInternal e.constName!).isSome
 
 /-- `name(x₁ : A₁, …) : R`: a declaration's signature, its arguments named. -/
 def signature (c : Name) (type : Expr) : MetaM String :=
-  forallTelescope type fun xs r => do
-    let name := "\\mathrm{" ++ (Name.mkSimple c.getString!).toLatex ++ "}"
+  -- arguments Lean left unnamed (`a✝`, from pattern matching) get readable names
+  forallTelescope (LeanTeX.Extra.nameBinders type) fun xs r => do
+    let name := LeanTeX.Extra.romanName c.getString!
     -- types as applications, `List(Name)`, not as subscripted families
     let cfg : Config := { familySubscripts := false }
     let args ← xs.mapM fun x => do
-      return (← run_latexPP x cfg) ++ " : " ++ (← run_latexPP (← inferType x) cfg)
+      -- `optParam T d` (a default value) is just `T` here
+      return (← run_latexPP x cfg) ++ " : " ++ (← run_latexPP (← inferType x).consumeTypeAnnotations cfg)
     let head := if args.isEmpty then name else name ++ "\\left(" ++ ", ".intercalate args.toList ++ "\\right)"
     return head ++ " : " ++ (← run_latexPP r cfg)
 
-/-- A program rather than a formula: its body runs in a monad (`do`), so its
-equations would only show the plumbing. -/
-def isMonadic (info : ConstantInfo) : Bool :=
-  match info.value? with
-  | some v => (v.find? fun e => e.isConstOf ``Bind.bind || e.isConstOf ``ForIn.forIn).isSome
-  | none => false
+/-- A program rather than a formula: it runs in a monad, so its equations would
+only show the plumbing. Either its body uses `do` (`bind`, `for`), or its result
+type is a monad applied to a value (`M α`, `Except ε α`): a program written with
+combinators (`modifyGet`, `withReader`) has no `bind` but is a program all the
+same. `Option` is left out: a function returning `Option α` is usually a formula. -/
+def isMonadic (info : ConstantInfo) : MetaM Bool := do
+  if let some v := info.value? then
+    if (v.find? fun e => e.isConstOf ``Bind.bind || e.isConstOf ``ForIn.forIn).isSome then
+      return true
+  forallTelescope info.type fun _ r => do
+    let r ← whnfR r
+    let .app m _ := r | return false
+    if m.isConstOf ``Option then return false
+    try
+      return (← synthInstance? (← mkAppM ``Monad #[m])).isSome
+    catch _ => return false
+
+/-- Does `c`'s definition show one of Lean's internal `match` helpers
+(`foo.match_1`)? Its equations would print it as a function. -/
+def usesMatcher (c : Name) : MetaM Bool := do
+  let env ← getEnv
+  let eqns ← match ← getEqnsFor? c with
+    | some eqs => pure eqs
+    | none => pure ((← getUnfoldEqnFor? c (nonRec := true)).toArray)
+  eqns.anyM fun e => do
+    let t ← inferType (← mkConstWithLevelParams e)
+    return (t.find? fun x => x.isConst && Meta.isMatcherCore env x.constName!).isSome
 
 /-- What the module page shows for `c`: its statement or equations (`mathOf`).
-For a monadic program, or when some part has no LaTeX rule (the fallback
+For a monadic program, one whose equations would show an internal `match`
+helper, or when some part has no LaTeX rule (the fallback
 `\\operatorname{Lean}[…]`), its signature instead; `none` if even that has no rule. -/
 def display (c : Name) (info : ConstantInfo) : MetaM (Option String) := do
   let fallback (s : String) := (s.splitOn "\\operatorname{Lean}").length > 1
-  unless isMonadic info do
-    let s ← LeanTeX.Extra.mathOf c
+  unless (← isMonadic info) || (← usesMatcher c) do
+    -- in a definition, types as applications (`ReaderT(Ctx, …)`, `List(Expr)`),
+    -- not as nested subscripts; a theorem keeps the usual notation
+    let cfg : Config := if info matches .defnInfo _ then { familySubscripts := false } else {}
+    let s ← LeanTeX.Extra.mathOf c cfg
     unless fallback s do return some s
   let s ← signature c info.type
   return if fallback s then none else some s
@@ -88,7 +121,9 @@ elab "#math_index " pkg:str " [" skip:str,* "] " out:str : command => do
     let some mod := env.header.moduleNames[idx.toNat]? | continue
     unless root.isPrefixOf mod && !skipNames.any (·.toName.isPrefixOf mod) do continue
     unless info matches .thmInfo _ || info matches .defnInfo _ do continue
-    if isAuxiliary env c || isMetaprogram info then continue
+    if isAuxiliary env c || isMetaprogram env c info then continue
+    -- instances (`deriving Repr`, …) and their methods: plumbing, not mathematics
+    if Meta.isInstanceCore env c || Meta.isInstanceCore env c.getPrefix then continue
     -- structure fields: the structure's declaration already shows them
     if env.isProjectionFn c then continue
     -- only what a reader wrote: generated declarations have no source range

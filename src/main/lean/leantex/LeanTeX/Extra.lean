@@ -26,9 +26,65 @@ namespace LeanTeX.Extra
 
 open scoped MkAppNMacro
 
+/-- A name in roman type: unicode as TeX, and every `_` escaped. In a name like
+`mini_level` the underscore is part of the word, not a subscript (LeanTeX's
+`toLatex` reads `x_y` as `x` with subscript `y`, which is right for variables
+but garbles names: `mini_rw_rule` came out as "minirwr ule"). -/
+def romanName (s : String) : String :=
+  "\\mathrm{" ++ "\\_".intercalate ((s.splitOn "_").map fun part =>
+    part.foldl (fun acc ch => acc ++ ch.toLatex) "") ++ "}"
+
 /-- Constants by their last component, in roman type. -/
 latex_pp_rules (kind := const)
-  | Expr.const c _ => return LatexData.atomString ("\\mathrm{" ++ (Name.mkSimple (c.getString!)).toLatex ++ "}")
+  | Expr.const c _ => return LatexData.atomString (romanName c.getString!)
+
+/-! Booleans as logic: `a == b`, `a != b`, `a && b`, `a || b`, `!a`, `decide p`,
+and a condition `b = true`, as `=`, `≠`, `∧`, `∨`, `¬`, `p` and `b`. Otherwise
+they print as functions (`beq(j, i) = \mathrm{true}`). -/
+
+/-- `a == b` as `a = b`. -/
+latex_pp_app_rules (const := BEq.beq)
+  | _, #[_, _, a, b] => do
+    let a ← latexPP a
+    let b ← latexPP b
+    return a.protectRight 50 ++ LatexData.nonAssocOp " = " 50 ++ b.protectLeft 50
+
+/-- `a != b` as `a ≠ b`. -/
+latex_pp_app_rules (const := bne)
+  | _, #[_, _, a, b] => do
+    let a ← latexPP a
+    let b ← latexPP b
+    return a.protectRight 50 ++ LatexData.nonAssocOp " \\neq " 50 ++ b.protectLeft 50
+
+/-- `a && b` as `a ∧ b`. -/
+latex_pp_app_rules (const := and)
+  | _, #[a, b] => do
+    let a ← latexPP a
+    let b ← latexPP b
+    return a.protectRight 35 ++ LatexData.rightAssocOp " \\land " 35 ++ b.protectLeft 35
+
+/-- `a || b` as `a ∨ b`. -/
+latex_pp_app_rules (const := or)
+  | _, #[a, b] => do
+    let a ← latexPP a
+    let b ← latexPP b
+    return a.protectRight 30 ++ LatexData.rightAssocOp " \\lor " 30 ++ b.protectLeft 30
+
+/-- `!a` as `¬a`. -/
+latex_pp_app_rules (const := not)
+  | _, #[a] => do
+    let a ← latexPP a
+    return LatexData.rightAssocOp "\\mathop{\\neg} " 40 ++ a.protectLeft 40
+
+/-- `decide p` as `p`: the proposition it decides. -/
+latex_pp_app_rules (const := Decidable.decide)
+  | _, #[p, _] => latexPP p
+
+/-- A condition `b = true` as `b`. -/
+latex_pp_app_rules (const := Eq)
+  | _, #[α, b, t] => do
+    unless α.isConstOf ``Bool && t.isConstOf ``Bool.true do failure
+    latexPP b
 
 /-- `if c then a else b` as cases. -/
 latex_pp_app_rules (const := ite)
@@ -133,7 +189,7 @@ where
     | e, _ => e
 
 /-- The defining equations of `c`, opened up and aligned at `=`. -/
-def defEquations (c : Name) : MetaM (Array String) := do
+def defEquations (c : Name) (cfg : Config := {}) : MetaM (Array String) := do
   let eqns ← match ← getEqnsFor? c with
     | some eqs => pure eqs
     | none => match ← getUnfoldEqnFor? c (nonRec := true) with
@@ -143,17 +199,17 @@ def defEquations (c : Name) : MetaM (Array String) := do
     let t := nameBinders (← inferType (← mkConstWithLevelParams e))
     forallTelescope t fun _ body => do
       if let some (_, lhs, rhs) := body.eq? then
-        return (← run_latexPP lhs {}) ++ " &= " ++ (← run_latexPP rhs {})
+        return (← run_latexPP lhs cfg) ++ " &= " ++ (← run_latexPP rhs cfg)
       else
-        run_latexPP body {}
+        run_latexPP body cfg
 
 /-- LaTeX for a constant: a theorem's statement, or a definition's equations. -/
-def mathOf (c : Name) : MetaM String := do
+def mathOf (c : Name) (cfg : Config := {}) : MetaM String := do
   let info ← getConstInfo c
   if info matches .defnInfo _ then
-    let lines ← defEquations c
+    let lines ← defEquations c cfg
     unless lines.isEmpty do
       return "\\begin{aligned} " ++ " \\\\ ".intercalate lines.toList ++ " \\end{aligned}"
-  run_latexPP info.type {}
+  run_latexPP info.type cfg
 
 end LeanTeX.Extra

@@ -39,8 +39,22 @@ for (const f of indexFiles) {
     formulas.push([`${f}: ${name}`, entry[1]]);
 }
 
+// Valid KaTeX can still be wrong to read. Known ways the generated LaTeX has
+// gone wrong before, each a bug in the printer, not in the mathematics:
+const lints = [
+  [/\\mathrm\{[^{}]*_\{/, "an underscore in a name read as a subscript (write \\_ in \\mathrm)"],
+  [/match(\\_|_)\d/, "one of Lean's internal match helpers (show the signature instead)"],
+  [/(^|[^\w.])a\.\d+\b/, "an unnamed argument printed as a.0 (name it, or show its type)"],
+];
+
 let bad = 0;
 for (const [where, tex] of formulas) {
+  for (const [re, why] of lints) {
+    if (re.test(tex)) {
+      bad++;
+      console.log(`✗ ${where}\n  ${why}\n  ${tex.slice(0, 400)}\n`);
+    }
+  }
   try {
     katex.renderToString(tex, { throwOnError: true, displayMode: true, strict: "ignore" });
   } catch (e) {
@@ -48,5 +62,5 @@ for (const [where, tex] of formulas) {
     console.log(`✗ ${where}\n  ${e.message.split("\n")[0]}\n  ${tex.slice(0, 400)}\n`);
   }
 }
-console.log(`${formulas.length} formulas, ${bad} rejected by KaTeX`);
+console.log(`${formulas.length} formulas, ${bad} problems (rejected by KaTeX, or a known printer bug)`);
 process.exit(bad ? 1 : 0);
