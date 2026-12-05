@@ -74,6 +74,8 @@ jobs:
           # Every typeset formula must be valid KaTeX, or it shows up raw on the page.
           node ../leantex/check_katex.js .lake/packages/verso/vendored-js/katex/katex.js "$out" \
             math-index.js mini-math-index.js
+          # list the Kernel module's formulas (review)
+          [ -f math-index.js ] && node -e 'const s=require("fs").readFileSync("math-index.js","utf8");const o=JSON.parse(s.slice(s.indexOf("{"),s.lastIndexOf("}")+1));for(const [k,v] of Object.entries(o)) if(v[0]==="MiniLean.Kernel") console.log("KERNEL",k,"::",v[1])' || true
           ls "$out" | head
 
       - name: Save Lake build
