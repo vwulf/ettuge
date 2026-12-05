@@ -21,6 +21,23 @@ open Lean Elab Command Meta
 
 namespace LeanTeX.Index
 
+/-- Types of metaprograms: parsers, macros, elaborators, delaborators. These are
+programs about Lean's syntax, not mathematics, so the index leaves them out. -/
+def metaTypes : List Name :=
+  [``Lean.ParserDescr, ``Lean.TrailingParserDescr, ``Lean.Parser.Parser,
+   ``Lean.Parser.TrailingParser, ``Lean.Macro, ``Lean.Elab.Command.CommandElab,
+   ``Lean.Elab.Term.TermElab, ``Lean.Elab.Tactic.Tactic,
+   ``Lean.PrettyPrinter.Delaborator.Delab, ``Lean.PrettyPrinter.Unexpander]
+
+/-- Is `c` a metaprogram: of a metaprogram type, or about `Syntax`, `CommandElabM`,
+`TermElabM`, `TacticM` or `MacroM`? -/
+def isMetaprogram (info : ConstantInfo) : Bool :=
+  let t := info.type
+  metaTypes.any (t.getForallBody.isConstOf ·) ||
+    (t.find? fun e => e.isConst && (e.constName! == ``Lean.Syntax ||
+      e.constName! == ``Lean.Elab.Command.CommandElabM || e.constName! == ``Lean.Elab.Term.TermElabM ||
+      e.constName! == ``Lean.Elab.Tactic.TacticM || e.constName! == ``Lean.MacroM)).isSome
+
 /-- Compiler and elaborator by-products that are not declarations a reader wrote. -/
 def isAuxiliary (env : Environment) (c : Name) : Bool :=
   c.isInternalDetail || isAuxRecursor env c || isNoConfusion env c ||
@@ -41,7 +58,7 @@ elab "#math_index " pkg:str " [" skip:str,* "] " out:str : command => do
     let some mod := env.header.moduleNames[idx.toNat]? | continue
     unless root.isPrefixOf mod && !skipNames.any (·.toName.isPrefixOf mod) do continue
     unless info matches .thmInfo _ || info matches .defnInfo _ do continue
-    if isAuxiliary env c then continue
+    if isAuxiliary env c || isMetaprogram info then continue
     -- only what a reader wrote: generated declarations have no source range
     if (← findDeclarationRanges? c).isNone then continue
     let tex? ← liftTermElabM do
