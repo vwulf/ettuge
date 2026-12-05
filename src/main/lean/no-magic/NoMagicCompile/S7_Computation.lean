@@ -13,15 +13,27 @@ open NoMagic
 
 /-!
 Every step below follows an equation. For `sumTo`, its own two; for `+` and `·`
-on `Nat`, the ones from Lean's core library, which recurse on the second
-argument just as MiniLean's `add` and `mul` do:
+on `Nat`, the definitions in Lean's core library, which recurse on the second
+argument just as MiniLean's `add` and `mul` do. Each as written, then as
+mathematics:
 -/
 
 #math sumTo
 
+#source Nat.add
+
 #math Nat.add
 
+#source Nat.mul
+
 #math Nat.mul
+
+/-!
+`@[extern]` tells the compiler to use fast big-number code in compiled
+programs, and `@&` that the argument is only borrowed. Neither changes the
+logic: the kernel uses the equations above (with a built-in shortcut for
+arithmetic on numerals).
+-/
 
 #reduce sumTo 4
 #reduce 2 * sumTo 3

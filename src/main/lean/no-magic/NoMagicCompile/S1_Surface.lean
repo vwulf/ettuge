@@ -15,18 +15,31 @@ The output under each command is Lean's own. The same outputs are pinned in
 open NoMagic
 
 /-!
-First as mathematics. `#math` prints a definition as its defining equations, and
-a theorem as its statement, generated from the declaration itself. The function:
+The function, as written in `NoMagic/SumFormula.lean` (`#source` prints the
+declaration's own text):
+-/
+
+#source sumTo
+
+/-!
+And as mathematics. `#math` prints a definition as its defining equations, and a
+theorem as its statement, generated from the declaration itself:
 -/
 
 #math sumTo
 
 /-!
-Read with ∑ for `sumTo`, the two equations are the definition: the empty sum is
-0, and each step adds the next number. Then the two theorems about it:
+Read with ∑ for `sumTo`, the two equations are the two lines of the definition:
+the empty sum is 0, and each step adds the next number. Then the two theorems
+about it, each as written and as mathematics:
 -/
 
+#source two_mul_sumTo
+
+
 #math two_mul_sumTo
+
+#source sumTo_eq
 
 #math sumTo_eq
 

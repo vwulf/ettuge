@@ -17,6 +17,39 @@ open Lean Meta NoMagic NoMagicCompile
 
 /-! ## Stage 1 -/
 
+/--
+info: -- NoMagic.SumFormula
+def sumTo : Nat → Nat
+  | 0     => 0
+  | k + 1 => sumTo k + (k + 1)
+-/
+#guard_msgs in #source sumTo
+
+/--
+info: -- NoMagic.SumFormula
+theorem two_mul_sumTo (n : Nat) : 2 * sumTo n = n * (n + 1) := by
+  induction n with
+  | zero => rfl
+  | succ k ih =>
+    calc 2 * sumTo (k + 1)
+        = 2 * (sumTo k + (k + 1))   := rfl
+      _ = 2 * sumTo k + 2 * (k + 1) := Nat.mul_add 2 (sumTo k) (k + 1)
+      _ = k * (k + 1) + 2 * (k + 1) := by rw [ih]
+      _ = (k + 2) * (k + 1)         := (Nat.add_mul k 2 (k + 1)).symm
+      _ = (k + 1) * (k + 2)         := Nat.mul_comm (k + 2) (k + 1)
+-/
+#guard_msgs in #source two_mul_sumTo
+
+/--
+info: -- NoMagic.SumFormula
+theorem sumTo_eq (n : Nat) : sumTo n = n * (n + 1) / 2 := by
+  have two_pos : 0 < 2 := by decide
+  calc sumTo n
+      = 2 * sumTo n / 2 := (Nat.mul_div_cancel_left (sumTo n) two_pos).symm
+    _ = n * (n + 1) / 2 := by rw [two_mul_sumTo n]
+-/
+#guard_msgs in #source sumTo_eq
+
 /-- info: $$\begin{aligned} \sum^{0}_{i=1}i &= 0 \\ \sum^{k + 1}_{i=1}i &= \left(\sum^{k}_{i=1}i\right) + (k + 1) \end{aligned}$$ -/
 #guard_msgs in #math sumTo
 
@@ -92,6 +125,29 @@ fun n =>
 #guard_msgs in
 set_option pp.proofs true in
 #print two_mul_sumTo'
+
+/--
+info: -- NoMagic.SumFormula
+theorem two_mul_sumTo' (n : Nat) : 2 * sumTo n = n * (n + 1) :=
+  Nat.rec (motive := fun m => 2 * sumTo m = m * (m + 1))
+    -- base case: both sides compute to 0
+    (rfl : 2 * sumTo 0 = 0 * (0 + 1))
+    -- step: from ih : P k, build P (k+1)
+    (fun k ih =>
+      show 2 * (sumTo k + (k + 1)) = (k + 1) * (k + 2) from
+        (Nat.mul_add 2 (sumTo k) (k + 1)).trans
+          ((congrArg (· + 2 * (k + 1)) ih).trans
+            ((Nat.add_mul k 2 (k + 1)).symm.trans
+              (Nat.mul_comm (k + 2) (k + 1)))))
+    n
+-/
+#guard_msgs in #source two_mul_sumTo'
+
+/-- info: $$\forall n : \mathbb{N},\ 2 \cdot \sum^{n}_{i=1}i = n \cdot (n + 1)$$ -/
+#guard_msgs in #math two_mul_sumTo'
+
+/-- info: $$\begin{aligned} &\text{base: }\ 2 \cdot \sum^{0}_{i=1}i = 0 \cdot (0 + 1) \quad \text{(both sides compute to the same value)} \\ &\text{step, assuming }2 \cdot \sum^{k}_{i=1}i = k \cdot (k + 1): \\ 2 \cdot \left(\left(\sum^{k}_{i=1}i\right) + (k + 1)\right) &= \left(2 \cdot \sum^{k}_{i=1}i\right) + 2 \cdot (k + 1) \quad \text{(mul\_add)} \\ &= k \cdot (k + 1) + 2 \cdot (k + 1) \quad \text{(ih)} \\ &= (k + 2) \cdot (k + 1) \quad \text{(add\_mul, reversed)} \\ &= (k + 1) \cdot (k + 2) \quad \text{(mul\_comm)} \end{aligned}$$ -/
+#guard_msgs in #math_calc two_mul_sumTo'
 
 /-! ## Stage 4 -/
 
@@ -214,6 +270,24 @@ constructors:
 
 /-- info: $$\begin{aligned} \mathrm{mul}(n, 0) &= 0 \\ \mathrm{mul}(n, b + 1) &= \mathrm{add}(\mathrm{mul}(n, b), n) \end{aligned}$$ -/
 #guard_msgs in #math Nat.mul
+
+/--
+info: -- Init.Prelude
+@[extern "lean_nat_add", instance_reducible]
+protected def Nat.add : (@& Nat) → (@& Nat) → Nat
+  | a, Nat.zero   => a
+  | a, Nat.succ b => Nat.succ (Nat.add a b)
+-/
+#guard_msgs in #source Nat.add
+
+/--
+info: -- Init.Prelude
+@[extern "lean_nat_mul", instance_reducible]
+protected def Nat.mul : (@& Nat) → (@& Nat) → Nat
+  | _, 0          => 0
+  | a, Nat.succ b => Nat.add (Nat.mul a b) a
+-/
+#guard_msgs in #source Nat.mul
 
 /-! ## Stage 8 -/
 
