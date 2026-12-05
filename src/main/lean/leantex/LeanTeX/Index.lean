@@ -6,7 +6,8 @@ import LeanTeX.Extra
 Opt-in: `import LeanTeX.Index`. For the module pages of a companion site.
 
 `#math_index "Pkg" ["Pkg.Skip", …] "math-index.js"` takes every theorem and
-definition declared in a module under `Pkg` (except the skipped modules),
+definition declared in a module under `Pkg` (except the skipped modules and
+their submodules), if its rendering is not too long,
 renders it with `LeanTeX.Extra.mathOf`, and writes
 
     window.LEAN_MATH = {"Pkg.Mod.name": ["Pkg.Mod", "<latex>"], …};
@@ -38,14 +39,15 @@ elab "#math_index " pkg:str " [" skip:str,* "] " out:str : command => do
   for (c, info) in env.constants.toList do
     let some idx := env.getModuleIdxFor? c | continue
     let some mod := env.header.moduleNames[idx.toNat]? | continue
-    unless root.isPrefixOf mod && !skipNames.contains mod.toString do continue
+    unless root.isPrefixOf mod && !skipNames.any (·.toName.isPrefixOf mod) do continue
     unless info matches .thmInfo _ || info matches .defnInfo _ do continue
     if isAuxiliary env c then continue
     -- only what a reader wrote: generated declarations have no source range
     if (← findDeclarationRanges? c).isNone then continue
     let tex? ← liftTermElabM do
       try some <$> LeanTeX.Extra.mathOf c catch _ => pure none
-    if let some tex := tex? then
+    -- a very long rendering (a large `match`) is not worth typesetting
+    if let some tex := tex?.filter (·.length ≤ 4000) then
       entries := entries.push (c.toString, Json.arr #[Json.str mod.toString, Json.str tex])
   let sorted := entries.qsort (·.1 < ·.1)
   IO.FS.writeFile out.getString s!"window.LEAN_MATH = {(Json.mkObj sorted.toList).compress};\n"

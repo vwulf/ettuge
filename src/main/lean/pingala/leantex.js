@@ -6,6 +6,9 @@
 //    under it. Verso gives a definition site the id `Mod___name` (dots as
 //    `___`); failing that, a declaration's first token on its own module's page
 //    is its definition site, since Lean does not allow a use before it.
+// 3. If `mini-math-index.js` defined `window.MINI_MATH` (MiniLean), each
+//    `mini_def` / `mini_theorem` / `mini_inductive` on its module's page gets
+//    its mathematics typeset under it, found by the declaration's own text.
 document.addEventListener("DOMContentLoaded", () => {
   const katex = window.katex;
   if (!katex) return;
@@ -23,10 +26,20 @@ document.addEventListener("DOMContentLoaded", () => {
       pre.replaceWith(render(tex.slice(2, -2)));
     }
   }
-  const index = window.LEAN_MATH;
-  if (!index) return;
   const path = decodeURIComponent(location.pathname).replace(/index\.html$/, "");
   const onPage = (mod) => path.endsWith("/" + mod.split(".").join("/") + "/");
+  const mini = window.MINI_MATH;
+  if (mini) {
+    const declRe = /^\s*(?:\/--[\s\S]*?-\/\s*)?mini_(?:def|theorem|inductive)\s+([A-Za-z_][\w.']*)/;
+    for (const item of document.querySelectorAll(".code-box > *")) {
+      const m = declRe.exec(item.textContent);
+      if (!m) continue;
+      const entry = mini[m[1]];
+      if (entry && onPage(entry[0])) item.after(render(entry[1]));
+    }
+  }
+  const index = window.LEAN_MATH;
+  if (!index) return;
   const lastAfter = new Map(); // code item -> last math block inserted after it
   const firstUse = new Map();
   for (const tok of document.querySelectorAll('.token[data-binding^="const-"]')) {

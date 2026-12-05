@@ -164,4 +164,25 @@ elab tk:"#mini_rules " id:ident : command => do
   | .ok r => logInfoAt tk m!"$${r}$$"
   | .error e => throwErrorAt id e
 
+/-- `#mini_math_index "file.js"`: every `mini_def`, `mini_theorem` and
+`mini_inductive`, with the module that declared it, as `#mini_math` (for an
+inductive type, `#mini_rules`) shows it, written as
+`window.MINI_MATH = {name: [module, latex]}` for the module pages. -/
+elab "#mini_math_index " out:str : command => do
+  let env ← getEnv
+  let s ← getState
+  let mut entries : Array (String × Json) := #[]
+  for i in [0:env.header.moduleNames.size] do
+    let mod := env.header.moduleNames[i]!
+    for e in stateExt.toPersistentEnvExtension.getModuleEntries env i do
+      let .decl n c := e | continue
+      let tex? := match c with
+        | .defn .. | .thm .. => some (mathOf s.env n c)
+        | .induct .. => (rulesOf s.env n).toOption
+        | _ => none
+      if let some tex := tex? then
+        entries := entries.push (n, Json.arr #[Json.str mod.toString, Json.str tex])
+  IO.FS.writeFile out.getString s!"window.MINI_MATH = {(Json.mkObj entries.toList).compress};\n"
+  logInfo m!"wrote {entries.size} entries to {out.getString}"
+
 end MiniLean.Math

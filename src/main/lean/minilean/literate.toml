@@ -7,7 +7,7 @@ show_output = ["#mini_check", "#mini_reduce", "#mini_print", "#mini_trace", "#mi
 docstrings_as_text = true
 exclude = ["MiniLean.Checks", "MiniLean.Math"]
 # Renders the `$$ … $$` output of `#mini_math` and `#mini_rules` with the page's KaTeX.
-extra_js = ["leantex.js"]
+extra_js = ["math-index.js", "mini-math-index.js", "leantex.js"]
 
 [order_children]
 "MiniLean" = [
