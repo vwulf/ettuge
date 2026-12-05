@@ -43,10 +43,12 @@ def isMetaprogram (info : ConstantInfo) : Bool :=
 def signature (c : Name) (type : Expr) : MetaM String :=
   forallTelescope type fun xs r => do
     let name := "\\mathrm{" ++ (Name.mkSimple c.getString!).toLatex ++ "}"
+    -- types as applications, `List(Name)`, not as subscripted families
+    let cfg : Config := { familySubscripts := false }
     let args ← xs.mapM fun x => do
-      return (← run_latexPP x {}) ++ " : " ++ (← run_latexPP (← inferType x) {})
+      return (← run_latexPP x cfg) ++ " : " ++ (← run_latexPP (← inferType x) cfg)
     let head := if args.isEmpty then name else name ++ "\\left(" ++ ", ".intercalate args.toList ++ "\\right)"
-    return head ++ " : " ++ (← run_latexPP r {})
+    return head ++ " : " ++ (← run_latexPP r cfg)
 
 /-- A program rather than a formula: its body runs in a monad (`do`), so its
 equations would only show the plumbing. -/
