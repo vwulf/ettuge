@@ -53,7 +53,8 @@ def signature (c : Name) (type : Expr) : MetaM String :=
     -- types as applications, `List(Name)`, not as subscripted families
     let cfg : Config := { familySubscripts := false }
     let args ← xs.mapM fun x => do
-      return (← run_latexPP x cfg) ++ " : " ++ (← run_latexPP (← inferType x) cfg)
+      -- `optParam T d` (a default value) is just `T` here
+      return (← run_latexPP x cfg) ++ " : " ++ (← run_latexPP (← inferType x).consumeTypeAnnotations cfg)
     let head := if args.isEmpty then name else name ++ "\\left(" ++ ", ".intercalate args.toList ++ "\\right)"
     return head ++ " : " ++ (← run_latexPP r cfg)
 
@@ -85,10 +86,6 @@ def usesMatcher (c : Name) : MetaM Bool := do
     let t ← inferType (← mkConstWithLevelParams e)
     return (t.find? fun x => x.isConst && Meta.isMatcherCore env x.constName!).isSome
 
-/-- Is `c` a type, or a family of types (`abbrev M := ReaderT …`)? -/
-def isTypeDef (info : ConstantInfo) : MetaM Bool :=
-  forallTelescope info.type fun _ r => return (← whnfR r).isSort
-
 /-- What the module page shows for `c`: its statement or equations (`mathOf`).
 For a monadic program, one whose equations would show an internal `match`
 helper, or when some part has no LaTeX rule (the fallback
@@ -96,8 +93,9 @@ helper, or when some part has no LaTeX rule (the fallback
 def display (c : Name) (info : ConstantInfo) : MetaM (Option String) := do
   let fallback (s : String) := (s.splitOn "\\operatorname{Lean}").length > 1
   unless (← isMonadic info) || (← usesMatcher c) do
-    -- types as applications, `ReaderT(Ctx, …)`, not as nested subscripts
-    let cfg : Config := if ← isTypeDef info then { familySubscripts := false } else {}
+    -- in a definition, types as applications (`ReaderT(Ctx, …)`, `List(Expr)`),
+    -- not as nested subscripts; a theorem keeps the usual notation
+    let cfg : Config := if info matches .defnInfo _ then { familySubscripts := false } else {}
     let s ← LeanTeX.Extra.mathOf c cfg
     unless fallback s do return some s
   let s ← signature c info.type
@@ -124,6 +122,8 @@ elab "#math_index " pkg:str " [" skip:str,* "] " out:str : command => do
     unless root.isPrefixOf mod && !skipNames.any (·.toName.isPrefixOf mod) do continue
     unless info matches .thmInfo _ || info matches .defnInfo _ do continue
     if isAuxiliary env c || isMetaprogram env c info then continue
+    -- instances (`deriving Repr`, …) and their methods: plumbing, not mathematics
+    if Meta.isInstanceCore env c || Meta.isInstanceCore env c.getPrefix then continue
     -- structure fields: the structure's declaration already shows them
     if env.isProjectionFn c then continue
     -- only what a reader wrote: generated declarations have no source range
