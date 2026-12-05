@@ -54,7 +54,7 @@ def clusters : List Char → List String → Except String (List (List String))
   | 'a' :: 'i' :: t, cl => (cl :: ·) <$> clusters t []
   | 'a' :: 'u' :: t, cl => (cl :: ·) <$> clusters t []
   | c :: rest@('h' :: t), cl =>
-    if aspirable c then clusters t (cl ++ [String.mk [c, 'h']])
+    if aspirable c then clusters t (cl ++ [String.ofList [c, 'h']])
     else match classify c with
       | .skip => clusters rest cl
       | .vowel => (cl :: ·) <$> clusters rest []

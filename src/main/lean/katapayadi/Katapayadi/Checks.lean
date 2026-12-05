@@ -13,7 +13,7 @@ namespace Katapayadi
 /-- A row decodes to its printed value. -/
 def Row.matches (r : Row) : Bool := decode? r.phrase r.ltr == some r.printed
 
-/-- Every phrase is made of letters the decoder knows. -/
+/- Every phrase is made of letters the decoder knows. -/
 #guard phrases.all (fun r => (decode? r.phrase r.ltr).isSome)
 
 #guard phrases.length == 114
@@ -31,11 +31,11 @@ def knownDisagreements : List (String × Nat × Nat) :=
     -- so a fourth syllable worth 3 (ga ḍa ba la) has probably been lost.
     ("karaṅgā", 3321, 321) ]
 
-/-- Exactly these rows fail, and each decodes to the value recorded for it. -/
+/- Exactly these rows fail, and each decodes to the value recorded for it. -/
 #guard (phrases.filter (! ·.matches)).map (fun r => (r.phrase, r.printed, (decode? r.phrase r.ltr).getD 0))
   == knownDisagreements
 
-/-- So the decoder matches 111 of the 114 printed values. -/
+/- So the decoder matches 111 of the 114 printed values. -/
 #guard (phrases.filter (·.matches)).length == 111
 
 /-! ## Single rows worth pinning -/
@@ -65,20 +65,20 @@ def melaRule (n : Nat) (name : String) : String :=
   else if melaBy .first name == some n then "first consonant of conjunct"
   else "neither"
 
-/-- 63 of the 72 fit the standard rule. -/
+/- 63 of the 72 fit the standard rule. -/
 #guard (melakarta.filter (fun (n, s) => melaRule n s == "standard")).length == 63
 
-/-- Six fit only if the first consonant of a conjunct counts, the opposite of
+/- Six fit only if the first consonant of a conjunct counts, the opposite of
 Kerala practice. -/
 #guard (melakarta.filter (fun (n, s) => melaRule n s == "first consonant of conjunct")).map (·.1)
   == [16, 48, 54, 55, 66, 68]
 
-/-- Three fit neither as usually spelled: naṭabhairavī gives 10; siṃhendramadhyamam
+/- Three fit neither as usually spelled: naṭabhairavī gives 10; siṃhendramadhyamam
 needs ṃh read as m + h with the m counted; ṛṣabhapriyā needs ṛ read as the syllable ri. -/
 #guard (melakarta.filter (fun (n, s) => melaRule n s == "neither")).map (fun (n, s) => (n, s, (melaBy .last s).getD 0))
   == [(20, "naṭabhairavī", 10), (57, "siṃhendramadhyamam", 87), (62, "ṛṣabhapriyā", 60)]
 
-/-- Spelled out, the two readings give the right numbers: ṃh as the conjunct mh with its
+/- Spelled out, the two readings give the right numbers: ṃh as the conjunct mh with its
 first consonant counted, and ṛ as ri. -/
 #guard decode? "simhendramadhyamam" (conj := .first) (syllables := some 2) == some 57
 #guard decode? "riṣabhapriyā" (syllables := some 2) == some 62
