@@ -42,3 +42,13 @@ theorem nat_induction (P : Nat → Prop) :
 /-! Its recursor is "replace equals by equals": what `rw` uses. -/
 
 #check @Eq.rec
+
+/-!
+As mathematics, with the motive a proposition `P`: `Eq.rec` at `Prop` is
+substitution of equals, and this theorem is proved by `Eq.rec` alone.
+-/
+
+theorem eq_subst {α : Type} (P : α → Prop) {a b : α} : a = b → P a → P b :=
+  fun h pa => Eq.rec (motive := fun x _ => P x) pa h
+
+#math eq_subst
