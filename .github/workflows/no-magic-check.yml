@@ -197,6 +197,13 @@ jobs:
           out=$(lake query :literateHtml | tail -n 1)
           echo "Verso output: $out"
           ls "$out" | head
+          # The build checks the commands' output, but a command can still fail
+          # while Verso renders a page (it re-elaborates each file). Such errors
+          # appear only in the HTML, so look for them there.
+          if grep -rlE "could not find the source file|no source position recorded|is not proved by .Nat.rec" "$out"; then
+            echo "::error::a #source or #math command failed while rendering the pages above"
+            exit 1
+          fi
 
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'

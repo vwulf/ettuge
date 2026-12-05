@@ -10,11 +10,9 @@ show a function both as Lean and as mathematics.
 declaration ranges Lean records. `#print` is no substitute: for a recursive
 definition it prints the compiled form (`Nat.brecOn …`), not what was written.
 
-The file is looked up, in order:
-
-* in the current module, if `c` is declared here;
-* in the current package, next to the module being elaborated;
-* in the toolchain's own sources (`Init`, `Std`, `Lean`), for core library names.
+The file is the current one if `c` is declared here; otherwise it is found
+from the module's `.olean` on Lean's search path: the package's own sources, or
+the toolchain's (`Init`, `Std`, `Lean`) for core library names.
 
 Leading comments are left out (the page usually says the same in prose).
 -/
@@ -47,18 +45,22 @@ partial def dropDocComment (ls : List String) : List String :=
     else ls
   | [] => []
 
-/-- The `.lean` file of module `mod`, if one of the known places has it. -/
-def sourceFile? (mod : Name) : CommandElabM (Option System.FilePath) := do
+/-- The `.lean` file of module `mod`. Found from its `.olean` on Lean's search
+path, which works the same in `lake build` and in Verso's page rendering:
+
+* in a Lake package, `.oleans` are in `<root>/.lake/build/lib/lean/` and the
+  sources in `<root>/`;
+* in the toolchain, `.oleans` are in `<sysroot>/lib/lean/` and the sources in
+  `<sysroot>/src/lean/`. -/
+def sourceFile? (mod : Name) : IO (Option System.FilePath) := do
   let rel : System.FilePath := (System.mkFilePath (mod.components.map toString)).addExtension "lean"
-  -- the package root: the current file's path minus the current module's path
-  let here : System.FilePath := ← getFileName
-  let depth := (← getMainModule).components.length
-  let root := (List.range depth).foldl (fun (p : System.FilePath) _ => p.parent.getD p) here
-  let candidates := [root / rel]
-  let candidates ← try
-      let sysroot ← Lean.findSysroot
-      pure (candidates ++ [sysroot / "src" / "lean" / rel])
-    catch _ => pure candidates
+  let olean? ← try pure (some (← findOLean mod)) catch _ => pure none
+  let some olean := olean? | return none
+  -- the directory the module path is relative to
+  let up (p : System.FilePath) (k : Nat) : System.FilePath :=
+    (List.range k).foldl (fun (q : System.FilePath) _ => q.parent.getD q) p
+  let libDir := up olean mod.components.length
+  let candidates := [up libDir 4 / rel, up libDir 2 / "src" / "lean" / rel, libDir / rel]
   for p in candidates do
     if ← p.pathExists then return some p
   return none
@@ -73,7 +75,7 @@ elab tk:"#source " id:ident : command => do
     | none => pure ((← getFileMap).source, (← getMainModule).toString)
     | some idx =>
       let mod := env.header.moduleNames[idx.toNat]!
-      let some path ← sourceFile? mod
+      let some path ← (sourceFile? mod : IO _)
         | throwErrorAt id m!"could not find the source file of module '{mod}'"
       pure (← IO.FS.readFile path, mod.toString)
   let ls := dropDocComment (linesBetween src ranges.range.pos.line ranges.range.endPos.line)
