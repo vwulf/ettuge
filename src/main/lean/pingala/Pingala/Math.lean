@@ -1,4 +1,5 @@
 import LeanTeX
+import LeanTeX.Extra
 import Pingala
 
 /-!
@@ -51,6 +52,17 @@ def fnPrinter (name : String) (nsub : Nat := 0) (sup : String := "") : LatexAppP
 latex_pp_rules (kind := const.Pingala.yamata)
   | _ => return LatexData.atomString "\\textit{yamātārājabhānasalagā}"
 
+latex_pp_rules (kind := const.Pingala.Syl.G)
+  | _ => return LatexData.atomString "g"
+latex_pp_rules (kind := const.Pingala.Syl.L)
+  | _ => return LatexData.atomString "l"
+latex_pp_rules (kind := const.Pingala.Mark.shunya)
+  | _ => return LatexData.atomString "\\textit{śūnya}"
+latex_pp_rules (kind := const.Pingala.Mark.dvi)
+  | _ => return LatexData.atomString "\\textit{dvi}"
+latex_pp_rules (kind := const.Pingala.Mark)
+  | _ => return LatexData.atomString "\\textit{Mark}"
+
 /-- A syllable is `g` or `l`. -/
 latex_pp_rules (kind := const.Pingala.Syl)
   | _ => return LatexData.atomString "\\{g, l\\}"
@@ -67,11 +79,9 @@ latex_pp_app_rules (const := Pingala.fib)
     let n ← withExtraSmallness 2 <| latexPP n
     return (LatexData.atomString "F").sub n
 
-/-- `xs.length` is `|xs|`. -/
-latex_pp_app_rules (const := List.length)
-  | _, #[_, xs] => do
-    let xs ← latexPP xs
-    return LatexData.atomString ("\\left|" ++ xs.latex.1 ++ "\\right|")
+/-- `sumTo f n` is `∑_{i=0}^{n-1} f(i)`. -/
+latex_pp_app_rules (const := Pingala.sumTo)
+  | _, #[f, n] => LeanTeX.Extra.sumBelow f n
 
 /-- `l.Pairwise (· ≠ ·)`: no pattern occurs twice. -/
 latex_pp_app_rules (const := List.Pairwise)
@@ -79,11 +89,11 @@ latex_pp_app_rules (const := List.Pairwise)
     let l ← latexPP l
     return LatexData.atomString ("\\textit{distinct}\\left(" ++ l.latex.1 ++ "\\right)")
 
-/-- `#math thm` prints the statement of `thm` as `$$ … $$` LaTeX. -/
+/-- `#math c` prints, as `$$ … $$` LaTeX, the statement of a theorem `c`, or the
+defining equations of a definition `c`. -/
 elab tk:"#math " id:ident : command => do
   let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let info ← getConstInfo c
-  let s ← liftTermElabM <| run_latexPP info.type {}
+  let s ← liftTermElabM <| LeanTeX.Extra.mathOf c
   logInfoAt tk m!"$${s}$$"
 
 end Pingala.Math
