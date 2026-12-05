@@ -32,7 +32,8 @@ theorem sumTo_eq (n : Nat) : sumTo n = n * (n + 1) / 2 := by
       = 2 * sumTo n / 2 := (Nat.mul_div_cancel_left (sumTo n) two_pos).symm
     _ = n * (n + 1) / 2 := by rw [two_mul_sumTo n]
 
-/-- The same proof with no tactics: a direct application of `Nat.rec`. -/
+/-- The same proof with no tactics: a direct application of `Nat.rec`.
+Its statement and its step, typeset, are on the stage 3 page (`#math_calc`). -/
 theorem two_mul_sumTo' (n : Nat) : 2 * sumTo n = n * (n + 1) :=
   Nat.rec (motive := fun m => 2 * sumTo m = m * (m + 1))
     -- base case: both sides compute to 0

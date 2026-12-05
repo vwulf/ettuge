@@ -1,4 +1,5 @@
 import NoMagic
+import NoMagicCompile.Math
 
 /-!
 # Stage 3 — Tactics become a term
@@ -32,3 +33,17 @@ elaboration: one `Nat.rec`, and a chain of `Eq.trans` for the algebra.
 
 set_option pp.proofs true in
 #print two_mul_sumTo'
+
+/-!
+The same proof as mathematics. Its statement is the theorem's:
+-/
+
+#math two_mul_sumTo'
+
+/-!
+and its structure, read back from the term: `Nat.rec` gives the base case and
+the step, and the step's `Eq.trans` chain is a calculation, one line per link,
+each with the lemma that justifies it:
+-/
+
+#math_calc two_mul_sumTo'
