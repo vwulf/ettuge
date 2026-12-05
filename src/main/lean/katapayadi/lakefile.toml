@@ -1,0 +1,7 @@
+name = "katapayadi"
+version = "0.1.0"
+defaultTargets = ["Katapayadi"]
+
+[[lean_lib]]
+name = "Katapayadi"
+globs = ["Katapayadi.*"]
