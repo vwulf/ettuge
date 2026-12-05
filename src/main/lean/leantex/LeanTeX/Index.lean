@@ -1,0 +1,52 @@
+import LeanTeX.Extra
+
+/-!
+# `#math_index`: every declaration of a library, as mathematics (not upstream)
+
+Opt-in: `import LeanTeX.Index`. For the module pages of a companion site.
+
+`#math_index "Pkg" ["Pkg.Skip", …] "math-index.js"` takes every theorem and
+definition declared in a module under `Pkg` (except the skipped modules),
+renders it with `LeanTeX.Extra.mathOf`, and writes
+
+    window.LEAN_MATH = {"Pkg.Mod.name": ["Pkg.Mod", "<latex>"], …};
+
+`leantex.js` then typesets each entry under its declaration on that module's
+page. The proof modules themselves import nothing for this: the index is built
+by a separate script, run after the build.
+-/
+
+open Lean Elab Command Meta
+
+namespace LeanTeX.Index
+
+/-- Compiler and elaborator by-products that are not declarations a reader wrote. -/
+def isAuxiliary (env : Environment) (c : Name) : Bool :=
+  c.isInternalDetail || isAuxRecursor env c || isNoConfusion env c ||
+    (Meta.isMatcherCore env c) || c.isInternal ||
+    (match c with
+     | .str _ s => s.startsWith "eq_" || s == "eq_def" || s.startsWith "match_" ||
+         s.startsWith "proof_" || s == "induct" || s == "inj" || s == "injEq" ||
+         s == "sizeOf_spec"
+     | _ => false)
+
+elab "#math_index " pkg:str " [" skip:str,* "] " out:str : command => do
+  let skipNames := skip.getElems.toList.map (·.getString)
+  let root := pkg.getString.toName
+  let env ← getEnv
+  let mut entries : Array (String × Json) := #[]
+  for (c, info) in env.constants.toList do
+    let some idx := env.getModuleIdxFor? c | continue
+    let some mod := env.header.moduleNames[idx.toNat]? | continue
+    unless root.isPrefixOf mod && !skipNames.contains mod.toString do continue
+    unless info matches .thmInfo _ || info matches .defnInfo _ do continue
+    if isAuxiliary env c then continue
+    let tex? ← liftTermElabM do
+      try some <$> LeanTeX.Extra.mathOf c catch _ => pure none
+    if let some tex := tex? then
+      entries := entries.push (c.toString, Json.arr #[Json.str mod.toString, Json.str tex])
+  let entries := entries.qsort (·.1 < ·.1)
+  IO.FS.writeFile out.getString s!"window.LEAN_MATH = {(Json.mkObj entries.toList).compress};\n"
+  logInfo m!"wrote {entries.size} entries to {out.getString}"
+
+end LeanTeX.Index

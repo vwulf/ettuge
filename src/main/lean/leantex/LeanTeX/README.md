@@ -26,3 +26,8 @@ Additions here, not in upstream (opt-in, `import LeanTeX.Extra`):
   `#math`, `#math_calc` and `#math_rules`, and `∧ ∨ ⊤ ⊥` as symbols. Shared by
   No Magic, Piṅgala and Mādhava; each project's `Math.lean` adds only rules for
   its own names.
+- `LeanTeX/Index.lean` (`import LeanTeX.Index`): `#math_index`, which writes
+  every theorem and definition of a library, rendered with `mathOf`, to a
+  `math-index.js` file. `leantex.js` places each one under its declaration on
+  the module pages. Run from a project's `scripts/math_index.lean` after the
+  build, so the proof modules import nothing for it.
