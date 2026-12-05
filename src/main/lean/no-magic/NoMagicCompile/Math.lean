@@ -109,4 +109,33 @@ elab tk:"#math_calc " id:ident : command => do
         return "\\begin{aligned} " ++ " \\\\ ".intercalate lines.toList ++ " \\end{aligned}"
   logInfoAt tk m!"$${s}$$"
 
+/-! ## `#math_rules`: an inductive proposition's introduction rules -/
+
+open Meta in
+/-- `#math_rules I`, for an inductive type `I`: each constructor as an inference
+rule, its proof arguments above the line and the type it builds below. This is
+Curry–Howard read off the declaration: the constructors of `And` are the
+introduction rule for ∧. Arguments that are not proofs (such as the witness of
+`Exists`) become free variables of the rule. -/
+elab tk:"#math_rules " id:ident : command => do
+  let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
+  let s ← liftTermElabM do
+    let .inductInfo info ← getConstInfo c
+      | throwError "'{c}' is not an inductive type"
+    if info.ctors.isEmpty then
+      let t ← run_latexPP (← mkConstWithLevelParams c) {}
+      return "\\text{no rule concludes } " ++ t ++ "\\text{: it has no constructors}"
+    let rules ← info.ctors.mapM fun ctor => do
+      let t ← inferType (← mkConstWithLevelParams ctor)
+      forallTelescope t fun xs concl => do
+        let mut prems : Array String := #[]
+        for x in xs.extract info.numParams xs.size do
+          if ← isProof x then
+            prems := prems.push (← run_latexPP (← inferType x) {})
+        let concl ← run_latexPP concl {}
+        let name := "\\mathrm{" ++ (ctor.toString.replace "_" "\\_") ++ "}"
+        return "\\dfrac{" ++ " \\qquad ".intercalate prems.toList ++ "}{" ++ concl ++ "}\\;" ++ name
+    return " \\qquad\\qquad ".intercalate rules
+  logInfoAt tk m!"$${s}$$"
+
 end NoMagicCompile.Math

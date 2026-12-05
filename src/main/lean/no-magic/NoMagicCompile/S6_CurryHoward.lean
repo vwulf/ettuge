@@ -1,4 +1,5 @@
 import NoMagic
+import NoMagicCompile.Math
 
 /-!
 # Stage 6 — Curry–Howard: statements are types
@@ -30,6 +31,29 @@ of `A ∨ B` says which side holds; a proof of `∃ x, P x` carries a witness.
 #print Or
 #print Exists
 
-/-! `False` has no constructors, so there is nothing to build a proof of it from. -/
+/-!
+Read as logic, each constructor is an **introduction rule**: its proof
+arguments above the line, the proposition it proves below. `#math_rules` reads
+them off the declarations above:
+-/
+
+#math_rules And
+
+#math_rules Or
+
+#math_rules Exists
+
+/-!
+`Exists.intro` has an argument that is not a proof, the witness `w`. It stays a
+variable of the rule: to prove `∃ x, p x`, give some `w` and a proof of `p w`.
+
+`False` has no constructors, so there is nothing to build a proof of it from:
+-/
 
 #print False
+
+#math_rules False
+
+/-! Negation is not a new connective. `¬a` is defined as a function into `False`: -/
+
+#math Not
