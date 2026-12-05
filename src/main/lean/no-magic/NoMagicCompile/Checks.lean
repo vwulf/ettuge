@@ -93,6 +93,12 @@ fun n =>
 set_option pp.proofs true in
 #print two_mul_sumTo'
 
+/-- info: $$\forall n : \mathbb{N},\ 2 \cdot \sum^{n}_{i=1}i = n \cdot (n + 1)$$ -/
+#guard_msgs in #math two_mul_sumTo'
+
+/-- info: $$\begin{aligned} &\text{base: }\ 2 \cdot \sum^{0}_{i=1}i = 0 \cdot (0 + 1) \quad \text{(both sides compute to the same value)} \\ &\text{step, assuming }2 \cdot \sum^{k}_{i=1}i = k \cdot (k + 1): \\ 2 \cdot \left(\left(\sum^{k}_{i=1}i\right) + (k + 1)\right) &= \left(2 \cdot \sum^{k}_{i=1}i\right) + 2 \cdot (k + 1) \quad \text{(mul\_add)} \\ &= k \cdot (k + 1) + 2 \cdot (k + 1) \quad \text{(ih)} \\ &= (k + 2) \cdot (k + 1) \quad \text{(add\_mul, reversed)} \\ &= (k + 1) \cdot (k + 2) \quad \text{(mul\_comm)} \end{aligned}$$ -/
+#guard_msgs in #math_calc two_mul_sumTo'
+
 /-! ## Stage 4 -/
 
 /-- info: def NoMagic.sumTo : Nat → Nat :=
