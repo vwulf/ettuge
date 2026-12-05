@@ -2,7 +2,7 @@
 
 *Started Dec 4, 2026 · Vishwas*
 
-> **Work in progress: a research note.** A first count of how often kaṭapayādi phrases mean something that fits what they encode. The ratings are one reader's, from dictionary readings. The decoder script and the full 186-row table are not checked in yet; once they are, the decoding rules below can be stated and checked in Lean alongside [`src/main/lean/panini`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/panini). Related: [Mādhava's word-numerals](madhava-read-the-verse.md), [Semantics in Pāṇini and in number encodings](panini-semantics-survey.md).
+> **Work in progress: a research note.** A first count of how often kaṭapayādi phrases mean something that fits what they encode. The ratings are one reader's, from dictionary readings. The decoder is checked in Lean in [`src/main/lean/katapayadi`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/katapayadi): CI checks that it matches 111 of the 114 printed values, with the three disagreements below pinned by name. The full 186-row table is [`data/phrases.csv`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/katapayadi/data/phrases.csv) there. Related: [Mādhava's word-numerals](madhava-read-the-verse.md), [Semantics in Pāṇini and in number encodings](panini-semantics-survey.md).
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -181,7 +181,7 @@ All but three decodings match the value the source prints; *karaṅgā* and two 
 
 Veṅkaṭamakhin's scheme of 72 parent scales (c. 1660) got kaṭapayādi names later, usually credited to Govindācārya in the 18th century. Only the first two syllables carry the number, read right to left, and the rest of the name is free. Every name is a real rāga name chosen for sound and sense, and none says anything about its number, so these show what an encoder does with the free part of a phrase.
 
-63 of the 72 fit the standard rule. Six fit only if the first consonant of a conjunct counts, the opposite of Kerala practice, and three fit neither as usually spelled. The full list will go in with the decoder.
+63 of the 72 fit the standard rule. Six fit only if the first consonant of a conjunct counts, the opposite of Kerala practice, and three fit neither as usually spelled. The full list is in [`phrases.csv`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/katapayadi/data/phrases.csv), and the Lean checks pin the 63 / 6 / 3 split.
 
 | No. | Name | Decodes to (last / first consonant) | What makes it fit |
 | --- | --- | --- | --- |
