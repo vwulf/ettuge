@@ -71,6 +71,9 @@ jobs:
           head -c 300 math-index.js; echo
           out=$(lake query :literateHtml | tail -n 1)
           echo "Verso output: $out"
+          # Every typeset formula must be valid KaTeX, or it shows up raw on the page.
+          node ../leantex/check_katex.js .lake/packages/verso/vendored-js/katex/katex.js "$out" \
+            math-index.js mini-math-index.js
           ls "$out" | head
 
       - name: Save Lake build
