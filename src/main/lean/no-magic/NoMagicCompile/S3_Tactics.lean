@@ -35,6 +35,12 @@ set_option pp.proofs true in
 #print two_mul_sumTo'
 
 /-!
+As it was written, in `NoMagic/SumFormula.lean`:
+-/
+
+#source two_mul_sumTo'
+
+/-!
 The same proof as mathematics. Its statement is the theorem's:
 -/
 

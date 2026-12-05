@@ -13,13 +13,18 @@ open NoMagic
 
 /-!
 Every step below follows an equation. For `sumTo`, its own two; for `+` and `·`
-on `Nat`, the ones from Lean's core library, which recurse on the second
-argument just as MiniLean's `add` and `mul` do:
+on `Nat`, the definitions in Lean's core library, which recurse on the second
+argument just as MiniLean's `add` and `mul` do. Each as written, then as
+mathematics:
 -/
 
 #math sumTo
 
+#source Nat.add
+
 #math Nat.add
+
+#source Nat.mul
 
 #math Nat.mul
 
