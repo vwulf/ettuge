@@ -211,6 +211,15 @@ info: @Eq.rec : {α : Sort u_2} →
 /-- info: $$\forall P : \mathbb{N} \to \mathbf{Prop},\ P(0) \implies ((\forall n : \mathbb{N},\ P(n) \implies P(n + 1)) \implies \forall m : \mathbb{N},\ P(m))$$ -/
 #guard_msgs in #math nat_induction
 
+/-- info: $$\dfrac{}{0 : \mathbb{N}}\;\mathrm{Nat.zero} \qquad\qquad \dfrac{n : \mathbb{N}}{n + 1 : \mathbb{N}}\;\mathrm{Nat.succ}$$ -/
+#guard_msgs in #math_rules Nat
+
+/-- info: $$\dfrac{}{a = a}\;\mathrm{Eq.refl}$$ -/
+#guard_msgs in #math_rules Eq
+
+/-- info: $$\forall \alpha : \mathbf{Type},\ \forall P : \alpha \to \mathbf{Prop},\ \forall a : \alpha,\ \forall b : \alpha,\ a = b \implies (P(a) \implies P(b))$$ -/
+#guard_msgs in #math eq_subst
+
 /-! ## Stage 6 -/
 
 /-- info: two_mul_sumTo : ∀ (n : Nat), 2 * sumTo n = n * (n + 1) -/
@@ -253,6 +262,21 @@ number of parameters: 0
 constructors:
 -/
 #guard_msgs in #print False
+
+/-- info: $$\dfrac{a \qquad b}{a \land b}\;\mathrm{And.intro}$$ -/
+#guard_msgs in #math_rules And
+
+/-- info: $$\dfrac{a}{a \lor b}\;\mathrm{Or.inl} \qquad\qquad \dfrac{b}{a \lor b}\;\mathrm{Or.inr}$$ -/
+#guard_msgs in #math_rules Or
+
+/-- info: $$\dfrac{p(w)}{\exists x : \alpha,\ p(x)}\;\mathrm{Exists.intro}$$ -/
+#guard_msgs in #math_rules Exists
+
+/-- info: $$\text{no rule concludes } \bot\text{: it has no constructors}$$ -/
+#guard_msgs in #math_rules False
+
+/-- info: $$\begin{aligned} \mathop{\neg} a &= a \implies \bot \end{aligned}$$ -/
+#guard_msgs in #math Not
 
 /-! ## Stage 7 -/
 
