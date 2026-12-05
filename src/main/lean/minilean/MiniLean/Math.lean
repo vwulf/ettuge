@@ -9,7 +9,7 @@ the way a mathematician would read them, typeset with KaTeX:
 
 * `#mini_math c`: a theorem's statement; for a definition by `Nat.rec`, the
   two equations that ι-reduction gives it (the `zero` case and the `succ`
-  case); for other definitions, `c = value`.
+  case); for other definitions, `c ≔ value`.
 * `#mini_rules I`: an inductive type's constructors as inference rules.
 
 The reading is fixed and small: `add` is `+`, `mul` is `·`, `NatEq` and `Eq`
@@ -114,8 +114,8 @@ def mathOf (env : MiniLean.Env) (n : String) (c : ConstInfo) : String :=
         let step := (tex env (ih :: k :: ctx) sb).1
         "\\begin{aligned} " ++ callAt "0" ++ " &= " ++ z ++ " \\\\ " ++
           callAt (k ++ " + 1") ++ " &= " ++ step ++ " \\end{aligned}"
-      | _ => call xs ++ " = " ++ (tex env ctx body).1
-    | _, _, _ => call xs ++ " = " ++ (tex env ctx body).1
+      | _ => call xs ++ " \\coloneqq " ++ (tex env ctx body).1
+    | _, _, _ => call xs ++ " \\coloneqq " ++ (tex env ctx body).1
   | .thm _ t _ => (tex env [] t).1
   | c => rm n ++ " : " ++ (tex env [] c.type).1
 
