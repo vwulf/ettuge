@@ -101,7 +101,7 @@ def mathOf (env : MiniLean.Env) (n : String) (c : ConstInfo) : String :=
     let call (args : List String) := if args.isEmpty then rm n else
       rm n ++ "\\left(" ++ ", ".intercalate args ++ "\\right)"
     let args := body.getAppArgs
-    match body.getAppFn, args.size, args[3]? with
+    match body.getAppFn, args.size, (args[3]? : Option Expr) with
     | .const "Nat.rec" _, 4, some (.bvar j) =>
       -- `Nat.rec motive z s x` on a parameter `x`: the ι-rules give two equations.
       let i := xs.length - 1 - j
