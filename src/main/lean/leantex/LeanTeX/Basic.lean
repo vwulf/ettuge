@@ -209,12 +209,29 @@ def getExprKind : Expr → Name
     | _   => `mdata
   | Expr.proj _ _ _      => `proj
 
+/-- (ported) Escape a string for LaTeX text mode, on one line: the fallback below
+puts arbitrary Lean syntax inside `\\texttt{…}`. -/
+def escapeText (s : String) : String :=
+  -- newlines and runs of spaces become one space
+  let (out, _) := s.foldl (init := ("", false)) fun (acc, wasSpace) c =>
+    if c == '\n' || c == ' ' || c == '\t' then
+      (if wasSpace then acc else acc ++ " ", true)
+    else
+      let e := match c with
+        | '\\' => "\\textbackslash{}"
+        | '{' => "\\{" | '}' => "\\}"
+        | '_' => "\\_" | '#' => "\\#" | '%' => "\\%" | '&' => "\\&" | '$' => "\\$"
+        | '^' => "\\textasciicircum{}" | '~' => "\\textasciitilde{}"
+        | c => c.toString
+      (acc ++ e, false)
+  out
+
 /-- The failsafe Latex pretty printer, which just runs the usual Lean pretty printer and wraps it
 in some LaTeX to make it clear this was not handled. Mainly used for debugging purposes. -/
 def defaultLatexPP (e : Expr) : LatexPrinterM LatexData := do
   let f ← PrettyPrinter.ppExpr e
   -- TODO try to do `Format` -> reasonable latex.
-  return LatexData.ofString <| s!"\\operatorname\{Lean}\\left[\\text\{{f}}\\right]"
+  return LatexData.ofString <| s!"\\operatorname\{Lean}\\left[\\texttt\{{escapeText (toString f)}}\\right]"
 
 /-- For the given kind (as in `getExprKind`), run the associated pretty printer.
 

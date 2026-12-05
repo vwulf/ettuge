@@ -15,6 +15,11 @@ open scoped MkAppNMacro
 /-- Replace common unicode characters by their TeX representation. For instance
 `α` will be replaced by `\alpha`. -/
 partial def String.toLatex (s : String) : String :=
+  -- (ported) `x_y` is a subscript, but `x_`, `_x` or `x__y` are not valid
+  -- LaTeX that way: escape every underscore instead.
+  if s.endsWith "_" || s.startsWith "_" || (s.splitOn "__").length > 1 then
+    "\\_".intercalate ((s.splitOn "_").map fun part => part.foldl (λ s' t => s' ++ t.toLatex) "")
+  else
   match (s.splitOn "_").map (fun part => part.foldl (λ s' t => s' ++ t.toLatex) "") with
   | x :: xs@(_ :: _) =>
     if x.isEmpty then
