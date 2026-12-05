@@ -16,7 +16,7 @@ The file is looked up, in order:
 * in the current package, next to the module being elaborated;
 * in the toolchain's own sources (`Init`, `Std`, `Lean`), for core library names.
 
-A leading doc comment is left out (the page usually says the same in prose).
+Leading comments are left out (the page usually says the same in prose).
 -/
 
 open Lean Elab Command
@@ -35,14 +35,15 @@ def startsTrimmed (l p : String) : Bool :=
 def endsTrimmed (l p : String) : Bool :=
   p.toList.reverse.isPrefixOf (l.toList.reverse.dropWhile Char.isWhitespace)
 
-/-- Drop a leading `/-- … -/` doc comment. -/
-def dropDocComment (ls : List String) : List String :=
+/-- Drop leading comments: doc comments, block comments and `--` lines. -/
+partial def dropDocComment (ls : List String) : List String :=
   match ls with
-  | l :: _ =>
-    if startsTrimmed l "/--" then
+  | l :: rest =>
+    if startsTrimmed l "/-" then
       match ls.findIdx? (endsTrimmed · "-/") with
-      | some i => ls.drop (i + 1)
+      | some i => dropDocComment (ls.drop (i + 1))
       | none => ls
+    else if startsTrimmed l "--" then dropDocComment rest
     else ls
   | [] => []
 

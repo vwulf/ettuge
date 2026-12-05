@@ -28,6 +28,13 @@ mathematics:
 
 #math Nat.mul
 
+/-!
+`@[extern]` tells the compiler to use fast big-number code in compiled
+programs, and `@&` that the argument is only borrowed. Neither changes the
+logic: the kernel uses the equations above (with a built-in shortcut for
+arithmetic on numerals).
+-/
+
 #reduce sumTo 4
 #reduce 2 * sumTo 3
 
