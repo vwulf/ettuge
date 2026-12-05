@@ -84,7 +84,7 @@ jobs:
         run: |
           if grep -q '"name": *"mathlib"' lake-manifest.json; then lake exe cache get; fi
           # Projects with a math index: build, then write math-index.js for the module pages.
-          if [ -f scripts/math_index.lean ]; then lake build && lake env lean scripts/math_index.lean; fi
+          if [ -f scripts/math_index.lean ]; then lake build && lake build +LeanTeX.Index && lake env lean scripts/math_index.lean; fi
           out=$(lake query :literateHtml | tail -n 1)
           echo "Verso output: $out"
           mkdir -p "$OUT_DIR"
