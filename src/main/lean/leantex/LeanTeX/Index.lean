@@ -45,8 +45,8 @@ elab "#math_index " pkg:str " [" skip:str,* "] " out:str : command => do
       try some <$> LeanTeX.Extra.mathOf c catch _ => pure none
     if let some tex := tex? then
       entries := entries.push (c.toString, Json.arr #[Json.str mod.toString, Json.str tex])
-  let entries := entries.qsort (·.1 < ·.1)
-  IO.FS.writeFile out.getString s!"window.LEAN_MATH = {(Json.mkObj entries.toList).compress};\n"
-  logInfo m!"wrote {entries.size} entries to {out.getString}"
+  let sorted := entries.qsort (·.1 < ·.1)
+  IO.FS.writeFile out.getString s!"window.LEAN_MATH = {(Json.mkObj sorted.toList).compress};\n"
+  logInfo m!"wrote {sorted.size} entries to {out.getString}"
 
 end LeanTeX.Index
