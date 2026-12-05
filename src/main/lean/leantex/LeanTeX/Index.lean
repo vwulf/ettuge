@@ -8,7 +8,8 @@ Opt-in: `import LeanTeX.Index`. For the module pages of a companion site.
 `#math_index "Pkg" ["Pkg.Skip", …] "math-index.js"` takes every theorem and
 definition declared in a module under `Pkg` (except the skipped modules and
 their submodules), if its rendering is not too long,
-renders it with `LeanTeX.Extra.mathOf`, and writes
+renders it with `LeanTeX.Extra.mathOf` (a monadic program, or anything with
+no LaTeX rule, by its signature instead; see `display`), and writes
 
     window.LEAN_MATH = {"Pkg.Mod.name": ["Pkg.Mod", "<latex>"], …};
 
@@ -38,6 +39,35 @@ def isMetaprogram (info : ConstantInfo) : Bool :=
       e.constName! == ``Lean.Elab.Command.CommandElabM || e.constName! == ``Lean.Elab.Term.TermElabM ||
       e.constName! == ``Lean.Elab.Tactic.TacticM || e.constName! == ``Lean.MacroM)).isSome
 
+/-- `name(x₁ : A₁, …) : R`: a declaration's signature, its arguments named. -/
+def signature (c : Name) (type : Expr) : MetaM String :=
+  forallTelescope type fun xs r => do
+    let name := "\\mathrm{" ++ (Name.mkSimple c.getString!).toLatex ++ "}"
+    -- types as applications, `List(Name)`, not as subscripted families
+    let cfg : Config := { familySubscripts := false }
+    let args ← xs.mapM fun x => do
+      return (← run_latexPP x cfg) ++ " : " ++ (← run_latexPP (← inferType x) cfg)
+    let head := if args.isEmpty then name else name ++ "\\left(" ++ ", ".intercalate args.toList ++ "\\right)"
+    return head ++ " : " ++ (← run_latexPP r cfg)
+
+/-- A program rather than a formula: its body runs in a monad (`do`), so its
+equations would only show the plumbing. -/
+def isMonadic (info : ConstantInfo) : Bool :=
+  match info.value? with
+  | some v => (v.find? fun e => e.isConstOf ``Bind.bind || e.isConstOf ``ForIn.forIn).isSome
+  | none => false
+
+/-- What the module page shows for `c`: its statement or equations (`mathOf`).
+For a monadic program, or when some part has no LaTeX rule (the fallback
+`\\operatorname{Lean}[…]`), its signature instead; `none` if even that has no rule. -/
+def display (c : Name) (info : ConstantInfo) : MetaM (Option String) := do
+  let fallback (s : String) := (s.splitOn "\\operatorname{Lean}").length > 1
+  unless isMonadic info do
+    let s ← LeanTeX.Extra.mathOf c
+    unless fallback s do return some s
+  let s ← signature c info.type
+  return if fallback s then none else some s
+
 /-- Compiler and elaborator by-products that are not declarations a reader wrote. -/
 def isAuxiliary (env : Environment) (c : Name) : Bool :=
   c.isInternalDetail || isAuxRecursor env c || isNoConfusion env c ||
@@ -59,10 +89,12 @@ elab "#math_index " pkg:str " [" skip:str,* "] " out:str : command => do
     unless root.isPrefixOf mod && !skipNames.any (·.toName.isPrefixOf mod) do continue
     unless info matches .thmInfo _ || info matches .defnInfo _ do continue
     if isAuxiliary env c || isMetaprogram info then continue
+    -- structure fields: the structure's declaration already shows them
+    if env.isProjectionFn c then continue
     -- only what a reader wrote: generated declarations have no source range
     if (← findDeclarationRanges? c).isNone then continue
     let tex? ← liftTermElabM do
-      try some <$> LeanTeX.Extra.mathOf c catch _ => pure none
+      try display c info catch _ => pure none
     -- a very long rendering (a large `match`) is not worth typesetting
     if let some tex := tex?.filter (·.length ≤ 4000) then
       entries := entries.push (c.toString, Json.arr #[Json.str mod.toString, Json.str tex])
