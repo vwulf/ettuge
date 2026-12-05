@@ -1,4 +1,5 @@
 import MiniLean.Prelude
+import MiniLean.Math
 
 /-!
 # Stage 5 — The primitives
@@ -12,10 +13,14 @@ Everything the proof uses comes from two inductive declarations in
 #mini_print Nat.zero
 #mini_print Nat.succ
 
+#mini_rules Nat
+
 /-! `Eq` has two parameters (`α` and `a`), one index, and a single constructor. -/
 
 #mini_print Eq
 #mini_print Eq.refl
+
+#mini_rules Eq
 
 /-!
 Its recursor is transport: from a proof of `motive a (refl)` and a proof `t`

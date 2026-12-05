@@ -1,4 +1,5 @@
 import MiniLean.Prelude
+import MiniLean.Math
 
 /-!
 # Stage 7 — Computation inside the logic
@@ -14,6 +15,8 @@ The kernel's `whnf` takes one step at a time (`MiniLean.Kernel`, function
 substitute the arguments (β, β), then `Nat.rec` meets `succ (succ zero)` (ι).
 It stops when the head is a constructor, `Nat.succ`.
 -/
+
+#mini_math add
 
 #mini_trace add two two
 

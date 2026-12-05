@@ -2,9 +2,12 @@
 landing_page = "MiniLean.Walkthrough"
 hide_commands = ["import"]
 show_output = ["#mini_check", "#mini_reduce", "#mini_print", "#mini_trace", "#mini_expr", "#mini_verdict",
-  "#mini_syntax", "#mini_raw", "#mini_db", "#mini_tactics", "#mini_defeq", "#mini_infer", "#mini_kernel"]
+  "#mini_syntax", "#mini_raw", "#mini_db", "#mini_tactics", "#mini_defeq", "#mini_infer", "#mini_kernel",
+  "#mini_math", "#mini_rules"]
 docstrings_as_text = true
-exclude = ["MiniLean.Checks"]
+exclude = ["MiniLean.Checks", "MiniLean.Math"]
+# Renders the `$$ … $$` output of `#mini_math` and `#mini_rules` with the page's KaTeX.
+extra_js = ["leantex.js"]
 
 [order_children]
 "MiniLean" = [

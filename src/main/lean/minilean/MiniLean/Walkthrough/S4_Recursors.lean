@@ -1,4 +1,5 @@
 import MiniLean.Prelude
+import MiniLean.Math
 
 /-!
 # Stage 4 — Recursion is already a recursor
@@ -10,6 +11,10 @@ start.
 -/
 
 #mini_print sumTo
+
+/-! As mathematics, the two equations that ι-reduction gives `sumTo`: -/
+
+#mini_math sumTo
 
 /-!
 `Nat.rec` itself was not written by anyone. When `mini_inductive Nat` was

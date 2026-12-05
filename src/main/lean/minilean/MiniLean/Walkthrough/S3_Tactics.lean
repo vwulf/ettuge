@@ -1,4 +1,5 @@
 import MiniLean.Prelude
+import MiniLean.Math
 
 /-!
 # Stage 3 — Tactics become terms
@@ -29,3 +30,5 @@ A proof by induction and rewriting: every tactic is visible in the term.
 -/
 
 #mini_print zero_add
+
+#mini_math zero_add

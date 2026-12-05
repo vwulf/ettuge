@@ -1,5 +1,6 @@
 import LeanTeX
 import LeanTeX.Extra
+import LeanTeX.Commands
 import Pingala
 
 /-!
@@ -88,12 +89,5 @@ latex_pp_app_rules (const := List.Pairwise)
   | _, #[_, _, l] => do
     let l ← latexPP l
     return LatexData.atomString ("\\textit{distinct}\\left(" ++ l.latex.1 ++ "\\right)")
-
-/-- `#math c` prints, as `$$ … $$` LaTeX, the statement of a theorem `c`, or the
-defining equations of a definition `c`. -/
-elab tk:"#math " id:ident : command => do
-  let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let s ← liftTermElabM <| LeanTeX.Extra.mathOf c
-  logInfoAt tk m!"$${s}$$"
 
 end Pingala.Math
