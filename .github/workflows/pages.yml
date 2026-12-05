@@ -45,7 +45,9 @@ jobs:
       - name: Cache keys
         id: keys
         run: |
-          echo "src=${{ hashFiles(format('src/main/lean/{0}/**', matrix.pkg)) }}" >> "$GITHUB_OUTPUT"
+          # The shared LeanTeX package is part of every page that uses #math, so a
+          # change to it must re-render those pages too.
+          echo "src=${{ hashFiles(format('src/main/lean/{0}/**', matrix.pkg), 'src/main/lean/leantex/**') }}" >> "$GITHUB_OUTPUT"
           echo "deps=${{ hashFiles(format('src/main/lean/{0}/lake-manifest.json', matrix.pkg), format('src/main/lean/{0}/lean-toolchain', matrix.pkg), format('src/main/lean/{0}/lakefile.toml', matrix.pkg)) }}" >> "$GITHUB_OUTPUT"
 
       - name: Restore rendered pages
