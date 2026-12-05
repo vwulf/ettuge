@@ -1,4 +1,5 @@
 import NoMagic
+import NoMagicCompile.Math
 
 /-!
 # Stage 7 — Computation inside the logic
@@ -9,6 +10,18 @@ reduce to one value.
 -/
 
 open NoMagic
+
+/-!
+Every step below follows an equation. For `sumTo`, its own two; for `+` and `·`
+on `Nat`, the ones from Lean's core library, which recurse on the second
+argument just as MiniLean's `add` and `mul` do:
+-/
+
+#math sumTo
+
+#math Nat.add
+
+#math Nat.mul
 
 #reduce sumTo 4
 #reduce 2 * sumTo 3

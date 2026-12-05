@@ -1,3 +1,5 @@
+import NoMagicCompile.Math
+
 /-!
 # Stage 5 — The primitives
 
@@ -12,6 +14,18 @@ recursors Lean generates from them. Neither recursor is an axiom.
 /-! Read `motive` as a proposition about `n`, and `Nat.rec` is the principle of induction. -/
 
 #check @Nat.rec
+
+/-!
+As mathematics, with the motive a proposition `P`: `Nat.rec` at `Prop` is
+literally the principle of induction, so this theorem is proved by `Nat.rec`
+itself, with nothing else.
+-/
+
+theorem nat_induction (P : Nat → Prop) :
+    P 0 → (∀ n, P n → P (n + 1)) → ∀ m, P m :=
+  fun z s m => Nat.rec (motive := P) z s m
+
+#math nat_induction
 
 /-! **Equality** has one constructor: `Eq.refl a : a = a`. -/
 

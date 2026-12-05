@@ -1,21 +1,22 @@
 import LeanTeX
+import LeanTeX.Extra
 import NoMagic
 
 /-!
-# `#math`: a theorem's statement, as mathematics
+# `#math`: statements and definitions, as mathematics
 
-`#math thm` prints the statement of `thm` as LaTeX, between `$$ … $$`. On the
-companion pages a small script typesets it with KaTeX. It is generated from
-the declaration itself, so it is exactly what Lean proved.
+`#math c` prints, as LaTeX between `$$ … $$`, the statement of a theorem `c`,
+or the defining equations of a definition `c`, aligned at `=`. On the companion
+pages a small script typesets it with KaTeX. It is generated from the
+declaration itself (for a definition, from the equation lemmas Lean proves about
+it), so it is exactly what Lean has.
 
-The printing is done by LeanTeX (Kyle Miller), vendored in `../leantex`. Two
-rules are added here:
+The printing is done by LeanTeX (Kyle Miller), vendored in `../leantex`, with
+the shared extras in `LeanTeX.Extra`. Among them: division on `Nat` rounds down,
+so it is written with floor brackets, ⌊a/b⌋. A plain fraction would be the
+real-number meaning, and the picture would claim more than the theorem does.
 
-* `sumTo n` is written as the sum it stands for, 1 + 2 + ⋯ + n.
-* Division on `Nat` rounds down, so it is written with floor brackets, ⌊a/b⌋.
-  LeanTeX's default would print a plain fraction, which is the real-number
-  meaning: the picture would claim more than the theorem does. A display of a
-  statement has to be as faithful as the statement.
+One rule is added here: `sumTo n` is written as the sum it stands for.
 -/
 
 open Lean Elab Command LeanTeX
@@ -30,20 +31,11 @@ latex_pp_app_rules (const := NoMagic.sumTo)
     return (sigma ++ LatexData.atomString "i")
       |>.resetBP (lbp := .Infinity) |>.mergeBP (rbp := .NonAssoc 65)
 
-/-- `a / b` on `Nat` is `⌊a/b⌋`: natural-number division rounds down. -/
-latex_pp_app_rules (const := HDiv.hDiv)
-  | _, #[α, _, _, _, a, b] => do
-    unless α.isConstOf ``Nat do failure
-    let a ← withExtraSmallness 1 <| latexPP a
-    let b ← withExtraSmallness 1 <| latexPP b
-    return LatexData.atomString
-      ("\\left\\lfloor " ++ (LatexData.frac a b).latex.1 ++ " \\right\\rfloor")
-
-/-- `#math thm` prints the statement of `thm` as `$$ … $$` LaTeX. -/
+/-- `#math c` prints, as `$$ … $$` LaTeX, the statement of a theorem `c`, or the
+defining equations of a definition `c`. -/
 elab tk:"#math " id:ident : command => do
   let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let info ← getConstInfo c
-  let s ← liftTermElabM <| run_latexPP info.type {}
+  let s ← liftTermElabM <| LeanTeX.Extra.mathOf c
   logInfoAt tk m!"$${s}$$"
 
 end NoMagicCompile.Math
