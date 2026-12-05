@@ -169,12 +169,12 @@ elab tk:"#mini_rules " id:ident : command => do
 inductive type, `#mini_rules`) shows it, written as
 `window.MINI_MATH = {name: [module, latex]}` for the module pages. -/
 elab "#mini_math_index " out:str : command => do
-  let env ← getEnv
+  let env ← Lean.getEnv
   let s ← getState
   let mut entries : Array (String × Json) := #[]
-  for i in [0:env.header.moduleNames.size] do
-    let mod := env.header.moduleNames[i]!
-    for e in stateExt.toPersistentEnvExtension.getModuleEntries env i do
+  for mod in env.header.moduleNames do
+    let some idx := env.getModuleIdx? mod | continue
+    for e in PersistentEnvExtension.getModuleEntries stateExt env idx do
       let .decl n c := e | continue
       let tex? := match c with
         | .defn .. | .thm .. => some (mathOf s.env n c)

@@ -101,14 +101,15 @@ latex_pp_app_rules (const := Filter.Tendsto)
   | _, #[_, _, f, _, l] => do
     unless l.isAppOf ``nhds do failure
     let a ← latexPP l.appArg!
-    if f.isLambda then
-      withBindingBodyUnusedName' f `k fun name body => do
-        let body ← latexPP body
-        return LatexData.ofString ("\\lim_{" ++ name.toLatex ++ " \\to \\infty} " ++
-          body.latex.1 ++ " = " ++ a.latex.1)
-    else
-      let f ← latexPP f
-      return LatexData.ofString ("\\lim_{N \\to \\infty} " ++ f.latex.1 ++ "_N = " ++ a.latex.1)
+    -- a bare sequence `f` is read as `n ↦ f n`, so it prints as `f(n)` or `fₙ`
+    let f ← if f.isLambda then pure f else
+      match ← Meta.etaExpand f with
+      | .lam _ d b bi => pure (Expr.lam `n d b bi)
+      | _ => failure
+    withBindingBodyUnusedName' f `k fun name body => do
+      let body ← latexPP body
+      return LatexData.ofString ("\\lim_{" ++ name.toLatex ++ " \\to \\infty} " ++
+        body.latex.1 ++ " = " ++ a.latex.1)
 
 /-- `∑' j, f j` over the naturals. -/
 latex_pp_app_rules (const := tsum)
