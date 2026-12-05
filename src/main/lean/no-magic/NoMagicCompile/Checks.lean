@@ -2,6 +2,7 @@ import Lean
 import NoMagic
 import NoMagicCompile.S8_Kernel
 import NoMagicCompile.Math
+import NoMagicCompile.S5_Primitives
 
 /-!
 # Pinned outputs for the stage pages
@@ -15,6 +16,9 @@ the pages show. It is left off the literate site (see `literate.toml`).
 open Lean Meta NoMagic NoMagicCompile
 
 /-! ## Stage 1 -/
+
+/-- info: $$\begin{aligned} \sum^{0}_{i=1}i &= 0 \\ \sum^{k + 1}_{i=1}i &= \left(\sum^{k}_{i=1}i\right) + (k + 1) \end{aligned}$$ -/
+#guard_msgs in #math sumTo
 
 /-- info: $$\forall n : \mathbb{N},\ 2 \cdot \sum^{n}_{i=1}i = n \cdot (n + 1)$$ -/
 #guard_msgs in #math two_mul_sumTo
@@ -117,6 +121,9 @@ fun {motive} t => Nat.rec PUnit (fun n n_ih => motive n ×' n_ih) t
 /-- info: sumTo.eq_2 : ∀ (k : Nat), sumTo k.succ = sumTo k + (k + 1) -/
 #guard_msgs in #check @sumTo.eq_2
 
+/-- info: $$\begin{aligned} \sum^{0}_{i=1}i &= 0 \\ \sum^{k + 1}_{i=1}i &= \left(\sum^{k}_{i=1}i\right) + (k + 1) \end{aligned}$$ -/
+#guard_msgs in #math sumTo
+
 /-! ## Stage 5 -/
 
 /--
@@ -144,6 +151,9 @@ info: @Eq.rec : {α : Sort u_2} →
   {a : α} → {motive : (a_1 : α) → a = a_1 → Sort u_1} → motive a ⋯ → {a_1 : α} → (t : a = a_1) → motive a_1 t
 -/
 #guard_msgs in #check @Eq.rec
+
+/-- info: $$\forall P : \mathbb{N} \to \mathbf{Prop},\ P(0) \implies ((\forall n : \mathbb{N},\ P(n) \implies P(n + 1)) \implies \forall m : \mathbb{N},\ P(m))$$ -/
+#guard_msgs in #math nat_induction
 
 /-! ## Stage 6 -/
 
@@ -195,6 +205,15 @@ constructors:
 
 /-- info: 12 -/
 #guard_msgs in #reduce 2 * sumTo 3
+
+/-- info: $$\begin{aligned} \sum^{0}_{i=1}i &= 0 \\ \sum^{k + 1}_{i=1}i &= \left(\sum^{k}_{i=1}i\right) + (k + 1) \end{aligned}$$ -/
+#guard_msgs in #math sumTo
+
+/-- info: $$\begin{aligned} \mathrm{add}(n, 0) &= n \\ \mathrm{add}(n, b + 1) &= \mathrm{add}(n, b) + 1 \end{aligned}$$ -/
+#guard_msgs in #math Nat.add
+
+/-- info: $$\begin{aligned} \mathrm{mul}(n, 0) &= 0 \\ \mathrm{mul}(n, b + 1) &= \mathrm{add}(\mathrm{mul}(n, b), n) \end{aligned}$$ -/
+#guard_msgs in #math Nat.mul
 
 /-! ## Stage 8 -/
 
