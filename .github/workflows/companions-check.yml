@@ -75,6 +75,14 @@ jobs:
           node ../leantex/check_katex.js .lake/packages/verso/vendored-js/katex/katex.js "$out" \
             math-index.js mini-math-index.js
           ls "$out" | head
+          if [ "${{ matrix.pkg }}" = minilean ]; then
+            (cd "$RUNNER_TEMP" && npm install --silent jsdom@24 >/dev/null 2>&1)
+            JSDOM="$RUNNER_TEMP/node_modules/jsdom" node ../leantex/diag_placement.js \
+              .lake/packages/verso/vendored-js/katex/katex.js "$out" FP/minilean-literate \
+              math-index.js mini-math-index.js leantex.js || true
+            echo "=== index entries (name, length)"
+            node -e 'const s=require("fs").readFileSync("math-index.js","utf8");const j=JSON.parse(s.slice(s.indexOf("{"),s.lastIndexOf("}")+1));for(const [k,v] of Object.entries(j)) console.log(k, v[0], v[1].length, v[1].slice(0,300))'
+          fi
 
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'
