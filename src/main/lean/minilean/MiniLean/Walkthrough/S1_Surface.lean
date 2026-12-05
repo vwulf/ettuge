@@ -1,4 +1,5 @@
 import MiniLean.Prelude
+import MiniLean.Math
 
 /-!
 # Stage 1 — What you write
@@ -13,6 +14,8 @@ The theorem, as stated in `MiniLean.Prelude`:
 
 #mini_check two_mul_sumTo
 
+#mini_math two_mul_sumTo
+
 /-!
 There is no notation to hide anything: `mul two (sumTo n)` is exactly what the
 kernel sees. `NatEq a b` is an ordinary definition, `Eq.{1} Nat a b`, and `two`
@@ -24,3 +27,10 @@ The building blocks have the types you would expect:
 #mini_check add
 #mini_check sumTo
 #mini_check NatEq
+
+/-! Read as mathematics: -/
+
+#mini_math add
+#mini_math mul
+#mini_math sumTo
+#mini_math NatEq

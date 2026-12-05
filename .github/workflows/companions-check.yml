@@ -1,0 +1,81 @@
+name: No Magic and MiniLean companions — build and render
+
+# On pull requests: builds the No Magic and MiniLean packages (proofs, companion
+# stage pages and their pinned outputs) and renders their pages with Verso, so a
+# break shows up before the Pages build on master. The independent-kernel replay
+# stays in no-magic-check.yml, which runs on master.
+
+on:
+  pull_request:
+    paths:
+      - "src/main/lean/no-magic/**"
+      - "src/main/lean/minilean/**"
+      - "src/main/lean/leantex/**"
+      - ".github/workflows/companions-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR cancels the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [no-magic, minilean]
+    defaults:
+      run:
+        working-directory: src/main/lean/${{ matrix.pkg }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/${{ matrix.pkg }}
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      # The package's .lake with Verso and the other dependencies built. Same key
+      # as the Pages workflow's `literate` job, so the two share one cache entry.
+      # Keyed on the manifest, toolchain and lakefile only: a change to the
+      # proofs rebuilds just the package's own modules, not Verso.
+      - name: Restore Lake build
+        id: lake
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            src/main/lean/${{ matrix.pkg }}/.lake
+            !src/main/lean/${{ matrix.pkg }}/.lake/packages/mathlib/.lake
+          key: literate-lake-v1-${{ matrix.pkg }}-${{ hashFiles(format('src/main/lean/{0}/lake-manifest.json', matrix.pkg), format('src/main/lean/{0}/lean-toolchain', matrix.pkg), format('src/main/lean/{0}/lakefile.toml', matrix.pkg)) }}
+
+      - name: Build (proofs, stage pages, pinned outputs)
+        run: lake build
+
+      # The companion pages: render with Verso, to catch problems before they
+      # reach the Pages build (which deploys only from master).
+      - name: Render the literate pages
+        run: |
+          out=$(lake query :literateHtml | tail -n 1)
+          echo "Verso output: $out"
+          ls "$out" | head
+
+      - name: Save Lake build
+        if: always() && steps.lake.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            src/main/lean/${{ matrix.pkg }}/.lake
+            !src/main/lean/${{ matrix.pkg }}/.lake/packages/mathlib/.lake
+          key: literate-lake-v1-${{ matrix.pkg }}-${{ hashFiles(format('src/main/lean/{0}/lake-manifest.json', matrix.pkg), format('src/main/lean/{0}/lean-toolchain', matrix.pkg), format('src/main/lean/{0}/lakefile.toml', matrix.pkg)) }}

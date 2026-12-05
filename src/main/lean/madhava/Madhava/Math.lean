@@ -1,5 +1,6 @@
 import LeanTeXMathlib
 import LeanTeX.Extra
+import LeanTeX.Commands
 import Madhava
 
 /-!
@@ -116,12 +117,5 @@ latex_pp_app_rules (const := tsum)
     withBindingBodyUnusedName' f `j fun name body => do
       let body ← latexPP body
       return LatexData.ofString ("\\sum_{" ++ name.toLatex ++ " = 0}^{\\infty} " ++ body.latex.1)
-
-/-- `#math c` prints, as `$$ … $$` LaTeX, the statement of a theorem `c`, or the
-defining equations of a definition `c`. -/
-elab tk:"#math " id:ident : command => do
-  let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let s ← liftTermElabM <| LeanTeX.Extra.mathOf c
-  logInfoAt tk m!"$${s}$$"
 
 end Madhava.Math

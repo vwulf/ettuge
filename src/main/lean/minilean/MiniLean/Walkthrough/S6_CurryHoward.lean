@@ -1,4 +1,5 @@
 import MiniLean.Prelude
+import MiniLean.Math
 
 /-!
 # Stage 6 — Curry–Howard
@@ -38,6 +39,8 @@ proofs of `A` to proofs of `B`; to use it, apply it.
 mini_theorem modus_ponens (A B : Prop) (h : A → B) (a : A) : B := h a
 
 #mini_check modus_ponens
+
+#mini_math modus_ponens
 
 /-!
 **Induction is `Nat.rec`.** The prelude proves `succ_add` with tactics. Here is
