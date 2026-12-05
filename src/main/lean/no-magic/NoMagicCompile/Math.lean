@@ -1,5 +1,6 @@
 import LeanTeX
 import LeanTeX.Extra
+import LeanTeX.Source
 import NoMagic
 
 /-!

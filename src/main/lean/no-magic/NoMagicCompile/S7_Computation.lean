@@ -12,16 +12,22 @@ reduce to one value.
 open NoMagic
 
 /-!
-Every step below follows an equation. For `sumTo`, its own two; for `+` and `·`
-on `Nat`, the ones from Lean's core library, which recurse on the second
-argument just as MiniLean's `add` and `mul` do:
+Every step below follows an equation. For `sumTo`, its own two (see stage 1).
+For `+` and `·` on `Nat`, the definitions in Lean's core library, which recurse
+on the second argument just as MiniLean's `add` and `mul` do. Each as written,
+then as mathematics:
 -/
 
-#math sumTo
+#source Nat.add
 
 #math Nat.add
 
+#source Nat.mul
+
 #math Nat.mul
+
+/-! The kernel computes with these definitions; the `@[extern]` attribute only
+tells the compiler to use fast big-number arithmetic in compiled code. -/
 
 #reduce sumTo 4
 #reduce 2 * sumTo 3

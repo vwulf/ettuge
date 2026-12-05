@@ -206,9 +206,6 @@ constructors:
 /-- info: 12 -/
 #guard_msgs in #reduce 2 * sumTo 3
 
-/-- info: $$\begin{aligned} \sum^{0}_{i=1}i &= 0 \\ \sum^{k + 1}_{i=1}i &= \left(\sum^{k}_{i=1}i\right) + (k + 1) \end{aligned}$$ -/
-#guard_msgs in #math sumTo
-
 /-- info: $$\begin{aligned} \mathrm{add}(n, 0) &= n \\ \mathrm{add}(n, b + 1) &= \mathrm{add}(n, b) + 1 \end{aligned}$$ -/
 #guard_msgs in #math Nat.add
 
