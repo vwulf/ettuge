@@ -1,3 +1,5 @@
+import NoMagicCompile.Math
+
 /-!
 # Stage 5 — The primitives
 
@@ -12,6 +14,10 @@ recursors Lean generates from them. Neither recursor is an axiom.
 /-! Read `motive` as a proposition about `n`, and `Nat.rec` is the principle of induction. -/
 
 #check @Nat.rec
+
+/-! As mathematics: -/
+
+#math Nat.rec
 
 /-! **Equality** has one constructor: `Eq.refl a : a = a`. -/
 

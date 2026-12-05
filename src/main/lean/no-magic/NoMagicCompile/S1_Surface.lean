@@ -15,8 +15,15 @@ The output under each command is Lean's own. The same outputs are pinned in
 open NoMagic
 
 /-!
-First as mathematics. `#math` prints each statement as LaTeX, generated from the
-declaration itself, so it shows exactly what Lean proved:
+First as mathematics. `#math` prints a definition as its defining equations, and
+a theorem as its statement, generated from the declaration itself. The function:
+-/
+
+#math sumTo
+
+/-!
+Read with ∑ for `sumTo`, the two equations are the definition: the empty sum is
+0, and each step adds the next number. Then the two theorems about it:
 -/
 
 #math two_mul_sumTo

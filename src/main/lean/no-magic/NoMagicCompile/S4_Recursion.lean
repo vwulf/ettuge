@@ -1,4 +1,5 @@
 import NoMagic
+import NoMagicCompile.Math
 
 /-!
 # Stage 4 — Pattern matching becomes a recursor
@@ -30,3 +31,10 @@ values at every `m < n`.
 
 #check @sumTo.eq_1
 #check @sumTo.eq_2
+
+/-!
+`#math` reads those same two lemmas back, so the equations it prints are
+theorems about the compiled `Nat.brecOn` definition, not the source text:
+-/
+
+#math sumTo
