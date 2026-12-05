@@ -109,4 +109,63 @@ elab tk:"#math_calc " id:ident : command => do
         return "\\begin{aligned} " ++ " \\\\ ".intercalate lines.toList ++ " \\end{aligned}"
   logInfoAt tk m!"$${s}$$"
 
+/-- The connectives as symbols, not words. -/
+latex_pp_app_rules (const := And)
+  | _, #[a, b] => do
+    let a ← latexPP a
+    let b ← latexPP b
+    return a.protectRight 35 ++ LatexData.rightAssocOp " \\land " 35 ++ b.protectLeft 35
+
+latex_pp_app_rules (const := Or)
+  | _, #[a, b] => do
+    let a ← latexPP a
+    let b ← latexPP b
+    return a.protectRight 30 ++ LatexData.rightAssocOp " \\lor " 30 ++ b.protectLeft 30
+
+latex_pp_rules (kind := const.False)
+  | _ => return LatexData.atomString "\\bot"
+
+latex_pp_rules (kind := const.True)
+  | _ => return LatexData.atomString "\\top"
+
+/-! ## `#math_rules`: an inductive proposition's introduction rules -/
+
+open Meta in
+/-- `#math_rules I`, for an inductive type `I`: each constructor as an inference
+rule, its proof arguments above the line and the type it builds below. This is
+Curry–Howard read off the declaration: the constructors of `And` are the
+introduction rule for ∧. Arguments that are not proofs (such as the witness of
+`Exists`) become free variables of the rule. -/
+elab tk:"#math_rules " id:ident : command => do
+  let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
+  let s ← liftTermElabM do
+    let .inductInfo info ← getConstInfo c
+      | throwError "'{c}' is not an inductive type"
+    if info.ctors.isEmpty then
+      let t ← run_latexPP (← mkConstWithLevelParams c) {}
+      return "\\text{no rule concludes } " ++ t ++ "\\text{: it has no constructors}"
+    let rules ← info.ctors.mapM fun ctor => do
+      let ctorC ← mkConstWithLevelParams ctor
+      let t ← inferType ctorC
+      forallTelescope t fun xs concl => do
+        let fields := xs.extract info.numParams xs.size
+        let mut prems : Array String := #[]
+        let mut concl' := ""
+        if ← isProp concl then
+          -- a proposition: the proof arguments are the premises
+          for x in fields do
+            if ← isProof x then
+              prems := prems.push (← run_latexPP (← inferType x) {})
+          concl' ← run_latexPP concl {}
+        else
+          -- data: a typing rule, `x : T` for each field
+          for x in fields do
+            prems := prems.push ((← run_latexPP x {}) ++ " : " ++ (← run_latexPP (← inferType x) {}))
+          concl' := (← run_latexPP (mkAppN ctorC xs) {}) ++ " : " ++ (← run_latexPP concl {})
+        let concl := concl'
+        let name := "\\mathrm{" ++ (ctor.toString.replace "_" "\\_") ++ "}"
+        return "\\dfrac{" ++ " \\qquad ".intercalate prems.toList ++ "}{" ++ concl ++ "}\\;" ++ name
+    return " \\qquad\\qquad ".intercalate rules
+  logInfoAt tk m!"$${s}$$"
+
 end NoMagicCompile.Math

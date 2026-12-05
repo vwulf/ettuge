@@ -11,6 +11,10 @@ recursors Lean generates from them. Neither recursor is an axiom.
 
 #print Nat
 
+/-! As typing rules: `zero` is a natural number, and `succ n` is one whenever `n` is. -/
+
+#math_rules Nat
+
 /-! Read `motive` as a proposition about `n`, and `Nat.rec` is the principle of induction. -/
 
 #check @Nat.rec
@@ -31,6 +35,20 @@ theorem nat_induction (P : Nat → Prop) :
 
 #print Eq
 
+/-! As a rule: the only way to prove an equation is `a = a`. -/
+
+#math_rules Eq
+
 /-! Its recursor is "replace equals by equals": what `rw` uses. -/
 
 #check @Eq.rec
+
+/-!
+As mathematics, with the motive a proposition `P`: `Eq.rec` at `Prop` is
+substitution of equals, and this theorem is proved by `Eq.rec` alone.
+-/
+
+theorem eq_subst {α : Type} (P : α → Prop) {a b : α} : a = b → P a → P b :=
+  fun h pa => Eq.rec (motive := fun x _ => P x) pa h
+
+#math eq_subst
