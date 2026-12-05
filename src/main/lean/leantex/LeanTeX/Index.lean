@@ -41,6 +41,8 @@ elab "#math_index " pkg:str " [" skip:str,* "] " out:str : command => do
     unless root.isPrefixOf mod && !skipNames.contains mod.toString do continue
     unless info matches .thmInfo _ || info matches .defnInfo _ do continue
     if isAuxiliary env c then continue
+    -- only what a reader wrote: generated declarations have no source range
+    if (← findDeclarationRanges? c).isNone then continue
     let tex? ← liftTermElabM do
       try some <$> LeanTeX.Extra.mathOf c catch _ => pure none
     if let some tex := tex? then

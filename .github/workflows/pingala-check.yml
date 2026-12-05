@@ -68,13 +68,10 @@ jobs:
         run: |
           lake build +LeanTeX.Index
           lake env lean scripts/math_index.lean
-          head -c 600 math-index.js; echo
+          head -c 300 math-index.js; echo
           out=$(lake query :literateHtml | tail -n 1)
           echo "Verso output: $out"
           ls "$out" | head
-          # where a declaration sits in the rendered page (for leantex.js)
-          f=$(find "$out" -path '*/Pi/*.html' -o -path '*/Nashta/*.html' | head -1)
-          [ -n "$f" ] && grep -o '.\{300\}data-binding="const-[A-Za-z.]*\(R_bounds\|nashta\)".\{100\}' "$f" | head -2 || true
 
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'
