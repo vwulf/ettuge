@@ -168,6 +168,8 @@ jobs:
           cp src/main/md/pl/pingala-read-the-verse.md docs/FP/
           cp src/main/md/pl/virahanka-matra-meru.md docs/FP/
           cp src/main/md/pl/madhava-read-the-verse.md docs/FP/
+          cp src/main/md/pl/katapayadi-phrases.md docs/FP/
+          cp src/main/md/pl/panini-semantics-survey.md docs/FP/
           cp src/main/md/pl/decision-points-as-effects.md docs/FP/
           cp src/main/md/pl/decision-cascade.png src/main/md/pl/latency-ladder.png docs/FP/
           # haskell/
@@ -1013,6 +1015,8 @@ jobs:
                   ('docs/FP/pingala-read-the-verse.md',   'Piṅgala: Sūtra to Lean Proof (WIP)', 1),
                   ('docs/FP/virahanka-matra-meru.md',     'Virahāṅka: the Mātrā-meru (WIP)', 2),
                   ('docs/FP/madhava-read-the-verse.md',   'Mādhava: the π Series (WIP)', 3),
+                  ('docs/FP/katapayadi-phrases.md',       'Kaṭapayādi Phrases: Double Meanings (WIP)', 4),
+                  ('docs/FP/panini-semantics-survey.md',  'Semantics in Pāṇini and Number Encodings (WIP)', 5),
               ]),
               # Articles of this thread stay under ಕನ್ನಡ › Eke; the hub links to them.
               ('scripts-and-numerals.md', 'Scripts and Numerals', 3, [], []),
