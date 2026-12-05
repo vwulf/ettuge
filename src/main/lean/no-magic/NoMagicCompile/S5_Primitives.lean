@@ -15,9 +15,17 @@ recursors Lean generates from them. Neither recursor is an axiom.
 
 #check @Nat.rec
 
-/-! As mathematics: -/
+/-!
+As mathematics, with the motive returning a proposition: `Nat.rec` at `Prop` is
+literally the principle of induction, so this theorem is proved by `Nat.rec`
+itself, with nothing else.
+-/
 
-#math Nat.rec
+theorem nat_induction (motive : Nat → Prop) :
+    motive 0 → (∀ n, motive n → motive (n + 1)) → ∀ t, motive t :=
+  fun z s t => Nat.rec z s t
+
+#math nat_induction
 
 /-! **Equality** has one constructor: `Eq.refl a : a = a`. -/
 
