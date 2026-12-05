@@ -1,6 +1,6 @@
 # Lean, Foundations, and the AI Formalization of Mathematics
 
-*Started Nov 1, 2026 · last updated Nov 27, 2026 · Vishwas*
+*Started Nov 1, 2026 · last updated Dec 4, 2026 · Vishwas*
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -48,6 +48,7 @@
   - [18.2 Other announcements](#s18-2)
   - [18.3 What the week shows](#s18-3)
 - [19. November 21–27, 2026: a shorter RH proof, and circuit lower bounds](#s19)
+- [20. November 28 – December 4, 2026: ERH, Ramanujan–Petersson, and an exotic 4-sphere](#s20)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
@@ -71,6 +72,7 @@ Lean 4 is the de facto platform for AI-assisted formalization of mathematics, an
 - **Nov 11–12, 2026:** Axiom formalized Faltings' theorem on its Stacks library; OpenAI's \~1M-line Yang–Mills existence proof was released as Lean only, and Armstrong and Hairer began reverse-engineering a readable proof.
 - **Nov 13–21, 2026:** Alpöge and Claude released a 17.4M-line Lean proof of RH and GRH with no written proof, and on Nov 21 the Lean and Mathlib communities, endorsed by the Lean FRO, certified the RH proof correct; Axiom and Google independently formalized the Weil conjectures.
 - **Nov 23–25, 2026:** Claude rewrote the RH proof in \~300K lines (a \~76K compact edition too), and Anthropic and OpenAI both claimed VP ≠ VNP with Lean proofs whose definitions are not yet checked (section 19).
+- **Nov 29 – Dec 4, 2026:** Axiom posted a conditional Lean proof of ERH for totally real and CM fields and an unconditional new-route proof of Ramanujan–Petersson. OpenAI claimed to disprove the smooth 4D Poincaré conjecture, but its Lean proof has not yet been built in public (section 20).
 
 **Companion page:** the [Math Deep Dives](https://vwulf.github.io/ettuge/Deep-Dives/math) work through the mathematics behind many results here (UGC, quasi-RH, RH and GRH, Navier–Stokes, Yang–Mills, the formalized textbooks). Sections below link the matching entries.
 
@@ -811,6 +813,8 @@ The two GRH claims arrived in opposite shapes: one machine-checked and now certi
 
 **Deep dives:** [The claim](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-claim) · [Verified by the Lean and Mathlib communities](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-verified) · [What to check in the Lean](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-lean-checklist) · [The deduction chain](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-deduction-chain) · [How it descends from quasi-RH](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-from-quasi-rh) · [What follows](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-consequences) · [Masullo's human GRH draft](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#masullo-grh)
 
+**Since then:** [Start here: how the proof was found](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-start) · [Holtz's conditional reduction (Dec 2)](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-holtz) · [The Nov 25 rewrite](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-rewrite)
+
 ### 18.2 Other announcements {#s18-2}
 
 | Date | Result | Who | Notes |
@@ -853,6 +857,25 @@ The week after the RH certification brought a 50-fold shorter RH proof and Lean-
 - **Coverage (section 6) barely moves.** These are new theorems, not existing literature; only the RH rewrite adds a second, far smaller route to material already counted.
 
 **Deep dives:** [The RH rewrite](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-rewrite) · [VP ≠ VNP](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#vp-vnp) · [ω = 9/4](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#matmul-nine-fourths) · [The Euclidean tensor spectrum behind them](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#tensor-spectrum) · [Fourier transform in N√log N](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#fft-sqrt-log) · [L\[1/3\] factoring](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#factoring-l13)
+
+[↑ Contents](#contents)
+
+## 20. November 28 – December 4, 2026: ERH, Ramanujan–Petersson, and an exotic 4-sphere {#s20}
+
+Three famous problems got Lean claims this week, each checked to a different degree. Axiom gave a conditional proof of the Extended Riemann Hypothesis for two large classes of number fields and an unconditional new proof of the Ramanujan–Petersson bound. OpenAI claimed that the smooth 4D Poincaré conjecture is false, but its Lean proof has not yet been built in public.
+
+| Date | Result | Lean status | What remains |
+| --- | --- | --- | --- |
+| Dec 4 | OpenAI: the smooth 4D Poincaré conjecture is false (exotic 4-spheres exist). Six manuscripts, about 465 pages, inside a 736-manuscript repository release | One target, "the smooth Poincaré conjecture is false in dimension four", adapted from DeepMind's Formal Conjectures and Junyan Xu's mathlib work; only the three standard axioms allowed. The Lean proof uses a different argument from the papers. Lean and Comparator were not run when it was merged | A public build; review by four-manifold specialists |
+| Nov 29–30 | Axiom: the Ramanujan–Petersson bound \|aₚ\| ≤ 2p^((k−1)/2) for holomorphic cusp forms of weight k ≥ 2, any level and character, by a new route through open modular curves | 698 files, 106,040 lines. Comparator allows only the three standard axioms and no external theorems. Builds on Axiom's curve case of Weil II from its Stacks library | Already a theorem (Deligne, 1974), so only the route is new. Not yet independently reproduced |
+| Nov 29 | Axiom: ERH for the Dedekind zeta functions of all totally real and CM fields ([arXiv 2612.00545](https://arxiv.org/abs/2612.00545), first posted on Hexagon) | Conditional: three published results are taken as axioms (Yuan–Zhang's averaged Colmez formula, Dasgupta–Kakde's strong Brumer–Stark theorem, and a Dasgupta et al. 2-adic result). Lean proves there are no zeros to the right of 1/2; the step to the critical line uses the functional equation in the paper, not Lean | Whether the three axioms state the cited theorems faithfully; peer review |
+
+- **Three meanings of "in Lean".** Ramanujan–Petersson is unconditional with a Comparator setup. ERH is conditional on axioms the reader must audit. 4D Poincaré is stated but not yet built. Buzzard's four questions (section 11.1) separate them.
+- **ERH goes beyond ℚ.** Alpöge's proof covers the Riemann zeta function and Dirichlet L-functions over ℚ. Axiom's covers the Dedekind zeta functions of totally real and CM fields, where the previous bound for all number fields only ruled out zeros to the right of 31/32 (the quasi-RH line of work).
+- **Statement fidelity helps the topology claim.** The 4D target reuses a statement written by others before the claim, as RH reused mathlib's `RiemannHypothesis`. A public build is still needed before it counts as kernel-checked.
+- **Coverage (section 6).** Ramanujan–Petersson adds a second formalized route to Deligne's bound on top of Axiom's Weil formalization. ERH and the 4D disproof are new results, not existing literature.
+
+**Deep dives:** [Quasi-RH, the earlier zero-free bounds](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#quasi-rh) · [What follows from RH](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-consequences)
 
 [↑ Contents](#contents)
 
@@ -952,6 +975,10 @@ Sections 1–3 (foundations, HoTT, Rocq) draw on general knowledge of the system
 - [No Magic: Proving 1 + 2 + … + n = n(n+1)/2 from paper to Lean's kernel](https://vwulf.github.io/ettuge/FP/lean-no-magic) and [MiniLean](https://vwulf.github.io/ettuge/FP/minilean) (beginner entry points on this site)
 - [lsernau/grh-lean: the condensed RH/GRH proof (Nov 25, 2026)](https://github.com/lsernau/grh-lean)
 - [anthropics/formal-math: VP ≠ VNP (Nov 23, 2026)](https://github.com/anthropics/formal-math)
+- [On the Extended Riemann Hypothesis for Totally Real and CM Fields (arXiv 2612.00545)](https://arxiv.org/abs/2612.00545)
+- [AxiomMath/RamanujanPetersson](https://github.com/AxiomMath/RamanujanPetersson)
+- [AxiomMath/erh-totally-real](https://github.com/AxiomMath/erh-totally-real)
+- [OpenAI math repository (Dec 4 release, smooth 4D Poincaré)](https://github.com/openai/math)
 - [Alpöge, Remark (RH/GRH)](https://alpo.ge/remark.pdf)
 - [Lean and Mathlib communities, Lean verification of the Riemann Hypothesis (Nov 21, 2026)](https://leanprover-community.github.io/blog/posts/riemann-hypothesis/)
 - [leanprover-community/riemann-hypothesis: Comparator setup and mirror](https://github.com/leanprover-community/riemann-hypothesis)
