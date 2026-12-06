@@ -2,7 +2,7 @@
 
 *Started Nov 26, 2026 · last updated Nov 30, 2026 · Vishwas*
 
-> **Work in progress.** MiniLean now exists: [`src/main/lean/minilean`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/minilean), about 1,400 lines of Lean 4. It builds with Lean 4.36.0, and the build checks every proof on this page with MiniLean's own kernel. Its companion, [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/), walks the sum formula through MiniLean stage by stage, with the kernel's source alongside. [How a Theorem Prover Is Written](minilean-step-by-step.md) goes one level deeper: it follows one proof through MiniLean's code, function by function.
+> **Work in progress.** MiniLean now exists: [`src/main/lean/minilean`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/minilean), about 1,400 lines of Lean 4. It builds with Lean 4.36.0, and the build checks every proof on this page with MiniLean's own kernel. Its companion, [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/), walks the sum formula through MiniLean stage by stage, with the kernel's source alongside. [How a Theorem Prover Is Written](minilean-step-by-step.md) goes one level deeper: it follows one proof through MiniLean's code, function by function. The paper version, [No Magic, Top Down](minilean-paper.pdf) (PDF, 10 pages), writes the same development as mathematics: the proof line by line, then the tactics, typing rules, reduction and conversion as inference rules, each linked to the Lean it was read from.
 
 > **New to the terms?** [A Short Primer](lean-primer.md) defines the words used here (β, δ, ι, whnf, de Bruijn indices, judgments, motive, model, …) in a page.
 
@@ -382,7 +382,8 @@ rebuilds the two environments separately and requires the prelude's `two_mul_sum
 1. **The companion, [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/)**, now exists. The first companion showed Lean's *output* at each stage; this one shows MiniLean doing each stage, with `#mini_trace` printing every β, δ and ι step, and the source of every kernel module on the same site.
 2. **[How a Theorem Prover Is Written](minilean-step-by-step.md)** follows one proof, `zero_add`, through MiniLean's code one function at a time, from Lean's parser to the kernel's derivation, with the real output of each step.
 3. **[Validating MiniLean](minilean-validation.md)** plans the way from today's pinned tests to a proof that everything MiniLean accepts is true, phase by phase, with Lean 4's verified kernels as the comparison.
-4. **Later, perhaps:** translate Lean's own proof term into MiniLean and check it there. That would mean handling numerals, instances and `Nat.brecOn`, so it is a project of its own.
+4. **[No Magic, Top Down](minilean-paper.pdf)** (PDF) is the paper version: the theorem and its nine lemmas as line-by-line calculations, then each layer below as equations and inference rules, every one linked to its line of Lean.
+5. **Later, perhaps:** translate Lean's own proof term into MiniLean and check it there. That would mean handling numerals, instances and `Nat.brecOn`, so it is a project of its own.
 
 [↑ Contents](#contents)
 
@@ -390,6 +391,7 @@ rebuilds the two environments separately and requires the prelude's `two_mul_sum
 
 - Hideaki Takahashi, [MiniLean4](https://learn.h5i.dev/): a kernel for a small dependent type theory, built up chapter by chapter in Rust, with tactics and the leanmini script language
 - [`src/main/lean/minilean`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/minilean): this MiniLean, in Lean 4
+- Vishwas Srinivasan, [No Magic, Top Down: The Sum Formula, from Calculation to a Fifteen-Rule Kernel](minilean-paper.pdf) (PDF; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/minilean-paper)): this article and No Magic as a paper, with full references
 - [No Magic: Proving 1 + 2 + … + n = n(n+1)/2 from Paper to Lean's Kernel](lean-no-magic.md)
 - [No Magic, compiled](https://vwulf.github.io/ettuge/FP/no-magic-literate/): the companion, one stage per page, as literate Lean
 - [Lean and AI Formalization](lean-ai-formalization.md), §1 (Lean's type theory) and §11 (kernel trust)
