@@ -1,0 +1,852 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools,stmaryrd}
+\usepackage{mathpartir}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the Lean.
+%   \lean{Page}{Anchor}{text}  -> literate (Verso) page, declaration anchor
+%   \sec{Page}{heading}{text}  -> literate page, section heading anchor
+%   \src{File}{line}           -> GitHub source, pinned to one commit
+% Verso anchors: every "." and "?" of the qualified name becomes "___".
+% ---------------------------------------------------------------------------
+\newcommand\lit{https://vwulf.github.io/ettuge/FP/minilean-literate/MiniLean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/e1e15633ab1e5ffa1bfab3a1aa8d8d52b11b9476/src/main/lean/minilean/MiniLean/}
+\newcommand\lean[3]{\href{\lit #1/\#MiniLean___#2}{\textsf{#3}}}
+\newcommand\seclink[3]{\href{\lit #1/\##2}{\textsf{#3}}}
+\newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\rn[1]{{\normalfont\textsc{#1}}}
+
+% Notation
+\newcommand\Sort{\mathsf{Sort}}
+\newcommand\Prop{\mathsf{Prop}}
+\newcommand\Type{\mathsf{Type}}
+\newcommand\N{\mathbb{N}}
+\newcommand\imax{\mathop{\mathsf{imax}}}
+\newcommand\lmax{\mathop{\mathsf{max}}}
+\newcommand\lsucc{\mathsf{S}}
+\newcommand\cst[1]{\mathsf{#1}}
+\newcommand\rec[1]{\mathsf{#1.rec}}
+\newcommand\whnf{\mathop{\mathsf{whnf}}}
+\newcommand\infers{\Rightarrow}
+\newcommand\checks{\Leftarrow}
+\newcommand\defeq{\equiv}
+\newcommand\red{\longrightarrow}
+\newcommand\opn[2]{#1^{#2}}             % open binder body with a local
+\newcommand\cls[2]{\langle #2\rangle #1} % close local #2 in #1
+\newcommand\sem[1]{\llbracket #1\rrbracket}
+\newcommand\ctx{\Gamma}
+\newcommand\sig{\Sigma}
+\newcommand\goal[2]{#1 \vdash {?} : #2}
+\newcommand\by[1]{\quad\text{\small\{#1\}}}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{claim}{Claim}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\title{No Magic, Top Down:\\[2pt]
+\large The Sum Formula, from Calculation to a Fifteen-Rule Kernel}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We take one theorem, $2\cdot\sum_{i=1}^{n} i = n(n+1)$, and descend from its
+pencil-and-paper proof to the type checker that accepts it, one layer at a
+time: calculation, lemmas, recursive definitions, inductive types, tactics,
+elaboration, and finally the kernel's typing, reduction and conversion rules.
+Each layer is presented as mathematics (equations and inference rules) and
+every formula is a link to the line of Lean that implements it in
+\emph{MiniLean}, a small checker for a fragment of Lean's type theory
+\cite{carneiro2019} written in Lean~4 \cite{lean4} after Takahashi's
+MiniLean4 \cite{minilean4}. The rules are read off the code; the code is the specification.
+\end{abstract}
+
+\paragraph{How to read the links.}
+Rule names and sans-serif identifiers link to the literate (Verso \cite{verso}) rendering
+of MiniLean, e.g.\ \lean{Kernel}{infer}{infer}; the small
+\src{Kernel}{176} tags link to the source line on GitHub, pinned to commit
+\texttt{e1e1563}. Every displayed formula in
+\cref{sec:theorem,sec:lemmas,sec:defs} is what MiniLean's
+\texttt{\#mini\_math} (\href{\lit Walkthrough/S6_CurryHoward/}{\textsf{S6}}) reading prints for the
+corresponding declaration; everything below \cref{sec:tactics} is a
+transcription of the checker's code into rules.
+
+\tableofcontents
+\bigskip
+
+%=============================================================================
+\section{The theorem}\label{sec:theorem}
+%=============================================================================
+
+\begin{theorem}[\texttt{two\_mul\_sumTo}, \src{Prelude}{121}]
+\label{thm:main}
+$\forall n : \N,\ 2\cdot\sum_{i=1}^{n} i = n\cdot(n+1).$
+\end{theorem}
+
+\noindent
+Division is avoided on purpose: MiniLean's $\N$ has only $0$ and $+1$.
+Here $\sum_{i=1}^{n} i$ is the reading of $\cst{sumTo}\ n$, $\cdot$ of
+$\cst{mul}$, $+$ of $\cst{add}$, $x+1$ of $\cst{Nat.succ}\ x$, and $=$ of
+$\cst{NatEq}$ (\cref{sec:defs}).
+\seclink{Prelude}{The-theorem}{[literate page]}
+
+\subsection{The proof, line by line}
+
+The Lean proof is five lines (\src{Prelude}{122}--\src{Prelude}{126}). Below,
+each line of the script is one line of the calculation; the right-hand column
+says which tactic did it, and in braces which kernel mechanism makes the step
+legal. $\rhd$ marks a step the kernel checks by \emph{computation}
+(definitional equality, \cref{sec:conv}); every other step is a rewrite, which
+the tactic turns into an application of $\rec{Eq}$ (\cref{sec:tactics}).
+
+\paragraph{Base case} (\texttt{induction n}, \src{Prelude}{122}; \texttt{refl}, \src{Prelude}{123})
+\[
+2\cdot\textstyle\sum_{i=1}^{0} i \;\rhd\; 0 \;\lhd\; 0\cdot(0+1)
+\by{both sides reduce to $0$ by $\delta$ and $\iota$}
+\]
+
+\paragraph{Step} (\texttt{intro k ih}, \src{Prelude}{124}), with
+$\mathit{ih} : 2\cdot\sum_{i=1}^{k} i = k\cdot(k+1)$:
+\[
+\begin{array}{r@{\;}l@{\qquad}l}
+ & 2\cdot\sum_{i=1}^{k+1} i \;=\; (k+1)\cdot(k+1+1) & \text{goal from } \rec{Nat}\\[2pt]
+\rhd & 2\cdot\bigl(\sum_{i=1}^{k} i + (k+1)\bigr) = (k+1)\cdot(k+1+1)
+   & \texttt{show}\ \src{Prelude}{125}\ \by{$\delta$ $\cst{sumTo}$, $\iota$ $\rec{Nat}$}\\[2pt]
+= & 2\cdot\sum_{i=1}^{k} i + 2\cdot(k+1) = \cdots
+   & \texttt{rw [mul\_add]}\ \src{Prelude}{126}\\[2pt]
+= & k\cdot(k+1) + 2\cdot(k+1) = \cdots
+   & \texttt{rw [ih]}\\[2pt]
+= & (k+2)\cdot(k+1) = \cdots
+   & \texttt{rw [$\leftarrow$ add\_mul]}\\[2pt]
+= & (k+1)\cdot(k+2) = (k+1)\cdot(k+1+1)
+   & \texttt{rw [mul\_comm (k+2) (k+1)]}\\[2pt]
+\rhd & \text{closed} & \texttt{refl}\ \by{$k+2 \red_{\delta\iota} k+1+1$}
+\end{array}
+\]
+The last step is the only place where the numeral $2$ has to be taken apart:
+$k+2$ is $\cst{add}\ k\ \cst{two}$, which unfolds ($\delta$) and runs
+($\iota$, twice) to $\cst{succ}\,(\cst{succ}\ k)$. The tactic \texttt{rw} tries
+\texttt{refl} after its last rule (\lean{Tactic}{rwOne}{rwOne}), so no
+explicit \texttt{refl} is written.
+
+\subsection{What the kernel says about two instances}
+
+The same definitions decide closed instances by evaluation alone
+(\src{Prelude}{137}--\src{Prelude}{138}):
+\[
+\vdash \cst{Eq.refl}\ \N\ 12 \checks 2\cdot\textstyle\sum_{i=1}^{3} i = 12
+\qquad\qquad
+\nvdash \cst{Eq.refl}\ \N\ 13 \checks 2\cdot\textstyle\sum_{i=1}^{3} i = 13 .
+\]
+No induction is involved: the conversion check of \cref{sec:conv} normalises
+both sides.
+
+%=============================================================================
+\section{The lemmas, line by line}\label{sec:lemmas}
+%=============================================================================
+
+Lean's library supplied distributivity and commutativity; MiniLean starts from
+an empty environment, so each is proved (\seclink{Prelude}{The-lemmas}{literate
+page}). All but the last are by induction on the variable written last.
+Notation as in \cref{sec:theorem}; ``$\rhd$'' is a computation step,
+``$=$'' a rewrite.
+
+\begin{center}
+\renewcommand\arraystretch{1.25}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Lemma & Statement & Source\\
+\midrule
+\texttt{zero\_add}  & $0+n = n$ & \src{Prelude}{56}\\
+\texttt{succ\_add}  & $(m+1)+n = (m+n)+1$ & \src{Prelude}{63}\\
+\texttt{add\_comm}  & $m+n = n+m$ & \src{Prelude}{70}\\
+\texttt{add\_assoc} & $(a+b)+c = a+(b+c)$ & \src{Prelude}{78}\\
+\texttt{mul\_add}   & $a\cdot(b+c) = a\cdot b + a\cdot c$ & \src{Prelude}{85}\\
+\texttt{zero\_mul}  & $0\cdot n = 0$ & \src{Prelude}{92}\\
+\texttt{succ\_mul}  & $(m+1)\cdot n = m\cdot n + n$ & \src{Prelude}{99}\\
+\texttt{mul\_comm}  & $m\cdot n = n\cdot m$ & \src{Prelude}{106}\\
+\texttt{add\_mul}   & $(a+b)\cdot c = a\cdot c + b\cdot c$ & \src{Prelude}{114}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent In every inductive proof below the base case is closed by computation
+unless shown otherwise, and the step case starts from
+$\mathit{ih}$ = the statement at $k$.
+
+\newcommand\step[3]{#1 & #2 & #3\\[1pt]}
+\newenvironment{chain}{\[\begin{array}{r@{\;}l@{\qquad}l}}{\end{array}\]}
+
+\paragraph{\texttt{zero\_add}.} Base $0+0\rhd 0$ \src{Prelude}{58}. Step:
+\begin{chain}
+\step{\rhd}{(0+k)+1 = k+1}{\texttt{show}\ \src{Prelude}{60}}
+\step{=}{k+1 = k+1}{\texttt{rw [ih]}\ \src{Prelude}{61}}
+\end{chain}
+
+\paragraph{\texttt{succ\_add}.} Base \src{Prelude}{65}. Step:
+\begin{chain}
+\step{\rhd}{((m+1)+k)+1 = ((m+k)+1)+1}{\texttt{show}\ \src{Prelude}{67}}
+\step{=}{((m+k)+1)+1 = ((m+k)+1)+1}{\texttt{rw [ih]}\ \src{Prelude}{68}}
+\end{chain}
+
+\paragraph{\texttt{add\_comm}.} Base, not by computation alone:
+\begin{chain}
+\step{\rhd}{m = 0+m}{\texttt{show}\ \src{Prelude}{72}\by{$m+0\red_\iota m$}}
+\step{=}{m = m}{\texttt{rw [zero\_add]}\ \src{Prelude}{73}}
+\end{chain}
+Step:
+\begin{chain}
+\step{\rhd}{(m+k)+1 = (k+1)+m}{\texttt{show}\ \src{Prelude}{75}}
+\step{=}{(m+k)+1 = (k+m)+1}{\texttt{rw [succ\_add]}\ \src{Prelude}{76}}
+\step{=}{(k+m)+1 = (k+m)+1}{\texttt{rw [ih]}}
+\end{chain}
+
+\paragraph{\texttt{add\_assoc}.} Base \src{Prelude}{80}. Step:
+\begin{chain}
+\step{\rhd}{((a+b)+k)+1 = (a+(b+k))+1}{\texttt{show}\ \src{Prelude}{82}}
+\step{=}{(a+(b+k))+1 = (a+(b+k))+1}{\texttt{rw [ih]}\ \src{Prelude}{83}}
+\end{chain}
+
+\paragraph{\texttt{mul\_add}.} Base $a\cdot(b+0)\rhd a\cdot b \lhd a\cdot b + a\cdot 0$ \src{Prelude}{87}. Step:
+\begin{chain}
+\step{\rhd}{a\cdot(b+k)+a = a\cdot b + (a\cdot k + a)}{\texttt{show}\ \src{Prelude}{89}}
+\step{=}{(a\cdot b + a\cdot k)+a = a\cdot b + (a\cdot k + a)}{\texttt{rw [ih]}\ \src{Prelude}{90}}
+\step{=}{a\cdot b + (a\cdot k + a) = a\cdot b + (a\cdot k + a)}{\texttt{rw [add\_assoc]}}
+\end{chain}
+
+\paragraph{\texttt{zero\_mul}.} Base \src{Prelude}{94}. Step:
+\begin{chain}
+\step{\rhd}{0\cdot k + 0 = 0}{\texttt{show}\ \src{Prelude}{96}}
+\step{=}{0+0 = 0 \;\rhd\; \text{closed}}{\texttt{rw [ih]}\ \src{Prelude}{97}}
+\end{chain}
+
+\paragraph{\texttt{succ\_mul}.} Base \src{Prelude}{101}. Step (four rewrites, \src{Prelude}{104}):
+\begin{chain}
+\step{\rhd}{((m+1)\cdot k + m)+1 = ((m\cdot k + m)+k)+1}{\texttt{show}\ \src{Prelude}{103}}
+\step{=}{((m\cdot k + k)+m)+1 = \cdots}{\texttt{rw [ih]}}
+\step{=}{(m\cdot k + (k+m))+1 = \cdots}{\texttt{rw [add\_assoc]}\by{first match, left side}}
+\step{=}{\cdots = (m\cdot k + (m+k))+1}{\texttt{rw [add\_assoc]}\by{first match now on the right}}
+\step{=}{(m\cdot k + (m+k))+1 = (m\cdot k + (m+k))+1}{\texttt{rw [add\_comm k m]}}
+\end{chain}
+The two identical-looking \texttt{add\_assoc} rewrites act on different sides
+because \texttt{rw} rewrites the \emph{first} instance in an
+outermost-first, left-to-right traversal (\lean{Tactic}{findMatch}{findMatch},
+\src{Tactic}{79}), and after the first rewrite the left side no longer has one.
+
+\paragraph{\texttt{mul\_comm}.} Base:
+\begin{chain}
+\step{\rhd}{0 = 0\cdot m}{\texttt{show}\ \src{Prelude}{108}}
+\step{=}{0 = 0}{\texttt{rw [zero\_mul]}\ \src{Prelude}{109}}
+\end{chain}
+Step:
+\begin{chain}
+\step{\rhd}{m\cdot k + m = (k+1)\cdot m}{\texttt{show}\ \src{Prelude}{111}}
+\step{=}{m\cdot k + m = k\cdot m + m}{\texttt{rw [succ\_mul]}\ \src{Prelude}{112}}
+\step{=}{k\cdot m + m = k\cdot m + m}{\texttt{rw [ih]}}
+\end{chain}
+
+\paragraph{\texttt{add\_mul}} (no induction, \src{Prelude}{115}):
+\begin{chain}
+\step{}{(a+b)\cdot c = a\cdot c + b\cdot c}{}
+\step{=}{c\cdot(a+b) = a\cdot c + b\cdot c}{\texttt{rw [mul\_comm]}}
+\step{=}{c\cdot a + c\cdot b = a\cdot c + b\cdot c}{\texttt{rw [mul\_add]}}
+\step{=}{a\cdot c + c\cdot b = a\cdot c + b\cdot c}{\texttt{rw [mul\_comm c a]}}
+\step{=}{a\cdot c + b\cdot c = a\cdot c + b\cdot c}{\texttt{rw [mul\_comm c b]}}
+\end{chain}
+
+%=============================================================================
+\section{Definitions and inductive types}\label{sec:defs}
+%=============================================================================
+
+\subsection{Two inductive types}
+\seclink{Prelude}{Two-inductive-types}{[literate page]}
+The whole development rests on two declarations (\src{Prelude}{16},
+\src{Prelude}{20}), shown as the inference rules their constructors are:
+\begin{mathpar}
+\inferrule{ }{\cst{zero} : \N}\;\cst{Nat.zero}
+\and
+\inferrule{n : \N}{\cst{succ}(n) : \N}\;\cst{Nat.succ}
+\and
+\inferrule{ }{a = a}\;\cst{Eq.refl}
+\end{mathpar}
+where $\N : \Type$ and $\cst{Eq}.\{u\} : \Pi(\alpha:\Sort u).\ \alpha\to\alpha\to\Prop$
+has $\alpha$ and $a$ as parameters and the right-hand side as an index.
+From these the kernel \emph{generates} (\cref{sec:inductive}) the recursors
+\begin{align*}
+\rec{Nat}.\{w\} &: \Pi(P:\N\to\Sort\,w).\ P\,0 \to (\Pi(n:\N).\ P\,n\to P\,(n+1)) \to \Pi(t:\N).\ P\,t\\
+\rec{Eq}.\{w,u\} &: \Pi(\alpha:\Sort u)(a:\alpha)(P:\Pi(b:\alpha).\ a=b\to\Sort\,w).\ P\,a\,(\cst{refl}\,a)\to\Pi(b:\alpha)(t:a=b).\ P\,b\,t
+\end{align*}
+with computation rules ($\iota$)
+\begin{gather*}
+\rec{Nat}\ P\ z\ s\ 0 \red z \qquad
+\rec{Nat}\ P\ z\ s\ (n+1) \red s\ n\ (\rec{Nat}\ P\ z\ s\ n) \\
+\rec{Eq}\ \alpha\ a\ P\ m\ a\ (\cst{refl}\ \alpha\ a) \red m .
+\end{gather*}
+$\rec{Nat}$ is induction and primitive recursion at once; $\rec{Eq}$ is
+transport, ``replace equals by equals''. Generating eliminators from
+constructors follows the Calculus of Inductive Constructions
+\cite{coquandhuet88,coquandpaulin90,paulin93}; $\cst{Eq}$ is an inductive
+family in Dybjer's sense \cite{dybjer94}.
+
+\subsection{Definitions as recursion equations}
+\seclink{Prelude}{Definitions}{[literate page]}
+Each definition is a single $\rec{Nat}$ term (\src{Prelude}{36}--\src{Prelude}{46});
+its two $\iota$-rules are the familiar equations:
+\[
+\begin{aligned}
+m+0 &= m & m\cdot 0 &= 0 & \textstyle\sum_{i=1}^{0} i &= 0\\
+m+(k+1) &= (m+k)+1 & m\cdot(k+1) &= m\cdot k + m & \textstyle\sum_{i=1}^{k+1} i &= \textstyle\sum_{i=1}^{k} i + (k+1)
+\end{aligned}
+\]
+with $a = b \coloneqq \cst{Eq}.\{1\}\ \N\ a\ b$, $2 \coloneqq 0+1+1$, $3\coloneqq 2+1$.
+These equations are not axioms: they hold \emph{by computation}
+($\delta$ then $\iota$), which is what every $\rhd$ in
+\cref{sec:theorem,sec:lemmas} uses.
+
+%=============================================================================
+\section{Tactics: from scripts to proof terms}\label{sec:tactics}
+%=============================================================================
+
+Nothing so far is trusted. A tactic script is a program that \emph{builds a
+term}; only the term reaches the kernel. (\lean{Tactic}{runTac}{runTac},
+\src{Tactic}{154}.)
+
+\begin{definition}[Goals and builders]
+A goal $\goal{\ctx}{T}$ is a context of locals and a target
+(\lean{Tactic}{Goal}{Goal}). A tactic maps a goal to subgoals
+$G_1,\dots,G_n$ and a \emph{builder}
+$\beta : \mathrm{Term}^n \to \mathrm{Term}$ (\lean{Tactic}{Builder}{Builder}).
+We write
+$\goal{\ctx}{T} \;\leadsto\; G_1,\dots,G_n \;\triangleright\; \beta$.
+\lean{Tactic}{solve}{solve} runs the script depth-first and composes builders.
+\end{definition}
+
+\begin{mathpar}
+\inferrule*[right=\lean{Tactic}{Tac___intro}{intro}~\src{Tactic}{156}]
+ {\whnf T = \Pi(y{:}D).B \\ x \text{ fresh}}
+ {\goal{\ctx}{T} \leadsto \goal{\ctx,x{:}D}{\opn{B}{x}} \;\triangleright\; p \mapsto \lambda(x{:}D).\cls{p}{x}}
+\and
+\inferrule*[right=\lean{Tactic}{Tac___exact}{exact}~\src{Tactic}{161}]
+ {\ctx \vdash r \leadsto e \\ \ctx \vdash e \checks T}
+ {\goal{\ctx}{T} \leadsto \cdot \;\triangleright\; e}
+\and
+\inferrule*[right=\lean{Tactic}{tryRefl}{refl}~\src{Tactic}{105}]
+ {\whnf T = \cst{Eq}.\{u\}\ \alpha\ a\ b \\ a \defeq b}
+ {\goal{\ctx}{T} \leadsto \cdot \;\triangleright\; \cst{Eq.refl}.\{u\}\ \alpha\ a}
+\and
+\inferrule*[right=\lean{Tactic}{Tac___show_}{show}~\src{Tactic}{169}]
+ {\ctx \vdash r \leadsto T' \\ T' \defeq T}
+ {\goal{\ctx}{T} \leadsto \goal{\ctx}{T'} \;\triangleright\; p\mapsto p}
+\end{mathpar}
+
+\paragraph{Induction} (\lean{Tactic}{Tac___induction}{induction}, \src{Tactic}{174}).
+For $(x : I\ \bar p) \in \ctx$ with $I$ a non-indexed inductive type with
+constructors $c_1,\dots,c_n$, no other local depending on $x$, and
+$\ctx\vdash T \infers \Sort\ \ell$ (with $\ell\defeq 0$ unless $I$ has large
+elimination):
+\[
+\goal{\ctx}{T} \;\leadsto\; \goal{\ctx\setminus x}{M_1},\dots,\goal{\ctx\setminus x}{M_n}
+\;\triangleright\; \bar m \mapsto \rec{I}.\{\ell,\bar u\}\ \bar p\ P\ \bar m\ x,
+\qquad P \coloneqq \lambda(x{:}I\,\bar p).\,T
+\]
+where $M_j$ is the $j$-th minor-premise type of $\rec{I}$ instantiated at $P$
+and $\beta$-normalised. For $\N$: $M_1 = T[0/x]$ and
+$M_2 = \Pi(k{:}\N)(\mathit{ih}{:}T[k/x]).\ T[k{+}1/x]$, which is why every step
+case above begins with \texttt{intro k ih}.
+
+\paragraph{Rewriting} (\lean{Tactic}{rwOne}{rwOne}, \src{Tactic}{110}).
+Let $h : \Pi\bar y.\ l = r$ at type $\alpha$ and universe $u$. One-way matching
+(\lean{Tactic}{matchPattern}{matchPattern}) finds the first $\sigma$ with
+$l\sigma$ a subterm of $T$; write $T = C[l\sigma]$ with every occurrence
+abstracted (\lean{Tactic}{abstractTerm}{abstractTerm}). Then
+\[
+\goal{\ctx}{C[l\sigma]} \;\leadsto\; \goal{\ctx}{C[r\sigma]}
+\;\triangleright\; p \mapsto
+\rec{Eq}.\{0,u\}\ \alpha\ (r\sigma)\ \bigl(\lambda b\,\_.\ C[b]\bigr)\ p\ (l\sigma)\ \bigl(\mathsf{symm}\ (h\,\bar y\sigma)\bigr)
+\]
+where $\mathsf{symm}$ is itself a transport,
+$\mathsf{symm}\,h \coloneqq \rec{Eq}\ \alpha\ l\ (\lambda b\,\_.\ b = l)\ (\cst{refl}\ l)\ r\ h$.
+The reversed rule ($\leftarrow h$) transports along $h$ directly. After the
+rewrite, \textsc{refl} is attempted; if it succeeds the goal is closed.
+
+\begin{remark}
+Each ``$=$'' line of \cref{sec:theorem,sec:lemmas} is therefore one or two
+$\rec{Eq}$ applications in the final term, and each ``$\rhd$'' line is
+\emph{nothing at all} in the term: it is discharged inside the kernel by
+conversion. The term for \cref{thm:main} is a single
+$\rec{Nat}$ application whose step case is a tower of four
+$\rec{Eq}$ transports.
+\end{remark}
+
+%=============================================================================
+\section{Elaboration: names to de Bruijn terms}\label{sec:elab}
+%=============================================================================
+
+The surface language (\lean{Surface}{Raw-}{Raw}, \src{Surface}{16}) is
+\[
+r \;::=\; x \mid x.\{\bar\ell\} \mid r\ r \mid \lambda(x{:}r).\,r \mid \Pi(x{:}r).\,r \mid \Sort\ \ell
+\]
+and its only processing is name resolution, a judgment
+$\Delta;\ctx;\sig \vdash r \leadsto e$ with $\Delta$ the list of enclosing
+binder names (\lean{Surface}{Raw___toExpr}{Raw.toExpr}, \src{Surface}{38}):
+\begin{mathpar}
+\inferrule*[right=Bound]{\Delta[i] = x}{\Delta \vdash x \leadsto \#i}
+\and
+\inferrule*[right=Local]{x\notin\Delta \\ (x{:}A)\in\ctx}{\Delta;\ctx \vdash x \leadsto x}
+\and
+\inferrule*[right=Const]{x\notin\Delta,\ctx \\ c \in \{x\}\cup\{o.x \mid o \in \mathit{opens}\} \\ c.\{\bar u\}\in\sig \\ |\bar\ell| = |\bar u|}
+ {\Delta;\ctx;\sig \vdash x.\{\bar\ell\} \leadsto c.\{\bar\ell\}}
+\\
+\inferrule*[right=Bind]{\Delta \vdash r_1 \leadsto A \\ x{::}\Delta \vdash r_2 \leadsto b}
+ {\Delta \vdash \lambda(x{:}r_1).r_2 \leadsto \lambda(x{:}A).b}
+\end{mathpar}
+(and likewise for $\Pi$ and application). There is no notation, no implicit
+argument and no unification: this is the whole front end
+(\href{\lit StepByStep/}{\textsf{StepByStep}} follows \texttt{zero\_add}
+through it).
+
+%=============================================================================
+\section{The core calculus}\label{sec:core}
+%=============================================================================
+
+From here on everything is trusted (\href{\lit Kernel/}{\textsf{Kernel}}).
+
+\subsection{Universe levels}
+(\lean{Level}{Level-}{Level}, \src{Level}{17})
+\[
+\ell \;::=\; 0 \mid \lsucc\ell \mid \lmax\ell\,\ell \mid \imax\ell\,\ell \mid u
+\]
+with semantics in $\N$ under an assignment $\sigma$ of the parameters
+(\lean{Level}{Level___eval}{Level.eval}, \src{Level}{32}):
+\begin{gather*}
+\sem{0}_\sigma = 0 \qquad
+\sem{\lsucc\ell}_\sigma = \sem{\ell}_\sigma+1 \qquad
+\sem{u}_\sigma = \sigma(u) \qquad
+\sem{\lmax a\,b}_\sigma = \max(\sem a_\sigma,\sem b_\sigma) \\
+\sem{\imax a\,b}_\sigma = \begin{cases}0 & \sem b_\sigma = 0\\ \max(\sem a_\sigma,\sem b_\sigma) & \text{otherwise}\end{cases}
+\end{gather*}
+$\Prop = \Sort\,0$, $\Type = \Sort\,1$. Equivalence and order are decided by
+bounded enumeration (\lean{Level}{Level___forallValues}{forallValues},
+\src{Level}{77}):
+\[
+\ell \defeq \ell' \iff \forall\sigma\in\{0,\dots,k\}^{\mathrm{params}(\ell,\ell')}.\ \sem\ell_\sigma = \sem{\ell'}_\sigma,
+\qquad k = \mathrm{depth}\,\ell + \mathrm{depth}\,\ell' + 1,
+\]
+and $\ell\le\ell'$ likewise with $\le$.
+
+\begin{claim}[docstring of \texttt{forallValues}; not mechanised]
+Beyond the bound $k$, both sides change in lockstep, so the finite check
+decides the universally quantified statement.
+\end{claim}
+
+\subsection{Terms}
+(\lean{Expr}{Expr-}{Expr}, \src{Expr}{22}) Locally nameless
+\cite{debruijn72,chargueraud12}:
+\[
+e,A,B \;::=\; \#i \mid x \mid \Sort\ \ell \mid c.\{\bar\ell\} \mid e\ e \mid \lambda(x{:}A).\,e \mid \Pi(x{:}A).\,B
+\]
+$\#i$ are de Bruijn indices, $x$ free variables introduced only by the
+checker. Opening $\opn{b}{v} \coloneqq b[v/\#0]$
+(\lean{Expr}{Expr___instantiate1}{instantiate1}, \src{Expr}{58}) and closing
+$\cls{b}{x}$ (\lean{Expr}{Expr___abstract1}{abstract1}, \src{Expr}{68}) are
+inverse on locally closed terms; the checker only ever handles locally closed
+terms, so substitution never shifts. $A\to B$ is $\Pi(\_{:}A).B$ with $\#0$
+unused. Syntactic equality $\equiv_\alpha$ (\lean{Expr}{Expr___eqv}{eqv})
+compares levels up to $\defeq$.
+
+\subsection{Typing}\label{sec:typing}
+An algorithmic, bidirectional \cite{pierceturner00,dunfield21} reading of
+\lean{Kernel}{infer}{infer} (\src{Kernel}{176}),
+\lean{Kernel}{ensureSort}{ensureSort} (\src{Kernel}{209}) and
+\lean{Kernel}{check}{check} (\src{Kernel}{217}). $\sig$ is the environment,
+$\ctx$ the locals; $\ctx\vdash e\infers T$ synthesises, $\ctx\vdash e\checks T$
+checks, and $\ctx\vdash A \infers_{\Sort} \ell$ abbreviates
+``$\ctx\vdash A\infers S$ and $\whnf S = \Sort\ell$''.
+\begin{mathpar}
+\inferrule*[right=Var~\src{Kernel}{179}]{(x{:}A)\in\ctx}{\ctx\vdash x\infers A}
+\and
+\inferrule*[right=Sort~\src{Kernel}{183}]{ }{\ctx\vdash\Sort\ell\infers\Sort(\lsucc\ell)}
+\and
+\inferrule*[right=Const~\src{Kernel}{184}]
+ {(c.\{\bar u\} : A)\in\sig \\ |\bar\ell| = |\bar u|}
+ {\ctx\vdash c.\{\bar\ell\}\infers A[\bar\ell/\bar u]}
+\and
+\inferrule*[right=App~\src{Kernel}{189}]
+ {\ctx\vdash f\infers T \\ \whnf T = \Pi(x{:}D).B \\ \ctx\vdash a\infers D' \\ D'\defeq D}
+ {\ctx\vdash f\,a\infers \opn{B}{a}}
+\and
+\inferrule*[right=Lam~\src{Kernel}{197}]
+ {\ctx\vdash A\infers_{\Sort}\ell \\ \ctx,x{:}A\vdash\opn{b}{x}\infers B}
+ {\ctx\vdash\lambda(x{:}A).b\infers\Pi(x{:}A).\cls{B}{x}}
+\and
+\inferrule*[right=Pi~\src{Kernel}{202}]
+ {\ctx\vdash A\infers_{\Sort}\ell_1 \\ \ctx,x{:}A\vdash\opn{B}{x}\infers_{\Sort}\ell_2}
+ {\ctx\vdash\Pi(x{:}A).B\infers\Sort(\imax\ell_1\,\ell_2)}
+\and
+\inferrule*[right=Check~\src{Kernel}{217}]
+ {\ctx\vdash e\infers T \\ T\defeq T'}
+ {\ctx\vdash e\checks T'}
+\end{mathpar}
+There is no rule for $\#i$: a loose index is an error (\src{Kernel}{178}).
+\textsc{Pi} is the whole of the Curry--Howard correspondence
+\cite{howard80,martinlof84} in this system:
+with $\imax$, a $\forall$ over $\N$ into $\Prop$ is again in $\Prop$
+(\href{\lit Walkthrough/S6_CurryHoward/}{\textsf{S6\_CurryHoward}}).
+\textsc{Sort} gives $\Type : \Sort\,2$, never $\Type:\Type$, which would be
+inconsistent \cite{hurkens95}.
+
+\subsection{Reduction}\label{sec:red}
+Head reduction (\lean{Kernel}{whnfStep___}{whnfStep?}, \src{Kernel}{76}); $\whnf$
+iterates it (\src{Kernel}{93}):
+\begin{mathpar}
+\inferrule*[right=$\beta$~\src{Kernel}{78}]{ }
+ {(\lambda(x{:}A).b)\ a\ \bar a \red \opn{b}{a}\ \bar a}
+\and
+\inferrule*[right=$\delta$~\src{Kernel}{85}]
+ {(c.\{\bar u\} : A \coloneqq v)\in\sig}
+ {c.\{\bar\ell\}\ \bar a \red v[\bar\ell/\bar u]\ \bar a}
+\\
+\inferrule*[right=$\iota$~\lean{Kernel}{iota___}{iota?}~\src{Kernel}{106}]
+ {\whnf t = c_j\ \bar p'\ \bar f \\ c_j \text{ the $j$-th constructor of } I \\
+  \mathit{ih}_k = \rec{I}\ \bar p\ P\ \bar m\ \bar\imath_k\ f_k \text{ for each recursive field } f_k : I\,\bar p\,\bar\imath_k}
+ {\rec{I}.\{\bar\ell\}\ \bar p\ P\ \bar m\ \bar\imath\ t\ \bar a \red m_j\ \bar f\ \overline{\mathit{ih}}\ \bar a}
+\end{mathpar}
+Theorems are never $\delta$-unfolded: a proof, once checked, is opaque.
+
+\subsection{Definitional equality}\label{sec:conv}
+(\lean{Kernel}{isDefEq}{isDefEq}, \src{Kernel}{144}) An algorithm, not a
+relation: try syntax, then weak-head normalise both sides and compare
+structurally.
+\begin{mathpar}
+\inferrule*[right=Syn]{a\equiv_\alpha b}{a\defeq b}
+\and
+\inferrule*[right=Whnf]{\whnf a \equiv_\alpha \whnf b}{a\defeq b}
+\and
+\inferrule*[right=Sort~\src{Kernel}{150}]{\whnf a = \Sort\ell \\ \whnf b = \Sort\ell' \\ \ell\defeq\ell'}{a\defeq b}
+\and
+\inferrule*[right=Bind~\src{Kernel}{151}]
+ {\whnf a = \mathsf{Q}(x{:}A).e \\ \whnf b = \mathsf{Q}(x{:}A').e' \\ A\defeq A' \\ \opn{e}{x}\defeq\opn{e'}{x}}
+ {a\defeq b}\quad(\mathsf Q\in\{\lambda,\Pi\})
+\and
+\inferrule*[right=Neutral~\src{Kernel}{155}]
+ {\whnf a = h\ a_1\dots a_n \\ \whnf b = h'\ b_1\dots b_n \\ h \doteq h' \\ a_i\defeq b_i}
+ {a\defeq b}
+\end{mathpar}
+where $h\doteq h'$ holds for the same free variable, or the same constant with
+pointwise $\defeq$ levels. Notably absent compared with Lean~4: $\eta$ for
+functions, definitional proof irrelevance, and lazy $\delta$ (MiniLean unfolds
+eagerly to weak-head normal form); see \cite{carneiro2019,bailey} for Lean's
+own algorithm.
+
+%=============================================================================
+\section{Declarations}\label{sec:decls}
+%=============================================================================
+
+The environment grows only through three checked operations. Write
+$\sig\vdash D\ \mathsf{ok}$ for ``$D$ may be added to $\sig$''; each rule
+implicitly requires the name fresh (\src{Kernel}{236}) and the universe
+parameters closed (\src{Kernel}{231}).
+\begin{mathpar}
+\inferrule*[right=\lean{Kernel}{addDefinition}{Def}~\src{Kernel}{240}]
+ {\cdot\vdash A\infers_{\Sort}\ell \\ \cdot\vdash v\checks A}
+ {\sig\vdash (c.\{\bar u\} : A \coloneqq v)\ \mathsf{ok}}
+\and
+\inferrule*[right=\lean{Kernel}{addTheorem}{Thm}~\src{Kernel}{249}]
+ {\cdot\vdash A\infers_{\Sort}\ell \\ \ell\defeq 0 \\ \cdot\vdash p\checks A}
+ {\sig\vdash (c.\{\bar u\} : A \coloneqq_{\mathrm{opaque}} p)\ \mathsf{ok}}
+\end{mathpar}
+
+\subsection{Inductive types}\label{sec:inductive}
+(\lean{Kernel}{addInductive}{addInductive}, \src{Kernel}{287}) For
+$I : \Pi\bar p.\,\Pi\bar\imath.\,\Sort s$ with constructors
+$c_j : \Pi\bar p.\,\Pi\bar f_j.\ I\ \bar p\ \bar\imath_j$, the kernel checks:
+\begin{enumerate}
+\item every type is well formed, and $s\defeq 0$ or $s$ is never $0$
+  (\src{Kernel}{301});
+\item each $c_j$ begins with exactly $I$'s parameters and ends in $I\,\bar p\,\bar\imath_j$
+  with $I\notin\bar\imath_j$;
+\item \emph{positivity} \cite{coquandpaulin90}: a field type mentions $I$ only as the whole type
+  $I\,\bar p\,\bar\imath$ (\src{Kernel}{332}). This is stricter than strict
+  positivity: infinitely branching fields $A\to I$ are refused too;
+\item \emph{universes}: if $s\not\defeq 0$, each field type $F : \Sort s_F$ has
+  $s_F\le s$ (\src{Kernel}{335}).
+\end{enumerate}
+It then adds $I$, the $c_j$, and the recursor
+\[
+\rec{I}.\{w,\bar u\} : \Pi\bar p.\ \Pi\bigl(P : \Pi\bar\imath.\,I\,\bar p\,\bar\imath\to\Sort\,w\bigr).\
+ \Bigl(\Pi\bar f_j.\ \Pi\overline{\mathit{ih}_j}.\ P\,\bar\imath_j\,(c_j\,\bar p\,\bar f_j)\Bigr)_{j}
+ \to \Pi\bar\imath.\,\Pi(t : I\,\bar p\,\bar\imath).\ P\,\bar\imath\,t
+\]
+with one $\mathit{ih} : P\,\bar\imath_k\,f_k$ per recursive field. The motive's
+sort is $\Sort\,w$ only under \emph{large elimination}
+(\src{Kernel}{348}):
+\[
+\mathrm{large}(I) \iff s\not\defeq 0 \;\lor\; \bigl(\#\text{ctors}\le 1 \land \text{every ctor has no fields}\bigr);
+\]
+otherwise it is $\Prop$ and $w$ is dropped. This is a strict special case of
+the subsingleton elimination of Coq and Lean \cite{paulin93,carneiro2019}. $\cst{Eq}$ qualifies (one
+constructor, no fields), which is what lets \texttt{rw} transport into any
+sort; $\cst{Or}$ does not. Finally the generated recursor type is itself
+re-checked to be well formed.
+
+%=============================================================================
+\section{The trust boundary, and what it refuses}\label{sec:trust}
+%=============================================================================
+
+Trusted: \cref{sec:core,sec:decls}, about 500 lines
+(\href{\lit Level/}{\textsf{Level}}, \href{\lit Expr/}{\textsf{Expr}},
+\href{\lit Env/}{\textsf{Env}}, \href{\lit Kernel/}{\textsf{Kernel}}).
+Untrusted: \cref{sec:elab,sec:tactics} and the DSL. A buggy tactic can only
+produce a term the kernel then refuses. The negative tests
+(\href{\lit Rejections/}{\textsf{Rejections}}) pin one refusal per rule:
+
+\begin{center}
+\renewcommand\arraystretch{1.2}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Declaration & Claim & Refused by & Source\\
+\midrule
+\texttt{bad}        & $\forall n,\ n+0 = n+1$ by $\cst{refl}$ & \rn{Check} (no $T\defeq T'$) & \src{Rejections}{21}\\
+\texttt{bad'}       & same, by tactic & \rn{refl} gives up first (courtesy) & \src{Rejections}{31}\\
+\texttt{typeInType} & $\Type : \Type$ & \rn{Sort}: $\Type:\Sort\,2$ & \src{Rejections}{42}\\
+\texttt{Bad}        & $\cst{mk} : (\cst{Bad}\to\N)\to\cst{Bad}$ & positivity & \src{Rejections}{48}\\
+\texttt{Big}        & $\cst{mk} : \Type\to\cst{Big}$, $\cst{Big}:\Type$ & universe check & \src{Rejections}{54}\\
+\texttt{Or}         & two constructors in $\Prop$ & elimination only into $\Prop$ & \src{Rejections}{59}\\
+\texttt{oops}       & $\cst{sucd}$ & elaboration (kernel never sees it) & \src{Rejections}{72}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=============================================================================
+\section{Summary: the stack, top to bottom}
+%=============================================================================
+
+\begin{center}
+\renewcommand\arraystretch{1.2}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Layer & Object & Mechanism & Trusted\\
+\midrule
+\cref{sec:theorem} & $2\sum i = n(n+1)$ & calculation & --\\
+\cref{sec:lemmas} & nine lemmas & induction + rewriting & --\\
+\cref{sec:defs} & $+$, $\cdot$, $\sum$; $\N$, $=$ & $\rec{Nat}$, $\rec{Eq}$ & generated\\
+\cref{sec:tactics} & scripts & goals $\to$ terms & no\\
+\cref{sec:elab} & names & de Bruijn resolution & no\\
+\cref{sec:core} & terms & \rn{Var}\dots\rn{Pi}; $\beta\delta\iota$; $\defeq$ & yes\\
+\cref{sec:decls} & declarations & \rn{Def}, \rn{Thm}, inductives & yes\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+Compared with Lean~4's kernel, MiniLean omits: $\eta$, definitional proof
+irrelevance, \texttt{let}, literals, projections and structure $\eta$,
+mutual and nested inductives, quotients, and Lean's subsingleton-elimination
+criterion (it uses the stricter ``at most one constructor, no fields'').
+None is needed for \cref{thm:main}.
+
+\paragraph{Companion material.}
+The articles this paper condenses:
+\href{https://vwulf.github.io/ettuge/FP/lean-no-magic}{No Magic} (the same proof
+down to Lean's own kernel) and
+\href{https://vwulf.github.io/ettuge/FP/minilean}{MiniLean} (the checker, with
+a feature-by-feature comparison to Lean~4).
+The checker itself: \href{\lit}{MiniLean (literate)};
+the walkthrough stages
+\href{\lit Walkthrough/S1_Surface/}{S1}--\href{\lit Walkthrough/S9_Checkers/}{S9};
+the frozen statement \href{\lit Challenge/SumFormula/}{Challenge/SumFormula};
+the companion for Lean itself, \href{https://vwulf.github.io/ettuge/FP/no-magic-literate/}{No Magic, compiled}.
+
+%=============================================================================
+\section{Related work}
+%=============================================================================
+
+The type theory MiniLean implements a fragment of is specified, with a
+consistency proof relative to ZFC with inaccessible cardinals, in Carneiro's
+thesis \cite{carneiro2019}; Bailey's \emph{Type Checking in Lean~4}
+\cite{bailey} describes the production kernel's algorithms. MiniLean follows
+the structure of Takahashi's MiniLean4 \cite{minilean4}, a kernel for a small
+dependent type theory built chapter by chapter in Rust. Its rules are read
+off unverified code. The projects that \emph{verify} a checker against such a
+specification are Lean4Lean \cite{lean4lean} for Lean and MetaCoq
+\cite{metacoq20,metacoq24} for Coq/Rocq; a natural next step for MiniLean
+is to state the rules of \cref{sec:core,sec:decls} as an inductive judgment in
+Lean and prove \lean{Kernel}{infer}{infer} sound against it.
+
+%=============================================================================
+\section*{Tool and computational resource disclosure}
+\addcontentsline{toc}{section}{Tool and computational resource disclosure}
+%=============================================================================
+
+Following the practice Tao advocates \cite{tao26}, that authors say openly
+which automated tools they used and for what, rather than use them covertly,
+we record the tools behind this paper.
+
+\paragraph{Proof checking and typesetting.}
+Every theorem and lemma in
+\cref{sec:theorem,sec:lemmas} is checked by MiniLean's kernel as part of
+\texttt{lake build} under Lean~4.36.0 \cite{lean4}; the build fails if any
+declaration is rejected, and the rejections of \cref{sec:trust} are pinned
+with \texttt{\#guard\_msgs}. The literate pages are rendered by Verso
+\cite{verso}; their formulas come from MiniLean's own \texttt{\#mini\_math}
+printer and the LeanTeX index. The paper is typeset with pdf\LaTeX.
+
+\paragraph{Generative AI.}
+Claude Opus~5.5 (Anthropic), used through Claude Code, was used extensively:
+\begin{itemize}
+\item \emph{MiniLean itself.} The checker, its DSL, tactics, tests and literate
+  companion were developed in sessions with Claude, at the author's direction;
+  the commits record this with \texttt{Co-Authored-By} trailers.
+\item \emph{This paper.} The structure (top down, one formula per line of Lean,
+  each formula linked to its source) is the author's. Claude transcribed the
+  inference rules of \cref{sec:tactics,sec:elab,sec:core,sec:decls} from the
+  source, worked out the line-by-line calculations of
+  \cref{sec:theorem,sec:lemmas} from the tactic scripts, drafted the text and
+  \LaTeX, and assembled the bibliography.
+\end{itemize}
+The transcribed rules are \emph{not} machine-checked against the code: the
+Lean is the specification, and every rule links to the lines it was read from
+so that a reader can check it. Generated text was reviewed by the author,
+who takes responsibility for the paper's content. In line with arXiv's
+policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
+belong to humans \cite{tao26}, the AI system is acknowledged here rather than
+listed as an author.
+
+\paragraph{Affiliations.} The author has no affiliations to declare.
+
+%=============================================================================
+\begin{thebibliography}{99}
+\small
+
+\bibitem{arxivpolicy}
+arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+
+\bibitem{bailey}
+C.~Bailey.
+\newblock \emph{Type Checking in Lean~4}.
+\newblock Online book, \url{https://ammkrn.github.io/type_checking_in_lean4/}.
+
+\bibitem{carneiro2019}
+M.~Carneiro.
+\newblock \emph{The Type Theory of Lean}.
+\newblock Master's thesis, Carnegie Mellon University, 2019.
+\newblock \url{https://github.com/digama0/lean-type-theory/releases}.
+
+\bibitem{lean4lean}
+M.~Carneiro.
+\newblock Lean4Lean: Verifying a typechecker for Lean, in Lean.
+\newblock In \emph{TYPES 2025}, LIPIcs vol.~384, 2025.
+\newblock \href{https://arxiv.org/abs/2403.14064}{arXiv:2403.14064}.
+
+\bibitem{chargueraud12}
+A.~Chargu\'eraud.
+\newblock The locally nameless representation.
+\newblock \emph{Journal of Automated Reasoning}, 49(3):363--408, 2012.
+
+\bibitem{coquandhuet88}
+T.~Coquand and G.~Huet.
+\newblock The calculus of constructions.
+\newblock \emph{Information and Computation}, 76(2--3):95--120, 1988.
+
+\bibitem{coquandpaulin90}
+T.~Coquand and C.~Paulin.
+\newblock Inductively defined types.
+\newblock In \emph{COLOG-88}, LNCS 417, pages 50--66. Springer, 1990.
+
+\bibitem{debruijn72}
+N.~G. de~Bruijn.
+\newblock Lambda calculus notation with nameless dummies, a tool for automatic
+  formula manipulation, with application to the Church--Rosser theorem.
+\newblock \emph{Indagationes Mathematicae}, 34(5):381--392, 1972.
+
+\bibitem{lean4}
+L.~de~Moura and S.~Ullrich.
+\newblock The Lean~4 theorem prover and programming language.
+\newblock In \emph{CADE-28}, LNCS 12699, pages 625--635. Springer, 2021.
+
+\bibitem{dunfield21}
+J.~Dunfield and N.~Krishnaswami.
+\newblock Bidirectional typing.
+\newblock \emph{ACM Computing Surveys}, 54(5), 2021.
+
+\bibitem{dybjer94}
+P.~Dybjer.
+\newblock Inductive families.
+\newblock \emph{Formal Aspects of Computing}, 6(4):440--465, 1994.
+
+\bibitem{howard80}
+W.~A. Howard.
+\newblock The formulae-as-types notion of construction.
+\newblock In \emph{To H.~B. Curry: Essays on Combinatory Logic, Lambda
+  Calculus and Formalism}, pages 479--490. Academic Press, 1980.
+
+\bibitem{hurkens95}
+A.~J.~C. Hurkens.
+\newblock A simplification of Girard's paradox.
+\newblock In \emph{TLCA '95}, LNCS 902, pages 266--278. Springer, 1995.
+
+\bibitem{martinlof84}
+P.~Martin-L\"of.
+\newblock \emph{Intuitionistic Type Theory}.
+\newblock Bibliopolis, 1984.
+
+\bibitem{paulin93}
+C.~Paulin-Mohring.
+\newblock Inductive definitions in the system Coq: rules and properties.
+\newblock In \emph{TLCA '93}, LNCS 664, pages 328--345. Springer, 1993.
+
+\bibitem{pierceturner00}
+B.~C. Pierce and D.~N. Turner.
+\newblock Local type inference.
+\newblock \emph{ACM TOPLAS}, 22(1):1--44, 2000.
+
+\bibitem{metacoq20}
+M.~Sozeau, S.~Boulier, Y.~Forster, N.~Tabareau, and T.~Winterhalter.
+\newblock Coq Coq Correct! Verification of type checking and erasure for Coq,
+  in Coq.
+\newblock \emph{Proc.\ ACM Program.\ Lang.}, 4(POPL), 2020.
+
+\bibitem{metacoq24}
+M.~Sozeau, Y.~Forster, M.~Lennon-Bertrand, J.~Nielsen, N.~Tabareau, and
+  T.~Winterhalter.
+\newblock Correct and complete type checking and certified erasure for Coq, in
+  Coq.
+\newblock \emph{Journal of the ACM}, 2024.
+\newblock \url{https://hal.science/hal-04077552}.
+
+\bibitem{minilean4}
+H.~Takahashi.
+\newblock \emph{MiniLean4}.
+\newblock Online book, \url{https://learn.h5i.dev/}.
+
+\bibitem{tao26}
+T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
+
+\bibitem{verso}
+D.~T. Christiansen et~al.
+\newblock Verso: documentation and literate programming for Lean.
+\newblock \url{https://github.com/leanprover/verso}.
+
+\end{thebibliography}
+
+\end{document}

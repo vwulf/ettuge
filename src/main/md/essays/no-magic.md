@@ -8,6 +8,7 @@ One theorem, 1 + 2 + … + n = n(n+1)/2, followed from a hand proof down to the 
 2. [MiniLean: The No Magic Proof in a Kernel You Can Read](../FP/minilean) *(work in progress)*: a small type checker written in Lean 4, after the MiniLean4 book; the sum formula proved from an empty environment with no axioms. Companion: [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/).
 3. [How a Theorem Prover Is Written: One MiniLean Proof, Step by Step](../FP/minilean-step-by-step) *(work in progress)*: `zero_add` followed through parser, name resolution, tactics, proof term and kernel derivation, with the real output of every step.
 4. [Validating MiniLean](../FP/minilean-validation) *(work in progress)*: from property-based tests to differential testing against Lean's kernel to a soundness proof.
+5. [No Magic, Top Down](../FP/minilean-paper.pdf) *(paper, PDF, draft)*: the whole thread as one paper, from the calculation down to the kernel's inference rules, every formula linked to its line of Lean.
 
 ## Reference
 
