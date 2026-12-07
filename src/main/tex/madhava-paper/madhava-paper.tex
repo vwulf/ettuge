@@ -17,7 +17,7 @@
 % Verso anchors: every "." of the qualified name becomes "___".
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/madhava-literate/Madhava/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/a484e8e7e2ddc3e8ad60bdfba985f52e7368a44a/src/main/lean/madhava/Madhava/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/d01a52c65711a3414452f8a003a0ba3e35307eee/src/main/lean/madhava/Madhava/}
 \newcommand\lean[3]{\href{\lit #1/\#Madhava___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -63,7 +63,7 @@ decode M\={a}dhava's eleven-digit value of $\pi$ from its word-numerals,
 extend the proof to the series for $\arctan x$ with its remainder, derive the
 $\sqrt{12}$ series and check from it alone that $23$ terms confirm the
 eleven-digit value, complete Stillwell's derivation of the sine and cosine
-series with Tannery's theorem, prove the sine series a second time by the
+series with Tannery's theorem, prove the sine and cosine series a second time by the
 \textit{Yuktibh\={a}\d{s}\={a}}'s second differences and repeated sums, and bound the error of second-order
 interpolation between the entries of a sine table.
 Every statement and proof below is extracted from a Lean~4 development, built
@@ -74,7 +74,7 @@ on Mathlib, that checks them, and every result links to its Lean declaration.
 Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
 Lean development, where each declaration is shown with its statement typeset,
 e.g.\ \lean{Pi}{pi_near_L}{pi\_near\_L}; the small \src{Pi}{280} tags link to
-the source line on GitHub, pinned to commit \texttt{a484e8e}. The companion
+the source line on GitHub, pinned to commit \texttt{d01a52c}. The companion
 essay \cite{rtv-madhava} reads the verses word by word.
 
 \tableofcontents
@@ -708,6 +708,34 @@ $\mathcal S_k(m) \le (2m)^{2k+1}/(2k+1)!$ for $k<m$ and the term vanishes for
 $k\ge m$, every term is at most $(2|x|)^{2k+1}/(2k+1)!$
 (\lean{Yukti}{yterm_bound}{yterm\_bound} \src{Yukti}{244}), and Tannery's
 theorem applies.
+\end{proof}
+
+The cosine follows from the sine: the sines two steps apart differ by twice
+the cosine between them times the sine of one step.
+
+\begin{theorem}[the cosine series, by the \textit{Yuktibh\={a}\d{s}\={a}}'s route]\label{thm:yukticos}
+Let $\mathcal C_k(m) = \binom{m+k+1}{2k} + \binom{m+k}{2k}$
+(\lean{Yukti}{cco}{cco} \src{Yukti}{310}). If $\sin h \ne 0$,
+$\displaystyle 2\cos (m+1)h = \sum_{k<m+2}(-c)^k\,\mathcal C_k(m)$, and
+$\displaystyle \cos x = \sum_{k\ge0}\frac{(-1)^k x^{2k}}{(2k)!}$.
+\hfill(\lean{Yukti}{cos_eq_cco}{cos\_eq\_cco} \src{Yukti}{321}, \lean{Yukti}{yukti_cos}{yukti\_cos} \src{Yukti}{499})
+\end{theorem}
+\begin{proof}
+By Pascal's rule $\mathcal S_k(m+2) = \mathcal S_k(m) + \mathcal C_k(m)$
+(\lean{Yukti}{sank_add_two}{sank\_add\_two} \src{Yukti}{313}), so subtracting
+the formulas of \cref{thm:sinQ} for $m+2$ and $m$ (with $N = m+2$) gives
+$\sin h\,(Q_N(m+2) - Q_N(m)) = \sin(m+2)h - \sin mh = 2\cos(m+1)h\,\sin h$; divide
+by $\sin h$. For the series take $x \ne 0$ and $h = x/(m+1)$, so that
+$\sin h \ne 0$ once $m+1 > |x|$
+(\lean{Yukti}{sin_ne_zero_small}{sin\_ne\_zero\_small} \src{Yukti}{347}).
+Each of the two binomial coefficients satisfies
+$\binom{m+a}{2k}(2k)!/(m+1)^{2k} \to 1$
+(\lean{Yukti}{tendsto_choose_add}{tendsto\_choose\_add} \src{Yukti}{404}), so
+the $k$-th term tends to $(-1)^k x^{2k}/(2k)!$
+(\lean{Yukti}{tendsto_ycterm}{tendsto\_ycterm} \src{Yukti}{422}); every term
+is at most $(2|x|)^{2k}/(2k)!$
+(\lean{Yukti}{ycterm_bound}{ycterm\_bound} \src{Yukti}{447}), and Tannery's
+theorem applies. The case $x = 0$ is immediate.
 \end{proof}
 
 \noindent
