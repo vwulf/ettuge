@@ -490,7 +490,26 @@ theorem yukti_sine (x : ℝ) :
     sin x = ∑' k : ℕ, (-1) ^ k * x ^ (2 * k + 1) / ((2 * k + 1)! : ℝ)
 ```
 
-This is a second, independent proof of the sine series. It uses no de Moivre, only the addition formula, repeated sums and one limit. The *Yuktibhāṣā* keeps only the leading term of each repeated sum and argues that the rest vanishes as the bits shrink. Lean keeps the exact binomial coefficients, so the dropped terms are accounted for by the limit and the bound. The cosine series follows the same way in the text, from the second differences of the cosines; here it comes from [Stillwell's route](#s6b) only.
+This is a second, independent proof of the sine series. It uses no de Moivre, only the addition formula, repeated sums and one limit. The *Yuktibhāṣā* keeps only the leading term of each repeated sum and argues that the rest vanishes as the bits shrink. Lean keeps the exact binomial coefficients, so the dropped terms are accounted for by the limit and the bound. **The cosine, as a difference of sines.** The cosines come from the sines: the sines two steps apart differ by twice the cosine between them times the sine of one step,
+
+```text
+sin((m+2)h) − sin(m h) = 2 cos((m+1)h) · sin h
+```
+
+Subtracting two exact sine formulas therefore gives an exact cosine formula. Its coefficients are the differences of the sine coefficients, which by Pascal's rule are sums of two binomial coefficients, `C(m+k+1, 2k) + C(m+k, 2k)`. Each has leading term `m^(2k)/(2k)!`, and the same limit gives the cosine series a second time:
+
+```lean
+def cco (m k : ℕ) : ℕ := (m + (k + 1)).choose (2 * k) + (m + k).choose (2 * k)
+theorem sank_add_two (m k : ℕ) : sank (m + 2) k = sank m k + cco m k
+
+theorem cos_eq_cco (h : ℝ) (hs : sin h ≠ 0) (m : ℕ) :
+    2 * cos (((m : ℝ) + 1) * h) =
+      ∑ k ∈ range (m + 2), (-(2 * sin (h / 2)) ^ 2) ^ k * (cco m k : ℝ)
+
+theorem yukti_cos (x : ℝ) : cos x = ∑' k : ℕ, (-1) ^ k * x ^ (2 * k) / ((2 * k)! : ℝ)
+```
+
+Dividing by `sin h` needs `sin h ≠ 0`, which holds once the bits are small (and `x = 0` is checked directly).
 
 [↑ Contents](#contents)
 
@@ -609,7 +628,6 @@ With 22 terms the bound is about `2.5 × 10⁻¹²`, too wide for this check. Wh
 
 ## 8. Next {#s8}
 
-- **The cosine series by the *Yuktibhāṣā*'s route**, from the second differences of the cosines.
 - **The arc from its sine** (arcsine), which the Kerala texts also compute.
 - **The arctangent and √12 verses** of [§7½](#s7b), read in the scan and quoted.
 - **The *Yuktibhāṣā*'s sine series**, by second differences and power sums, alongside Stillwell's route of [§6½](#s6b).
