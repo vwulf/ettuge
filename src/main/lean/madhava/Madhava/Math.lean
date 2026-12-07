@@ -119,18 +119,22 @@ latex_pp_app_rules (const := Madhava.cco)
     let k ← withExtraSmallness 2 <| latexPP k
     return LatexData.atomString ("\\mathcal{C}_{" ++ k.latex.1 ++ "}(" ++ m.latex.1 ++ ")")
 
+/-- A base for `^{2}`: bare if a single symbol, else in parentheses. -/
+def powBase (s : LatexData) : String :=
+  if s.latex.1.all Char.isAlphanum then s.latex.1 else "\\left(" ++ s.latex.1 ++ "\\right)"
+
 /-- `tanOf s` is `s/√(1−s²)`, sine over cosine. -/
 latex_pp_app_rules (const := Madhava.tanOf)
   | _, #[s] => do
     let s ← latexPP s
     return LatexData.atomString ("\\frac{" ++ s.latex.1 ++ "}{\\sqrt{1 - " ++
-      (s.protectLeft 75).latex.1 ++ "^{2}}}")
+      powBase s ++ "^{2}}}")
 
 /-- `cotOf s` is `√(1−s²)/s`. -/
 latex_pp_app_rules (const := Madhava.cotOf)
   | _, #[s] => do
     let s ← latexPP s
-    return LatexData.atomString ("\\frac{\\sqrt{1 - " ++ (s.protectLeft 75).latex.1 ++
+    return LatexData.atomString ("\\frac{\\sqrt{1 - " ++ powBase s ++
       "^{2}}}{" ++ s.latex.1 ++ "}")
 
 /-- `Q N c m` is `Q_N(c; m)`. -/

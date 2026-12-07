@@ -442,7 +442,6 @@ cosine; past an eighth of the circle, the rule is applied to the
 complementary arc:
 -/
 
-#math tanOf
 #math madhava_arcsin_bound
 #math madhava_arcsin
 #math madhava_arcsin_swap
