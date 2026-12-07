@@ -99,7 +99,16 @@ $\forall n : \N,\ 2\cdot\sum_{i=1}^{n} i = n\cdot(n+1).$
 \end{theorem}
 
 \noindent
-Division is avoided on purpose: MiniLean's $\N$ has only $0$ and $+1$.
+Division is avoided on purpose: MiniLean's $\N$ has only two constructors,
+zero and successor. It is unary, as in Peano's axioms: the number $n$ is the
+term $\cst{succ}$ applied $n$ times to $\cst{zero}$, and a numeral such as
+$12$ below is only how that term is printed. There is no base, so no number
+is too large in principle, but arithmetic costs time in proportion to the
+values, not their digits: $m+n$ takes about $n$ $\iota$-steps and $m\cdot n$
+about $m\cdot n$. Closed instances are therefore checked quickly only when
+they are small; the proof of the general theorem never builds a large
+number. Lean~4 instead has binary literals with GMP-backed kernel
+arithmetic.
 Here $\sum_{i=1}^{n} i$ is the reading of $\cst{sumTo}\ n$, $\cdot$ of
 $\cst{mul}$, $+$ of $\cst{add}$, $x+1$ of $\cst{Nat.succ}\ x$, and $=$ of
 $\cst{NatEq}$ (\cref{sec:defs}).
