@@ -17,7 +17,7 @@
 % Verso anchors: every "." of the qualified name becomes "___".
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/madhava-literate/Madhava/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/065a3c34d6429f5d8ad08bd52846f4f41d114e3c/src/main/lean/madhava/Madhava/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/a484e8e7e2ddc3e8ad60bdfba985f52e7368a44a/src/main/lean/madhava/Madhava/}
 \newcommand\lean[3]{\href{\lit #1/\#Madhava___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -62,8 +62,10 @@ N\={\i}laka\d{n}\d{t}ha) are the end corrections telescoped into series,
 decode M\={a}dhava's eleven-digit value of $\pi$ from its word-numerals,
 extend the proof to the series for $\arctan x$ with its remainder, derive the
 $\sqrt{12}$ series and check from it alone that $23$ terms confirm the
-eleven-digit value, and
-complete Stillwell's derivation of the sine series with Tannery's theorem.
+eleven-digit value, complete Stillwell's derivation of the sine and cosine
+series with Tannery's theorem, prove the sine series a second time by the
+\textit{Yuktibh\={a}\d{s}\={a}}'s second differences and repeated sums, and bound the error of second-order
+interpolation between the entries of a sine table.
 Every statement and proof below is extracted from a Lean~4 development, built
 on Mathlib, that checks them, and every result links to its Lean declaration.
 \end{abstract}
@@ -72,7 +74,7 @@ on Mathlib, that checks them, and every result links to its Lean declaration.
 Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
 Lean development, where each declaration is shown with its statement typeset,
 e.g.\ \lean{Pi}{pi_near_L}{pi\_near\_L}; the small \src{Pi}{280} tags link to
-the source line on GitHub, pinned to commit \texttt{065a3c3}. The companion
+the source line on GitHub, pinned to commit \texttt{a484e8e}. The companion
 essay \cite{rtv-madhava} reads the verses word by word.
 
 \tableofcontents
@@ -560,7 +562,7 @@ value; this series and the corrected series of \cref{sec:corrections} (where
 $61$ terms suffice with $F_3$) are both within reach of hand computation.
 
 %=============================================================================
-\section{The sine series}\label{sec:sine}
+\section{The sine and cosine series}\label{sec:sine}
 %=============================================================================
 
 Stillwell \cite[\S6.2]{stillwell22} explains M\={a}dhava's
@@ -627,8 +629,121 @@ odd $j$, $s_{2k} = 0$ and $s_{2k+1} = (-1)^k$.
 The second form is literally Mathlib's \texttt{Real.sin\_eq\_tsum}, but the
 proof does not use the power series by which Mathlib defines $\sin$; it uses
 de Moivre's formula and the elementary bounds above. The
-\textit{Yuktibh\={a}\d{s}\={a}}'s own derivation of the sine series, by
-repeated summation as in \cref{sec:powersums}, is not formalised here.
+\textit{Yuktibh\={a}\d{s}\={a}}'s own derivation, by repeated summation, is
+\cref{thm:yukti} below.
+
+\begin{theorem}[M\={a}dhava's cosine series]\label{thm:cos}
+With $c_j = \mathrm{Re}(i^j)$, the pattern $1, 0, -1, 0, 1, \dots$
+(\lean{Cosine}{cgn}{cgn} \src{Cosine}{29}),
+\[
+\cos x = \sum_{j\ge0} \frac{c_j\,x^j}{j!} = \sum_{k\ge0}\frac{(-1)^k x^{2k}}{(2k)!}.
+\]
+\hfill(\lean{Cosine}{stillwell_cosine}{stillwell\_cosine} \src{Cosine}{111}, \lean{Cosine}{madhava_cos}{madhava\_cos} \src{Cosine}{119})
+\end{theorem}
+\begin{proof}
+Take real parts in \cref{lem:demoivre}:
+$\cos n\theta = \sum_{j=0}^n \binom{n}{j} c_j \sin^j\theta\cos^{n-j}\theta$
+(\lean{Cosine}{cos_nat_mul}{cos\_nat\_mul} \src{Cosine}{41}). Since
+$|c_j| \le 1$ (\lean{Cosine}{abs_cgn_le}{abs\_cgn\_le} \src{Cosine}{37}), the
+limits of \cref{lem:limits} and the bound of \cref{lem:dom} hold with $c_j$ in
+place of $s_j$ (\lean{Cosine}{tendsto_cterm}{tendsto\_cterm} \src{Cosine}{76},
+\lean{Cosine}{cterm_bound}{cterm\_bound} \src{Cosine}{90}), and Tannery's
+theorem applies as before. Here $c_{2k} = (-1)^k$ and $c_{2k+1} = 0$.
+\end{proof}
+
+\subsection*{The \textit{Yuktibh\={a}\d{s}\={a}}'s route}
+The \textit{Yuktibh\={a}\d{s}\={a}} divides the arc rather than the angle.
+With $m$ bits of size $h$, write $B_i = \sin ih$ and $c = (2\sin\frac h2)^2$,
+the square of the chord of one bit.
+
+\begin{lemma}[second differences]\label{lem:seconddiff}
+$B_{j+2} + B_j = (2 - c)\,B_{j+1}$, and hence
+$B_m = m\sin h - c\sum_{j<m}\sum_{i\le j} B_i$.
+\hfill(\lean{Yukti}{sin_step}{sin\_step} \src{Yukti}{93}, \lean{Yukti}{two_cos}{two\_cos} \src{Yukti}{88}, \lean{Yukti}{sin_sank}{sin\_sank} \src{Yukti}{115})
+\end{lemma}
+\begin{proof}
+The first is the addition formula with $2\cos h = 2 - c$. Summing it gives
+$B_{j+1} - B_j = \sin h - c\sum_{i\le j} B_i$
+(\lean{Yukti}{sin_diff}{sin\_diff} \src{Yukti}{101}); summing again gives the
+second.
+\end{proof}
+
+\begin{lemma}[repeated sums]\label{lem:sank}
+Let $\mathcal S_k(m) = \binom{m+k}{2k+1}$
+(\lean{Yukti}{sank}{sank} \src{Yukti}{60}). Then $\mathcal S_0(m) = m$ and
+$\mathcal S_{k+1}(m) = \sum_{j<m}\sum_{i\le j}\mathcal S_k(i)$.
+\hfill(\lean{Yukti}{sank_succ}{sank\_succ} \src{Yukti}{66})
+\end{lemma}
+\begin{proof}
+Two applications of the hockey-stick identity
+$\sum_{i<n}\binom{i+t}{p} + \binom{t}{p+1} = \binom{n+t}{p+1}$
+(\lean{Yukti}{hockey}{hockey} \src{Yukti}{49}).
+\end{proof}
+
+\begin{theorem}[the exact formula]\label{thm:sinQ}
+For $m \le N$, $\displaystyle \sin mh = \sin h\sum_{k<N}(-c)^k\,\mathcal S_k(m)$.
+\hfill(\lean{Yukti}{sin_eq_Q}{sin\_eq\_Q} \src{Yukti}{158})
+\end{theorem}
+\begin{proof}
+By \cref{lem:sank}, the right-hand side $Q_N(m)$ obeys the law of
+\cref{lem:seconddiff}, $Q_N(m) = m - c\sum_{j<m}\sum_{i\le j}Q_N(i)$, since
+$\mathcal S_N(m) = 0$ for $m \le N$
+(\lean{Yukti}{Q_sank}{Q\_sank} \src{Yukti}{130}). Both sides are determined
+by this law from their values below $m$, so they agree by strong induction.
+\end{proof}
+
+\begin{theorem}[the sine series, by the \textit{Yuktibh\={a}\d{s}\={a}}'s route]\label{thm:yukti}
+$\displaystyle \sin x = \sum_{k\ge0}\frac{(-1)^k x^{2k+1}}{(2k+1)!}$.
+\hfill(\lean{Yukti}{yukti_sine}{yukti\_sine} \src{Yukti}{288})
+\end{theorem}
+\begin{proof}
+Take $h = x/m$ and $N = m$ in \cref{thm:sinQ}. The $k$-th term is
+$(-1)^k\,\mathcal S_k(m)\,(2\sin\frac{x}{2m})^{2k}\sin\frac xm$. As $m\to\infty$,
+$\mathcal S_k(m)\,(2k+1)!/m^{2k+1}\to1$, the leading term of the repeated sums
+(\lean{Yukti}{tendsto_sank}{tendsto\_sank} \src{Yukti}{201}, from
+\cref{lem:limits}), and $2m\sin\frac{x}{2m}\to x$, $m\sin\frac xm\to x$, so the
+term tends to $(-1)^k x^{2k+1}/(2k+1)!$
+(\lean{Yukti}{tendsto_yterm}{tendsto\_yterm} \src{Yukti}{225}). Since
+$\mathcal S_k(m) \le (2m)^{2k+1}/(2k+1)!$ for $k<m$ and the term vanishes for
+$k\ge m$, every term is at most $(2|x|)^{2k+1}/(2k+1)!$
+(\lean{Yukti}{yterm_bound}{yterm\_bound} \src{Yukti}{244}), and Tannery's
+theorem applies.
+\end{proof}
+
+\noindent
+The text keeps only the leading term $m^{2k+1}/(2k+1)!$ of each repeated sum
+and argues that the rest vanishes as the bits shrink; here the exact
+coefficients are kept, and the limit and the bound account for the rest.
+
+\subsection*{Between the table entries}
+A sine table gives values at multiples of a step, $3^\circ 45'$ for
+M\={a}dhava's. For an arc between entries, the Kerala texts correct the
+nearest tabulated value with a first- and a second-order term
+\cite{plofker09}: the first three terms of Taylor's series.
+
+\begin{theorem}[second-order interpolation]\label{thm:interp}
+For all $x$ and $|h| \le 1$,
+\begin{align*}
+\bigl|\sin(x+h) - \bigl(\sin x + h\cos x - \tfrac{h^2}{2}\sin x\bigr)\bigr| &\le \tfrac14|h|^3,\\
+\bigl|\cos(x+h) - \bigl(\cos x - h\sin x - \tfrac{h^2}{2}\cos x\bigr)\bigr| &\le \tfrac14|h|^3,
+\end{align*}
+and for $|h| \le \pi/96$, half a step, the first error is below $10^{-5}$.
+\hfill(\lean{Interpolation}{sin_interp}{sin\_interp} \src{Interpolation}{30}, \lean{Interpolation}{cos_interp}{cos\_interp} \src{Interpolation}{57}, \lean{Interpolation}{sin_interp_table}{sin\_interp\_table} \src{Interpolation}{85})
+\end{theorem}
+\begin{proof}
+By the addition formula the first error is
+$\sin x\,(\cos h - 1 + \tfrac{h^2}{2}) + \cos x\,(\sin h - h + \tfrac{h^3}{6}) -
+\tfrac{h^3}{6}\cos x$. Mathlib bounds the two brackets by $\tfrac{5}{96}|h|^4$
+and $\tfrac{1}{100}|h|^5$ for $|h|\le1$, so the error is at most
+$(\tfrac{5}{96} + \tfrac1{100} + \tfrac16)|h|^3 \le \tfrac14|h|^3$. The
+cosine is the same with $\cos(x+h) = \cos x\cos h - \sin x\sin h$. For the
+table, $\pi < 3.15$ gives $|h| \le 0.0329$, and $0.0329^3/4 < 10^{-5}$.
+\end{proof}
+
+\noindent
+With the traditional radius of $3438$ minutes, $10^{-5}$ of the radius is
+about two seconds of arc. Unlike \cref{thm:cos}, this theorem relies on
+Mathlib's estimates for $\sin$ and $\cos$ near $0$.
 
 %=============================================================================
 \section{Discussion}

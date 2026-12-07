@@ -2,7 +2,7 @@
 
 *Started Dec 2, 2026 · Vishwas*
 
-> **Work in progress.** Third entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md). The Lean code is a separate Lake project on Mathlib, [`src/main/lean/madhava`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/madhava) (Lean 4.36.0, Mathlib v4.36.0), built by CI; every theorem quoted below is checked. Its companion, [Read the Verse: Mādhava, compiled](https://vwulf.github.io/ettuge/FP/madhava-literate/), goes through the same verses as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse: Mādhava's Series for π, by Mādhava's Route](madhava-paper.pdf) (PDF, 9 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration.
+> **Work in progress.** Third entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md). The Lean code is a separate Lake project on Mathlib, [`src/main/lean/madhava`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/madhava) (Lean 4.36.0, Mathlib v4.36.0), built by CI; every theorem quoted below is checked. Its companion, [Read the Verse: Mādhava, compiled](https://vwulf.github.io/ettuge/FP/madhava-literate/), goes through the same verses as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse: Mādhava's Series for π, by Mādhava's Route](madhava-paper.pdf) (PDF, 10 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration.
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -16,7 +16,7 @@
 - [5½. The end corrections](#s5b)
 - [5¾. Powell's π paradox](#s5c)
 - [6. Mādhava's route and Leibniz's](#s6)
-- [6½. The sine series, by Stillwell's argument](#s6b)
+- [6½. The sine and cosine series, by Stillwell's argument](#s6b)
 - [7. Eleven decimal places](#s7)
 - [7½. The arc for any tangent, and the √12 series](#s7b)
 - [8. Next](#s8)
@@ -377,7 +377,7 @@ The key facts in the third row are the same fact: the integral of `t^k` is the l
 
 [↑ Contents](#contents)
 
-## 6½. The sine series, by Stillwell's argument {#s6b}
+## 6½. The sine and cosine series, by Stillwell's argument {#s6b}
 
 Stillwell's §6.2 explains Mādhava's series for the sine,
 
@@ -416,7 +416,81 @@ theorem madhava_sin (x : ℝ) :
 
 The three limits inside `tendsto_term` are proved by squeezing: `C(n, j) · j!/n^j` lies between `(1 + (1 − j)/n)^j` and 1; `n · sin(x/n)` is within `|x|³/n` of `x`; and `cos^(n−j)(x/n)` lies between `1 − x²/(2n)` and 1, by `cos t ≥ 1 − t²/2` and Bernoulli's inequality. The last theorem is word for word Mathlib's `Real.sin_eq_tsum`. Mathlib proves its version from its definition of `sin` as a power series; this one uses only de Moivre's formula and the limits, which is the content of Stillwell's argument.
 
-The *Yuktibhāṣā*'s own derivation of the sine series is different again: it sums second differences of sines around the arc, with the same power sums as in [§4](#s4). That route, closer to the π proof, is for a later pass.
+**The cosine series.** The same argument gives Mādhava's cosine series,
+
+```text
+cos x = 1 − x²/2! + x⁴/4! − x⁶/6! + ⋯
+```
+
+by taking the real part of de Moivre's formula instead of the imaginary part. The sign pattern becomes `c_j = 1, 0, −1, 0, 1, …`, so only even powers of the sine appear. The three limits and the bound `|x|^j/j!` are the same, since `|c_j| ≤ 1` just as `|s_j| ≤ 1`, so Tannery's theorem applies unchanged ([`Madhava/Cosine.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Cosine.lean)):
+
+```lean
+theorem cos_nat_mul (n : ℕ) (θ : ℝ) :
+    cos (n * θ) = ∑ j ∈ range (n + 1), (n.choose j : ℝ) * cgn j * sin θ ^ j * cos θ ^ (n - j)
+
+theorem madhava_cos (x : ℝ) :
+    cos x = ∑' k : ℕ, (-1) ^ k * x ^ (2 * k) / ↑(2 * k)!
+```
+
+This is word for word Mathlib's `Real.cos_eq_tsum`, again proved without Mathlib's power-series definition.
+
+**Between the table entries.** A sine table gives values only at multiples of its step; Mādhava's has 24 entries in a quadrant, a step of 3°45′. For an arc between two entries, the Kerala texts correct the nearest tabulated sine with the cosine and a second-order term (Plofker, ch. 7):
+
+```text
+sin(x + h) ≈ sin x + h cos x − (h²/2) sin x
+cos(x + h) ≈ cos x − h sin x − (h²/2) cos x
+```
+
+These are the first three terms of what is now Taylor's series. The addition formula splits the error into `sin x · (cos h − (1 − h²/2))` and `cos x · (sin h − h)`, and the usual bounds on `cos h` and `sin h` near 0 bound both. Lean proves an error of at most `|h|³/4` ([`Madhava/Interpolation.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Interpolation.lean)). Within half a step of an entry, that is below `10⁻⁵` of the radius:
+
+```lean
+theorem sin_interp (x h : ℝ) (hh : |h| ≤ 1) :
+    |sin (x + h) - (sin x + h * cos x - h ^ 2 / 2 * sin x)| ≤ |h| ^ 3 / 4
+theorem cos_interp (x h : ℝ) (hh : |h| ≤ 1) :
+    |cos (x + h) - (cos x - h * sin x - h ^ 2 / 2 * cos x)| ≤ |h| ^ 3 / 4
+theorem sin_interp_table (x h : ℝ) (hh : |h| ≤ π / 96) :
+    |sin (x + h) - (sin x + h * cos x - h ^ 2 / 2 * sin x)| < 1 / 10 ^ 5
+```
+
+With the traditional radius of 3438 minutes of arc, `10⁻⁵` of the radius is about two seconds of arc. Unlike the series above, these bounds use Mathlib's estimates for `sin` and `cos` near 0.
+
+**The *Yuktibhāṣā*'s own route.** The *Yuktibhāṣā* derives the sine series differently, and closer to its proof for π: it divides the *arc*, not the angle, and uses repeated sums instead of de Moivre's formula. Divide the arc into `m` equal bits of size `h`, and let `B_i = sin(i h)` be the sines at the division points. The key observation is that the second differences of the sines are proportional to the sines themselves, the factor being the square of the chord of one bit:
+
+```text
+B_(i+1) − 2 B_i + B_(i−1) = −c · B_i,     c = (2 sin(h/2))²
+```
+
+Summing this twice from `B_0 = 0` says that the sine is the arc minus a repeated sum (*saṅkalita*) of sines:
+
+```text
+B_m = m · sin h − c · Σ_(j<m) Σ_(i≤j) B_i
+```
+
+The text substitutes this into itself again and again. Each pass adds one more double sum, so the coefficients are repeated sums of repeated sums of `1, 2, 3, …`: the triangular numbers summed, then those sums summed twice more, and so on. They turn out to be binomial coefficients, `C(m + k, 2k + 1)`, and after `m` passes the substitution stops, leaving an exact formula:
+
+```text
+sin(m h) = sin h · Σ_k (−c)^k · C(m + k, 2k + 1)
+```
+
+Now let the bits shrink, with `h = x/m`. The leading term of the repeated sums is `m^(2k+1)/(2k+1)!`, the same fact as the power sums of [§4](#s4); `m · sin h → x` and `m² c → x²`. So the `k`-th term tends to `(−1)^k x^(2k+1)/(2k+1)!`. Tannery's theorem again passes the limit through the sum, with every term bounded by `(2|x|)^(2k+1)/(2k+1)!`. In Lean ([`Madhava/Yukti.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Yukti.lean)):
+
+```lean
+theorem sin_sank (h : ℝ) (m : ℕ) :
+    sin ((m : ℝ) * h) = m * sin h - (2 * sin (h / 2)) ^ 2 *
+      ∑ j ∈ range m, ∑ i ∈ range (j + 1), sin ((i : ℝ) * h)
+
+def sank (m k : ℕ) : ℕ := (m + k).choose (2 * k + 1)
+theorem sank_succ (m k : ℕ) :
+    sank m (k + 1) = ∑ j ∈ range m, ∑ i ∈ range (j + 1), sank i k
+
+theorem sin_eq_Q (h : ℝ) (N : ℕ) : ∀ m : ℕ, m ≤ N →
+    sin ((m : ℝ) * h) = sin h * Q N ((2 * sin (h / 2)) ^ 2) m
+
+theorem yukti_sine (x : ℝ) :
+    sin x = ∑' k : ℕ, (-1) ^ k * x ^ (2 * k + 1) / ((2 * k + 1)! : ℝ)
+```
+
+This is a second, independent proof of the sine series. It uses no de Moivre, only the addition formula, repeated sums and one limit. The *Yuktibhāṣā* keeps only the leading term of each repeated sum and argues that the rest vanishes as the bits shrink. Lean keeps the exact binomial coefficients, so the dropped terms are accounted for by the limit and the bound. The cosine series follows the same way in the text, from the second differences of the cosines; here it comes from [Stillwell's route](#s6b) only.
 
 [↑ Contents](#contents)
 
@@ -535,8 +609,8 @@ With 22 terms the bound is about `2.5 × 10⁻¹²`, too wide for this check. Wh
 
 ## 8. Next {#s8}
 
-- **The cosine series** beside the sine series of [§6½](#s6b), and the *Yuktibhāṣā*'s own derivation of both.
-- **Second-order interpolation for the sine**, `sin(x + h) ≈ sin x + h cos x − (h²/2) sin x`, with its error bound.
+- **The cosine series by the *Yuktibhāṣā*'s route**, from the second differences of the cosines.
+- **The arc from its sine** (arcsine), which the Kerala texts also compute.
 - **The arctangent and √12 verses** of [§7½](#s7b), read in the scan and quoted.
 - **The *Yuktibhāṣā*'s sine series**, by second differences and power sums, alongside Stillwell's route of [§6½](#s6b).
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.

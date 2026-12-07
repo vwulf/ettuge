@@ -99,6 +99,28 @@ latex_pp_app_rules (const := Madhava.sgn)
     let j ← latexPP j
     return LatexData.atomString ("\\operatorname{sgn}(" ++ j.latex.1 ++ ")")
 
+/-- `cgn j`, the sign pattern `1, 0, −1, 0, …` of the cosine series. -/
+latex_pp_app_rules (const := Madhava.cgn)
+  | _, #[j] => do
+    let j ← latexPP j
+    return LatexData.atomString ("\\operatorname{cgn}(" ++ j.latex.1 ++ ")")
+
+/-- `sank m k`, the `k`-th repeated sum, is `𝒮_k(m)`. -/
+latex_pp_app_rules (const := Madhava.sank)
+  | _, #[m, k] => do
+    let m ← latexPP m
+    let k ← withExtraSmallness 2 <| latexPP k
+    return LatexData.atomString ("\\mathcal{S}_{" ++ k.latex.1 ++ "}(" ++ m.latex.1 ++ ")")
+
+/-- `Q N c m` is `Q_N(c; m)`. -/
+latex_pp_app_rules (const := Madhava.Q)
+  | _, #[N, c, m] => do
+    let N ← withExtraSmallness 2 <| latexPP N
+    let c ← latexPP c
+    let m ← latexPP m
+    return LatexData.atomString ("Q_{" ++ N.latex.1 ++ "}\\left(" ++ c.latex.1 ++ ";\\, " ++
+      m.latex.1 ++ "\\right)")
+
 /-- `n !`. -/
 latex_pp_app_rules (const := Nat.factorial)
   | _, #[n] => do
