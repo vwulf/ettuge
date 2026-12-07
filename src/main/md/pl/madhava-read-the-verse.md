@@ -16,7 +16,7 @@
 - [5½. The end corrections](#s5b)
 - [5¾. Powell's π paradox](#s5c)
 - [6. Mādhava's route and Leibniz's](#s6)
-- [6½. The sine series, by Stillwell's argument](#s6b)
+- [6½. The sine and cosine series, by Stillwell's argument](#s6b)
 - [7. Eleven decimal places](#s7)
 - [7½. The arc for any tangent, and the √12 series](#s7b)
 - [8. Next](#s8)
@@ -377,7 +377,7 @@ The key facts in the third row are the same fact: the integral of `t^k` is the l
 
 [↑ Contents](#contents)
 
-## 6½. The sine series, by Stillwell's argument {#s6b}
+## 6½. The sine and cosine series, by Stillwell's argument {#s6b}
 
 Stillwell's §6.2 explains Mādhava's series for the sine,
 
@@ -416,7 +416,45 @@ theorem madhava_sin (x : ℝ) :
 
 The three limits inside `tendsto_term` are proved by squeezing: `C(n, j) · j!/n^j` lies between `(1 + (1 − j)/n)^j` and 1; `n · sin(x/n)` is within `|x|³/n` of `x`; and `cos^(n−j)(x/n)` lies between `1 − x²/(2n)` and 1, by `cos t ≥ 1 − t²/2` and Bernoulli's inequality. The last theorem is word for word Mathlib's `Real.sin_eq_tsum`. Mathlib proves its version from its definition of `sin` as a power series; this one uses only de Moivre's formula and the limits, which is the content of Stillwell's argument.
 
-The *Yuktibhāṣā*'s own derivation of the sine series is different again: it sums second differences of sines around the arc, with the same power sums as in [§4](#s4). That route, closer to the π proof, is for a later pass.
+**The cosine series.** The same argument gives Mādhava's cosine series,
+
+```text
+cos x = 1 − x²/2! + x⁴/4! − x⁶/6! + ⋯
+```
+
+by taking the real part of de Moivre's formula instead of the imaginary part. The sign pattern becomes `c_j = 1, 0, −1, 0, 1, …`, so only even powers of the sine appear. The three limits and the bound `|x|^j/j!` are the same, since `|c_j| ≤ 1` just as `|s_j| ≤ 1`, so Tannery's theorem applies unchanged ([`Madhava/Cosine.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Cosine.lean)):
+
+```lean
+theorem cos_nat_mul (n : ℕ) (θ : ℝ) :
+    cos (n * θ) = ∑ j ∈ range (n + 1), (n.choose j : ℝ) * cgn j * sin θ ^ j * cos θ ^ (n - j)
+
+theorem madhava_cos (x : ℝ) :
+    cos x = ∑' k : ℕ, (-1) ^ k * x ^ (2 * k) / ↑(2 * k)!
+```
+
+This is word for word Mathlib's `Real.cos_eq_tsum`, again proved without Mathlib's power-series definition.
+
+**Between the table entries.** A sine table gives values only at multiples of its step; Mādhava's has 24 entries in a quadrant, a step of 3°45′. For an arc between two entries, the Kerala texts correct the nearest tabulated sine with the cosine and a second-order term (Plofker, ch. 7):
+
+```text
+sin(x + h) ≈ sin x + h cos x − (h²/2) sin x
+cos(x + h) ≈ cos x − h sin x − (h²/2) cos x
+```
+
+These are the first three terms of what is now Taylor's series. The addition formula splits the error into `sin x · (cos h − (1 − h²/2))` and `cos x · (sin h − h)`, and the usual bounds on `cos h` and `sin h` near 0 bound both. Lean proves an error of at most `|h|³/4` ([`Madhava/Interpolation.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Interpolation.lean)). Within half a step of an entry, that is below `10⁻⁵` of the radius:
+
+```lean
+theorem sin_interp (x h : ℝ) (hh : |h| ≤ 1) :
+    |sin (x + h) - (sin x + h * cos x - h ^ 2 / 2 * sin x)| ≤ |h| ^ 3 / 4
+theorem cos_interp (x h : ℝ) (hh : |h| ≤ 1) :
+    |cos (x + h) - (cos x - h * sin x - h ^ 2 / 2 * cos x)| ≤ |h| ^ 3 / 4
+theorem sin_interp_table (x h : ℝ) (hh : |h| ≤ π / 96) :
+    |sin (x + h) - (sin x + h * cos x - h ^ 2 / 2 * sin x)| < 1 / 10 ^ 5
+```
+
+With the traditional radius of 3438 minutes of arc, `10⁻⁵` of the radius is about two seconds of arc. Unlike the series above, these bounds use Mathlib's estimates for `sin` and `cos` near 0.
+
+The *Yuktibhāṣā*'s own derivation of the sine and cosine series is different again: it sums second differences of sines around the arc, with the same power sums as in [§4](#s4). That route, closer to the π proof, is for a later pass.
 
 [↑ Contents](#contents)
 
@@ -535,8 +573,7 @@ With 22 terms the bound is about `2.5 × 10⁻¹²`, too wide for this check. Wh
 
 ## 8. Next {#s8}
 
-- **The cosine series** beside the sine series of [§6½](#s6b), and the *Yuktibhāṣā*'s own derivation of both.
-- **Second-order interpolation for the sine**, `sin(x + h) ≈ sin x + h cos x − (h²/2) sin x`, with its error bound.
+- **The *Yuktibhāṣā*'s own derivation of the sine and cosine series**, by repeated summation.
 - **The arctangent and √12 verses** of [§7½](#s7b), read in the scan and quoted.
 - **The *Yuktibhāṣā*'s sine series**, by second differences and power sums, alongside Stillwell's route of [§6½](#s6b).
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.

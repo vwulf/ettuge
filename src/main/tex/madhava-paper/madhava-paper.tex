@@ -17,7 +17,7 @@
 % Verso anchors: every "." of the qualified name becomes "___".
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/madhava-literate/Madhava/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/065a3c34d6429f5d8ad08bd52846f4f41d114e3c/src/main/lean/madhava/Madhava/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/91994360239f905fa973274d77dbcf4fa4268745/src/main/lean/madhava/Madhava/}
 \newcommand\lean[3]{\href{\lit #1/\#Madhava___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -62,8 +62,9 @@ N\={\i}laka\d{n}\d{t}ha) are the end corrections telescoped into series,
 decode M\={a}dhava's eleven-digit value of $\pi$ from its word-numerals,
 extend the proof to the series for $\arctan x$ with its remainder, derive the
 $\sqrt{12}$ series and check from it alone that $23$ terms confirm the
-eleven-digit value, and
-complete Stillwell's derivation of the sine series with Tannery's theorem.
+eleven-digit value, complete Stillwell's derivation of the sine and cosine
+series with Tannery's theorem, and bound the error of second-order
+interpolation between the entries of a sine table.
 Every statement and proof below is extracted from a Lean~4 development, built
 on Mathlib, that checks them, and every result links to its Lean declaration.
 \end{abstract}
@@ -72,7 +73,7 @@ on Mathlib, that checks them, and every result links to its Lean declaration.
 Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
 Lean development, where each declaration is shown with its statement typeset,
 e.g.\ \lean{Pi}{pi_near_L}{pi\_near\_L}; the small \src{Pi}{280} tags link to
-the source line on GitHub, pinned to commit \texttt{065a3c3}. The companion
+the source line on GitHub, pinned to commit \texttt{9199436}. The companion
 essay \cite{rtv-madhava} reads the verses word by word.
 
 \tableofcontents
@@ -560,7 +561,7 @@ value; this series and the corrected series of \cref{sec:corrections} (where
 $61$ terms suffice with $F_3$) are both within reach of hand computation.
 
 %=============================================================================
-\section{The sine series}\label{sec:sine}
+\section{The sine and cosine series}\label{sec:sine}
 %=============================================================================
 
 Stillwell \cite[\S6.2]{stillwell22} explains M\={a}dhava's
@@ -629,6 +630,55 @@ proof does not use the power series by which Mathlib defines $\sin$; it uses
 de Moivre's formula and the elementary bounds above. The
 \textit{Yuktibh\={a}\d{s}\={a}}'s own derivation of the sine series, by
 repeated summation as in \cref{sec:powersums}, is not formalised here.
+
+\begin{theorem}[M\={a}dhava's cosine series]\label{thm:cos}
+With $c_j = \mathrm{Re}(i^j)$, the pattern $1, 0, -1, 0, 1, \dots$
+(\lean{Cosine}{cgn}{cgn} \src{Cosine}{29}),
+\[
+\cos x = \sum_{j\ge0} \frac{c_j\,x^j}{j!} = \sum_{k\ge0}\frac{(-1)^k x^{2k}}{(2k)!}.
+\]
+\hfill(\lean{Cosine}{stillwell_cosine}{stillwell\_cosine} \src{Cosine}{111}, \lean{Cosine}{madhava_cos}{madhava\_cos} \src{Cosine}{119})
+\end{theorem}
+\begin{proof}
+Take real parts in \cref{lem:demoivre}:
+$\cos n\theta = \sum_{j=0}^n \binom{n}{j} c_j \sin^j\theta\cos^{n-j}\theta$
+(\lean{Cosine}{cos_nat_mul}{cos\_nat\_mul} \src{Cosine}{41}). Since
+$|c_j| \le 1$ (\lean{Cosine}{abs_cgn_le}{abs\_cgn\_le} \src{Cosine}{37}), the
+limits of \cref{lem:limits} and the bound of \cref{lem:dom} hold with $c_j$ in
+place of $s_j$ (\lean{Cosine}{tendsto_cterm}{tendsto\_cterm} \src{Cosine}{76},
+\lean{Cosine}{cterm_bound}{cterm\_bound} \src{Cosine}{90}), and Tannery's
+theorem applies as before. Here $c_{2k} = (-1)^k$ and $c_{2k+1} = 0$.
+\end{proof}
+
+\subsection*{Between the table entries}
+A sine table gives values at multiples of a step, $3^\circ 45'$ for
+M\={a}dhava's. For an arc between entries, the Kerala texts correct the
+nearest tabulated value with a first- and a second-order term
+\cite{plofker09}: the first three terms of Taylor's series.
+
+\begin{theorem}[second-order interpolation]\label{thm:interp}
+For all $x$ and $|h| \le 1$,
+\begin{align*}
+\bigl|\sin(x+h) - \bigl(\sin x + h\cos x - \tfrac{h^2}{2}\sin x\bigr)\bigr| &\le \tfrac14|h|^3,\\
+\bigl|\cos(x+h) - \bigl(\cos x - h\sin x - \tfrac{h^2}{2}\cos x\bigr)\bigr| &\le \tfrac14|h|^3,
+\end{align*}
+and for $|h| \le \pi/96$, half a step, the first error is below $10^{-5}$.
+\hfill(\lean{Interpolation}{sin_interp}{sin\_interp} \src{Interpolation}{30}, \lean{Interpolation}{cos_interp}{cos\_interp} \src{Interpolation}{57}, \lean{Interpolation}{sin_interp_table}{sin\_interp\_table} \src{Interpolation}{85})
+\end{theorem}
+\begin{proof}
+By the addition formula the first error is
+$\sin x\,(\cos h - 1 + \tfrac{h^2}{2}) + \cos x\,(\sin h - h + \tfrac{h^3}{6}) -
+\tfrac{h^3}{6}\cos x$. Mathlib bounds the two brackets by $\tfrac{5}{96}|h|^4$
+and $\tfrac{1}{100}|h|^5$ for $|h|\le1$, so the error is at most
+$(\tfrac{5}{96} + \tfrac1{100} + \tfrac16)|h|^3 \le \tfrac14|h|^3$. The
+cosine is the same with $\cos(x+h) = \cos x\cos h - \sin x\sin h$. For the
+table, $\pi < 3.15$ gives $|h| \le 0.0329$, and $0.0329^3/4 < 10^{-5}$.
+\end{proof}
+
+\noindent
+With the traditional radius of $3438$ minutes, $10^{-5}$ of the radius is
+about two seconds of arc. Unlike \cref{thm:cos}, this theorem relies on
+Mathlib's estimates for $\sin$ and $\cos$ near $0$.
 
 %=============================================================================
 \section{Discussion}
