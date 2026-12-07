@@ -324,8 +324,8 @@ def sqrt12f (N : ℕ) : Float := Id.run do
   return Float.sqrt 12.0 * s
 
 /-!
-Ten terms of the π/4 series give one decimal place; ten terms of this one
-give five, and twenty give ten:
+Ten terms of the π/4 series do not get even the first decimal right; ten
+terms of this one give five decimals, and twenty give ten:
 -/
 
 #eval placeDot (fourLf 10 * 1e13).round.toUInt64.toNat 13
