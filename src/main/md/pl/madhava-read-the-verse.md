@@ -2,7 +2,7 @@
 
 *Started Dec 2, 2026 · Vishwas*
 
-> **Work in progress.** Third entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md). The Lean code is a separate Lake project on Mathlib, [`src/main/lean/madhava`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/madhava) (Lean 4.36.0, Mathlib v4.36.0), built by CI; every theorem quoted below is checked. Its companion, [Read the Verse: Mādhava, compiled](https://vwulf.github.io/ettuge/FP/madhava-literate/), goes through the same verses as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse: Mādhava's Series for π, by Mādhava's Route](madhava-paper.pdf) (PDF, 8 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration.
+> **Work in progress.** Third entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md). The Lean code is a separate Lake project on Mathlib, [`src/main/lean/madhava`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/madhava) (Lean 4.36.0, Mathlib v4.36.0), built by CI; every theorem quoted below is checked. Its companion, [Read the Verse: Mādhava, compiled](https://vwulf.github.io/ettuge/FP/madhava-literate/), goes through the same verses as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse: Mādhava's Series for π, by Mādhava's Route](madhava-paper.pdf) (PDF, 9 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration.
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -18,6 +18,7 @@
 - [6. Mādhava's route and Leibniz's](#s6)
 - [6½. The sine series, by Stillwell's argument](#s6b)
 - [7. Eleven decimal places](#s7)
+- [7½. The arc for any tangent, and the √12 series](#s7b)
 - [8. Next](#s8)
 - [References](#references)
 
@@ -480,8 +481,63 @@ The commentary lists Mādhava's value before the 104348/33215 verse, which it in
 
 [↑ Contents](#contents)
 
+## 7½. The arc for any tangent, and the √12 series {#s7b}
+
+The series for π/4 is one case of a rule for any arc. If the tangent of an arc is `x`, the arc is
+
+```text
+arctan x = x − x³/3 + x⁵/5 − x⁷/7 + ⋯     (|x| ≤ 1)
+```
+
+the series now called the Mādhava–Gregory series. The *Kriyākramakarī* gives it as Mādhava's, together with a second series for π that follows from it (Roy; Plofker). I have not yet read these two verses in the scan of Sarma's edition, so they are not quoted here.
+
+**The proof is the one of [§4](#s4), on a different segment.** Divide the tangent from 0 to `x` into `n` parts, instead of the tangent from 0 to 1. Each bit now has width `x/n`, so the `p`-th power sum comes with a factor `x^(2p+1)`, and its leading term `1/(2p+1)` turns into the term `x^(2p+1)/(2p+1)` of the series. The power sums, the geometric series and its remainder are used exactly as before. In Lean ([`Madhava/Arctan.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Arctan.lean)), `T x N` is the partial sum with `N` terms:
+
+```lean
+noncomputable def T (x : ℝ) (N : ℕ) : ℝ :=
+  ∑ p ∈ range N, (-1 : ℝ) ^ p * x ^ (2 * p + 1) / (2 * p + 1)
+
+theorem T_one (N : ℕ) : T 1 N = L N
+theorem madhava_arctan_bound (x : ℝ) (N : ℕ) :
+    |arctan x - T x N| ≤ |x| ^ (2 * N + 1) / (2 * N + 1)
+theorem madhava_arctan (x : ℝ) (hx : |x| ≤ 1) :
+    Tendsto (fun N => T x N) atTop (𝓝 (arctan x))
+```
+
+The error after `N` terms is at most the first term left out. That bound holds for every `x`, even where the series diverges; it only shrinks to zero when `|x| ≤ 1`. Negative `x` comes from positive `x`, since both sides are odd.
+
+**The √12 series.** The arc whose tangent is `1/√3` is a twelfth of the circle, π/6. Six times the series at `x = 1/√3` is, after taking out `6/√3 = √12`,
+
+```text
+π = √12 · (1 − 1/(3·3) + 1/(5·3²) − 1/(7·3³) + ⋯)
+```
+
+```lean
+theorem arctan_inv_sqrt3 : arctan (1 / √3) = π / 6
+noncomputable def M12 (N : ℕ) : ℝ := ∑ p ∈ range N, (-1 : ℝ) ^ p / ((2 * p + 1) * 3 ^ p)
+theorem T_sqrt3 (N : ℕ) : 6 * T (1 / √3) N = √12 * M12 N
+theorem pi_near_M12 (N : ℕ) : |π - √12 * M12 N| ≤ √12 / ((2 * N + 1) * 3 ^ N)
+theorem madhava_sqrt12 : Tendsto (fun N => √12 * M12 N) atTop (𝓝 π)
+```
+
+Each term is about a third of the one before, so each term adds about half a decimal place. Ten terms give π to five decimals and twenty give ten, where ten terms of `1 − 1/3 + 1/5 − ⋯` do not get even the first decimal right.
+
+**Enough for eleven places.** The error bound after 23 terms is below `8 × 10⁻¹³`. That is close enough to check Mādhava's value of [§7](#s7) from the series alone, using nothing about π except this series and bounds on `√12` checked by squaring:
+
+```lean
+theorem pi_near_M12_23 : |π - √12 * M12 23| < 8 / 10 ^ 13
+theorem madhavaPi_by_series : |π - madhavaPi| < 1 / (2 * 10 ^ 11)
+```
+
+With 22 terms the bound is about `2.5 × 10⁻¹²`, too wide for this check. Whether Mādhava computed his value this way, or with the corrected series of [§5½](#s5b), the texts do not say. Both routes are within reach of hand computation: 23 terms here, or 61 terms with the correction `F₃`.
+
+[↑ Contents](#contents)
+
 ## 8. Next {#s8}
 
+- **The cosine series** beside the sine series of [§6½](#s6b), and the *Yuktibhāṣā*'s own derivation of both.
+- **Second-order interpolation for the sine**, `sin(x + h) ≈ sin x + h cos x − (h²/2) sin x`, with its error bound.
+- **The arctangent and √12 verses** of [§7½](#s7b), read in the scan and quoted.
 - **The *Yuktibhāṣā*'s sine series**, by second differences and power sums, alongside Stillwell's route of [§6½](#s6b).
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.
 
@@ -495,6 +551,7 @@ The commentary lists Mādhava's value before the 104348/33215 verse, which it in
 - Kim Plofker, *Mathematics in India*, Princeton University Press, 2009, pp. 235–246 (Stillwell's reference for the details)
 - K. V. Sarma (ed.), *Līlāvatī of Bhāskarācārya with the Kriyākramakarī of Śaṅkara and Nārāyaṇa*, Vishveshvaranand Vedic Research Institute, Hoshiarpur, 1975, pp. 377–390 ([scan, Internet Archive](https://archive.org/details/zNEE_lilavati-of-bhaskaracharya-with-kriya-karmakari-of-shankar-and-narayan-by-k.-v.-)): the verses of §3 and §7
 - [arXiv:2405.11134](https://arxiv.org/abs/2405.11134): which corrections the texts state, with the *Yuktidīpikā* verse numbers
+- Ranjan Roy, *Series and Products in the Development of Mathematics*, vol. 1, 2nd ed., Cambridge University Press, 2021, ch. 1: which series the *Kriyākramakarī* attributes to Mādhava, including the arctangent series and the √12 series
 - K. V. Sarma (ed. and tr.), *Gaṇita-Yukti-Bhāṣā* of Jyeṣṭhadeva, Hindustan Book Agency / Springer, 2008
 - [Kriyakramakari](https://en.wikipedia.org/wiki/Kriyakramakari) and [Madhava series](https://en.wikipedia.org/wiki/Madhava_series), Wikipedia
 - J. M. Borwein, P. B. Borwein, K. Dilcher, "Pi, Euler numbers, and asymptotic expansions", *American Mathematical Monthly* 96 (1989): the expansion behind Powell's paradox

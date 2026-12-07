@@ -75,6 +75,15 @@ def seqName (name : String) : LatexAppPrinter
 @[latex_pp_app const.Madhava.kunjaraA] def pp_kA := seqName "K"
 @[latex_pp_app const.Madhava.kunjaraB] def pp_kB := seqName "K'"
 
+/-- `T x N` is `T_N(x)`, the partial sum `x − x³/3 + x⁵/5 − ⋯`. -/
+latex_pp_app_rules (const := Madhava.T)
+  | _, #[x, N] => do
+    let x ← latexPP x
+    let N ← withExtraSmallness 2 <| latexPP N
+    return LatexData.atomString ("T_{" ++ N.latex.1 ++ "}\\left(" ++ x.latex.1 ++ "\\right)")
+
+@[latex_pp_app const.Madhava.M12] def pp_M12 := seqName "M"
+
 /-! The walkthrough's computable copies, in `ℚ`, print like the real ones. -/
 
 @[latex_pp_app const.Madhava.Walkthrough.correctedq] def pp_correctedq := correctedPrinter

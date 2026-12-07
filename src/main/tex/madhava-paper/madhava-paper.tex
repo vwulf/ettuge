@@ -17,7 +17,7 @@
 % Verso anchors: every "." of the qualified name becomes "___".
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/madhava-literate/Madhava/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/4e944cabaf412573fa0db448ed5ebdcb12d28409/src/main/lean/madhava/Madhava/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/065a3c34d6429f5d8ad08bd52846f4f41d114e3c/src/main/lean/madhava/Madhava/}
 \newcommand\lean[3]{\href{\lit #1/\#Madhava___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -59,7 +59,10 @@ and $1/(16n^{6})$ from a single telescoping principle, explain Powell's $\pi$
 paradox to $47$ decimal places, show that the faster series of the
 \textit{Kriy\={a}kramakar\={\i}} (including the one usually credited to
 N\={\i}laka\d{n}\d{t}ha) are the end corrections telescoped into series,
-decode M\={a}dhava's eleven-digit value of $\pi$ from its word-numerals, and
+decode M\={a}dhava's eleven-digit value of $\pi$ from its word-numerals,
+extend the proof to the series for $\arctan x$ with its remainder, derive the
+$\sqrt{12}$ series and check from it alone that $23$ terms confirm the
+eleven-digit value, and
 complete Stillwell's derivation of the sine series with Tannery's theorem.
 Every statement and proof below is extracted from a Lean~4 development, built
 on Mathlib, that checks them, and every result links to its Lean declaration.
@@ -69,7 +72,7 @@ on Mathlib, that checks them, and every result links to its Lean declaration.
 Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
 Lean development, where each declaration is shown with its statement typeset,
 e.g.\ \lean{Pi}{pi_near_L}{pi\_near\_L}; the small \src{Pi}{280} tags link to
-the source line on GitHub, pinned to commit \texttt{4e944ca}. The companion
+the source line on GitHub, pinned to commit \texttt{065a3c3}. The companion
 essay \cite{rtv-madhava} reads the verses word by word.
 
 \tableofcontents
@@ -467,6 +470,96 @@ $\pi$ to twenty decimal places.
 \end{proof}
 
 %=============================================================================
+\section{The arc for any tangent, and the \texorpdfstring{$\sqrt{12}$}{sqrt 12} series}\label{sec:arctan}
+%=============================================================================
+
+The series for $\pi/4$ is the case $x=1$ of a rule for any arc: if the
+tangent of an arc is $x$, the arc is $x - x^3/3 + x^5/5 - \cdots$. The
+\textit{Kriy\={a}kramakar\={\i}} attributes this rule to M\={a}dhava, together
+with the series for $\pi$ that follows from it at $x = 1/\sqrt3$
+\cite{roy21,plofker09}. The proof of
+\cref{sec:powersums,sec:arc,sec:series} carries over with one change: the
+tangent segment $[0,x]$ is divided instead of $[0,1]$.
+
+\begin{definition}[\lean{Arctan}{T}{T} \src{Arctan}{98}]
+$T_N(x) = \sum_{p<N} (-1)^p\, x^{2p+1}/(2p+1)$. So $T_N(1) = L_N$
+(\lean{Arctan}{T_one}{T\_one} \src{Arctan}{102}) and $T_N(-x) = -T_N(x)$
+(\lean{Arctan}{T_neg}{T\_neg} \src{Arctan}{106}).
+\end{definition}
+
+\begin{theorem}[the arc for any tangent, with its remainder]\label{thm:arctan}
+For every real $x$ and every $N$,
+\[
+|\at x - T_N(x)| \le \frac{|x|^{2N+1}}{2N+1},
+\]
+and for $|x| \le 1$, $T_N(x) \to \at x$.
+\hfill(\lean{Arctan}{madhava_arctan_bound}{madhava\_arctan\_bound} \src{Arctan}{209}, \lean{Arctan}{madhava_arctan}{madhava\_arctan} \src{Arctan}{220})
+\end{theorem}
+\begin{proof}
+By oddness it suffices to take $x \ge 0$. Divide $[0,x]$ at the points
+$ix/n$. As in \cref{thm:R}, \cref{lem:arcbit} squeezes each arc bit, and
+the bits add up to $\at x$, so
+$R_x(n) - x/n \le \at x \le R_x(n)$, where
+$R_x(n) = \sum_{i<n} (x/n)/(1 + (ix/n)^2)$
+(\lean{Arctan}{arc_split_x}{arc\_split\_x} \src{Arctan}{43},
+\lean{Arctan}{Rx_bounds}{Rx\_bounds} \src{Arctan}{57}). Expanding each term
+by \cref{lem:geom} and exchanging the sums turns the $p$-th power sum into
+$(-1)^p x^{2p+1} A_{2p}(n)$ (\lean{Arctan}{sum_split_x}{sum\_split\_x}
+\src{Arctan}{86}). By \cref{thm:powersums} each $A_{2p}(n)$ is within $1/n$ of
+$1/(2p+1)$, and the remainder of the geometric series contributes at most
+$x^{2N+1} A_{2N}(n) \le x^{2N+1}/(2N+1)$. Hence
+\[
+|R_x(n) - T_N(x)| \le \frac{C}{n} + \frac{x^{2N+1}}{2N+1},
+\qquad C = \sum_{p<N} x^{2p+1}
+\]
+(\lean{Arctan}{Rx_near_T}{Rx\_near\_T} \src{Arctan}{117}). Letting $n \to
+\infty$ gives the bound (\lean{Arctan}{arctan_near_T}{arctan\_near\_T}
+\src{Arctan}{187}). For $|x| \le 1$ the bound is at most $1/(2N+1)$, which
+tends to $0$.
+\end{proof}
+
+Unlike the series, the bound needs no condition on $x$; it only fails to
+shrink when $|x| > 1$.
+
+\begin{theorem}[the $\sqrt{12}$ series]\label{thm:sqrt12}
+Let $M_N = \sum_{p<N} (-1)^p/((2p+1)\,3^p)$
+(\lean{Arctan}{M12}{M12} \src{Arctan}{272}). Then
+\[
+|\pi - \sqrt{12}\, M_N| \le \frac{\sqrt{12}}{(2N+1)\,3^N},
+\qquad
+\pi = \sqrt{12}\left(1 - \frac{1}{3\cdot 3} + \frac{1}{5\cdot 3^2} - \frac{1}{7\cdot 3^3} + \cdots\right).
+\]
+\hfill(\lean{Arctan}{pi_near_M12}{pi\_near\_M12} \src{Arctan}{284}, \lean{Arctan}{madhava_sqrt12}{madhava\_sqrt12} \src{Arctan}{298})
+\end{theorem}
+\begin{proof}
+Since $\tan(\pi/6) = 1/\sqrt3$, $\at(1/\sqrt3) = \pi/6$
+(\lean{Arctan}{arctan_inv_sqrt3}{arctan\_inv\_sqrt3} \src{Arctan}{248}).
+Because $(1/\sqrt3)^{2p+1} = (1/\sqrt3)/3^p$ and $6/\sqrt3 = \sqrt{12}$,
+$6\,T_N(1/\sqrt3) = \sqrt{12}\, M_N$
+(\lean{Arctan}{T_sqrt3}{T\_sqrt3} \src{Arctan}{275}). Multiply
+\cref{thm:arctan} at $x = 1/\sqrt3$ by $6$.
+\end{proof}
+
+\begin{corollary}[eleven places from the series alone]\label{cor:sqrt12value}
+$|\pi - \sqrt{12}\, M_{23}| < 8\cdot 10^{-13}$, and hence
+$|\pi - \pi_M| < \tfrac12\cdot 10^{-11}$ for M\={a}dhava's value $\pi_M$ of
+\cref{thm:value}.
+\hfill(\lean{Arctan}{pi_near_M12_23}{pi\_near\_M12\_23} \src{Arctan}{311}, \lean{Arctan}{madhavaPi_by_series}{madhavaPi\_by\_series} \src{Arctan}{325})
+\end{corollary}
+\begin{proof}
+The first bound is \cref{thm:sqrt12} with $\sqrt{12} < 3.4642$. For the
+second, $M_{23}$ is a rational number, bounded to sixteen places by exact
+evaluation, and $\sqrt{12}$ is bounded to sixteen places by squaring. Together
+they place $\pi$ within $2.7\cdot 10^{-12}$ of $\pi_M$. No other fact about
+$\pi$ is used, in contrast to \cref{thm:value}.
+\end{proof}
+
+With $22$ terms the bound of \cref{thm:sqrt12} is about $2.5\cdot10^{-12}$,
+too wide for this argument. The texts do not say how M\={a}dhava computed his
+value; this series and the corrected series of \cref{sec:corrections} (where
+$61$ terms suffice with $F_3$) are both within reach of hand computation.
+
+%=============================================================================
 \section{The sine series}\label{sec:sine}
 %=============================================================================
 
@@ -633,6 +726,12 @@ K.~Miller.
 K.~Plofker.
 \newblock \emph{Mathematics in India}, pp.~235--246.
 \newblock Princeton University Press, 2009.
+
+\bibitem{roy21}
+R.~Roy.
+\newblock \emph{Series and Products in the Development of Mathematics}, vol.~1,
+  2nd ed., ch.~1.
+\newblock Cambridge University Press, 2021.
 
 \bibitem{sarma-kk}
 K.~V. Sarma (ed.).
