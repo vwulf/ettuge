@@ -8,6 +8,11 @@ Indian mathematics read from the source: each entry puts the verse on the page, 
 2. [Virahāṅka's Mātrā-meru, the So-called Fibonacci Numbers](../FP/virahanka-matra-meru) *(work in progress; Lean code checked in CI)*: how many l/g patterns last `n` mātrās; Virahāṅka's "mix the two earlier" rule as an algorithm, proved to list every pattern exactly once and to give `F(n + 1)` of them; what each text actually contains, and whose numbers they are.
 3. [Mādhava's Series for π, by Mādhava's Route, in Lean](../FP/madhava-read-the-verse) *(work in progress; Lean code checked in CI, on Mathlib)*: starting from Stillwell's *The Story of Proof*, the *Yuktibhāṣā*'s proof of π/4 = 1 − 1/3 + 1/5 − ⋯ (arc divided into bits, geometric series, power sums by repeated summation) proved in Lean with the error bound 1/(2N+1), Mādhava's verses read from Sarma's *Kriyākramakarī* (the series, the end corrections, and the 11-digit value decoded from its word-numerals in Lean), the three end corrections proved with error bounds `1/(16n²)`, `1/(16n⁴)`, `1/(16n⁶)`, Powell's π paradox explained and proved (the million-term sum is π minus four Euler-number terms, to within `2·10⁻⁴⁸`), the sine series by Stillwell's argument (completed with Tannery's theorem), and his 11-decimal value of π checked. Companion: [Mādhava, compiled](https://vwulf.github.io/ettuge/FP/madhava-literate/), verse by verse as literate Lean.
 
+## Papers
+
+- [Read the Verse: Piṅgala's Algorithms on Syllable Patterns and Virahāṅka's *mātrā-meru*](../FP/pingala-paper.pdf) *(paper, PDF, draft)*: entries 1 and 2 as one paper, every theorem and proof as mathematics, each linked to its Lean declaration.
+- [Read the Verse: Mādhava's Series for π, by Mādhava's Route](../FP/madhava-paper.pdf) *(paper, PDF, draft)*: entry 3 as a paper, from the power sums to the end corrections, the *Kriyākramakarī* series, the 11-digit value and the sine series.
+
 ## Notes and work in progress
 
 - [Kaṭapayādi Phrases: Do the Number-Words Also Mean Something?](../FP/katapayadi-phrases) *(research note)*: 114 attested phrases decoded and rated for whether their sense fits what they encode. Dates mostly fit (15 of 25 Kali-day chronograms); table values almost never do (2 of 75), so the second reading comes from the composer, not the code. Also the Siribhūvalaya, which runs the code the other way round.

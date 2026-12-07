@@ -1,0 +1,674 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the Lean.
+%   \lean{Module}{name}{text} -> literate (Verso) page, declaration anchor
+%   \src{Module}{line}        -> GitHub source, pinned to one commit
+% Verso anchors: every "." of the qualified name becomes "___".
+% ---------------------------------------------------------------------------
+\newcommand\lit{https://vwulf.github.io/ettuge/FP/madhava-literate/Madhava/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/4e944cabaf412573fa0db448ed5ebdcb12d28409/src/main/lean/madhava/Madhava/}
+\newcommand\lean[3]{\href{\lit #1/\#Madhava___#2}{\textsf{#3}}}
+\newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+
+% Notation
+\newcommand\N{\mathbb{N}}
+\newcommand\R{\mathbb{R}}
+\newcommand\C{\mathcal{C}}
+\newcommand\cor[1]{\C_{#1}}
+\newcommand\mis[1]{\mu_{#1}}
+\newcommand\at{\arctan}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\title{Read the Verse: M\={a}dhava's Series for $\pi$, by M\={a}dhava's Route\\[2pt]
+\large The \textit{Yuktibh\={a}\d{s}\={a}} Proof, the End Corrections, and the
+\textit{Kriy\={a}kramakar\={\i}} Series, with Machine-Checked Proofs}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We prove $\pi/4 = 1 - \tfrac13 + \tfrac15 - \cdots$ by the argument of
+Jye\d{s}\d{t}hadeva's \textit{Yuktibh\={a}\d{s}\={a}}, which the Kerala school
+attributes to M\={a}dhava of Sa\.{n}gamagr\={a}ma: power sums bounded by
+repeated summation, the arc divided along its tangent, and a geometric
+series with its remainder. The proof gives the error bound
+$|\pi/4 - L_N| \le 1/(2N+1)$ for the $N$-th partial sum. On top of it we prove
+M\={a}dhava's end corrections with error bounds $1/(16n^{2})$, $1/(16n^{4})$
+and $1/(16n^{6})$ from a single telescoping principle, explain Powell's $\pi$
+paradox to $47$ decimal places, show that the faster series of the
+\textit{Kriy\={a}kramakar\={\i}} (including the one usually credited to
+N\={\i}laka\d{n}\d{t}ha) are the end corrections telescoped into series,
+decode M\={a}dhava's eleven-digit value of $\pi$ from its word-numerals, and
+complete Stillwell's derivation of the sine series with Tannery's theorem.
+Every statement and proof below is extracted from a Lean~4 development, built
+on Mathlib, that checks them, and every result links to its Lean declaration.
+\end{abstract}
+
+\paragraph{How to read the links.}
+Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
+Lean development, where each declaration is shown with its statement typeset,
+e.g.\ \lean{Pi}{pi_near_L}{pi\_near\_L}; the small \src{Pi}{280} tags link to
+the source line on GitHub, pinned to commit \texttt{4e944ca}. The companion
+essay \cite{rtv-madhava} reads the verses word by word.
+
+\tableofcontents
+\bigskip
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+Mathlib proves the series for $\pi/4$ the way Gregory and Leibniz would:
+write $\arctan$ as an integral and use Abel's limit theorem. The Kerala texts
+use neither integrals nor limits of functions. Stillwell \cite{stillwell22}
+singles out their key ingredient, the leading term of the power sums
+$0^k + 1^k + \dots + (n-1)^k$, and Plofker \cite{plofker09} and Sarma
+\cite{sarma-yb} give the argument in detail; a modern exposition is
+\cite{hvr26}. We follow it step by step, replacing only the
+\textit{Yuktibh\={a}\d{s}\={a}}'s half-chord approximation of each arc bit by
+the mean value theorem for $\arctan$ (\cref{sec:arc}).
+
+The verses themselves are quoted by \'Sa\.{n}kara V\={a}riyar's
+\textit{Kriy\={a}kramakar\={\i}}, commentary on \textit{L\={\i}l\={a}vat\={\i}}~199
+(Sarma's edition \cite{sarma-kk}, pp.~377--390). The series is the verse
+\textit{vy\={a}se v\={a}ridhinihate r\={u}pah\d{r}te
+vy\={a}sas\={a}gar\={a}bhihate / tri\'sar\={a}di-vi\d{s}ama-sa\.{n}khy\={a}-bhaktam
+\d{r}\d{n}a\d{m} sva\d{m} p\d{r}thak kram\={a}t kury\={a}t}: the diameter times
+four, divided by one, then by the odd numbers three, five, \dots, the results
+made negative and positive in turn (p.~379). For diameter $1$ this is
+$4(1 - \frac13 + \frac15 - \cdots)$.
+
+\paragraph{Notation.}
+$L_N = \sum_{p=0}^{N-1} (-1)^p/(2p+1)$ is the $N$-th partial sum
+(\lean{Pi}{L}{L} \src{Pi}{223}). Sums over $i<n$ run over $0, \dots, n-1$.
+
+%=============================================================================
+\section{Power sums by repeated summation}\label{sec:powersums}
+%=============================================================================
+
+\begin{definition}[\lean{Pi}{S}{S} \src{Pi}{48}, \lean{Pi}{A}{A} \src{Pi}{97}]
+$S_k(n) = \sum_{i<n} i^k$ and $A_k(n) = S_k(n)/n^{k+1}$.
+\end{definition}
+
+\begin{lemma}[\textit{sa\.{n}kalita}: summing the partial sums]\label{lem:sankalita}
+$\displaystyle\sum_{j<n} S_k(j) = (n-1)\,S_k(n) - S_{k+1}(n)$.
+\hfill(\lean{Pi}{sum_S}{sum\_S} \src{Pi}{55})
+\end{lemma}
+\begin{proof}
+Induction on $n$, using $S_k(n+1) = S_k(n) + n^k$; the step is a ring identity.
+\end{proof}
+
+\begin{theorem}[\textit{samagh\={a}ta-sa\.{n}kalita}]\label{thm:powersums}
+For all $k, n$: \quad
+$n^{k+1} - (k+1)\,n^k \;\le\; (k+1)\,S_k(n) \;\le\; n^{k+1}$.
+\hfill(\lean{Pi}{S_bounds}{S\_bounds} \src{Pi}{64})
+\end{theorem}
+\begin{proof}
+Induction on $k$. For $k = 0$, $S_0(n) = n$. Assume the bounds for $k$ and all
+$n$, and let $n \ge 1$ (the case $n = 0$ is trivial). Apply them to each
+$S_k(j)$, $j < n$, and sum:
+\[
+S_{k+1}(n) - (k+1) S_k(n) \;\le\; (k+1)\sum_{j<n} S_k(j) \;\le\; S_{k+1}(n).
+\]
+Replace the middle by \cref{lem:sankalita}. The right inequality becomes
+$(k+1)(n-1)S_k(n) \le (k+2)S_{k+1}(n)$; with the induction hypothesis at $n$,
+$(k+1)S_k(n) \ge n^{k+1} - (k+1)n^k$, this gives
+$(k+2) S_{k+1}(n) \ge (n-1)\bigl(n^{k+1} - (k+1)n^k\bigr) \ge n^{k+2} - (k+2)n^{k+1}$.
+The left inequality becomes $(k+2)S_{k+1}(n) \le (k+1)\,n\,S_k(n)$, and the
+induction hypothesis $(k+1)S_k(n)\le n^{k+1}$ gives $(k+2)S_{k+1}(n) \le n^{k+2}$.
+\end{proof}
+
+\begin{corollary}\label{cor:A}
+For $n \ge 1$: \quad $\dfrac{1}{k+1} - \dfrac1n \le A_k(n) \le \dfrac{1}{k+1}$.
+\hfill(\lean{Pi}{A_bounds}{A\_bounds} \src{Pi}{100})
+\end{corollary}
+
+%=============================================================================
+\section{Dividing the arc}\label{sec:arc}
+%=============================================================================
+
+The arc of the unit circle over the tangent segment $[0,1]$ is $\pi/4$.
+Divide the tangent into $n$ equal parts; the arc splits into $n$ bits.
+
+\begin{lemma}[each bit between the ends]\label{lem:arcbit}
+For $0 \le a \le b$:\quad
+$\dfrac{b-a}{1+b^2} \le \at b - \at a \le \dfrac{b-a}{1+a^2}$.
+\hfill(\lean{Pi}{arctan_sub_bounds}{arctan\_sub\_bounds} \src{Pi}{123})
+\end{lemma}
+\begin{proof}
+By the mean value theorem $\at b - \at a = (b-a)/(1+c^2)$ for some
+$c\in(a,b)$, and $a^2 \le c^2 \le b^2$.
+\end{proof}
+
+\begin{definition}[\lean{Pi}{R}{R} \src{Pi}{155}]
+$R(n) = \displaystyle\sum_{i<n} \frac1n\cdot\frac{1}{1+(i/n)^2}$.
+\end{definition}
+
+\begin{theorem}[the arc pinned to within $1/(2n)$]\label{thm:R}
+For $n\ge 1$: \quad $R(n) - \dfrac{1}{2n} \le \dfrac{\pi}{4} \le R(n)$.
+\hfill(\lean{Pi}{R_bounds}{R\_bounds} \src{Pi}{158})
+\end{theorem}
+\begin{proof}
+The bits telescope: $\sum_{i<n}\bigl(\at\frac{i+1}{n} - \at\frac{i}{n}\bigr)
+= \at 1 = \pi/4$ (\lean{Pi}{arc_split}{arc\_split} \src{Pi}{147}). By
+\cref{lem:arcbit} each bit is at most the $i$-th term of $R(n)$, which gives
+the upper bound, and at least the $(i+1)$-th; the sum of the lower bounds is
+$R(n)$ with the term $i = 0$ (equal to $1/n$) removed and the term $i = n$
+(equal to $1/(2n)$) added.
+\end{proof}
+
+%=============================================================================
+\section{The series of results, and the error bound}\label{sec:series}
+%=============================================================================
+
+\begin{lemma}[geometric series with remainder]\label{lem:geom}
+For real $x$ and $N\in\N$: \quad
+$\dfrac{1}{1+x^2} - \displaystyle\sum_{p<N} (-1)^p x^{2p} = (-1)^N\frac{x^{2N}}{1+x^2}$,
+which lies in $[-x^{2N}, x^{2N}]$.
+\hfill(\lean{Pi}{geom_bounds}{geom\_bounds} \src{Pi}{188})
+\end{lemma}
+
+\begin{lemma}[Riemann sum near the partial sum]\label{lem:RL}
+For $n \ge 1$ and $N\in\N$: \quad
+$|R(n) - L_N| \le \dfrac{N}{n} + \dfrac{1}{2N+1}$.
+\hfill(\lean{Pi}{R_near_L}{R\_near\_L} \src{Pi}{226})
+\end{lemma}
+\begin{proof}
+Expand each $1/(1+(i/n)^2)$ by \cref{lem:geom}. Exchanging the two finite sums
+(\lean{Pi}{sum_split}{sum\_split} \src{Pi}{209}),
+\[
+R(n) = \sum_{p<N} (-1)^p A_{2p}(n) + E, \qquad |E| \le \sum_{i<n}\frac1n\Bigl(\frac in\Bigr)^{2N} = A_{2N}(n) \le \frac{1}{2N+1}
+\]
+by \cref{cor:A}. Again by \cref{cor:A}, each $A_{2p}(n)$ is within $1/n$ of
+$1/(2p+1)$, so $\bigl|\sum_{p<N}(-1)^p A_{2p}(n) - L_N\bigr| \le N/n$.
+\end{proof}
+
+\begin{theorem}[M\={a}dhava's error bound]\label{thm:pinearL}
+For every $N$: \quad
+$\Bigl|\dfrac{\pi}{4} - L_N\Bigr| \le \dfrac{1}{2N+1}$.
+\hfill(\lean{Pi}{pi_near_L}{pi\_near\_L} \src{Pi}{280})
+\end{theorem}
+\begin{proof}
+For every $n\ge 1$, \cref{thm:R,lem:RL} give
+$L_N - \frac{1}{2N+1} - \frac{N+1/2}{n} \le \frac\pi4 \le L_N + \frac{1}{2N+1} + \frac Nn$.
+The left and right sides do not depend on $n$ except through terms that tend
+to $0$; let $n\to\infty$.
+\end{proof}
+
+\begin{corollary}[M\={a}dhava's series]\label{cor:madhava}
+$\displaystyle\lim_{k\to\infty}\sum_{i<k}\frac{(-1)^i}{2i+1} = \frac{\pi}{4}$.
+\hfill(\lean{Pi}{madhava_pi}{madhava\_pi} \src{Pi}{301})
+\end{corollary}
+
+\noindent
+The statement is literally Mathlib's \texttt{Real.tendsto\_sum\_pi\_div\_four};
+the proof uses only finite sums, inequalities, the mean value theorem for
+$\arctan$ and the value $\at 1 = \pi/4$, and one limit at the end.
+
+%=============================================================================
+\section{End corrections}\label{sec:corrections}
+%=============================================================================
+
+Stopping after $n$ terms leaves an error up to $1/(2n+1)$. M\={a}dhava's remedy
+(\textit{antya-sa\d{m}sk\={a}ra}) is to add one more, carefully chosen term
+instead of the rest of the series. The \textit{Kriy\={a}kramakar\={\i}}
+(pp.~379, 390) and the \textit{Yuktid\={\i}pik\={a}} state two such
+corrections, $F_2$ and $F_3$ below \cite{krishnachandran24}; $F_1$ is the
+natural first guess and is not stated as a rule of its own:
+\[
+F_1(n) = \frac{1}{4n}, \qquad F_2(n) = \frac{n}{4n^2+1}, \qquad F_3(n) = \frac{n^2+1}{4n^3+5n}.
+\]
+The verse for $F_2$ (\textit{yat-sa\.{n}khyay\={a}\ldots tad-dala\d{m}
+gu\d{n}o 'nte sy\={a}t / tad-vargo r\={u}pa-yuto h\={a}ra\d{h}}): where the
+dividing stops, half the even number above is the multiplier, its square plus
+one the divisor; after $n$ terms that is $n/((2n)^2+1)$.
+
+\begin{definition}[\lean{Correction}{corrected}{corrected} \src{Correction}{43}]
+For $F:\N\to\R$, the corrected sum is $\cor{F}(n) = L_n + (-1)^n F(n)$, and the
+mismatch of $F$ is $\mis{F}(k) = \dfrac{1}{2k+1} - F(k) - F(k+1)$.
+\end{definition}
+
+\noindent
+If $\mis{F}$ were identically $0$ the corrected sums would be constant:
+
+\begin{lemma}\label{lem:corrsucc}
+$\cor{F}(k+1) - \cor{F}(k) = (-1)^k\,\mis{F}(k)$.
+\hfill(\lean{Correction}{corrected_succ}{corrected\_succ} \src{Correction}{46})
+\end{lemma}
+
+\begin{theorem}[the end-correction principle]\label{thm:principle}
+Let $F(k)\to 0$, let $g\ge 0$, and suppose $|\mis{F}(k)| \le g(k) - g(k+1)$ for
+all $k\ge n$. Then $|\pi/4 - \cor{F}(n)| \le g(n)$.
+\hfill(\lean{Correction}{correction_bound}{correction\_bound} \src{Correction}{56})
+\end{theorem}
+\begin{proof}
+By \cref{lem:corrsucc} and the triangle inequality,
+$|\cor{F}(n+j) - \cor{F}(n)| \le \sum_{i<j} (g(n+i) - g(n+i+1)) = g(n) - g(n+j) \le g(n)$.
+Since $L_m\to\pi/4$ (\cref{cor:madhava}) and $F(m)\to 0$, $\cor{F}(m)\to\pi/4$;
+let $j\to\infty$.
+\end{proof}
+
+\begin{theorem}[M\={a}dhava's corrections]\label{thm:F}
+For $n\ge 1$:
+\[
+\Bigl|\frac\pi4 - \cor{F_1}(n)\Bigr| \le \frac{1}{16n^2},\qquad
+\Bigl|\frac\pi4 - \cor{F_2}(n)\Bigr| \le \frac{1}{16n^4},\qquad
+\Bigl|\frac\pi4 - \cor{F_3}(n)\Bigr| \le \frac{1}{16n^6}.
+\]
+\hfill(\lean{Correction}{madhava_f1}{madhava\_f1} \src{Correction}{136},
+\lean{Correction}{madhava_f2}{madhava\_f2} \src{Correction}{177},
+\lean{Correction}{madhava_f3}{madhava\_f3} \src{Correction}{218})
+\end{theorem}
+\begin{proof}
+Apply \cref{thm:principle} with $g(k) = 1/(16k^{2})$, $1/(16k^{4})$,
+$1/(16k^{6})$ respectively. Each $F_i$ is between $0$ and $1/k$, so tends to
+$0$ (\lean{Correction}{tendsto_zero_of_le_inv}{tendsto\_zero\_of\_le\_inv} \src{Correction}{91}).
+The mismatches have constant numerators
+(\lean{Correction}{F1_mismatch}{F1\_mismatch} \src{Correction}{114},
+\lean{Correction}{F2_mismatch}{F2\_mismatch} \src{Correction}{155},
+\lean{Correction}{F3_mismatch}{F3\_mismatch} \src{Correction}{196}):
+\begin{align*}
+\mis{F_1}(k) &= \frac{-4}{(2k+1)\,(4k)\,(4(k+1))}, \\
+\mis{F_2}(k) &= \frac{4}{(2k+1)\,(4k^2+1)\,(4(k+1)^2+1)}, \\
+\mis{F_3}(k) &= \frac{-9}{(2k+1)\,k(4k^2+5)\,(k+1)(4(k+1)^2+5)},
+\end{align*}
+of orders $k^{-3}$, $k^{-5}$, $k^{-7}$. It remains to show
+$|\mis{F_i}(k)| \le g(k) - g(k+1)$ for $k\ge 1$. Write $k = m+1$ with
+$m\ge 0$ and bring $g(k) - g(k+1) - |\mis{F_i}(k)|$ to one fraction; its
+denominator is a product of positive factors and its numerator is a
+polynomial in $m$ with positive coefficients:
+\begin{align*}
+F_1:&\quad 16m^2 + 48m + 32,\\
+F_2:&\quad 64m^8 + 768m^7 + 4128m^6 + 12960m^5 + 25928m^4 + 33744m^3 + 27822m^2 + 13266m + 2801,\\
+F_3:&\quad 48m^{12} + 864m^{11} + 7840m^{10} + 46320m^9 + 192868m^8 + 582960m^7 + 1293439m^6\\
+    &\qquad + 2107359m^5 + 2494731m^4 + 2091033m^3 + 1178091m^2 + 400707m + 62226
+\end{align*}
+(\lean{Correction}{F1_mismatch_le}{F1\_mismatch\_le} \src{Correction}{122},
+\lean{Correction}{F2_mismatch_le}{F2\_mismatch\_le} \src{Correction}{163},
+\lean{Correction}{F3_mismatch_le}{F3\_mismatch\_le} \src{Correction}{204}).
+The polynomials were computed outside Lean; inside, each identity is checked
+by \texttt{ring} and positivity by \texttt{positivity}.
+\end{proof}
+
+%=============================================================================
+\section{Powell's \texorpdfstring{$\pi$}{pi} paradox}\label{sec:powell}
+%=============================================================================
+
+Four times a million terms of the series,
+\[
+4L_{10^6} = 3.14159\,\underline{1}\,65358979323\,\underline{871}\,2643383279\,\underline{1903}\,84197\ldots,
+\]
+is wrong in the sixth decimal place but then agrees with $\pi$ for long runs,
+disagreeing only in short bursts. The explanation (Borwein, Borwein and
+Dilcher \cite{bbd89}) is the expansion of the error in odd powers of $1/n$
+with Euler numbers as coefficients:
+$\pi - 4L_n = (-1)^n\bigl(\frac1n - \frac{1}{4n^3} + \frac{5}{16n^5} - \frac{61}{64n^7} + \cdots\bigr)$.
+Read as a correction for $\pi/4$, its first term is $F_1$. We use four terms
+as a correction of its own.
+
+\begin{definition}[\lean{Powell}{FE}{FE} \src{Powell}{43}]
+$F_E(n) = \dfrac{1}{4n} - \dfrac{1}{16n^3} + \dfrac{5}{64n^5} - \dfrac{61}{256n^7}
+= \dfrac{64n^6 - 16n^4 + 20n^2 - 61}{256\,n^7}$.
+\end{definition}
+
+\begin{theorem}\label{thm:powell}
+For $n\ge 1$, $|\pi/4 - \cor{F_E}(n)| \le 1/(2n^8)$. Consequently
+\[
+\Bigl|\,\pi - 4L_{10^6} - \Bigl(\frac{1}{10^{6}} - \frac{1}{4\cdot 10^{18}} + \frac{5}{16\cdot 10^{30}} - \frac{61}{64\cdot 10^{42}}\Bigr)\Bigr| \le \frac{2}{10^{48}}.
+\]
+\hfill(\lean{Powell}{powell_bound}{powell\_bound} \src{Powell}{93}, \lean{Powell}{powell_million}{powell\_million} \src{Powell}{103})
+\end{theorem}
+\begin{proof}
+\Cref{thm:principle} with $g(k) = 1/(2k^8)$. The mismatch of $F_E$ is an
+explicit positive rational function of order $k^{-9}$
+(\lean{Powell}{FE_mismatch}{FE\_mismatch} \src{Powell}{70}), and the
+certificate for $g(k) - g(k+1) - \mis{F_E}(k)$ is a polynomial of degree $22$
+in $m = k-1$ with positive coefficients
+(\lean{Powell}{FE_mismatch_le}{FE\_mismatch\_le} \src{Powell}{78}). For
+$n = 10^6$, $n$ is even, $4F_E(10^6)$ is the bracket, and $4\cdot\frac{1}{2\cdot 10^{48}} = \frac{2}{10^{48}}$.
+\end{proof}
+
+\noindent
+So every digit of $4L_{10^6}$ up to the $47$th decimal place is accounted for:
+the four terms $10^{-6}$, $2.5\cdot 10^{-19}$, $3.125\cdot10^{-31}$,
+$9.53125\cdot 10^{-43}$ each disturb only the few digits where they sit.
+
+%=============================================================================
+\section{The faster series of the \textit{Kriy\={a}kramakar\={\i}}}\label{sec:fast}
+%=============================================================================
+
+After the corrections, p.~390 of the \textit{Kriy\={a}kramakar\={\i}} gives
+further series. Each is a corrected sum in disguise: by \cref{lem:corrsucc},
+one step of a corrected sum is the correction's mismatch, and for $F_1$ and
+$F_2$ the mismatch \emph{is} the new series' term after factoring
+$p^3 - p = (p-1)p(p+1)$ and $p^5 + 4p = p(p^2-2p+2)(p^2+2p+2)$.
+
+\begin{theorem}[\textit{sama-pa\~{n}c\={a}hatayo\ldots}]\label{thm:fast}
+Let $Q_N = \sum_{k<N} (-1)^k\,\dfrac{16}{p^5 + 4p}$ with $p = 2k+1$. Then
+$Q_N = 4\,\cor{F_2}(N)$, so $|\pi - Q_N| \le \dfrac{1}{4N^4}$ for $N\ge1$ and $Q_N\to\pi$.
+\hfill(\lean{Fast}{fast_eq}{fast\_eq} \src{Fast}{306}, \lean{Fast}{fast_bound}{fast\_bound} \src{Fast}{326}, \lean{Fast}{fast_tendsto}{fast\_tendsto} \src{Fast}{334})
+\end{theorem}
+\begin{proof}
+Induction on $N$; $\cor{F_2}(0) = 0$. With $p = 2N+1$,
+$p^5 + 4p = (2N+1)(4N^2+1)(4(N+1)^2+1)$, so the new term
+$(-1)^N\,16/(p^5+4p)$ equals $4(-1)^N\mis{F_2}(N)$, which is
+$4(\cor{F_2}(N+1) - \cor{F_2}(N))$ by \cref{lem:corrsucc}. The bound is
+\cref{thm:F} times four.
+\end{proof}
+
+\begin{theorem}[\textit{vy\={a}s\={a}d v\={a}ridhi-nihat\={a}t\ldots}]\label{thm:nila}
+Let $\mathcal N_N = 3 + \sum_{k<N} (-1)^k\,\dfrac{4}{p^3 - p}$ with $p = 2k+3$. Then
+$\mathcal N_N = 4\,\cor{F_1}(N+1)$, so $|\pi - \mathcal N_N| \le \dfrac{1}{4(N+1)^2}$ and $\mathcal N_N\to\pi$.
+\hfill(\lean{Fast}{nila_eq}{nila\_eq} \src{Fast}{259}, \lean{Fast}{nila_bound}{nila\_bound} \src{Fast}{278}, \lean{Fast}{nila_tendsto}{nila\_tendsto} \src{Fast}{288})
+\end{theorem}
+\begin{proof}
+Induction on $N$; $4\cor{F_1}(1) = 4(1 - \frac14) = 3$. With $p = 2N+3$,
+$p^3 - p = (2N+2)(2N+3)(2N+4)$, and $(-1)^N 4/(p^3-p) = 4(-1)^{N+1}\mis{F_1}(N+1)$.
+\end{proof}
+
+\noindent
+This is the series usually credited to N\={\i}laka\d{n}\d{t}ha; the
+commentary introduces it with the remark that a plain doubled number is taken
+as the correction's divisor.
+
+\begin{theorem}[half the last term, and its end term]\label{thm:half}
+Let $H_n = \frac12 + \sum_{k<n} (-1)^k/((2k+2)^2 - 1)$. Then
+$H_n = \tfrac12(L_n + L_{n+1})$. Adding the verse's end term,
+$\widehat H_n = H_n + (-1)^n/(2((2n+1)^2+2))$, gives $\widehat H_n = \cor{F_H}(n+1)$ with
+$F_H(k) = \dfrac{2k^2-3k+2}{(2k-1)(4k^2-4k+3)}$, whose mismatch is exactly
+$-12/((4k^2-1)(16k^4+8k^2+9))$; hence $|\pi - 4\widehat H_n| \le 1/(n+1)^5$.
+\hfill(\lean{Fast}{half_eq}{half\_eq} \src{Fast}{52}, \lean{Fast}{halfC_eq}{halfC\_eq} \src{Fast}{142}, \lean{Fast}{FH_mismatch}{FH\_mismatch} \src{Fast}{100}, \lean{Fast}{halfC_bound}{halfC\_bound} \src{Fast}{149})
+\end{theorem}
+\begin{proof}
+$1/((2k+2)^2-1) = \frac12\bigl(\frac{1}{2k+1} - \frac{1}{2k+3}\bigr)$, and the
+first claim follows by induction. The second is an identity of rational
+functions; the bound is \cref{thm:principle} with $g(k) = 1/(4k^5)$ and a
+degree-$10$ positive certificate (\lean{Fast}{FH_mismatch_le}{FH\_mismatch\_le} \src{Fast}{110}).
+\end{proof}
+
+\noindent
+The verse's end term reads \textit{ante 'ntyordhva-gataujak\d{r}tir dvi-sahit\={a}
+harasy\={a}rdham}: at the end, the square of the odd number above the last,
+plus two, is half the divisor. Numerically the error of $4\widehat H_n$ is
+about $1/(10n^6)$, as good as $F_3$; the proof above gives only $n^{-5}$.
+
+\begin{theorem}[\textit{athav\={a}}: eight times the diameter]\label{thm:kunjara}
+With $K_N = \sum_{j<N} \dfrac{8}{(4j+2)^2 - 1}$ and
+$K'_N = 4 - \sum_{j<N}\dfrac{8}{(4j+4)^2-1}$:\quad
+$K_N = 4L_{2N}$, $K'_N = 4L_{2N+1}$, $|\pi - K_N| \le \dfrac{4}{4N+1}$,
+$|\pi - K'_N| \le \dfrac{4}{4N+3}$, and both tend to $\pi$.
+\hfill(\lean{Fast}{kunjaraA_eq}{kunjaraA\_eq} \src{Fast}{184}, \lean{Fast}{kunjaraB_eq}{kunjaraB\_eq} \src{Fast}{201}, \lean{Fast}{kunjaraA_bound}{kunjaraA\_bound} \src{Fast}{218}, \lean{Fast}{kunjaraB_bound}{kunjaraB\_bound} \src{Fast}{226})
+\end{theorem}
+\begin{proof}
+Each term pairs two consecutive terms of the series:
+$\frac{1}{4j+1} - \frac{1}{4j+3} = \frac{2}{(4j+2)^2-1}$ and
+$\frac{1}{4j+3} - \frac{1}{4j+5} = \frac{2}{(4j+4)^2-1}$. The bounds are
+\cref{thm:pinearL}.
+\end{proof}
+
+\noindent
+The rule (\textit{kuñjara}, the elephant, is $8$) gives no faster
+convergence; its gain is that every term has the same sign.
+
+%=============================================================================
+\section{The eleven-digit value}\label{sec:value}
+%=============================================================================
+
+The \textit{Kriy\={a}kramakar\={\i}} (p.~377) quotes M\={a}dhava: when the
+diameter is nine \textit{nikharva} ($9\cdot 10^{11}$), the circumference is
+\textit{vibudha-netra-gaj\={a}hi-hut\={a}\'sana-tri-gu\d{n}a-veda-bha-v\={a}ra\d{n}a-b\={a}hava\d{h}}.
+In word-numerals (\textit{bh\={u}tasa\.{n}khy\={a}}) the words stand for
+$33, 2, 8, 8, 3, 3, 3, 4, 27, 8, 2$ (gods, eyes, elephants, serpents, fires,
+three, qualities, Vedas, lunar mansions, elephants, arms), read from the units
+place up.
+
+\begin{definition}[\lean{Value}{bhuta}{bhuta} \src{Value}{27}]
+$\beta([\,]) = 0$, $\beta(w :: ws) = w + 10^{\#w}\,\beta(ws)$, where $\#w$ is the
+number of decimal digits of $w$.
+\end{definition}
+
+\begin{theorem}\label{thm:value}
+$\beta(33, 2, 8, 8, 3, 3, 3, 4, 27, 8, 2) = 2827433388233$, and with
+$\pi_M = 2827433388233 / (9\cdot 10^{11})$,
+\[
+|\pi - \pi_M| < \tfrac12\cdot 10^{-11}, \qquad |\pi - \pi_M| > 10^{-12},
+\]
+so $\pi_M$ is $\pi$ correct to eleven decimal places and no more. The two
+other values on the same page, $355/113$ (a variant reading of
+\textit{L\={\i}l\={a}vat\={\i}}~199) and $104348/33215$ (``finer still'',
+according to the commentary), are within $3\cdot10^{-7}$ and $4\cdot10^{-10}$:
+M\={a}dhava's is the best of the three.
+\hfill(\lean{Value}{madhava_words}{madhava\_words} \src{Value}{32}, \lean{Value}{madhavaPi_words}{madhavaPi\_words} \src{Value}{54}, \lean{Value}{madhavaPi_eleven_places}{madhavaPi\_eleven\_places} \src{Value}{46}, \lean{Value}{madhavaPi_not_twelve}{madhavaPi\_not\_twelve} \src{Value}{60}, \lean{Value}{pi_355}{pi\_355} \src{Value}{70}, \lean{Value}{pi_104348}{pi\_104348} \src{Value}{78})
+\end{theorem}
+\begin{proof}
+The decoding is evaluation. The inequalities follow from Mathlib's bounds on
+$\pi$ to twenty decimal places.
+\end{proof}
+
+%=============================================================================
+\section{The sine series}\label{sec:sine}
+%=============================================================================
+
+Stillwell \cite[\S6.2]{stillwell22} explains M\={a}dhava's
+$\sin x = x - x^3/3! + x^5/5! - \cdots$ by dividing the angle into $n$ parts,
+$\theta = x/n$, expanding $\sin n\theta$ by the multiple-angle formula, and
+letting $n$ grow term by term; he notes that this shows \emph{why} the series
+is right rather than \emph{how}, since the number of terms grows with $n$.
+Tannery's theorem (dominated convergence for series) supplies the missing
+step.
+
+\begin{definition}[\lean{Sine}{sgn}{sgn} \src{Sine}{38}, \lean{Sine}{term}{term} \src{Sine}{70}]
+Let $s_j = \operatorname{Im}(i^j)$, the pattern $0, 1, 0, -1, 0, 1, \dots$, and
+\[
+t_n(j) = \binom{n}{j}\,s_j\,\sin^j(x/n)\,\cos^{n-j}(x/n).
+\]
+\end{definition}
+
+\begin{lemma}[de Moivre]\label{lem:demoivre}
+$\sin n\theta = \sum_{j=0}^{n} \binom nj s_j \sin^j\theta\cos^{n-j}\theta$;
+hence $\sum_j t_n(j) = \sin x$ for $n\ge 1$.
+\hfill(\lean{Sine}{sin_nat_mul}{sin\_nat\_mul} \src{Sine}{52}, \lean{Sine}{sum_term}{sum\_term} \src{Sine}{74})
+\end{lemma}
+\begin{proof}
+Take imaginary parts in $(\cos\theta + i\sin\theta)^n = \cos n\theta + i\sin n\theta$
+and expand by the binomial theorem.
+\end{proof}
+
+\begin{lemma}[the three limits]\label{lem:limits}
+For fixed $j$, as $n\to\infty$:\quad
+$\binom nj\dfrac{j!}{n^j}\to 1$, \quad $n\sin(x/n)\to x$, \quad $\cos^{n-j}(x/n)\to 1$;
+hence $t_n(j)\to s_j x^j/j!$.
+\hfill(\lean{Sine}{tendsto_choose}{tendsto\_choose} \src{Sine}{90}, \lean{Sine}{tendsto_n_sin}{tendsto\_n\_sin} \src{Sine}{129}, \lean{Sine}{tendsto_cos_pow}{tendsto\_cos\_pow} \src{Sine}{156}, \lean{Sine}{tendsto_term}{tendsto\_term} \src{Sine}{191})
+\end{lemma}
+\begin{proof}
+(i) $(n+1-j)^j \le j!\binom nj \le n^j$, and $((n+1-j)/n)^j \to 1$.
+(ii) $|\sin t - t| \le |t|^3$ for $|t|\le 1$
+(\lean{Sine}{abs_sin_sub_le}{abs\_sin\_sub\_le} \src{Sine}{121}), so
+$|n\sin(x/n) - x| \le |x|^3/n^2$ once $n \ge |x|$.
+(iii) $1 - t^2/2 \le \cos t \le 1$ and Bernoulli's inequality give
+$1 - \frac{x^2}{2n} \le \cos^{n-j}(x/n) \le 1$ once $n\ge|x|$.
+\end{proof}
+
+\begin{lemma}[domination]\label{lem:dom}
+For $n\ge 1$ and all $j$: $|t_n(j)| \le |x|^j/j!$.
+\hfill(\lean{Sine}{term_bound}{term\_bound} \src{Sine}{205})
+\end{lemma}
+\begin{proof}
+$\binom nj \le n^j/j!$, $|s_j|\le 1$, $|\sin(x/n)|\le |x|/n$ and $|\cos|\le 1$.
+\end{proof}
+
+\begin{theorem}[M\={a}dhava's sine series]\label{thm:sine}
+$\displaystyle\sin x = \sum_{j\ge 0} \frac{s_j\,x^j}{j!} = \sum_{k\ge0} \frac{(-1)^k x^{2k+1}}{(2k+1)!}$.
+\hfill(\lean{Sine}{stillwell_sine}{stillwell\_sine} \src{Sine}{229}, \lean{Sine}{madhava_sin}{madhava\_sin} \src{Sine}{237})
+\end{theorem}
+\begin{proof}
+By \cref{lem:demoivre} the sums $\sum_j t_n(j)$ are constantly $\sin x$. By
+\cref{lem:limits,lem:dom} and Tannery's theorem (Mathlib's
+\texttt{tendsto\_tsum\_of\_dominated\_convergence}, with the summable bound
+$\sum_j |x|^j/j!$), they tend to $\sum_j s_j x^j/j!$. Splitting into even and
+odd $j$, $s_{2k} = 0$ and $s_{2k+1} = (-1)^k$.
+\end{proof}
+
+\noindent
+The second form is literally Mathlib's \texttt{Real.sin\_eq\_tsum}, but the
+proof does not use the power series by which Mathlib defines $\sin$; it uses
+de Moivre's formula and the elementary bounds above. The
+\textit{Yuktibh\={a}\d{s}\={a}}'s own derivation of the sine series, by
+repeated summation as in \cref{sec:powersums}, is not formalised here.
+
+%=============================================================================
+\section{Discussion}
+%=============================================================================
+
+The \textit{Yuktibh\={a}\d{s}\={a}} proof needs only finite sums, the bounds of
+\cref{thm:powersums} and one passage to the limit, and it yields more than the
+series: an explicit error bound (\cref{thm:pinearL}). The end corrections are
+then a single principle (\cref{thm:principle}) applied to three rational
+functions, and the faster series on the \textit{Kriy\={a}kramakar\={\i}}'s
+page 390 are those corrections telescoped
+(\cref{thm:fast,thm:nila,thm:half}), not separate discoveries. Two points are
+attributions rather than mathematics and are not settled by the proofs: that
+the argument is M\={a}dhava's own rather than his successors' (the texts that
+state it are later), and how the corrections were found.
+
+%=============================================================================
+\section*{Tool and computational resource disclosure}
+%=============================================================================
+
+\paragraph{Proof checking.}
+Every theorem and lemma above is a declaration in the Lean~4 development of
+the ettuge repository (\texttt{src/main/lean/\allowbreak madhava}), checked by
+\texttt{lake build} under Lean~4.36.0 \cite{lean4} with Mathlib
+\cite{mathlib20}; the build fails if any proof fails. The proofs in this paper
+are prose renderings of those Lean proofs and are \emph{not} themselves
+machine-checked; each links to the declaration it was read from. The
+polynomial certificates of \cref{sec:corrections,sec:powell,sec:fast} were
+computed with a short Python script and are re-checked in Lean. The literate
+pages are rendered by Verso \cite{verso}, with statements typeset by LeanTeX
+\cite{leantex}. The paper is typeset with pdf\LaTeX.
+
+\paragraph{Generative AI.}
+Claude Opus~5.5 (Anthropic), used through Claude Code, was used extensively:
+\begin{itemize}
+\item \emph{The Lean development.} Definitions, proofs and certificates were
+  written in sessions with Claude at the author's direction, starting from
+  Stillwell's account and the verses the author chose to read; the commits
+  record this with \texttt{Co-Authored-By} trailers. Claude also read the
+  verses from the page images of Sarma's edition for the companion essay.
+\item \emph{This paper.} The plan (follow the \textit{Yuktibh\={a}\d{s}\={a}}
+  route, statements and proofs taken from the Lean, each linked to its
+  declaration) is the author's. Claude extracted the statements and proofs from
+  the Lean sources, drafted the text and \LaTeX, and assembled the
+  bibliography from the companion essay.
+\end{itemize}
+Generated text was reviewed by the author, who takes responsibility for the
+paper's content. In line with arXiv's policy \cite{arxivpolicy} and with Tao's
+view that credit and responsibility belong to humans \cite{tao26}, the AI
+system is acknowledged here rather than listed as an author.
+
+\paragraph{Affiliations.} The author has no affiliations to declare.
+
+%=============================================================================
+\begin{thebibliography}{99}
+\small
+
+\bibitem{arxivpolicy}
+arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+
+\bibitem{bbd89}
+J.~M. Borwein, P.~B. Borwein and K.~Dilcher.
+\newblock Pi, Euler numbers, and asymptotic expansions.
+\newblock \emph{American Mathematical Monthly}, 96(8):681--687, 1989.
+
+\bibitem{lean4}
+L.~de~Moura and S.~Ullrich.
+\newblock The Lean~4 theorem prover and programming language.
+\newblock In \emph{CADE-28}, LNCS 12699, pages 625--635. Springer, 2021.
+
+\bibitem{hvr26}
+Harikrishna~V.~J., V.~Rao and S.~Bhat.
+\newblock Madhava's Pi-series in the modern context.
+\newblock \href{https://arxiv.org/abs/2602.14484}{arXiv:2602.14484}, 2026.
+
+\bibitem{krishnachandran24}
+V.~N. Krishnachandran.
+\newblock On M\={a}dhava and his correction terms for the M\={a}dhava--Leibniz
+  series for $\pi$.
+\newblock \href{https://arxiv.org/abs/2405.11134}{arXiv:2405.11134}, 2024.
+
+\bibitem{mathlib20}
+The mathlib Community.
+\newblock The Lean mathematical library.
+\newblock In \emph{CPP 2020}, pages 367--381. ACM, 2020.
+
+\bibitem{leantex}
+K.~Miller.
+\newblock LeanTeX: pretty printing Lean expressions as \LaTeX.
+\newblock \url{https://github.com/kmill/LeanTeX}.
+
+\bibitem{plofker09}
+K.~Plofker.
+\newblock \emph{Mathematics in India}, pp.~235--246.
+\newblock Princeton University Press, 2009.
+
+\bibitem{sarma-kk}
+K.~V. Sarma (ed.).
+\newblock \emph{L\={\i}l\={a}vat\={\i} of Bh\={a}skar\={a}c\={a}rya with the
+  Kriy\={a}kramakar\={\i} of \'Sa\.{n}kara and N\={a}r\={a}ya\d{n}a}.
+\newblock Vishveshvaranand Vedic Research Institute, Hoshiarpur, 1975;
+  pp.~377--390.
+\newblock \url{https://archive.org/details/zNEE_lilavati-of-bhaskaracharya-with-kriya-karmakari-of-shankar-and-narayan-by-k.-v.-}.
+
+\bibitem{sarma-yb}
+K.~V. Sarma (ed.\ and tr.).
+\newblock \emph{Ga\d{n}ita-Yukti-Bh\={a}\d{s}\={a}} of Jye\d{s}\d{t}hadeva.
+\newblock Hindustan Book Agency / Springer, 2008.
+
+\bibitem{rtv-madhava}
+V.~Srinivasan.
+\newblock Read the Verse: M\={a}dhava's series for $\pi$, by M\={a}dhava's
+  route, in Lean.
+\newblock \url{https://vwulf.github.io/ettuge/FP/madhava-read-the-verse}.
+
+\bibitem{stillwell22}
+J.~Stillwell.
+\newblock \emph{The Story of Proof: Logic and the History of Mathematics}.
+\newblock Princeton University Press, 2022; \S6.2, \S6.6, \S6.8.
+
+\bibitem{tao26}
+T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
+
+\bibitem{verso}
+D.~T. Christiansen et~al.
+\newblock Verso: documentation and literate programming for Lean.
+\newblock \url{https://github.com/leanprover/verso}.
+
+\end{thebibliography}
+
+\end{document}

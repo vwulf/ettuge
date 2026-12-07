@@ -2,7 +2,7 @@
 
 *Started Dec 1, 2026 · Vishwas*
 
-> **Work in progress.** Second entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md). The Lean code is [`Pingala/MatraMeru.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/pingala/Pingala/MatraMeru.lean) in the same Lake project, built by CI. Its companion, [Read the Verse: Piṅgala, compiled](https://vwulf.github.io/ettuge/FP/pingala-literate/), runs every rule as literate Lean, with Lean's own output at each step. The Prakrit and Sanskrit in §2 were read Dec 2, 2026 from page images of Velankar's printed editions (on jainqq.org); the English follows Singh's translations.
+> **Work in progress.** Second entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md). The Lean code is [`Pingala/MatraMeru.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/pingala/Pingala/MatraMeru.lean) in the same Lake project, built by CI. Its companion, [Read the Verse: Piṅgala, compiled](https://vwulf.github.io/ettuge/FP/pingala-literate/), runs every rule as literate Lean, with Lean's own output at each step. The Prakrit and Sanskrit in §2 were read Dec 2, 2026 from page images of Velankar's printed editions (on jainqq.org); the English follows Singh's translations. The paper version, [Read the Verse: Piṅgala's Algorithms on Syllable Patterns and Virahāṅka's *mātrā-meru*](pingala-paper.pdf) (PDF, 8 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration.
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -200,6 +200,7 @@ Reading the texts, the credit splits like this:
 
 ## References {#references}
 
+- Vishwas Srinivasan, [Read the Verse: Piṅgala's Algorithms on Syllable Patterns and Virahāṅka's *mātrā-meru*](pingala-paper.pdf) (PDF; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/pingala-paper)): this entry as a paper
 - Parmanand Singh, "The So-called Fibonacci Numbers in Ancient and Medieval India", *Historia Mathematica* 12 (1985) 229–244 ([PDF](https://courses.cs.cornell.edu/cs2110/2017fa/L25-Fibonacci/Singh-so-called-Fibs.pdf)): source for all the quotations and dates above
 - H. D. Velankar (ed.), Virahāṅka's *Vṛttajātisamuccaya*, Rajasthan Oriental Research Institute, Jodhpur (1962): stanza 6.49 on p. 101, with Gopāla's commentary
 - H. D. Velankar (ed.), Hemacandra's *Chandonuśāsana*, Singhi Jain Series 49, Bharatiya Vidya Bhavan, Bombay (1961): sūtras 8.15–8.17 on p. 239

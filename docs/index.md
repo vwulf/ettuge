@@ -11,6 +11,8 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-06** · [Mādhava's series for π, the paper](FP/madhava-paper.pdf) (PDF) · *Read the Verse*
+- **2026-12-06** · [Piṅgala and Virahāṅka, the paper](FP/pingala-paper.pdf) (PDF) · *Read the Verse*
 - **2026-12-04** · [Kaṭapayādi phrases: do the number-words also mean something?](FP/katapayadi-phrases) · *Read the Verse*
 - **2026-12-04** · [Semantics in Pāṇini and in Indian number encodings](FP/panini-semantics-survey) · *Read the Verse*
 - **2026-12-02** · [Mādhava's verses, read from the *Kriyākramakarī*](FP/madhava-read-the-verse#s3) · *Read the Verse*
