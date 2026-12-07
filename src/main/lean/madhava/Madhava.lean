@@ -4,6 +4,7 @@ import Madhava.Fast
 import Madhava.Correction
 import Madhava.Powell
 import Madhava.Sine
+import Madhava.Arctan
 
 /-!
 # Read the Verse: Mādhava
@@ -29,3 +30,7 @@ remainder), in Lean 4 with Mathlib. Companion to the article
 #print axioms Madhava.madhava_f3
 #print axioms Madhava.powell_million
 #print axioms Madhava.madhava_sin
+#print axioms Madhava.madhava_arctan
+#print axioms Madhava.madhava_arctan_bound
+#print axioms Madhava.madhava_sqrt12
+#print axioms Madhava.madhavaPi_by_series

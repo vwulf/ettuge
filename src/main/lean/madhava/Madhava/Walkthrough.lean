@@ -18,7 +18,9 @@ proved.
 
 The proofs themselves are in the modules under **Madhava** in the sidebar:
 `Pi` (the series), `Correction` (the end corrections), `Powell` (Powell's π
-paradox), `Sine` (the sine series) and `Value` (the 11-digit value).
+paradox), `Sine` (the sine series), `Value` (the 11-digit value), `Fast`
+(the faster series) and `Arctan` (the series for any arc, and the √12
+series).
 
 The verses are quoted from K. V. Sarma's edition of the *Kriyākramakarī*
 (1975), commentary on *Līlāvatī* 199.
@@ -281,6 +283,72 @@ it is the best of the three.
 #check @pi_104348
 
 /-!
+## §7½. The arc for any tangent, and the √12 series
+
+The series for π/4 is the case `x = 1` of a rule for any arc: if the
+tangent of an arc is `x`, the arc is `x − x³/3 + x⁵/5 − ⋯`. The proof
+divides the tangent segment `[0, x]` into bits instead of `[0, 1]`.
+-/
+
+#math T
+#math T_one
+
+/-!
+The proof also gives the remainder: it is no bigger than the first term left
+out, for every `x`. The series converges when `|x| ≤ 1`:
+-/
+
+#math madhava_arctan_bound
+#check @madhava_arctan_bound
+#math madhava_arctan
+#check @madhava_arctan
+
+/-!
+At `x = 1/√3` the arc is π/6. Six times the series gives a new series for
+π, in which each term is about a third of the one before:
+-/
+
+#math arctan_inv_sqrt3
+#math M12
+#math T_sqrt3
+#math madhava_sqrt12
+#check @madhava_sqrt12
+
+/-- `√12 · M12 N` in floating point, for display only. -/
+def sqrt12f (N : ℕ) : Float := Id.run do
+  let mut s := 0.0
+  let mut t := 1.0
+  for p in [0:N] do
+    s := s + t / (2.0 * p.toFloat + 1.0)
+    t := -t / 3.0
+  return Float.sqrt 12.0 * s
+
+/-!
+Ten terms of the π/4 series give one decimal place; ten terms of this one
+give five, and twenty give ten:
+-/
+
+#eval placeDot (fourLf 10 * 1e13).round.toUInt64.toNat 13
+#eval placeDot (sqrt12f 10 * 1e13).round.toUInt64.toNat 13
+#eval placeDot (sqrt12f 20 * 1e13).round.toUInt64.toNat 13
+
+/-!
+The error bound after `N` terms, and what it says for 23 terms:
+-/
+
+#math pi_near_M12
+#math pi_near_M12_23
+
+/-!
+Twenty-three terms are enough to confirm Mādhava's 11-digit value from the
+series alone, without Mathlib's digits of π. Twenty-two are not enough for
+this argument: their error bound, about `2.5 · 10⁻¹²`, is too wide.
+-/
+
+#math madhavaPi_by_series
+#check @madhavaPi_by_series
+
+/-!
 ## What the proofs rest on
 
 Lean's standard axioms, and no theorem about π's series from Mathlib:
@@ -292,5 +360,8 @@ Lean's standard axioms, and no theorem about π's series from Mathlib:
 #print axioms madhavaPi_words
 #print axioms fast_tendsto
 #print axioms nila_tendsto
+#print axioms madhava_arctan
+#print axioms madhava_sqrt12
+#print axioms madhavaPi_by_series
 
 end Madhava.Walkthrough
