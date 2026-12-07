@@ -1,3 +1,4 @@
+import Madhava.Pi
 import Madhava.Value
 
 /-!
@@ -276,6 +277,7 @@ theorem T_sqrt3 (N : ℕ) : 6 * T (1 / √3) N = √12 * M12 N := by
   rw [mul_sum, mul_sum]
   refine sum_congr rfl fun p _ => ?_
   rw [inv_sqrt3_pow, sqrt12_eq]
+  simp only [div_eq_mul_inv, mul_inv]
   ring
 
 /-- **The error bound**: after `N` terms, `|π − √12 · M12 N| ≤ √12/((2N+1)·3^N)`. -/
@@ -287,6 +289,7 @@ theorem pi_near_M12 (N : ℕ) : |π - √12 * M12 N| ≤ √12 / ((2 * N + 1) * 
     ring
   have e2 : √12 / ((2 * N + 1) * 3 ^ N) = 6 * ((1 / √3) / 3 ^ N / (2 * N + 1)) := by
     rw [sqrt12_eq]
+    simp only [div_eq_mul_inv, mul_inv]
     ring
   rw [e1, e2, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 6)]
   exact mul_le_mul_of_nonneg_left h (by norm_num)
