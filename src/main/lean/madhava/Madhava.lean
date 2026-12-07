@@ -42,3 +42,4 @@ remainder), in Lean 4 with Mathlib. Companion to the article
 #print axioms Madhava.sin_interp_table
 #print axioms Madhava.yukti_sine
 #print axioms Madhava.sin_eq_Q
+#print axioms Madhava.yukti_cos

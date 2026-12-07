@@ -286,6 +286,19 @@ the limit gives the series a second time, by an independent proof:
 #check @yukti_sine
 
 /-!
+The cosines come from the sines: the difference of two sines two steps apart
+is twice the cosine between them times the sine of one step. Subtracting
+two exact sine formulas gives an exact cosine formula, and the same limit
+gives the cosine series:
+-/
+
+#math cco
+#math sank_add_two
+#math cos_eq_cco
+#math yukti_cos
+#check @yukti_cos
+
+/-!
 ### Between the table entries
 
 A sine table gives values only at multiples of its step. In between, the
@@ -437,5 +450,6 @@ Lean's standard axioms, and no theorem about π's series from Mathlib:
 #print axioms madhava_cos
 #print axioms sin_interp_table
 #print axioms yukti_sine
+#print axioms yukti_cos
 
 end Madhava.Walkthrough

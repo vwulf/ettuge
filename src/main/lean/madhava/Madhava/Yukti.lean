@@ -297,4 +297,224 @@ theorem yukti_sine (x : ℝ) :
     tendsto_const_nhds.congr' (eventually_atTop.2 ⟨1, fun m hm => (sum_yterm x m hm).symm⟩)
   exact tendsto_nhds_unique hconst hT
 
+/-! ## The cosine, as a difference of sines
+
+The *Yuktibhāṣā* gets the cosines from the sines: the difference of the sines
+two steps apart is twice the cosine between them times the sine of one step,
+`sin((m+2)h) − sin(mh) = 2 cos((m+1)h) · sin h`. Subtracting two exact sine
+formulas gives an exact cosine formula. Its coefficients are sums of two
+binomial coefficients, `C(m+k+1, 2k) + C(m+k, 2k)`, each with leading term
+`m^(2k)/(2k)!`, and the same limit gives the cosine series. -/
+
+/-- Twice the `k`-th cosine coefficient for `m + 1` bits. -/
+def cco (m k : ℕ) : ℕ := (m + (k + 1)).choose (2 * k) + (m + k).choose (2 * k)
+
+/-- The sine coefficients two steps apart differ by the cosine coefficients. -/
+theorem sank_add_two (m k : ℕ) : sank (m + 2) k = sank m k + cco m k := by
+  unfold sank cco
+  rw [show m + 2 + k = (m + (k + 1)) + 1 by omega, Nat.choose_succ_succ',
+    show m + (k + 1) = (m + k) + 1 by omega, Nat.choose_succ_succ']
+  omega
+
+/-- **The exact cosine formula**: if `sin h ≠ 0`,
+`2 cos((m+1)h) = Σ_(k<m+2) (−c)^k · (C(m+k+1, 2k) + C(m+k, 2k))`. -/
+theorem cos_eq_cco (h : ℝ) (hs : sin h ≠ 0) (m : ℕ) :
+    2 * cos (((m : ℝ) + 1) * h) =
+      ∑ k ∈ range (m + 2), (-(2 * sin (h / 2)) ^ 2) ^ k * (cco m k : ℝ) := by
+  have h2 := sin_eq_Q h (m + 2) (m + 2) le_rfl
+  have h0 := sin_eq_Q h (m + 2) m (by omega)
+  have hd : sin (((m + 2 : ℕ) : ℝ) * h) - sin ((m : ℝ) * h) =
+      2 * cos (((m : ℝ) + 1) * h) * sin h := by
+    push_cast
+    rw [show ((m : ℝ) + 2) * h = ((m : ℝ) + 1) * h + h by ring,
+      show (m : ℝ) * h = ((m : ℝ) + 1) * h - h by ring, sin_add, sin_sub]
+    ring
+  have hQ : Q (m + 2) ((2 * sin (h / 2)) ^ 2) (m + 2) - Q (m + 2) ((2 * sin (h / 2)) ^ 2) m =
+      ∑ k ∈ range (m + 2), (-(2 * sin (h / 2)) ^ 2) ^ k * (cco m k : ℝ) := by
+    unfold Q
+    rw [← sum_sub_distrib]
+    refine sum_congr rfl fun k _ => ?_
+    rw [sank_add_two]
+    push_cast
+    ring
+  have e : sin h * (2 * cos (((m : ℝ) + 1) * h)) =
+      sin h * ∑ k ∈ range (m + 2), (-(2 * sin (h / 2)) ^ 2) ^ k * (cco m k : ℝ) := by
+    rw [← hQ, mul_sub, ← h2, ← h0, hd]
+    ring
+  exact mul_left_cancel₀ hs e
+
+/-- `sin t ≠ 0` for `0 < |t| < 1`. -/
+theorem sin_ne_zero_small {t : ℝ} (h0 : t ≠ 0) (h1 : |t| < 1) : sin t ≠ 0 := by
+  have hp : 1 < π := by linarith [pi_gt_three]
+  obtain ⟨h1a, h1b⟩ := abs_lt.mp h1
+  rcases lt_or_gt_of_ne h0 with h | h
+  · have := sin_pos_of_pos_of_lt_pi (neg_pos.2 h) (by linarith)
+    rw [sin_neg] at this
+    intro hs
+    linarith
+  · exact (sin_pos_of_pos_of_lt_pi h (by linarith)).ne'
+
+/-- The `k`-th cosine term, with the arc `x` in `m + 1` bits. -/
+noncomputable def ycterm (x : ℝ) (m k : ℕ) : ℝ :=
+  (-1) ^ k * (cco m k : ℝ) / 2 * (2 * sin (x / 2 / ((m : ℝ) + 1))) ^ (2 * k)
+
+theorem sum_ycterm (x : ℝ) (m : ℕ) (hs : sin (x / ((m : ℝ) + 1)) ≠ 0) :
+    ∑' k, ycterm x m k = cos x := by
+  have hz : ∀ k ∉ range (m + 2), ycterm x m k = 0 := by
+    intro k hk
+    simp only [mem_range, not_lt] at hk
+    have h0 : cco m k = 0 := by
+      unfold cco
+      rw [Nat.choose_eq_zero_of_lt (by omega), Nat.choose_eq_zero_of_lt (by omega)]
+    simp [ycterm, h0]
+  rw [tsum_eq_sum hz]
+  have hm1 : (m : ℝ) + 1 ≠ 0 := by positivity
+  have := cos_eq_cco (x / ((m : ℝ) + 1)) hs m
+  rw [show ((m : ℝ) + 1) * (x / ((m : ℝ) + 1)) = x by field_simp,
+    show x / ((m : ℝ) + 1) / 2 = x / 2 / ((m : ℝ) + 1) by ring] at this
+  have e : ∑ k ∈ range (m + 2), ycterm x m k =
+      (∑ k ∈ range (m + 2), (-(2 * sin (x / 2 / ((m : ℝ) + 1))) ^ 2) ^ k * (cco m k : ℝ)) / 2 := by
+    rw [sum_div]
+    refine sum_congr rfl fun k _ => ?_
+    have e2 : (-(2 * sin (x / 2 / ((m : ℝ) + 1))) ^ 2) ^ k =
+        (-1) ^ k * (2 * sin (x / 2 / ((m : ℝ) + 1))) ^ (2 * k) := by
+      rw [neg_pow ((2 * sin (x / 2 / ((m : ℝ) + 1))) ^ 2) k, ← pow_mul]
+    rw [e2]
+    unfold ycterm
+    ring
+  rw [e, ← this]
+  ring
+
+/-- `(m + a)/(m + 1) → 1`. -/
+theorem tendsto_add_div_add_one (a : ℕ) :
+    Tendsto (fun m : ℕ => ((m : ℝ) + a) / ((m : ℝ) + 1)) atTop (𝓝 1) := by
+  have hd : Tendsto (fun m : ℕ => (m : ℝ) + 1) atTop atTop :=
+    tendsto_atTop_add_const_right _ 1 tendsto_natCast_atTop_atTop
+  have h0 := (tendsto_const_nhds :
+    Tendsto (fun _ : ℕ => (a : ℝ) - 1) atTop (𝓝 ((a : ℝ) - 1))).div_atTop hd
+  have h1 := (tendsto_const_nhds : Tendsto (fun _ : ℕ => (1 : ℝ)) atTop (𝓝 1)).add h0
+  rw [add_zero] at h1
+  refine h1.congr fun m => ?_
+  have hm1 : (m : ℝ) + 1 ≠ 0 := by positivity
+  show 1 + ((a : ℝ) - 1) / ((m : ℝ) + 1) = ((m : ℝ) + a) / ((m : ℝ) + 1)
+  rw [eq_div_iff hm1, add_mul, div_mul_cancel₀ _ hm1]
+  ring
+
+/-- `C(m + a, j) · j! / (m+1)^j → 1`. -/
+theorem tendsto_choose_add (a j : ℕ) :
+    Tendsto (fun m : ℕ => ((m + a).choose j : ℝ) * (j ! : ℝ) / ((m : ℝ) + 1) ^ j)
+      atTop (𝓝 1) := by
+  have h1 := (tendsto_choose j).comp (tendsto_add_atTop_nat a)
+  have h := h1.mul ((tendsto_add_div_add_one a).pow j)
+  rw [one_pow, mul_one] at h
+  refine h.congr' (eventually_atTop.2 ⟨1, fun m hm => ?_⟩)
+  have hma : (m : ℝ) + a ≠ 0 := by
+    have h1 : (0 : ℝ) < m := by exact_mod_cast (show 0 < m by omega)
+    have h2 : (0 : ℝ) ≤ a := a.cast_nonneg
+    exact (by linarith : (0 : ℝ) < m + a).ne'
+  have hm1 : (m : ℝ) + 1 ≠ 0 := by positivity
+  simp only [Function.comp_apply]
+  push_cast
+  rw [div_pow, div_mul_div_comm, mul_comm (((m : ℝ) + a) ^ j),
+    mul_div_mul_right _ _ (pow_ne_zero j hma)]
+
+/-- **Each cosine term converges**: to `(−1)^k x^(2k)/(2k)!`. -/
+theorem tendsto_ycterm (x : ℝ) (k : ℕ) :
+    Tendsto (fun m : ℕ => ycterm x m k) atTop (𝓝 ((-1) ^ k * x ^ (2 * k) / ((2 * k)! : ℝ))) := by
+  have hc : Tendsto (fun m : ℕ => ((m : ℝ) + 1) * (2 * sin (x / 2 / ((m : ℝ) + 1))))
+      atTop (𝓝 x) := by
+    have h := (tendsto_n_sin (x / 2)).const_mul 2
+    rw [show 2 * (x / 2) = x by ring] at h
+    refine (h.comp (tendsto_add_atTop_nat 1)).congr fun m => ?_
+    simp only [Function.comp_apply]
+    push_cast
+    ring
+  have key := ((((tendsto_choose_add (k + 1) (2 * k)).add (tendsto_choose_add k (2 * k))).const_mul
+    ((-1 : ℝ) ^ k)).mul (hc.pow (2 * k))).div_const (2 * ((2 * k)! : ℝ))
+  rw [show (-1 : ℝ) ^ k * (1 + 1) * x ^ (2 * k) / (2 * ((2 * k)! : ℝ)) =
+    (-1) ^ k * x ^ (2 * k) / ((2 * k)! : ℝ) by ring] at key
+  refine key.congr' (eventually_atTop.2 ⟨0, fun m _ => ?_⟩)
+  have hm1 : (m : ℝ) + 1 ≠ 0 := by positivity
+  have hf : ((2 * k)! : ℝ) ≠ 0 := by positivity
+  simp only [ycterm, cco]
+  push_cast
+  first
+    | (field_simp; done)
+    | (field_simp; ring)
+
+/-- **Domination**: every cosine term is at most `(2|x|)^(2k)/(2k)!`. -/
+theorem ycterm_bound (x : ℝ) :
+    ∀ᶠ m in atTop, ∀ k, ‖ycterm x m k‖ ≤ (2 * |x|) ^ (2 * k) / ((2 * k)! : ℝ) := by
+  filter_upwards [eventually_ge_atTop 0] with m _ k
+  have hpos : (0 : ℝ) < (m : ℝ) + 1 := by positivity
+  have hm1 : (m : ℝ) + 1 ≠ 0 := hpos.ne'
+  have hb : 0 ≤ (2 * |x|) ^ (2 * k) / ((2 * k)! : ℝ) := by positivity
+  rw [Real.norm_eq_abs]
+  rcases le_or_lt k (m + 1) with hk | hk
+  · have hs2 : |2 * sin (x / 2 / ((m : ℝ) + 1))| ≤ |x| / ((m : ℝ) + 1) := by
+      have := abs_sin_le_abs (x := x / 2 / ((m : ℝ) + 1))
+      rw [abs_div, abs_div, abs_of_pos hpos, abs_two] at this
+      rw [abs_mul, abs_two]
+      calc 2 * |sin (x / 2 / ((m : ℝ) + 1))| ≤ 2 * (|x| / 2 / ((m : ℝ) + 1)) := by linarith
+        _ = |x| / ((m : ℝ) + 1) := by ring
+    have hk' : (k : ℝ) ≤ m + 1 := by exact_mod_cast hk
+    have hA : ((m + (k + 1)).choose (2 * k) : ℝ) ≤
+        ((m + (k + 1) : ℕ) : ℝ) ^ (2 * k) / ((2 * k)! : ℝ) := Nat.choose_le_pow_div _ _
+    have hB : ((m + k).choose (2 * k) : ℝ) ≤
+        ((m + k : ℕ) : ℝ) ^ (2 * k) / ((2 * k)! : ℝ) := Nat.choose_le_pow_div _ _
+    have hA' : ((m + (k + 1) : ℕ) : ℝ) ≤ 2 * ((m : ℝ) + 1) := by
+      push_cast
+      linarith
+    have hB' : ((m + k : ℕ) : ℝ) ≤ 2 * ((m : ℝ) + 1) := by
+      push_cast
+      linarith
+    have hA2 : ((m + (k + 1) : ℕ) : ℝ) ^ (2 * k) / ((2 * k)! : ℝ) ≤
+        (2 * ((m : ℝ) + 1)) ^ (2 * k) / ((2 * k)! : ℝ) := by gcongr
+    have hB2 : ((m + k : ℕ) : ℝ) ^ (2 * k) / ((2 * k)! : ℝ) ≤
+        (2 * ((m : ℝ) + 1)) ^ (2 * k) / ((2 * k)! : ℝ) := by gcongr
+    have hC : (cco m k : ℝ) / 2 ≤ (2 * ((m : ℝ) + 1)) ^ (2 * k) / ((2 * k)! : ℝ) := by
+      unfold cco
+      push_cast
+      linarith
+    unfold ycterm
+    rw [abs_mul, abs_div, abs_mul, abs_pow, abs_pow, abs_neg, abs_one, one_pow, one_mul,
+      Nat.abs_cast, abs_two]
+    have e : 2 * ((m : ℝ) + 1) * (|x| / ((m : ℝ) + 1)) = 2 * |x| := by
+      rw [mul_assoc, mul_div_cancel₀ _ hm1]
+    calc (cco m k : ℝ) / 2 * |2 * sin (x / 2 / ((m : ℝ) + 1))| ^ (2 * k)
+        ≤ (2 * ((m : ℝ) + 1)) ^ (2 * k) / ((2 * k)! : ℝ) * (|x| / ((m : ℝ) + 1)) ^ (2 * k) := by
+          gcongr
+      _ = (2 * |x|) ^ (2 * k) / ((2 * k)! : ℝ) := by
+          rw [div_mul_eq_mul_div, ← mul_pow, e]
+  · have h0 : cco m k = 0 := by
+      unfold cco
+      rw [Nat.choose_eq_zero_of_lt (by omega), Nat.choose_eq_zero_of_lt (by omega)]
+    unfold ycterm
+    rw [h0]
+    simp only [Nat.cast_zero, mul_zero, zero_div, zero_mul, abs_zero]
+    exact hb
+
+/-- **Mādhava's cosine series, by the *Yuktibhāṣā*'s route.** -/
+theorem yukti_cos (x : ℝ) : cos x = ∑' k : ℕ, (-1) ^ k * x ^ (2 * k) / ((2 * k)! : ℝ) := by
+  rcases eq_or_ne x 0 with rfl | hx
+  · rw [cos_zero, tsum_eq_single 0 fun k hk => by simp [hk]]
+    simp
+  have hg : Summable (fun k : ℕ => (2 * |x|) ^ (2 * k) / ((2 * k)! : ℝ)) :=
+    (Real.summable_pow_div_factorial (2 * |x|)).comp_injective (i := fun k : ℕ => 2 * k)
+      fun a b h => by
+        have : 2 * a = 2 * b := h
+        omega
+  have hT := tendsto_tsum_of_dominated_convergence hg (tendsto_ycterm x) (ycterm_bound x)
+  obtain ⟨N, hN⟩ := exists_nat_gt |x|
+  have hconst : Tendsto (fun m : ℕ => ∑' k, ycterm x m k) atTop (𝓝 (cos x)) := by
+    refine tendsto_const_nhds.congr' ?_
+    filter_upwards [eventually_ge_atTop N] with m hm
+    have hpos : (0 : ℝ) < (m : ℝ) + 1 := by positivity
+    have hNm : (N : ℝ) ≤ m := by exact_mod_cast hm
+    have ht : |x / ((m : ℝ) + 1)| < 1 := by
+      rw [abs_div, abs_of_pos hpos, div_lt_one hpos]
+      linarith
+    exact (sum_ycterm x m (sin_ne_zero_small (div_ne_zero hx hpos.ne') ht)).symm
+  exact tendsto_nhds_unique hconst hT
+
 end Madhava

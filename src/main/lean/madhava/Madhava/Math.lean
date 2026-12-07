@@ -112,6 +112,13 @@ latex_pp_app_rules (const := Madhava.sank)
     let k ← withExtraSmallness 2 <| latexPP k
     return LatexData.atomString ("\\mathcal{S}_{" ++ k.latex.1 ++ "}(" ++ m.latex.1 ++ ")")
 
+/-- `cco m k`, twice the `k`-th cosine coefficient, is `𝒞_k(m)`. -/
+latex_pp_app_rules (const := Madhava.cco)
+  | _, #[m, k] => do
+    let m ← latexPP m
+    let k ← withExtraSmallness 2 <| latexPP k
+    return LatexData.atomString ("\\mathcal{C}_{" ++ k.latex.1 ++ "}(" ++ m.latex.1 ++ ")")
+
 /-- `Q N c m` is `Q_N(c; m)`. -/
 latex_pp_app_rules (const := Madhava.Q)
   | _, #[N, c, m] => do
