@@ -119,6 +119,20 @@ latex_pp_app_rules (const := Madhava.cco)
     let k ← withExtraSmallness 2 <| latexPP k
     return LatexData.atomString ("\\mathcal{C}_{" ++ k.latex.1 ++ "}(" ++ m.latex.1 ++ ")")
 
+/-- `tanOf s` is `s/√(1−s²)`, written `\tan(\sin^{-1} s)` would hide the rule; keep it explicit. -/
+latex_pp_app_rules (const := Madhava.tanOf)
+  | _, #[s] => do
+    let s ← latexPP s
+    return LatexData.atomString ("\\frac{" ++ s.latex.1 ++ "}{\\sqrt{1 - " ++
+      (s.protectLeft 75).latex.1 ++ "^{2}}}")
+
+/-- `cotOf s` is `√(1−s²)/s`. -/
+latex_pp_app_rules (const := Madhava.cotOf)
+  | _, #[s] => do
+    let s ← latexPP s
+    return LatexData.atomString ("\\frac{\\sqrt{1 - " ++ (s.protectLeft 75).latex.1 ++
+      "^{2}}}{" ++ s.latex.1 ++ "}")
+
 /-- `Q N c m` is `Q_N(c; m)`. -/
 latex_pp_app_rules (const := Madhava.Q)
   | _, #[N, c, m] => do
