@@ -18,7 +18,8 @@ proved.
 
 The proofs themselves are in the modules under **Madhava** in the sidebar:
 `Pi` (the series), `Correction` (the end corrections), `Powell` (Powell's π
-paradox), `Sine` (the sine series), `Value` (the 11-digit value), `Fast`
+paradox), `Sine` and `Cosine` (the sine and cosine series), `Interpolation`
+(between the table entries), `Value` (the 11-digit value), `Fast`
 (the faster series) and `Arctan` (the series for any arc, and the √12
 series).
 
@@ -224,7 +225,7 @@ without adding up the million terms:
 #check @powell_million
 
 /-!
-## §6½. The sine series
+## §6½. The sine and cosine series
 
 Stillwell's argument, completed with Tannery's theorem:
 -/
@@ -233,6 +234,37 @@ Stillwell's argument, completed with Tannery's theorem:
 #check @stillwell_sine
 #math madhava_sin
 #check @madhava_sin
+
+/-!
+The cosine series is the real part of the same argument: the sign pattern
+`1, 0, −1, 0, …` replaces `0, 1, 0, −1, …`, and everything else is unchanged.
+-/
+
+#math cgn
+#math stillwell_cosine
+#check @stillwell_cosine
+#math madhava_cos
+#check @madhava_cos
+
+/-!
+### Between the table entries
+
+A sine table gives values only at multiples of its step. In between, the
+tabulated sine is corrected with the cosine and a second-order term, the
+first three terms of what is now Taylor's series. The error is at most a
+quarter of the cube of the step taken:
+-/
+
+#math sin_interp
+#math cos_interp
+
+/-!
+For a table with step 3°45′, an arc is never more than `π/96` from an entry,
+and the error is then below `10⁻⁵` of the radius:
+-/
+
+#math sin_interp_table
+#check @sin_interp_table
 
 /-!
 ## §7. The value (p. 377)
@@ -363,5 +395,7 @@ Lean's standard axioms, and no theorem about π's series from Mathlib:
 #print axioms madhava_arctan
 #print axioms madhava_sqrt12
 #print axioms madhavaPi_by_series
+#print axioms madhava_cos
+#print axioms sin_interp_table
 
 end Madhava.Walkthrough

@@ -5,6 +5,8 @@ import Madhava.Correction
 import Madhava.Powell
 import Madhava.Sine
 import Madhava.Arctan
+import Madhava.Cosine
+import Madhava.Interpolation
 
 /-!
 # Read the Verse: Mādhava
@@ -34,3 +36,6 @@ remainder), in Lean 4 with Mathlib. Companion to the article
 #print axioms Madhava.madhava_arctan_bound
 #print axioms Madhava.madhava_sqrt12
 #print axioms Madhava.madhavaPi_by_series
+#print axioms Madhava.madhava_cos
+#print axioms Madhava.sin_interp
+#print axioms Madhava.sin_interp_table
