@@ -191,7 +191,10 @@ theorem sum_yterm (x : ℝ) (m : ℕ) (hm : 0 < m) : ∑' k, yterm x m k = sin x
   unfold Q yterm
   rw [mul_sum]
   refine sum_congr rfl fun k _ => ?_
-  rw [neg_pow, ← pow_mul]
+  have e : (-(2 * sin (x / 2 / (m : ℝ))) ^ 2) ^ k =
+      (-1) ^ k * (2 * sin (x / 2 / (m : ℝ))) ^ (2 * k) := by
+    rw [neg_pow ((2 * sin (x / 2 / (m : ℝ))) ^ 2) k, ← pow_mul]
+  rw [e]
   ring
 
 /-- **The leading term of the repeated sums**: `C(m + k, 2k+1) · (2k+1)! / m^(2k+1) → 1`. -/

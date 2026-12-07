@@ -454,7 +454,43 @@ theorem sin_interp_table (x h : ℝ) (hh : |h| ≤ π / 96) :
 
 With the traditional radius of 3438 minutes of arc, `10⁻⁵` of the radius is about two seconds of arc. Unlike the series above, these bounds use Mathlib's estimates for `sin` and `cos` near 0.
 
-The *Yuktibhāṣā*'s own derivation of the sine and cosine series is different again: it sums second differences of sines around the arc, with the same power sums as in [§4](#s4). That route, closer to the π proof, is for a later pass.
+**The *Yuktibhāṣā*'s own route.** The *Yuktibhāṣā* derives the sine series differently, and closer to its proof for π: it divides the *arc*, not the angle, and uses repeated sums instead of de Moivre's formula. Divide the arc into `m` equal bits of size `h`, and let `B_i = sin(i h)` be the sines at the division points. The key observation is that the second differences of the sines are proportional to the sines themselves, the factor being the square of the chord of one bit:
+
+```text
+B_(i+1) − 2 B_i + B_(i−1) = −c · B_i,     c = (2 sin(h/2))²
+```
+
+Summing this twice from `B_0 = 0` says that the sine is the arc minus a repeated sum (*saṅkalita*) of sines:
+
+```text
+B_m = m · sin h − c · Σ_(j<m) Σ_(i≤j) B_i
+```
+
+The text substitutes this into itself again and again. Each pass adds one more double sum, so the coefficients are repeated sums of repeated sums of `1, 2, 3, …`: the triangular numbers summed, then those sums summed twice more, and so on. They turn out to be binomial coefficients, `C(m + k, 2k + 1)`, and after `m` passes the substitution stops, leaving an exact formula:
+
+```text
+sin(m h) = sin h · Σ_k (−c)^k · C(m + k, 2k + 1)
+```
+
+Now let the bits shrink, with `h = x/m`. The leading term of the repeated sums is `m^(2k+1)/(2k+1)!`, the same fact as the power sums of [§4](#s4); `m · sin h → x` and `m² c → x²`. So the `k`-th term tends to `(−1)^k x^(2k+1)/(2k+1)!`. Tannery's theorem again passes the limit through the sum, with every term bounded by `(2|x|)^(2k+1)/(2k+1)!`. In Lean ([`Madhava/Yukti.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Yukti.lean)):
+
+```lean
+theorem sin_sank (h : ℝ) (m : ℕ) :
+    sin ((m : ℝ) * h) = m * sin h - (2 * sin (h / 2)) ^ 2 *
+      ∑ j ∈ range m, ∑ i ∈ range (j + 1), sin ((i : ℝ) * h)
+
+def sank (m k : ℕ) : ℕ := (m + k).choose (2 * k + 1)
+theorem sank_succ (m k : ℕ) :
+    sank m (k + 1) = ∑ j ∈ range m, ∑ i ∈ range (j + 1), sank i k
+
+theorem sin_eq_Q (h : ℝ) (N : ℕ) : ∀ m : ℕ, m ≤ N →
+    sin ((m : ℝ) * h) = sin h * Q N ((2 * sin (h / 2)) ^ 2) m
+
+theorem yukti_sine (x : ℝ) :
+    sin x = ∑' k : ℕ, (-1) ^ k * x ^ (2 * k + 1) / ((2 * k + 1)! : ℝ)
+```
+
+This is a second, independent proof of the sine series. It uses no de Moivre, only the addition formula, repeated sums and one limit. The *Yuktibhāṣā* keeps only the leading term of each repeated sum and argues that the rest vanishes as the bits shrink. Lean keeps the exact binomial coefficients, so the dropped terms are accounted for by the limit and the bound. The cosine series follows the same way in the text, from the second differences of the cosines; here it comes from [Stillwell's route](#s6b) only.
 
 [↑ Contents](#contents)
 
@@ -573,7 +609,8 @@ With 22 terms the bound is about `2.5 × 10⁻¹²`, too wide for this check. Wh
 
 ## 8. Next {#s8}
 
-- **The *Yuktibhāṣā*'s own derivation of the sine and cosine series**, by repeated summation.
+- **The cosine series by the *Yuktibhāṣā*'s route**, from the second differences of the cosines.
+- **The arc from its sine** (arcsine), which the Kerala texts also compute.
 - **The arctangent and √12 verses** of [§7½](#s7b), read in the scan and quoted.
 - **The *Yuktibhāṣā*'s sine series**, by second differences and power sums, alongside Stillwell's route of [§6½](#s6b).
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.
