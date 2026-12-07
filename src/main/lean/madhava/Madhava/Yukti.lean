@@ -438,6 +438,7 @@ theorem tendsto_ycterm (x : ℝ) (k : ℕ) :
   have hf : ((2 * k)! : ℝ) ≠ 0 := by positivity
   simp only [ycterm, cco]
   push_cast
+  rw [mul_pow ((m : ℝ) + 1) (2 * sin (x / 2 / ((m : ℝ) + 1))) (2 * k)]
   first
     | (field_simp; done)
     | (field_simp; ring)
@@ -450,7 +451,7 @@ theorem ycterm_bound (x : ℝ) :
   have hm1 : (m : ℝ) + 1 ≠ 0 := hpos.ne'
   have hb : 0 ≤ (2 * |x|) ^ (2 * k) / ((2 * k)! : ℝ) := by positivity
   rw [Real.norm_eq_abs]
-  rcases le_or_lt k (m + 1) with hk | hk
+  rcases le_or_gt k (m + 1) with hk | hk
   · have hs2 : |2 * sin (x / 2 / ((m : ℝ) + 1))| ≤ |x| / ((m : ℝ) + 1) := by
       have := abs_sin_le_abs (x := x / 2 / ((m : ℝ) + 1))
       rw [abs_div, abs_div, abs_of_pos hpos, abs_two] at this
