@@ -2,7 +2,7 @@
 
 *Started Dec 2, 2026 · Vishwas*
 
-> **Work in progress.** Third entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md). The Lean code is a separate Lake project on Mathlib, [`src/main/lean/madhava`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/madhava) (Lean 4.36.0, Mathlib v4.36.0), built by CI; every theorem quoted below is checked. Its companion, [Read the Verse: Mādhava, compiled](https://vwulf.github.io/ettuge/FP/madhava-literate/), goes through the same verses as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse: Mādhava's Series for π, by Mādhava's Route](madhava-paper.pdf) (PDF, 10 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration.
+> **Work in progress.** Third entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md). The Lean code is a separate Lake project on Mathlib, [`src/main/lean/madhava`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/madhava) (Lean 4.36.0, Mathlib v4.36.0), built by CI; every theorem quoted below is checked. Its companion, [Read the Verse: Mādhava, compiled](https://vwulf.github.io/ettuge/FP/madhava-literate/), goes through the same verses as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse: Mādhava's Series for π, by Mādhava's Route](madhava-paper.pdf) (PDF, 11 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration.
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -18,7 +18,7 @@
 - [6. Mādhava's route and Leibniz's](#s6)
 - [6½. The sine and cosine series, by Stillwell's argument](#s6b)
 - [7. Eleven decimal places](#s7)
-- [7½. The arc for any tangent, and the √12 series](#s7b)
+- [7½. The arc for any tangent, the √12 series, and the arc from its sine](#s7b)
 - [8. Next](#s8)
 - [References](#references)
 
@@ -574,7 +574,7 @@ The commentary lists Mādhava's value before the 104348/33215 verse, which it in
 
 [↑ Contents](#contents)
 
-## 7½. The arc for any tangent, and the √12 series {#s7b}
+## 7½. The arc for any tangent, the √12 series, and the arc from its sine {#s7b}
 
 The series for π/4 is one case of a rule for any arc. If the tangent of an arc is `x`, the arc is
 
@@ -624,13 +624,26 @@ theorem madhavaPi_by_series : |π - madhavaPi| < 1 / (2 * 10 ^ 11)
 
 With 22 terms the bound is about `2.5 × 10⁻¹²`, too wide for this check. Whether Mādhava computed his value this way, or with the corrected series of [§5½](#s5b), the texts do not say. Both routes are within reach of hand computation: 23 terms here, or 61 terms with the correction `F₃`.
 
+**The arc from its sine.** The *Kriyākramakarī* states the arctangent rule with the sine and cosine of the arc rather than its tangent. In Plofker's translation the first result is <q>the product of the desired Sine and the radius divided by the Cosine</q>. The square of the sine is then the multiplier and the square of the cosine the divisor, and the results are divided by 1, 3, 5, … and added and subtracted in turn. With radius 1 and sine `s`, the cosine is `√(1 − s²)`, so the rule computes the arc from its sine, `arcsin s`, as the arctangent series at `t = s/√(1 − s²)`. The series converges when `t ≤ 1`, that is, when the sine is at most the cosine: arcs up to an eighth of the circle. For a larger arc, applying the rule to the complementary arc, with sine and cosine exchanged, gives the rest. In Lean ([`Madhava/Arcsin.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Arcsin.lean)):
+
+```lean
+noncomputable def tanOf (s : ℝ) : ℝ := s / √(1 - s ^ 2)
+theorem madhava_arcsin_bound (s : ℝ) (h : s ^ 2 ≤ 1 / 2) (N : ℕ) :
+    |arcsin s - T (tanOf s) N| ≤ |tanOf s| ^ (2 * N + 1) / (2 * N + 1)
+theorem madhava_arcsin (s : ℝ) (h : s ^ 2 ≤ 1 / 2) :
+    Tendsto (fun N => T (tanOf s) N) atTop (𝓝 (arcsin s))
+theorem madhava_arcsin_swap (s : ℝ) (h0 : 0 < s) (h : 1 / 2 ≤ s ^ 2) :
+    Tendsto (fun N => π / 2 - T (cotOf s) N) atTop (𝓝 (arcsin s))
+theorem tanOf_half : tanOf (1 / 2) = 1 / √3
+```
+
+The last line closes a loop: the arc whose sine is 1/2 is a twelfth of the circle, its tangent is `1/√3`, and the rule there is the √12 series above.
+
 [↑ Contents](#contents)
 
 ## 8. Next {#s8}
 
-- **The arc from its sine** (arcsine), which the Kerala texts also compute.
 - **The arctangent and √12 verses** of [§7½](#s7b), read in the scan and quoted.
-- **The *Yuktibhāṣā*'s sine series**, by second differences and power sums, alongside Stillwell's route of [§6½](#s6b).
 - **The half-chord geometry** of Step 1, replacing the mean value theorem.
 
 [↑ Contents](#contents)
