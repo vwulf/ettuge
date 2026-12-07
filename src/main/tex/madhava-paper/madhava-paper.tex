@@ -17,7 +17,7 @@
 % Verso anchors: every "." of the qualified name becomes "___".
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/madhava-literate/Madhava/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/72ac27113377dc57a28eb357102eb66c74d52a98/src/main/lean/madhava/Madhava/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/5f438caee877daf56dc1e9d66a69aedf36e510d6/src/main/lean/madhava/Madhava/}
 \newcommand\lean[3]{\href{\lit #1/\#Madhava___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -73,8 +73,8 @@ on Mathlib, that checks them, and every result links to its Lean declaration.
 \paragraph{How to read the links.}
 Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
 Lean development, where each declaration is shown with its statement typeset,
-e.g.\ \lean{Pi}{pi_near_L}{pi\_near\_L}; the small \src{Pi}{280} tags link to
-the source line on GitHub, pinned to commit \texttt{72ac271}. The companion
+e.g.\ \lean{Pi}{pi_near_L}{pi\_near\_L}; the small \src{Pi}{310} tags link to
+the source line on GitHub, pinned to commit \texttt{5f438ca}. The companion
 essay \cite{rtv-madhava} reads the verses word by word.
 
 \tableofcontents
@@ -90,9 +90,9 @@ use neither integrals nor limits of functions. Stillwell \cite{stillwell22}
 singles out their key ingredient, the leading term of the power sums
 $0^k + 1^k + \dots + (n-1)^k$, and Plofker \cite{plofker09} and Sarma
 \cite{sarma-yb} give the argument in detail; a modern exposition is
-\cite{hvr26}. We follow it step by step, replacing only the
-\textit{Yuktibh\={a}\d{s}\={a}}'s half-chord approximation of each arc bit by
-the mean value theorem for $\arctan$ (\cref{sec:arc}).
+\cite{hvr26}. We follow it step by step, including the
+\textit{Yuktibh\={a}\d{s}\={a}}'s bound on each arc bit by its half-chord
+(\cref{sec:arc}).
 
 The verses themselves are quoted by \'Sa\.{n}kara V\={a}riyar's
 \textit{Kriy\={a}kramakar\={\i}}, commentary on \textit{L\={\i}l\={a}vat\={\i}}~199
@@ -106,7 +106,7 @@ $4(1 - \frac13 + \frac15 - \cdots)$.
 
 \paragraph{Notation.}
 $L_N = \sum_{p=0}^{N-1} (-1)^p/(2p+1)$ is the $N$-th partial sum
-(\lean{Pi}{L}{L} \src{Pi}{223}). Sums over $i<n$ run over $0, \dots, n-1$.
+(\lean{Pi}{L}{L} \src{Pi}{253}). Sums over $i<n$ run over $0, \dots, n-1$.
 
 %=============================================================================
 \section{Power sums by repeated summation}\label{sec:powersums}
@@ -159,24 +159,36 @@ Divide the tangent into $n$ equal parts; the arc splits into $n$ bits.
 \begin{lemma}[each bit between the ends]\label{lem:arcbit}
 For $0 \le a \le b$:\quad
 $\dfrac{b-a}{1+b^2} \le \at b - \at a \le \dfrac{b-a}{1+a^2}$.
-\hfill(\lean{Pi}{arctan_sub_bounds}{arctan\_sub\_bounds} \src{Pi}{123})
+\hfill(\lean{Pi}{arctan_sub_bounds}{arctan\_sub\_bounds} \src{Pi}{144})
 \end{lemma}
 \begin{proof}
-By the mean value theorem $\at b - \at a = (b-a)/(1+c^2)$ for some
-$c\in(a,b)$, and $a^2 \le c^2 \le b^2$.
+Let $\theta = \at b - \at a \in [0, \pi/2)$ and $k_x = \sqrt{1+x^2}$, the
+distance from the centre to the point $x$ on the tangent. By the subtraction
+formulas, the half-chord of the bit is
+$\sin\theta = (b-a)/(k_a k_b)$, the \textit{Yuktibh\={a}\d{s}\={a}}'s similar
+triangles, and $\cos\theta = (1+ab)/(k_a k_b)$, so
+$\tan\theta = (b-a)/(1+ab)$
+(\lean{Pi}{sin_arc_bit}{sin\_arc\_bit} \src{Pi}{125},
+\lean{Pi}{cos_arc_bit}{cos\_arc\_bit} \src{Pi}{131}). The arc lies between
+its half-chord and its tangent, $\sin\theta \le \theta \le \tan\theta$. Since
+$k_a \le k_b$ and $a^2 \le ab$,
+\[
+\frac{b-a}{1+b^2} = \frac{b-a}{k_b^2} \le \frac{b-a}{k_a k_b} \le \theta \le
+\frac{b-a}{1+ab} \le \frac{b-a}{1+a^2}. \qedhere
+\]
 \end{proof}
 
-\begin{definition}[\lean{Pi}{R}{R} \src{Pi}{155}]
+\begin{definition}[\lean{Pi}{R}{R} \src{Pi}{185}]
 $R(n) = \displaystyle\sum_{i<n} \frac1n\cdot\frac{1}{1+(i/n)^2}$.
 \end{definition}
 
 \begin{theorem}[the arc pinned to within $1/(2n)$]\label{thm:R}
 For $n\ge 1$: \quad $R(n) - \dfrac{1}{2n} \le \dfrac{\pi}{4} \le R(n)$.
-\hfill(\lean{Pi}{R_bounds}{R\_bounds} \src{Pi}{158})
+\hfill(\lean{Pi}{R_bounds}{R\_bounds} \src{Pi}{188})
 \end{theorem}
 \begin{proof}
 The bits telescope: $\sum_{i<n}\bigl(\at\frac{i+1}{n} - \at\frac{i}{n}\bigr)
-= \at 1 = \pi/4$ (\lean{Pi}{arc_split}{arc\_split} \src{Pi}{147}). By
+= \at 1 = \pi/4$ (\lean{Pi}{arc_split}{arc\_split} \src{Pi}{177}). By
 \cref{lem:arcbit} each bit is at most the $i$-th term of $R(n)$, which gives
 the upper bound, and at least the $(i+1)$-th; the sum of the lower bounds is
 $R(n)$ with the term $i = 0$ (equal to $1/n$) removed and the term $i = n$
@@ -191,17 +203,17 @@ $R(n)$ with the term $i = 0$ (equal to $1/n$) removed and the term $i = n$
 For real $x$ and $N\in\N$: \quad
 $\dfrac{1}{1+x^2} - \displaystyle\sum_{p<N} (-1)^p x^{2p} = (-1)^N\frac{x^{2N}}{1+x^2}$,
 which lies in $[-x^{2N}, x^{2N}]$.
-\hfill(\lean{Pi}{geom_bounds}{geom\_bounds} \src{Pi}{188})
+\hfill(\lean{Pi}{geom_bounds}{geom\_bounds} \src{Pi}{218})
 \end{lemma}
 
 \begin{lemma}[Riemann sum near the partial sum]\label{lem:RL}
 For $n \ge 1$ and $N\in\N$: \quad
 $|R(n) - L_N| \le \dfrac{N}{n} + \dfrac{1}{2N+1}$.
-\hfill(\lean{Pi}{R_near_L}{R\_near\_L} \src{Pi}{226})
+\hfill(\lean{Pi}{R_near_L}{R\_near\_L} \src{Pi}{256})
 \end{lemma}
 \begin{proof}
 Expand each $1/(1+(i/n)^2)$ by \cref{lem:geom}. Exchanging the two finite sums
-(\lean{Pi}{sum_split}{sum\_split} \src{Pi}{209}),
+(\lean{Pi}{sum_split}{sum\_split} \src{Pi}{239}),
 \[
 R(n) = \sum_{p<N} (-1)^p A_{2p}(n) + E, \qquad |E| \le \sum_{i<n}\frac1n\Bigl(\frac in\Bigr)^{2N} = A_{2N}(n) \le \frac{1}{2N+1}
 \]
@@ -212,7 +224,7 @@ $1/(2p+1)$, so $\bigl|\sum_{p<N}(-1)^p A_{2p}(n) - L_N\bigr| \le N/n$.
 \begin{theorem}[M\={a}dhava's error bound]\label{thm:pinearL}
 For every $N$: \quad
 $\Bigl|\dfrac{\pi}{4} - L_N\Bigr| \le \dfrac{1}{2N+1}$.
-\hfill(\lean{Pi}{pi_near_L}{pi\_near\_L} \src{Pi}{280})
+\hfill(\lean{Pi}{pi_near_L}{pi\_near\_L} \src{Pi}{310})
 \end{theorem}
 \begin{proof}
 For every $n\ge 1$, \cref{thm:R,lem:RL} give
@@ -223,13 +235,13 @@ to $0$; let $n\to\infty$.
 
 \begin{corollary}[M\={a}dhava's series]\label{cor:madhava}
 $\displaystyle\lim_{k\to\infty}\sum_{i<k}\frac{(-1)^i}{2i+1} = \frac{\pi}{4}$.
-\hfill(\lean{Pi}{madhava_pi}{madhava\_pi} \src{Pi}{301})
+\hfill(\lean{Pi}{madhava_pi}{madhava\_pi} \src{Pi}{331})
 \end{corollary}
 
 \noindent
 The statement is literally Mathlib's \texttt{Real.tendsto\_sum\_pi\_div\_four};
-the proof uses only finite sums, inequalities, the mean value theorem for
-$\arctan$ and the value $\at 1 = \pi/4$, and one limit at the end.
+the proof uses only finite sums, inequalities, $\sin\theta \le \theta \le
+\tan\theta$, the value $\at 1 = \pi/4$, and one limit at the end.
 
 %=============================================================================
 \section{End corrections}\label{sec:corrections}

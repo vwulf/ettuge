@@ -243,9 +243,12 @@ theorem S_bounds : ∀ k n : ℕ,
 
 `S_bounds` is the Kerala argument made exact: the bounds for `k` plugged into `sum_S` give the bounds for `k + 1`, by induction on `k`. Dividing through, `A k n = S k n / n^(k+1)` is within `1/n` of `1/(k+1)` (`A_bounds`).
 
-**The arc.** Here the Lean proof departs from the text in one place. The *Yuktibhāṣā* bounds each arc bit by half-chords; Lean bounds it by the mean value theorem for arctan, since the bit over the tangent from `a` to `b` is exactly `arctan b − arctan a`:
+**The arc, by the half-chord.** The bit of arc over the tangent from `a` to `b` is `θ = arctan b − arctan a`. As in the *Yuktibhāṣā*, Lean bounds it by its half-chord. With `k_x = √(1 + x²)`, the subtraction formulas give the half-chord `sin θ = (b − a)/(k_a k_b)`, which is the text's similar triangles, and the tangent `tan θ = (b − a)/(1 + ab)`. The arc lies between them, `sin θ ≤ θ ≤ tan θ`. Since `k_a ≤ k_b` and `a² ≤ ab`, that pins the bit between `(b − a)/(1 + b²)` and `(b − a)/(1 + a²)`:
 
 ```lean
+theorem sin_arc_bit (a b : ℝ) :
+    sin (arctan b - arctan a) = (b - a) / (√(1 + a ^ 2) * √(1 + b ^ 2))
+
 theorem arctan_sub_bounds {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
     (b - a) * (1 / (1 + b ^ 2)) ≤ arctan b - arctan a ∧
       arctan b - arctan a ≤ (b - a) * (1 / (1 + a ^ 2))
@@ -256,7 +259,7 @@ theorem arc_split (n : ℕ) (hn : 0 < n) :
 theorem R_bounds (n : ℕ) (hn : 0 < n) : R n - 1 / (2 * n) ≤ π / 4 ∧ π / 4 ≤ R n
 ```
 
-The bounds are the same ones the text arrives at; only the reason for them differs. Formalizing the half-chord geometry itself is a separate project.
+An earlier version proved these bounds with the mean value theorem for arctan. Lean now follows the text: no derivative is invoked anywhere in the proof.
 
 **The geometric series, with its remainder.** Instead of an infinite expansion, stop after `N` terms and bound what is left:
 
@@ -276,7 +279,7 @@ theorem pi_near_L (N : ℕ) : L N - 1 / (2 * N + 1) ≤ π / 4 ∧ π / 4 ≤ L 
 
 Stopping after `N` terms, the error is at most the next term, `1/(2N+1)`. This is exactly the quantity Mādhava's correction terms are designed to reduce. The limit statement `madhava_pi` follows by squeezing.
 
-**What the proof uses from Mathlib:** the real numbers, finite sums, `arctan` with its derivative and `arctan 1 = π/4`, the mean value theorem, and limits of `c/n`. It does not use integrals, power series, Abel's theorem, or Mathlib's own proof of the series.
+**What the proof uses from Mathlib:** the real numbers, finite sums, `arctan` with `arctan 1 = π/4`, the subtraction formulas, `sin θ ≤ θ ≤ tan θ`, and limits of `c/n`. It does not use integrals, power series, Abel's theorem, or Mathlib's own proof of the series.
 
 [↑ Contents](#contents)
 
@@ -644,7 +647,6 @@ The last line closes a loop: the arc whose sine is 1/2 is a twelfth of the circl
 ## 8. Next {#s8}
 
 - **The arctangent and √12 verses** of [§7½](#s7b), read in the scan and quoted.
-- **The half-chord geometry** of Step 1, replacing the mean value theorem.
 
 [↑ Contents](#contents)
 
