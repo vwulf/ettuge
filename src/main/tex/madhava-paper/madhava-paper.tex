@@ -17,7 +17,7 @@
 % Verso anchors: every "." of the qualified name becomes "___".
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/madhava-literate/Madhava/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/d01a52c65711a3414452f8a003a0ba3e35307eee/src/main/lean/madhava/Madhava/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/72ac27113377dc57a28eb357102eb66c74d52a98/src/main/lean/madhava/Madhava/}
 \newcommand\lean[3]{\href{\lit #1/\#Madhava___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -62,7 +62,7 @@ N\={\i}laka\d{n}\d{t}ha) are the end corrections telescoped into series,
 decode M\={a}dhava's eleven-digit value of $\pi$ from its word-numerals,
 extend the proof to the series for $\arctan x$ with its remainder, derive the
 $\sqrt{12}$ series and check from it alone that $23$ terms confirm the
-eleven-digit value, complete Stillwell's derivation of the sine and cosine
+eleven-digit value, compute the arc from its sine by the same rule, complete Stillwell's derivation of the sine and cosine
 series with Tannery's theorem, prove the sine and cosine series a second time by the
 \textit{Yuktibh\={a}\d{s}\={a}}'s second differences and repeated sums, and bound the error of second-order
 interpolation between the entries of a sine table.
@@ -74,7 +74,7 @@ on Mathlib, that checks them, and every result links to its Lean declaration.
 Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
 Lean development, where each declaration is shown with its statement typeset,
 e.g.\ \lean{Pi}{pi_near_L}{pi\_near\_L}; the small \src{Pi}{280} tags link to
-the source line on GitHub, pinned to commit \texttt{d01a52c}. The companion
+the source line on GitHub, pinned to commit \texttt{72ac271}. The companion
 essay \cite{rtv-madhava} reads the verses word by word.
 
 \tableofcontents
@@ -472,7 +472,7 @@ $\pi$ to twenty decimal places.
 \end{proof}
 
 %=============================================================================
-\section{The arc for any tangent, and the \texorpdfstring{$\sqrt{12}$}{sqrt 12} series}\label{sec:arctan}
+\section{The arc for any tangent, the \texorpdfstring{$\sqrt{12}$}{sqrt 12} series, and the arc from its sine}\label{sec:arctan}
 %=============================================================================
 
 The series for $\pi/4$ is the case $x=1$ of a rule for any arc: if the
@@ -560,6 +560,30 @@ With $22$ terms the bound of \cref{thm:sqrt12} is about $2.5\cdot10^{-12}$,
 too wide for this argument. The texts do not say how M\={a}dhava computed his
 value; this series and the corrected series of \cref{sec:corrections} (where
 $61$ terms suffice with $F_3$) are both within reach of hand computation.
+
+\subsection*{The arc from its sine}
+The \textit{Kriy\={a}kramakar\={\i}} states the arctangent rule with the sine
+and cosine of the arc: the first result is the sine times the radius divided
+by the cosine, the square of the sine is the multiplier and the square of the
+cosine the divisor \cite{plofker09}. With radius $1$ the rule computes the arc
+from its sine through the tangent $s/\sqrt{1-s^2}$.
+
+\begin{theorem}[the arc from its sine]\label{thm:arcsin}
+If $s^2 \le \tfrac12$ (the sine at most the cosine) and $t = s/\sqrt{1-s^2}$
+(\lean{Arcsin}{tanOf}{tanOf} \src{Arcsin}{33}), then
+$|\arcsin s - T_N(t)| \le |t|^{2N+1}/(2N+1)$ and $T_N(t) \to \arcsin s$. If
+$s > 0$ and $s^2 \ge \tfrac12$, then $\pi/2 - T_N(\sqrt{1-s^2}/s) \to \arcsin s$.
+At $s = \tfrac12$, $t = 1/\sqrt3$.
+\hfill(\lean{Arcsin}{madhava_arcsin_bound}{madhava\_arcsin\_bound} \src{Arcsin}{52}, \lean{Arcsin}{madhava_arcsin}{madhava\_arcsin} \src{Arcsin}{58}, \lean{Arcsin}{madhava_arcsin_swap}{madhava\_arcsin\_swap} \src{Arcsin}{66}, \lean{Arcsin}{tanOf_half}{tanOf\_half} \src{Arcsin}{77})
+\end{theorem}
+\begin{proof}
+For $s^2 \le \frac12$, $s \in (-1, 1)$ and $\arcsin s = \at t$ (Mathlib), and
+$|t| \le 1$ because $s^2 \le 1 - s^2$
+(\lean{Arcsin}{abs_tanOf_le}{abs\_tanOf\_le} \src{Arcsin}{44}); apply
+\cref{thm:arctan}. For $s^2 \ge \frac12$, $\arcsin s = \pi/2 - \arccos s$ and
+$\arccos s = \at(\sqrt{1-s^2}/s)$ with $\sqrt{1-s^2} \le s$. At $s = \frac12$,
+$\sqrt{3/4} = \sqrt3/2$.
+\end{proof}
 
 %=============================================================================
 \section{The sine and cosine series}\label{sec:sine}

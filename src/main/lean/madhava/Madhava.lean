@@ -5,6 +5,7 @@ import Madhava.Correction
 import Madhava.Powell
 import Madhava.Sine
 import Madhava.Arctan
+import Madhava.Arcsin
 import Madhava.Cosine
 import Madhava.Interpolation
 import Madhava.Yukti
@@ -43,3 +44,5 @@ remainder), in Lean 4 with Mathlib. Companion to the article
 #print axioms Madhava.yukti_sine
 #print axioms Madhava.sin_eq_Q
 #print axioms Madhava.yukti_cos
+#print axioms Madhava.madhava_arcsin
+#print axioms Madhava.madhava_arcsin_swap

@@ -21,6 +21,7 @@ docstrings_as_text = true
   "Madhava.Value",
   "Madhava.Fast",
   "Madhava.Arctan",
+  "Madhava.Arcsin",
 ]
 
 [metadata]

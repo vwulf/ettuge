@@ -21,8 +21,8 @@ The proofs themselves are in the modules under **Madhava** in the sidebar:
 paradox), `Sine` and `Cosine` (the sine and cosine series), `Yukti` (the sine series
 by the *Yuktibhāṣā*'s route), `Interpolation`
 (between the table entries), `Value` (the 11-digit value), `Fast`
-(the faster series) and `Arctan` (the series for any arc, and the √12
-series).
+(the faster series), `Arctan` (the series for any arc, and the √12
+series) and `Arcsin` (the arc from its sine).
 
 The verses are quoted from K. V. Sarma's edition of the *Kriyākramakarī*
 (1975), commentary on *Līlāvatī* 199.
@@ -433,6 +433,21 @@ this argument: their error bound, about `2.5 · 10⁻¹²`, is too wide.
 #check @madhavaPi_by_series
 
 /-!
+### The arc from its sine
+
+The *Kriyākramakarī* states the arctangent rule with the sine and cosine of
+the arc: the first result is the sine divided by the cosine. So the same
+series gives the arc from its sine, as long as the sine is at most the
+cosine; past an eighth of the circle, the rule is applied to the
+complementary arc:
+-/
+
+#math madhava_arcsin_bound
+#math madhava_arcsin
+#math madhava_arcsin_swap
+#math tanOf_half
+
+/-!
 ## What the proofs rest on
 
 Lean's standard axioms, and no theorem about π's series from Mathlib:
@@ -447,6 +462,7 @@ Lean's standard axioms, and no theorem about π's series from Mathlib:
 #print axioms madhava_arctan
 #print axioms madhava_sqrt12
 #print axioms madhavaPi_by_series
+#print axioms madhava_arcsin
 #print axioms madhava_cos
 #print axioms sin_interp_table
 #print axioms yukti_sine
