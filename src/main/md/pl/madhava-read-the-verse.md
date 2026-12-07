@@ -2,7 +2,7 @@
 
 *Started Dec 2, 2026 · Vishwas*
 
-> **Work in progress.** Third entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md). The Lean code is a separate Lake project on Mathlib, [`src/main/lean/madhava`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/madhava) (Lean 4.36.0, Mathlib v4.36.0), built by CI; every theorem quoted below is checked. Its companion, [Read the Verse: Mādhava, compiled](https://vwulf.github.io/ettuge/FP/madhava-literate/), goes through the same verses as literate Lean, with Lean's own output at each step.
+> **Work in progress.** Third entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md) and [Virahāṅka](virahanka-matra-meru.md). The Lean code is a separate Lake project on Mathlib, [`src/main/lean/madhava`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/madhava) (Lean 4.36.0, Mathlib v4.36.0), built by CI; every theorem quoted below is checked. Its companion, [Read the Verse: Mādhava, compiled](https://vwulf.github.io/ettuge/FP/madhava-literate/), goes through the same verses as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse: Mādhava's Series for π, by Mādhava's Route](madhava-paper.pdf) (PDF, 8 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration.
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -489,6 +489,7 @@ The commentary lists Mādhava's value before the 104348/33215 verse, which it in
 
 ## References {#references}
 
+- Vishwas Srinivasan, [Read the Verse: Mādhava's Series for π, by Mādhava's Route](madhava-paper.pdf) (PDF; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/madhava-paper)): this entry as a paper
 - John Stillwell, *The Story of Proof: Logic and the History of Mathematics*, Princeton University Press, 2022: §6.2 (power series for circular functions, pp. 115–117), §6.6 (power sums, pp. 128–130), §6.8 (rediscovery of the series for π, p. 138)
 - Harikrishna VJ, Vittal Rao, Srikrishna Bhat, *Madhava's Pi-Series in the Modern Context*, [arXiv:2602.14484](https://arxiv.org/abs/2602.14484) (2026): the *Yuktibhāṣā* proof in modern notation
 - Kim Plofker, *Mathematics in India*, Princeton University Press, 2009, pp. 235–246 (Stillwell's reference for the details)

@@ -1,0 +1,671 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the Lean.
+%   \lean{Module}{name}{text} -> literate (Verso) page, declaration anchor
+%   \src{Module}{line}        -> GitHub source, pinned to one commit
+% Verso anchors: every "." of the qualified name becomes "___".
+% ---------------------------------------------------------------------------
+\newcommand\lit{https://vwulf.github.io/ettuge/FP/pingala-literate/Pingala/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/4e944cabaf412573fa0db448ed5ebdcb12d28409/src/main/lean/pingala/Pingala/}
+\newcommand\lean[3]{\href{\lit #1/\#Pingala___#2}{\textsf{#3}}}
+\newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+
+% Notation
+\newcommand\g{\mathsf{g}}
+\newcommand\lt{\mathsf{l}}
+\newcommand\nashta{\mathsf{N}}
+\newcommand\udd{\mathsf{U}}
+\newcommand\ps{\mathsf{P}}
+\newcommand\nxt{\mathsf{next}}
+\newcommand\pr{\mathsf{A}}
+\newcommand\kd{\mathsf{K}}
+\newcommand\rows{\mathsf{R}}
+\newcommand\meru{\mathsf{M}}
+\newcommand\dur{\mathsf{d}}
+\newcommand\T{\mathsf{T}}
+\newcommand\fib{F}
+\newcommand\cnt{\mathsf{c}}
+\newcommand\lc{\lambda}
+\newcommand\half[1]{\lfloor #1/2\rfloor}
+\newcommand\cat{\mathbin{\cdot}}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\title{Read the Verse: Pi\.{n}gala's Algorithms on Syllable Patterns\\[2pt]
+\large and Virah\={a}\.{n}ka's \textit{m\={a}tr\={a}-meru}, with Machine-Checked Proofs}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Chapter~8 of Pi\.{n}gala's \textit{Chanda\d{h}\'s\={a}stra} gives, in a
+handful of s\={u}tras, procedures for listing all patterns of heavy and light
+syllables (\textit{prast\={a}ra}), for finding the pattern in a given row
+(\textit{na\d{s}\d{t}a}) and the row of a given pattern
+(\textit{uddi\d{s}\d{t}a}), for counting them (\textit{sa\.{n}khy\={a}},
+by repeated squaring), and for counting those with a given number of light
+syllables (the \textit{meru}). Later prosodists extend this: Ked\={a}rabha\d{t}\d{t}a
+lists the table iteratively, and Virah\={a}\.{n}ka, Gop\={a}la and Hemacandra
+count the patterns of a given \emph{duration}, obtaining the sequence now
+called Fibonacci's. We state each procedure as a recursive definition and
+prove what the texts claim of it: na\d{s}\d{t}a and uddi\d{s}\d{t}a are inverse
+bijections and amount to binary numbering; the recursive and iterative tables
+coincide; sa\.{n}khy\={a} computes $2^n$; the meru counts the table; every
+pattern of duration $n$ occurs exactly once in the m\={a}tr\={a} table, which
+has $F_{n+1}$ rows; the shallow diagonals of the meru sum to the same numbers;
+and the duration-metre na\d{s}\d{t}a/uddi\d{s}\d{t}a are inverse. Every
+statement and proof below is extracted from a Lean~4 development that checks
+them, and every result links to its Lean declaration.
+\end{abstract}
+
+\paragraph{How to read the links.}
+Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
+Lean development, where each declaration is shown with its statement typeset,
+e.g.\ \lean{Nashta}{uddishta_nashta}{uddishta\_nashta}; the small
+\src{Nashta}{45} tags link to the source line on GitHub, pinned to commit
+\texttt{4e944ca}. The development uses core Lean only (no Mathlib), so every
+lemma it needs about lists and numbers is proved in it. The companion essays
+\cite{rtv-pingala,rtv-virahanka} discuss the verses and their history at
+greater length.
+
+\tableofcontents
+\bigskip
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+Popular accounts credit Pi\.{n}gala with binary numbers, Pascal's triangle
+and the Fibonacci numbers, usually without saying what the text says or why
+it is correct. The aim here is the opposite: to state, as precisely as a
+proof assistant requires, what each procedure computes, and to prove it. The
+readings of the s\={u}tras follow Amba Kulkarni's lecture and course notes
+\cite{kulkarni-lecture,kulkarni-notes}, the text is that of the Calcutta
+edition with Hal\={a}yudha's commentary \cite{pingala-calcutta}, and the
+history of the m\={a}tr\={a} counts follows Singh \cite{singh85}.
+
+Two kinds of syllable occur: \emph{guru} (heavy), written $\g$, and
+\emph{laghu} (light), written $\lt$. A \emph{pattern} of $k$ syllables is a
+word $p\in\{\g,\lt\}^k$, read left to right; $|p|$ is its length, $\varepsilon$
+the empty pattern, $s\,r$ the pattern with first syllable $s$ and rest $r$,
+and $p\cat s$ the pattern $p$ with $s$ appended at the end. Rows of tables are
+numbered from $1$. Division of natural numbers rounds down.
+
+%=============================================================================
+\section{na\d{s}\d{t}a and uddi\d{s}\d{t}a}\label{sec:nashta}
+%=============================================================================
+
+\paragraph{The s\={u}tras.}
+\textit{la-ardhe} (8.24), \textit{sa-eke g} (8.25): to find the pattern in row
+$n$, halve $n$; if it halves, write $\lt$; otherwise add one, halve, and write
+$\g$. \textit{pratiloma-ga\d{n}a\d{m} dvir l-\={a}dyam} (8.26), \textit{tato
+gy eka\d{m} jahy\={a}t} (8.27): to find the row of a pattern, count from the
+right starting at one, doubling at each syllable, and at a $\g$ take one away.
+
+\begin{definition}[\lean{Basic}{nashta}{nashta} \src{Basic}{46}, \lean{Basic}{uddishta}{uddishta} \src{Basic}{54}, \lean{Basic}{placeSum}{placeSum} \src{Basic}{61}]
+\begin{align*}
+\nashta_0(n) &= \varepsilon, &
+\nashta_{k+1}(n) &= \begin{cases}\lt\;\nashta_k(n/2) & n \text{ even},\\
+  \g\;\nashta_k((n+1)/2) & n \text{ odd};\end{cases}\\
+\udd(\varepsilon) &= 1, & \udd(\g\,r) &= 2\,\udd(r) - 1, \quad \udd(\lt\,r) = 2\,\udd(r);\\
+\ps(\varepsilon) &= 0, & \ps(\g\,r) &= 2\,\ps(r), \quad\;\;\;\;\;\ \ps(\lt\,r) = 2\,\ps(r)+1.
+\end{align*}
+\end{definition}
+
+\noindent
+$\udd$ is Pi\.{n}gala's recursive uddi\d{s}\d{t}a: with the first syllable at
+the head of the list, ``from the right'' is a right fold. $\ps$ is
+Ked\={a}rabha\d{t}\d{t}a's iterative version \cite{kulkarni-lecture}: write
+$1, 2, 4, \dots$ over the syllables from the left and add the numbers over
+the $\lt$s; his row number is $\ps(p)+1$. For example $\nashta_3(5) =
+\g\g\lt$: $5$ is odd, so $\g$ and $3$; $3$ is odd, so $\g$ and $2$; $2$ halves,
+so $\lt$. Back again, $\udd(\g\g\lt) = 2(2(2\cdot 1)-1)-1 = 5$ and
+$\ps(\g\g\lt)+1 = 4+1$.
+
+\begin{lemma}\label{lem:nashta-basic}
+(a) $|\nashta_k(n)| = k$ \hfill(\lean{Nashta}{length_nashta}{length\_nashta} \src{Nashta}{18})\\
+(b) $1 \le \udd(p) \le 2^{|p|}$ \hfill(\lean{Nashta}{uddishta_pos}{uddishta\_pos} \src{Nashta}{26}, \lean{Nashta}{uddishta_le}{uddishta\_le} \src{Nashta}{32})
+\end{lemma}
+\begin{proof}
+(a) By induction on $k$: each step writes one syllable. (b) By induction on
+$p$: $\udd(\varepsilon) = 1 = 2^0$; if $1\le u\le 2^m$ then $1 \le 2u-1 \le
+2u \le 2^{m+1}$.
+\end{proof}
+
+\begin{theorem}[na\d{s}\d{t}a and uddi\d{s}\d{t}a are inverse]\label{thm:inverse}
+(a) If $1 \le n \le 2^k$ then $\udd(\nashta_k(n)) = n$.
+\hfill(\lean{Nashta}{uddishta_nashta}{uddishta\_nashta} \src{Nashta}{45})\\
+(b) For every pattern $p$, $\nashta_{|p|}(\udd(p)) = p$.
+\hfill(\lean{Nashta}{nashta_uddishta}{nashta\_uddishta} \src{Nashta}{60})\\
+So $\nashta_k$ is a bijection from $\{1,\dots,2^k\}$ to $\{\g,\lt\}^k$, with
+inverse $\udd$.
+\end{theorem}
+\begin{proof}
+(a) Induction on $k$. For $k = 0$, $2^0 = 1$ forces $n = 1 = \udd(\varepsilon)$.
+For $k+1$ we have $1\le n\le 2\cdot 2^k$. If $n$ is even, $1 \le n/2 \le 2^k$, so
+by induction $\udd(\nashta_{k+1}(n)) = \udd(\lt\,\nashta_k(n/2)) = 2\cdot(n/2) = n$.
+If $n$ is odd, $1 \le (n+1)/2 \le 2^k$, and $\udd(\g\,\nashta_k((n+1)/2)) =
+2\cdot\frac{n+1}{2} - 1 = n$.
+
+(b) Induction on $p$. For $p = \g\,r$, $\udd(p) = 2\udd(r)-1$ is odd (as
+$\udd(r)\ge 1$), so $\nashta_{|r|+1}(\udd(p)) = \g\,\nashta_{|r|}(\udd(r)) =
+\g\,r$, since $(2\udd(r)-1+1)/2 = \udd(r)$. For $p = \lt\,r$, $\udd(p) = 2\udd(r)$
+is even and halves to $\udd(r)$.
+\end{proof}
+
+\begin{theorem}[Pi\.{n}gala and Ked\={a}rabha\d{t}\d{t}a agree]\label{thm:kedara}
+$\udd(p) = \ps(p) + 1$ for every pattern $p$.
+\hfill(\lean{Nashta}{uddishta_eq_kedara}{uddishta\_eq\_kedara} \src{Nashta}{74})
+\end{theorem}
+\begin{proof}
+Induction on $p$: $2(\ps(r)+1)-1 = 2\ps(r)+1$ and $2(\ps(r)+1) = (2\ps(r)+1)+1$.
+\end{proof}
+
+\begin{corollary}[binary numbering]\label{cor:binary}
+If $1\le n\le 2^k$ then $\ps(\nashta_k(n)) = n-1$: row $n$ of the table is
+$n-1$ written in binary, lowest bit first, with $\lt$ for $1$ and $\g$ for $0$.
+\hfill(\lean{Nashta}{placeSum_nashta}{placeSum\_nashta} \src{Nashta}{84})
+\end{corollary}
+\begin{proof}
+\Cref{thm:inverse}(a) and \cref{thm:kedara}.
+\end{proof}
+
+%=============================================================================
+\section{The \textit{prast\={a}ra}: recursion and iteration}\label{sec:prastara}
+%=============================================================================
+
+\paragraph{The s\={u}tras.}
+\textit{dvikau glau} (8.20), \textit{mi\'srau ca} (8.21), \textit{p\d{r}thag
+l\={a} mi\'sr\={a}\d{h}} (8.22), \textit{vasavas trik\={a}\d{h}} (8.23): the
+table for one syllable is $\g$, $\lt$; for the next, write the whole table
+with a $\g$ added, then the whole table again with an $\lt$ added; for three
+syllables there are eight (\textit{vasu}). Ked\={a}rabha\d{t}\d{t}a's
+\textit{V\d{r}ttaratn\={a}kara} lists the same table iteratively: start with
+all $\g$; for the next row, write $\lt$ under the first $\g$ from the left,
+copy what follows, and fill what precedes with $\g$.
+
+\begin{definition}[\lean{Prastara}{prastara}{prastara} \src{Prastara}{24}, \lean{Prastara}{next}{next} \src{Prastara}{35}, \lean{Prastara}{kedaraPrastara}{kedaraPrastara} \src{Prastara}{49}, \lean{Prastara}{rowsFrom}{rowsFrom} \src{Prastara}{55}]
+Lists are written $[\,\cdots]$ and concatenated with $+\!\!+$.
+\begin{align*}
+\pr_0 &= [\varepsilon], & \pr_{k+1} &= [\,p\cat\g : p\in\pr_k\,] \mathbin{+\!\!+} [\,p\cat\lt : p\in\pr_k\,];\\
+\nxt(\varepsilon) &= \varepsilon, & \nxt(\g\,r) &= \lt\,r, \qquad \nxt(\lt\,r) = \g\,\nxt(r);\\
+\kd_k &= [\,\g^k, \nxt(\g^k), \nxt^2(\g^k), \dots, \nxt^{2^k-1}(\g^k)\,], &
+\rows_k(n, m) &= [\,\nashta_k(n), \nashta_k(n+1), \dots, \nashta_k(n+m-1)\,].
+\end{align*}
+\end{definition}
+
+\noindent
+Both give, for $k=3$: $\g\g\g$, $\lt\g\g$, $\g\lt\g$, $\lt\lt\g$, $\g\g\lt$,
+$\lt\g\lt$, $\g\lt\lt$, $\lt\lt\lt$ (checked by \texttt{\#guard}, \src{Prastara}{31}, \src{Prastara}{52}).
+
+\begin{lemma}[Ked\={a}rabha\d{t}\d{t}a's step is ``$+1$'']\label{lem:next}
+$|\nxt(p)| = |p|$, and if $\ps(p)+1 < 2^{|p|}$ then $\ps(\nxt(p)) = \ps(p)+1$.
+\hfill(\lean{Prastara}{length_next}{length\_next} \src{Prastara}{64}, \lean{Prastara}{placeSum_next}{placeSum\_next} \src{Prastara}{70})
+\end{lemma}
+\begin{proof}
+Induction on $p$. $\ps(\lt\,r) = 2\ps(r)+1 = \ps(\g\,r)+1$. For $\lt\,r$, the
+hypothesis gives $\ps(r)+1 < 2^{|r|}$, so by induction
+$\ps(\g\,\nxt(r)) = 2(\ps(r)+1) = \ps(\lt\,r)+1$. (The empty pattern violates
+the hypothesis.)
+\end{proof}
+
+\begin{lemma}\label{lem:nashta-succ}
+If $1 \le n < 2^k$ then $\nashta_k(n+1) = \nxt(\nashta_k(n))$; and $\nashta_k(1) = \g^k$.
+\hfill(\lean{Prastara}{nashta_succ}{nashta\_succ} \src{Prastara}{80}, \lean{Prastara}{nashta_one}{nashta\_one} \src{Prastara}{95})
+\end{lemma}
+\begin{proof}
+Let $p = \nashta_k(n)$, so $|p| = k$ and $\udd(p) = n$ (\cref{thm:inverse}).
+By \cref{thm:kedara} $\ps(p) = n-1$, so $\ps(p)+1 = n < 2^k$ and
+\cref{lem:next} gives $\ps(\nxt(p)) = n$, i.e.\ $\udd(\nxt(p)) = n+1$. Then
+\cref{thm:inverse}(b) applied to $\nxt(p)$, which has length $k$, gives
+$\nashta_k(n+1) = \nxt(p)$. For $\nashta_k(1)$: $1$ is odd and $(1+1)/2 = 1$.
+\end{proof}
+
+\begin{lemma}[the last syllable is the highest bit]\label{lem:snoc}
+If $1\le n\le 2^k$ then $\nashta_{k+1}(n) = \nashta_k(n)\cat\g$ and
+$\nashta_{k+1}(n + 2^k) = \nashta_k(n)\cat\lt$.
+\hfill(\lean{Prastara}{nashta_snoc}{nashta\_snoc} \src{Prastara}{126})
+\end{lemma}
+\begin{proof}
+Induction on $k$. For $k = 0$, $n = 1$ and $\nashta_1(1) = \g$, $\nashta_1(2) = \lt$.
+For $k+1$, $n$ and $n+2^{k+1}$ have the same parity, and halving (or adding one
+and halving) takes $n + 2\cdot 2^k$ to $n' + 2^k$, where $n'$ is what $n$ goes to;
+both write the same first syllable, and the induction hypothesis at $n'$
+finishes.
+\end{proof}
+
+\begin{theorem}[recursion and iteration give the same table]\label{thm:prastara}
+$\pr_k = \rows_k(1, 2^k) = \kd_k$, and $|\pr_k| = 2^k$.
+\hfill(\lean{Prastara}{prastara_eq}{prastara\_eq} \src{Prastara}{167},
+\lean{Prastara}{kedaraPrastara_eq}{kedaraPrastara\_eq} \src{Prastara}{110},
+\lean{Prastara}{kedara_eq_pingala}{kedara\_eq\_pingala} \src{Prastara}{176},
+\lean{Prastara}{length_prastara}{length\_prastara} \src{Prastara}{179})
+\end{theorem}
+\begin{proof}
+\emph{Iteration.} By \cref{lem:nashta-succ}, iterating $\nxt$ from
+$\g^k = \nashta_k(1)$ produces $\nashta_k(1), \nashta_k(2), \dots$, as long as
+the index stays at most $2^k$ (\lean{Prastara}{iterRows_next}{iterRows\_next} \src{Prastara}{101}); so $\kd_k = \rows_k(1,2^k)$.
+\emph{Recursion.} By induction on $k$. Split
+$\rows_{k+1}(1, 2^k+2^k) = \rows_{k+1}(1, 2^k) \mathbin{+\!\!+} \rows_{k+1}(1+2^k, 2^k)$
+(\lean{Prastara}{rowsFrom_add}{rowsFrom\_add} \src{Prastara}{116}); by \cref{lem:snoc} the first
+half is $\rows_k(1,2^k)$ with $\g$ appended to every row and the second half is the same
+with $\lt$ appended (\lean{Prastara}{rowsFrom_snocG}{rowsFrom\_snocG} \src{Prastara}{151}). By the
+induction hypothesis that is $\pr_{k+1}$. The length follows from the
+definition: $|\pr_{k+1}| = 2|\pr_k|$.
+\end{proof}
+
+\begin{remark}
+Kulkarni \cite{kulkarni-lecture} contrasts Pi\.{n}gala's recursive
+formulation with Ked\={a}rabha\d{t}\d{t}a's iterative one;
+\cref{thm:prastara} is the statement that they compute the same table, and its
+proof goes through binary numbering (\cref{cor:binary}): $\nxt$ is
+``add one'' with the lowest bit first. Knuth \cite{knuth4a} discusses this
+table in his history of combinatorial generation.
+\end{remark}
+
+%=============================================================================
+\section{\textit{sa\.{n}khy\={a}} and \textit{adhvayoga}: counting}\label{sec:sankhya}
+%=============================================================================
+
+\paragraph{The s\={u}tras.}
+\textit{dvir ardhe} (8.28), \textit{r\={u}pe \'s\={u}nyam} (8.29),
+\textit{dvi\d{h} \'s\={u}nye} (8.30), \textit{t\={a}vad ardhe tad-gu\d{n}itam}
+(8.31): to find how many patterns of $n$ syllables there are, work down from
+$n$: if it halves, halve it and leave the mark \emph{two}; otherwise take one
+away and leave the mark \emph{zero} (\textit{\'s\={u}nya}). Then work back up
+from one: at a \emph{zero} double, at a \emph{two} square. This is
+exponentiation by repeated squaring, which Knuth \cite{knuth2} traces to
+Pi\.{n}gala. \textit{dvir dvy-\={u}na\d{m} tad-ant\={a}n\={a}m} (8.32): the
+patterns of all lengths up to $n$ number twice the last count, less two.
+
+\begin{definition}[\lean{Sankhya}{sankhya}{sankhya} \src{Sankhya}{28}, \lean{Sankhya}{marks}{marks} \src{Sankhya}{54}, \lean{Sankhya}{unstack}{unstack} \src{Sankhya}{59}, \lean{Sankhya}{adhvayoga}{adhvayoga} \src{Sankhya}{95}]
+\begin{align*}
+s(0) &= 1, & s(n) &= \begin{cases} s(n/2)^2 & n>0 \text{ even},\\ 2\,s(n-1) & n \text{ odd};\end{cases}\\
+\mathit{marks}(0) &= [\,], & \mathit{marks}(n) &= \begin{cases}\textit{dvi} :: \mathit{marks}(n/2) & n>0\text{ even},\\ \textit{\'s\={u}nya} :: \mathit{marks}(n-1) & n\text{ odd};\end{cases}\\
+\mathit{up}([\,]) &= 1, & \mathit{up}(\textit{\'s\={u}nya}::r) &= 2\,\mathit{up}(r),\quad \mathit{up}(\textit{dvi}::r) = \mathit{up}(r)^2;\\
+a(0) &= 0, & a(n+1) &= a(n) + 2^{n+1}.
+\end{align*}
+\end{definition}
+
+\noindent
+For $n = 6$: $6 \to 3$ (\emph{two}), $3\to 2$ (\emph{zero}), $2\to 1$
+(\emph{two}), $1\to 0$ (\emph{zero}); back up, $1\cdot 2 = 2$, $2^2 = 4$,
+$4\cdot 2 = 8$, $8^2 = 64$ (\src{Sankhya}{65}--\src{Sankhya}{66}). The marks
+form a stack: the way down pushes, the way up pops, and
+$\mathit{up}\circ\mathit{marks}$ is a hylomorphism (unfold, then fold).
+
+\begin{theorem}[sa\.{n}khy\={a} computes $2^n$]\label{thm:sankhya}
+$s(n) = 2^n$ and $\mathit{up}(\mathit{marks}(n)) = s(n)$; hence
+$\mathit{up}(\mathit{marks}(n)) = 2^n = |\pr_n|$.
+\hfill(\lean{Sankhya}{sankhya_eq_pow}{sankhya\_eq\_pow} \src{Sankhya}{33}, \lean{Sankhya}{unstack_marks}{unstack\_marks} \src{Sankhya}{69}, \lean{Sankhya}{unstack_marks_eq_pow}{unstack\_marks\_eq\_pow} \src{Sankhya}{85})
+\end{theorem}
+\begin{proof}
+Strong induction on $n$. For even $n>0$, $s(n) = (2^{n/2})^2 = 2^{2\cdot(n/2)} = 2^n$; for odd
+$n$, $s(n) = 2\cdot 2^{n-1}$. The second equation holds case by case, since
+$\mathit{marks}$ and $s$ make the same choice at each step. The last part is
+\cref{thm:prastara}.
+\end{proof}
+
+\begin{theorem}[adhvayoga]\label{thm:adhvayoga}
+$2 + 4 + \dots + 2^n = a(n) = 2\cdot 2^n - 2$.
+\hfill(\lean{Sankhya}{adhvayoga_add_two}{adhvayoga\_add\_two} \src{Sankhya}{101}, \lean{Sankhya}{adhvayoga_eq}{adhvayoga\_eq} \src{Sankhya}{110})
+\end{theorem}
+\begin{proof}
+Induction proves the subtraction-free form $a(n) + 2 = 2^{n+1}$:
+$a(n+1)+2 = (a(n)+2) + 2^{n+1} = 2\cdot 2^{n+1}$.
+\end{proof}
+
+%=============================================================================
+\section{The \textit{meru}}\label{sec:meru}
+%=============================================================================
+
+How many patterns of $k$ syllables have exactly $r$ laghus? The
+\textit{meru-prast\={a}ra} answers with a triangle in which each cell is the
+sum of the two above it. Ked\={a}rabha\d{t}\d{t}a describes the triangle
+explicitly; its attribution to Pi\.{n}gala's closing s\={u}tra \textit{pare
+p\={u}r\d{n}am} rests on Hal\={a}yudha's tenth-century commentary, a reading
+Weber disputed \cite{kulkarni-notes}. We define the triangle by its rule and
+prove that it counts the table.
+
+\begin{definition}[\lean{Meru}{meru}{meru} \src{Meru}{32}, \lean{Meru}{countL}{countL} \src{Meru}{27}]
+$\meru(k, 0) = 1$, $\meru(0, r+1) = 0$, $\meru(k+1, r+1) = \meru(k, r) + \meru(k, r+1)$.
+For a list of patterns $X$, $\cnt_r(X)$ is the number of $p\in X$ with exactly
+$r$ laghus, $\lc(p) = r$.
+\end{definition}
+
+\noindent
+The sixth row is $1, 6, 15, 20, 15, 6, 1$ (\src{Meru}{39}); the Calcutta
+edition of Hal\={a}yudha misprints its fifth cell as $25$ \cite{pingala-calcutta}.
+
+\begin{theorem}[the meru counts the prast\={a}ra]\label{thm:meru}
+$\cnt_r(\pr_k) = \meru(k, r)$ for all $k, r$.
+\hfill(\lean{Meru}{countL_prastara}{countL\_prastara} \src{Meru}{74})
+\end{theorem}
+\begin{proof}
+Induction on $k$. $\pr_0 = [\varepsilon]$ has one pattern, with no laghus.
+By the definition of $\pr_{k+1}$ and additivity of $\cnt_r$ over
+concatenation (\lean{Meru}{countL_append}{countL\_append} \src{Meru}{51}),
+$\cnt_r(\pr_{k+1}) = \cnt_r([p\cat\g]) + \cnt_r([p\cat\lt])$. Appending $\g$
+leaves $\lc$ unchanged and appending $\lt$ adds one
+(\lean{Meru}{lcount_append_G}{lcount\_append\_G} \src{Meru}{41}). So
+$\cnt_0(\pr_{k+1}) = \cnt_0(\pr_k) + 0 = 1$ and
+$\cnt_{r+1}(\pr_{k+1}) = \cnt_{r+1}(\pr_k) + \cnt_r(\pr_k)$, which is the meru's rule.
+\end{proof}
+
+\noindent
+In Mathlib $\meru(k,r)$ is the binomial coefficient $\binom{k}{r}$; the
+development is core-only and keeps the rule as the definition.
+
+%=============================================================================
+\section{\textit{ya-m\={a}-t\={a}-r\={a}-ja-bh\={a}-na-sa-la-g\={a}}}\label{sec:mnemonic}
+%=============================================================================
+
+Prosodists name the eight three-syllable patterns (\textit{ga\d{n}a}s) by
+letters, and the mnemonic \textit{yam\={a}t\={a}r\={a}jabh\={a}nasalag\={a}\d{h}}
+packs all eight into ten syllables, $\lt\g\g\g\lt\g\lt\lt\lt\g$: a window of
+three starting at each letter is that letter's ga\d{n}a.
+
+\begin{theorem}\label{thm:yamata}
+The ten-syllable word has eight windows of three, and every pattern of
+$\pr_3$ is one of them; its last two syllables repeat its first two, so read
+circularly it is a de~Bruijn sequence of order three.
+\hfill(\lean{Mnemonic}{yamata_complete}{yamata\_complete} \src{Mnemonic}{31}, \lean{Mnemonic}{yamata_circular}{yamata\_circular} \src{Mnemonic}{37})
+\end{theorem}
+\begin{proof}
+A finite check, done by evaluation (\texttt{decide}).
+\end{proof}
+
+%=============================================================================
+\section{Virah\={a}\.{n}ka's \textit{m\={a}tr\={a}-meru}}\label{sec:matra}
+%=============================================================================
+
+In a \textit{m\={a}tr\={a}} (duration) metre the total length is fixed: a
+laghu lasts one \textit{m\={a}tr\={a}} and a guru two. Virah\={a}\.{n}ka
+(between 600 and 800\,CE, \textit{V\d{r}ttaj\={a}tisamuccaya} 6.49
+\cite{velankar-vjs}) says the variations of the two preceding metres, mixed,
+give the next; Gop\={a}la's commentary works out that four and five
+m\={a}tr\={a}s give thirteen for six; Hemacandra (c.~1150,
+\textit{Chandonu\'s\={a}sana} \cite{velankar-hc}) states that the sum of the
+last and the one before is the next, and lists $1, 2, 3, 5, 8, 13, 21, 34$
+\cite{singh85}.
+
+\begin{definition}[\lean{MatraMeru}{dur}{dur} \src{MatraMeru}{28}, \lean{MatraMeru}{matra}{matra} \src{MatraMeru}{34}, \lean{MatraMeru}{fib}{fib} \src{MatraMeru}{41}]
+\begin{align*}
+\dur(\varepsilon) &= 0, & \dur(\g\,r) &= \dur(r)+2, \quad \dur(\lt\,r) = \dur(r)+1;\\
+\T_0 &= [\varepsilon],\ \ \T_1 = [\lt], & \T_{n+2} &= [\,\g\,p : p\in\T_n\,] \mathbin{+\!\!+} [\,\lt\,p : p\in\T_{n+1}\,];\\
+F_0 &= 0,\ \ F_1 = 1, & F_{n+2} &= F_n + F_{n+1}.
+\end{align*}
+\end{definition}
+
+\noindent
+``Mixed'' is read as: every pattern of duration $n+2$ begins with a guru
+followed by a pattern of duration $n$, or with a laghu followed by one of
+duration $n+1$. $\T_4 = [\g\g, \g\lt\lt, \lt\g\lt, \lt\lt\g, \lt\lt\lt\lt]$
+(\src{MatraMeru}{46}). The construction does not by itself show that $\T_n$ is
+the set of patterns of duration $n$; that is the first theorem.
+
+\begin{theorem}[the m\={a}tr\={a} table]\label{thm:matra}
+(a) $p \in \T_n \iff \dur(p) = n$. \hfill(\lean{MatraMeru}{mem_matra}{mem\_matra} \src{MatraMeru}{58})\\
+(b) No pattern occurs twice in $\T_n$. \hfill(\lean{MatraMeru}{nodup_matra}{nodup\_matra} \src{MatraMeru}{74})\\
+(c) $|\T_n| = F_{n+1}$, and so $|\T_{n+2}| = |\T_n| + |\T_{n+1}|$ (Hemacandra's rule).
+\hfill(\lean{MatraMeru}{length_matra}{length\_matra} \src{MatraMeru}{89}, \lean{MatraMeru}{hemacandra}{hemacandra} \src{MatraMeru}{100})
+\end{theorem}
+\begin{proof}
+All three by induction on $n$ following the definition of $\T$, with
+$\T_0$, $\T_1$ checked directly. (a) For $n+2$, a pattern $s\,r$ lies in
+$\T_{n+2}$ iff $s = \g$ and $r\in\T_n$, or $s = \lt$ and $r\in\T_{n+1}$; by
+induction, iff $\dur(r) = n$ or $\dur(r) = n+1$ respectively, i.e.\ iff
+$\dur(s\,r) = n+2$. The empty pattern has duration $0$ only
+(\lean{MatraMeru}{dur_eq_zero}{dur\_eq\_zero} \src{MatraMeru}{52}).
+(b) Prefixing a fixed syllable is injective, so each half has no repetitions
+by induction, and no pattern beginning with $\g$ equals one beginning with $\lt$.
+(c) $|\T_{n+2}| = |\T_n| + |\T_{n+1}| = F_{n+1} + F_{n+2} = F_{n+3}$.
+\end{proof}
+
+\subsection{The shallow diagonals of the meru}
+
+A pattern of $k$ syllables with $r$ gurus lasts $k + r$ m\={a}tr\={a}s, so
+the patterns of duration $n$ with $r$ gurus are the $(n-r)$-syllable patterns
+with $r$ gurus. Summing the meru along these ``shallow diagonals'' gives the
+same counts. We prove this from the meru's addition rule alone.
+
+\begin{definition}[\lean{MatraMeru}{fibDiag}{fibDiag} \src{MatraMeru}{155}]
+$D(n) = \sum_{r=0}^{n} \meru(n-r, r)$ (natural-number subtraction).
+\end{definition}
+
+\begin{lemma}[\lean{MatraMeru}{meru_eq_zero}{meru\_eq\_zero} \src{MatraMeru}{146}]\label{lem:meru-zero}
+$\meru(k, r) = 0$ whenever $k < r$.
+\end{lemma}
+\begin{proof}
+Induction on $k$: $\meru(0, r) = 0$ for $r>0$, and
+$\meru(k+1, r+1) = \meru(k,r) + \meru(k, r+1) = 0 + 0$ when $k+1 < r+1$.
+\end{proof}
+
+\begin{theorem}[diagonals]\label{thm:diag}
+$D(n+2) = D(n) + D(n+1)$, and hence $D(n) = F_{n+1}$.
+\hfill(\lean{MatraMeru}{fibDiag_succ_succ}{fibDiag\_succ\_succ} \src{MatraMeru}{157}, \lean{MatraMeru}{fibDiag_eq_fib}{fibDiag\_eq\_fib} \src{MatraMeru}{189})
+\end{theorem}
+\begin{proof}
+Peel off the term $r = 0$ of $D(n+2)$, which is $\meru(n+2,0) = 1$, and
+reindex the rest by $r = s+1$:
+\[
+D(n+2) = 1 + \sum_{s=0}^{n+1} \meru(n+1-s,\ s+1).
+\]
+The term $s = n+1$ is $\meru(0, n+2) = 0$ (\cref{lem:meru-zero}). For
+$s \le n$, $n+1-s = (n-s)+1$, so the meru's rule splits each remaining term:
+\[
+D(n+2) = 1 + \sum_{s=0}^{n} \meru(n-s, s) + \sum_{s=0}^{n} \meru(n-s, s+1)
+= D(n) + \Bigl(1 + \sum_{s=0}^{n} \meru(n-s, s+1)\Bigr).
+\]
+Peeling $r = 0$ from $D(n+1)$ in the same way gives exactly the bracket. The
+second claim follows by induction from $D(0) = D(1) = 1$.
+\end{proof}
+
+\subsection{na\d{s}\d{t}a and uddi\d{s}\d{t}a for durations}
+
+The \textit{Pr\={a}k\d{r}ta Pai\.{n}gala}, as Singh describes it \cite{singh85},
+finds the pattern in a given row of the m\={a}tr\={a} table by subtracting
+Fibonacci numbers. For the table $\T$ above, row $i$ of $\T_{n+2}$ is in the
+guru half when $i \le F_{n+1}$, the size of that half; otherwise subtract
+$F_{n+1}$ and look in the laghu half.
+
+\begin{definition}[\lean{MatraMeru}{nashtaM}{nashtaM} \src{MatraMeru}{209}, \lean{MatraMeru}{rankM}{rankM} \src{MatraMeru}{215}]
+\begin{align*}
+\nashta^{M}_0(i) &= \varepsilon,\ \ \nashta^{M}_1(i) = \lt, &
+\nashta^{M}_{n+2}(i) &= \begin{cases}\g\;\nashta^{M}_n(i) & i \le F_{n+1},\\
+  \lt\;\nashta^{M}_{n+1}(i - F_{n+1}) & \text{otherwise};\end{cases}\\
+\udd^{M}(\varepsilon) &= 1, & \udd^{M}(\g\,r) &= \udd^{M}(r), \qquad
+\udd^{M}(\lt\,r) = F_{\dur(r)} + \udd^{M}(r).
+\end{align*}
+\end{definition}
+
+\noindent
+So a row number is one plus a sum of Fibonacci numbers, one for each laghu,
+in effect a Zeckendorf-style representation.
+
+\begin{theorem}[duration na\d{s}\d{t}a and uddi\d{s}\d{t}a are inverse]\label{thm:matra-inverse}
+(a) $\dur(\nashta^{M}_n(i)) = n$, and $1 \le \udd^{M}(p) \le F_{\dur(p)+1}$.\\
+\hspace*{1em}\hfill(\lean{MatraMeru}{dur_nashtaM}{dur\_nashtaM} \src{MatraMeru}{238}, \lean{MatraMeru}{rankM_pos}{rankM\_pos} \src{MatraMeru}{246}, \lean{MatraMeru}{rankM_le}{rankM\_le} \src{MatraMeru}{252})\\
+(b) If $1 \le i \le F_{n+1}$ then $\udd^{M}(\nashta^{M}_n(i)) = i$.
+\hfill(\lean{MatraMeru}{rankM_nashtaM}{rankM\_nashtaM} \src{MatraMeru}{266})\\
+(c) For every pattern $p$, $\nashta^{M}_{\dur(p)}(\udd^{M}(p)) = p$.
+\hfill(\lean{MatraMeru}{nashtaM_rankM}{nashtaM\_rankM} \src{MatraMeru}{287})
+\end{theorem}
+\begin{proof}
+(a) By induction following the definitions; for the bound,
+$\udd^{M}(\g\,r) = \udd^{M}(r) \le F_{\dur(r)+1} \le F_{\dur(r)+3}$ and
+$\udd^{M}(\lt\,r) \le F_{\dur(r)} + F_{\dur(r)+1} = F_{\dur(r)+2}$.
+
+(b) Induction on $n$. For $n\in\{0,1\}$, $F_{n+1} = 1$ forces $i = 1$. For
+$n+2$: if $i \le F_{n+1}$ the pattern is $\g\,\nashta^{M}_n(i)$ and the
+induction hypothesis applies. Otherwise it is $\lt\,q$ with
+$q = \nashta^{M}_{n+1}(i - F_{n+1})$, $\dur(q) = n+1$ by (a), and
+$1 \le i - F_{n+1} \le F_{n+3} - F_{n+1} = F_{n+2}$; so
+$\udd^{M}(\lt\,q) = F_{n+1} + (i - F_{n+1}) = i$.
+
+(c) Induction on $p$. For $\g\,r$, $\udd^{M}(r) \le F_{\dur(r)+1}$ by (a), so the
+guru branch is taken. For $\lt\,r$ with $\dur(r) = m+1$, the index
+$F_{m+1} + \udd^{M}(r)$ exceeds $F_{m+1}$, so the laghu branch is taken and
+subtracting $F_{m+1}$ returns $\udd^{M}(r)$; for $\dur(r) = 0$, $r = \varepsilon$.
+\end{proof}
+
+%=============================================================================
+\section{Discussion}
+%=============================================================================
+
+Each procedure in the s\={u}tras is a short recursion, and each claim the
+tradition makes of it is a short induction. What the proofs make explicit is
+which claims are \emph{about the procedures as stated}: na\d{s}\d{t}a and
+uddi\d{s}\d{t}a are inverse (\cref{thm:inverse}) and are binary numbering
+(\cref{cor:binary}); the recursive and iterative tables agree
+(\cref{thm:prastara}); sa\.{n}khy\={a} is fast exponentiation
+(\cref{thm:sankhya}); and the m\={a}tr\={a} table built by Virah\={a}\.{n}ka's
+mixing contains each pattern of a given duration exactly once
+(\cref{thm:matra}), which is what justifies calling its size a count. Two
+claims are attributions rather than mathematics and are not settled here: that
+Pi\.{n}gala himself described the meru (Hal\={a}yudha's reading), and that the
+Fibonacci recurrence was known to him (it is first stated, as a count of
+durations, by Virah\={a}\.{n}ka).
+
+%=============================================================================
+\section*{Tool and computational resource disclosure}
+%=============================================================================
+
+\paragraph{Proof checking.}
+Every theorem and lemma above is a declaration in the Lean~4 development
+of the ettuge repository (\texttt{src/main/lean/\allowbreak pingala}), checked by
+\texttt{lake build} under Lean~4.36.0 \cite{lean4} using core Lean only; the
+build fails if any proof fails or any \texttt{\#guard} example evaluates to
+false. The proofs in this paper are prose renderings of those Lean proofs and
+are \emph{not} themselves machine-checked; each links to the declaration it
+was read from. The literate pages are rendered by Verso \cite{verso}, with
+statements typeset by LeanTeX \cite{leantex}. The paper is typeset with
+pdf\LaTeX.
+
+\paragraph{Generative AI.}
+Claude Opus~5.5 (Anthropic), used through Claude Code, was used extensively:
+\begin{itemize}
+\item \emph{The Lean development.} Definitions, proofs and examples were written
+  in sessions with Claude at the author's direction, following the readings of
+  the s\={u}tras the author supplied; the commits record this with
+  \texttt{Co-Authored-By} trailers.
+\item \emph{This paper.} The plan (one section per procedure, the statements and
+  proofs taken from the Lean, each linked to its declaration) is the author's.
+  Claude extracted the statements and proofs from the Lean sources, drafted the
+  text and \LaTeX, and assembled the bibliography from the companion essays.
+\end{itemize}
+Generated text was reviewed by the author, who takes responsibility for the
+paper's content. In line with arXiv's policy \cite{arxivpolicy} and with Tao's
+view that credit and responsibility belong to humans \cite{tao26}, the AI
+system is acknowledged here rather than listed as an author.
+
+\paragraph{Affiliations.} The author has no affiliations to declare.
+
+%=============================================================================
+\begin{thebibliography}{99}
+\small
+
+\bibitem{arxivpolicy}
+arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+
+\bibitem{lean4}
+L.~de~Moura and S.~Ullrich.
+\newblock The Lean~4 theorem prover and programming language.
+\newblock In \emph{CADE-28}, LNCS 12699, pages 625--635. Springer, 2021.
+
+\bibitem{knuth2}
+D.~E. Knuth.
+\newblock \emph{The Art of Computer Programming, Vol.~2: Seminumerical
+  Algorithms}, 3rd ed., \S4.6.3. Addison-Wesley, 1997.
+
+\bibitem{knuth4a}
+D.~E. Knuth.
+\newblock \emph{The Art of Computer Programming, Vol.~4A: Combinatorial
+  Algorithms, Part~1}, \S7.2.1.7. Addison-Wesley, 2011.
+
+\bibitem{kulkarni-lecture}
+A.~Kulkarni.
+\newblock Recursion and combinatorial mathematics in Chanda\'s\={a}stra.
+\newblock Lecture, Institute for Advanced Study, Paris.
+
+\bibitem{kulkarni-notes}
+A.~Kulkarni.
+\newblock \emph{Algorithms in Ancient India}: Pi\.{n}gala.
+\newblock Course material, University of Hyderabad.
+\newblock \url{https://sanskrit.uohyd.ac.in/Algorithms_in_Ancient_India/Material/Pingala.pdf}.
+
+\bibitem{leantex}
+K.~Miller.
+\newblock LeanTeX: pretty printing Lean expressions as \LaTeX.
+\newblock \url{https://github.com/kmill/LeanTeX}.
+
+\bibitem{pingala-calcutta}
+Pi\.{n}gala.
+\newblock \emph{Chanda\d{h}s\={u}tra}, with Hal\={a}yudha's commentary.
+\newblock Calcutta edition; s\={u}tras 8.20--8.34 on pp.~178--188.
+\newblock \url{https://archive.org/details/ChhandaSutra-Pingala}.
+
+\bibitem{singh85}
+P.~Singh.
+\newblock The so-called Fibonacci numbers in ancient and medieval India.
+\newblock \emph{Historia Mathematica}, 12(3):229--244, 1985.
+
+\bibitem{rtv-pingala}
+V.~Srinivasan.
+\newblock Read the Verse: Pi\.{n}gala's binary numbers, algorithms and proofs.
+\newblock \url{https://vwulf.github.io/ettuge/FP/pingala-read-the-verse}.
+
+\bibitem{rtv-virahanka}
+V.~Srinivasan.
+\newblock Read the Verse: Virah\={a}\.{n}ka's m\={a}tr\={a}-meru.
+\newblock \url{https://vwulf.github.io/ettuge/FP/virahanka-matra-meru}.
+
+\bibitem{tao26}
+T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
+
+\bibitem{velankar-hc}
+H.~D. Velankar (ed.).
+\newblock Hemacandra, \emph{Chandonu\'s\={a}sana}.
+\newblock Singhi Jain Series 49, Bharatiya Vidya Bhavan, Bombay, 1961;
+  s\={u}tras 8.15--8.17, p.~239.
+
+\bibitem{velankar-vjs}
+H.~D. Velankar (ed.).
+\newblock Virah\={a}\.{n}ka, \emph{V\d{r}ttaj\={a}tisamuccaya}, with
+  Gop\={a}la's commentary.
+\newblock Rajasthan Oriental Research Institute, Jodhpur, 1962; stanza 6.49,
+  p.~101.
+
+\bibitem{verso}
+D.~T. Christiansen et~al.
+\newblock Verso: documentation and literate programming for Lean.
+\newblock \url{https://github.com/leanprover/verso}.
+
+\end{thebibliography}
+
+\end{document}
