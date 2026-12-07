@@ -7,6 +7,7 @@ import Madhava.Sine
 import Madhava.Arctan
 import Madhava.Cosine
 import Madhava.Interpolation
+import Madhava.Yukti
 
 /-!
 # Read the Verse: Mādhava
@@ -39,3 +40,5 @@ remainder), in Lean 4 with Mathlib. Companion to the article
 #print axioms Madhava.madhava_cos
 #print axioms Madhava.sin_interp
 #print axioms Madhava.sin_interp_table
+#print axioms Madhava.yukti_sine
+#print axioms Madhava.sin_eq_Q

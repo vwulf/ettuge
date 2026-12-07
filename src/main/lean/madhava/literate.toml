@@ -16,6 +16,7 @@ docstrings_as_text = true
   "Madhava.Powell",
   "Madhava.Sine",
   "Madhava.Cosine",
+  "Madhava.Yukti",
   "Madhava.Interpolation",
   "Madhava.Value",
   "Madhava.Fast",
