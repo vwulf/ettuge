@@ -78,6 +78,14 @@ Ten terms, and a hundred: the series creeps towards π.
 /-!
 ## §4–5. The proof
 
+Each bit of arc lies between its half-chord (its sine) and its tangent. The
+half-chord, by the *Yuktibhāṣā*'s similar triangles:
+-/
+
+#math sin_arc_bit
+#math arctan_sub_bounds
+
+/-!
 The *Yuktibhāṣā*'s proof, in Lean, gives the limit and an error bound for
 each partial sum:
 -/

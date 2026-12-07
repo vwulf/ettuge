@@ -22,9 +22,9 @@ The steps, each a theorem below:
 2. **Dividing the arc.** The arc of the unit circle over the tangent segment
    `[0, 1]` is `π/4`. Divide the tangent into `n` equal parts; the arc splits
    into `n` bits, and each bit lies between `(1/n)/(1 + ((i+1)/n)²)` and
-   `(1/n)/(1 + (i/n)²)`. (The *Yuktibhāṣā* approximates each bit by a
-   half-chord; we use the mean value theorem for arctan instead. Either way
-   the two bounds differ in total by `1/(2n)`.)
+   `(1/n)/(1 + (i/n)²)`. As in the *Yuktibhāṣā*, each bit lies between its
+   half-chord (its sine) and its tangent; the two bounds differ in total by
+   `1/(2n)`.
 3. **Series of results** (*phala-paramparā*). Expand
    `1/(1 + x²) = 1 - x² + x⁴ - ⋯`, keeping the remainder: after `N` terms it
    is at most `x^(2N)`.
@@ -33,8 +33,8 @@ The steps, each a theorem below:
    `|π/4 - (1 - 1/3 + ⋯ ± 1/(2N-1))| ≤ 1/(2N+1)`, and the series converges
    to `π/4`.
 
-No integrals, no Abel's theorem, no term-by-term integration: only sums,
-inequalities and one limit at the end.
+No integrals, no derivatives, no Abel's theorem, no term-by-term
+integration: only sums, inequalities and one limit at the end.
 -/
 
 open Real Finset Filter
@@ -118,30 +118,60 @@ theorem A_bounds (k n : ℕ) (hn : 0 < n) :
 
 /-! ## 2. Dividing the arc -/
 
+/-- **The half-chord**: the sine of the arc bit between the tangent points
+`a` and `b` is `(b − a)/(k_a k_b)`, where `k_x = √(1 + x²)` is the distance
+from the centre to the point `x` on the tangent. This is the *Yuktibhāṣā*'s
+half-chord, by similar triangles. -/
+theorem sin_arc_bit (a b : ℝ) :
+    sin (arctan b - arctan a) = (b - a) / (√(1 + a ^ 2) * √(1 + b ^ 2)) := by
+  simp only [sin_sub, sin_arctan, cos_arctan]
+  ring
+
+/-- The cosine of the arc bit: `(1 + ab)/(k_a k_b)`. -/
+theorem cos_arc_bit (a b : ℝ) :
+    cos (arctan b - arctan a) = (1 + a * b) / (√(1 + a ^ 2) * √(1 + b ^ 2)) := by
+  simp only [cos_sub, sin_arctan, cos_arctan]
+  ring
+
 /-- Each arc bit is squeezed between the two ends of the tangent segment:
-for `0 ≤ a ≤ b`, `(b - a)/(1 + b²) ≤ arctan b - arctan a ≤ (b - a)/(1 + a²)`. -/
+for `0 ≤ a ≤ b`, `(b - a)/(1 + b²) ≤ arctan b - arctan a ≤ (b - a)/(1 + a²)`.
+
+The proof is the *Yuktibhāṣā*'s: the arc lies between its half-chord (its
+sine) and its tangent, `sin θ ≤ θ ≤ tan θ`. The half-chord is
+`(b − a)/(k_a k_b) ≥ (b − a)/k_b²`, and the tangent is
+`(b − a)/(1 + ab) ≤ (b − a)/(1 + a²)`. No derivative or mean value theorem is
+needed. -/
 theorem arctan_sub_bounds {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
     (b - a) * (1 / (1 + b ^ 2)) ≤ arctan b - arctan a ∧
       arctan b - arctan a ≤ (b - a) * (1 / (1 + a ^ 2)) := by
-  rcases hab.eq_or_lt with rfl | hlt
-  · simp
-  obtain ⟨c, hc, hcd⟩ := exists_hasDerivAt_eq_slope arctan (fun x => 1 / (1 + x ^ 2)) hlt
-    continuous_arctan.continuousOn (fun x _ => hasDerivAt_arctan x)
-  have hcd' : 1 / (1 + c ^ 2) = (arctan b - arctan a) / (b - a) := hcd
-  have hba : 0 < b - a := sub_pos.2 hlt
-  have e : arctan b - arctan a = (b - a) * (1 / (1 + c ^ 2)) := by
-    rw [hcd', mul_div_assoc', mul_div_cancel_left₀ _ hba.ne']
-  have hac : a ≤ c := hc.1.le
-  have hcb : c ≤ b := hc.2.le
-  have hc0 : 0 ≤ c := ha.trans hac
-  rw [e]
+  have hb : 0 ≤ b := ha.trans hab
+  have hka : 0 < √(1 + a ^ 2) := Real.sqrt_pos.2 (by positivity)
+  have hkb : 0 < √(1 + b ^ 2) := Real.sqrt_pos.2 (by positivity)
+  have hkb2 : √(1 + b ^ 2) ^ 2 = 1 + b ^ 2 := Real.sq_sqrt (by positivity)
+  have hkab : √(1 + a ^ 2) ≤ √(1 + b ^ 2) := Real.sqrt_le_sqrt (by nlinarith)
+  have hθ0 : 0 ≤ arctan b - arctan a := sub_nonneg.2 (arctan_strictMono.monotone hab)
+  have hθ1 : arctan b - arctan a < π / 2 := by
+    have h1 := arctan_lt_pi_div_two b
+    have h2 := arctan_nonneg.2 ha
+    linarith
+  have htan : tan (arctan b - arctan a) = (b - a) / (1 + a * b) := by
+    rw [tan_eq_sin_div_cos, sin_arc_bit, cos_arc_bit, div_div_div_cancel_right₀ (mul_pos hka hkb).ne']
+  -- the arc is at least its half-chord, and at most its tangent
+  have h1 := Real.sin_le hθ0
+  have h2 := Real.le_tan hθ0 hθ1
+  rw [sin_arc_bit] at h1
+  rw [htan] at h2
+  have hba : 0 ≤ b - a := by linarith
   constructor
-  · apply mul_le_mul_of_nonneg_left _ hba.le
-    apply one_div_le_one_div_of_le (by positivity)
-    nlinarith [mul_le_mul hcb hcb hc0 (hc0.trans hcb)]
-  · apply mul_le_mul_of_nonneg_left _ hba.le
-    apply one_div_le_one_div_of_le (by positivity)
-    nlinarith [mul_le_mul hac hac ha hc0]
+  · calc (b - a) * (1 / (1 + b ^ 2)) = (b - a) / (√(1 + b ^ 2) * √(1 + b ^ 2)) := by
+          rw [← sq, hkb2, mul_one_div]
+      _ ≤ (b - a) / (√(1 + a ^ 2) * √(1 + b ^ 2)) :=
+          div_le_div_of_nonneg_left hba (by positivity)
+            (mul_le_mul_of_nonneg_right hkab hkb.le)
+      _ ≤ arctan b - arctan a := h1
+  · calc arctan b - arctan a ≤ (b - a) / (1 + a * b) := h2
+      _ ≤ (b - a) / (1 + a ^ 2) := div_le_div_of_nonneg_left hba (by positivity) (by nlinarith)
+      _ = (b - a) * (1 / (1 + a ^ 2)) := (mul_one_div _ _).symm
 
 /-- The arc bits add up to the eighth of the circle: `π / 4`. -/
 theorem arc_split (n : ℕ) (hn : 0 < n) :
