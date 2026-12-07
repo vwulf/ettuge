@@ -119,7 +119,7 @@ latex_pp_app_rules (const := Madhava.cco)
     let k ← withExtraSmallness 2 <| latexPP k
     return LatexData.atomString ("\\mathcal{C}_{" ++ k.latex.1 ++ "}(" ++ m.latex.1 ++ ")")
 
-/-- `tanOf s` is `s/√(1−s²)`, written `\tan(\sin^{-1} s)` would hide the rule; keep it explicit. -/
+/-- `tanOf s` is `s/√(1−s²)`, sine over cosine. -/
 latex_pp_app_rules (const := Madhava.tanOf)
   | _, #[s] => do
     let s ← latexPP s
