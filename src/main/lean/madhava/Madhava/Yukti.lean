@@ -191,7 +191,7 @@ theorem sum_yterm (x : ℝ) (m : ℕ) (hm : 0 < m) : ∑' k, yterm x m k = sin x
   unfold Q yterm
   rw [mul_sum]
   refine sum_congr rfl fun k _ => ?_
-  rw [neg_pow]
+  rw [neg_pow, ← pow_mul]
   ring
 
 /-- **The leading term of the repeated sums**: `C(m + k, 2k+1) · (2k+1)! / m^(2k+1) → 1`. -/
@@ -271,7 +271,9 @@ theorem yterm_bound (x : ℝ) :
             (|x| / m) := by
           gcongr
       _ = (2 * |x|) ^ (2 * k + 1) / ((2 * k + 1)! : ℝ) := by
-          field_simp
+          have hm0 : (m : ℝ) ≠ 0 := hpos.ne'
+          have e : 2 * (m : ℝ) * (|x| / m) = 2 * |x| := by field_simp
+          rw [← e, mul_pow (2 * (m : ℝ)) (|x| / m) (2 * k + 1), pow_succ (|x| / (m : ℝ)) (2 * k)]
           ring
   · unfold yterm
     rw [sank_eq_zero hk]
