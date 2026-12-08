@@ -54,13 +54,13 @@ In addition, zero makes the sum equal to the number added; in squaring and the r
 
 **Division and multiplication.** *Līlāvatī* 46, second half:
 
-> *… khabhājito rāśiḥ | khaharaḥ syāt khaguṇaḥ khaṃ khaguṇaś cintyaś ca śeṣavidhau ||*
+> *… khabhājito rāśiḥ । khaharaḥ syāt khaguṇaḥ khaṃ khaguṇaś cintyaś ca śeṣavidhau ॥*
 
 A number divided by zero is a *khahara* ("that which has zero for divisor"). A number multiplied by zero is a *khaguṇa* ("that which has zero for multiplier"); it is zero, but it is to be kept in mind for the rest of the operation. *Bījagaṇita* 2.18 says the same: *vadhādau viyat khasya khaṃ khena ghāte khahāro bhavet khena bhaktaś ca rāśiḥ* (zero times zero is zero; a number divided by zero is a khahara).
 
 **Cancellation.** *Līlāvatī* 47:
 
-> *śūnye guṇake jāte khaṃ hāraś cet punas tadā rāśiḥ | avikṛta eva jñeyas …*
+> *śūnye guṇake jāte khaṃ hāraś cet punas tadā rāśiḥ । avikṛta eva jñeyas …*
 
 If zero has become the multiplier, and then zero is the divisor, the number is to be known as unchanged.
 
