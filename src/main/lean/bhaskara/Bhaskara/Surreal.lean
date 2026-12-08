@@ -1,6 +1,7 @@
 import CombinatorialGames.Surreal.Division
 import CombinatorialGames.Surreal.Ordinal
 import Bhaskara.Bija
+import Mathlib.Algebra.Order.Archimedean.Basic
 
 /-!
 # The model in the surreals

@@ -97,7 +97,23 @@ def khaguna (a : K) : K := a * z.ε     -- a · 0, kept in mind
 def khahara (a : K) : K := a / z.ε     -- a / 0, that is, a · ω
 ```
 
-Every theorem below therefore holds in every such field. The surreals are the universal one (every ordered field embeds in them), so the theorems hold there. Mathlib at v4.36.0 has no surreal field (one exists in Lean in the separate combinatorial-games project; §9), but it has the hyperreals `ℝ*`, and `Bhaskara.Hyperreal` instantiates the kept zero as Mathlib's `ε = ω⁻¹` there, so the hypotheses are met by a real object and the examples run in it.
+Every theorem below therefore holds in every such field. The surreals are the universal one (every ordered field embeds in them), so the theorems hold there. Mathlib at v4.36.0 has no surreal field, but the [combinatorial-games](https://github.com/vihdzp/combinatorial-games) project (Violeta Hernández and others, Apache 2.0) builds the surreals in Lean and proves they form a field. The `bhaskara` package depends on it (pinned to its last commit on Lean v4.36.0; only the surreal modules are built), and `Bhaskara.Surreal` instantiates the kept zero as `1/ω` there, with `ω` the first infinite ordinal:
+
+```lean
+noncomputable def surrealOmega : Surreal :=
+  NatOrdinal.toSurreal (NatOrdinal.of Ordinal.omega0)
+
+theorem natCast_lt_surrealOmega (n : ℕ) : (n : Surreal) < surrealOmega
+
+noncomputable def surrealKha : Kha Surreal where
+  ε := surrealOmega⁻¹
+  ...
+
+theorem surreal_khahara (a : Surreal) : khahara surrealKha a = a * surrealOmega
+theorem surreal_lilavati : lilavati surrealKha (14 : Surreal) = 63
+```
+
+So every theorem below is, in particular, a theorem about the surreals. Mathlib's hyperreals `ℝ*` are a second model (`Bhaskara.Hyperreal`, with Mathlib's `ε = ω⁻¹`).
 
 [↑ Contents](#contents)
 
@@ -243,7 +259,6 @@ Mathlib's `ArchimedeanClass` and `ArchimedeanClass.stdPart` generalise "infinite
 
 - Read the verses from a printed edition (the *Līlāvatī* with the *Kriyākramakarī*, as for the Mādhava entry; the *Bījagaṇita* with Kṛṣṇa's commentary), and check the §§135–136 working line by line rather than from Colebrooke and Sathaye.
 - Formalise Sathaye's idempotent reading, and show which of the rules it keeps.
-- The surreals themselves: Mathlib at this version has no surreal field, but the [combinatorial-games](https://github.com/vihdzp/combinatorial-games) project (Violeta Hernández and others) builds the surreals in Lean and proves they form a field (`CombinatorialGames.Surreal.Division`). Instantiate `Kha` there with `ε = 1/ω`.
 
 [↑ Contents](#contents)
 
@@ -256,5 +271,6 @@ Mathlib's `ArchimedeanClass` and `ArchimedeanClass.stdPart` generalise "infinite
 - Philip Ehrlich, "The absolute arithmetic continuum and the unification of all numbers great and small", *Bulletin of Symbolic Logic* 18 (2012): the surreals as the universal ordered field
 - J. A. Bergstra, Y. Hirshfeld, J. V. Tucker, "Meadows and the equational specification of division", *Theoretical Computer Science* 410 (2009); J. A. Bergstra, A. Ponse, "Division by zero in common meadows", 2015 ([arXiv:1406.6878](https://arxiv.org/abs/1406.6878)); J. A. Bergstra, "Division by zero, a survey of options", *Transmathematica* (2019)
 - Jesper Carlström, "Wheels — on division by zero", *Mathematical Structures in Computer Science* 14 (2004)
+- Violeta Hernández et al., [combinatorial-games](https://github.com/vihdzp/combinatorial-games) (Lean 4, Apache 2.0): `CombinatorialGames.Surreal.Division` (the surreals are a field) and `CombinatorialGames.Surreal.Ordinal` (ordinals as surreals)
 - Mathlib: `Mathlib.Analysis.Real.Hyperreal` (the hyperreals, `ε`, `ω`), `Mathlib.Algebra.Order.Ring.StandardPart` (`ArchimedeanClass.stdPart`)
 - [Read the Verse: Piṅgala](pingala-read-the-verse.md), [Virahāṅka](virahanka-matra-meru.md) and [Mādhava](madhava-read-the-verse.md): the earlier entries
