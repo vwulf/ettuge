@@ -97,7 +97,7 @@ def khaguna (a : K) : K := a * z.ε     -- a · 0, kept in mind
 def khahara (a : K) : K := a / z.ε     -- a / 0, that is, a · ω
 ```
 
-Every theorem below therefore holds in every such field. The surreals are the universal one (every ordered field embeds in them), so the theorems hold there. Mathlib at v4.36.0 has no surreal field, but it has the hyperreals `ℝ*`, and `Bhaskara.Hyperreal` instantiates the kept zero as Mathlib's `ε = ω⁻¹` there, so the hypotheses are met by a real object and the examples run in it.
+Every theorem below therefore holds in every such field. The surreals are the universal one (every ordered field embeds in them), so the theorems hold there. Mathlib at v4.36.0 has no surreal field (one exists in Lean in the separate combinatorial-games project; §9), but it has the hyperreals `ℝ*`, and `Bhaskara.Hyperreal` instantiates the kept zero as Mathlib's `ε = ω⁻¹` there, so the hypotheses are met by a real object and the examples run in it.
 
 [↑ Contents](#contents)
 
@@ -243,7 +243,7 @@ Mathlib's `ArchimedeanClass` and `ArchimedeanClass.stdPart` generalise "infinite
 
 - Read the verses from a printed edition (the *Līlāvatī* with the *Kriyākramakarī*, as for the Mādhava entry; the *Bījagaṇita* with Kṛṣṇa's commentary), and check the §§135–136 working line by line rather than from Colebrooke and Sathaye.
 - Formalise Sathaye's idempotent reading, and show which of the rules it keeps.
-- The surreals themselves: Mathlib at this version has no surreal field, so the model here is any ordered field with an infinitesimal. When the surreals are available as an ordered field in Lean, instantiate `Kha` with `ε = 1/ω`.
+- The surreals themselves: Mathlib at this version has no surreal field, but the [combinatorial-games](https://github.com/vihdzp/combinatorial-games) project (Violeta Hernández and others) builds the surreals in Lean and proves they form a field (`CombinatorialGames.Surreal.Division`). Instantiate `Kha` there with `ε = 1/ω`.
 
 [↑ Contents](#contents)
 
