@@ -13,6 +13,7 @@ Indian mathematics read from the source: each entry puts the verse on the page, 
 
 - [Read the Verse: Piṅgala's Algorithms on Syllable Patterns and Virahāṅka's *mātrā-meru*](../FP/pingala-paper.pdf) *(paper, PDF, draft)*: entries 1 and 2 as one paper, every theorem and proof as mathematics, each linked to its Lean declaration.
 - [Read the Verse: Mādhava's Series for π, by Mādhava's Route](../FP/madhava-paper.pdf) *(paper, PDF, draft)*: entry 3 as a paper, from the power sums to the end corrections, the *Kriyākramakarī* series, the 11-digit value and the sine series.
+- [Read the Verse, Almost: A Surreal Take on Bhāskara's 0/0](../FP/bhaskara-paper.pdf) *(paper, PDF, draft)*: entry 4 as a paper, the rules, the three worked examples in both readings, the idempotent-and-cancellation theorem, and the surreal and hyperreal models.
 
 ## Notes and work in progress
 

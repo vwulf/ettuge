@@ -1,0 +1,653 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the Lean.
+%   \lean{Module}{name}{text} -> literate (Verso) page, declaration anchor
+%   \src{Module}{line}        -> GitHub source, pinned to one commit
+% Verso anchors: every "." of the qualified name becomes "___".
+% Declarations whose names contain a Greek letter are linked by \src only.
+% ---------------------------------------------------------------------------
+\newcommand\lit{https://vwulf.github.io/ettuge/FP/bhaskara-literate/Bhaskara/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/0e181bd07514043025c2a0ac75319832c6df0c1b/src/main/lean/bhaskara/Bhaskara/}
+\newcommand\lean[3]{\href{\lit #1/\#Bhaskara___#2}{\textsf{#3}}}
+\newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+
+% Notation
+\newcommand\Q{\mathbb{Q}}
+\newcommand\No{\mathbf{No}}
+\newcommand\eps{\varepsilon}
+\newcommand\kg{\operatorname{kg}}   % khaguna
+\newcommand\kh{\operatorname{kh}}   % khahara
+\newcommand\Lil{\textit{L\={\i}l\={a}vat\={\i}}}
+\newcommand\Bija{\textit{B\={\i}jaga\d{n}ita}}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\title{Read the Verse, Almost: A Surreal Take on Bh\={a}skara's $0/0$\\[2pt]
+\large Bh\={a}skara~II's Kept Zero as an Infinitesimal, Where It Fits and Where
+It Cannot, with Machine-Checked Proofs}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Bh\={a}skara~II's \Lil\ and \Bija\ (12th century) treat zero in two ways.
+Added, subtracted or raised to a power it is plain zero; as a multiplier or a
+divisor it is to be \emph{kept in mind} until the calculation is finished, and
+a number multiplied by zero and then divided by zero is unchanged. No
+arithmetic in which zero is absorbing can have $(a\cdot 0)/0 = a$. We read the
+kept zero as a positive infinitesimal $\eps$, which in Conway's surreal
+numbers is $1/\omega$, and prove that in every ordered field with a positive
+infinitesimal all of Bh\={a}skara's rules hold, once ``the quantity with zero
+for divisor is not changed by adding finite quantities'' is read as
+``unchanged to leading order''. The \Lil's worked example then gives
+Bh\={a}skara's answer, fourteen, exactly. Two worked examples of the \Bija\ do
+not: the reading gives five (up to an infinitesimal) where Bh\={a}skara gives
+two, and no rational solution where he gives nine. In both, his working takes
+the square of a kept zero to be that zero, and we prove that in any monoid an
+idempotent with a right inverse is the identity, so no associative arithmetic
+can have both that and the cancellation rule. The rules are instantiated in
+the surreal field of the combinatorial-games Lean library, with $\eps =
+1/\omega$, and in Mathlib's hyperreals. This is a reconstruction, not a
+historical claim. Every statement and proof below is extracted from a Lean~4
+development that checks them, and every result links to its Lean declaration.
+\end{abstract}
+
+\paragraph{How to read the links.}
+Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
+Lean development, where each declaration is shown with its statement typeset,
+e.g.\ \lean{Basic}{khaguna_div}{khaguna\_div}; the small \src{Basic}{136}
+tags link to the source line on GitHub, pinned to commit \texttt{0e181bd}. The
+companion essay \cite{rtv-bhaskara} quotes the verses.
+
+\tableofcontents
+\bigskip
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+The rules for zero in Bh\={a}skara~II's \Lil\ (verses 46--48) and \Bija\
+(2.18--2.20, and Colebrooke's \S\S12--16 \cite{colebrooke}) are these, with
+verse numbers following Sathaye \cite{sathaye15}:
+\begin{enumerate}
+\item \emph{Plain zero} (\Lil~46; \Bija, Colebrooke's \S12): adding zero gives
+  the number added; subtracting zero changes nothing; a quantity subtracted
+  from zero changes sign; the square, square root, cube and cube root of zero
+  are zero.
+\item \emph{Division} (\Lil~46, \Bija~2.18): a number divided by zero is a
+  \textit{khahara}, ``that which has zero for divisor''.
+\item \emph{Multiplication} (\Lil~46): a number multiplied by zero is a
+  \textit{khagu\d{n}a}, ``that which has zero for multiplier''; it is zero, but
+  is to be kept in mind for the rest of the operation.
+\item \emph{Cancellation} (\Lil~47): if zero has been the multiplier and then
+  zero is the divisor, the number is unchanged.
+\item \emph{The khahara is not changed} (\Bija~2.20): adding finite quantities
+  to it, or taking them away, does not change it, as the infinite is not
+  changed by beings entering or leaving it at creation and dissolution.
+\end{enumerate}
+
+Rule~4 is incompatible with an absorbing zero: if $a\cdot0 = b\cdot0$ for all
+$a, b$, cancelling gives $a = b$. The modern algebras that make division total
+(meadows \cite{bht09}, common meadows \cite{bp15}, wheels \cite{carlstrom04})
+all keep zero absorbing, and so none has rule~4. The rules do make sense if the
+zero that is ``kept in mind'' is not zero but an infinitesimal: then
+$a\cdot0$ remembers $a$. Historians have read the khagu\d{n}a as an
+infinitesimal \cite{ijhs17}; Sathaye reads it algebraically, with zero and the
+khahara idempotent \cite{sathaye15}.
+
+We make the infinitesimal reading precise (\cref{sec:setting}), prove the
+rules (\cref{sec:rules}), and test the reading on Bh\={a}skara's three worked
+examples (\cref{sec:lilavati,sec:bija}). It reproduces the \Lil's exactly and
+neither of the \Bija's; \cref{sec:impossible} proves that no associative
+arithmetic could reproduce all three. \Cref{sec:models} instantiates the
+kept zero as $1/\omega$ in the surreal numbers and as Mathlib's $\eps$ in the
+hyperreals.
+
+The reading is a reconstruction in the sense of model theory: a structure in
+which the rules, read a certain way, are true. It is not a claim about what
+Bh\={a}skara meant, or that he anticipated the surreals.
+
+\paragraph{Notation.}
+Throughout, $K$ is an ordered field: a field with a linear order making it a
+strictly ordered ring (Mathlib's \texttt{Field}, \texttt{LinearOrder},
+\texttt{IsStrictOrderedRing}). Rationals are cast into $K$ silently.
+
+%=============================================================================
+\section{The setting}\label{sec:setting}
+%=============================================================================
+
+\begin{definition}[\lean{Basic}{IsInfinitesimal}{IsInfinitesimal} \src{Basic}{37},
+\lean{Basic}{IsInfinite}{IsInfinite} \src{Basic}{40}]
+$x \in K$ is \emph{infinitesimal}, written $x \approx 0$, if $|x| < q$ for
+every rational $q > 0$; it is \emph{infinite} if $q < |x|$ for every rational
+$q$.
+\end{definition}
+
+\begin{definition}[\lean{Basic}{Near}{Near} \src{Basic}{44},
+\lean{Basic}{Asymp}{Asymp} \src{Basic}{49}]
+$x \approx y$ (\emph{near}) if $x - y \approx 0$; $x \sim y$
+(\emph{asymptotic}, or equal to leading order) if $x/y - 1 \approx 0$.
+\end{definition}
+
+\begin{definition}[the kept zero; \lean{Basic}{Kha}{Kha} \src{Basic}{52}]
+A \emph{kept zero} in $K$ is an element $\eps \in K$ with $\eps > 0$ and
+$\eps \approx 0$. For a kept zero $\eps$ and $a \in K$, the
+\emph{khagu\d{n}a} and \emph{khahara} of $a$ are
+\[
+\kg(a) = a\,\eps, \qquad \kh(a) = a/\eps
+\]
+(\lean{Basic}{khaguna}{khaguna} \src{Basic}{61},
+\lean{Basic}{khahara}{khahara} \src{Basic}{64}).
+\end{definition}
+
+In the reading, zero added, subtracted or raised to a power is $0 \in K$; zero
+as a multiplier or a divisor is $\eps$. In the surreals, $\eps = 1/\omega$
+and $\kh(a) = a\omega$ (\cref{sec:models}).
+
+\begin{lemma}\label{lem:eps}
+Let $\eps$ be a kept zero. Then $\eps \ne 0$, $\eps < 1$, and
+$\eps < c\,q$ for all rationals $c, q > 0$.
+\hfill(\src{Basic}{66}, \src{Basic}{69}, \src{Basic}{74})
+\end{lemma}
+\begin{proof}
+$\eps \ne 0$ since $\eps > 0$. The definition of $\eps \approx 0$, applied to
+$q = 1$ and to the positive rational $c\,q$, gives the other two, since
+$|\eps| = \eps$.
+\end{proof}
+
+%=============================================================================
+\section{The rules}\label{sec:rules}
+%=============================================================================
+
+\begin{proposition}[plain zero]\label{prop:plain}
+For all $a, x \in K$: $a + 0 = a$, $a - 0 = a$, $0 - a = -a$; $0^2 = 0^3 = 0$;
+and $x^2 = 0 \iff x = 0$, $x^3 = 0 \iff x = 0$.
+\hfill(\lean{Basic}{add_kha}{add\_kha} \src{Basic}{81},
+\lean{Basic}{sub_kha}{sub\_kha} \src{Basic}{84},
+\lean{Basic}{kha_sub}{kha\_sub} \src{Basic}{87},
+\lean{Basic}{kha_pow}{kha\_pow} \src{Basic}{91})
+\end{proposition}
+\begin{proof}
+Ring identities, and the absence of nilpotents in a field.
+\end{proof}
+
+\begin{theorem}[a khagu\d{n}a ``is zero'']\label{thm:kg}
+For every rational $a$: \quad $\kg(a) \approx 0$.
+\hfill(\lean{Basic}{khaguna_infinitesimal}{khaguna\_infinitesimal} \src{Basic}{98})
+\end{theorem}
+\begin{proof}
+Let $q > 0$ be rational. By \cref{lem:eps} with $c = (|a|+1)^{-1}$,
+$\eps < q/(|a|+1)$. Hence
+\[
+|\kg(a)| = |a|\,\eps \le (|a|+1)\,\eps < (|a|+1)\cdot\frac{q}{|a|+1} = q. \qedhere
+\]
+\end{proof}
+
+\begin{theorem}[a khahara is infinite]\label{thm:kh}
+For every rational $a \ne 0$: \quad $\kh(a)$ is infinite.
+\hfill(\lean{Basic}{khahara_infinite}{khahara\_infinite} \src{Basic}{115})
+\end{theorem}
+\begin{proof}
+Let $q$ be rational. By \cref{lem:eps} with $c = |a| > 0$ and
+$(|q|+1)^{-1}$, $\eps < |a|/(|q|+1)$. Then
+\[
+q\,\eps \le |q|\,\eps < (|q|+1)\,\eps < |a|,
+\]
+so $q < |a|/\eps = |\kh(a)|$.
+\end{proof}
+
+\begin{theorem}[\Lil~47: cancellation, exactly]\label{thm:cancel}
+For every $a \in K$: \quad $\kg(a)/\eps = a$; and
+$\kg(a)\cdot\kh(b) = ab$ for all $a, b \in K$.
+\hfill(\lean{Basic}{khaguna_div}{khaguna\_div} \src{Basic}{136},
+\lean{Basic}{khaguna_mul_khahara}{khaguna\_mul\_khahara} \src{Basic}{140})
+\end{theorem}
+\begin{proof}
+$a\eps/\eps = a$ and $a\eps\cdot b/\eps = ab$, since $\eps \ne 0$.
+\end{proof}
+
+\begin{proposition}[\Bija~2.20, literally: false]\label{prop:ne}
+For $a, b \in K$ with $b \ne 0$: \quad $\kh(a) + b \ne \kh(a)$.
+\hfill(\lean{Basic}{khahara_add_ne}{khahara\_add\_ne} \src{Basic}{148})
+\end{proposition}
+\begin{proof}
+$\kh(a) + b = \kh(a)$ gives $b = 0$.
+\end{proof}
+
+\begin{theorem}[\Bija~2.20, to leading order: true]\label{thm:asymp}
+For rationals $a \ne 0$ and $b$: \quad
+$\kh(a) + b \sim \kh(a)$ and $\kh(a) - b \sim \kh(a)$.
+\hfill(\lean{Basic}{khahara_add}{khahara\_add} \src{Basic}{154},
+\lean{Basic}{khahara_sub}{khahara\_sub} \src{Basic}{167})
+\end{theorem}
+\begin{proof}
+Field algebra gives
+\[
+\frac{a/\eps + b}{a/\eps} - 1 = \frac{b}{a}\,\eps = \kg\!\left(\tfrac{b}{a}\right),
+\]
+which is infinitesimal by \cref{thm:kg}, $b/a$ being rational. For $\kh(a) -
+b$ apply this to $-b$.
+\end{proof}
+
+So the finite part is still there, exactly; it is negligible beside the
+khahara, which is the relaxation the reading needs. One rule already strains:
+
+\begin{proposition}[the square of the kept zero]\label{prop:sq}
+$\eps^2 \ne \eps$, but $\eps^2 \approx 0$.
+\hfill(\src{Basic}{176}, \src{Basic}{184})
+\end{proposition}
+\begin{proof}
+From $0 < \eps < 1$ (\cref{lem:eps}), $\eps^2 < \eps$. For $q > 0$ rational,
+$\eps^2 < \eps < q$.
+\end{proof}
+
+%=============================================================================
+\section{\Lil~48: exact}\label{sec:lilavati}
+%=============================================================================
+
+The problem: a number multiplied by zero, its half added, multiplied by three,
+divided by zero, gives sixty-three. Bh\={a}skara's answer is fourteen.
+
+\begin{definition}[\lean{Bija}{lilavati}{lilavati} \src{Bija}{32}]
+$L(x) = \bigl(\kg(x) + \kg(x)/2\bigr)\cdot 3\,/\,\eps$.
+\end{definition}
+
+\begin{theorem}\label{thm:lil}
+For all $x \in K$: \quad $L(x) = \tfrac92\,x$, and hence
+$L(x) = 63 \iff x = 14$.
+\hfill(\lean{Bija}{lilavati_eq}{lilavati\_eq} \src{Bija}{34},
+\lean{Bija}{lilavati_63}{lilavati\_63} \src{Bija}{40})
+\end{theorem}
+\begin{proof}
+$L(x) = \frac{3}{2}x\eps\cdot 3/\eps = \frac92 x$ since $\eps \ne 0$; then
+$\frac92 x = 63$ iff $x = 14$.
+\end{proof}
+
+%=============================================================================
+\section{The \Bija's examples: where the reading breaks}\label{sec:bija}
+%=============================================================================
+
+\subsection{Colebrooke's \S136}
+
+The problem: a number, its half added, multiplied by zero, the product squared,
+twice its root added, divided by zero, gives fifteen. Bh\={a}skara's answer is
+two. In Colebrooke's translation of the working, the multiplication by zero
+is ``not to be made nought'' while operations remain, and at the end
+multiplier and divisor, being equal, vanish \cite{colebrooke}. In Sathaye's
+reconstruction \cite{sathaye15} the square of $\frac32 x\cdot0$ is taken to be
+$\frac94 x^2\cdot 0$, leaving $\frac94 x^2 + 3x = 15$.
+
+\begin{definition}[\lean{Bija}{bija136}{bija136} \src{Bija}{48}]
+$B_{136}(x) = \bigl(\kg(\tfrac32 x)^2 + 2\,\kg(\tfrac32 x)\bigr)/\eps$.
+\end{definition}
+
+\begin{theorem}\label{thm:136}
+For all $x \in K$:
+\begin{enumerate}
+\item $B_{136}(x) = \frac94 x^2 \eps + 3x$;
+  \hfill(\lean{Bija}{bija136_eq}{bija136\_eq} \src{Bija}{51})
+\item $B_{136}(2) \ne 15$;
+  \hfill(\lean{Bija}{bija136_two}{bija136\_two} \src{Bija}{57})
+\item if $x \ge 0$ and $B_{136}(x) = 15$, then $x \approx 5$.
+  \hfill(\lean{Bija}{bija136_near_five}{bija136\_near\_five} \src{Bija}{64})
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) $(\frac32 x\eps)^2/\eps + 2\cdot\frac32 x\eps/\eps = \frac94 x^2\eps + 3x$.
+(2) By (1), $B_{136}(2) = 9\eps + 6$, and $9\eps + 6 = 15$ would give
+$\eps = 1$, contradicting $\eps < 1$.
+(3) By (1), $3x = 15 - \frac94 x^2\eps \le 15$, so $0 \le x \le 5$, and
+$5 - x = \frac34 x^2 \eps$. Since $x^2 \le 25$, $0 \le 5 - x \le \frac{75}{4}\eps$.
+For rational $q > 0$, \cref{lem:eps} with $c = \frac{4}{75}$ gives
+$\eps < \frac{4}{75}q$, so $|x - 5| < q$.
+\end{proof}
+
+\begin{proposition}[Bh\={a}skara's working]\label{prop:b136}
+$\frac94 x^2 + 3x = 15 \iff x = 2 \lor x = -\frac{10}{3}$.
+\hfill(\lean{Bija}{bhaskara136}{bhaskara136} \src{Bija}{83})
+\end{proposition}
+\begin{proof}
+$\frac94 x^2 + 3x - 15 = \frac94 (x-2)(x+\frac{10}{3})$, and a field has no
+zero divisors.
+\end{proof}
+
+\subsection{Colebrooke's \S135}
+
+The problem: a number divided by zero, the number added, nine taken away, the
+remainder squared, its root added, the whole multiplied by zero, gives ninety.
+Bh\={a}skara's answer is nine. In Sathaye's reconstruction, the finite parts
+beside the khahara are dropped (\Bija~2.20), the square of $x/0$ is $x^2/0$,
+its root is $x/0$, and multiplying by zero cancels, leaving $x^2 + x = 90$.
+
+\begin{definition}[\lean{Bija}{bija135}{bija135} \src{Bija}{96}]
+$B_{135}(x) = \bigl((\kh(x) + x - 9)^2 + (\kh(x) + x - 9)\bigr)\,\eps$.
+\end{definition}
+
+\begin{theorem}\label{thm:135}
+\begin{enumerate}
+\item For all $x \in K$:
+  $B_{135}(x) = \dfrac{x^2}{\eps} + \bigl(2x(x-9) + x\bigr) +
+  \bigl((x-9)^2 + (x-9)\bigr)\eps$;
+  \hfill(\lean{Bija}{bija135_eq}{bija135\_eq} \src{Bija}{99})
+\item $B_{135}(9) \ne 90$;
+  \hfill(\lean{Bija}{bija135_nine}{bija135\_nine} \src{Bija}{106})
+\item for every rational $x$, $B_{135}(x) \ne 90$.
+  \hfill(\lean{Bija}{bija135_none}{bija135\_none} \src{Bija}{118})
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) Expand, using $\eps \ne 0$.
+(2) By (1), $B_{135}(9) = 81/\eps + 9$; $81/\eps + 9 = 90$ gives $81 =
+81\eps$, so $\eps = 1$, contradicting $\eps < 1$.
+(3) If $x = 0$, $B_{135}(0) = 72\eps$, and $72\eps = 90$ gives $\eps > 1$.
+If $x \ne 0$, let $c = 90 - (2x(x-9) + x)$ and $d = (x-9)^2 + (x-9)$, both
+rational. Multiplying $B_{135}(x) = 90$ by $\eps$ gives
+$x^2 = c\,\eps - d\,\eps^2$. By \cref{lem:eps} with $c' = x^2 > 0$ and
+$(|c|+|d|+1)^{-1}$, $(|c|+|d|+1)\,\eps < x^2$. But $\eps^2 \le \eps$, so
+\[
+x^2 = c\,\eps - d\,\eps^2 \le |c|\,\eps + |d|\,\eps^2 \le (|c|+|d|)\,\eps <
+(|c|+|d|+1)\,\eps < x^2,
+\]
+a contradiction.
+\end{proof}
+
+\begin{proposition}[Bh\={a}skara's working]\label{prop:b135}
+$x^2 + x = 90 \iff x = 9 \lor x = -10$.
+\hfill(\lean{Bija}{bhaskara135}{bhaskara135} \src{Bija}{158})
+\end{proposition}
+\begin{proof}
+$x^2 + x - 90 = (x-9)(x+10)$.
+\end{proof}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+Example & Bh\={a}skara & Infinitesimal reading \\
+\midrule
+\Lil~48 & $14$ & $14$, exactly (\cref{thm:lil}) \\
+\Bija, \S136 & $2$ & $5$ up to an infinitesimal; $2$ fails (\cref{thm:136}) \\
+\Bija, \S135 & $9$ & no rational solution (\cref{thm:135}) \\
+\bottomrule
+\end{tabular}
+\caption{The worked examples in both readings.}
+\end{table}
+
+In both \Bija\ examples the difference is one step: the square of a kept zero
+is taken to be that zero, whereas $\eps^2 \ne \eps$ (\cref{prop:sq}).
+
+%=============================================================================
+\section{Why no arithmetic can have it both ways}\label{sec:impossible}
+%=============================================================================
+
+\begin{theorem}\label{thm:idem}
+Let $M$ be a monoid and $k, h \in M$ with $k\,k = k$ and $k\,h = 1$. Then
+$k = 1$.
+\hfill(\lean{Bija}{no_idempotent_cancel}{no\_idempotent\_cancel} \src{Bija}{173})
+\end{theorem}
+\begin{proof}
+$k = k\,(k\,h) = (k\,k)\,h = k\,h = 1$.
+\end{proof}
+
+Read $k$ as ``multiply by zero'' and $h$ as ``divide by zero''. \Lil~47 says
+$k\,h = 1$; the working of \S\S135--136 uses $k\,k = k$. By \cref{thm:idem},
+any associative arithmetic with both makes multiplying by zero the same as
+multiplying by one. So something has to give: the squaring, the cancellation,
+or associativity. The infinitesimal reading gives up the squaring and keeps the
+rest; Sathaye's idempotent reading keeps the squaring, so by
+\cref{thm:idem} it cannot also keep the cancellation as an associative law.
+Bh\={a}skara's own working is procedural: it applies the rules in the order the
+problem states, squaring before the final division, and never reassociates.
+
+\begin{remark}[Lean's own zero]
+Lean and Mathlib, like the meadows of \cite{bht09}, set $a/0 = 0$, so
+$a\cdot0/0 = 0$ for every $a$
+(\lean{Bija}{lean_div_zero}{lean\_div\_zero} \src{Bija}{184}). The kept zero
+of this paper is $\eps$, not Lean's~$0$.
+\end{remark}
+
+%=============================================================================
+\section{Models: the surreals and the hyperreals}\label{sec:models}
+%=============================================================================
+
+Every result above assumes only an ordered field with a kept zero. The surreal
+numbers $\No$ \cite{conway76,knuth74} are the universal ordered field
+\cite{ehrlich12}; the combinatorial-games library \cite{cgt} constructs them in
+Lean and proves that they form a field.
+
+\begin{definition}[\lean{Surreal}{surrealOmega}{surrealOmega} \src{Surreal}{20}]
+$\omega \in \No$ is the first infinite ordinal $\omega_0$, as a natural
+ordinal, mapped into the surreals by the order embedding of
+\texttt{NatOrdinal.toSurreal}.
+\end{definition}
+
+\begin{lemma}\label{lem:omega}
+$n < \omega$ for every natural number $n$; in particular $\omega > 0$.
+\hfill(\lean{Surreal}{natCast_lt_surrealOmega}{natCast\_lt\_surrealOmega} \src{Surreal}{24},
+\lean{Surreal}{surrealOmega_pos}{surrealOmega\_pos} \src{Surreal}{28})
+\end{lemma}
+\begin{proof}
+$n < \omega_0$ as natural ordinals; the embedding preserves $<$ and sends
+the natural number $n$ to the surreal $n$.
+\end{proof}
+
+\begin{theorem}[the kept zero in the surreals]\label{thm:surreal}
+$1/\omega$ is a kept zero in $\No$
+(\lean{Surreal}{surrealOmega_inv_infinitesimal}{surrealOmega\_inv\_infinitesimal}
+\src{Surreal}{32}, \lean{Surreal}{surrealKha}{surrealKha} \src{Surreal}{45}).
+With it, $\kh(a) = a\,\omega$ and $\kg(a) = a/\omega$
+(\lean{Surreal}{surreal_khahara}{surreal\_khahara} \src{Surreal}{51},
+\lean{Surreal}{surreal_khaguna}{surreal\_khaguna} \src{Surreal}{56}).
+\end{theorem}
+\begin{proof}
+$1/\omega > 0$ by \cref{lem:omega}. Let $q > 0$ be rational, and choose a
+natural number $n > 1/q$. Then $1/q < n < \omega$ by \cref{lem:omega}, so
+$1/\omega < q$. The formulas are $a/(1/\omega) = a\omega$ and
+$a\cdot(1/\omega) = a/\omega$.
+\end{proof}
+
+\begin{corollary}[the rules in $\No$]
+For $a \in \No$: $(a/\omega)\,\omega = a$. For rationals $a \ne 0$ and $b$:
+$a\omega + b \sim a\omega$. And
+$L(14) = 63$, $B_{136}(2) \ne 15$, and $B_{135}(x) \ne 90$ for every
+rational $x$.
+\hfill(\lean{Surreal}{surreal_cancel}{surreal\_cancel} \src{Surreal}{65},
+\lean{Surreal}{surreal_khahara_add}{surreal\_khahara\_add} \src{Surreal}{69},
+\lean{Surreal}{surreal_lilavati}{surreal\_lilavati} \src{Surreal}{61},
+\lean{Surreal}{surreal_bija136_two}{surreal\_bija136\_two} \src{Surreal}{75},
+\lean{Surreal}{surreal_bija135_none}{surreal\_bija135\_none} \src{Surreal}{79})
+\end{corollary}
+\begin{proof}
+\Cref{thm:cancel,thm:asymp,thm:lil,thm:136,thm:135} with the kept zero of
+\cref{thm:surreal}.
+\end{proof}
+
+So past infinity the reals reappear: a khahara plus a finite number is the
+definite surreal $a\omega + b$, and \Bija~2.20 says that $b$ is negligible
+beside $a\omega$, not that it is absent.
+
+\begin{proposition}[the hyperreals]
+Mathlib's hyperreal $\eps = \omega^{-1}$ is a kept zero in ${}^*\mathbb{R}$,
+and there $\kh(a) = a\,\omega$.
+\hfill(\lean{Hyperreal}{hyper_epsilon_infinitesimal}{hyper\_epsilon\_infinitesimal}
+\src{Hyperreal}{17}, \lean{Hyperreal}{hyperKha}{hyperKha} \src{Hyperreal}{25},
+\lean{Hyperreal}{hyper_khahara}{hyper\_khahara} \src{Hyperreal}{42})
+\end{proposition}
+\begin{proof}
+Mathlib proves $\eps > 0$ and $\eps < r$ for every real $r > 0$; apply this
+to $r = q$ for rational $q > 0$.
+\end{proof}
+
+%=============================================================================
+\section{Conclusion}
+%=============================================================================
+
+Bh\={a}skara's rules for zero have an exact model, with one relaxation: in
+every ordered field with a positive infinitesimal, the surreals included,
+zero as multiplier or divisor read as $\eps = 1/\omega$ satisfies the
+cancellation of \Lil~47 exactly and the ``unchanged khahara'' of \Bija~2.20 to
+leading order, and the \Lil's worked example gives Bh\={a}skara's answer. The
+\Bija's two examples do not fit, and \cref{thm:idem} shows that no
+associative arithmetic could make all three fit. The rules are consistent
+with a precise modern structure up to one step, and that step is exactly where
+his worked examples use them. Two questions are left open and are not settled
+by the proofs: reading the \S\S135--136 working line by line in a printed
+edition, and formalising Sathaye's idempotent reading to show which rules it
+keeps.
+
+%=============================================================================
+\section*{Tool and computational resource disclosure}
+%=============================================================================
+
+\paragraph{Proof checking.}
+Every theorem, proposition and lemma above is a declaration in the Lean~4
+development of the ettuge repository
+(\texttt{src/main/lean/\allowbreak bhaskara}), checked by \texttt{lake build}
+under Lean~4.36.0 \cite{lean4} with Mathlib \cite{mathlib20} and the
+combinatorial-games library \cite{cgt}; the build fails if any proof fails. The
+proofs in this paper are prose renderings of those Lean proofs and are
+\emph{not} themselves machine-checked; each links to the declaration it was
+read from. The literate pages are rendered by Verso \cite{verso}, with
+statements typeset by LeanTeX \cite{leantex}. The paper is typeset with
+pdf\LaTeX.
+
+\paragraph{Generative AI.}
+Claude Opus~5.5 (Anthropic), used through Claude Code, was used extensively:
+\begin{itemize}
+\item \emph{The Lean development.} Definitions and proofs were written in
+  sessions with Claude at the author's direction; the commits record this.
+\item \emph{This paper.} The question (does Bh\={a}skara's $0/0$ have a
+  surreal model?) and the plan (statements and proofs taken from the Lean,
+  each linked to its declaration) are the author's. Claude extracted the
+  statements and proofs from the Lean sources, drafted the text and \LaTeX,
+  and assembled the bibliography from the companion essay.
+\end{itemize}
+Generated text is reviewed by the author, who takes responsibility for the
+paper's content. In line with arXiv's policy \cite{arxivpolicy} and with Tao's
+view that credit and responsibility belong to humans \cite{tao26}, the AI
+system is acknowledged here rather than listed as an author.
+
+\paragraph{Affiliations.} The author has no affiliations to declare.
+
+%=============================================================================
+\begin{thebibliography}{99}
+\small
+
+\bibitem{arxivpolicy}
+arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+
+\bibitem{bht09}
+J.~A. Bergstra, Y.~Hirshfeld and J.~V. Tucker.
+\newblock Meadows and the equational specification of division.
+\newblock \emph{Theoretical Computer Science}, 410:1261--1271, 2009.
+
+\bibitem{bp15}
+J.~A. Bergstra and A.~Ponse.
+\newblock Division by zero in common meadows.
+\newblock In \emph{Software, Services, and Systems}, LNCS 8950, pages 46--61.
+  Springer, 2015. \href{https://arxiv.org/abs/1406.6878}{arXiv:1406.6878}.
+
+\bibitem{carlstrom04}
+J.~Carlstr\"om.
+\newblock Wheels --- on division by zero.
+\newblock \emph{Mathematical Structures in Computer Science}, 14(1):143--184,
+  2004.
+
+\bibitem{cgt}
+V.~Hern\'andez Palacios et~al.
+\newblock Combinatorial games in Lean (\texttt{CombinatorialGames.Surreal}).
+\newblock \url{https://github.com/vihdzp/combinatorial-games}, commit
+  \texttt{061f2c9}, 2026.
+
+\bibitem{colebrooke}
+H.~T. Colebrooke (tr.).
+\newblock \emph{Algebra, with Arithmetic and Mensuration, from the Sanscrit of
+  Brahmegupta and Bh\'ascara}.
+\newblock John Murray, London, 1817. L\={\i}l\={a}vat\={\i}, ch.~2 \S4;
+  B\={\i}jaga\d{n}ita, ch.~1 \S\S12--16, \S\S135--136.
+\newblock \url{https://archive.org/details/algebrawitharith00brahuoft}.
+
+\bibitem{conway76}
+J.~H. Conway.
+\newblock \emph{On Numbers and Games}.
+\newblock Academic Press, 1976; 2nd ed., A~K~Peters, 2001.
+
+\bibitem{ehrlich12}
+P.~Ehrlich.
+\newblock The absolute arithmetic continuum and the unification of all numbers
+  great and small.
+\newblock \emph{Bulletin of Symbolic Logic}, 18(1):1--45, 2012.
+
+\bibitem{ijhs17}
+Ideas of infinitesimals of Bh\={a}skar\={a}c\={a}rya.
+\newblock \emph{Indian Journal of History of Science}, 52(1), 2017.
+\newblock \url{https://cahc.jainuniversity.ac.in/assets/ijhs/Vol52_1_2017_Art02.pdf}.
+
+\bibitem{knuth74}
+D.~E. Knuth.
+\newblock \emph{Surreal Numbers}.
+\newblock Addison-Wesley, 1974.
+
+\bibitem{lean4}
+L.~de~Moura and S.~Ullrich.
+\newblock The Lean~4 theorem prover and programming language.
+\newblock In \emph{CADE-28}, LNCS 12699, pages 625--635. Springer, 2021.
+
+\bibitem{leantex}
+K.~Miller.
+\newblock LeanTeX: pretty printing Lean expressions as \LaTeX.
+\newblock \url{https://github.com/kmill/LeanTeX}.
+
+\bibitem{mathlib20}
+The mathlib Community.
+\newblock The Lean mathematical library.
+\newblock In \emph{CPP 2020}, pages 367--381. ACM, 2020.
+
+\bibitem{sathaye15}
+A.~Sathaye.
+\newblock Bh\={a}skar\={a}c\={a}rya's treatment of the concept of infinity.
+\newblock \emph{Ga\d{n}ita Bh\={a}rat\={\i}}, 37(1--2):55--67, 2015.
+\newblock \url{https://www.ms.uky.edu/~sohum/ma330/files/bhaskara_infinity.pdf}.
+
+\bibitem{rtv-bhaskara}
+V.~Srinivasan.
+\newblock Read the verse, almost: a surreal take on Bh\={a}skara's $0/0$.
+\newblock \url{https://vwulf.github.io/ettuge/FP/bhaskara-read-the-verse}.
+
+\bibitem{tao26}
+T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
+
+\bibitem{verso}
+D.~T. Christiansen et~al.
+\newblock Verso: documentation and literate programming for Lean.
+\newblock \url{https://github.com/leanprover/verso}.
+
+\end{thebibliography}
+
+\end{document}
