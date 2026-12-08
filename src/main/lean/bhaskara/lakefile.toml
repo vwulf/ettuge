@@ -1,0 +1,30 @@
+name = "bhaskara"
+version = "0.1.0"
+defaultTargets = ["Bhaskara"]
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "Bhaskara"
+# Every module, including the walkthrough, which nothing imports.
+globs = ["Bhaskara.*"]
+
+# Mathlib rules for LeanTeX (Kyle Miller, Apache 2.0), vendored; see ../leantex.
+[[lean_lib]]
+name = "LeanTeXMathlib"
+globs = ["LeanTeXMathlib.*"]
+
+# Documentation only: Verso renders the library as literate web pages
+# (`lake query :literateHtml`). The proofs import nothing from it.
+[[require]]
+name = "verso"
+git = "https://github.com/leanprover/verso"
+rev = "v4.36.0"
+
+# LeanTeX, shared with the other Lean projects (documentation only).
+[[require]]
+name = "leantex"
+path = "../leantex"

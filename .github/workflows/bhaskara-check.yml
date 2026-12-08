@@ -1,0 +1,89 @@
+name: Bhaskara — build and check proofs (Mathlib)
+
+# Builds src/main/lean/bhaskara (Mathlib). The build fails if any proof
+# or #guard fails, so a green run means every theorem in the article checks.
+
+on:
+  push:
+    branches: ["master", "bhaskara-wip"]
+    paths:
+      - "src/main/lean/bhaskara/**"
+      - "src/main/lean/leantex/**"
+      - ".github/workflows/bhaskara-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/bhaskara/**"
+      - "src/main/lean/leantex/**"
+      - ".github/workflows/bhaskara-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR cancels the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src/main/lean/bhaskara
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/bhaskara
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      # The package's .lake with Verso and the other dependencies built. Same key
+      # as the Pages workflow's `literate` job, so the two share one cache entry.
+      # Keyed on the manifest, toolchain and lakefile only: a change to the
+      # proofs rebuilds just the package's own modules, not Verso.
+      - name: Restore Lake build
+        id: lake
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            src/main/lean/bhaskara/.lake
+            !src/main/lean/bhaskara/.lake/packages/mathlib/.lake
+          key: literate-lake-v1-bhaskara-${{ hashFiles('src/main/lean/bhaskara/lake-manifest.json', 'src/main/lean/bhaskara/lean-toolchain', 'src/main/lean/bhaskara/lakefile.toml') }}
+
+      - name: Fetch Mathlib's prebuilt cache
+        run: lake exe cache get
+
+      - name: Build (checks every proof)
+        run: lake build
+
+      # The companion pages: render with Verso, to catch problems before they
+      # reach the Pages build (which deploys only from master).
+      - name: Render the literate pages
+        run: |
+          lake build +LeanTeX.Index
+          lake env lean scripts/math_index.lean
+          head -c 300 math-index.js; echo
+          out=$(lake query :literateHtml | tail -n 1)
+          echo "Verso output: $out"
+          # Every typeset formula must be valid KaTeX, or it shows up raw on the page.
+          node ../leantex/check_katex.js .lake/packages/verso/vendored-js/katex/katex.js "$out" \
+            math-index.js mini-math-index.js
+          ls "$out" | head
+
+      - name: Save Lake build
+        if: always() && steps.lake.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            src/main/lean/bhaskara/.lake
+            !src/main/lean/bhaskara/.lake/packages/mathlib/.lake
+          key: literate-lake-v1-bhaskara-${{ hashFiles('src/main/lean/bhaskara/lake-manifest.json', 'src/main/lean/bhaskara/lean-toolchain', 'src/main/lean/bhaskara/lakefile.toml') }}
