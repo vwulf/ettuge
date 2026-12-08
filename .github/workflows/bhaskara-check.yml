@@ -5,7 +5,7 @@ name: Bhaskara — build and check proofs (Mathlib)
 
 on:
   push:
-    branches: ["master", "bhaskara-wip"]
+    branches: ["master"]
     paths:
       - "src/main/lean/bhaskara/**"
       - "src/main/lean/leantex/**"
