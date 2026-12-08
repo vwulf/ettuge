@@ -175,15 +175,28 @@ Tucker) sets `a / 0 = 0`, so the *Līlāvatī*'s cancellation fails for it:
 #eval ((5 : ℚ) * 0 / 0, (5 : ℚ) / 0)
 
 /-!
-## §7. A field where the kept zero lives
+## §7. The kept zero in the surreals
 
-The theorems are about any ordered field with a positive infinitesimal. Mathlib
-has no surreal field at this version, but it has the hyperreals, and the kept
-zero is Mathlib's `ε = ω⁻¹` there:
+The theorems are about any ordered field with a positive infinitesimal. The
+surreal numbers are one: the combinatorial-games project builds them in Lean
+and proves they form a field. There the kept zero is `1/ω`, with `ω` the first
+infinite ordinal, a khahara is `a · ω`, and the examples run as before:
+-/
+
+#check surrealKha
+#math natCast_lt_surrealOmega
+#math surreal_khahara
+#math surreal_cancel
+#math surreal_khahara_add
+#math surreal_lilavati
+#math surreal_bija136_two
+#math surreal_bija135_none
+
+/-!
+Mathlib's hyperreals are another such field, with Mathlib's `ε = ω⁻¹`:
 -/
 
 #check hyperKha
-#check @hyperKha_ε
 #check @hyper_khahara
 
 end Bhaskara.Walkthrough

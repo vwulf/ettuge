@@ -13,6 +13,7 @@ docstrings_as_text = true
   "Bhaskara.Walkthrough",
   "Bhaskara.Basic",
   "Bhaskara.Bija",
+  "Bhaskara.Surreal",
   "Bhaskara.Hyperreal",
 ]
 

@@ -1,6 +1,7 @@
 import Bhaskara.Basic
 import Bhaskara.Bija
 import Bhaskara.Hyperreal
+import Bhaskara.Surreal
 
 /-!
 # Read the Verse, Almost: Bhāskara's zero
@@ -26,3 +27,4 @@ infinitesimal, in Lean 4 with Mathlib. Companion to the article
 #print axioms Bhaskara.bhaskara135
 #print axioms Bhaskara.no_idempotent_cancel
 #print axioms Bhaskara.hyperKha
+#print axioms Bhaskara.surrealKha

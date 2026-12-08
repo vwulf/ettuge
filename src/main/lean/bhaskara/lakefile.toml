@@ -28,3 +28,11 @@ rev = "v4.36.0"
 [[require]]
 name = "leantex"
 path = "../leantex"
+
+# The surreal numbers as a field (Violeta Hernández and others, Apache 2.0).
+# Pinned to the last commit on Lean v4.36.0; only the modules that
+# Bhaskara.Surreal imports are built.
+[[require]]
+name = "CombinatorialGames"
+git = "https://github.com/vihdzp/combinatorial-games"
+rev = "061f2c94f7d7be155dc479675e44effc190e538d"

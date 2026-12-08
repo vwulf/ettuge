@@ -24,6 +24,18 @@
    "configFile": "lakefile.toml"
   },
   {
+   "url": "https://github.com/vihdzp/combinatorial-games",
+   "type": "git",
+   "subDir": null,
+   "scope": "",
+   "rev": "061f2c94f7d7be155dc479675e44effc190e538d",
+   "name": "CombinatorialGames",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "061f2c94f7d7be155dc479675e44effc190e538d",
+   "inherited": false,
+   "configFile": "lakefile.toml"
+  },
+  {
    "url": "https://github.com/leanprover/verso",
    "type": "git",
    "subDir": null,

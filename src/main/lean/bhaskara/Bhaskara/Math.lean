@@ -1,7 +1,7 @@
 import LeanTeXMathlib
 import LeanTeX.Extra
 import LeanTeX.Commands
-import Bhaskara.Bija
+import Bhaskara
 
 /-!
 # `#math`: a theorem's statement, as mathematics
@@ -89,5 +89,9 @@ def fnName (name : String) : LatexAppPrinter
 @[latex_pp_app const.Bhaskara.lilavati] def pp_lilavati := fnName "L"
 @[latex_pp_app const.Bhaskara.bija135] def pp_bija135 := fnName "B_{135}"
 @[latex_pp_app const.Bhaskara.bija136] def pp_bija136 := fnName "B_{136}"
+
+/-- `surrealOmega` is `ω`; the surreal kept zero `surrealKha` is written `ε`. -/
+latex_pp_rules (kind := const.Bhaskara.surrealOmega) | _ => return LatexData.atomString "\\omega"
+latex_pp_rules (kind := const.Bhaskara.surrealKha) | _ => return LatexData.atomString "\\varepsilon"
 
 end Bhaskara.Math
