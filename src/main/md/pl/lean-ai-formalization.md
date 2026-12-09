@@ -1,6 +1,6 @@
 # Lean, Foundations, and the AI Formalization of Mathematics
 
-*Started Nov 1, 2026 · last updated Dec 7, 2026 · Vishwas*
+*Started Nov 1, 2026 · last updated Dec 9, 2026 · Vishwas*
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -208,7 +208,7 @@ From September to November 2026, AI agents formalized most of the landmark theor
 
 Other pieces: Meta's AutoformBot formalized 26 open textbooks into 45,000+ verified declarations ([arXiv 2605.29955](https://arxiv.org/html/2605.29955)); a constructive [ATLAS of finite simple groups](https://arxiv.org/pdf/2609.35847) in Lean; an independent [Renaissance Philanthropy CFSG project](https://www.renaissancephilanthropy.org/modular-humanai-approach-to-classification-of-finite-simple-groups) involving a GLS co-author.
 
-**CFSG's statement is itself hard to check.** Per [Buzzard](https://xenaproject.wordpress.com/2026/11/12/and-the-proof-is-checked-in-lean/), the statement of Axiom's CFSG imports over 250K lines in more than 900 files of the AI-generated Tau Ceti library, about 5,600 of them crucial. He knows of no one who has checked the definitions of the sporadic groups, so the strongest evidence the statement is right is that Axiom's code proves it. Statements can need large new definitions in general: a pull request formalizing the Hodge conjecture in DeepMind's Formal Conjectures needs over 10,000 lines on top of mathlib just to state it, because mathlib lacks the cycle class map.
+**CFSG's statement is itself hard to check.** Per [Buzzard](https://xenaproject.wordpress.com/2026/11/12/and-the-proof-is-checked-in-lean/), the statement of Axiom's CFSG imports over 250K lines in more than 900 files of the AI-generated [Tau Ceti](https://kim-em.github.io/SF-Lean-Meetup-20261208/) library (section 8), about 5,600 of them crucial. He knows of no one who has checked the definitions of the sporadic groups, so the strongest evidence the statement is right is that Axiom's code proves it. Statements can need large new definitions in general: a pull request formalizing the Hodge conjecture in DeepMind's Formal Conjectures needs over 10,000 lines on top of mathlib just to state it, because mathlib lacks the cycle class map.
 
 **Deep dives:** [RH and GRH, found with Claude in Lean](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-claim) · [Navier–Stokes blowup](https://vwulf.github.io/ettuge/Deep-Dives/math/ch4#navier-stokes) · [Yang–Mills existence](https://vwulf.github.io/ettuge/Deep-Dives/math/ch4#yang-mills) · [Meta's ATLAS](https://vwulf.github.io/ettuge/Deep-Dives/math/ch5#atlas)
 
@@ -335,6 +335,16 @@ Mathlib has not loosened its standards; consolidation is becoming a two-tier pip
 - **Review bandwidth:** generation scales with compute; volunteer review doesn't.
 - **Version drift:** mathlib renames weekly, so pinned AI repos rot quickly.
 - **Design judgment:** generality, definitions and API design remain largely human, which is why curated rebuilds like Imperial's FLT project continue alongside the AI proofs.
+
+**Tau Ceti: the AI-maintained library beside mathlib.** In ["Tau Ceti and Formal Commons"](https://kim-em.github.io/SF-Lean-Meetup-20261208/) (SF Lean Meetup, Dec 8, 2026), Kim Morrison (Lean FRO) described the consolidation route that has actually scaled.
+
+- **What it is:** a library shaped like mathlib but written and maintained by AI. It always defers to mathlib, and is meant to be the shared dependency many projects build on. Its advisory board is Birkbeck, Buzzard, Commelin, de Moura, Morrison and Roe, and it is incubated by the Lean FRO and the Mathlib Initiative.
+- **Scale:** about 15.0M lines on Dec 7, roughly 6× mathlib (2.35M lines, 958 contributors), growing by about "another mathlib" a week. Over 180 repositories depend on it, including Axiom's CFSG and DeepMind's formal-papers library; Axiom's Stacks uses mathlib only.
+- **Process:** human-written roadmaps set the targets and human-owned rubrics set the review criteria. An agent writes each PR, which must pass CI (build, lint, no `sorry`). A second agent reviews it adversarially, and a custom merge queue merges hundreds of PRs an hour, with AI repairing conflicts. One theorem went from roadmap to merge in about ten hours.
+- **Quality, measured by AI judges on samples:** 4.0% of theorems carry an unnecessary hypothesis (mathlib 2.0%); 1.11 repeated proof patterns per 1,000 lines (mathlib 0.82). Judges caught all 16 planted one-line bugs but only 5 of 7 narrowed definitions; agreement with human experts is still untested.
+- **Cost:** under $0.05 per merged line all in, funded by subscriptions, donors and a $3M Anthropic AI for Science grant. **Formal Commons** is the proposed community governance for Tau Ceti and the Mathlib Initiative's Formal Frontier.
+
+This answers the "still unsolved" items above only in part. Tau Ceti makes the AI library a reviewed, shared dependency rather than per-project copies; it does not make it human-reviewed, which is why section 6 still counts only mathlib and reviewed projects in its first column.
 
 [↑ Contents](#contents)
 
@@ -507,7 +517,7 @@ De Moura's framing: the logic was sound; the kernel's implementation was not. Th
 - The consistency of the set theory used for con-leche's model, and the official kernel that checked con-leche's own proof.
 - Statement fidelity, which no kernel addresses. Hales stresses this is the step humans must still do, usually easier than checking the proof, with Comparator to confirm no unexpected axioms.
 
-**Scaling is the open problem.** External checkers don't yet scale to today's projects (FLT 13M+ lines, Tau Ceti 3M+, General Courtade–Kumar 50M+, Axiom's CFSG 43M and Stacks 18M). Binary export formats and incremental external checking are needed.
+**Scaling is the open problem.** External checkers don't yet scale to today's projects (FLT 13M+ lines, Tau Ceti \~15M, General Courtade–Kumar 50M+, Axiom's CFSG 43M and Stacks 18M). Binary export formats and incremental external checking are needed.
 
 **Why it matters for this doc.** The trust story for AI-scale mathematics now has three layers: a verified kernel for the logic, diverse independent kernels for the implementation, and human review for statement fidelity. The first two are now largely automated; the third is the same bottleneck as sections 8 and 9.
 
@@ -750,7 +760,7 @@ Lean is still niche by repository count, but in the past year it reached the sam
 - **Against general languages:** Lean's stock is Nim-sized, but its new-repo rate now exceeds Haskell's and Scala's. Against the mainstream it is about 0.1% of Python's new repos.
 - **Against provers:** about 9× Rocq's and 40× Agda's new repos last year. Isabelle is understated, since most of its Archive of Formal Proofs is not on GitHub.
 
-**Few repos, but huge ones.** A handful of AI-generated projects dominate by volume: General Courtade–Kumar 50M+ lines, Axiom CFSG \~43M, Axiom Stacks \~18M, FLT \~13M, Tau Ceti 3M+, mathlib \~2.5M, the graph isomorphism proof \~0.46M, Lean core \~0.8M. Together that is \~130M lines, with each of the largest on the scale of the Linux kernel (\~40M lines of C), though inflated by AI verbosity (FLT is \~5× mathlib).
+**Few repos, but huge ones.** A handful of AI-generated projects dominate by volume: General Courtade–Kumar 50M+ lines, Axiom CFSG \~43M, Axiom Stacks \~18M, Tau Ceti \~15M (Dec 7), FLT \~13M, mathlib \~2.4M, the graph isomorphism proof \~0.46M, Lean core \~0.8M. Together that is \~140M lines, with each of the largest on the scale of the Linux kernel (\~40M lines of C), though inflated by AI verbosity (FLT is \~5× mathlib).
 
 Caveats: GitHub counts are approximate and label repos by majority language; "Lean" includes Lean 3; many new repos are likely small AI experiments; and these measure activity, not production use.
 
@@ -989,6 +999,7 @@ Sections 1–3 (foundations, HoTT, Rocq) draw on general knowledge of the system
 - [OpenAI math repository (Dec 4 release, smooth 4D Poincaré)](https://github.com/openai/math)
 - [alphaXiv: abc and Vojta conjectures, announced results and Lean statements (Dec 8, 2026)](https://www.alphaxiv.org/abs/2612.abc-vojta-announced-results)
 - [Bhatt and Kollár, Resolutions (IAS page, Dec 6, 2026)](https://www.math.ias.edu/~bhatt/resolutions/index.html)
+- [Kim Morrison, Tau Ceti and Formal Commons (SF Lean Meetup, Dec 8, 2026)](https://kim-em.github.io/SF-Lean-Meetup-20261208/)
 - [Alpöge, Remark (RH/GRH)](https://alpo.ge/remark.pdf)
 - [Lean and Mathlib communities, Lean verification of the Riemann Hypothesis (Nov 21, 2026)](https://leanprover-community.github.io/blog/posts/riemann-hypothesis/)
 - [leanprover-community/riemann-hypothesis: Comparator setup and mirror](https://github.com/leanprover-community/riemann-hypothesis)
