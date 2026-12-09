@@ -375,11 +375,19 @@ it is the best of the three.
 #check @pi_104348
 
 /-!
-## §7½. The arc for any tangent, and the √12 series
+## §7½. The arc for any tangent, and the √12 series (pp. 385–386)
 
 The series for π/4 is the case `x = 1` of a rule for any arc: if the
-tangent of an arc is `x`, the arc is `x − x³/3 + x⁵/5 − ⋯`. The proof
-divides the tangent segment `[0, x]` into bits instead of `[0, 1]`.
+tangent of an arc is `x`, the arc is `x − x³/3 + x⁵/5 − ⋯`. The
+*Kriyākramakarī* states it with the sine and cosine:
+
+    iṣṭa-jyā-tri-jyayor ghātāt koṭy-āptaṃ prathamaṃ phalam /
+    jyā-vargaṃ guṇakaṃ kṛtvā koṭi-vargaṃ ca hārakam // 1 //
+
+"the desired sine times the radius, divided by the cosine, is the first
+result; the square of the sine is the multiplier and the square of the
+cosine the divisor". The proof divides the tangent segment `[0, x]` into
+bits instead of `[0, 1]`.
 -/
 
 #math T
@@ -396,8 +404,15 @@ out, for every `x`. The series converges when `|x| ≤ 1`:
 #check @madhava_arctan
 
 /-!
-At `x = 1/√3` the arc is π/6. Six times the series gives a new series for
-π, in which each term is about a third of the one before:
+The next verse on p. 386 gives a new series for the circumference:
+
+    vyāsa-vargād ravi-hatāt padaṃ syāt prathamaṃ phalam /
+    tad-āditas tri-saṅkhyāptaṃ phalaṃ syād uttarottaram //
+
+"the square root of twelve (*ravi*, the sun, is 12) times the square of the
+diameter is the first result; each following result is the one before
+divided by three", then divided by `1, 3, 5, …` with alternating signs. It
+is the arctangent series at `x = 1/√3`, where the arc is π/6:
 -/
 
 #math arctan_inv_sqrt3
