@@ -585,7 +585,58 @@ The series for π/4 is one case of a rule for any arc. If the tangent of an arc 
 arctan x = x − x³/3 + x⁵/5 − x⁷/7 + ⋯     (|x| ≤ 1)
 ```
 
-the series now called the Mādhava–Gregory series. The *Kriyākramakarī* gives it as Mādhava's, together with a second series for π that follows from it (Roy; Plofker). I have not yet read these two verses in the scan of Sarma's edition, so they are not quoted here.
+the series now called the Mādhava–Gregory series. The *Kriyākramakarī* quotes it a few pages after the π series, introduced with *atha anenaiva nyāyena iṣṭajyāyāḥ cāpānayanam api śakyam*: "now, by this same reasoning, the arc of a desired sine can also be found." Here the commentary does not repeat Mādhava's name; the verses carry on from his series, and modern historians (Roy; Plofker) credit them to him.
+
+**The arc from its sine (pp. 385–386).**
+
+> इष्टज्यात्रिज्ययोर्घातात् कोट्याप्तं प्रथमं फलम् ।  
+> ज्यावर्गं गुणकं कृत्वा कोटिवर्गं च हारकम् ॥ १ ॥  
+> प्रथमादिफलेभ्योऽथ नेया फलततिर्मुहुः ।  
+> एकत्र्याद्योजसंख्याभिर्भक्तेष्वेतेष्वनुक्रमात् ॥ २ ॥  
+> ओजानां संयुतेस्त्यक्त्वा युग्मयोगं धनुर्भवेत् ।  
+> दोःकोट्योरल्पमेवेष्टं कल्पनीयमिह स्मृतम् ॥ ३ ॥  
+> लब्धीनामवसानं स्यात् नान्यथापि मुहुर्मुहुः ॥ ४ ॥  
+>
+> *iṣṭa-jyā-tri-jyayor ghātāt koṭy-āptaṃ prathamaṃ phalam /*  
+> *jyā-vargaṃ guṇakaṃ kṛtvā koṭi-vargaṃ ca hārakam // 1 //*  
+> *prathamādi-phalebhyo 'tha neyā phala-tatir muhuḥ /*  
+> *eka-try-ādy-oja-saṅkhyābhir bhakteṣv eteṣv anukramāt // 2 //*  
+> *ojānāṃ saṃyutes tyaktvā yugma-yogaṃ dhanur bhavet /*  
+> *doḥ-koṭyor alpam eveṣṭaṃ kalpanīyam iha smṛtam // 3 //*  
+> *labdhīnām avasānaṃ syāt nānyathāpi muhur muhuḥ // 4 //*  
+
+| words | meaning |
+|---|---|
+| *iṣṭa-jyā-tri-jyayor ghātāt koṭy-āptaṃ prathamaṃ phalam* | the desired sine times the radius, divided by the cosine (*koṭi*), is the first result |
+| *jyā-vargaṃ guṇakaṃ kṛtvā koṭi-vargaṃ ca hārakam* | making the square of the sine the multiplier and the square of the cosine the divisor |
+| *prathamādi-phalebhyo 'tha neyā phala-tatir muhuḥ* | from the first result on, the chain of results is to be found again and again |
+| *eka-try-ādy-oja-saṅkhyābhir bhakteṣv eteṣv anukramāt* | these being divided in order by the odd numbers one, three, and so on |
+| *ojānāṃ saṃyutes tyaktvā yugma-yogaṃ dhanur bhavet* | the sum of the even-placed ones taken from the sum of the odd-placed ones is the arc |
+| *doḥ-koṭyor alpam eveṣṭaṃ kalpanīyam iha smṛtam* | here the smaller of the sine and the cosine is to be taken as the desired one |
+| *labdhīnām avasānaṃ syāt nānyathāpi muhur muhuḥ* | (only so) do the results come to an end; not otherwise, however often (one goes on) |
+
+With radius 1, sine `s` and cosine `c`, the results are `s/c`, then `(s/c)·(s²/c²)`, and so on, divided by 1, 3, 5, …, with alternating signs: the arc is `t − t³/3 + t⁵/5 − ⋯` with `t = s/c`, the tangent. Verses 3 and 4 add the condition for convergence: use the smaller of sine and cosine as the "desired" one, since otherwise the results never die away. This is exactly the condition `|t| ≤ 1` of the Lean theorem below, and the rule to use the complementary arc beyond 45° ([the arc from its sine](#arc-from-sine)).
+
+**The √12 series (p. 386).** The next verse is introduced with *uktanyāyenaiva prakārāntareṇāpi paridhir ānetuṃ śakyaḥ*, "by the same reasoning the circumference can be found another way too":
+
+> व्यासवर्गाद् रविहतात् पदं स्यात् प्रथमं फलम् ।  
+> तदादितस्त्रिसंख्याप्तं फलं स्यादुत्तरोत्तरम् ॥  
+> रूपाद्ययुग्मसंख्याभिर्हृतेष्वेषु यथाक्रमम् ।  
+> विषमाणां युतेस्त्यक्त्वा समा हि परिधिर्भवेत् ॥  
+>
+> *vyāsa-vargād ravi-hatāt padaṃ syāt prathamaṃ phalam /*  
+> *tad-āditas tri-saṅkhyāptaṃ phalaṃ syād uttarottaram //*  
+> *rūpādy-ayugma-saṅkhyābhir hṛteṣv eṣu yathākramam /*  
+> *viṣamāṇāṃ yutes tyaktvā samā hi paridhir bhavet //*  
+
+| words | meaning |
+|---|---|
+| *vyāsa-vargād ravi-hatāt padaṃ syāt prathamaṃ phalam* | the square root of the square of the diameter times the sun (*ravi*, a word-numeral for 12, the twelve Ādityas) is the first result |
+| *tad-āditas tri-saṅkhyāptaṃ phalaṃ syād uttarottaram* | from it, each following result is the one before divided by three |
+| *rūpādy-ayugma-saṅkhyābhir hṛteṣv eṣu yathākramam* | these being divided in order by the odd numbers beginning with one |
+| *viṣamāṇāṃ yutes tyaktvā samā hi paridhir bhavet* | the even-placed ones taken from the sum of the odd-placed ones: that is the circumference |
+
+So the circumference of a circle of diameter `d` is `√(12d²) · (1 − 1/(3·3) + 1/(5·3²) − ⋯)`: with `d = 1`, the √12 series for π below. Sarma notes two manuscript variants on these pages: *muhuḥ kṛte* for *muhur muhuḥ* in verse 4, and *samānī* or *samāni* for *samā hi*. Neither changes the mathematics.
 
 **The proof is the one of [§4](#s4), on a different segment.** Divide the tangent from 0 to `x` into `n` parts, instead of the tangent from 0 to 1. Each bit now has width `x/n`, so the `p`-th power sum comes with a factor `x^(2p+1)`, and its leading term `1/(2p+1)` turns into the term `x^(2p+1)/(2p+1)` of the series. The power sums, the geometric series and its remainder are used exactly as before. In Lean ([`Madhava/Arctan.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Arctan.lean)), `T x N` is the partial sum with `N` terms:
 
@@ -627,7 +678,7 @@ theorem madhavaPi_by_series : |π - madhavaPi| < 1 / (2 * 10 ^ 11)
 
 With 22 terms the bound is about `2.5 × 10⁻¹²`, too wide for this check. Whether Mādhava computed his value this way, or with the corrected series of [§5½](#s5b), the texts do not say. Both routes are within reach of hand computation: 23 terms here, or 61 terms with the correction `F₃`.
 
-**The arc from its sine.** The *Kriyākramakarī* states the arctangent rule with the sine and cosine of the arc rather than its tangent. In Plofker's translation the first result is <q>the product of the desired Sine and the radius divided by the Cosine</q>. The square of the sine is then the multiplier and the square of the cosine the divisor, and the results are divided by 1, 3, 5, … and added and subtracted in turn. With radius 1 and sine `s`, the cosine is `√(1 − s²)`, so the rule computes the arc from its sine, `arcsin s`, as the arctangent series at `t = s/√(1 − s²)`. The series converges when `t ≤ 1`, that is, when the sine is at most the cosine: arcs up to an eighth of the circle. For a larger arc, applying the rule to the complementary arc, with sine and cosine exchanged, gives the rest. In Lean ([`Madhava/Arcsin.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Arcsin.lean)):
+<a id="arc-from-sine"></a>**The arc from its sine.** As the verses above show, the *Kriyākramakarī* states the arctangent rule with the sine and cosine of the arc rather than its tangent. With radius 1 and sine `s`, the cosine is `√(1 − s²)`, so the rule computes the arc from its sine, `arcsin s`, as the arctangent series at `t = s/√(1 − s²)`. The series converges when `t ≤ 1`, that is, when the sine is at most the cosine: arcs up to an eighth of the circle. For a larger arc, verse 3's instruction to take the smaller of the two means applying the rule to the complementary arc, with sine and cosine exchanged. In Lean ([`Madhava/Arcsin.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/madhava/Madhava/Arcsin.lean)):
 
 ```lean
 noncomputable def tanOf (s : ℝ) : ℝ := s / √(1 - s ^ 2)
@@ -646,7 +697,7 @@ The last line closes a loop: the arc whose sine is 1/2 is a twelfth of the circl
 
 ## 8. Next {#s8}
 
-- **The arctangent and √12 verses** of [§7½](#s7b), read in the scan and quoted.
+- Nothing pending for Mādhava's mathematics. The verses and results of this entry are all read from the scan and checked in Lean.
 
 [↑ Contents](#contents)
 
@@ -656,7 +707,7 @@ The last line closes a loop: the arc whose sine is 1/2 is a twelfth of the circl
 - John Stillwell, *The Story of Proof: Logic and the History of Mathematics*, Princeton University Press, 2022: §6.2 (power series for circular functions, pp. 115–117), §6.6 (power sums, pp. 128–130), §6.8 (rediscovery of the series for π, p. 138)
 - Harikrishna VJ, Vittal Rao, Srikrishna Bhat, *Madhava's Pi-Series in the Modern Context*, [arXiv:2602.14484](https://arxiv.org/abs/2602.14484) (2026): the *Yuktibhāṣā* proof in modern notation
 - Kim Plofker, *Mathematics in India*, Princeton University Press, 2009, pp. 235–246 (Stillwell's reference for the details)
-- K. V. Sarma (ed.), *Līlāvatī of Bhāskarācārya with the Kriyākramakarī of Śaṅkara and Nārāyaṇa*, Vishveshvaranand Vedic Research Institute, Hoshiarpur, 1975, pp. 377–390 ([scan, Internet Archive](https://archive.org/details/zNEE_lilavati-of-bhaskaracharya-with-kriya-karmakari-of-shankar-and-narayan-by-k.-v.-)): the verses of §3 and §7
+- K. V. Sarma (ed.), *Līlāvatī of Bhāskarācārya with the Kriyākramakarī of Śaṅkara and Nārāyaṇa*, Vishveshvaranand Vedic Research Institute, Hoshiarpur, 1975, pp. 377–390 ([scan, Internet Archive](https://archive.org/details/zNEE_lilavati-of-bhaskaracharya-with-kriya-karmakari-of-shankar-and-narayan-by-k.-v.-)): the verses of §3, §7 and §7½
 - [arXiv:2405.11134](https://arxiv.org/abs/2405.11134): which corrections the texts state, with the *Yuktidīpikā* verse numbers
 - Ranjan Roy, *Series and Products in the Development of Mathematics*, vol. 1, 2nd ed., Cambridge University Press, 2021, ch. 1: which series the *Kriyākramakarī* attributes to Mādhava, including the arctangent series and the √12 series
 - K. V. Sarma (ed. and tr.), *Gaṇita-Yukti-Bhāṣā* of Jyeṣṭhadeva, Hindustan Book Agency / Springer, 2008

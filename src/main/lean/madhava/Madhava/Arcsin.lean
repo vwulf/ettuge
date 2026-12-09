@@ -3,22 +3,28 @@ import Madhava.Arctan
 /-!
 # The arc from its sine
 
-The arctangent rule of `Arctan` is stated in the *Kriyākramakarī* with the
-sine and cosine of the arc, not its tangent. In Plofker's translation the
-first result is "the product of the desired Sine and the radius divided by
-the Cosine"; then the square of the sine is the multiplier and the square of
-the cosine the divisor, and the results are divided by `1, 3, 5, …` and
-added and subtracted in turn. In modern terms, with radius 1, sine `s` and
-cosine `√(1 − s²)`:
+The arctangent rule of `Arctan` is stated in the *Kriyākramakarī* (Sarma's
+edition, pp. 385–386) with the sine and cosine of the arc, not its tangent:
+
+    iṣṭa-jyā-tri-jyayor ghātāt koṭy-āptaṃ prathamaṃ phalam /
+    jyā-vargaṃ guṇakaṃ kṛtvā koṭi-vargaṃ ca hārakam // 1 //
+
+"the desired sine times the radius, divided by the cosine, is the first
+result; make the square of the sine the multiplier and the square of the
+cosine the divisor". The results are divided by `1, 3, 5, …` and added and
+subtracted in turn. In modern terms, with radius 1, sine `s` and cosine
+`√(1 − s²)`:
 
     arc = t − t³/3 + t⁵/5 − ⋯,     t = s/√(1 − s²).
 
 So the rule gives the arc from its sine, `arcsin s`, through `arctan` of the
 tangent `s/√(1 − s²)` (`madhava_arcsin`). The series converges when that
 tangent is at most 1, that is, when the sine is at most the cosine, `s² ≤ 1/2`:
-arcs up to an eighth of the circle. For a larger arc, the same rule applied
-to the complementary arc, with sine and cosine exchanged, gives the rest
-(`madhava_arcsin_swap`).
+arcs up to an eighth of the circle. Verse 3 says as much: *doḥ-koṭyor alpam
+eveṣṭaṃ kalpanīyam*, "take the smaller of the sine and the cosine as the
+desired one", for otherwise (verse 4) the results never come to an end. For a
+larger arc, the rule applied to the complementary arc, with sine and cosine
+exchanged, gives the rest (`madhava_arcsin_swap`).
 
 At `s = 1/2` the tangent is `1/√3` (`tanOf_half`), and the rule becomes the
 √12 series for π of `Arctan`.
