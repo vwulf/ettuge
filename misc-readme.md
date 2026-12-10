@@ -1,10 +1,10 @@
 ## Translation Task Status
 
-📊 **Current Status**: Translation work in progress - see [TRANSLATION_SUMMARY.md](TRANSLATION_SUMMARY.md) for quick overview or [TRANSLATION_STATUS.md](TRANSLATION_STATUS.md) for detailed report.
+✅ **Done**: the Kannada translation of Eke.md is [`Eke.kn.md`](src/main/md/kannada/Eke.kn.md), revised to follow DNS Bhat's word formation system.
 
-- **PR #6**: Kannada translation of Eke.md created
-- **Issue #7**: Revision needed to use DNS Bhat's word formation system
-- **Next Steps**: Revise translation to follow native Kannada methodology
+- **PR #6**: Kannada translation of Eke.md, merged Feb 18, 2026
+- **Issue #7**: revision to use DNS Bhat's word formation system, closed as completed Feb 18, 2026
+- History of the task: [TRANSLATION_SUMMARY.md](TRANSLATION_SUMMARY.md) and [TRANSLATION_STATUS.md](TRANSLATION_STATUS.md)
 
 ## YouTube Transcript Extraction
 

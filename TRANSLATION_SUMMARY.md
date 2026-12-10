@@ -1,6 +1,8 @@
 # Translation Task - Quick Summary
 
-## 📊 Status: IN PROGRESS - Revision Required
+> **Resolved.** PR #6 was merged and Issue #7 was closed as completed on Feb 18, 2026; the translation is [`Eke.kn.md`](src/main/md/kannada/Eke.kn.md). The report below is kept as a record of the task as it stood that day.
+
+## 📊 Status (Feb 18, 2026): revision required, since completed
 
 ### What's Been Done ✅
 - **PR #6 Created**: Kannada translation file `Eke.kn.md` with 220 lines

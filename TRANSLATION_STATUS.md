@@ -1,5 +1,7 @@
 # Translation Task Status Report
 
+> **Resolved.** PR #6 was merged and Issue #7 was closed as completed on Feb 18, 2026; the translation is [`Eke.kn.md`](src/main/md/kannada/Eke.kn.md). The report below is kept as a record of the task as it stood that day.
+
 **Date:** 2026-02-18  
 **Report Type:** Comprehensive Status Update on Kannada Translation Task
 

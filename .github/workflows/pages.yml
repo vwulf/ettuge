@@ -1009,17 +1009,17 @@ jobs:
           ESSAY_THREADS = [
               ('no-magic.md', 'No Magic: Lean All the Way Down', 1, [], [
                   ('docs/FP/lean-no-magic.md',            'No Magic: Sum Formula to Kernel (WIP)', 1),
-                  ('docs/FP/minilean.md',                 'MiniLean: No Magic in a Small Kernel (WIP)', 2),
-                  ('docs/FP/minilean-step-by-step.md',    'MiniLean, Step by Step (WIP)', 3),
+                  ('docs/FP/minilean.md',                 'MiniLean: No Magic in a Small Kernel', 2),
+                  ('docs/FP/minilean-step-by-step.md',    'MiniLean, Step by Step', 3),
                   ('docs/FP/minilean-validation.md',      'Validating MiniLean (WIP)', 4),
                   ('docs/FP/lean-primer.md',              'A Short Primer: Lambda Calculus, Semantics, Types', 5),
                   ('docs/FP/lean-type-theory-reading.md', "Lean's Type Theory: A Reading Outline (WIP)", 6),
               ]),
               ('read-the-verse.md', 'Read the Verse: Indian Mathematics', 2,
                ['/FP/bucket-read-the-verse', '/FP/bucket-read-the-verse.html'], [
-                  ('docs/FP/pingala-read-the-verse.md',   'Piṅgala: Sūtra to Lean Proof (WIP)', 1),
-                  ('docs/FP/virahanka-matra-meru.md',     'Virahāṅka: the Mātrā-meru (WIP)', 2),
-                  ('docs/FP/madhava-read-the-verse.md',   'Mādhava: the π Series (WIP)', 3),
+                  ('docs/FP/pingala-read-the-verse.md',   'Piṅgala: Sūtra to Lean Proof', 1),
+                  ('docs/FP/virahanka-matra-meru.md',     'Virahāṅka: the Mātrā-meru', 2),
+                  ('docs/FP/madhava-read-the-verse.md',   'Mādhava: the π Series', 3),
                   ('docs/FP/bhaskara-read-the-verse.md',  'Bhāskara: the Kept Zero, Almost (WIP)', 4),
                   ('docs/FP/katapayadi-phrases.md',       'Kaṭapayādi Phrases: Double Meanings (WIP)', 5),
                   ('docs/FP/panini-semantics-survey.md',  'Semantics in Pāṇini and Number Encodings (WIP)', 6),
