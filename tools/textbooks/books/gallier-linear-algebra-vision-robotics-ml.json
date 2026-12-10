@@ -4,388 +4,745 @@
   {
    "title": "Introduction",
    "start": 13,
-   "sections": [],
    "end": 16,
-   "summary": "Why linear algebra matters for these fields.",
+   "sections": [],
+   "summary": "A tour of what volume I covers and why: the standard theory up to the Jordan form, plus the topics the authors single out for vision, robotics and ML (Haar wavelets and Hadamard matrices, affine maps, norms and the matrix exponential, quaternions and SO(3), graph Laplacians, SVD with PCA, and eigenvalue algorithms). It also flags the themes treated in more depth than usual: duality, dual norms, the orthogonal and unitary groups, and the spectral theorems.",
    "terms": [
-    "motivation",
-    "applications"
+    "roadmap",
+    "applications",
+    "duality",
+    "dual norms",
+    "orthogonal group",
+    "unitary group",
+    "spectral theorems",
+    "slerp",
+    "graph Laplacian",
+    "PCA",
+    "QR algorithm"
    ]
   },
   {
    "title": "Vector Spaces, Bases, Linear Maps",
    "start": 17,
+   "end": 84,
    "sections": [
     {
      "title": "Motivations: Linear Combinations, Linear Independence, Rank",
      "start": 17,
      "end": 28,
-     "summary": ""
+     "summary": "Recasts a 3×3 linear system as asking whether a vector is a linear combination of the columns, then uses that view to motivate linear independence, rank, invertibility and the geometric picture of a system as intersecting planes. Ends with a preview of SVD, least squares, ridge and lasso regression, and PCA as later payoffs.",
+     "terms": [
+      "linear combination",
+      "linear system",
+      "column space",
+      "linear independence",
+      "rank",
+      "invertible matrix",
+      "singular matrix",
+      "transpose",
+      "orthogonal matrix",
+      "SVD",
+      "least squares",
+      "ridge regression",
+      "lasso",
+      "PCA"
+     ]
     },
     {
-     "title": "Vector Spaces P",
+     "title": "Vector Spaces",
      "start": 29,
      "end": 36,
-     "summary": ""
+     "summary": "Reviews the algebra underneath: monoids and groups (with GL(n) and SL(n) as examples), rings, fields and skew fields, then gives the axioms of a real (and general) vector space with standard examples.",
+     "terms": [
+      "monoid",
+      "group",
+      "abelian group",
+      "GL(n)",
+      "SL(n)",
+      "ring",
+      "field",
+      "skew field",
+      "Z/pZ",
+      "vector space axioms",
+      "scalar multiplication"
+     ]
     },
     {
-     "title": "Indexed Families; the Sum Notation i∈I ai",
+     "title": "Indexed Families; the Sum Notation Σ_{i∈I} a_i",
      "start": 37,
-     "end": 41,
-     "summary": ""
+     "end": 42,
+     "summary": "Explains why the book works with indexed families of vectors rather than sets, and makes sums over a finite index set well defined using associativity and commutativity.",
+     "terms": [
+      "sequence",
+      "indexed family",
+      "I-indexed family",
+      "sum notation",
+      "associativity",
+      "commutativity",
+      "generalized sums"
+     ]
     },
     {
      "title": "Linear Independence, Subspaces",
      "start": 42,
      "end": 48,
-     "summary": ""
+     "summary": "Defines linear combinations of families, linear independence and dependence, and subspaces, shows that the span of any set is the smallest subspace containing it, and contrasts linear with affine combinations.",
+     "terms": [
+      "linear combination",
+      "linear dependence",
+      "linear independence",
+      "subspace",
+      "span",
+      "affine combination",
+      "polynomial space R[X]"
+     ]
     },
     {
      "title": "Bases of a Vector Space",
      "start": 49,
      "end": 56,
-     "summary": ""
+     "summary": "Defines spanning families and bases, proves that every finitely generated space has a basis and that all bases have the same size via the replacement lemma, and introduces dimension, lines, planes and hyperplanes, coordinates, and positive and convex combinations along the way.",
+     "terms": [
+      "finite support",
+      "spanning family",
+      "generating family",
+      "basis",
+      "replacement lemma",
+      "Steinitz exchange",
+      "dimension",
+      "infinite dimension",
+      "hyperplane",
+      "k-plane",
+      "coordinates",
+      "convex combination",
+      "conic combination",
+      "Haar basis"
+     ]
     },
     {
      "title": "Matrices",
      "start": 57,
      "end": 62,
-     "summary": ""
+     "summary": "Defines m×n matrices over R or C, matrix sum, scalar multiple and product, the identity and transpose, invertibility (a one-sided inverse is enough for square matrices) and the elementary matrices Eij, with a side remark on modules over rings.",
+     "terms": [
+      "m×n matrix",
+      "matrix product",
+      "identity matrix",
+      "transpose",
+      "inverse matrix",
+      "nonsingular",
+      "left inverse",
+      "elementary matrix Eij",
+      "associativity of multiplication",
+      "modules",
+      "free module"
+     ]
     },
     {
      "title": "Linear Maps",
      "start": 63,
-     "end": 71,
-     "summary": ""
+     "end": 72,
+     "summary": "Defines linear maps, their image, kernel and rank, shows a linear map is fixed by its values on a basis, characterizes injective, surjective and bijective maps for finite dimension, and introduces Hom(E,F), endomorphisms, automorphisms and GL(E).",
+     "terms": [
+      "linear map",
+      "linear transformation",
+      "homomorphism",
+      "image",
+      "kernel",
+      "rank of a linear map",
+      "isomorphism",
+      "inverse map",
+      "Hom(E",
+      "F)",
+      "endomorphism",
+      "automorphism",
+      "general linear group GL(E)"
+     ]
     },
     {
      "title": "Linear Forms and the Dual Space",
      "start": 72,
-     "end": 84,
-     "summary": ""
+     "end": 74,
+     "summary": "Introduces the dual space of linear forms (covectors) with examples such as the differential, integration and the trace, defines coordinate forms, and proves that a finite-dimensional space has a dual basis. A fuller treatment comes in Chapter 10.",
+     "terms": [
+      "dual space",
+      "linear form",
+      "covector",
+      "coordinate form",
+      "dual basis",
+      "trace",
+      "bidual",
+      "Kronecker delta"
+     ]
     }
    ],
-   "end": 84,
-   "summary": "Vector spaces, bases and linear maps.",
-   "terms": [
-    "vector spaces",
-    "linear combinations",
-    "linear independence",
-    "bases",
-    "linear maps",
-    "quotient spaces",
-    "linear forms"
-   ]
+   "summary": "Builds the core vocabulary from scratch: groups, rings and fields, then vector spaces, linear independence, bases and dimension, matrices and their algebra, linear maps with kernel, image and rank, and finally linear forms and dual bases. It opens with a long motivating section that reads a linear system as a linear combination of columns and previews where the book is heading (SVD, least squares, ridge regression)."
   },
   {
    "title": "Matrices and Linear Maps",
    "start": 85,
+   "end": 112,
    "sections": [
     {
      "title": "Representation of Linear Maps by Matrices",
      "start": 85,
-     "end": 89,
-     "summary": ""
+     "end": 90,
+     "summary": "Given bases of E and F, records the images of the basis vectors of E as the columns of a matrix M(f), and explains the convention for indices and columns.",
+     "terms": [
+      "matrix of a linear map",
+      "bases",
+      "columns as images",
+      "coordinates",
+      "M(f)"
+     ]
     },
     {
      "title": "Composition of Linear Maps and Matrix Multiplication",
      "start": 90,
-     "end": 95,
-     "summary": ""
+     "end": 96,
+     "summary": "Proves that the matrix of a composition is the product of the matrices, so the map from Hom(E,F) to matrices is an isomorphism compatible with composition, and restates invertibility in terms of columns.",
+     "terms": [
+      "composition",
+      "matrix multiplication",
+      "algebra isomorphism",
+      "Hom(E",
+      "F) ≅ M(m",
+      "n)",
+      "invertible matrix",
+      "linearly independent columns"
+     ]
     },
     {
      "title": "Change of Basis Matrix",
      "start": 96,
      "end": 100,
-     "summary": ""
+     "summary": "Defines the change of basis matrix whose columns express the new basis in the old one, proves it is invertible, and shows how coordinates of a vector transform (with the inverse), with small examples in R² and in polynomials of degree 3.",
+     "terms": [
+      "change of basis matrix",
+      "transition matrix",
+      "new coordinates",
+      "old coordinates",
+      "invertibility",
+      "contravariance"
+     ]
     },
     {
      "title": "The Effect of a Change of Bases on Matrices",
      "start": 101,
-     "end": 112,
-     "summary": ""
+     "end": 105,
+     "summary": "Derives how the matrix of a linear map changes under new bases in the source and target, specializes to an endomorphism with one basis, and defines similar matrices.",
+     "terms": [
+      "change of bases",
+      "M'(f) = Q⁻¹ M(f) P",
+      "similar matrices",
+      "similarity",
+      "endomorphism",
+      "conjugation"
+     ]
     }
    ],
-   "end": 112,
-   "summary": "Matrices representing linear maps.",
-   "terms": [
-    "matrices",
-    "change of basis",
-    "similarity",
-    "composition"
-   ]
+   "summary": "Shows how a choice of bases turns every linear map into a matrix and composition into matrix multiplication, so that Hom(E,F) and matrices are isomorphic algebras. It then works out what happens to coordinates and to the matrix of a map when the bases change, ending with similar matrices."
   },
   {
    "title": "Haar Bases, Haar Wavelets, Hadamard Matrices",
    "start": 113,
+   "end": 138,
    "sections": [
     {
      "title": "Introduction to Signal Compression Using Haar Wavelets",
      "start": 113,
      "end": 114,
-     "summary": ""
+     "summary": "Compresses a length-4 signal by averaging and differencing, showing that this is a change to the Haar basis and that dropping small coefficients loses little.",
+     "terms": [
+      "Haar wavelets",
+      "signal compression",
+      "averaging",
+      "differencing",
+      "Haar coefficients",
+      "change of basis"
+     ]
     },
     {
      "title": "Haar Matrices, Scaling Properties of Haar Wavelets",
      "start": 115,
-     "end": 119,
-     "summary": ""
+     "end": 120,
+     "summary": "Generalizes the construction to signals of length 2ⁿ, defines the Haar matrix Wₙ, and views Haar vectors as piecewise constant functions obtained from a mother wavelet by scaling and shifting.",
+     "terms": [
+      "Haar basis",
+      "Haar matrix Wn",
+      "piecewise linear function plf",
+      "scaling function",
+      "mother wavelet",
+      "dilation",
+      "translation"
+     ]
     },
     {
      "title": "Kronecker Product Construction of Haar Matrices",
      "start": 120,
-     "end": 121,
-     "summary": ""
+     "end": 122,
+     "summary": "Builds Haar matrices recursively with the Kronecker product, which makes the orthogonality of their columns and the correctness of the fast transform evident.",
+     "terms": [
+      "Kronecker product",
+      "tensor product of matrices",
+      "recursive construction",
+      "orthogonal columns"
+     ]
     },
     {
      "title": "Multiresolution Signal Analysis with Haar Bases",
      "start": 122,
      "end": 124,
-     "summary": ""
+     "summary": "Explains how low-index Haar coefficients carry coarse information and high-index ones carry detail, so a signal can be approximated at several resolutions.",
+     "terms": [
+      "multiresolution analysis",
+      "coarse and fine detail",
+      "approximation",
+      "wavelet coefficients"
+     ]
     },
     {
      "title": "Haar Transform for Digital Images",
      "start": 125,
      "end": 130,
-     "summary": ""
+     "summary": "Normalizes the Haar transform into an orthogonal matrix and applies it to the rows and columns of an image, then compresses by thresholding small coefficients.",
+     "terms": [
+      "normalized Haar transform",
+      "orthogonal matrix",
+      "2D Haar transform",
+      "digital images",
+      "image compression",
+      "thresholding"
+     ]
     },
     {
      "title": "Hadamard Matrices",
      "start": 131,
-     "end": 138,
-     "summary": ""
+     "end": 132,
+     "summary": "Defines Hadamard matrices (±1 entries with orthogonal columns), shows their size must be 1, 2 or a multiple of 4, and gives Sylvester's doubling construction and its link to Walsh functions.",
+     "terms": [
+      "Hadamard matrix",
+      "Sylvester construction",
+      "Walsh functions",
+      "Walsh–Hadamard matrix",
+      "Hadamard conjecture",
+      "orthogonal columns"
+     ]
     }
    ],
-   "end": 138,
-   "summary": "Haar wavelets and Hadamard matrices.",
-   "terms": [
-    "Haar basis",
-    "wavelets",
-    "image compression",
-    "Hadamard matrices"
-   ]
+   "summary": "A worked application chapter: Haar wavelets as a change of basis for compressing signals and images, built up from vectors of length 4 to length 2ⁿ and to matrices, followed by Hadamard matrices. It shows how a well-chosen orthogonal basis separates coarse from fine detail."
   },
   {
    "title": "Direct Sums, Rank-Nullity Theorem, Affine Maps",
    "start": 139,
+   "end": 182,
    "sections": [
     {
      "title": "Direct Products",
      "start": 139,
-     "end": 139,
-     "summary": ""
+     "end": 140,
+     "summary": "Defines the direct product of several vector spaces with its projections and injections.",
+     "terms": [
+      "direct product",
+      "product space",
+      "projections",
+      "injections"
+     ]
     },
     {
      "title": "Sums and Direct Sums",
      "start": 140,
      "end": 144,
-     "summary": ""
+     "summary": "Defines the sum of subspaces and when it is direct, gives equivalent tests (unique decomposition, trivial intersections, dimensions add), and introduces invariant subspaces.",
+     "terms": [
+      "sum of subspaces",
+      "direct sum",
+      "internal direct sum",
+      "unique decomposition",
+      "complement",
+      "invariant subspace",
+      "dim(U⊕V)"
+     ]
     },
     {
      "title": "Matrices of Linear Maps and Multiplication by Blocks",
      "start": 145,
-     "end": 157,
-     "summary": ""
+     "end": 158,
+     "summary": "Relates direct sums to projections and idempotent maps, represents maps between direct sums by block matrices, and justifies block multiplication carefully, including partitions that are not contiguous, with many examples.",
+     "terms": [
+      "projection",
+      "idempotent map",
+      "block matrix",
+      "block multiplication",
+      "partition of index sets",
+      "triangular matrices"
+     ]
     },
     {
      "title": "The Rank-Nullity Theorem; Grassmann’s Relation",
      "start": 158,
-     "end": 165,
-     "summary": ""
+     "end": 166,
+     "summary": "Proves the rank–nullity theorem and derives Grassmann's relation for dim(U+V), the characterization of hyperplanes as kernels of nonzero linear forms, and the equivalence of injective and surjective for maps between spaces of equal finite dimension; defines the rank of a matrix.",
+     "terms": [
+      "rank-nullity theorem",
+      "nullity",
+      "Grassmann's relation",
+      "dimension formula",
+      "hyperplane",
+      "kernel of a linear form",
+      "rank of a matrix",
+      "injective iff surjective"
+     ]
     },
     {
      "title": "Affine Maps",
      "start": 166,
-     "end": 182,
-     "summary": ""
+     "end": 172,
+     "summary": "Introduces translations and affine combinations, defines affine maps as maps preserving them (equivalently linear part plus translation), and shows how to treat them as linear maps one dimension up with an (n+1)×(n+1) matrix, together with affine frames and affine spaces.",
+     "terms": [
+      "translation",
+      "affine combination",
+      "barycentric combination",
+      "affine map",
+      "linear part",
+      "affine frame",
+      "affine space",
+      "(n+1)×(n+1) matrix representation"
+     ]
     }
    ],
-   "end": 182,
-   "summary": "Direct sums, rank–nullity and affine maps.",
-   "terms": [
-    "direct sum",
-    "rank-nullity theorem",
-    "projections",
-    "affine maps"
-   ]
+   "summary": "Covers ways of combining subspaces and the counting theorems that follow from them: direct products and direct sums, block matrices, the rank–nullity theorem and Grassmann's relation, and the rank of a matrix. It closes with affine maps, which are linear maps plus a translation and are central in robotics and vision."
   },
   {
    "title": "Determinants",
    "start": 183,
+   "end": 220,
    "sections": [
     {
      "title": "Permutations, Signature of a Permutation",
      "start": 183,
      "end": 187,
-     "summary": ""
+     "summary": "Defines permutations, writes them as products of transpositions, and defines the sign of a permutation and shows it equals the parity of the number of inversions.",
+     "terms": [
+      "permutation",
+      "symmetric group",
+      "transposition",
+      "basic transposition",
+      "signature",
+      "sign",
+      "parity",
+      "inversions",
+      "two-line notation",
+      "one-line notation"
+     ]
     },
     {
      "title": "Alternating Multilinear Maps",
      "start": 188,
      "end": 191,
-     "summary": ""
+     "summary": "Defines multilinear, symmetric and alternating maps and shows that an alternating map changes sign under swapping arguments and vanishes on dependent families.",
+     "terms": [
+      "multilinear map",
+      "n-linear form",
+      "bilinear map",
+      "symmetric map",
+      "alternating map",
+      "skew-symmetric"
+     ]
     },
     {
      "title": "Definition of a Determinant",
      "start": 192,
      "end": 200,
-     "summary": ""
+     "summary": "Defines determinants as normalized alternating multilinear maps, constructs them by cofactor (Laplace) expansion, proves uniqueness and the permutation formula, and derives det(Aᵀ) = det(A), det(AB) = det(A)det(B), volume of a parallelotope, Vandermonde and triangular determinants.",
+     "terms": [
+      "determinant",
+      "Laplace expansion",
+      "cofactor",
+      "permutation formula",
+      "det of transpose",
+      "multiplicativity",
+      "parallelotope",
+      "volume",
+      "Vandermonde determinant",
+      "triangular matrix"
+     ]
     },
     {
      "title": "Inverse Matrices and Determinants",
      "start": 201,
      "end": 202,
-     "summary": ""
+     "summary": "Defines the adjugate matrix and proves A·adj(A) = det(A)·I, so a matrix over a commutative ring is invertible exactly when its determinant is a unit.",
+     "terms": [
+      "adjugate",
+      "classical adjoint",
+      "minor",
+      "cofactor matrix",
+      "inverse formula",
+      "commutative ring",
+      "unit"
+     ]
     },
     {
      "title": "Systems of Linear Equations and Determinants",
      "start": 203,
      "end": 205,
-     "summary": ""
+     "summary": "Shows that columns are independent iff the determinant is nonzero and gives Cramer's rules for solving a square system, plus the criterion for nontrivial solutions of Ax = 0.",
+     "terms": [
+      "Cramer's rule",
+      "linear system",
+      "nonzero determinant",
+      "homogeneous system",
+      "nontrivial solution"
+     ]
     },
     {
      "title": "Determinant of a Linear Map",
      "start": 206,
      "end": 206,
-     "summary": ""
+     "summary": "Defines the determinant of an endomorphism through any matrix representing it, independent of basis, and the special linear group SL(E).",
+     "terms": [
+      "determinant of a linear map",
+      "basis independence",
+      "SL(E)",
+      "special linear group"
+     ]
     },
     {
      "title": "The Cayley–Hamilton Theorem",
      "start": 206,
      "end": 211,
-     "summary": ""
+     "summary": "Defines the characteristic polynomial and proves the Cayley–Hamilton theorem (a matrix satisfies its own characteristic polynomial), for matrices over commutative rings and for linear maps, introducing eigenvalues as its roots.",
+     "terms": [
+      "characteristic polynomial",
+      "Cayley–Hamilton theorem",
+      "eigenvalues",
+      "adjugate proof"
+     ]
     },
     {
      "title": "Permanents",
      "start": 212,
      "end": 214,
-     "summary": ""
-    },
-    {
-     "title": "Further Readings",
-     "start": 215,
-     "end": 220,
-     "summary": ""
+     "summary": "Introduces the permanent, the sign-free analogue of the determinant, notes that computing it is #P-complete, and mentions the Van der Waerden bound for doubly stochastic matrices.",
+     "terms": [
+      "permanent",
+      "#P-complete",
+      "perfect matchings",
+      "Van der Waerden conjecture",
+      "doubly stochastic matrix"
+     ]
     }
    ],
-   "end": 220,
-   "summary": "Determinants.",
-   "terms": [
-    "determinants",
-    "permutations",
-    "Cramer rule",
-    "characteristic polynomial",
-    "Cayley-Hamilton"
-   ]
+   "summary": "Develops determinants from scratch: permutations and their sign, alternating multilinear maps, existence and uniqueness of the determinant, and its standard properties. Applications include inverses via the adjugate, Cramer's rule, determinants of linear maps, and the Cayley–Hamilton theorem; permanents close the chapter."
   },
   {
    "title": "Gaussian Elimination, LU, Cholesky, Echelon Form",
    "start": 221,
+   "end": 300,
    "sections": [
     {
      "title": "Motivating Example: Curve Interpolation",
      "start": 221,
      "end": 224,
-     "summary": ""
+     "summary": "Motivates linear systems with C² cubic spline interpolation by Bézier segments, which leads to a tridiagonal system for the control points.",
+     "terms": [
+      "curve interpolation",
+      "cubic spline",
+      "Bézier curve",
+      "control points",
+      "C² continuity",
+      "tridiagonal system"
+     ]
     },
     {
      "title": "Gaussian Elimination",
      "start": 225,
-     "end": 229,
-     "summary": ""
+     "end": 230,
+     "summary": "Describes Gaussian elimination step by step: choosing a nonzero pivot, swapping rows when needed, eliminating below the pivot, and back substitution on the resulting upper triangular system.",
+     "terms": [
+      "Gaussian elimination",
+      "pivot",
+      "pivoting",
+      "row swap",
+      "upper triangular",
+      "back substitution"
+     ]
     },
     {
      "title": "Elementary Matrices and Row Operations",
      "start": 230,
      "end": 232,
-     "summary": ""
+     "summary": "Expresses each elimination step as multiplication by an elementary matrix (row swap, scaling, adding a multiple of a row), which turns elimination into a matrix factorization.",
+     "terms": [
+      "elementary matrix",
+      "row operations",
+      "permutation matrix",
+      "elimination matrix"
+     ]
     },
     {
-     "title": "LU -Factorization",
+     "title": "LU-Factorization",
      "start": 233,
      "end": 238,
-     "summary": ""
+     "summary": "Shows that an invertible matrix whose leading principal minors are nonzero factors as A = LU with L unit lower triangular, gives the LDU variant, and works examples.",
+     "terms": [
+      "LU factorization",
+      "unit lower triangular",
+      "upper triangular",
+      "leading principal minors",
+      "LDU factorization",
+      "Gauss-Jordan factorization"
+     ]
     },
     {
-     "title": "P A = LU Factorization",
+     "title": "PA = LU Factorization",
      "start": 239,
      "end": 246,
-     "summary": ""
+     "summary": "Proves that every invertible matrix has a factorization PA = LU after a row permutation, and gives a practical algorithm that tracks P, L and U during elimination, with worked examples.",
+     "terms": [
+      "PA = LU",
+      "permutation matrix",
+      "row exchanges",
+      "LU with pivoting",
+      "algorithm"
+     ]
     },
     {
-     "title": "Proof of Theorem 7.5 ~",
+     "title": "Proof of Theorem 7.5 (advanced)",
      "start": 247,
-     "end": 251,
-     "summary": ""
+     "end": 252,
+     "summary": "Gives the full proof of the PA = LU theorem (the authors mark it as skippable).",
+     "terms": [
+      "proof of PA = LU",
+      "elimination invariants"
+     ]
     },
     {
      "title": "Dealing with Roundoff Errors; Pivoting Strategies",
      "start": 252,
      "end": 253,
-     "summary": ""
+     "summary": "Shows how tiny pivots amplify roundoff error and introduces partial and complete pivoting, noting that diagonally dominant matrices need no pivoting.",
+     "terms": [
+      "roundoff error",
+      "partial pivoting",
+      "complete pivoting",
+      "numerical stability",
+      "diagonally dominant matrix"
+     ]
     },
     {
      "title": "Gaussian Elimination of Tridiagonal Matrices",
      "start": 254,
      "end": 255,
-     "summary": ""
+     "summary": "Treats tridiagonal systems, relating the pivots to ratios of leading principal minors given by a three-term recurrence, and giving the linear-time LU solve.",
+     "terms": [
+      "tridiagonal matrix",
+      "three-term recurrence",
+      "leading principal minors",
+      "linear-time solver",
+      "Thomas algorithm"
+     ]
     },
     {
      "title": "SPD Matrices and the Cholesky Decomposition",
      "start": 256,
      "end": 264,
-     "summary": ""
+     "summary": "Defines symmetric (and Hermitian) positive definite matrices, proves the Cholesky factorization A = BBᵀ with B lower triangular, gives the algorithm, and lists equivalent tests for positive definiteness including Sylvester's criterion.",
+     "terms": [
+      "SPD matrix",
+      "HPD matrix",
+      "positive definite",
+      "Cholesky factorization",
+      "Schur complement",
+      "Sylvester's criterion",
+      "leading principal minors"
+     ]
     },
     {
      "title": "Reduced Row Echelon Form",
      "start": 265,
      "end": 270,
-     "summary": ""
+     "summary": "Defines reduced row echelon form, shows every matrix can be brought to it by row operations, and proves the rank equals the number of pivots.",
+     "terms": [
+      "reduced row echelon form",
+      "rref",
+      "pivot",
+      "row operations",
+      "rank equals pivots",
+      "row rank"
+     ]
     },
     {
      "title": "RREF, Free Variables, Homogeneous Systems",
      "start": 271,
      "end": 273,
-     "summary": ""
+     "summary": "Uses the rref of the augmented matrix to decide solvability, separates pivot and free variables, shows homogeneous systems with more unknowns than equations have nonzero solutions, and computes inverses by row reduction.",
+     "terms": [
+      "augmented matrix",
+      "consistency",
+      "free variables",
+      "pivot variables",
+      "homogeneous system",
+      "nontrivial solution",
+      "matrix inverse by row reduction"
+     ]
     },
     {
      "title": "Uniqueness of RREF",
      "start": 274,
      "end": 275,
-     "summary": ""
+     "summary": "Proves that the reduced row echelon form of a matrix is unique.",
+     "terms": [
+      "uniqueness of rref",
+      "row equivalence"
+     ]
     },
     {
      "title": "Solving Linear Systems Using RREF",
      "start": 276,
-     "end": 281,
-     "summary": ""
+     "end": 282,
+     "summary": "Reads off a particular solution and a basis of the kernel from the rref, so every solution is particular plus kernel, illustrated by computing a basis of 4×4 magic squares.",
+     "terms": [
+      "particular solution",
+      "kernel basis",
+      "null space",
+      "general solution",
+      "magic squares"
+     ]
     },
     {
      "title": "Elementary Matrices and Columns Operations",
      "start": 282,
      "end": 282,
-     "summary": ""
+     "summary": "Applies the same ideas to column operations, giving the rank normal form and showing a matrix and its transpose have the same rank.",
+     "terms": [
+      "column operations",
+      "rank normal form",
+      "rank of transpose",
+      "row rank equals column rank"
+     ]
     },
     {
-     "title": "Transvections and Dilatations ~",
+     "title": "Transvections and Dilatations (advanced)",
      "start": 283,
-     "end": 300,
-     "summary": ""
+     "end": 288,
+     "summary": "Introduces transvections and dilatations as the geometric versions of elementary matrices and proves that they generate GL(n) and that transvections generate SL(n) (marked as advanced).",
+     "terms": [
+      "transvection",
+      "dilatation",
+      "hyperplane",
+      "generators of GL(n)",
+      "generators of SL(n)"
+     ]
     }
    ],
-   "end": 300,
-   "summary": "Solving linear systems.",
-   "terms": [
-    "Gaussian elimination",
-    "LU factorization",
-    "Cholesky",
-    "reduced row echelon form",
-    "transvections"
-   ]
+   "summary": "The direct methods for solving linear systems: Gaussian elimination and its matrix form as LU and PA = LU factorizations, pivoting for roundoff, the tridiagonal case, and the Cholesky factorization of symmetric positive definite matrices. The second half treats reduced row echelon form, free variables, kernels and particular solutions, and ends with transvections and dilatations generating GL(n) and SL(n)."
   },
   {
    "title": "Vector Norms and Matrix Norms",
    "start": 301,
+   "end": 350,
    "sections": [
     {
      "title": "Normed Vector Spaces",
@@ -426,17 +783,16 @@
     {
      "title": "Limits of Sequences and Series",
      "start": 337,
-     "end": 339,
+     "end": 340,
      "summary": ""
     },
     {
      "title": "The Matrix Exponential",
      "start": 340,
-     "end": 350,
+     "end": 342,
      "summary": ""
     }
    ],
-   "end": 350,
    "summary": "Norms.",
    "terms": [
     "vector norms",
@@ -448,6 +804,7 @@
   {
    "title": "Iterative Methods for Solving Linear Systems",
    "start": 351,
+   "end": 374,
    "sections": [
     {
      "title": "Convergence of Sequences of Vectors and Matrices",
@@ -458,13 +815,13 @@
     {
      "title": "Convergence of Iterative Methods",
      "start": 354,
-     "end": 355,
+     "end": 356,
      "summary": ""
     },
     {
      "title": "Methods of Jacobi, Gauss–Seidel, and Relaxation",
      "start": 356,
-     "end": 363,
+     "end": 364,
      "summary": ""
     },
     {
@@ -476,11 +833,10 @@
     {
      "title": "Convergence Methods for Tridiagonal Matrices",
      "start": 367,
-     "end": 374,
+     "end": 370,
      "summary": ""
     }
    ],
-   "end": 374,
    "summary": "Iterative solvers.",
    "terms": [
     "Jacobi",
@@ -492,15 +848,16 @@
   {
    "title": "The Dual Space and Duality",
    "start": 375,
+   "end": 408,
    "sections": [
     {
-     "title": "The Dual Space E ∗ and Linear Forms",
+     "title": "The Dual Space E* and Linear Forms",
      "start": 375,
-     "end": 381,
+     "end": 382,
      "summary": ""
     },
     {
-     "title": "Pairing and Duality Between E and E ∗",
+     "title": "Pairing and Duality Between E and E*",
      "start": 382,
      "end": 386,
      "summary": ""
@@ -508,13 +865,13 @@
     {
      "title": "The Duality Theorem and Some Consequences",
      "start": 387,
-     "end": 391,
+     "end": 392,
      "summary": ""
     },
     {
      "title": "The Bidual and Canonical Pairings",
      "start": 392,
-     "end": 393,
+     "end": 394,
      "summary": ""
     },
     {
@@ -526,23 +883,22 @@
     {
      "title": "Transpose of a Linear Map and of a Matrix",
      "start": 395,
-     "end": 399,
+     "end": 400,
      "summary": ""
     },
     {
      "title": "Properties of the Double Transpose",
      "start": 400,
-     "end": 401,
+     "end": 402,
      "summary": ""
     },
     {
      "title": "The Four Fundamental Subspaces",
      "start": 402,
-     "end": 408,
+     "end": 404,
      "summary": ""
     }
    ],
-   "end": 408,
    "summary": "Dual spaces.",
    "terms": [
     "dual space",
@@ -554,11 +910,12 @@
   {
    "title": "Euclidean Spaces",
    "start": 409,
+   "end": 462,
    "sections": [
     {
      "title": "Inner Products, Euclidean Spaces",
      "start": 409,
-     "end": 417,
+     "end": 418,
      "summary": ""
     },
     {
@@ -582,13 +939,13 @@
     {
      "title": "Linear Isometries (Orthogonal Transformations)",
      "start": 435,
-     "end": 437,
+     "end": 438,
      "summary": ""
     },
     {
      "title": "The Orthogonal Group, Orthogonal Matrices",
      "start": 438,
-     "end": 439,
+     "end": 440,
      "summary": ""
     },
     {
@@ -600,17 +957,16 @@
     {
      "title": "QR-Decomposition for Invertible Matrices",
      "start": 443,
-     "end": 447,
+     "end": 448,
      "summary": ""
     },
     {
      "title": "Some Applications of Euclidean Geometry",
      "start": 448,
-     "end": 462,
+     "end": 448,
      "summary": ""
     }
    ],
-   "end": 462,
    "summary": "Euclidean spaces.",
    "terms": [
     "inner product",
@@ -623,21 +979,21 @@
   {
    "title": "QR-Decomposition for Arbitrary Matrices",
    "start": 463,
+   "end": 484,
    "sections": [
     {
      "title": "Orthogonal Reflections",
      "start": 463,
-     "end": 467,
+     "end": 468,
      "summary": ""
     },
     {
      "title": "QR-Decomposition Using Householder Matrices",
      "start": 468,
-     "end": 484,
+     "end": 477,
      "summary": ""
     }
    ],
-   "end": 484,
    "summary": "QR decomposition.",
    "terms": [
     "QR",
@@ -647,11 +1003,12 @@
   {
    "title": "Hermitian Spaces",
    "start": 485,
+   "end": 524,
    "sections": [
     {
      "title": "Hermitian Spaces, Pre-Hilbert Spaces",
      "start": 485,
-     "end": 493,
+     "end": 494,
      "summary": ""
     },
     {
@@ -669,7 +1026,7 @@
     {
      "title": "The Unitary Group, Unitary Matrices",
      "start": 501,
-     "end": 503,
+     "end": 504,
      "summary": ""
     },
     {
@@ -687,11 +1044,10 @@
     {
      "title": "Dual Norms",
      "start": 512,
-     "end": 524,
+     "end": 518,
      "summary": ""
     }
    ],
-   "end": 524,
    "summary": "Hermitian spaces.",
    "terms": [
     "Hermitian inner product",
@@ -702,6 +1058,7 @@
   {
    "title": "Eigenvectors and Eigenvalues",
    "start": 525,
+   "end": 556,
    "sections": [
     {
      "title": "Eigenvectors and Eigenvalues of a Linear Map",
@@ -730,11 +1087,10 @@
     {
      "title": "Eigenvalues of the Matrix Exponential",
      "start": 543,
-     "end": 556,
+     "end": 544,
      "summary": ""
     }
    ],
-   "end": 556,
    "summary": "Eigenvalues and eigenvectors.",
    "terms": [
     "eigenvalues",
@@ -747,6 +1103,7 @@
   {
    "title": "Unit Quaternions and Rotations in SO(3)",
    "start": 557,
+   "end": 580,
    "sections": [
     {
      "title": "The Group SU(2) and the Skew Field H of Quaternions",
@@ -757,13 +1114,13 @@
     {
      "title": "Representation of Rotation in SO(3) By Quaternions in SU(2)",
      "start": 559,
-     "end": 563,
+     "end": 564,
      "summary": ""
     },
     {
-     "title": "Matrix Representation of the Rotation rq",
+     "title": "Matrix Representation of the Rotation r_q",
      "start": 564,
-     "end": 565,
+     "end": 566,
      "summary": ""
     },
     {
@@ -779,19 +1136,18 @@
      "summary": ""
     },
     {
-     "title": "Quaternion Interpolation ~",
+     "title": "Quaternion Interpolation (advanced)",
      "start": 572,
-     "end": 573,
+     "end": 574,
      "summary": ""
     },
     {
      "title": "Nonexistence of a “Nice” Section from SO(3) to SU(2)",
      "start": 574,
-     "end": 580,
+     "end": 576,
      "summary": ""
     }
    ],
-   "end": 580,
    "summary": "Rotations via quaternions.",
    "terms": [
     "unit quaternions",
@@ -803,6 +1159,7 @@
   {
    "title": "Spectral Theorems",
    "start": 581,
+   "end": 616,
    "sections": [
     {
      "title": "Introduction",
@@ -843,11 +1200,10 @@
     {
      "title": "The Courant–Fischer Theorem; Perturbation Results",
      "start": 606,
-     "end": 616,
+     "end": 608,
      "summary": ""
     }
    ],
-   "end": 616,
    "summary": "Spectral theorems.",
    "terms": [
     "normal matrices",
@@ -860,6 +1216,7 @@
   {
    "title": "Computing Eigenvalues and Eigenvectors",
    "start": 617,
+   "end": 646,
    "sections": [
     {
      "title": "The Basic QR Algorithm",
@@ -876,13 +1233,13 @@
     {
      "title": "Making the QR Method More Efficient Using Shifts",
      "start": 631,
-     "end": 635,
+     "end": 636,
      "summary": ""
     },
     {
      "title": "Krylov Subspaces; Arnoldi Iteration",
      "start": 636,
-     "end": 639,
+     "end": 640,
      "summary": ""
     },
     {
@@ -894,17 +1251,16 @@
     {
      "title": "The Hermitian Case; Lanczos Iteration",
      "start": 641,
-     "end": 641,
+     "end": 642,
      "summary": ""
     },
     {
      "title": "Power Methods",
      "start": 642,
-     "end": 646,
+     "end": 644,
      "summary": ""
     }
    ],
-   "end": 646,
    "summary": "Numerical eigenvalue methods.",
    "terms": [
     "QR algorithm",
@@ -919,6 +1275,7 @@
   {
    "title": "Graphs and Graph Laplacians; Basic Facts",
    "start": 647,
+   "end": 670,
    "sections": [
     {
      "title": "Directed Graphs, Undirected Graphs, Weighted Graphs",
@@ -941,11 +1298,10 @@
     {
      "title": "Graph Clustering Using Normalized Cuts",
      "start": 665,
-     "end": 670,
+     "end": 666,
      "summary": ""
     }
    ],
-   "end": 670,
    "summary": "Graphs and Laplacians.",
    "terms": [
     "graph Laplacian",
@@ -956,21 +1312,21 @@
   {
    "title": "Spectral Graph Drawing",
    "start": 671,
+   "end": 680,
    "sections": [
     {
      "title": "Graph Drawing and Energy Minimization",
      "start": 671,
-     "end": 673,
+     "end": 674,
      "summary": ""
     },
     {
      "title": "Examples of Graph Drawings",
      "start": 674,
-     "end": 680,
+     "end": 678,
      "summary": ""
     }
    ],
-   "end": 680,
    "summary": "Spectral graph drawing.",
    "terms": [
     "spectral drawing",
@@ -980,9 +1336,10 @@
   {
    "title": "Singular Value Decomposition and Polar Form",
    "start": 681,
+   "end": 702,
    "sections": [
     {
-     "title": "Properties of f ◦ f",
+     "title": "Properties of f* ∘ f",
      "start": 681,
      "end": 686,
      "summary": ""
@@ -1008,11 +1365,10 @@
     {
      "title": "Ky Fan Norms and Schatten Norms",
      "start": 697,
-     "end": 702,
+     "end": 697,
      "summary": ""
     }
    ],
-   "end": 702,
    "summary": "Singular value decomposition.",
    "terms": [
     "SVD",
@@ -1022,6 +1378,7 @@
   {
    "title": "Applications of SVD and Pseudo-Inverses",
    "start": 703,
+   "end": 736,
    "sections": [
     {
      "title": "Least Squares Problems and the Pseudo-Inverse",
@@ -1044,17 +1401,16 @@
     {
      "title": "Principal Components Analysis (PCA)",
      "start": 717,
-     "end": 727,
+     "end": 728,
      "summary": ""
     },
     {
      "title": "Best Affine Approximation",
      "start": 728,
-     "end": 736,
+     "end": 732,
      "summary": ""
     }
    ],
-   "end": 736,
    "summary": "Applications of SVD.",
    "terms": [
     "pseudo-inverse",
@@ -1067,6 +1423,7 @@
   {
    "title": "Annihilating Polynomials; Primary Decomposition",
    "start": 737,
+   "end": 768,
    "sections": [
     {
      "title": "Basic Properties of Polynomials; Ideals, GCD’s",
@@ -1083,7 +1440,7 @@
     {
      "title": "Minimal Polynomials of Diagonalizable Linear Maps",
      "start": 745,
-     "end": 747,
+     "end": 748,
      "summary": ""
     },
     {
@@ -1101,17 +1458,16 @@
     {
      "title": "Jordan Decomposition",
      "start": 758,
-     "end": 759,
+     "end": 760,
      "summary": ""
     },
     {
      "title": "Nilpotent Linear Maps and Jordan Form",
      "start": 760,
-     "end": 770,
+     "end": 766,
      "summary": ""
     }
    ],
-   "end": 770,
    "summary": "Polynomials of linear maps.",
    "terms": [
     "minimal polynomial",
@@ -1124,6 +1480,6 @@
  ],
  "title": "Linear Algebra for Computer Vision, Robotics, and Machine Learning",
  "byline": "Jean Gallier and Jocelyn Quaintance · University of Pennsylvania, version of 6 December 2024 (free online)",
- "note": "PDF page = printed page. This book is very long, so summaries and terms are given per chapter; each section is still listed with its PDF page range (section titles were parsed from the contents and a few long titles may be missing). Problems sections and the bibliography are not broken out. Summaries are in our own words; the text stays in the PDF.",
- "summary": "A rigorous, computation-aware linear algebra text aimed at vision, robotics and ML. It covers vector spaces, bases and linear maps, matrices, Haar wavelets and Hadamard matrices, direct sums and affine maps, determinants, Gaussian elimination with LU and Cholesky, vector and matrix norms, iterative solvers, duality, Euclidean and Hermitian spaces with QR via Householder, eigenvalues, quaternions and SO(3), spectral theorems, eigenvalue algorithms (QR iteration, Krylov), graph Laplacians and spectral graph drawing, SVD and polar form with pseudo-inverses, PCA and least squares, and finally annihilating polynomials, primary decomposition and the Jordan form."
+ "note": "PDF page = printed page. Chapters 1–7 are broken down section by section, each with a summary and search terms. Chapters 8–22 so far have a short chapter summary and terms, with every section listed by its PDF page range. Section ranges stop before each chapter's Summary and Problems pages; those, the Further Readings and the bibliography are not broken out. Sections marked (advanced) are the ones the authors flag as skippable on a first reading. Summaries are in our own words; the text stays in the PDF.",
+ "summary": "Volume I of the authors' two-volume course (volume II is optimization theory): a rigorous, computation-aware linear algebra text aimed at vision, robotics and ML. It covers vector spaces, bases and linear maps, matrices, Haar wavelets and Hadamard matrices, direct sums and affine maps, determinants, Gaussian elimination with LU and Cholesky, vector and matrix norms, iterative solvers, duality, Euclidean and Hermitian spaces with QR via Householder, eigenvalues, quaternions and SO(3), spectral theorems, eigenvalue algorithms (QR iteration, Krylov), graph Laplacians and spectral graph drawing, SVD and polar form with pseudo-inverses, PCA and least squares, and finally annihilating polynomials, primary decomposition and the Jordan form."
 }
