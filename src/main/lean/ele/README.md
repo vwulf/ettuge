@@ -17,7 +17,7 @@ def step : Pending [Env Nat, Var Nat, Abort String] Nat := do
   if n > limit then Abort.fail s!"count {n} over limit {limit}"
   pure n
 
-step |> Env.run 5 |> Var.run 0 |> Abort.run |> Pending.run   -- .ok (1, 1)
+step |> Env.run 5 |> Var.run 0 |> Abort.run String |> Pending.run   -- .ok (1, 1)
 ```
 
 ## Design rules
@@ -44,24 +44,68 @@ step |> Env.run 5 |> Var.run 0 |> Abort.run |> Pending.run   -- .ok (1, 1)
 - `Union es`, an operation from the row, is computed by recursion on the list
   (`e.Op ⊕ Union es`). An inductive indexed by the row would store a `Sig`
   in its constructors and land in `Type 1`; the first draft did exactly that.
-- Handlers handle the head of the row; `run`s are applied in row order.
-  Handling an effect anywhere in the row needs row removal: a later step.
+- `Remove e es es'` takes effect `e` out of the row `es`, leaving `es'`, and
+  `Pending.handle` is the general fold that interprets `e` wherever it sits.
+  `Member` instances come from `Remove`, and `Remove.view_inj` proves that an
+  operation raised through `Member` is seen as a hit by `Remove`. Without that
+  coherence, "raise then catch" laws could not be proved for an arbitrary row.
+- `Abort` handlers use `Remove`, so they work anywhere in the row. `Env` and
+  `Var` are still handled from the front of the row.
 - `Pending` is finite: it cannot express an infinite loop. Long-running loops
   belong to the runtime (see Fibers), not to the model.
+
+## Typed errors
+
+```lean
+def checked [Member (Env Nat) es] [Member (Abort ParseError) es]
+    [Member (Abort RangeError) es] (s : String) : Pending es Nat := do
+  let n ← parse s                                       -- may fail with ParseError
+  let limit ← Env.get
+  if n > limit then Abort.fail (RangeError.tooBig n limit)
+  pure n
+```
+
+| Operation | Effect on the row | Kyo |
+|---|---|---|
+| `Abort.fail e` | needs `Abort ε` | `Abort.fail` |
+| `Abort.get x` | lifts an `Except ε α` | `Abort.get` |
+| `Abort.run ε x` | removes `Abort ε`, result is `Except ε α` | `Abort.run[E]` |
+| `Abort.recover h x` | removes `Abort ε` | `Abort.recover` |
+| `Abort.tryCatch x h` | keeps `Abort ε` (the handler may fail again) | |
+| `Abort.mapError f x` | replaces `Abort ε` with `Abort ε'` | |
+
+`Pending es` is a `MonadExceptOf ε` for each `Abort ε` in its row, so Lean's
+own `throw`, `try ... catch _ : ε => ...`, `throwThe` and `tryCatchThe` work.
+With more than one `Abort` in the row, name the type (`catch _ : ε`,
+`throwThe ε`).
+
+**Rules for the layers still to come:**
+
+- An effect that can fail says so in the row with its own error type. The HTTP
+  client will raise `Abort HttpError`, not a string or an exception.
+- Error types are handled where they make sense and gathered at the edge of a
+  program with `mapError` (see `Examples.lean`).
+- Fibers will carry their typed errors across: joining a fiber re-raises its
+  `Abort`s in the parent.
+- The `IO` runner keeps typed errors (`Abort`) apart from defects
+  (`IO.Error`, panics): the first are part of a function's type, the second
+  are not.
 
 ## Laws proved so far
 
 | Module | Law |
 |---|---|
 | Core | `bind_pure`, `bind_assoc`, `LawfulMonad` instance |
-| Abort | `run (fail e >>= k) = pure (.error e)`; `run (pure a) = pure (.ok a)` |
+| Row | `Remove.view_inj`: raising and handling an effect agree |
+| Abort | for any row with `Abort ε`: `run ε (fail e >>= k) = pure (.error e)`; `run ε (pure a) = pure (.ok a)`; `recover h (fail e) = h e`; `tryCatch (fail e) h = h e`; `tryCatch (pure a) h = pure a`; `mapError f (fail e) = fail (f e)` |
 | Env | `run r (get >>= f) = run r (f r)`; `run r (x >>= f) = run r x >>= (run r ∘ f)` |
 | Var | `run s (set t *> get >>= k) = run t (k t)` |
 
 ## Roadmap
 
 1. **Core** (this): `Pending`, `Abort`, `Env`, `Var`, laws. Done.
-2. **Handle anywhere**: run an effect wherever it sits in the row.
+2. **Handle anywhere and typed errors**: `Remove`, `Pending.handle`, and the
+   typed-error API on `Abort`. Done; `Env` and `Var` still to move over.
 3. **Emit, Scope**: streaming output and resource release, with "released
    even on failure" as a theorem.
 4. **Fibers**: an `Async` effect (`fork`, `await`, `yield`, `sleep`).
