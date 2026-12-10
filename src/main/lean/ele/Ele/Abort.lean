@@ -1,4 +1,4 @@
-import Effects.Core
+import Ele.Core
 
 /-!
 # Abort: typed failure
@@ -7,7 +7,7 @@ Kyo's `Abort[E]`. Failing never returns, so the operation's result type is
 `Empty`: there is no value to give the continuation.
 -/
 
-namespace Effects
+namespace Ele
 
 inductive AbortOp (ε : Type) where
   | fail : ε → AbortOp ε
@@ -35,4 +35,4 @@ theorem run_pure (a : α) :
     run (.pure a : Pending (Abort ε :: es) α) = .pure (.ok a) := rfl
 
 end Abort
-end Effects
+end Ele

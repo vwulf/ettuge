@@ -1,9 +1,9 @@
-name = "effects"
+name = "ele"
 version = "0.1.0"
-defaultTargets = ["Effects"]
+defaultTargets = ["Ele"]
 
 # A Kyo-inspired effect system, stepped through for understanding:
 # a total reference model first, performance later. Core Lean only.
 [[lean_lib]]
-name = "Effects"
-globs = ["Effects.*"]
+name = "Ele"
+globs = ["Ele.*"]

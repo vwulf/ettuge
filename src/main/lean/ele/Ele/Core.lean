@@ -10,7 +10,7 @@ recursive, so laws can be proved by `rfl` or induction. Performance is not a
 goal at this stage.
 -/
 
-namespace Effects
+namespace Ele
 
 /-- An effect: its operations, and what each operation returns.
 
@@ -108,4 +108,4 @@ instance Member.tail {e e' : Sig} {es : List Sig} [m : Member e es] : Member e (
 def send (e : Sig) {es : List Sig} [m : Member e es] (o : e.Op) : Pending es (e.Ret o) :=
   .suspend (m.inj o) (fun r => .pure (cast (m.ret o) r))
 
-end Effects
+end Ele
