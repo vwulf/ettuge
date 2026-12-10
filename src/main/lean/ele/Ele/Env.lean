@@ -1,4 +1,4 @@
-import Effects.Core
+import Ele.Core
 
 /-!
 # Env: a read-only environment
@@ -6,7 +6,7 @@ import Effects.Core
 Kyo's `Env[R]`, Haskell's `Reader`.
 -/
 
-namespace Effects
+namespace Ele
 
 inductive EnvOp (ρ : Type) where
   | ask : EnvOp ρ
@@ -42,4 +42,4 @@ theorem run_bind (r : ρ) (x : Pending (Env ρ :: es) α) (f : α → Pending (E
       congr 1; funext x; exact ih x
 
 end Env
-end Effects
+end Ele

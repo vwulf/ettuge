@@ -1,8 +1,13 @@
-# Effects: a Kyo-inspired effect system in Lean, step by step
+# Ele: Extensible Lean Effects
 
-The aim is an application stack with Kyo's ergonomics, built so each layer can
-be read and understood. Performance comes later, and only where it does not
-cost clarity.
+*Ele* (ಎಲೆ) is Kannada for "leaf". A computation here is a tree: each pending
+operation branches on its result, and a finished value is a leaf. Handlers
+walk the tree down to its leaves.
+
+Ele is a Kyo-inspired effect system for Lean, stepped through for
+understanding. The aim is an application stack with Kyo's ergonomics, built so
+each layer can be read and understood. Performance comes later, and only where
+it does not cost clarity.
 
 ```lean
 def step : Pending [Env Nat, Var Nat, Abort String] Nat := do
@@ -72,7 +77,7 @@ step |> Env.run 5 |> Var.run 0 |> Abort.run |> Pending.run   -- .ok (1, 1)
 
 ## Acknowledgements and licenses
 
-This library is original Lean code under ettuge's MIT license. It borrows
+Ele is original Lean code under ettuge's MIT license. It borrows
 ideas, designs and API names, not code, from:
 
 - [Kyo](https://github.com/getkyo/kyo) (Apache-2.0): the pending-effect type
