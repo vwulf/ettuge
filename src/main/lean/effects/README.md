@@ -1,0 +1,92 @@
+# Effects: a Kyo-inspired effect system in Lean, step by step
+
+The aim is an application stack with Kyo's ergonomics, built so each layer can
+be read and understood. Performance comes later, and only where it does not
+cost clarity.
+
+```lean
+def step : Pending [Env Nat, Var Nat, Abort String] Nat := do
+  let limit ← Env.get
+  Var.update (· + 1)
+  let n ← Var.get
+  if n > limit then Abort.fail s!"count {n} over limit {limit}"
+  pure n
+
+step |> Env.run 5 |> Var.run 0 |> Abort.run |> Pending.run   -- .ok (1, 1)
+```
+
+## Design rules
+
+- **One type, `Pending es α`.** Kyo's `A < S`: a value of type `α` with the
+  effects in the row `es` still to handle. No transformer stacks.
+- **Laws live in proofs, not in signatures.** Cats exposes its category theory
+  in the API (`MonadError`, `Concurrent`, `Kleisli`, ...), so using it needs
+  that vocabulary. Here a user sees named effects and `do`; the algebra is in
+  theorems next to each handler.
+- **Typed errors are just an effect.** `Abort ε` sits in the row like any
+  other effect, and several error types can coexist as separate `Abort`s.
+  Unexpected failures (Lean's `IO.Error`, panics) will stay a separate channel
+  at the `IO` boundary, as ZIO separates errors from defects.
+- **Everything total.** Every definition is structural recursion, so there is
+  no `partial` and laws are provable by `rfl` or induction.
+
+## Encoding notes
+
+- An effect is a `Sig`: its operations `Op` and a return type per operation
+  `Ret : Op → Type`. Giving the return type as a function, not hiding it
+  behind an existential as in the usual freer monad, keeps `Pending` in
+  `Type`, so computations can be passed through effects.
+- `Union es`, an operation from the row, is computed by recursion on the list
+  (`e.Op ⊕ Union es`). An inductive indexed by the row would store a `Sig`
+  in its constructors and land in `Type 1`; the first draft did exactly that.
+- Handlers handle the head of the row; `run`s are applied in row order.
+  Handling an effect anywhere in the row needs row removal: a later step.
+- `Pending` is finite: it cannot express an infinite loop. Long-running loops
+  belong to the runtime (see Fibers), not to the model.
+
+## Laws proved so far
+
+| Module | Law |
+|---|---|
+| Core | `bind_pure`, `bind_assoc`, `LawfulMonad` instance |
+| Abort | `run (fail e >>= k) = pure (.error e)`; `run (pure a) = pure (.ok a)` |
+| Env | `run r (get >>= f) = run r (f r)`; `run r (x >>= f) = run r x >>= (run r ∘ f)` |
+| Var | `run s (set t *> get >>= k) = run t (k t)` |
+
+## Roadmap
+
+1. **Core** (this): `Pending`, `Abort`, `Env`, `Var`, laws. Done.
+2. **Handle anywhere**: run an effect wherever it sits in the row.
+3. **Emit, Scope**: streaming output and resource release, with "released
+   even on failure" as a theorem.
+4. **Fibers**: an `Async` effect (`fork`, `await`, `yield`, `sleep`).
+   - First a *pure* round-robin scheduler as a handler, keeping a queue of
+     suspended continuations. Deterministic, so interleavings can be tested
+     and simple properties proved.
+   - Then an `IO` runner on Lean's `Task`/`IO.Promise` (via `Std.Async`):
+     a suspended fiber is a continuation registered on a promise, which is
+     how Kyo's and ZIO's fibers work too.
+5. **HTTP client** on top, then the Gemini TTS tool with its chunking and
+   WAV invariants proved.
+6. **Performance**, behind `@[implemented_by]`, only once the above works.
+
+## Acknowledgements and licenses
+
+This library is original Lean code under ettuge's MIT license. It borrows
+ideas, designs and API names, not code, from:
+
+- [Kyo](https://github.com/getkyo/kyo) (Apache-2.0): the pending-effect type
+  `A < S`, effect names (`Abort`, `Env`, `Var`) and the overall application
+  stack this aims to resemble.
+- [ZIO](https://github.com/zio/zio) (Apache-2.0): separating typed errors
+  from unexpected failures (defects).
+- [cats-effect](https://github.com/typelevel/cats-effect) (Apache-2.0):
+  law-based design, and fibers as continuations on a scheduler.
+- [LeanEff](https://github.com/palladin/lean-eff) (MIT): extensible effects
+  in Lean, used as a reference design.
+- Oleg Kiselyov and Hiromi Ishii, "Freer Monads, More Extensible Effects"
+  (Haskell Symposium 2015): the freer-monad encoding.
+
+If code is ever ported from one of these projects (for example Kyo's
+scheduler), it goes in its own module that keeps the original copyright
+notice, names its license, and says it was translated and modified.
