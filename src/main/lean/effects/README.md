@@ -69,3 +69,24 @@ step |> Env.run 5 |> Var.run 0 |> Abort.run |> Pending.run   -- .ok (1, 1)
 5. **HTTP client** on top, then the Gemini TTS tool with its chunking and
    WAV invariants proved.
 6. **Performance**, behind `@[implemented_by]`, only once the above works.
+
+## Acknowledgements and licenses
+
+This library is original Lean code under ettuge's MIT license. It borrows
+ideas, designs and API names, not code, from:
+
+- [Kyo](https://github.com/getkyo/kyo) (Apache-2.0): the pending-effect type
+  `A < S`, effect names (`Abort`, `Env`, `Var`) and the overall application
+  stack this aims to resemble.
+- [ZIO](https://github.com/zio/zio) (Apache-2.0): separating typed errors
+  from unexpected failures (defects).
+- [cats-effect](https://github.com/typelevel/cats-effect) (Apache-2.0):
+  law-based design, and fibers as continuations on a scheduler.
+- [LeanEff](https://github.com/palladin/lean-eff) (MIT): extensible effects
+  in Lean, used as a reference design.
+- Oleg Kiselyov and Hiromi Ishii, "Freer Monads, More Extensible Effects"
+  (Haskell Symposium 2015): the freer-monad encoding.
+
+If code is ever ported from one of these projects (for example Kyo's
+scheduler), it goes in its own module that keeps the original copyright
+notice, names its license, and says it was translated and modified.
