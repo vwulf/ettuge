@@ -129,6 +129,11 @@ theorem IsInfinitesimal.mul {a b : K} (ha : IsInfinitesimal a) (hb : IsInfinites
     IsInfinitesimal (a * b) :=
   ha.mul_of_abs_le_one hb.abs_lt_one.le
 
+/-- Anything no larger in absolute value than an infinitesimal is infinitesimal. -/
+theorem IsInfinitesimal.of_abs_le {a b : K} (ha : IsInfinitesimal a) (h : |b| ≤ |a|) :
+    IsInfinitesimal b :=
+  fun q hq => h.trans_lt (ha q hq)
+
 /-! ## The rules for plain zero (*Līlāvatī* 46–47; *Bījagaṇita*, Colebrooke's §§12–15) -/
 
 /-- "In addition, zero makes the sum equal to the additive." -/

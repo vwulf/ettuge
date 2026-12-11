@@ -79,4 +79,12 @@ theorem surreal_bija136_two : bija136 surrealKha (2 : Surreal) ≠ 15 :=
 theorem surreal_bija135_none (x : ℚ) : bija135 surrealKha (x : Surreal) ≠ 90 :=
   bija135_none surrealKha x
 
+/-- *Bījagaṇita* §135 in the surreals, in Bhāskara's shape: with
+`u = xω + x - 9`, the equation is `u² + u = 90ω`. -/
+theorem surreal_bija135_u (x : Surreal) :
+    bija135 surrealKha x = 90 ↔
+      (x * surrealOmega + x - 9) ^ 2 + (x * surrealOmega + x - 9) = 90 * surrealOmega := by
+  rw [bija135_u]
+  simp only [surreal_khahara]
+
 end Bhaskara
