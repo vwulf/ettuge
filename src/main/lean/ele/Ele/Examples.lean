@@ -1,6 +1,8 @@
 import Ele.Abort
 import Ele.Env
 import Ele.Var
+import Ele.Emit
+import Ele.Resource
 
 /-!
 # Examples
@@ -106,5 +108,38 @@ def runApp (s : String) : Except AppError Nat :=
 #guard runApp "7"  matches .ok 7
 #guard runApp "x"  matches .error (.parse (.notANumber "x"))
 #guard runApp "70" matches .error (.range (.tooBig 70 10))
+
+/-! ## Releasing a resource when the body fails
+
+`Emit` logs each step, so the examples show whether `close` happened. -/
+
+/-- Closing is just sequenced after the body, so a failure discards it. -/
+def unguarded : Pending [Emit String, Abort String] Unit := do
+  Emit.emit "open"
+  Emit.emit "use"
+  Abort.fail "boom"
+  Emit.emit "close"
+
+/-- With `acquireRelease`, closing runs although the body fails, and the
+failure is raised again afterwards. -/
+def guarded : Pending [Emit String, Abort String] Unit :=
+  Resource.acquireRelease String (Emit.emit "open") (fun _ => Emit.emit "close")
+    (fun _ => do Emit.emit "use"; Abort.fail "boom")
+
+/-- Handle failures first, then collect the log. -/
+def trace (x : Pending [Emit String, Abort String] Unit) : List String × Except String Unit :=
+  x |> Abort.run String |> Emit.run |> Pending.run
+
+#guard trace unguarded matches (["open", "use"], .error "boom")
+#guard trace guarded   matches (["open", "use", "close"], .error "boom")
+
+/-- Handler order decides what survives a failure. Collecting the log first
+and handling failures last loses the log: the failure discards everything
+the log handler would have returned. -/
+def traceLogFirst (x : Pending [Emit String, Abort String] Unit) :
+    Except String (List String × Unit) :=
+  x |> Emit.run |> Abort.run String |> Pending.run
+
+#guard traceLogFirst guarded matches .error "boom"
 
 end Ele.Examples

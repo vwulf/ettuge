@@ -94,14 +94,39 @@ With more than one `Abort` in the row, name the type (`catch _ : ε`,
   (`IO.Error`, panics): the first are part of a function's type, the second
   are not.
 
+## Resources
+
+A failure discards the rest of the computation, so a finalizer that is merely
+sequenced after a body never runs when the body fails.
+`Resource.acquireRelease ε acquire release use` intercepts failures of type
+`ε`, releases, and raises the same failure again:
+
+```lean
+def guarded : Pending [Emit String, Abort String] Unit :=
+  Resource.acquireRelease String (Emit.emit "open") (fun _ => Emit.emit "close")
+    (fun _ => do Emit.emit "use"; Abort.fail "boom")
+
+-- log: ["open", "use", "close"], result: .error "boom"
+```
+
+The guarantee is for the error types named; nest `ensuring` for several. Since
+error types are in the row, the compiler shows which ones a body can raise.
+
+**Handler order matters.** Handling failures before collecting output keeps
+the output written before the failure; collecting output first loses it,
+because the failure discards what the output handler would have returned
+(`Examples.lean` checks both).
+
 ## Laws proved so far
 
 | Module | Law |
 |---|---|
 | Core | `bind_pure`, `bind_assoc`, `LawfulMonad` instance |
 | Row | `Remove.view_inj`: raising and handling an effect agree; `handle_send_bind`, `handleS_send_bind`: handling a sent operation gives the handler; `handle_bind`: fusion; `handle_bind_ret`: handlers that pass their continuation along commute with `bind` |
-| Abort | for any row with `Abort ε`: `run ε (fail e >>= k) = pure (.error e)`; `run ε (pure a) = pure (.ok a)`; `recover h (fail e) = h e`; `tryCatch (fail e) h = h e`; `tryCatch (pure a) h = pure a`; `mapError f (fail e) = fail (f e)` |
+| Abort | for any row with `Abort ε`: `fail e >>= k = fail e`; `run ε (fail e >>= k) = pure (.error e)`; `run ε (pure a) = pure (.ok a)`; `recover h (fail e) = h e`; `tryCatch (fail e) h = h e`; `tryCatch (pure a) h = pure a`; `mapError f (fail e) = fail (f e)` |
 | Env | for any row with `Env ρ`: `run r (get >>= f) = run r (f r)`; `run r (x >>= f) = run r x >>= (run r ∘ f)` |
+| Emit | for any row with `Emit ω`: `runFrom acc (emit w *> k ()) = runFrom (w :: acc) (k ())`; `runForeach f (emit w *> k ()) = f w *> runForeach f (k ())` |
+| Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())` |
 
 ## Roadmap
@@ -110,8 +135,9 @@ With more than one `Abort` in the row, name the type (`catch _ : ε`,
 2. **Handle anywhere and typed errors**: `Remove`, `Pending.handle` and
    `handleS`, the typed-error API on `Abort`, and `Env` and `Var` on the same
    footing. Done.
-3. **Emit, Scope**: streaming output and resource release, with "released
-   even on failure" as a theorem.
+3. **Emit and Resource**: streaming output, and `acquireRelease` with
+   "released even on failure" as a theorem. Done. Still to come: a `Scope`
+   effect that collects finalizers registered anywhere in a block.
 4. **Fibers**: an `Async` effect (`fork`, `await`, `yield`, `sleep`).
    - First a *pure* round-robin scheduler as a handler, keeping a queue of
      suspended continuations. Deterministic, so interleavings can be tested

@@ -110,6 +110,17 @@ theorem tryCatch_fail (h : ε → Pending es α) (e : ε) :
   simp only [tryCatch, this]
   rfl
 
+/-- A failure absorbs whatever was to follow it. -/
+theorem fail_bind (e : ε) (k : α → Pending es β) :
+    (fail e : Pending es α).bind k = fail e := by
+  simp only [fail, Pending.bind_assoc]
+  congr 1; funext x; exact Empty.elim x
+
+/-- `tryCatch` hands a failure to the handler, discarding what followed it. -/
+theorem tryCatch_fail_bind (h : ε → Pending es β) (e : ε) (k : α → Pending es β) :
+    tryCatch ((fail e : Pending es α).bind k) h = h e := by
+  rw [fail_bind]; exact tryCatch_fail h e
+
 /-- `tryCatch` leaves a success alone. -/
 theorem tryCatch_pure (h : ε → Pending es α) (a : α) :
     tryCatch (.pure a : Pending es α) h = .pure a := rfl
