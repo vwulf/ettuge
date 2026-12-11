@@ -75,6 +75,60 @@ theorem Kha.ε_lt_mul {c q : ℚ} (hc : 0 < c) (hq : 0 < q) : z.ε < (c : K) * q
   have h := z.infinitesimal (c * q) (mul_pos hc hq)
   rwa [abs_of_pos z.pos, Rat.cast_mul] at h
 
+/-! ## Arithmetic of infinitesimals -/
+
+theorem IsInfinitesimal.add {a b : K} (ha : IsInfinitesimal a) (hb : IsInfinitesimal b) :
+    IsInfinitesimal (a + b) := by
+  intro q hq
+  have h1 := ha (q / 2) (by positivity)
+  have h2 := hb (q / 2) (by positivity)
+  push_cast at h1 h2
+  calc |a + b| ≤ |a| + |b| := abs_add_le a b
+    _ < (q : K) / 2 + q / 2 := add_lt_add h1 h2
+    _ = q := by ring
+
+theorem IsInfinitesimal.neg {a : K} (ha : IsInfinitesimal a) : IsInfinitesimal (-a) := by
+  intro q hq
+  rw [abs_neg]
+  exact ha q hq
+
+theorem IsInfinitesimal.sub {a b : K} (ha : IsInfinitesimal a) (hb : IsInfinitesimal b) :
+    IsInfinitesimal (a - b) := by
+  rw [sub_eq_add_neg]
+  exact ha.add hb.neg
+
+/-- A rational multiple of an infinitesimal is infinitesimal. -/
+theorem IsInfinitesimal.rat_mul {a : K} (ha : IsInfinitesimal a) (c : ℚ) :
+    IsInfinitesimal ((c : K) * a) := by
+  intro q hq
+  have hc : 0 < |c| + 1 := by positivity
+  have h := ha (q / (|c| + 1)) (div_pos hq hc)
+  push_cast at h
+  have hc' : (0 : K) < |(c : K)| + 1 := by positivity
+  rw [abs_mul]
+  calc |(c : K)| * |a| ≤ (|(c : K)| + 1) * |a| := by nlinarith [abs_nonneg a]
+    _ < (|(c : K)| + 1) * ((q : K) / (|(c : K)| + 1)) := mul_lt_mul_of_pos_left h hc'
+    _ = q := by field_simp
+
+/-- An infinitesimal times a quantity of size at most one is infinitesimal. -/
+theorem IsInfinitesimal.mul_of_abs_le_one {a b : K} (ha : IsInfinitesimal a) (hb : |b| ≤ 1) :
+    IsInfinitesimal (a * b) := by
+  intro q hq
+  have h := ha q hq
+  rw [abs_mul]
+  calc |a| * |b| ≤ |a| * 1 := mul_le_mul_of_nonneg_left hb (abs_nonneg a)
+    _ = |a| := mul_one _
+    _ < q := h
+
+/-- An infinitesimal is below one in size. -/
+theorem IsInfinitesimal.abs_lt_one {a : K} (ha : IsInfinitesimal a) : |a| < 1 := by
+  have h := ha 1 one_pos
+  rwa [Rat.cast_one] at h
+
+theorem IsInfinitesimal.mul {a b : K} (ha : IsInfinitesimal a) (hb : IsInfinitesimal b) :
+    IsInfinitesimal (a * b) :=
+  ha.mul_of_abs_le_one hb.abs_lt_one.le
+
 /-! ## The rules for plain zero (*Līlāvatī* 46–47; *Bījagaṇita*, Colebrooke's §§12–15) -/
 
 /-- "In addition, zero makes the sum equal to the additive." -/

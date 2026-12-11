@@ -18,7 +18,7 @@
 % Declarations whose names contain a Greek letter are linked by \src only.
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/bhaskara-literate/Bhaskara/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/0e181bd07514043025c2a0ac75319832c6df0c1b/src/main/lean/bhaskara/Bhaskara/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/51a49cd807c64f4766c12af98a134b3be6b61670/src/main/lean/bhaskara/Bhaskara/}
 \newcommand\lean[3]{\href{\lit #1/\#Bhaskara___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -42,8 +42,8 @@
 \newtheorem*{remark}{Remark}
 
 \title{Read the Verse, Almost: A Surreal Take on Bh\={a}skara's $0/0$\\[2pt]
-\large Bh\={a}skara~II's Kept Zero as an Infinitesimal, Where It Fits and Where
-It Cannot, with Machine-Checked Proofs}
+\large Bh\={a}skara~II's Kept Zero as the Simplest Infinitesimal, Where It
+Fits and Where It Cannot}
 \author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
 \date{December 2026 \quad (draft)}
 
@@ -62,22 +62,28 @@ infinitesimal all of Bh\={a}skara's rules hold, once ``the quantity with zero
 for divisor is not changed by adding finite quantities'' is read as
 ``unchanged to leading order''. The \Lil's worked example then gives
 Bh\={a}skara's answer, fourteen, exactly. Two worked examples of the \Bija\ do
-not: the reading gives five (up to an infinitesimal) where Bh\={a}skara gives
-two, and no rational solution where he gives nine. In both, his working takes
-the square of a kept zero to be that zero, and we prove that in any monoid an
-idempotent with a right inverse is the identity, so no associative arithmetic
-can have both that and the cancellation rule. The rules are instantiated in
-the surreal field of the combinatorial-games Lean library, with $\eps =
-1/\omega$, and in Mathlib's hyperreals. This is a reconstruction, not a
-historical claim. Every statement and proof below is extracted from a Lean~4
-development that checks them, and every result links to its Lean declaration.
+not, and we solve them exactly: in \S136 the solutions are
+$5 - \frac{75}{4}\eps + O(\eps^2)$ and a negative infinite number near
+$-\frac43\omega$, where Bh\={a}skara gives two; in \S135 both solutions are
+infinitesimal, near $\pm\sqrt{90\eps}$, where he gives nine. In \S136 his
+working squares a kept zero and gets the same zero back; in \S135 it does the
+same to a khahara. We prove that in any monoid an idempotent with a one-sided
+inverse is the identity, so no associative arithmetic can have either step
+together with the cancellation rule. The model works in any ordered field with
+a positive infinitesimal; what singles out the surreals is that there the
+choice of kept zero is forced: $1/\omega$ is the unique simplest positive
+infinitesimal, the only one born on day $\omega$. This is a reconstruction, not
+a historical claim. Every statement and proof below is taken from a Lean~4
+development that checks it, and every result links to its Lean declaration.
+The Lean checks the algebra of the reading; turning the verses into formulas is
+interpretation, and is argued in prose.
 \end{abstract}
 
 \paragraph{How to read the links.}
 Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
 Lean development, where each declaration is shown with its statement typeset,
-e.g.\ \lean{Basic}{khaguna_div}{khaguna\_div}; the small \src{Basic}{136}
-tags link to the source line on GitHub, pinned to commit \texttt{0e181bd}. The
+e.g.\ \lean{Basic}{khaguna_div}{khaguna\_div}; the small \src{Basic}{190}
+tags link to the source line on GitHub, pinned to commit \texttt{51a49cd}. The
 companion essay \cite{rtv-bhaskara} quotes the verses.
 
 \tableofcontents
@@ -107,6 +113,16 @@ verse numbers following Sathaye \cite{sathaye15}:
   changed by beings entering or leaving it at creation and dissolution.
 \end{enumerate}
 
+These rules partly break with Bh\={a}skara's predecessors. Brahmagupta's
+\textit{Br\=ahmasphu\d{t}asiddh\=anta} (628) is the first text to give rules for
+computing with zero, and in it zero is absorbing: a number multiplied by zero is
+zero, and ``cipher, divided by cipher, is nought''; a number divided by zero is
+left as a fraction with zero for denominator, with no rule for using it
+\cite{colebrooke,plofker}. Mah\=av\=ira (\textit{Ga\d{n}itas\=arasa\.{n}graha},
+c.~850) has a number divided by zero remain unchanged \cite{plofker}.
+Bh\={a}skara names the quotient (the khahara), describes it as infinite (rule~5),
+and adds rule~4, under which $(a\cdot 0)/0$ is $a$, not Brahmagupta's $0$.
+
 Rule~4 is incompatible with an absorbing zero: if $a\cdot0 = b\cdot0$ for all
 $a, b$, cancelling gives $a = b$. The modern algebras that make division total
 (meadows \cite{bht09}, common meadows \cite{bp15}, wheels \cite{carlstrom04})
@@ -124,9 +140,24 @@ arithmetic could reproduce all three. \Cref{sec:models} instantiates the
 kept zero as $1/\omega$ in the surreal numbers and as Mathlib's $\eps$ in the
 hyperreals.
 
+Every result here holds in any ordered field with a positive infinitesimal;
+the smallest example is $\Q(\eps)$, rational functions in one infinitesimal.
+The surreals earn their place in \cref{sec:simplest}: in them the kept zero
+need not be chosen. Of all positive
+infinitesimals, $1/\omega$ is the unique one with the least birthday.
+
 The reading is a reconstruction in the sense of model theory: a structure in
 which the rules, read a certain way, are true. It is not a claim about what
 Bh\={a}skara meant, or that he anticipated the surreals.
+
+\paragraph{What the formalization guarantees.}
+The Lean development checks the algebra: given the definitions of
+\cref{sec:setting} and the formulas $L$, $B_{135}$ and $B_{136}$ of
+\cref{sec:lilavati,sec:bija}, every theorem below holds. It does not check
+the step from the verses to those formulas, which is where the reading can be
+contested. That step is made in prose, from Colebrooke's translation and
+Sathaye's reconstruction of the working, and is open to the usual philological
+objections.
 
 \paragraph{Notation.}
 Throughout, $K$ is an ordered field: a field with a linear order making it a
@@ -183,10 +214,10 @@ $|\eps| = \eps$.
 \begin{proposition}[plain zero]\label{prop:plain}
 For all $a, x \in K$: $a + 0 = a$, $a - 0 = a$, $0 - a = -a$; $0^2 = 0^3 = 0$;
 and $x^2 = 0 \iff x = 0$, $x^3 = 0 \iff x = 0$.
-\hfill(\lean{Basic}{add_kha}{add\_kha} \src{Basic}{81},
-\lean{Basic}{sub_kha}{sub\_kha} \src{Basic}{84},
-\lean{Basic}{kha_sub}{kha\_sub} \src{Basic}{87},
-\lean{Basic}{kha_pow}{kha\_pow} \src{Basic}{91})
+\hfill(\lean{Basic}{add_kha}{add\_kha} \src{Basic}{135},
+\lean{Basic}{sub_kha}{sub\_kha} \src{Basic}{138},
+\lean{Basic}{kha_sub}{kha\_sub} \src{Basic}{141},
+\lean{Basic}{kha_pow}{kha\_pow} \src{Basic}{145})
 \end{proposition}
 \begin{proof}
 Ring identities, and the absence of nilpotents in a field.
@@ -194,7 +225,7 @@ Ring identities, and the absence of nilpotents in a field.
 
 \begin{theorem}[a khagu\d{n}a ``is zero'']\label{thm:kg}
 For every rational $a$: \quad $\kg(a) \approx 0$.
-\hfill(\lean{Basic}{khaguna_infinitesimal}{khaguna\_infinitesimal} \src{Basic}{98})
+\hfill(\lean{Basic}{khaguna_infinitesimal}{khaguna\_infinitesimal} \src{Basic}{152})
 \end{theorem}
 \begin{proof}
 Let $q > 0$ be rational. By \cref{lem:eps} with $c = (|a|+1)^{-1}$,
@@ -206,7 +237,7 @@ $\eps < q/(|a|+1)$. Hence
 
 \begin{theorem}[a khahara is infinite]\label{thm:kh}
 For every rational $a \ne 0$: \quad $\kh(a)$ is infinite.
-\hfill(\lean{Basic}{khahara_infinite}{khahara\_infinite} \src{Basic}{115})
+\hfill(\lean{Basic}{khahara_infinite}{khahara\_infinite} \src{Basic}{169})
 \end{theorem}
 \begin{proof}
 Let $q$ be rational. By \cref{lem:eps} with $c = |a| > 0$ and
@@ -220,8 +251,8 @@ so $q < |a|/\eps = |\kh(a)|$.
 \begin{theorem}[\Lil~47: cancellation, exactly]\label{thm:cancel}
 For every $a \in K$: \quad $\kg(a)/\eps = a$; and
 $\kg(a)\cdot\kh(b) = ab$ for all $a, b \in K$.
-\hfill(\lean{Basic}{khaguna_div}{khaguna\_div} \src{Basic}{136},
-\lean{Basic}{khaguna_mul_khahara}{khaguna\_mul\_khahara} \src{Basic}{140})
+\hfill(\lean{Basic}{khaguna_div}{khaguna\_div} \src{Basic}{190},
+\lean{Basic}{khaguna_mul_khahara}{khaguna\_mul\_khahara} \src{Basic}{194})
 \end{theorem}
 \begin{proof}
 $a\eps/\eps = a$ and $a\eps\cdot b/\eps = ab$, since $\eps \ne 0$.
@@ -229,7 +260,7 @@ $a\eps/\eps = a$ and $a\eps\cdot b/\eps = ab$, since $\eps \ne 0$.
 
 \begin{proposition}[\Bija~2.20, literally: false]\label{prop:ne}
 For $a, b \in K$ with $b \ne 0$: \quad $\kh(a) + b \ne \kh(a)$.
-\hfill(\lean{Basic}{khahara_add_ne}{khahara\_add\_ne} \src{Basic}{148})
+\hfill(\lean{Basic}{khahara_add_ne}{khahara\_add\_ne} \src{Basic}{202})
 \end{proposition}
 \begin{proof}
 $\kh(a) + b = \kh(a)$ gives $b = 0$.
@@ -238,8 +269,8 @@ $\kh(a) + b = \kh(a)$ gives $b = 0$.
 \begin{theorem}[\Bija~2.20, to leading order: true]\label{thm:asymp}
 For rationals $a \ne 0$ and $b$: \quad
 $\kh(a) + b \sim \kh(a)$ and $\kh(a) - b \sim \kh(a)$.
-\hfill(\lean{Basic}{khahara_add}{khahara\_add} \src{Basic}{154},
-\lean{Basic}{khahara_sub}{khahara\_sub} \src{Basic}{167})
+\hfill(\lean{Basic}{khahara_add}{khahara\_add} \src{Basic}{208},
+\lean{Basic}{khahara_sub}{khahara\_sub} \src{Basic}{221})
 \end{theorem}
 \begin{proof}
 Field algebra gives
@@ -255,7 +286,7 @@ khahara, which is the relaxation the reading needs. One rule already strains:
 
 \begin{proposition}[the square of the kept zero]\label{prop:sq}
 $\eps^2 \ne \eps$, but $\eps^2 \approx 0$.
-\hfill(\src{Basic}{176}, \src{Basic}{184})
+\hfill(\src{Basic}{230}, \src{Basic}{238})
 \end{proposition}
 \begin{proof}
 From $0 < \eps < 1$ (\cref{lem:eps}), $\eps^2 < \eps$. For $q > 0$ rational,
@@ -352,7 +383,8 @@ $B_{135}(x) = \bigl((\kh(x) + x - 9)^2 + (\kh(x) + x - 9)\bigr)\,\eps$.
   \hfill(\lean{Bija}{bija135_eq}{bija135\_eq} \src{Bija}{99})
 \item $B_{135}(9) \ne 90$;
   \hfill(\lean{Bija}{bija135_nine}{bija135\_nine} \src{Bija}{106})
-\item for every rational $x$, $B_{135}(x) \ne 90$.
+\item for every rational $x$, $B_{135}(x) \ne 90$ (but see
+  \cref{thm:135roots}: there are solutions, and they are infinitesimal).
   \hfill(\lean{Bija}{bija135_none}{bija135\_none} \src{Bija}{118})
 \end{enumerate}
 \end{theorem}
@@ -380,6 +412,82 @@ $x^2 + x = 90 \iff x = 9 \lor x = -10$.
 $x^2 + x - 90 = (x-9)(x+10)$.
 \end{proof}
 
+\subsection{The actual solutions}\label{sec:solutions}
+
+``No rational solution'' says less than it seems to: an ordered field with an
+infinitesimal holds much more than the rationals, and the surreals are real
+closed \cite{conway76,alling87}, so every positive element has a square root.
+Both equations are quadratics with infinitesimal coefficients, and can be solved
+exactly.
+
+\begin{theorem}[\S136, solved]\label{thm:136roots}
+Let $s \in K$ with $s^2 = 9 + 135\eps$. Then for all $x \in K$,
+\[
+B_{136}(x) = 15 \iff x = \frac{2(s-3)}{9\eps} \ \lor\ x = -\frac{2(s+3)}{9\eps}.
+\]
+Every negative solution is infinite.
+\hfill(\lean{Bija}{bija136_roots}{bija136\_roots} \src{Bija}{179},
+\lean{Bija}{bija136_neg_infinite}{bija136\_neg\_infinite} \src{Bija}{201})
+\end{theorem}
+\begin{proof}
+By \cref{thm:136}(1),
+$(\frac92\eps x + 3 - s)(\frac92\eps x + 3 + s) = (\frac92\eps x+3)^2 - s^2
+= 9\eps\,(B_{136}(x) - 15)$, and $9\eps \ne 0$; so $B_{136}(x) = 15$ iff
+$\frac92\eps x + 3 = \pm s$. For the second claim let $x < 0$ and suppose
+$|x| \le q$ for a rational $q$. Then $x^2 \le q^2$, and $\eps(q^2+1) < 1$
+since $\eps < 1/(q^2+1)$; so $\frac94\eps x^2 < \frac94$. But
+$\frac94\eps x^2 = 15 - 3x > 15$.
+\end{proof}
+
+Taking $s > 0$, the first root is $30/(3+s)$, which is
+$5 - \frac{75}{4}\eps + O(\eps^2)$ and so near five (\cref{thm:136}(3)); the
+second is $-\frac{2(3+s)}{9}\,\omega$, about $-\frac43\omega$. Bh\={a}skara's
+working has roots $2$ and $-\frac{10}{3}$ (\cref{prop:b136}).
+
+\begin{theorem}[\S135, solved]\label{thm:135roots}
+For all $x \in K$, with $y = (1+\eps)x$,
+\[
+B_{135}(x) = 90 \iff y^2 - 17\eps y + 72\eps^2 - 90\eps = 0.
+\]
+If $s^2 = \eps^2 + 360\eps$, the solutions are exactly
+$x = (17\eps \pm s)/(2(1+\eps))$. Every solution $x$ is infinitesimal, and
+$x^2/\eps \approx 90$.
+\hfill(\lean{Bija}{bija135_quad}{bija135\_quad} \src{Bija}{226},
+\lean{Bija}{bija135_roots}{bija135\_roots} \src{Bija}{240},
+\lean{Bija}{bija135_infinitesimal}{bija135\_infinitesimal} \src{Bija}{265},
+\lean{Bija}{bija135_sq_div_near}{bija135\_sq\_div\_near} \src{Bija}{297})
+\end{theorem}
+\begin{proof}
+Multiply \cref{thm:135}(1) by $\eps \ne 0$ and collect: the result is the
+quadratic in $y$. Then $(2y - 17\eps - s)(2y - 17\eps + s) = (2y-17\eps)^2 - s^2$
+is four times the quadratic, so it vanishes iff $2y = 17\eps \pm s$.
+
+\emph{Infinitesimal.} The quadratic gives
+$|y|^2 = 17\eps y - 72\eps^2 + 90\eps \le 17\eps|y| + 90\eps$, and
+$|x| \le |y|$. Suppose $q \le |x|$ for a rational $q > 0$; then $q \le |y|$.
+By \cref{lem:eps}, $\eps < q/34$ and $\eps < q^2/360$. Now
+$q|y| \le |y|^2 \le 17\eps|y| + 90\eps$, so
+$\frac{q}{2}|y| \le (q - 17\eps)|y| \le 90\eps$, and
+$\frac{q^2}{2} \le \frac{q}{2}|y| \le 90\eps < \frac{q^2}{4}$, a contradiction.
+
+\emph{Size.} From the quadratic,
+\[
+\frac{x^2}{\eps} - 90 = \frac{17x + 17\eps x - 252\eps - 90\eps^2}{(1+\eps)^2}.
+\]
+The numerator is a sum of rational multiples of infinitesimals, hence
+infinitesimal, and $0 < (1+\eps)^{-2} \le 1$.
+\end{proof}
+
+So both solutions are infinitesimal, $x \approx \pm\sqrt{90\eps}$ to leading
+order; in the surreals, where $\sqrt{\eps} = \omega^{-1/2}$, that is
+$x \approx \pm\sqrt{90}\,\omega^{-1/2}$. There is a neat way to see what
+happened. Write $u = \kh(x) + x - 9$ for the quantity that the problem squares.
+Then $B_{135}(x) = (u^2 + u)\eps$, so $B_{135}(x) = 90$ says $u^2 + u = 90\omega$:
+Bh\={a}skara's own equation $x^2 + x = 90$ (\cref{prop:b135}), but for $u$, and
+with ninety multiplied by the khahara. His working reads $u$ as $x/0$, $u^2$ as
+$x^2/0$, and cancels one zero; read exactly, there is a factor of $\omega$ left
+over.
+
 \begin{table}[h]
 \centering
 \begin{tabular}{@{}lll@{}}
@@ -387,15 +495,19 @@ $x^2 + x - 90 = (x-9)(x+10)$.
 Example & Bh\={a}skara & Infinitesimal reading \\
 \midrule
 \Lil~48 & $14$ & $14$, exactly (\cref{thm:lil}) \\
-\Bija, \S136 & $2$ & $5$ up to an infinitesimal; $2$ fails (\cref{thm:136}) \\
-\Bija, \S135 & $9$ & no rational solution (\cref{thm:135}) \\
+\Bija, \S136 & $2$ & $5 - \frac{75}{4}\eps + O(\eps^2)$ and about
+  $-\frac43\omega$; $2$ fails (\cref{thm:136,thm:136roots}) \\
+\Bija, \S135 & $9$ & two infinitesimals, about $\pm\sqrt{90\eps}$; no rational
+  solution (\cref{thm:135,thm:135roots}) \\
 \bottomrule
 \end{tabular}
 \caption{The worked examples in both readings.}
 \end{table}
 
-In both \Bija\ examples the difference is one step: the square of a kept zero
-is taken to be that zero, whereas $\eps^2 \ne \eps$ (\cref{prop:sq}).
+In both \Bija\ examples the difference is one step. In \S136 the square of a
+kept zero is taken to be that zero, $(\frac32 x\cdot 0)^2 = \frac94x^2\cdot 0$,
+whereas $\eps^2 \ne \eps$ (\cref{prop:sq}). In \S135 it is the khahara that is
+squared, $(x/0)^2 = x^2/0$, whereas $\omega^2 \ne \omega$.
 
 %=============================================================================
 \section{Why no arithmetic can have it both ways}\label{sec:impossible}
@@ -404,26 +516,37 @@ is taken to be that zero, whereas $\eps^2 \ne \eps$ (\cref{prop:sq}).
 \begin{theorem}\label{thm:idem}
 Let $M$ be a monoid and $k, h \in M$ with $k\,k = k$ and $k\,h = 1$. Then
 $k = 1$.
-\hfill(\lean{Bija}{no_idempotent_cancel}{no\_idempotent\_cancel} \src{Bija}{173})
+\hfill(\lean{Bija}{no_idempotent_cancel}{no\_idempotent\_cancel} \src{Bija}{333})
 \end{theorem}
 \begin{proof}
 $k = k\,(k\,h) = (k\,k)\,h = k\,h = 1$.
 \end{proof}
 
+\begin{theorem}[the mirror case]\label{thm:idemleft}
+Let $M$ be a monoid and $k, h \in M$ with $h\,h = h$ and $k\,h = 1$. Then
+$h = 1$.
+\hfill(\lean{Bija}{no_idempotent_cancel_left}{no\_idempotent\_cancel\_left} \src{Bija}{343})
+\end{theorem}
+\begin{proof}
+$h = (k\,h)\,h = k\,(h\,h) = k\,h = 1$.
+\end{proof}
+
 Read $k$ as ``multiply by zero'' and $h$ as ``divide by zero''. \Lil~47 says
-$k\,h = 1$; the working of \S\S135--136 uses $k\,k = k$. By \cref{thm:idem},
-any associative arithmetic with both makes multiplying by zero the same as
-multiplying by one. So something has to give: the squaring, the cancellation,
+$k\,h = 1$. The working of \S136 uses $k\,k = k$, so by \cref{thm:idem} any
+associative arithmetic with both makes multiplying by zero the same as
+multiplying by one. The working of \S135 uses $h\,h = h$, so by
+\cref{thm:idemleft} it makes dividing by zero the same as dividing by one. So something has to give: the squaring, the cancellation,
 or associativity. The infinitesimal reading gives up the squaring and keeps the
 rest; Sathaye's idempotent reading keeps the squaring, so by
-\cref{thm:idem} it cannot also keep the cancellation as an associative law.
+\cref{thm:idem,thm:idemleft} it cannot also keep the cancellation as an
+associative law.
 Bh\={a}skara's own working is procedural: it applies the rules in the order the
 problem states, squaring before the final division, and never reassociates.
 
 \begin{remark}[Lean's own zero]
 Lean and Mathlib, like the meadows of \cite{bht09}, set $a/0 = 0$, so
 $a\cdot0/0 = 0$ for every $a$
-(\lean{Bija}{lean_div_zero}{lean\_div\_zero} \src{Bija}{184}). The kept zero
+(\lean{Bija}{lean_div_zero}{lean\_div\_zero} \src{Bija}{354}). The kept zero
 of this paper is $\eps$, not Lean's~$0$.
 \end{remark}
 
@@ -454,8 +577,7 @@ the natural number $n$ to the surreal $n$.
 
 \begin{theorem}[the kept zero in the surreals]\label{thm:surreal}
 $1/\omega$ is a kept zero in $\No$
-(\lean{Surreal}{surrealOmega_inv_infinitesimal}{surrealOmega\_inv\_infinitesimal}
-\src{Surreal}{32}, \lean{Surreal}{surrealKha}{surrealKha} \src{Surreal}{45}).
+(\lean{Surreal}{surrealOmega_inv_infinitesimal}{surrealOmega\_inv\_infinitesimal} \src{Surreal}{32}, \lean{Surreal}{surrealKha}{surrealKha} \src{Surreal}{45}).
 With it, $\kh(a) = a\,\omega$ and $\kg(a) = a/\omega$
 (\lean{Surreal}{surreal_khahara}{surreal\_khahara} \src{Surreal}{51},
 \lean{Surreal}{surreal_khaguna}{surreal\_khaguna} \src{Surreal}{56}).
@@ -490,8 +612,7 @@ beside $a\omega$, not that it is absent.
 \begin{proposition}[the hyperreals]
 Mathlib's hyperreal $\eps = \omega^{-1}$ is a kept zero in ${}^*\mathbb{R}$,
 and there $\kh(a) = a\,\omega$.
-\hfill(\lean{Hyperreal}{hyper_epsilon_infinitesimal}{hyper\_epsilon\_infinitesimal}
-\src{Hyperreal}{17}, \lean{Hyperreal}{hyperKha}{hyperKha} \src{Hyperreal}{25},
+\hfill(\lean{Hyperreal}{hyper_epsilon_infinitesimal}{hyper\_epsilon\_infinitesimal} \src{Hyperreal}{17}, \lean{Hyperreal}{hyperKha}{hyperKha} \src{Hyperreal}{25},
 \lean{Hyperreal}{hyper_khahara}{hyper\_khahara} \src{Hyperreal}{42})
 \end{proposition}
 \begin{proof}
@@ -500,21 +621,91 @@ to $r = q$ for rational $q > 0$.
 \end{proof}
 
 %=============================================================================
+\section{Why the surreals: the simplest kept zero}\label{sec:simplest}
+%=============================================================================
+
+Nothing so far needs the surreals: $\Q(\eps)$, the hyperreals, or any other
+ordered field with a positive infinitesimal would do, and in each of them the
+kept zero is a choice ($2\eps$ serves as well as $\eps$). The surreals are
+different, because every surreal number has a \emph{birthday}: the ordinal
+stage of Conway's construction at which it first appears \cite{conway76}.
+The numbers born on finite days are exactly the dyadic rationals, and on day
+$\omega$ the first infinite and infinitesimal numbers appear, among them
+$\omega$ and $1/\omega = \{0 \mid 1, \frac12, \frac14, \dots\}$. The
+combinatorial-games library defines birthdays and proves the facts used below
+\cite{cgt}.
+
+\begin{lemma}\label{lem:dyadic}
+Every positive infinitesimal surreal is born on day $\omega$ or later.
+\hfill(\lean{Simplest}{omega0_le_birthday}{omega0\_le\_birthday} \src{Simplest}{56})
+\end{lemma}
+\begin{proof}
+A surreal born before day $\omega$ is a dyadic rational $d$. If $d > 0$ were
+infinitesimal, then $d = |d| < d$.
+\end{proof}
+
+\begin{lemma}\label{lem:bday}
+$1/\omega = \omega^{-1}$, the game $\{0 \mid r\,\omega^0 : r > 0 \text{ dyadic}\}$,
+and it is born on day $\omega$.
+\hfill(\lean{Simplest}{surrealOmega_inv_eq}{surrealOmega\_inv\_eq} \src{Simplest}{33},
+\lean{Simplest}{birthday_surrealOmega_inv}{birthday\_surrealOmega\_inv} \src{Simplest}{68})
+\end{lemma}
+\begin{proof}
+$\omega = \omega^1$ in the library's $\omega$-map, and
+$\omega^{-1} = (\omega^1)^{-1}$. By the definition of the $\omega$-map,
+$\omega^{-1}$ has left option $0$ and right options $r\cdot\omega^0 = r$ for
+positive dyadic $r$, all born on finite days, so $\omega^{-1}$ is born on day
+$\omega$ at the latest; by \cref{lem:dyadic}, not earlier.
+\end{proof}
+
+\begin{theorem}[$1/\omega$ is the simplest kept zero]\label{thm:simplest}
+If $x \in \No$ is a positive infinitesimal and $x \ne 1/\omega$, then $x$ is
+born strictly later than $1/\omega$.
+\hfill(\lean{Simplest}{surrealOmega_inv_simplest}{surrealOmega\_inv\_simplest} \src{Simplest}{95},
+\lean{Simplest}{not_both_birthday_omega0}{not\_both\_birthday\_omega0} \src{Simplest}{77})
+\end{theorem}
+\begin{proof}
+By \cref{lem:dyadic,lem:bday} it is enough to rule out two different positive
+infinitesimals $a < b$ both born on day $\omega$. Then the simplest number
+between them, $z = \{a \mid b\}$, is born strictly before day $\omega$
+(a theorem of the library: between two numbers with the same birthday there is
+an older one), and $0 < a < z < b$ makes $z$ a positive infinitesimal,
+contradicting \cref{lem:dyadic}.
+\end{proof}
+
+So among all the quantities that could play Bh\={a}skara's kept zero, the
+construction of the numbers itself singles out one, and it is $1/\omega$; its
+reciprocal $\omega$ is likewise the simplest positive infinite number. This is
+the sense in which the model is surreal, and not merely a model in some ordered
+field.
+
+The solutions of \cref{sec:solutions} need square roots of $\eps^2 + 360\eps$ and
+$9 + 135\eps$. These exist in $\No$, which is real closed
+\cite{conway76,alling87}, and in ${}^*\mathbb{R}$, by transfer; neither fact is
+formalized here, so the Lean theorems take the square root as a hypothesis.
+
+%=============================================================================
 \section{Conclusion}
 %=============================================================================
 
 Bh\={a}skara's rules for zero have an exact model, with one relaxation: in
-every ordered field with a positive infinitesimal, the surreals included,
-zero as multiplier or divisor read as $\eps = 1/\omega$ satisfies the
-cancellation of \Lil~47 exactly and the ``unchanged khahara'' of \Bija~2.20 to
-leading order, and the \Lil's worked example gives Bh\={a}skara's answer. The
-\Bija's two examples do not fit, and \cref{thm:idem} shows that no
-associative arithmetic could make all three fit. The rules are consistent
-with a precise modern structure up to one step, and that step is exactly where
-his worked examples use them. Two questions are left open and are not settled
-by the proofs: reading the \S\S135--136 working line by line in a printed
-edition, and formalising Sathaye's idempotent reading to show which rules it
-keeps.
+every ordered field with a positive infinitesimal, zero as multiplier or divisor
+read as a kept zero $\eps$ satisfies the cancellation of \Lil~47 exactly and the
+``unchanged khahara'' of \Bija~2.20 to leading order, and the \Lil's worked
+example gives Bh\={a}skara's answer. In the surreals the kept zero is forced:
+$1/\omega$ is the simplest positive infinitesimal. The \Bija's two examples do
+not fit: solved exactly, \S136 has a root near five and one near
+$-\frac43\omega$, and \S135 has two infinitesimal roots near $\pm\sqrt{90\eps}$.
+\Cref{thm:idem,thm:idemleft} show that no associative arithmetic could make all
+three fit, and locate the step that differs: squaring a kept zero in \S136,
+squaring a khahara in \S135.
+
+What is machine-checked is the algebra of this reading, not the reading. The
+open question that matters most is the one the proofs cannot settle: reading the
+working of \S\S135--136 line by line in the Sanskrit, with K\d{r}\d{s}\d{n}a's commentary,
+to see whether Bh\={a}skara's squaring step is a rule, a shortcut, or a slip.
+Formalizing Sathaye's idempotent reading, to show which rules it keeps, is a
+smaller one.
 
 %=============================================================================
 \section*{Tool and computational resource disclosure}
@@ -524,8 +715,11 @@ keeps.
 Every theorem, proposition and lemma above is a declaration in the Lean~4
 development of the ettuge repository
 (\texttt{src/main/lean/\allowbreak bhaskara}), checked by \texttt{lake build}
-under Lean~4.36.0 \cite{lean4} with Mathlib \cite{mathlib20} and the
-combinatorial-games library \cite{cgt}; the build fails if any proof fails. The
+under Lean~4.36.0 \cite{lean4} with Mathlib \cite{mathlib20} (commit
+\texttt{285667a}, the one the combinatorial-games library pins) and the
+combinatorial-games library \cite{cgt}; the build fails if any proof fails.
+What is checked is the algebra of the reading: the step from the verses to the
+formulas $L$, $B_{135}$, $B_{136}$ is interpretation, and is not. The
 proofs in this paper are prose renderings of those Lean proofs and are
 \emph{not} themselves machine-checked; each links to the declaration it was
 read from. The literate pages are rendered by Verso \cite{verso}, with
@@ -553,6 +747,11 @@ system is acknowledged here rather than listed as an author.
 %=============================================================================
 \begin{thebibliography}{99}
 \small
+
+\bibitem{alling87}
+N.~L. Alling.
+\newblock \emph{Foundations of Analysis over Surreal Number Fields}.
+\newblock North-Holland, 1987.
 
 \bibitem{arxivpolicy}
 arXiv.
@@ -631,6 +830,11 @@ A.~Sathaye.
 \newblock Bh\={a}skar\={a}c\={a}rya's treatment of the concept of infinity.
 \newblock \emph{Ga\d{n}ita Bh\={a}rat\={\i}}, 37(1--2):55--67, 2015.
 \newblock \url{https://www.ms.uky.edu/~sohum/ma330/files/bhaskara_infinity.pdf}.
+
+\bibitem{plofker}
+K.~Plofker.
+\newblock \emph{Mathematics in India}.
+\newblock Princeton University Press, 2009.
 
 \bibitem{rtv-bhaskara}
 V.~Srinivasan.

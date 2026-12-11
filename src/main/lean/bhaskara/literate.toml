@@ -14,6 +14,7 @@ docstrings_as_text = true
   "Bhaskara.Basic",
   "Bhaskara.Bija",
   "Bhaskara.Surreal",
+  "Bhaskara.Simplest",
   "Bhaskara.Hyperreal",
 ]
 

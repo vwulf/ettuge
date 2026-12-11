@@ -2,6 +2,7 @@ import Bhaskara.Basic
 import Bhaskara.Bija
 import Bhaskara.Hyperreal
 import Bhaskara.Surreal
+import Bhaskara.Simplest
 
 /-!
 # Read the Verse, Almost: Bhāskara's zero
@@ -25,6 +26,13 @@ infinitesimal, in Lean 4 with Mathlib. Companion to the article
 #print axioms Bhaskara.bija135_nine
 #print axioms Bhaskara.bija135_none
 #print axioms Bhaskara.bhaskara135
+#print axioms Bhaskara.bija136_roots
+#print axioms Bhaskara.bija136_neg_infinite
+#print axioms Bhaskara.bija135_roots
+#print axioms Bhaskara.bija135_infinitesimal
+#print axioms Bhaskara.bija135_sq_div_near
 #print axioms Bhaskara.no_idempotent_cancel
+#print axioms Bhaskara.no_idempotent_cancel_left
 #print axioms Bhaskara.hyperKha
 #print axioms Bhaskara.surrealKha
+#print axioms Bhaskara.surrealOmega_inv_simplest
