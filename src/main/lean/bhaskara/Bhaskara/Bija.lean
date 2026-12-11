@@ -192,10 +192,10 @@ theorem bija136_roots {s : K} (hs : s ^ 2 = 9 + 135 * z.ε) (x : K) :
   apply or_congr
   · constructor
     · intro h; rw [eq_div_iff h9]; linear_combination 2 * h
-    · intro h; subst h; field_simp; try ring
+    · intro h; subst h; field_simp
   · constructor
     · intro h; rw [eq_div_iff h9]; linear_combination 2 * h
-    · intro h; subst h; field_simp; try ring
+    · intro h; subst h; field_simp
 
 /-- §136: every negative solution is infinite. -/
 theorem bija136_neg_infinite {x : K} (h : bija136 z x = 15) (hx : x < 0) : IsInfinite x := by
@@ -203,7 +203,7 @@ theorem bija136_neg_infinite {x : K} (h : bija136 z x = 15) (hx : x < 0) : IsInf
   have hε := z.pos
   intro q
   by_contra hq
-  push_neg at hq
+  push Not at hq
   rw [abs_of_neg hx] at hq
   have hq2 : (0 : K) < (q : K) ^ 2 + 1 := by positivity
   have hx2 : x ^ 2 ≤ (q : K) ^ 2 := by
@@ -256,10 +256,10 @@ theorem bija135_roots {s : K} (hs : s ^ 2 = z.ε ^ 2 + 360 * z.ε) (x : K) :
   apply or_congr
   · constructor
     · intro h; rw [eq_div_iff h2]; linear_combination h
-    · intro h; subst h; field_simp; try ring
+    · intro h; subst h; field_simp
   · constructor
     · intro h; rw [eq_div_iff h2]; linear_combination h
-    · intro h; subst h; field_simp; try ring
+    · intro h; subst h; field_simp
 
 /-- §135: every solution is infinitesimal. -/
 theorem bija135_infinitesimal {x : K} (h : bija135 z x = 90) : IsInfinitesimal x := by
@@ -276,7 +276,7 @@ theorem bija135_infinitesimal {x : K} (h : bija135 z x = 90) : IsInfinitesimal x
     nlinarith [abs_nonneg x]
   intro q hq
   by_contra hc
-  push_neg at hc
+  push Not at hc
   have hqy : (q : K) ≤ |y| := hc.trans hxy
   have hq' : (0 : K) < q := by exact_mod_cast hq
   have hya : 0 ≤ |y| := abs_nonneg y

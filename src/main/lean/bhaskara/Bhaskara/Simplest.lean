@@ -56,9 +56,11 @@ earlier are the dyadic rationals. -/
 theorem omega0_le_birthday {x : Surreal} (hx : 0 < x) (hi : IsInfinitesimal x) :
     NatOrdinal.of Ordinal.omega0 ≤ x.birthday := by
   by_contra h
-  obtain ⟨d, rfl⟩ := Surreal.birthday_lt_omega0_iff.mp (not_le.mp h)
-  have hd : (0 : ℚ) < (d : ℚ) := by exact_mod_cast hx
-  have := hi d hd
+  obtain ⟨d, hd⟩ := Surreal.birthday_lt_omega0_iff.mp (not_le.mp h)
+  have hd' : x = (((d : ℚ) : ℚ) : Surreal) := hd.symm
+  rw [hd'] at hx hi
+  have hpos : (0 : ℚ) < (d : ℚ) := Rat.cast_pos.mp hx
+  have := hi (d : ℚ) hpos
   rw [abs_of_pos hx] at this
   exact lt_irrefl _ this
 
@@ -72,7 +74,7 @@ theorem birthday_surrealOmega_inv :
 
 /-- Two different positive infinitesimals cannot both be born on day `ω`: the
 simplest number between them would be a positive infinitesimal born earlier. -/
-theorem not_both_birthday_omega0 {a b : Surreal} (ha : 0 < a) (hia : IsInfinitesimal a)
+theorem not_both_birthday_omega0 {a b : Surreal} (ha : 0 < a) (_hia : IsInfinitesimal a)
     (hib : IsInfinitesimal b) (hab : a < b)
     (hba : a.birthday = NatOrdinal.of Ordinal.omega0)
     (hbb : b.birthday = NatOrdinal.of Ordinal.omega0) : False := by
