@@ -284,7 +284,24 @@ exponential backoff, and joins the audio, in order, into one WAV file.
      fibers work.
 5. **HTTP client** on top, then the Gemini TTS tool with its chunking and
    WAV invariants proved. Done: `Ele.Http` and `EleTts`.
-6. **Performance**, behind `@[implemented_by]`, only once the above works.
+6. **Run the TTS tool against Gemini with a real key**, and adjust the model
+   name or audio format if the API asks.
+7. **End target: [kyo-lambda-rlm](https://github.com/vwulf/kyo-lambda-rlm) on
+   Ele.** The λ-RLM reproduction is about 920 lines of Scala on Kyo: pure
+   combinators (`Split`, `Map`, `Filter`, `Reduce`), a planner, a recursive
+   executor, and LLM calls as the only neural leaf. Ele already has
+   `Async`, `Console` and typed errors; what remains:
+   - an `LLM` effect over `Http` (OpenAI-compatible endpoints for local
+     Liquid models, and Gemini), with typed structured output from JSON
+     schemas (Lean's `deriving ToJson, FromJson`);
+   - small `Log` and `Clock` effects;
+   - the combinators and executor themselves.
+
+   What Lean adds over the Scala version: the executor's termination is
+   checked by the compiler rather than argued, and the paper's bound on the
+   number of LLM calls can be stated and proved, by counting the `LLM`
+   operations a plan sends.
+8. **Performance**, behind `@[implemented_by]`, only once the above works.
 
 ## Acknowledgements and licenses
 
