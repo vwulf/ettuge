@@ -1,0 +1,129 @@
+import Ele.Async
+import Ele.Var
+
+/-!
+# Runtime: running Ele programs as real `IO`
+
+Everything so far is a pure model: handlers turn effects into values. The
+runtime is where effects meet the world. It runs a program on Lean's real
+tasks, and performs each remaining effect with a real `IO` action.
+
+## `Exec`: how to perform each effect
+
+`Exec es` says how to perform every operation of the row `es` in `IO`. It is
+built from one handler per effect (`Exec.cons`), so the same program can run
+against real `IO` or against a fake, by choosing the handlers.
+
+- `Var σ` runs on an `IO.Ref`, shared by every fiber: handled by the runtime,
+  it is outside the scheduler, so shared, as in the pure model. `update` is
+  atomic (`IO.Ref.modify`).
+- `Console` prints.
+- Typed errors (`Abort`) have no `IO` handler on purpose. Handle them with
+  `Abort.run` before running, so they come back as values; `IO.Error`s
+  (defects) stay exceptions. The two are kept apart, as in ZIO.
+
+## Fibers on tasks
+
+`Async.fork` starts a Lean task. A fiber's task ends only after the fibers it
+forked have ended, and `awaitAll` waits for the fibers the current fiber
+forked; the run ends when every fiber has ended. This matches the pure
+scheduler's rule that no fiber outlives the run.
+
+## Totality
+
+The model is total. The runtime has one `partial` loop, `awaitTasks`, which
+waits for tasks that may themselves fork more tasks: this is the runtime
+shell, where `IO` makes an unbounded loop harmless to the model's proofs.
+-/
+
+namespace Ele
+
+/-! ## Console -/
+
+inductive ConsoleOp where
+  | println : String → ConsoleOp
+
+abbrev Console : Sig := { Op := ConsoleOp, Ret := fun _ => Unit }
+
+namespace Console
+def println {es : List Sig} [Member Console es] (s : String) : Pending es Unit :=
+  send Console (.println s)
+
+/-- Print for real. -/
+def io : (o : Console.Op) → IO (Console.Ret o)
+  | .println s => IO.println s
+end Console
+
+/-- Perform `Var σ`'s operations on a shared reference; `update` is atomic. -/
+def Var.io {σ : Type} (ref : IO.Ref σ) : (o : (Var σ).Op) → IO ((Var σ).Ret o)
+  | .get      => ref.get
+  | .set s    => ref.set s
+  | .update f => ref.modify f
+
+/-! ## Exec -/
+
+/-- How to perform every operation of the row `es` in `IO`. -/
+def Exec (es : List Sig) : Type := (u : Union es) → IO (Union.Ret es u)
+
+namespace Exec
+
+/-- No effects left to perform. -/
+def nil : Exec [] := fun u => nomatch u
+
+/-- Perform effect `e` with `h`, and the rest with `t`. -/
+def cons {e : Sig} {es : List Sig} (h : (o : e.Op) → IO (e.Ret o)) (t : Exec es) : Exec (e :: es)
+  | .inl o => h o
+  | .inr u => t u
+
+end Exec
+
+/-! ## Running -/
+
+namespace Runtime
+variable {es es' : List Sig} {α : Type}
+
+/-- The tasks of the fibers a fiber has forked. -/
+abbrev Children := IO.Ref (List (Task (Except IO.Error Unit)))
+
+/-- Wait for every forked task, including any forked while waiting. -/
+partial def awaitTasks (children : Children) : IO Unit := do
+  let ts ← children.modifyGet fun ts => (ts, [])
+  if ts.isEmpty then return
+  for t in ts do
+    match ← IO.wait t with
+    | .ok _    => pure ()
+    | .error e => throw e
+  awaitTasks children
+
+/-- Run one fiber. `none` means the fiber ended with `done`. -/
+def runFiber [r : Remove Async es es'] (ex : Exec es') (children : Children) :
+    Pending es α → IO (Option α)
+  | .pure a => pure (some a)
+  | .suspend u k =>
+    match r.view u with
+    | .hit o h =>
+      match o, h with
+      | .fork, h => do
+        let mine ← IO.mkRef []
+        let t ← IO.asTask do
+          let _ ← runFiber ex mine (k (cast h.symm true))
+          awaitTasks mine
+        children.modify (t :: ·)
+        runFiber ex children (k (cast h.symm false))
+      | .yield, h    => do IO.sleep 0; runFiber ex children (k (cast h.symm ()))
+      | .done, _     => pure none
+      | .awaitAll, h => do awaitTasks children; runFiber ex children (k (cast h.symm ()))
+    | .miss u' h => do
+      let x ← ex u'
+      runFiber ex children (k (cast h.symm x))
+
+/-- Run `x` as the main fiber on real tasks, performing the other effects
+with `ex`. Returns when every fiber has ended, with the main fiber's result. -/
+def run [Remove Async es es'] (ex : Exec es') (x : Pending es α) : IO (Option α) := do
+  let children ← IO.mkRef []
+  let r ← runFiber ex children x
+  awaitTasks children
+  pure r
+
+end Runtime
+end Ele

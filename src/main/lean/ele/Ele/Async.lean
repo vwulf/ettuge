@@ -31,8 +31,8 @@ returns `none`. The model stays total; a real runtime will not need fuel.
 - `fork` puts the child at the back; the parent carries on.
 - `yield` moves the current fiber to the back.
 - `awaitAll` waits until every other fiber has ended.
-- When the main fiber finishes, the run ends with its result (other fibers
-  are dropped, as when a program's main thread exits).
+- The run ends when every fiber has ended, and its result is the main
+  fiber's (structured concurrency: no fiber outlives the run).
 - Other effects pass through to handlers further out, so output, state and
   failures of all fibers interleave as scheduled. A failure in any fiber that
   is not handled inside it fails the whole run.
@@ -69,26 +69,29 @@ def fork [Member Async es] (child : Pending es Unit) : Pending es Unit :=
     if isChild then child.bind fun _ => done else .pure ()
 
 /-- One scheduling step per unit of fuel. The queue holds each fiber with a
-flag marking the main one. -/
-def step [r : Remove Async es es'] : Nat → List (Bool × Pending es α) → Pending es' (Option α)
-  | 0, _ => .pure none
-  | _ + 1, [] => .pure none
-  | n + 1, (isMain, .pure a) :: rest => if isMain then .pure (some a) else step n rest
-  | n + 1, (isMain, .suspend u k) :: rest =>
+flag marking the main one; `res` is the main fiber's result once it has one.
+The run ends when the queue is empty. -/
+def step [r : Remove Async es es'] : Nat → Option α → List (Bool × Pending es α) → Pending es' (Option α)
+  | _, res, [] => .pure res
+  | 0, _, _ :: _ => .pure none
+  | n + 1, res, (isMain, .pure a) :: rest => step n (if isMain then some a else res) rest
+  | n + 1, res, (isMain, .suspend u k) :: rest =>
     match r.view u with
     | .hit o h =>
       match o, h with
-      | .fork, h     => step n ((isMain, k (cast h.symm false)) :: rest ++ [(false, k (cast h.symm true))])
-      | .yield, h    => step n (rest ++ [(isMain, k (cast h.symm ()))])
-      | .done, _     => step n rest
+      | .fork, h     =>
+        step n res ((isMain, k (cast h.symm false)) :: rest ++ [(false, k (cast h.symm true))])
+      | .yield, h    => step n res (rest ++ [(isMain, k (cast h.symm ()))])
+      | .done, _     => step n res rest
       | .awaitAll, h =>
-        if rest.isEmpty then step n [(isMain, k (cast h.symm ()))]
-        else step n (rest ++ [(isMain, .suspend u k)])
-    | .miss u' h => .suspend u' fun x => step n ((isMain, k (cast h.symm x)) :: rest)
+        if rest.isEmpty then step n res [(isMain, k (cast h.symm ()))]
+        else step n res (rest ++ [(isMain, .suspend u k)])
+    | .miss u' h => .suspend u' fun x => step n res ((isMain, k (cast h.symm x)) :: rest)
 
-/-- Run `x` as the main fiber with at most `fuel` scheduling steps. -/
+/-- Run `x` as the main fiber with at most `fuel` scheduling steps. The run
+ends when every fiber has ended; its result is the main fiber's. -/
 def run [Remove Async es es'] (fuel : Nat) (x : Pending es α) : Pending es' (Option α) :=
-  step fuel [(true, x)]
+  step fuel none [(true, x)]
 
 /-! ## Laws -/
 
@@ -97,7 +100,8 @@ theorem run_zero [Remove Async es es'] (x : Pending es α) : run 0 x = .pure non
 
 /-- A main fiber that has finished gives its result. -/
 theorem run_pure [Remove Async es es'] (n : Nat) (a : α) :
-    run (n + 1) (.pure a : Pending es α) = .pure (some a) := rfl
+    run (n + 1) (.pure a : Pending es α) = .pure (some a) := by
+  cases n <;> rfl
 
 /-- With no other fiber, `yield` only costs a step. -/
 theorem run_yield_bind [r : Remove Async es es'] (n : Nat) (k : Unit → Pending es α) :
