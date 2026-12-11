@@ -232,11 +232,23 @@ previous turn). The tool chunks the script, synthesizes the chunks in parallel
 fibers with `collectAll`, retries rate limits and server errors with
 exponential backoff, and joins the audio, in order, into one WAV file.
 
-- **One program, two runs.** `synthesize` only says which effects it needs:
-  `Main.lean` runs it on the real runtime (`curl`, real tasks, `IO.Ref`);
-  `Tests.lean` runs it on the pure scheduler with a fake Gemini, so CI tests
-  the whole pipeline, including retries and every typed failure, with no
-  network and no key.
+- **Layered like a Kyo or ZIO service.** The program says only what it needs,
+  in its own terms: `Speech`, turning a chunk of turns into audio.
+
+  ```lean
+  def synthesize (opts : Options) (script : String) :
+      Pending [Async, Speech, Slots (…), Abort TtsError, Console] ByteArray
+  ```
+
+  `Speech.viaGemini cfg` interprets `Speech` in terms of `Http`: one Gemini
+  request per chunk, with retries, and `HttpError` turned into `TtsError`
+  there, once. The program never sees HTTP, Gemini or API keys, and another
+  provider (a local model, say) would be another `Speech` handler.
+- **Tested at each layer, with no network.** `Tests.lean` runs the program
+  against a fake `Speech` (chunking, parallel synthesis, joining, a failing
+  chunk), and the Gemini handler against a fake `Http` (the request format,
+  a 400 not retried, a 429 retried then raised, a response without audio).
+  `Main.lean` runs the same program for real.
 - **Typed errors throughout:** `TtsError` is `script`, `http` (wrapping
   `HttpError`), or `badResponse`.
 - **`Http`** is a general effect: `Http.io` performs requests with `curl`
