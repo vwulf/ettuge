@@ -57,11 +57,14 @@ theorem hyper_exists_sqrt {x : ℝ*} (hx : 0 ≤ x) : ∃ s : ℝ*, 0 ≤ s ∧ 
     Filter.Germ.coe_nonneg.mp hx
   refine ⟨Hyperreal.ofSeq (fun n => Real.sqrt (f n)), ?_, ?_⟩
   · exact Filter.Germ.coe_nonneg.mpr (Filter.Eventually.of_forall fun n => Real.sqrt_nonneg _)
-  · show ((fun n => Real.sqrt (f n) : ℕ → ℝ) : Filter.Germ (Filter.hyperfilter ℕ : Filter ℕ) ℝ) ^ 2
-      = (f : Filter.Germ (Filter.hyperfilter ℕ : Filter ℕ) ℝ)
-    rw [← Filter.Germ.coe_pow, Filter.Germ.coe_eq]
-    filter_upwards [hf] with n hn
-    simp [Real.sq_sqrt hn]
+  · have key : Hyperreal.ofSeq (fun n => Real.sqrt (f n) ^ 2) = Hyperreal.ofSeq f :=
+      Filter.Germ.coe_eq.mpr (by
+        filter_upwards [hf] with n hn
+        exact Real.sq_sqrt hn)
+    rw [← key]
+    first
+      | rfl
+      | exact (Filter.Germ.coe_pow (fun n => Real.sqrt (f n)) 2).symm
 
 /-- *Bījagaṇita* §136 in `ℝ*`: there are two solutions, one five up to an
 infinitesimal and one negative and infinite. -/
@@ -99,7 +102,7 @@ theorem hyper_bija135_solved : ∃ x y : ℝ*, x ≠ y ∧ bija135 hyperKha x = 
     ((17 * hyperKha.ε - s) / (2 * (1 + hyperKha.ε)))).mpr (Or.inr rfl)
   refine ⟨_, _, ?_, hx, hy, bija135_infinitesimal hyperKha hx, bija135_infinitesimal hyperKha hy⟩
   intro h
-  rw [div_left_inj' h2.ne'] at h
+  rw [div_left_inj₀ h2.ne'] at h
   linarith
 
 end Bhaskara

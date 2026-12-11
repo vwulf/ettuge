@@ -24,7 +24,7 @@
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
 <!-- section-index:end -->
 
-> **Work in progress.** Fourth entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md), [Virahāṅka](virahanka-matra-meru.md) and [Mādhava](madhava-read-the-verse.md), and a different kind of entry: the others read a verse and prove what it says; this one reads a set of verses *with a modern lens* and proves how far the lens fits. It is a reconstruction, not a claim about what Bhāskara meant or anticipated. The Lean code is a separate Lake project on Mathlib, [`src/main/lean/bhaskara`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/bhaskara) (Lean 4.36.0, with the Mathlib commit that combinatorial-games pins), built by CI; every theorem quoted below is checked. What Lean checks is the algebra of the reading: the step from the verses to the formulas is interpretation, argued in prose. Its companion, [Read the Verse, Almost: Bhāskara's zero, compiled](https://vwulf.github.io/ettuge/FP/bhaskara-literate/), goes through the same rules and examples as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse, Almost: A Surreal Take on Bhāskara's 0/0](bhaskara-paper.pdf) (PDF, 9 pages), follows the same sections and gives every theorem and proof as mathematics, each linked to its Lean declaration. The Sanskrit below is as printed in Sathaye's paper (read from an OCR copy, so diacritics should still be checked against a printed edition); the English follows Colebrooke's 1817 translation.
+> **Work in progress.** Fourth entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md), [Virahāṅka](virahanka-matra-meru.md) and [Mādhava](madhava-read-the-verse.md), and a different kind of entry: the others read a verse and prove what it says; this one reads a set of verses *with a modern lens* and proves how far the lens fits. It is a reconstruction, not a claim about what Bhāskara meant or anticipated. The Lean code is a separate Lake project on Mathlib, [`src/main/lean/bhaskara`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/bhaskara) (Lean 4.36.0, with the Mathlib commit that combinatorial-games pins), built by CI; every theorem quoted below is checked. What Lean checks is the algebra of the reading: the step from the verses to the formulas is interpretation, argued in prose. Its companion, [Read the Verse, Almost: Bhāskara's zero, compiled](https://vwulf.github.io/ettuge/FP/bhaskara-literate/), goes through the same rules and examples as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse, Almost: A Surreal Take on Bhāskara's 0/0](bhaskara-paper.pdf) (PDF, 10 pages), follows the same sections and gives every theorem and proof as mathematics, each linked to its Lean declaration. The Sanskrit below is as printed in Sathaye's paper (read from an OCR copy, so diacritics should still be checked against a printed edition); the English follows Colebrooke's 1817 translation.
 >
 > **Listen:** [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ), an audio discussion of this entry (44 min, *Shannon speaks* on Spotify).
 
@@ -245,13 +245,33 @@ theorem bija135_infinitesimal {x : K} (h : bija135 z x = 90) : IsInfinitesimal x
 theorem bija135_sq_div_near {x : K} (h : bija135 z x = 90) : Near (x ^ 2 / z.ε) 90
 ```
 
-So §136 has the root `30/(3 + s) = 5 − (75/4)ε + …`, just below five, and a negative infinite root about `−(4/3)ω`; §135 has two infinitesimal roots, `x ≈ ±√(90ε) = ±√90·ω^(−1/2)`. There is a neat way to see §135. Call the squared quantity `u = x/ε + x − 9`. Then the equation is `(u² + u)·ε = 90`, that is, `u² + u = 90ω`: Bhāskara's own `x² + x = 90`, but for `u`, with ninety multiplied by the khahara. His working cancels one zero too many. (The square roots exist in the surreals, which are real closed, and in `ℝ*`; neither fact is formalised here, so the theorems take `s` as a hypothesis.)
+So §136 has the root `30/(3 + s)`, just below five, and a negative infinite root about `−(4/3)ω`. The expansion of the first is checked to second order:
+
+```lean
+/-- §136: the nonnegative root is `5 - (75/4) ε` up to `O(ε²)`. -/
+theorem bija136_expansion {x : K} (hx : 0 ≤ x) (h : bija136 z x = 15) :
+    0 ≤ x - (5 - 75 / 4 * z.ε) ∧ x - (5 - 75 / 4 * z.ε) ≤ 1125 / 8 * z.ε ^ 2
+```
+
+§135 has two infinitesimal roots, `x ≈ ±√(90ε) = ±√90·ω^(−1/2)`. That is a stronger failure than §136. There the reading misses Bhāskara's answer but still has a root close to a real number, five. Here "the number" of the problem stops being a finite quantity at all: whatever it is, it is smaller than every positive rational. There is a neat way to see §135. Call the squared quantity `u = x/ε + x − 9`. Then the equation is `(u² + u)·ε = 90`, that is, `u² + u = 90ω`: Bhāskara's own `x² + x = 90`, but for `u`, with ninety multiplied by the khahara. His working cancels one zero too many. The square roots exist. In the hyperreals Lean builds them, by taking the square root of each term of a sequence that represents the number, and so the solutions are constructed there, not just characterised:
+
+```lean
+theorem hyper_exists_sqrt {x : ℝ*} (hx : 0 ≤ x) : ∃ s : ℝ*, 0 ≤ s ∧ s ^ 2 = x
+
+theorem hyper_bija136_solved : ∃ x y : ℝ*, bija136 hyperKha x = 15 ∧ bija136 hyperKha y = 15 ∧
+    Near x 5 ∧ y < 0 ∧ IsInfinite y
+
+theorem hyper_bija135_solved : ∃ x y : ℝ*, x ≠ y ∧ bija135 hyperKha x = 90 ∧
+    bija135 hyperKha y = 90 ∧ IsInfinitesimal x ∧ IsInfinitesimal y
+```
+
+The surreals are real closed too, but that is not yet in the combinatorial-games library, so for them the theorems take `s` as a hypothesis.
 
 | Example | Bhāskara's answer | Infinitesimal reading |
 |---|---|---|
 | *Līlāvatī* 48 | 14 | 14, exactly (`lilavati_63`) |
-| *Bījagaṇita* §136 | 2 | `5 − (75/4)ε + …` (`bija136_near_five`, `bija136_roots`) and about `−(4/3)ω` (`bija136_neg_infinite`); 2 fails (`bija136_two`) |
-| *Bījagaṇita* §135 | 9 | two infinitesimals, about `±√(90ε)` (`bija135_roots`, `bija135_sq_div_near`); no rational solution (`bija135_none`) |
+| *Bījagaṇita* §136 | 2 | `5 − (75/4)ε + O(ε²)` (`bija136_roots`, `bija136_expansion`) and about `−(4/3)ω` (`bija136_neg_infinite`); 2 fails (`bija136_two`) |
+| *Bījagaṇita* §135 | 9 | two infinitesimals, about `±√(90ε)`: the number is no longer finite (`bija135_roots`, `bija135_sq_div_near`) |
 
 In both *Bījagaṇita* examples the difference is one step. In §136 the square of a kept zero is taken to be that same zero, `((3/2)x·0)² = (9/4)x²·0`, where `ε² ≠ ε`. In §135 it is the khahara that is squared to itself, `(x/0)² = x²/0`, where `ω² ≠ ω`.
 
@@ -328,7 +348,7 @@ Mathlib's `ArchimedeanClass` and `ArchimedeanClass.stdPart` generalise "infinite
 ## 10. Next {#s10}
 
 - Read the verses from a printed edition (the *Līlāvatī* with the *Kriyākramakarī*, as for the Mādhava entry; the *Bījagaṇita* with Kṛṣṇa's commentary), and check the §§135–136 working line by line rather than from Colebrooke and Sathaye. Of the open questions this is the one that matters most: is the squaring step a rule, a shortcut, or a slip?
-- Formalise the existence of the square roots (the surreals are real closed), so that the solutions of §§135–136 are constructed, not just characterised.
+- Formalise that the surreals are real closed, so that the solutions of §§135–136 are constructed in the surreals too, as they already are in the hyperreals.
 - Formalise Sathaye's idempotent reading, and show which of the rules it keeps.
 
 [↑ Contents](#contents)

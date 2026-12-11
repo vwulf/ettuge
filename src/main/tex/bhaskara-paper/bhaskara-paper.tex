@@ -18,7 +18,7 @@
 % Declarations whose names contain a Greek letter are linked by \src only.
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/bhaskara-literate/Bhaskara/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/51a49cd807c64f4766c12af98a134b3be6b61670/src/main/lean/bhaskara/Bhaskara/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/4be843fa388aec98868d426ea879241b509c6114/src/main/lean/bhaskara/Bhaskara/}
 \newcommand\lean[3]{\href{\lit #1/\#Bhaskara___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -83,7 +83,7 @@ interpretation, and is argued in prose.
 Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
 Lean development, where each declaration is shown with its statement typeset,
 e.g.\ \lean{Basic}{khaguna_div}{khaguna\_div}; the small \src{Basic}{190}
-tags link to the source line on GitHub, pinned to commit \texttt{51a49cd}. The
+tags link to the source line on GitHub, pinned to commit \texttt{4be843f}. The
 companion essay \cite{rtv-bhaskara} quotes the verses.
 
 \tableofcontents
@@ -381,19 +381,22 @@ $B_{135}(x) = \bigl((\kh(x) + x - 9)^2 + (\kh(x) + x - 9)\bigr)\,\eps$.
   $B_{135}(x) = \dfrac{x^2}{\eps} + \bigl(2x(x-9) + x\bigr) +
   \bigl((x-9)^2 + (x-9)\bigr)\eps$;
   \hfill(\lean{Bija}{bija135_eq}{bija135\_eq} \src{Bija}{99})
-\item $B_{135}(9) \ne 90$;
+\item $B_{135}(9) \ne 90$.
   \hfill(\lean{Bija}{bija135_nine}{bija135\_nine} \src{Bija}{106})
-\item for every rational $x$, $B_{135}(x) \ne 90$ (but see
-  \cref{thm:135roots}: there are solutions, and they are infinitesimal).
-  \hfill(\lean{Bija}{bija135_none}{bija135\_none} \src{Bija}{118})
 \end{enumerate}
 \end{theorem}
 \begin{proof}
 (1) Expand, using $\eps \ne 0$.
 (2) By (1), $B_{135}(9) = 81/\eps + 9$; $81/\eps + 9 = 90$ gives $81 =
 81\eps$, so $\eps = 1$, contradicting $\eps < 1$.
-(3) If $x = 0$, $B_{135}(0) = 72\eps$, and $72\eps = 90$ gives $\eps > 1$.
-If $x \ne 0$, let $c = 90 - (2x(x-9) + x)$ and $d = (x-9)^2 + (x-9)$, both
+\end{proof}
+
+\begin{remark}[no rational solution]
+In fact $B_{135}(x) \ne 90$ for every rational $x$
+(\lean{Bija}{bija135_none}{bija135\_none} \src{Bija}{118}). This is weaker than
+it sounds, since $K$ holds much more than the rationals; \cref{thm:135roots}
+gives the actual solutions. The proof: if $x = 0$, $B_{135}(0) = 72\eps$, and
+$72\eps = 90$ gives $\eps > 1$. If $x \ne 0$, let $c = 90 - (2x(x-9) + x)$ and $d = (x-9)^2 + (x-9)$, both
 rational. Multiplying $B_{135}(x) = 90$ by $\eps$ gives
 $x^2 = c\,\eps - d\,\eps^2$. By \cref{lem:eps} with $c' = x^2 > 0$ and
 $(|c|+|d|+1)^{-1}$, $(|c|+|d|+1)\,\eps < x^2$. But $\eps^2 \le \eps$, so
@@ -402,7 +405,7 @@ x^2 = c\,\eps - d\,\eps^2 \le |c|\,\eps + |d|\,\eps^2 \le (|c|+|d|)\,\eps <
 (|c|+|d|+1)\,\eps < x^2,
 \]
 a contradiction.
-\end{proof}
+\end{remark}
 
 \begin{proposition}[Bh\={a}skara's working]\label{prop:b135}
 $x^2 + x = 90 \iff x = 9 \lor x = -10$.
@@ -414,11 +417,11 @@ $x^2 + x - 90 = (x-9)(x+10)$.
 
 \subsection{The actual solutions}\label{sec:solutions}
 
-``No rational solution'' says less than it seems to: an ordered field with an
-infinitesimal holds much more than the rationals, and the surreals are real
-closed \cite{conway76,alling87}, so every positive element has a square root.
-Both equations are quadratics with infinitesimal coefficients, and can be solved
-exactly.
+Both equations are quadratics with infinitesimal coefficients, and can be
+solved exactly, given a square root of the discriminant. In the hyperreals such
+square roots are constructed in Lean (\cref{prop:hypersolved}), so there the
+solutions exist as checked facts; the surreals are real closed
+\cite{conway76,alling87}, but that is not yet in the Lean library.
 
 \begin{theorem}[\S136, solved]\label{thm:136roots}
 Let $s \in K$ with $s^2 = 9 + 135\eps$. Then for all $x \in K$,
@@ -427,7 +430,7 @@ B_{136}(x) = 15 \iff x = \frac{2(s-3)}{9\eps} \ \lor\ x = -\frac{2(s+3)}{9\eps}.
 \]
 Every negative solution is infinite.
 \hfill(\lean{Bija}{bija136_roots}{bija136\_roots} \src{Bija}{179},
-\lean{Bija}{bija136_neg_infinite}{bija136\_neg\_infinite} \src{Bija}{201})
+\lean{Bija}{bija136_neg_infinite}{bija136\_neg\_infinite} \src{Bija}{222})
 \end{theorem}
 \begin{proof}
 By \cref{thm:136}(1),
@@ -442,7 +445,21 @@ $\frac94\eps x^2 = 15 - 3x > 15$.
 Taking $s > 0$, the first root is $30/(3+s)$, which is
 $5 - \frac{75}{4}\eps + O(\eps^2)$ and so near five (\cref{thm:136}(3)); the
 second is $-\frac{2(3+s)}{9}\,\omega$, about $-\frac43\omega$. Bh\={a}skara's
-working has roots $2$ and $-\frac{10}{3}$ (\cref{prop:b136}).
+working has roots $2$ and $-\frac{10}{3}$ (\cref{prop:b136}). The expansion of
+the first root is checked:
+
+\begin{proposition}[the \S136 root to second order]\label{prop:136exp}
+If $x \ge 0$ and $B_{136}(x) = 15$, then
+$0 \le x - \bigl(5 - \frac{75}{4}\eps\bigr) \le \frac{1125}{8}\eps^2$.
+\hfill(\lean{Bija}{bija136_expansion}{bija136\_expansion} \src{Bija}{202})
+\end{proposition}
+\begin{proof}
+From $\frac94 x^2\eps + 3x = 15$, $5 - x = \frac34 x^2\eps$, so $0 \le x \le 5$,
+$x^2 \le 25$ and $5 - x \le \frac{75}{4}\eps$. Then
+$x - 5 + \frac{75}{4}\eps = \frac34\eps(25 - x^2) = \frac34\eps\,(5-x)(5+x)$,
+which is nonnegative and at most
+$\frac34\eps\cdot\frac{75}{4}\eps\cdot 10 = \frac{1125}{8}\eps^2$.
+\end{proof}
 
 \begin{theorem}[\S135, solved]\label{thm:135roots}
 For all $x \in K$, with $y = (1+\eps)x$,
@@ -452,10 +469,10 @@ B_{135}(x) = 90 \iff y^2 - 17\eps y + 72\eps^2 - 90\eps = 0.
 If $s^2 = \eps^2 + 360\eps$, the solutions are exactly
 $x = (17\eps \pm s)/(2(1+\eps))$. Every solution $x$ is infinitesimal, and
 $x^2/\eps \approx 90$.
-\hfill(\lean{Bija}{bija135_quad}{bija135\_quad} \src{Bija}{226},
-\lean{Bija}{bija135_roots}{bija135\_roots} \src{Bija}{240},
-\lean{Bija}{bija135_infinitesimal}{bija135\_infinitesimal} \src{Bija}{265},
-\lean{Bija}{bija135_sq_div_near}{bija135\_sq\_div\_near} \src{Bija}{297})
+\hfill(\lean{Bija}{bija135_quad}{bija135\_quad} \src{Bija}{247},
+\lean{Bija}{bija135_roots}{bija135\_roots} \src{Bija}{261},
+\lean{Bija}{bija135_infinitesimal}{bija135\_infinitesimal} \src{Bija}{286},
+\lean{Bija}{bija135_sq_div_near}{bija135\_sq\_div\_near} \src{Bija}{318})
 \end{theorem}
 \begin{proof}
 Multiply \cref{thm:135}(1) by $\eps \ne 0$ and collect: the result is the
@@ -479,7 +496,10 @@ infinitesimal, and $0 < (1+\eps)^{-2} \le 1$.
 \end{proof}
 
 So both solutions are infinitesimal, $x \approx \pm\sqrt{90\eps}$ to leading
-order; in the surreals, where $\sqrt{\eps} = \omega^{-1/2}$, that is
+order. This is a stronger failure than \S136. There the reading misses
+Bh\={a}skara's answer but still has a root close to a real number, five. Here
+``the number'' of the problem stops being a finite quantity at all: whatever it
+is, it is smaller than every positive rational. In the surreals, where $\sqrt{\eps} = \omega^{-1/2}$, that is
 $x \approx \pm\sqrt{90}\,\omega^{-1/2}$. There is a neat way to see what
 happened. Write $u = \kh(x) + x - 9$ for the quantity that the problem squares.
 Then $B_{135}(x) = (u^2 + u)\eps$, so $B_{135}(x) = 90$ says $u^2 + u = 90\omega$:
@@ -497,8 +517,8 @@ Example & Bh\={a}skara & Infinitesimal reading \\
 \Lil~48 & $14$ & $14$, exactly (\cref{thm:lil}) \\
 \Bija, \S136 & $2$ & $5 - \frac{75}{4}\eps + O(\eps^2)$ and about
   $-\frac43\omega$; $2$ fails (\cref{thm:136,thm:136roots}) \\
-\Bija, \S135 & $9$ & two infinitesimals, about $\pm\sqrt{90\eps}$; no rational
-  solution (\cref{thm:135,thm:135roots}) \\
+\Bija, \S135 & $9$ & two infinitesimals, about $\pm\sqrt{90\eps}$: the number
+  is no longer finite (\cref{thm:135roots}) \\
 \bottomrule
 \end{tabular}
 \caption{The worked examples in both readings.}
@@ -516,7 +536,7 @@ squared, $(x/0)^2 = x^2/0$, whereas $\omega^2 \ne \omega$.
 \begin{theorem}\label{thm:idem}
 Let $M$ be a monoid and $k, h \in M$ with $k\,k = k$ and $k\,h = 1$. Then
 $k = 1$.
-\hfill(\lean{Bija}{no_idempotent_cancel}{no\_idempotent\_cancel} \src{Bija}{333})
+\hfill(\lean{Bija}{no_idempotent_cancel}{no\_idempotent\_cancel} \src{Bija}{354})
 \end{theorem}
 \begin{proof}
 $k = k\,(k\,h) = (k\,k)\,h = k\,h = 1$.
@@ -525,7 +545,7 @@ $k = k\,(k\,h) = (k\,k)\,h = k\,h = 1$.
 \begin{theorem}[the mirror case]\label{thm:idemleft}
 Let $M$ be a monoid and $k, h \in M$ with $h\,h = h$ and $k\,h = 1$. Then
 $h = 1$.
-\hfill(\lean{Bija}{no_idempotent_cancel_left}{no\_idempotent\_cancel\_left} \src{Bija}{343})
+\hfill(\lean{Bija}{no_idempotent_cancel_left}{no\_idempotent\_cancel\_left} \src{Bija}{364})
 \end{theorem}
 \begin{proof}
 $h = (k\,h)\,h = k\,(h\,h) = k\,h = 1$.
@@ -546,7 +566,7 @@ problem states, squaring before the final division, and never reassociates.
 \begin{remark}[Lean's own zero]
 Lean and Mathlib, like the meadows of \cite{bht09}, set $a/0 = 0$, so
 $a\cdot0/0 = 0$ for every $a$
-(\lean{Bija}{lean_div_zero}{lean\_div\_zero} \src{Bija}{354}). The kept zero
+(\lean{Bija}{lean_div_zero}{lean\_div\_zero} \src{Bija}{375}). The kept zero
 of this paper is $\eps$, not Lean's~$0$.
 \end{remark}
 
@@ -592,13 +612,11 @@ $a\cdot(1/\omega) = a/\omega$.
 \begin{corollary}[the rules in $\No$]
 For $a \in \No$: $(a/\omega)\,\omega = a$. For rationals $a \ne 0$ and $b$:
 $a\omega + b \sim a\omega$. And
-$L(14) = 63$, $B_{136}(2) \ne 15$, and $B_{135}(x) \ne 90$ for every
-rational $x$.
+$L(14) = 63$, $B_{136}(2) \ne 15$ and $B_{135}(9) \ne 90$.
 \hfill(\lean{Surreal}{surreal_cancel}{surreal\_cancel} \src{Surreal}{65},
 \lean{Surreal}{surreal_khahara_add}{surreal\_khahara\_add} \src{Surreal}{69},
 \lean{Surreal}{surreal_lilavati}{surreal\_lilavati} \src{Surreal}{61},
-\lean{Surreal}{surreal_bija136_two}{surreal\_bija136\_two} \src{Surreal}{75},
-\lean{Surreal}{surreal_bija135_none}{surreal\_bija135\_none} \src{Surreal}{79})
+\lean{Surreal}{surreal_bija136_two}{surreal\_bija136\_two} \src{Surreal}{75})
 \end{corollary}
 \begin{proof}
 \Cref{thm:cancel,thm:asymp,thm:lil,thm:136,thm:135} with the kept zero of
@@ -612,12 +630,31 @@ beside $a\omega$, not that it is absent.
 \begin{proposition}[the hyperreals]
 Mathlib's hyperreal $\eps = \omega^{-1}$ is a kept zero in ${}^*\mathbb{R}$,
 and there $\kh(a) = a\,\omega$.
-\hfill(\lean{Hyperreal}{hyper_epsilon_infinitesimal}{hyper\_epsilon\_infinitesimal} \src{Hyperreal}{17}, \lean{Hyperreal}{hyperKha}{hyperKha} \src{Hyperreal}{25},
-\lean{Hyperreal}{hyper_khahara}{hyper\_khahara} \src{Hyperreal}{42})
+\hfill(\lean{Hyperreal}{hyper_epsilon_infinitesimal}{hyper\_epsilon\_infinitesimal} \src{Hyperreal}{18}, \lean{Hyperreal}{hyperKha}{hyperKha} \src{Hyperreal}{26},
+\lean{Hyperreal}{hyper_khahara}{hyper\_khahara} \src{Hyperreal}{43})
 \end{proposition}
 \begin{proof}
 Mathlib proves $\eps > 0$ and $\eps < r$ for every real $r > 0$; apply this
 to $r = q$ for rational $q > 0$.
+\end{proof}
+
+\begin{proposition}[the \Bija\ solutions exist in ${}^*\mathbb{R}$]\label{prop:hypersolved}
+Every nonnegative hyperreal has a nonnegative square root. Hence in
+${}^*\mathbb{R}$, $B_{136}(x) = 15$ has a solution $x \approx 5$ and a negative
+infinite solution, and $B_{135}(x) = 90$ has two different solutions, both
+infinitesimal.
+\hfill(\lean{Hyperreal}{hyper_exists_sqrt}{hyper\_exists\_sqrt} \src{Hyperreal}{54},
+\lean{Hyperreal}{hyper_bija136_solved}{hyper\_bija136\_solved} \src{Hyperreal}{71},
+\lean{Hyperreal}{hyper_bija135_solved}{hyper\_bija135\_solved} \src{Hyperreal}{89})
+\end{proposition}
+\begin{proof}
+Represent $x \ge 0$ by a sequence $(f_n)$ of reals; then $f_n \ge 0$ for
+almost all $n$ (with respect to the ultrafilter), and the hyperreal represented by
+$(\sqrt{f_n})$ is nonnegative and squares to $x$. Apply this to $9 + 135\eps$ and
+$\eps^2 + 360\eps$, and use \cref{thm:136roots,thm:135roots}: for \S136 the root
+$s \ge 3$ gives $\frac{2(s-3)}{9\eps} \ge 0$, near five by \cref{thm:136}(3), and
+$-\frac{2(s+3)}{9\eps} < 0$, infinite; for \S135, $s > 0$ makes the two roots
+differ.
 \end{proof}
 
 %=============================================================================
@@ -680,9 +717,11 @@ the sense in which the model is surreal, and not merely a model in some ordered
 field.
 
 The solutions of \cref{sec:solutions} need square roots of $\eps^2 + 360\eps$ and
-$9 + 135\eps$. These exist in $\No$, which is real closed
-\cite{conway76,alling87}, and in ${}^*\mathbb{R}$, by transfer; neither fact is
-formalized here, so the Lean theorems take the square root as a hypothesis.
+$9 + 135\eps$. In ${}^*\mathbb{R}$ they are constructed in Lean
+(\cref{prop:hypersolved}). In $\No$ they exist because the surreals are real
+closed \cite{conway76,alling87}, but that is not yet in the combinatorial-games
+library, so for the surreals the Lean theorems take the square root as a
+hypothesis.
 
 %=============================================================================
 \section{Conclusion}
@@ -695,7 +734,10 @@ read as a kept zero $\eps$ satisfies the cancellation of \Lil~47 exactly and the
 example gives Bh\={a}skara's answer. In the surreals the kept zero is forced:
 $1/\omega$ is the simplest positive infinitesimal. The \Bija's two examples do
 not fit: solved exactly, \S136 has a root near five and one near
-$-\frac43\omega$, and \S135 has two infinitesimal roots near $\pm\sqrt{90\eps}$.
+$-\frac43\omega$, and \S135 has two infinitesimal roots near $\pm\sqrt{90\eps}$,
+so that the reading turns Bh\={a}skara's number into something smaller than any
+positive rational. In the hyperreals these solutions are constructed, not just
+characterized.
 \Cref{thm:idem,thm:idemleft} show that no associative arithmetic could make all
 three fit, and locate the step that differs: squaring a kept zero in \S136,
 squaring a khahara in \S135.
