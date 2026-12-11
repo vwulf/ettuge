@@ -160,7 +160,8 @@ def twoWorkers : Pending [Async, Emit String] Unit := do
   computation, so Lean cannot see that it terminates. `Async.run fuel` spends
   one unit per scheduling step and returns `none` when it runs out. The model
   stays total; the `IO` runner will not need fuel.
-- When the main fiber finishes, the run ends with its result.
+- The run ends when every fiber has ended, and its result is the main
+  fiber's: no fiber outlives the run (structured concurrency).
 - Typed errors cross fibers: a failure a fiber does not handle passes out of
   the scheduler and fails the run; a fiber that handles its own errors keeps
   them to itself (`Examples.lean` checks both).
@@ -185,6 +186,41 @@ def synthAll : Pending Par (List Nat) :=
 -- finish and "chunk 2 failed" is raised afterwards
 ```
 
+## Running for real
+
+`Runtime.run` runs a program on Lean's real tasks and performs each effect left
+in the row with a real `IO` action, chosen per effect with `Exec`:
+
+```lean
+def manyIncrements (n : Nat) : Pending [Async, Var Nat] Nat := do
+  for _ in List.range n do
+    Async.fork (Var.update (· + 1))
+  Async.awaitAll
+  Var.get
+
+def runIncrements (n : Nat) : IO (Option Nat) := do
+  let counter ← IO.mkRef 0
+  Runtime.run (Exec.cons (Var.io counter) Exec.nil) (manyIncrements n)   -- some 100
+```
+
+- **The same program runs on both runtimes.** `collectAll` and the other
+  examples need no change; only the handlers differ, so a program can be
+  tested on the pure scheduler, or against fake `IO` handlers, and run for
+  real.
+- **`Var` is an `IO.Ref`**, shared by all fibers, as state handled outside
+  the scheduler is in the pure model. `Var.update` is one atomic operation:
+  a `get` followed by a `set` is not, and on real threads it loses updates (a
+  local run of 1000 fibers doing get-then-set counted 236).
+- **Typed errors stay values.** `Abort` has no `IO` handler: handle it with
+  `Abort.run` before running. `IO.Error`s (defects) stay exceptions.
+- **Structured concurrency.** A fiber's task ends after the fibers it forked;
+  `awaitAll` waits for the current fiber's children.
+- The model is total; the runtime shell has one `partial` loop
+  (`awaitTasks`), where `IO` makes it harmless.
+
+`RuntimeExamples.lean` runs these on real tasks during the build, and
+`#guard_msgs` checks the results, so CI tests the runtime too.
+
 ## Laws proved so far
 
 | Module | Law |
@@ -197,7 +233,7 @@ def synthAll : Pending Par (List Nat) :=
 | Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
 | Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first |
 | Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step |
-| Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())` |
+| Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap
 
@@ -214,10 +250,12 @@ def synthAll : Pending Par (List Nat) :=
      and simple properties proved. Done.
    - `collectAll`: parallel results in order, with typed errors carried
      back to the caller. Done.
-   - Next: channels between fibers.
-   - Then an `IO` runner on Lean's `Task`/`IO.Promise` (via `Std.Async`):
-     a suspended fiber is a continuation registered on a promise, which is
-     how Kyo's and ZIO's fibers work too.
+   - An `IO` runner on Lean's real tasks (`Runtime.run`), with `Exec`
+     choosing a real handler per effect. Done.
+   - Next: channels between fibers. Later, if blocking fibers become costly:
+     suspended fibers as continuations registered on `IO.Promise`s (via
+     `Std.Async`) instead of one task each, which is how Kyo's and ZIO's
+     fibers work.
 5. **HTTP client** on top, then the Gemini TTS tool with its chunking and
    WAV invariants proved.
 6. **Performance**, behind `@[implemented_by]`, only once the above works.
