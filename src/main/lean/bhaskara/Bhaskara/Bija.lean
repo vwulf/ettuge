@@ -197,6 +197,27 @@ theorem bija136_roots {s : K} (hs : s ^ 2 = 9 + 135 * z.ε) (x : K) :
     · intro h; rw [eq_div_iff h9]; linear_combination 2 * h
     · intro h; subst h; field_simp; ring
 
+/-- §136: the nonnegative root is `5 - (75/4) ε` up to `O(ε²)`: the error lies
+between `0` and `(1125/8) ε²`. -/
+theorem bija136_expansion {x : K} (hx : 0 ≤ x) (h : bija136 z x = 15) :
+    0 ≤ x - (5 - 75 / 4 * z.ε) ∧ x - (5 - 75 / 4 * z.ε) ≤ 1125 / 8 * z.ε ^ 2 := by
+  rw [bija136_eq] at h
+  have hε := z.pos
+  have hx5 : x ≤ 5 := by nlinarith [sq_nonneg x]
+  have hd : 5 - x = 3 / 4 * x ^ 2 * z.ε := by linarith
+  -- `x - 5 + (75/4) ε = (3/4) ε (5 - x)(5 + x)`
+  have e : x - (5 - 75 / 4 * z.ε) = 3 / 4 * z.ε * ((5 - x) * (5 + x)) := by
+    linear_combination -1 * hd
+  have ha : 5 - x ≤ 75 / 4 * z.ε := by
+    have : x ^ 2 ≤ 25 := by nlinarith
+    nlinarith
+  have hab : (5 - x) * (5 + x) ≤ 75 / 4 * z.ε * 10 :=
+    mul_le_mul ha (by linarith) (by linarith) (by linarith)
+  rw [e]
+  constructor
+  · exact mul_nonneg (by linarith) (mul_nonneg (by linarith) (by linarith))
+  · nlinarith [mul_le_mul_of_nonneg_left hab (by linarith : (0 : K) ≤ 3 / 4 * z.ε)]
+
 /-- §136: every negative solution is infinite. -/
 theorem bija136_neg_infinite {x : K} (h : bija136 z x = 15) (hx : x < 0) : IsInfinite x := by
   rw [bija136_eq] at h
