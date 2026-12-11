@@ -5,7 +5,10 @@ defaultTargets = ["Bhaskara"]
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-rev = "v4.36.0"
+# The Mathlib commit that combinatorial-games 061f2c9 pins (two days after the
+# v4.36.0 tag, same toolchain): its surreal birthday and ω-power modules do not
+# build against the tag itself.
+rev = "285667a9eefb81177d7fce8d1991dae7a2d3be88"
 
 [[lean_lib]]
 name = "Bhaskara"
