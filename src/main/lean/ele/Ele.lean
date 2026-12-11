@@ -9,5 +9,6 @@ import Ele.Scope
 import Ele.Async
 import Ele.Collect
 import Ele.Runtime
+import Ele.Http
 import Ele.Examples
 import Ele.RuntimeExamples

@@ -1,9 +1,19 @@
 name = "ele"
 version = "0.1.0"
-defaultTargets = ["Ele"]
+defaultTargets = ["Ele", "EleTts", "ele-tts"]
 
 # A Kyo-inspired effect system, stepped through for understanding:
 # a total reference model first, performance later. Core Lean only.
 [[lean_lib]]
 name = "Ele"
 globs = ["Ele.*"]
+
+# The Gemini TTS tool, built on Ele.
+[[lean_lib]]
+name = "EleTts"
+globs = ["EleTts.*"]
+
+# GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Speaker=Voice,Speaker=Voice]
+[[lean_exe]]
+name = "ele-tts"
+root = "EleTts.Main"

@@ -45,10 +45,12 @@ inductive AsyncOp where
   | yield
   | done
   | awaitAll
+  | sleep (ms : Nat)
 
 abbrev Async : Sig :=
   { Op := AsyncOp,
-    Ret := fun | .fork => Bool | .yield => Unit | .done => Empty | .awaitAll => Unit }
+    Ret := fun | .fork => Bool | .yield => Unit | .done => Empty | .awaitAll => Unit
+               | .sleep _ => Unit }
 
 namespace Async
 variable {es es' : List Sig} {α β : Type}
@@ -59,6 +61,10 @@ def yield [Member Async es] : Pending es Unit := send Async .yield
 /-- End the current fiber. -/
 def done [Member Async es] : Pending es α :=
   (send Async .done).bind fun x => Empty.elim x
+
+/-- Pause the current fiber for `ms` milliseconds. On the pure scheduler, which
+has no clock, this is a `yield`; the runtime really waits. -/
+def sleep [Member Async es] (ms : Nat) : Pending es Unit := send Async (.sleep ms)
 
 /-- Wait until every other fiber has ended. -/
 def awaitAll [Member Async es] : Pending es Unit := send Async .awaitAll
@@ -82,6 +88,7 @@ def step [r : Remove Async es es'] : Nat → Option α → List (Bool × Pending
       | .fork, h     =>
         step n res ((isMain, k (cast h.symm false)) :: rest ++ [(false, k (cast h.symm true))])
       | .yield, h    => step n res (rest ++ [(isMain, k (cast h.symm ()))])
+      | .sleep _, h  => step n res (rest ++ [(isMain, k (cast h.symm ()))])
       | .done, _     => step n res rest
       | .awaitAll, h =>
         if rest.isEmpty then step n res [(isMain, k (cast h.symm ()))]

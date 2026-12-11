@@ -221,6 +221,31 @@ def runIncrements (n : Nat) : IO (Option Nat) := do
 `RuntimeExamples.lean` runs these on real tasks during the build, and
 `#guard_msgs` checks the results, so CI tests the runtime too.
 
+## The TTS tool
+
+`EleTts` voices a two-speaker podcast script with Gemini TTS, built on Ele:
+
+    GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Host=Kore,Guest=Puck]
+
+A script is `Speaker: text` lines (a line without a speaker continues the
+previous turn). The tool chunks the script, synthesizes the chunks in parallel
+fibers with `collectAll`, retries rate limits and server errors with
+exponential backoff, and joins the audio, in order, into one WAV file.
+
+- **One program, two runs.** `synthesize` only says which effects it needs:
+  `Main.lean` runs it on the real runtime (`curl`, real tasks, `IO.Ref`);
+  `Tests.lean` runs it on the pure scheduler with a fake Gemini, so CI tests
+  the whole pipeline, including retries and every typed failure, with no
+  network and no key.
+- **Typed errors throughout:** `TtsError` is `script`, `http` (wrapping
+  `HttpError`), or `badResponse`.
+- **`Http`** is a general effect: `Http.io` performs requests with `curl`
+  (headers go through a private temporary file, so API keys stay out of the
+  process list); `Http.runWith f` answers them with a pure function.
+- **Proved:** chunking keeps every turn exactly once, in order, with no empty
+  chunk; the WAV header is 44 bytes; a WAV file is header plus audio; joining
+  chunks adds exactly the gaps between them.
+
 ## Laws proved so far
 
 | Module | Law |
@@ -233,6 +258,7 @@ def runIncrements (n : Nat) : IO (Option Nat) := do
 | Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
 | Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first |
 | Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step |
+| EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap
@@ -257,7 +283,7 @@ def runIncrements (n : Nat) : IO (Option Nat) := do
      `Std.Async`) instead of one task each, which is how Kyo's and ZIO's
      fibers work.
 5. **HTTP client** on top, then the Gemini TTS tool with its chunking and
-   WAV invariants proved.
+   WAV invariants proved. Done: `Ele.Http` and `EleTts`.
 6. **Performance**, behind `@[implemented_by]`, only once the above works.
 
 ## Acknowledgements and licenses
