@@ -91,18 +91,11 @@ def run : Pending [] α → α
 
 end Pending
 
-/-- Evidence that effect `e` occurs in the row `es`. Found by instance search. -/
+/-- Evidence that effect `e` occurs in the row `es`. Its instances come from
+`Remove` (in `Ele.Row`), so raising and handling an effect agree. -/
 class Member (e : Sig) (es : List Sig) where
   inj : e.Op → Union es
   ret : ∀ o, Union.Ret es (inj o) = e.Ret o
-
-instance (priority := high) Member.head {e : Sig} {es : List Sig} : Member e (e :: es) where
-  inj := .inl
-  ret _ := rfl
-
-instance Member.tail {e e' : Sig} {es : List Sig} [m : Member e es] : Member e (e' :: es) where
-  inj o := .inr (m.inj o)
-  ret o := m.ret o
 
 /-- Perform one operation of effect `e`. -/
 def send (e : Sig) {es : List Sig} [m : Member e es] (o : e.Op) : Pending es (e.Ret o) :=

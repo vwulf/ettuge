@@ -3,14 +3,16 @@ import Ele.Env
 import Ele.Var
 
 /-!
-# A program with three effects
+# Examples
 
-The row lists the effects still to handle. Handlers peel them off from the
-front, so the order of `run`s follows the order of the row.
+Handlers take effects out of the row. `Abort` can be handled wherever it sits
+in the row; `Env` and `Var` are still handled from the front.
 -/
 
 namespace Ele.Examples
 open Ele
+
+/-! ## Three effects -/
 
 /-- Count one step, failing if the count passes the configured limit. -/
 def step : Pending [Env Nat, Var Nat, Abort String] Nat := do
@@ -21,9 +23,79 @@ def step : Pending [Env Nat, Var Nat, Abort String] Nat := do
   pure n
 
 def runStep (limit start : Nat) : Except String (Nat × Nat) :=
-  step |> Env.run limit |> Var.run start |> Abort.run |> Pending.run
+  step |> Env.run limit |> Var.run start |> Abort.run String |> Pending.run
 
 #guard runStep 5 0 matches .ok (1, 1)
 #guard runStep 5 5 matches .error "count 6 over limit 5"
+
+/-! ## Typed errors
+
+Two independent error types. Each is part of the type of every computation
+that can raise it, and each is handled where it makes sense. -/
+
+inductive ParseError where
+  | notANumber (s : String)
+
+inductive RangeError where
+  | tooBig (n limit : Nat)
+
+/-- Raises `ParseError`, in any row that has it. -/
+def parse {es : List Sig} [Member (Abort ParseError) es] (s : String) : Pending es Nat :=
+  match s.toNat? with
+  | some n => pure n
+  | none   => Abort.fail (ParseError.notANumber s)
+
+/-- Raises both error types. Written for any row that has the effects it
+needs, as a Kyo function would be. -/
+def checked {es : List Sig} [Member (Env Nat) es] [Member (Abort ParseError) es]
+    [Member (Abort RangeError) es] (s : String) : Pending es Nat := do
+  let n ← parse s
+  let limit ← Env.get
+  if n > limit then Abort.fail (RangeError.tooBig n limit)
+  pure n
+
+abbrev Both := [Env Nat, Abort ParseError, Abort RangeError]
+
+/-- Parse errors fall back to 0; range errors stay typed. `ParseError` is in
+the middle of the row, and `recover` removes it from there. -/
+def lenient (s : String) : Pending [Env Nat, Abort RangeError] Nat :=
+  Abort.recover (fun (_ : ParseError) => pure 0) (checked (es := Both) s)
+
+def runLenient (s : String) : Except RangeError Nat :=
+  lenient s |> Env.run 10 |> Abort.run RangeError |> Pending.run
+
+#guard runLenient "7"  matches .ok 7
+#guard runLenient "x"  matches .ok 0
+#guard runLenient "70" matches .error (.tooBig 70 10)
+
+/-- The same, with Lean's own `try ... catch`. The error stays in the row,
+because a handler may fail again. -/
+def lenient' (s : String) : Pending Both Nat := do
+  try checked s
+  catch _ : ParseError => pure 0
+
+#guard (lenient' "x" |> Env.run 10 |> Abort.run ParseError |> Abort.run RangeError
+  |> Pending.run) matches .ok (.ok 0)
+
+/-! ## One error type for the application
+
+At the edge of a program, the separate error types are usually gathered into
+one. `mapError` replaces each with the application's error type. -/
+
+inductive AppError where
+  | parse (e : ParseError)
+  | range (e : RangeError)
+
+def app (s : String) : Pending [Env Nat, Abort AppError] Nat :=
+  checked (es := [Env Nat, Abort ParseError, Abort RangeError, Abort AppError]) s
+    |> Abort.mapError AppError.parse
+    |> Abort.mapError AppError.range
+
+def runApp (s : String) : Except AppError Nat :=
+  app s |> Env.run 10 |> Abort.run AppError |> Pending.run
+
+#guard runApp "7"  matches .ok 7
+#guard runApp "x"  matches .error (.parse (.notANumber "x"))
+#guard runApp "70" matches .error (.range (.tooBig 70 10))
 
 end Ele.Examples
