@@ -1,5 +1,6 @@
 import Ele.Runtime
 import Ele.Collect
+import Ele.Chan
 
 /-!
 # Runtime examples
@@ -54,5 +55,48 @@ def runChunks (bad : Nat) : IO (Option (Except String (List Nat))) := do
 
 /-- info: some (Except.error "chunk 2 failed") -/
 #guard_msgs in #eval runChunks 2
+
+/-! ## Channels on real threads
+
+The same kind of programs as in the pure examples, with `Chan.io` performing
+channels on `Std.Channel`: a `recv` blocks its fiber's task until a value
+arrives. -/
+
+/-- A server fiber doubles each request; main sends `n` requests and adds up
+the replies. -/
+def pingPong (n : Nat) : Pending [Async, Chan Nat] Nat := do
+  let ping ← Chan.make
+  let pong ← Chan.make
+  Async.fork do
+    for _ in List.range n do
+      let v ← Chan.recv ping
+      Chan.send pong (v * 2)
+  let mut total := 0
+  for i in List.range n do
+    Chan.send ping (i + 1)
+    total := total + (← Chan.recv pong)
+  pure total
+
+/-- `producers` fibers each send `each` ones; main receives them all. -/
+def fanIn (producers each : Nat) : Pending [Async, Chan Nat] Nat := do
+  let c ← Chan.make
+  for _ in List.range producers do
+    Async.fork do
+      for _ in List.range each do Chan.send c 1
+  let mut total := 0
+  for _ in List.range (producers * each) do
+    total := total + (← Chan.recv c)
+  pure total
+
+def runChan (x : Pending [Async, Chan Nat] Nat) : IO (Option Nat) := do
+  let reg ← IO.mkRef (#[] : Array (Std.Channel Nat))
+  Runtime.run (Exec.cons (Chan.io reg) Exec.nil) x
+
+-- 2 × (1 + 2 + … + 100) = 10100
+/-- info: some 10100 -/
+#guard_msgs in #eval runChan (pingPong 100)
+
+/-- info: some 1000 -/
+#guard_msgs in #eval runChan (fanIn 10 100)
 
 end Ele.RuntimeExamples

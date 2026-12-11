@@ -186,6 +186,37 @@ def synthAll : Pending Par (List Nat) :=
 -- finish and "chunk 2 failed" is raised afterwards
 ```
 
+## Channels
+
+`Chan τ` passes values of type `τ` between fibers, through typed handles
+(`ChanId τ`, like Go's `chan T`):
+
+```lean
+def pingPong : Pending [Async, Chan Nat] (List Nat) := do
+  let ping ← Chan.make
+  let pong ← Chan.make
+  Async.fork do                       -- a server: doubles each request
+    for _ in [1, 2, 3] do
+      Chan.send pong (2 * (← Chan.recv ping))
+  let mut out := []
+  for i in [1, 2, 3] do
+    Chan.send ping i
+    out := out ++ [← Chan.recv pong]
+  pure out                            -- [2, 4, 6]
+```
+
+- `send` never waits (channels are unbounded); `recv` waits for a value.
+- **Waiting is the scheduler's business**, so in the pure model channels are
+  handled by `Chan.run`, the round-robin scheduler extended with the
+  channels' buffers and the fibers waiting on them. Shared state outside the
+  scheduler could not pause a fiber.
+- **Deadlock ends the run**: when every fiber still running waits on a
+  channel, nothing can happen again, so the run ends, with the main fiber's
+  result if it had finished.
+- On the real runtime, `Chan.io` performs channels with `Std.Channel`; a
+  `recv` blocks its fiber's task. Stress-tested locally: 10,000 round trips,
+  and 200 producers × 100 messages, repeatedly exact on two cores.
+
 ## Running for real
 
 `Runtime.run` runs a program on Lean's real tasks and performs each effect left
@@ -271,6 +302,7 @@ exponential backoff, and joins the audio, in order, into one WAV file.
 | Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first |
 | Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step |
 | EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
+| Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap
@@ -290,7 +322,9 @@ exponential backoff, and joins the audio, in order, into one WAV file.
      back to the caller. Done.
    - An `IO` runner on Lean's real tasks (`Runtime.run`), with `Exec`
      choosing a real handler per effect. Done.
-   - Next: channels between fibers. Later, if blocking fibers become costly:
+   - Channels between fibers: `Chan.run` in the pure model, `Std.Channel`
+     on the runtime. Done.
+   - Later, if blocking fibers become costly:
      suspended fibers as continuations registered on `IO.Promise`s (via
      `Std.Async`) instead of one task each, which is how Kyo's and ZIO's
      fibers work.

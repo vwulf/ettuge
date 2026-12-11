@@ -7,6 +7,7 @@ import Ele.Emit
 import Ele.Resource
 import Ele.Scope
 import Ele.Async
+import Ele.Chan
 import Ele.Collect
 import Ele.Runtime
 import Ele.Http
