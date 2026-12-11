@@ -1,5 +1,7 @@
 import CombinatorialGames.Surreal.Birthday.Dyadic
 import CombinatorialGames.Surreal.Pow
+import CombinatorialGames.Surreal.Real
+import Mathlib.Analysis.Real.Sqrt
 import Bhaskara.Surreal
 
 /-!
@@ -108,5 +110,87 @@ theorem surrealOmega_inv_simplest {x : Surreal} (hx : 0 < x) (hi : IsInfinitesim
 theorem surrealKha_simplest {x : Surreal} (hx : 0 < x) (hi : IsInfinitesimal x)
     (hne : x ≠ surrealKha.ε) : surrealKha.ε.birthday < x.birthday :=
   surrealOmega_inv_simplest hx hi hne
+
+/-! ## `ω`, the simplest infinite number -/
+
+/-- `ω` is infinite. -/
+theorem surrealOmega_infinite : IsInfinite surrealOmega := by
+  intro q
+  rw [abs_of_pos surrealOmega_pos]
+  obtain ⟨n, hn⟩ := exists_nat_gt q
+  calc (q : Surreal) < ((n : ℚ) : Surreal) := Rat.cast_lt.mpr hn
+    _ = (n : Surreal) := Rat.cast_natCast n
+    _ < surrealOmega := natCast_lt_surrealOmega n
+
+/-- `ω` is born on day `ω`. -/
+theorem birthday_surrealOmega : surrealOmega.birthday = NatOrdinal.of Ordinal.omega0 :=
+  Surreal.birthday_toSurreal _
+
+/-- Every infinite number is born on day `ω` or later: the dyadic rationals are
+all finite. -/
+theorem omega0_le_birthday_of_infinite {x : Surreal} (hi : IsInfinite x) :
+    NatOrdinal.of Ordinal.omega0 ≤ x.birthday := by
+  by_contra h
+  obtain ⟨d, hd⟩ := Surreal.birthday_lt_omega0_iff.mp (not_le.mp h)
+  have hd' : x = (((d : ℚ) : ℚ) : Surreal) := hd.symm
+  set q : ℚ := ((d : ℚ) : ℚ) with hq
+  have := hi |q|
+  rw [hd', Rat.cast_abs] at this
+  exact lt_irrefl _ this
+
+/-- Two different positive infinite numbers cannot both be born on day `ω`. -/
+theorem not_both_infinite_birthday_omega0 {a b : Surreal} (ha : 0 < a) (hia : IsInfinite a)
+    (hab : a < b) (hba : a.birthday = NatOrdinal.of Ordinal.omega0)
+    (hbb : b.birthday = NatOrdinal.of Ordinal.omega0) : False := by
+  have hlt := Surreal.birthday_ofSets_singleton_lt_of_birthday_eq hba hbb hab
+  have h1 : a < !{{a} | {b}} := Surreal.lt_ofSets_of_mem_left (Set.mem_singleton a)
+  have hpos : 0 < !{{a} | {b}} := ha.trans h1
+  have hinf : IsInfinite !{{a} | {b}} := by
+    intro q
+    have := hia q
+    rw [abs_of_pos ha] at this
+    rw [abs_of_pos hpos]
+    exact this.trans h1
+  exact absurd hlt (not_lt.mpr (omega0_le_birthday_of_infinite hinf))
+
+/-- **`ω` is the simplest positive infinite number.** Every other one is born
+strictly later. The same argument as `Bhaskara.surrealOmega_inv_simplest`. -/
+theorem surrealOmega_simplest_infinite {x : Surreal} (hx : 0 < x) (hi : IsInfinite x)
+    (hne : x ≠ surrealOmega) : surrealOmega.birthday < x.birthday := by
+  have hb := birthday_surrealOmega
+  rw [hb]
+  rcases (omega0_le_birthday_of_infinite hi).lt_or_eq with h | h
+  · exact h
+  · exfalso
+    rcases lt_or_gt_of_ne hne with h' | h'
+    · exact not_both_infinite_birthday_omega0 hx hi h' h.symm hb
+    · exact not_both_infinite_birthday_omega0 surrealOmega_pos surrealOmega_infinite h' hb h.symm
+
+/-! ## `√ε` and the §135 solutions in the surreals -/
+
+/-- `√ε = ω^(-1/2)`. -/
+theorem wpow_neg_half_sq : (ω^ (-(1 / 2) : Surreal)) ^ 2 = surrealOmega⁻¹ := by
+  rw [sq, ← Surreal.wpow_add, surrealOmega_eq_wpow_one, ← Surreal.wpow_neg]
+  congr 1
+  ring
+
+/-- `√(90ε) = √90 · ω^(-1/2)` in the surreals. -/
+noncomputable def surrealRoot90 : Surreal :=
+  (Real.sqrt 90 : Surreal) * ω^ (-(1 / 2) : Surreal)
+
+theorem surrealRoot90_pos : 0 < surrealRoot90 :=
+  mul_pos (Real.toSurreal_pos_iff.mpr (Real.sqrt_pos.mpr (by norm_num))) (Surreal.wpow_pos _)
+
+theorem surrealRoot90_sq : surrealRoot90 ^ 2 = 90 * surrealOmega⁻¹ := by
+  have h90 : ((Real.sqrt 90 : ℝ) : Surreal) ^ 2 = 90 := by
+    rw [sq, ← Real.toSurreal_mul, Real.mul_self_sqrt (by norm_num)]
+    simp
+  rw [surrealRoot90, mul_pow, h90, wpow_neg_half_sq]
+
+/-- *Bījagaṇita* §135 in the surreals: every solution is
+`±√90 · ω^(-1/2)` to leading order. -/
+theorem surreal_bija135_asymp {x : Surreal} (h : bija135 surrealKha x = 90) :
+    Near (x / surrealRoot90) 1 ∨ Near (x / surrealRoot90) (-1) :=
+  bija135_asymp surrealKha surrealRoot90_pos surrealRoot90_sq h
 
 end Bhaskara

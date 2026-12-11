@@ -39,3 +39,8 @@ infinitesimal, in Lean 4 with Mathlib. Companion to the article
 #print axioms Bhaskara.hyperKha
 #print axioms Bhaskara.surrealKha
 #print axioms Bhaskara.surrealOmega_inv_simplest
+#print axioms Bhaskara.bija135_u
+#print axioms Bhaskara.bija135_asymp
+#print axioms Bhaskara.surreal_bija135_u
+#print axioms Bhaskara.surrealOmega_simplest_infinite
+#print axioms Bhaskara.surreal_bija135_asymp

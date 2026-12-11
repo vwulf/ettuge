@@ -345,6 +345,48 @@ theorem bija135_sq_div_near {x : K} (h : bija135 z x = 90) : Near (x ^ 2 / z.ε)
   push_cast at this
   exact this
 
+/-- §135 in Bhāskara's own shape: with `u = x/ε + x - 9`, the equation is
+`u² + u = 90/ε`. It is his `x² + x = 90`, for `u` instead of `x`, with one
+khahara left over. -/
+theorem bija135_u (x : K) :
+    bija135 z x = 90 ↔
+      (khahara z x + x - 9) ^ 2 + (khahara z x + x - 9) = khahara z 90 := by
+  rw [bija135, show khahara z (90 : K) = 90 / z.ε from rfl, eq_div_iff z.ε_ne_zero]
+
+/-- §135: if `r > 0` and `r² = 90ε`, every solution has `x/r` near `1` or near
+`-1`, that is, `x ≈ ±√(90ε)` to leading order. -/
+theorem bija135_asymp {x r : K} (hr0 : 0 < r) (hr : r ^ 2 = 90 * z.ε)
+    (h : bija135 z x = 90) : Near (x / r) 1 ∨ Near (x / r) (-1) := by
+  have hn := bija135_sq_div_near z h
+  have hε := z.ε_ne_zero
+  have hr' : r ≠ 0 := hr0.ne'
+  have h1 : x ^ 2 / z.ε = 90 * (x / r) ^ 2 := by
+    rw [div_pow, hr]
+    field_simp
+  have e : (x / r - 1) * (x / r + 1) = ((1 / 90 : ℚ) : K) * (x ^ 2 / z.ε - 90) := by
+    rw [h1]
+    push_cast
+    ring
+  have hw : IsInfinitesimal ((x / r - 1) * (x / r + 1)) := by
+    rw [e]
+    exact IsInfinitesimal.rat_mul hn (1 / 90)
+  set w := x / r with hw_def
+  rcases le_or_gt 1 |w + 1| with h1 | h1
+  · left
+    show IsInfinitesimal (w - 1)
+    apply hw.of_abs_le
+    rw [abs_mul]
+    nlinarith [abs_nonneg (w - 1)]
+  · right
+    show IsInfinitesimal (w - -1)
+    apply hw.of_abs_le
+    have h2 : 1 ≤ |w - 1| := by
+      have := le_abs_self (w + 1)
+      have := neg_le_abs (w - 1)
+      linarith
+    rw [sub_neg_eq_add, abs_mul]
+    nlinarith [abs_nonneg (w + 1)]
+
 /-! ## Why no algebra can have it both ways -/
 
 /-- In any monoid, an element that is its own square and has a right inverse is
