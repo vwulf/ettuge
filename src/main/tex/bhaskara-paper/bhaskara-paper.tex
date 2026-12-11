@@ -18,7 +18,7 @@
 % Declarations whose names contain a Greek letter are linked by \src only.
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/bhaskara-literate/Bhaskara/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/0e181bd07514043025c2a0ac75319832c6df0c1b/src/main/lean/bhaskara/Bhaskara/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/51a49cd807c64f4766c12af98a134b3be6b61670/src/main/lean/bhaskara/Bhaskara/}
 \newcommand\lean[3]{\href{\lit #1/\#Bhaskara___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -82,8 +82,8 @@ interpretation, and is argued in prose.
 \paragraph{How to read the links.}
 Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
 Lean development, where each declaration is shown with its statement typeset,
-e.g.\ \lean{Basic}{khaguna_div}{khaguna\_div}; the small \src{Basic}{136}
-tags link to the source line on GitHub, pinned to commit \texttt{0e181bd}. The
+e.g.\ \lean{Basic}{khaguna_div}{khaguna\_div}; the small \src{Basic}{190}
+tags link to the source line on GitHub, pinned to commit \texttt{51a49cd}. The
 companion essay \cite{rtv-bhaskara} quotes the verses.
 
 \tableofcontents
@@ -214,10 +214,10 @@ $|\eps| = \eps$.
 \begin{proposition}[plain zero]\label{prop:plain}
 For all $a, x \in K$: $a + 0 = a$, $a - 0 = a$, $0 - a = -a$; $0^2 = 0^3 = 0$;
 and $x^2 = 0 \iff x = 0$, $x^3 = 0 \iff x = 0$.
-\hfill(\lean{Basic}{add_kha}{add\_kha} \src{Basic}{81},
-\lean{Basic}{sub_kha}{sub\_kha} \src{Basic}{84},
-\lean{Basic}{kha_sub}{kha\_sub} \src{Basic}{87},
-\lean{Basic}{kha_pow}{kha\_pow} \src{Basic}{91})
+\hfill(\lean{Basic}{add_kha}{add\_kha} \src{Basic}{135},
+\lean{Basic}{sub_kha}{sub\_kha} \src{Basic}{138},
+\lean{Basic}{kha_sub}{kha\_sub} \src{Basic}{141},
+\lean{Basic}{kha_pow}{kha\_pow} \src{Basic}{145})
 \end{proposition}
 \begin{proof}
 Ring identities, and the absence of nilpotents in a field.
@@ -225,7 +225,7 @@ Ring identities, and the absence of nilpotents in a field.
 
 \begin{theorem}[a khagu\d{n}a ``is zero'']\label{thm:kg}
 For every rational $a$: \quad $\kg(a) \approx 0$.
-\hfill(\lean{Basic}{khaguna_infinitesimal}{khaguna\_infinitesimal} \src{Basic}{98})
+\hfill(\lean{Basic}{khaguna_infinitesimal}{khaguna\_infinitesimal} \src{Basic}{152})
 \end{theorem}
 \begin{proof}
 Let $q > 0$ be rational. By \cref{lem:eps} with $c = (|a|+1)^{-1}$,
@@ -237,7 +237,7 @@ $\eps < q/(|a|+1)$. Hence
 
 \begin{theorem}[a khahara is infinite]\label{thm:kh}
 For every rational $a \ne 0$: \quad $\kh(a)$ is infinite.
-\hfill(\lean{Basic}{khahara_infinite}{khahara\_infinite} \src{Basic}{115})
+\hfill(\lean{Basic}{khahara_infinite}{khahara\_infinite} \src{Basic}{169})
 \end{theorem}
 \begin{proof}
 Let $q$ be rational. By \cref{lem:eps} with $c = |a| > 0$ and
@@ -251,8 +251,8 @@ so $q < |a|/\eps = |\kh(a)|$.
 \begin{theorem}[\Lil~47: cancellation, exactly]\label{thm:cancel}
 For every $a \in K$: \quad $\kg(a)/\eps = a$; and
 $\kg(a)\cdot\kh(b) = ab$ for all $a, b \in K$.
-\hfill(\lean{Basic}{khaguna_div}{khaguna\_div} \src{Basic}{136},
-\lean{Basic}{khaguna_mul_khahara}{khaguna\_mul\_khahara} \src{Basic}{140})
+\hfill(\lean{Basic}{khaguna_div}{khaguna\_div} \src{Basic}{190},
+\lean{Basic}{khaguna_mul_khahara}{khaguna\_mul\_khahara} \src{Basic}{194})
 \end{theorem}
 \begin{proof}
 $a\eps/\eps = a$ and $a\eps\cdot b/\eps = ab$, since $\eps \ne 0$.
@@ -260,7 +260,7 @@ $a\eps/\eps = a$ and $a\eps\cdot b/\eps = ab$, since $\eps \ne 0$.
 
 \begin{proposition}[\Bija~2.20, literally: false]\label{prop:ne}
 For $a, b \in K$ with $b \ne 0$: \quad $\kh(a) + b \ne \kh(a)$.
-\hfill(\lean{Basic}{khahara_add_ne}{khahara\_add\_ne} \src{Basic}{148})
+\hfill(\lean{Basic}{khahara_add_ne}{khahara\_add\_ne} \src{Basic}{202})
 \end{proposition}
 \begin{proof}
 $\kh(a) + b = \kh(a)$ gives $b = 0$.
@@ -269,8 +269,8 @@ $\kh(a) + b = \kh(a)$ gives $b = 0$.
 \begin{theorem}[\Bija~2.20, to leading order: true]\label{thm:asymp}
 For rationals $a \ne 0$ and $b$: \quad
 $\kh(a) + b \sim \kh(a)$ and $\kh(a) - b \sim \kh(a)$.
-\hfill(\lean{Basic}{khahara_add}{khahara\_add} \src{Basic}{154},
-\lean{Basic}{khahara_sub}{khahara\_sub} \src{Basic}{167})
+\hfill(\lean{Basic}{khahara_add}{khahara\_add} \src{Basic}{208},
+\lean{Basic}{khahara_sub}{khahara\_sub} \src{Basic}{221})
 \end{theorem}
 \begin{proof}
 Field algebra gives
@@ -286,7 +286,7 @@ khahara, which is the relaxation the reading needs. One rule already strains:
 
 \begin{proposition}[the square of the kept zero]\label{prop:sq}
 $\eps^2 \ne \eps$, but $\eps^2 \approx 0$.
-\hfill(\src{Basic}{176}, \src{Basic}{184})
+\hfill(\src{Basic}{230}, \src{Basic}{238})
 \end{proposition}
 \begin{proof}
 From $0 < \eps < 1$ (\cref{lem:eps}), $\eps^2 < \eps$. For $q > 0$ rational,
@@ -426,8 +426,8 @@ Let $s \in K$ with $s^2 = 9 + 135\eps$. Then for all $x \in K$,
 B_{136}(x) = 15 \iff x = \frac{2(s-3)}{9\eps} \ \lor\ x = -\frac{2(s+3)}{9\eps}.
 \]
 Every negative solution is infinite.
-\hfill(\lean{Bija}{bija136_roots}{bija136\_roots} \src{Bija}{0},
-\lean{Bija}{bija136_neg_infinite}{bija136\_neg\_infinite} \src{Bija}{0})
+\hfill(\lean{Bija}{bija136_roots}{bija136\_roots} \src{Bija}{179},
+\lean{Bija}{bija136_neg_infinite}{bija136\_neg\_infinite} \src{Bija}{201})
 \end{theorem}
 \begin{proof}
 By \cref{thm:136}(1),
@@ -452,10 +452,10 @@ B_{135}(x) = 90 \iff y^2 - 17\eps y + 72\eps^2 - 90\eps = 0.
 If $s^2 = \eps^2 + 360\eps$, the solutions are exactly
 $x = (17\eps \pm s)/(2(1+\eps))$. Every solution $x$ is infinitesimal, and
 $x^2/\eps \approx 90$.
-\hfill(\lean{Bija}{bija135_quad}{bija135\_quad} \src{Bija}{0},
-\lean{Bija}{bija135_roots}{bija135\_roots} \src{Bija}{0},
-\lean{Bija}{bija135_infinitesimal}{bija135\_infinitesimal} \src{Bija}{0},
-\lean{Bija}{bija135_sq_div_near}{bija135\_sq\_div\_near} \src{Bija}{0})
+\hfill(\lean{Bija}{bija135_quad}{bija135\_quad} \src{Bija}{226},
+\lean{Bija}{bija135_roots}{bija135\_roots} \src{Bija}{240},
+\lean{Bija}{bija135_infinitesimal}{bija135\_infinitesimal} \src{Bija}{265},
+\lean{Bija}{bija135_sq_div_near}{bija135\_sq\_div\_near} \src{Bija}{297})
 \end{theorem}
 \begin{proof}
 Multiply \cref{thm:135}(1) by $\eps \ne 0$ and collect: the result is the
@@ -516,7 +516,7 @@ squared, $(x/0)^2 = x^2/0$, whereas $\omega^2 \ne \omega$.
 \begin{theorem}\label{thm:idem}
 Let $M$ be a monoid and $k, h \in M$ with $k\,k = k$ and $k\,h = 1$. Then
 $k = 1$.
-\hfill(\lean{Bija}{no_idempotent_cancel}{no\_idempotent\_cancel} \src{Bija}{173})
+\hfill(\lean{Bija}{no_idempotent_cancel}{no\_idempotent\_cancel} \src{Bija}{333})
 \end{theorem}
 \begin{proof}
 $k = k\,(k\,h) = (k\,k)\,h = k\,h = 1$.
@@ -525,7 +525,7 @@ $k = k\,(k\,h) = (k\,k)\,h = k\,h = 1$.
 \begin{theorem}[the mirror case]\label{thm:idemleft}
 Let $M$ be a monoid and $k, h \in M$ with $h\,h = h$ and $k\,h = 1$. Then
 $h = 1$.
-\hfill(\lean{Bija}{no_idempotent_cancel_left}{no\_idempotent\_cancel\_left} \src{Bija}{0})
+\hfill(\lean{Bija}{no_idempotent_cancel_left}{no\_idempotent\_cancel\_left} \src{Bija}{343})
 \end{theorem}
 \begin{proof}
 $h = (k\,h)\,h = k\,(h\,h) = k\,h = 1$.
@@ -546,7 +546,7 @@ problem states, squaring before the final division, and never reassociates.
 \begin{remark}[Lean's own zero]
 Lean and Mathlib, like the meadows of \cite{bht09}, set $a/0 = 0$, so
 $a\cdot0/0 = 0$ for every $a$
-(\lean{Bija}{lean_div_zero}{lean\_div\_zero} \src{Bija}{184}). The kept zero
+(\lean{Bija}{lean_div_zero}{lean\_div\_zero} \src{Bija}{354}). The kept zero
 of this paper is $\eps$, not Lean's~$0$.
 \end{remark}
 
@@ -577,8 +577,7 @@ the natural number $n$ to the surreal $n$.
 
 \begin{theorem}[the kept zero in the surreals]\label{thm:surreal}
 $1/\omega$ is a kept zero in $\No$
-(\lean{Surreal}{surrealOmega_inv_infinitesimal}{surrealOmega\_inv\_infinitesimal}
-\src{Surreal}{32}, \lean{Surreal}{surrealKha}{surrealKha} \src{Surreal}{45}).
+(\lean{Surreal}{surrealOmega_inv_infinitesimal}{surrealOmega\_inv\_infinitesimal} \src{Surreal}{32}, \lean{Surreal}{surrealKha}{surrealKha} \src{Surreal}{45}).
 With it, $\kh(a) = a\,\omega$ and $\kg(a) = a/\omega$
 (\lean{Surreal}{surreal_khahara}{surreal\_khahara} \src{Surreal}{51},
 \lean{Surreal}{surreal_khaguna}{surreal\_khaguna} \src{Surreal}{56}).
@@ -613,8 +612,7 @@ beside $a\omega$, not that it is absent.
 \begin{proposition}[the hyperreals]
 Mathlib's hyperreal $\eps = \omega^{-1}$ is a kept zero in ${}^*\mathbb{R}$,
 and there $\kh(a) = a\,\omega$.
-\hfill(\lean{Hyperreal}{hyper_epsilon_infinitesimal}{hyper\_epsilon\_infinitesimal}
-\src{Hyperreal}{17}, \lean{Hyperreal}{hyperKha}{hyperKha} \src{Hyperreal}{25},
+\hfill(\lean{Hyperreal}{hyper_epsilon_infinitesimal}{hyper\_epsilon\_infinitesimal} \src{Hyperreal}{17}, \lean{Hyperreal}{hyperKha}{hyperKha} \src{Hyperreal}{25},
 \lean{Hyperreal}{hyper_khahara}{hyper\_khahara} \src{Hyperreal}{42})
 \end{proposition}
 \begin{proof}
@@ -639,7 +637,7 @@ combinatorial-games library defines birthdays and proves the facts used below
 
 \begin{lemma}\label{lem:dyadic}
 Every positive infinitesimal surreal is born on day $\omega$ or later.
-\hfill(\lean{Simplest}{omega0_le_birthday}{omega0\_le\_birthday} \src{Simplest}{0})
+\hfill(\lean{Simplest}{omega0_le_birthday}{omega0\_le\_birthday} \src{Simplest}{56})
 \end{lemma}
 \begin{proof}
 A surreal born before day $\omega$ is a dyadic rational $d$. If $d > 0$ were
@@ -649,8 +647,8 @@ infinitesimal, then $d = |d| < d$.
 \begin{lemma}\label{lem:bday}
 $1/\omega = \omega^{-1}$, the game $\{0 \mid r\,\omega^0 : r > 0 \text{ dyadic}\}$,
 and it is born on day $\omega$.
-\hfill(\lean{Simplest}{surrealOmega_inv_eq}{surrealOmega\_inv\_eq} \src{Simplest}{0},
-\lean{Simplest}{birthday_surrealOmega_inv}{birthday\_surrealOmega\_inv} \src{Simplest}{0})
+\hfill(\lean{Simplest}{surrealOmega_inv_eq}{surrealOmega\_inv\_eq} \src{Simplest}{33},
+\lean{Simplest}{birthday_surrealOmega_inv}{birthday\_surrealOmega\_inv} \src{Simplest}{68})
 \end{lemma}
 \begin{proof}
 $\omega = \omega^1$ in the library's $\omega$-map, and
@@ -663,8 +661,8 @@ $\omega$ at the latest; by \cref{lem:dyadic}, not earlier.
 \begin{theorem}[$1/\omega$ is the simplest kept zero]\label{thm:simplest}
 If $x \in \No$ is a positive infinitesimal and $x \ne 1/\omega$, then $x$ is
 born strictly later than $1/\omega$.
-\hfill(\lean{Simplest}{surrealOmega_inv_simplest}{surrealOmega\_inv\_simplest} \src{Simplest}{0},
-\lean{Simplest}{not_both_birthday_omega0}{not\_both\_birthday\_omega0} \src{Simplest}{0})
+\hfill(\lean{Simplest}{surrealOmega_inv_simplest}{surrealOmega\_inv\_simplest} \src{Simplest}{95},
+\lean{Simplest}{not_both_birthday_omega0}{not\_both\_birthday\_omega0} \src{Simplest}{77})
 \end{theorem}
 \begin{proof}
 By \cref{lem:dyadic,lem:bday} it is enough to rule out two different positive
@@ -717,8 +715,11 @@ smaller one.
 Every theorem, proposition and lemma above is a declaration in the Lean~4
 development of the ettuge repository
 (\texttt{src/main/lean/\allowbreak bhaskara}), checked by \texttt{lake build}
-under Lean~4.36.0 \cite{lean4} with Mathlib \cite{mathlib20} and the
-combinatorial-games library \cite{cgt}; the build fails if any proof fails. The
+under Lean~4.36.0 \cite{lean4} with Mathlib \cite{mathlib20} (commit
+\texttt{285667a}, the one the combinatorial-games library pins) and the
+combinatorial-games library \cite{cgt}; the build fails if any proof fails.
+What is checked is the algebra of the reading: the step from the verses to the
+formulas $L$, $B_{135}$, $B_{136}$ is interpretation, and is not. The
 proofs in this paper are prose renderings of those Lean proofs and are
 \emph{not} themselves machine-checked; each links to the declaration it was
 read from. The literate pages are rendered by Verso \cite{verso}, with
