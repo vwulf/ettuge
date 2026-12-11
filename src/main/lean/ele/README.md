@@ -138,6 +138,33 @@ the output written before the failure; collecting output first loses it,
 because the failure discards what the output handler would have returned
 (`Examples.lean` checks both).
 
+## Fibers
+
+`Async` runs fibers on a pure, deterministic round-robin scheduler:
+
+```lean
+def twoWorkers : Pending [Async, Emit String] Unit := do
+  Async.fork (worker "a" 2)      -- emits a1, yields, a2, yields
+  Async.fork (worker "b" 2)
+  Async.awaitAll
+  Emit.emit "main done"
+
+-- log: ["a1", "b1", "a2", "b2", "main done"]
+```
+
+- **`fork` returns twice**, like Unix `fork()`: `true` in the new fiber,
+  `false` in the parent. An operation cannot hold a computation of its own row,
+  so the child's body lives in the continuation, which the scheduler resumes
+  with both values. `Async.fork child` packages this.
+- **Fuel.** A scheduler switches between fibers instead of recursing into one
+  computation, so Lean cannot see that it terminates. `Async.run fuel` spends
+  one unit per scheduling step and returns `none` when it runs out. The model
+  stays total; the `IO` runner will not need fuel.
+- When the main fiber finishes, the run ends with its result.
+- Typed errors cross fibers: a failure a fiber does not handle passes out of
+  the scheduler and fails the run; a fiber that handles its own errors keeps
+  them to itself (`Examples.lean` checks both).
+
 ## Laws proved so far
 
 | Module | Law |
@@ -149,6 +176,7 @@ because the failure discards what the output handler would have returned
 | Emit | for any row with `Emit ω`: `runFrom acc (emit w *> k ()) = runFrom (w :: acc) (k ())`; `runForeach f (emit w *> k ()) = f w *> runForeach f (k ())` |
 | Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
 | Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first |
+| Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())` |
 
 ## Roadmap
@@ -160,10 +188,11 @@ because the failure discards what the output handler would have returned
 3. **Emit and Resource**: streaming output, and `acquireRelease` with
    "released even on failure" as a theorem, and `Scope` for finalizers
    registered anywhere in a block. Done.
-4. **Fibers**: an `Async` effect (`fork`, `await`, `yield`, `sleep`).
-   - First a *pure* round-robin scheduler as a handler, keeping a queue of
+4. **Fibers**: an `Async` effect (`fork`, `yield`, `awaitAll`, `done`).
+   - A *pure* round-robin scheduler as a handler, keeping a queue of
      suspended continuations. Deterministic, so interleavings can be tested
-     and simple properties proved.
+     and simple properties proved. Done.
+   - Next: joining one fiber for its result, and channels between fibers.
    - Then an `IO` runner on Lean's `Task`/`IO.Promise` (via `Std.Async`):
      a suspended fiber is a continuation registered on a promise, which is
      how Kyo's and ZIO's fibers work too.

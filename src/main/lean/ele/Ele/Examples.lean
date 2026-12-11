@@ -4,6 +4,7 @@ import Ele.Var
 import Ele.Emit
 import Ele.Resource
 import Ele.Scope
+import Ele.Async
 
 /-!
 # Examples
@@ -167,5 +168,56 @@ def traceScope (fail? : Bool) : List String × Except String Unit :=
   (["open a", "open b", "use a and b", "close b", "close a"], .ok ())
 #guard traceScope true matches
   (["open a", "open b", "close b", "close a"], .error "boom")
+
+/-! ## Fibers
+
+Two workers take turns. `Emit` sits outside the scheduler, so the log shows
+the interleaving. -/
+
+/-- Emit `name1 … nameN`, yielding after each. -/
+def worker {es : List Sig} [Member Async es] [Member (Emit String) es] (name : String) (n : Nat) :
+    Pending es Unit := do
+  for i in List.range n do
+    Emit.emit s!"{name}{i + 1}"
+    Async.yield
+
+def twoWorkers : Pending [Async, Emit String] Unit := do
+  Async.fork (worker "a" 2)
+  Async.fork (worker "b" 2)
+  Async.awaitAll
+  Emit.emit "main done"
+
+def traceFibers (fuel : Nat) (x : Pending [Async, Emit String] Unit) : List String × Option Unit :=
+  x |> Async.run fuel |> Emit.run |> Pending.run
+
+#guard traceFibers 100 twoWorkers matches (["a1", "b1", "a2", "b2", "main done"], some ())
+
+-- Without enough fuel, the run stops early: the work done so far is still
+-- in the log, and there is no result.
+#guard traceFibers 6 twoWorkers matches (["a1", "b1"], none)
+
+/-! ### Typed errors across fibers
+
+A failure that a fiber does not handle passes out of the scheduler and fails
+the whole run. A fiber that handles its own errors keeps them to itself. -/
+
+def failingChild : Pending [Async, Emit String, Abort String] Unit := do
+  Async.fork (do Emit.emit "child starts"; Abort.fail "child failed")
+  Async.awaitAll
+  Emit.emit "main done"
+
+def recoveringChild : Pending [Async, Emit String, Abort String] Unit := do
+  Async.fork (Abort.tryCatch (do Emit.emit "child starts"; Abort.fail "child failed")
+    (fun (e : String) => Emit.emit s!"child recovered: {e}"))
+  Async.awaitAll
+  Emit.emit "main done"
+
+def traceErrors (x : Pending [Async, Emit String, Abort String] Unit) :
+    List String × Except String (Option Unit) :=
+  x |> Async.run 100 |> Abort.run String |> Emit.run |> Pending.run
+
+#guard traceErrors failingChild matches (["child starts"], .error "child failed")
+#guard traceErrors recoveringChild matches
+  (["child starts", "child recovered: child failed", "main done"], .ok (some ()))
 
 end Ele.Examples
