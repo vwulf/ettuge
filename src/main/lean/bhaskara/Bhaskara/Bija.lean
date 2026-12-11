@@ -192,10 +192,10 @@ theorem bija136_roots {s : K} (hs : s ^ 2 = 9 + 135 * z.ε) (x : K) :
   apply or_congr
   · constructor
     · intro h; rw [eq_div_iff h9]; linear_combination 2 * h
-    · intro h; subst h; field_simp
+    · intro h; subst h; field_simp; ring
   · constructor
     · intro h; rw [eq_div_iff h9]; linear_combination 2 * h
-    · intro h; subst h; field_simp
+    · intro h; subst h; field_simp; ring
 
 /-- §136: every negative solution is infinite. -/
 theorem bija136_neg_infinite {x : K} (h : bija136 z x = 15) (hx : x < 0) : IsInfinite x := by
@@ -256,10 +256,10 @@ theorem bija135_roots {s : K} (hs : s ^ 2 = z.ε ^ 2 + 360 * z.ε) (x : K) :
   apply or_congr
   · constructor
     · intro h; rw [eq_div_iff h2]; linear_combination h
-    · intro h; subst h; field_simp
+    · intro h; subst h; field_simp; ring
   · constructor
     · intro h; rw [eq_div_iff h2]; linear_combination h
-    · intro h; subst h; field_simp
+    · intro h; subst h; field_simp; ring
 
 /-- §135: every solution is infinitesimal. -/
 theorem bija135_infinitesimal {x : K} (h : bija135 z x = 90) : IsInfinitesimal x := by
