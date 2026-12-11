@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install bubblewrap (the lake check sandbox)
         run: |
@@ -131,7 +131,7 @@ jobs:
 
       - name: Upload the validation report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: no-magic-validation-report
           path: |
@@ -145,7 +145,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build MiniLean (checks every proof with MiniLean's kernel)
         uses: leanprover/lean-action@v1
         with:
@@ -167,7 +167,7 @@ jobs:
       run:
         working-directory: src/main/lean/no-magic
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Lean
         uses: leanprover/lean-action@v1
@@ -182,7 +182,7 @@ jobs:
 
       - name: Restore Lake build
         id: lake
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             src/main/lean/no-magic/.lake
@@ -207,7 +207,7 @@ jobs:
 
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             src/main/lean/no-magic/.lake
