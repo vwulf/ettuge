@@ -49,6 +49,12 @@ namespace Console
 def println {es : List Sig} [Member Console es] (s : String) : Pending es Unit :=
   send Console (.println s)
 
+/-- Collect printed lines instead of printing: a pure handler for tests. -/
+def run {es es' : List Sig} {α : Type} [Remove Console es es'] (x : Pending es α) :
+    Pending es' (List String × α) :=
+  Pending.handleS (e := Console) (fun acc a => .pure (acc.reverse, a))
+    (fun acc o k => match o with | .println s => k (s :: acc) ()) [] x
+
 /-- Print for real. -/
 def io : (o : Console.Op) → IO (Console.Ret o)
   | .println s => IO.println s
@@ -111,6 +117,7 @@ def runFiber [r : Remove Async es es'] (ex : Exec es') (children : Children) :
         children.modify (t :: ·)
         runFiber ex children (k (cast h.symm false))
       | .yield, h    => do IO.sleep 0; runFiber ex children (k (cast h.symm ()))
+      | .sleep ms, h => do IO.sleep ms.toUInt32; runFiber ex children (k (cast h.symm ()))
       | .done, _     => pure none
       | .awaitAll, h => do awaitTasks children; runFiber ex children (k (cast h.symm ()))
     | .miss u' h => do
