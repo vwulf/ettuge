@@ -6,4 +6,5 @@ import Ele.Var
 import Ele.Emit
 import Ele.Resource
 import Ele.Scope
+import Ele.Async
 import Ele.Examples
