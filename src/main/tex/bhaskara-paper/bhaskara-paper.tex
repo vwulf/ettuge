@@ -18,7 +18,7 @@
 % Declarations whose names contain a Greek letter are linked by \src only.
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/bhaskara-literate/Bhaskara/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/51a49cd807c64f4766c12af98a134b3be6b61670/src/main/lean/bhaskara/Bhaskara/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/4be843fa388aec98868d426ea879241b509c6114/src/main/lean/bhaskara/Bhaskara/}
 \newcommand\lean[3]{\href{\lit #1/\#Bhaskara___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -83,7 +83,7 @@ interpretation, and is argued in prose.
 Sans-serif names link to the literate (Verso \cite{verso}) rendering of the
 Lean development, where each declaration is shown with its statement typeset,
 e.g.\ \lean{Basic}{khaguna_div}{khaguna\_div}; the small \src{Basic}{190}
-tags link to the source line on GitHub, pinned to commit \texttt{51a49cd}. The
+tags link to the source line on GitHub, pinned to commit \texttt{4be843f}. The
 companion essay \cite{rtv-bhaskara} quotes the verses.
 
 \tableofcontents
@@ -430,7 +430,7 @@ B_{136}(x) = 15 \iff x = \frac{2(s-3)}{9\eps} \ \lor\ x = -\frac{2(s+3)}{9\eps}.
 \]
 Every negative solution is infinite.
 \hfill(\lean{Bija}{bija136_roots}{bija136\_roots} \src{Bija}{179},
-\lean{Bija}{bija136_neg_infinite}{bija136\_neg\_infinite} \src{Bija}{201})
+\lean{Bija}{bija136_neg_infinite}{bija136\_neg\_infinite} \src{Bija}{222})
 \end{theorem}
 \begin{proof}
 By \cref{thm:136}(1),
@@ -451,7 +451,7 @@ the first root is checked:
 \begin{proposition}[the \S136 root to second order]\label{prop:136exp}
 If $x \ge 0$ and $B_{136}(x) = 15$, then
 $0 \le x - \bigl(5 - \frac{75}{4}\eps\bigr) \le \frac{1125}{8}\eps^2$.
-\hfill(\lean{Bija}{bija136_expansion}{bija136\_expansion} \src{Bija}{0})
+\hfill(\lean{Bija}{bija136_expansion}{bija136\_expansion} \src{Bija}{202})
 \end{proposition}
 \begin{proof}
 From $\frac94 x^2\eps + 3x = 15$, $5 - x = \frac34 x^2\eps$, so $0 \le x \le 5$,
@@ -469,10 +469,10 @@ B_{135}(x) = 90 \iff y^2 - 17\eps y + 72\eps^2 - 90\eps = 0.
 If $s^2 = \eps^2 + 360\eps$, the solutions are exactly
 $x = (17\eps \pm s)/(2(1+\eps))$. Every solution $x$ is infinitesimal, and
 $x^2/\eps \approx 90$.
-\hfill(\lean{Bija}{bija135_quad}{bija135\_quad} \src{Bija}{226},
-\lean{Bija}{bija135_roots}{bija135\_roots} \src{Bija}{240},
-\lean{Bija}{bija135_infinitesimal}{bija135\_infinitesimal} \src{Bija}{265},
-\lean{Bija}{bija135_sq_div_near}{bija135\_sq\_div\_near} \src{Bija}{297})
+\hfill(\lean{Bija}{bija135_quad}{bija135\_quad} \src{Bija}{247},
+\lean{Bija}{bija135_roots}{bija135\_roots} \src{Bija}{261},
+\lean{Bija}{bija135_infinitesimal}{bija135\_infinitesimal} \src{Bija}{286},
+\lean{Bija}{bija135_sq_div_near}{bija135\_sq\_div\_near} \src{Bija}{318})
 \end{theorem}
 \begin{proof}
 Multiply \cref{thm:135}(1) by $\eps \ne 0$ and collect: the result is the
@@ -536,7 +536,7 @@ squared, $(x/0)^2 = x^2/0$, whereas $\omega^2 \ne \omega$.
 \begin{theorem}\label{thm:idem}
 Let $M$ be a monoid and $k, h \in M$ with $k\,k = k$ and $k\,h = 1$. Then
 $k = 1$.
-\hfill(\lean{Bija}{no_idempotent_cancel}{no\_idempotent\_cancel} \src{Bija}{333})
+\hfill(\lean{Bija}{no_idempotent_cancel}{no\_idempotent\_cancel} \src{Bija}{354})
 \end{theorem}
 \begin{proof}
 $k = k\,(k\,h) = (k\,k)\,h = k\,h = 1$.
@@ -545,7 +545,7 @@ $k = k\,(k\,h) = (k\,k)\,h = k\,h = 1$.
 \begin{theorem}[the mirror case]\label{thm:idemleft}
 Let $M$ be a monoid and $k, h \in M$ with $h\,h = h$ and $k\,h = 1$. Then
 $h = 1$.
-\hfill(\lean{Bija}{no_idempotent_cancel_left}{no\_idempotent\_cancel\_left} \src{Bija}{343})
+\hfill(\lean{Bija}{no_idempotent_cancel_left}{no\_idempotent\_cancel\_left} \src{Bija}{364})
 \end{theorem}
 \begin{proof}
 $h = (k\,h)\,h = k\,(h\,h) = k\,h = 1$.
@@ -566,7 +566,7 @@ problem states, squaring before the final division, and never reassociates.
 \begin{remark}[Lean's own zero]
 Lean and Mathlib, like the meadows of \cite{bht09}, set $a/0 = 0$, so
 $a\cdot0/0 = 0$ for every $a$
-(\lean{Bija}{lean_div_zero}{lean\_div\_zero} \src{Bija}{354}). The kept zero
+(\lean{Bija}{lean_div_zero}{lean\_div\_zero} \src{Bija}{375}). The kept zero
 of this paper is $\eps$, not Lean's~$0$.
 \end{remark}
 
@@ -630,8 +630,8 @@ beside $a\omega$, not that it is absent.
 \begin{proposition}[the hyperreals]
 Mathlib's hyperreal $\eps = \omega^{-1}$ is a kept zero in ${}^*\mathbb{R}$,
 and there $\kh(a) = a\,\omega$.
-\hfill(\lean{Hyperreal}{hyper_epsilon_infinitesimal}{hyper\_epsilon\_infinitesimal} \src{Hyperreal}{17}, \lean{Hyperreal}{hyperKha}{hyperKha} \src{Hyperreal}{25},
-\lean{Hyperreal}{hyper_khahara}{hyper\_khahara} \src{Hyperreal}{42})
+\hfill(\lean{Hyperreal}{hyper_epsilon_infinitesimal}{hyper\_epsilon\_infinitesimal} \src{Hyperreal}{18}, \lean{Hyperreal}{hyperKha}{hyperKha} \src{Hyperreal}{26},
+\lean{Hyperreal}{hyper_khahara}{hyper\_khahara} \src{Hyperreal}{43})
 \end{proposition}
 \begin{proof}
 Mathlib proves $\eps > 0$ and $\eps < r$ for every real $r > 0$; apply this
@@ -643,9 +643,9 @@ Every nonnegative hyperreal has a nonnegative square root. Hence in
 ${}^*\mathbb{R}$, $B_{136}(x) = 15$ has a solution $x \approx 5$ and a negative
 infinite solution, and $B_{135}(x) = 90$ has two different solutions, both
 infinitesimal.
-\hfill(\lean{Hyperreal}{hyper_exists_sqrt}{hyper\_exists\_sqrt} \src{Hyperreal}{0},
-\lean{Hyperreal}{hyper_bija136_solved}{hyper\_bija136\_solved} \src{Hyperreal}{0},
-\lean{Hyperreal}{hyper_bija135_solved}{hyper\_bija135\_solved} \src{Hyperreal}{0})
+\hfill(\lean{Hyperreal}{hyper_exists_sqrt}{hyper\_exists\_sqrt} \src{Hyperreal}{54},
+\lean{Hyperreal}{hyper_bija136_solved}{hyper\_bija136\_solved} \src{Hyperreal}{71},
+\lean{Hyperreal}{hyper_bija135_solved}{hyper\_bija135\_solved} \src{Hyperreal}{89})
 \end{proposition}
 \begin{proof}
 Represent $x \ge 0$ by a sequence $(f_n)$ of reals; then $f_n \ge 0$ for
