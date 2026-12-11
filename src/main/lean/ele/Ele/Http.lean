@@ -48,15 +48,23 @@ abbrev Http : Sig := { Op := HttpOp, Ret := fun _ => Except HttpError Http.Respo
 namespace Http
 variable {es es' : List Sig} {α : Type}
 
+/-- A response with a status outside 200–299 is an error. -/
+def check : Except HttpError Response → Except HttpError Response
+  | .ok resp =>
+    if 200 ≤ resp.status ∧ resp.status < 300 then .ok resp
+    else .error (.status resp.status resp.body)
+  | .error e => .error e
+
+/-- Send a request and get the outcome as a value: the response, or why it
+failed (transport, or a status outside 200–299). For handlers that turn
+`HttpError` into their own error type. -/
+def attempt [Member Http es] (req : Request) : Pending es (Except HttpError Response) :=
+  (send Http (.send req)).bind fun r => .pure (check r)
+
 /-- Send a request. Transport failures and non-2xx statuses are raised as
 typed `HttpError`s. -/
 def request [Member Http es] [Member (Abort HttpError) es] (req : Request) : Pending es Response :=
-  (send Http (.send req)).bind fun r =>
-    match r with
-    | .error e => Abort.fail e
-    | .ok resp =>
-      if 200 ≤ resp.status ∧ resp.status < 300 then .pure resp
-      else Abort.fail (HttpError.status resp.status resp.body)
+  (attempt req).bind Abort.get
 
 /-- Answer every request with `f`: a pure, deterministic handler for tests. -/
 def runWith [Remove Http es es'] (f : Request → Except HttpError Response) (x : Pending es α) :
