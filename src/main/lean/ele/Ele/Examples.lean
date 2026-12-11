@@ -6,6 +6,7 @@ import Ele.Resource
 import Ele.Scope
 import Ele.Async
 import Ele.Collect
+import Ele.Chan
 
 /-!
 # Examples
@@ -266,5 +267,70 @@ def traceSynth (bad : Nat) : List String × Except String (Option (List Nat)) :=
 -- Chunk 2 fails: the others still finish, then the failure is raised again.
 #guard traceSynth 2 matches
   (["start 1", "start 2", "start 3", "end 1", "end 3"], .error "chunk 2 failed")
+
+/-! ## Channels
+
+Fibers pass values through typed channels. `Chan.run` is the scheduler,
+extended to park a fiber waiting on `recv` and wake it on `send`. -/
+
+/-- Values come out in the order they were sent. -/
+def fifo : Pending [Async, Chan Nat] (List Nat) := do
+  let c ← Chan.make
+  Chan.send c 1; Chan.send c 2; Chan.send c 3
+  let a ← Chan.recv c; let b ← Chan.recv c; let d ← Chan.recv c
+  pure [a, b, d]
+
+#guard (fifo |> Chan.run Nat 100 |> Pending.run) == some [1, 2, 3]
+
+/-- A producer fiber and a consumer: the consumer waits on the empty channel,
+the first `send` wakes it, and the rest are buffered. -/
+def pipeline : Pending [Async, Chan Nat, Emit String] Nat := do
+  let c ← Chan.make
+  Async.fork do
+    for i in [1, 2, 3] do
+      Emit.emit s!"send {i}"
+      Chan.send c i
+  let mut total := 0
+  for _ in [1, 2, 3] do
+    let v ← Chan.recv c
+    Emit.emit s!"recv {v}"
+    total := total + v
+  pure total
+
+#guard (pipeline |> Chan.run Nat 100 |> Emit.run (ω := String) |> Pending.run) ==
+  (["send 1", "send 2", "send 3", "recv 1", "recv 2", "recv 3"], some 6)
+
+/-- Two channels, a request and a reply: a server fiber doubles what it gets. -/
+def pingPong : Pending [Async, Chan Nat] (List Nat) := do
+  let ping ← Chan.make
+  let pong ← Chan.make
+  Async.fork do
+    for _ in [1, 2, 3] do
+      let v ← Chan.recv ping
+      Chan.send pong (v * 2)
+  let mut out := []
+  for i in [1, 2, 3] do
+    Chan.send ping i
+    out := out ++ [← Chan.recv pong]
+  pure out
+
+#guard (pingPong |> Chan.run Nat 100 |> Pending.run) == some [2, 4, 6]
+
+/-- Deadlock: main waits on a channel no one sends to. Nothing can happen
+again, so the run ends, without a result. -/
+def stuck : Pending [Async, Chan Nat] Nat := do
+  let c ← Chan.make
+  Chan.recv c
+
+#guard (stuck |> Chan.run Nat 100 |> Pending.run) == none
+
+/-- A child left waiting forever does not keep a finished main fiber from
+giving its result. -/
+def childStuck : Pending [Async, Chan Nat] Nat := do
+  let c ← Chan.make (τ := Nat)
+  Async.fork (do let _ ← Chan.recv c; pure ())
+  pure 7
+
+#guard (childStuck |> Chan.run Nat 100 |> Pending.run) == some 7
 
 end Ele.Examples
