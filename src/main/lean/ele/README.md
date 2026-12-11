@@ -112,6 +112,27 @@ def guarded : Pending [Emit String, Abort String] Unit :=
 The guarantee is for the error types named; nest `ensuring` for several. Since
 error types are in the row, the compiler shows which ones a body can raise.
 
+`Scope` collects finalizers registered anywhere in a block and runs them all,
+newest first, when `Scope.run ε fs` closes it, also after an `ε` failure:
+
+```lean
+abbrev Fin := [Emit String]          -- the row finalizers run in
+
+def twoFiles : Pending [Scope Fin, Emit String, Abort String] Unit := do
+  Emit.emit "open a"; Scope.ensure (fs := Fin) (Emit.emit "close a")
+  Emit.emit "open b"; Scope.ensure (fs := Fin) (Emit.emit "close b")
+  Abort.fail "boom"
+
+-- log: ["open a", "open b", "close b", "close a"], result: .error "boom"
+```
+
+Two things shape `Scope`. A finalizer has a row of its own, and it cannot be
+the block's row (that row contains `Scope`, which would have to mention
+itself), so `Scope fs` names the row `fs` its finalizers run in. And because
+a failure discards whatever a handler further out would have returned,
+`Scope.run` turns failures into values *before* closing the scope, so the
+finalizers registered before a failure are still known.
+
 **Handler order matters.** Handling failures before collecting output keeps
 the output written before the failure; collecting output first loses it,
 because the failure discards what the output handler would have returned
@@ -127,6 +148,7 @@ because the failure discards what the output handler would have returned
 | Env | for any row with `Env ρ`: `run r (get >>= f) = run r (f r)`; `run r (x >>= f) = run r x >>= (run r ∘ f)` |
 | Emit | for any row with `Emit ω`: `runFrom acc (emit w *> k ()) = runFrom (w :: acc) (k ())`; `runForeach f (emit w *> k ()) = f w *> runForeach f (k ())` |
 | Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
+| Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())` |
 
 ## Roadmap
@@ -136,8 +158,8 @@ because the failure discards what the output handler would have returned
    `handleS`, the typed-error API on `Abort`, and `Env` and `Var` on the same
    footing. Done.
 3. **Emit and Resource**: streaming output, and `acquireRelease` with
-   "released even on failure" as a theorem. Done. Still to come: a `Scope`
-   effect that collects finalizers registered anywhere in a block.
+   "released even on failure" as a theorem, and `Scope` for finalizers
+   registered anywhere in a block. Done.
 4. **Fibers**: an `Async` effect (`fork`, `await`, `yield`, `sleep`).
    - First a *pure* round-robin scheduler as a handler, keeping a queue of
      suspended continuations. Deterministic, so interleavings can be tested

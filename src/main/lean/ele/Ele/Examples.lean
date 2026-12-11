@@ -3,6 +3,7 @@ import Ele.Env
 import Ele.Var
 import Ele.Emit
 import Ele.Resource
+import Ele.Scope
 
 /-!
 # Examples
@@ -141,5 +142,30 @@ def traceLogFirst (x : Pending [Emit String, Abort String] Unit) :
   x |> Emit.run |> Abort.run String |> Pending.run
 
 #guard traceLogFirst guarded matches .error "boom"
+
+/-! ## A scope with several resources
+
+Finalizers are registered as resources are opened, anywhere in the block,
+and all run when the scope closes: newest first, also after a failure. -/
+
+/-- The row the finalizers run in, and what remains once the scope closes. -/
+abbrev Fin := [Emit String]
+
+/-- Open two files, use them, and maybe fail. -/
+def twoFiles (fail? : Bool) : Pending [Scope Fin, Emit String, Abort String] Unit := do
+  Emit.emit "open a"
+  Scope.ensure (fs := Fin) (Emit.emit "close a")
+  Emit.emit "open b"
+  Scope.ensure (fs := Fin) (Emit.emit "close b")
+  if fail? then Abort.fail "boom"
+  Emit.emit "use a and b"
+
+def traceScope (fail? : Bool) : List String × Except String Unit :=
+  twoFiles fail? |> Scope.run String Fin |> Emit.run |> Pending.run
+
+#guard traceScope false matches
+  (["open a", "open b", "use a and b", "close b", "close a"], .ok ())
+#guard traceScope true matches
+  (["open a", "open b", "close b", "close a"], .error "boom")
 
 end Ele.Examples

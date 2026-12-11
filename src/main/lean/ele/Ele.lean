@@ -5,4 +5,5 @@ import Ele.Env
 import Ele.Var
 import Ele.Emit
 import Ele.Resource
+import Ele.Scope
 import Ele.Examples
