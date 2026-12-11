@@ -28,6 +28,9 @@ infinitesimal, in Lean 4 with Mathlib. Companion to the article
 #print axioms Bhaskara.bhaskara135
 #print axioms Bhaskara.bija136_roots
 #print axioms Bhaskara.bija136_neg_infinite
+#print axioms Bhaskara.bija136_expansion
+#print axioms Bhaskara.hyper_bija136_solved
+#print axioms Bhaskara.hyper_bija135_solved
 #print axioms Bhaskara.bija135_roots
 #print axioms Bhaskara.bija135_infinitesimal
 #print axioms Bhaskara.bija135_sq_div_near

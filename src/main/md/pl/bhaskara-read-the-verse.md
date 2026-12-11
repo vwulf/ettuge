@@ -2,10 +2,6 @@
 
 *Started Dec 7, 2026 · Vishwas*
 
-> **Work in progress.** Fourth entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md), [Virahāṅka](virahanka-matra-meru.md) and [Mādhava](madhava-read-the-verse.md), and a different kind of entry: the others read a verse and prove what it says; this one reads a set of verses *with a modern lens* and proves how far the lens fits. It is a reconstruction, not a claim about what Bhāskara meant or anticipated. The Lean code is a separate Lake project on Mathlib, [`src/main/lean/bhaskara`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/bhaskara) (Lean 4.36.0, with the Mathlib commit that combinatorial-games pins), built by CI; every theorem quoted below is checked. Its companion, [Read the Verse, Almost: Bhāskara's zero, compiled](https://vwulf.github.io/ettuge/FP/bhaskara-literate/), goes through the same rules and examples as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse, Almost: A Surreal Take on Bhāskara's 0/0](bhaskara-paper.pdf) (PDF, 9 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration. The Sanskrit below is as printed in Sathaye's paper (read from an OCR copy, so diacritics should still be checked against a printed edition); the English follows Colebrooke's 1817 translation.
->
-> **Listen:** [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ), an audio discussion of this entry (44 min, *Shannon speaks* on Spotify).
-
 <!-- section-index:begin -->
 ## Contents {#contents}
 
@@ -16,13 +12,21 @@
 - [4. The rules as theorems](#s4)
 - [5. *Līlāvatī* 48: exact](#s5)
 - [6. *Bījagaṇita* §§135–136: where the reading breaks](#s6)
+  - [6.1 §136](#s6-1)
+  - [6.2 §135](#s6-2)
+  - [6.3 The actual solutions](#s6-3)
 - [7. Why it has to break](#s7)
-- [8. Where this sits](#s8)
-- [9. Next](#s9)
+- [8. Why the surreals: the simplest kept zero](#s8)
+- [9. Where this sits](#s9)
+- [10. Next](#s10)
 - [References](#references)
 
-*Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
+*Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
 <!-- section-index:end -->
+
+> **Work in progress.** Fourth entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md), [Virahāṅka](virahanka-matra-meru.md) and [Mādhava](madhava-read-the-verse.md), and a different kind of entry: the others read a verse and prove what it says; this one reads a set of verses *with a modern lens* and proves how far the lens fits. It is a reconstruction, not a claim about what Bhāskara meant or anticipated. The Lean code is a separate Lake project on Mathlib, [`src/main/lean/bhaskara`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/bhaskara) (Lean 4.36.0, with the Mathlib commit that combinatorial-games pins), built by CI; every theorem quoted below is checked. What Lean checks is the algebra of the reading: the step from the verses to the formulas is interpretation, argued in prose. Its companion, [Read the Verse, Almost: Bhāskara's zero, compiled](https://vwulf.github.io/ettuge/FP/bhaskara-literate/), goes through the same rules and examples as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse, Almost: A Surreal Take on Bhāskara's 0/0](bhaskara-paper.pdf) (PDF, 9 pages), follows the same sections and gives every theorem and proof as mathematics, each linked to its Lean declaration. The Sanskrit below is as printed in Sathaye's paper (read from an OCR copy, so diacritics should still be checked against a printed edition); the English follows Colebrooke's 1817 translation.
+>
+> **Listen:** [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ), an audio discussion of this entry (44 min, *Shannon speaks* on Spotify).
 
 ## Summary {#summary}
 
@@ -32,7 +36,7 @@ No algebra with a true zero can have `(a·0)/0 = a`: if `a·0 = b·0` for all `a
 
 This page proves, in Lean, that with one relaxation (the khahara is unchanged *to leading order*) every rule holds in any ordered field with a positive infinitesimal, the surreals included, and that the *Līlāvatī*'s worked example comes out to Bhāskara's answer, fourteen. It then proves that two worked examples in the *Bījagaṇita* do *not* come out, and solves them exactly: §136 has a root five less an infinitesimal (Bhāskara says two) and a negative infinite one; §135 has two infinitesimal roots, about `±√(90ε)` (Bhāskara says nine). There Bhāskara squares a kept zero (§136) or a khahara (§135) and gets the same thing back, and no associative arithmetic can have either step together with the cancellation rule. So the reading is exact for the *Līlāvatī* and almost right for the *Bījagaṇita*: hence the title.
 
-Why the surreals, when any ordered field with an infinitesimal would do? Because there the kept zero is not a choice: `1/ω` is the *simplest* positive infinitesimal, the only one born on day `ω` of Conway's construction, and that is proved in Lean too (§3). What Lean checks is the algebra of the reading; turning the verses into formulas is interpretation, argued in prose.
+Why the surreals, when any ordered field with an infinitesimal would do? Because there the kept zero is not a choice: `1/ω` is the *simplest* positive infinitesimal, the only one born on day `ω` of Conway's construction, and that is proved in Lean too (§8). What Lean checks is the algebra of the reading; turning the verses into formulas is interpretation, argued in prose.
 
 [↑ Contents](#contents)
 
@@ -42,7 +46,9 @@ The other entries in this series read what a text says and check it. Here the st
 
 So this is a reconstruction in the sense of model theory: a structure in which the rules, read a certain way, are true. That is a mathematical claim, and Lean checks it. It is not a historical claim. Bhāskara did not have the surreals, and nothing here says he anticipated them; it says he got a lot right, and shows exactly where the modern reading and his own working part company.
 
-The literature has algebras that make division by zero total (meadows, wheels, transreals; §8), and a historical reading of Bhāskara's khaguṇa as an infinitesimal. I have not found the rules mapped to the surreals, or the line drawn between the examples that fit and the ones that do not.
+**What the formalization guarantees.** Given the definitions of §3 and the formulas for the three worked examples in §§5–6, every theorem here holds, and Lean checks it. Lean does not check the step from the verses to those formulas, which is where the reading can be contested. That step is made in prose, from Colebrooke's translation and Sathaye's reconstruction of the working.
+
+The literature has algebras that make division by zero total (meadows, wheels, transreals; §9), and a historical reading of Bhāskara's khaguṇa as an infinitesimal. I have not found the rules mapped to the surreals, or the line drawn between the examples that fit and the ones that do not.
 
 [↑ Contents](#contents)
 
@@ -69,6 +75,8 @@ A number divided by zero is a *khahara* ("that which has zero for divisor"). A n
 If zero has become the multiplier, and then zero is the divisor, the number is to be known as unchanged.
 
 **The khahara is not changed.** *Bījagaṇita* 2.20 begins *asmin vikāraḥ khahare na rāśāv api praviṣṭeṣv api niḥsṛteṣu*: in this quantity with zero for divisor there is no change when quantities enter or leave it, as there is no change in the infinite, unchanging one when worlds are created and dissolved. The commentator Kṛṣṇa's illustration, in Colebrooke's notes: the shadow of a gnomon at sunrise is infinite, whatever the gnomon's height.
+
+**Against Brahmagupta.** These rules partly break with Bhāskara's predecessors. Brahmagupta's *Brāhmasphuṭasiddhānta* (628), the first text with rules for computing with zero, keeps zero absorbing: a number times zero is zero, and "cipher, divided by cipher, is nought" (Colebrooke's translation); a number divided by zero is left as a fraction with zero for denominator, with no rule for using it. Mahāvīra (9th century) has a number divided by zero stay unchanged. Bhāskara names the quotient (the khahara), calls it infinite, and adds the cancellation `(a·0)/0 = a`, where Brahmagupta's rules would give `0`.
 
 **Worked examples.** *Līlāvatī* 48: a number multiplied by zero, its half added, multiplied by three, divided by zero, gives sixty-three; Bhāskara's answer is fourteen. The *Bījagaṇita* has two more, in its chapter on equations with one unknown (Colebrooke's §§135–136, Sathaye's 120–121), taken up in §6.
 
@@ -117,24 +125,7 @@ theorem surreal_khahara (a : Surreal) : khahara surrealKha a = a * surrealOmega
 theorem surreal_lilavati : lilavati surrealKha (14 : Surreal) = 63
 ```
 
-So every theorem below is, in particular, a theorem about the surreals. Mathlib's hyperreals `ℝ*` are a second model (`Bhaskara.Hyperreal`, with Mathlib's `ε = ω⁻¹`), and the smallest is `ℚ(ε)`, rational functions in one infinitesimal.
-
-**Why `1/ω`.** In `ℚ(ε)` or `ℝ*` the kept zero is a choice: `2ε` would serve as well as `ε`. The surreals are different, because every surreal number has a *birthday*, the stage of Conway's construction at which it first appears. The numbers born on finite days are exactly the dyadic rationals, none of them infinitesimal. On day `ω` the first infinite and infinitesimal numbers appear, among them `ω` and `1/ω = {0 | 1, 1/2, 1/4, …}`. `Bhaskara.Simplest` proves, with the library's birthdays, that `1/ω` is the only positive infinitesimal born that early:
-
-```lean
-/-- Every positive infinitesimal is born on day `ω` or later. -/
-theorem omega0_le_birthday {x : Surreal} (hx : 0 < x) (hi : IsInfinitesimal x) :
-    NatOrdinal.of Ordinal.omega0 ≤ x.birthday
-
-theorem birthday_surrealOmega_inv :
-    surrealOmega⁻¹.birthday = NatOrdinal.of Ordinal.omega0
-
-/-- **`1/ω` is the simplest kept zero.** -/
-theorem surrealOmega_inv_simplest {x : Surreal} (hx : 0 < x) (hi : IsInfinitesimal x)
-    (hne : x ≠ surrealOmega⁻¹) : surrealOmega⁻¹.birthday < x.birthday
-```
-
-The uniqueness argument is short: if two different positive infinitesimals were both born on day `ω`, the simplest number between them would be born earlier, and it would be a positive infinitesimal too, which is impossible. So of all the quantities that could play Bhāskara's kept zero, the construction of the numbers picks out exactly one. (The birthday modules of combinatorial-games need a Mathlib two days newer than the v4.36.0 tag, so the `bhaskara` package pins the Mathlib commit that combinatorial-games itself uses, on the same Lean v4.36.0.)
+So every theorem below is, in particular, a theorem about the surreals. Why the surreals, and why `1/ω` among all their infinitesimals, is §8. Mathlib's hyperreals `ℝ*` are a second model (`Bhaskara.Hyperreal`, with Mathlib's `ε = ω⁻¹`), and the smallest is `ℚ(ε)`, rational functions in one infinitesimal.
 
 [↑ Contents](#contents)
 
@@ -195,7 +186,9 @@ Fourteen, and only fourteen, in every ordered field with an infinitesimal. The c
 
 ## 6. *Bījagaṇita* §§135–136: where the reading breaks {#s6}
 
-**§136.** "A number, its half added, multiplied by zero, the product squared, twice its root added, divided by zero, gives fifteen." Colebrooke's translation of the working says the multiplication by zero is not to be made zero but kept, with further operations to come, and that at the end the multiplier and divisor, being equal, vanish. As Sathaye reconstructs the working, it squares `(3/2)x·0` to `(9/4)x²·0`: one zero, not two. Then the zeros cancel, leaving `(9/4)x² + 3x = 15`, and the answer is `2`.
+### 6.1 §136 {#s6-1}
+
+"A number, its half added, multiplied by zero, the product squared, twice its root added, divided by zero, gives fifteen." Colebrooke's translation of the working says the multiplication by zero is not to be made zero but kept, with further operations to come, and that at the end the multiplier and divisor, being equal, vanish. As Sathaye reconstructs the working, it squares `(3/2)x·0` to `(9/4)x²·0`: one zero, not two. Then the zeros cancel, leaving `(9/4)x² + 3x = 15`, and the answer is `2`.
 
 In the reading, the square of `(3/2)x·ε` is `(9/4)x²·ε²`, and dividing by one `ε` leaves an `ε` behind:
 
@@ -211,9 +204,11 @@ theorem bija136_near_five {x : K} (hx : 0 ≤ x) (h : bija136 z x = 15) : Near x
 
 So the infinitesimal reading's answer is five (to within an infinitesimal), not two. Bhāskara's own working is proved too: `(9/4)x² + 3x = 15` exactly when `x = 2` or `x = −10/3` (`bhaskara136`), and he keeps the positive root.
 
-**§135.** "A number divided by zero, the number added, nine taken away, the remainder squared, its root added, multiplied by zero, gives ninety." Bhāskara's working (Sathaye's reconstruction): the finite parts beside the khahara are dropped (2.20), the square of `x/0` is `x²/0` (again one zero), its root is `x/0`, and multiplied by zero the zeros cancel: `x² + x = 90`, so `x = 9`.
+### 6.2 §135 {#s6-2}
 
-In the reading the square of `x/ε` is `x²/ε²`, and one multiplication by `ε` leaves the result infinite. Nine is not a solution, and in fact no rational number is:
+"A number divided by zero, the number added, nine taken away, the remainder squared, its root added, multiplied by zero, gives ninety." Bhāskara's working (Sathaye's reconstruction): the finite parts beside the khahara are dropped (2.20), the square of `x/0` is `x²/0` (again one zero), its root is `x/0`, and multiplied by zero the zeros cancel: `x² + x = 90`, so `x = 9`.
+
+In the reading the square of `x/ε` is `x²/ε²`, and one multiplication by `ε` leaves the result infinite. Nine is not a solution, and in fact no rational number is (there are solutions, but they are infinitesimal: §6.3):
 
 ```lean
 theorem bija135_eq (x : K) :
@@ -228,7 +223,9 @@ theorem bija135_none (x : ℚ) : bija135 z (x : K) ≠ 90
 
 And Bhāskara's working: `x² + x = 90` exactly when `x = 9` or `x = −10` (`bhaskara135`).
 
-**The actual solutions.** "No rational solution" says less than it seems to: there is a lot more in the surreals than the rationals, and they are real closed, so square roots exist. Both equations are quadratics with infinitesimal coefficients, and the Lean solves them exactly, given a square root `s` of the discriminant:
+### 6.3 The actual solutions {#s6-3}
+
+"No rational solution" says less than it seems to: there is a lot more in the surreals than the rationals, and they are real closed, so square roots exist. Both equations are quadratics with infinitesimal coefficients, and the Lean solves them exactly, given a square root `s` of the discriminant:
 
 ```lean
 /-- §136: with `s² = 9 + 135ε`, the solutions are `2(s - 3)/(9ε)` and `-2(s + 3)/(9ε)`. -/
@@ -286,13 +283,34 @@ So no field, ring, or monoid reading reproduces all of Bhāskara's working: some
 
 Sathaye goes the other way. In his reading, zero and the khahara are idempotent (`0² = 0`, `∞² = ∞`), which he says is the key to the *Bījagaṇita* exercises, and with it Bhāskara's answers `9` and `2` come out. By the theorem above, that reading cannot also keep the cancellation as an associative law; Bhāskara's own working gets away with it because it is procedural: it applies the rules in the order the problem states, squaring before the final division, and never multiplies out the other way.
 
-That is the honest place to leave it. Bhāskara's rules are consistent with a precise modern structure up to one step, and the step is exactly where his worked examples use them.
+That is the honest place to leave it. Bhāskara's rules are consistent with a precise modern structure up to one step, and the step is exactly where his worked examples use them: squaring a kept zero in §136, squaring a khahara in §135. Read exactly, §136 has a root just below five and one near `−(4/3)ω`, and §135 has two infinitesimal roots near `±√(90ε)` (§6.3).
 
 [↑ Contents](#contents)
 
-## 8. Where this sits {#s8}
+## 8. Why the surreals: the simplest kept zero {#s8}
 
-Bhāskara's rules partly break with his predecessors. Brahmagupta's *Brāhmasphuṭasiddhānta* (628), the first text with rules for computing with zero, keeps zero absorbing: a number times zero is zero, and "cipher, divided by cipher, is nought" (Colebrooke's translation); a number divided by zero is left as a fraction with zero for denominator, with no rule for using it. Mahāvīra (9th century) has a number divided by zero stay unchanged. Bhāskara names the quotient (the khahara), calls it infinite, and adds the cancellation `(a·0)/0 = a`, where Brahmagupta's rules would give `0`.
+Nothing so far needs the surreals: `ℚ(ε)`, the hyperreals, or any other ordered field with a positive infinitesimal would do. In `ℚ(ε)` or `ℝ*` the kept zero is a choice: `2ε` would serve as well as `ε`. The surreals are different, because every surreal number has a *birthday*, the stage of Conway's construction at which it first appears. The numbers born on finite days are exactly the dyadic rationals, none of them infinitesimal. On day `ω` the first infinite and infinitesimal numbers appear, among them `ω` and `1/ω = {0 | 1, 1/2, 1/4, …}`. `Bhaskara.Simplest` proves, with the library's birthdays, that `1/ω` is the only positive infinitesimal born that early:
+
+```lean
+/-- Every positive infinitesimal is born on day `ω` or later. -/
+theorem omega0_le_birthday {x : Surreal} (hx : 0 < x) (hi : IsInfinitesimal x) :
+    NatOrdinal.of Ordinal.omega0 ≤ x.birthday
+
+theorem birthday_surrealOmega_inv :
+    surrealOmega⁻¹.birthday = NatOrdinal.of Ordinal.omega0
+
+/-- **`1/ω` is the simplest kept zero.** -/
+theorem surrealOmega_inv_simplest {x : Surreal} (hx : 0 < x) (hi : IsInfinitesimal x)
+    (hne : x ≠ surrealOmega⁻¹) : surrealOmega⁻¹.birthday < x.birthday
+```
+
+The uniqueness argument is short: if two different positive infinitesimals were both born on day `ω`, the simplest number between them would be born earlier, and it would be a positive infinitesimal too, which is impossible. So of all the quantities that could play Bhāskara's kept zero, the construction of the numbers picks out exactly one. This is the sense in which the model is surreal, and not merely a model in some ordered field.
+
+(The birthday modules of combinatorial-games need a Mathlib two days newer than the v4.36.0 tag, so the `bhaskara` package pins the Mathlib commit that combinatorial-games itself uses, on the same Lean v4.36.0.)
+
+[↑ Contents](#contents)
+
+## 9. Where this sits {#s9}
 
 Several modern algebras make division total, and none is this one:
 
@@ -307,7 +325,7 @@ Mathlib's `ArchimedeanClass` and `ArchimedeanClass.stdPart` generalise "infinite
 
 [↑ Contents](#contents)
 
-## 9. Next {#s9}
+## 10. Next {#s10}
 
 - Read the verses from a printed edition (the *Līlāvatī* with the *Kriyākramakarī*, as for the Mādhava entry; the *Bījagaṇita* with Kṛṣṇa's commentary), and check the §§135–136 working line by line rather than from Colebrooke and Sathaye. Of the open questions this is the one that matters most: is the squaring step a rule, a shortcut, or a slip?
 - Formalise the existence of the square roots (the surreals are real closed), so that the solutions of §§135–136 are constructed, not just characterised.
