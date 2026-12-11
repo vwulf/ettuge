@@ -49,8 +49,11 @@ step |> Env.run 5 |> Var.run 0 |> Abort.run String |> Pending.run   -- .ok (1, 1
   `Member` instances come from `Remove`, and `Remove.view_inj` proves that an
   operation raised through `Member` is seen as a hit by `Remove`. Without that
   coherence, "raise then catch" laws could not be proved for an arbitrary row.
-- `Abort` handlers use `Remove`, so they work anywhere in the row. `Env` and
-  `Var` are still handled from the front of the row.
+- Every effect's `run` is built on `Pending.handle`, or on `Pending.handleS`
+  when the handler keeps state (`Var`), so every effect can be handled wherever
+  it sits in the row and the `run`s can be applied in any order.
+- Effect laws follow from two general ones: `handle_send_bind` (sending an
+  operation and handling it gives the handler) and `handle_bind` (fusion).
 - `Pending` is finite: it cannot express an infinite loop. Long-running loops
   belong to the runtime (see Fibers), not to the model.
 
@@ -96,16 +99,17 @@ With more than one `Abort` in the row, name the type (`catch _ : ε`,
 | Module | Law |
 |---|---|
 | Core | `bind_pure`, `bind_assoc`, `LawfulMonad` instance |
-| Row | `Remove.view_inj`: raising and handling an effect agree |
+| Row | `Remove.view_inj`: raising and handling an effect agree; `handle_send_bind`, `handleS_send_bind`: handling a sent operation gives the handler; `handle_bind`: fusion; `handle_bind_ret`: handlers that pass their continuation along commute with `bind` |
 | Abort | for any row with `Abort ε`: `run ε (fail e >>= k) = pure (.error e)`; `run ε (pure a) = pure (.ok a)`; `recover h (fail e) = h e`; `tryCatch (fail e) h = h e`; `tryCatch (pure a) h = pure a`; `mapError f (fail e) = fail (f e)` |
-| Env | `run r (get >>= f) = run r (f r)`; `run r (x >>= f) = run r x >>= (run r ∘ f)` |
-| Var | `run s (set t *> get >>= k) = run t (k t)` |
+| Env | for any row with `Env ρ`: `run r (get >>= f) = run r (f r)`; `run r (x >>= f) = run r x >>= (run r ∘ f)` |
+| Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())` |
 
 ## Roadmap
 
 1. **Core** (this): `Pending`, `Abort`, `Env`, `Var`, laws. Done.
-2. **Handle anywhere and typed errors**: `Remove`, `Pending.handle`, and the
-   typed-error API on `Abort`. Done; `Env` and `Var` still to move over.
+2. **Handle anywhere and typed errors**: `Remove`, `Pending.handle` and
+   `handleS`, the typed-error API on `Abort`, and `Env` and `Var` on the same
+   footing. Done.
 3. **Emit, Scope**: streaming output and resource release, with "released
    even on failure" as a theorem.
 4. **Fibers**: an `Async` effect (`fork`, `await`, `yield`, `sleep`).
