@@ -164,6 +164,166 @@ theorem bhaskara135 (x : K) : x ^ 2 + x = 90 ↔ x = 9 ∨ x = -10 := by
     · right; linarith
   · rintro (rfl | rfl) <;> ring
 
+/-! ## The actual solutions
+
+"No rational solution" is weaker than it sounds: an ordered field with an
+infinitesimal has more than rationals in it. Here are the solutions themselves.
+Both equations are quadratics with infinitesimal coefficients. Given a square
+root `s` of the discriminant (one exists in any real closed field, the surreals
+and the hyperreals among them), each has exactly the two roots given below. -/
+
+/-- §136, solved: with `s² = 9 + 135ε`, the solutions are `2(s - 3)/(9ε)` and
+`-2(s + 3)/(9ε)`. For `s > 0` the first is `30/(3 + s)`, five up to an
+infinitesimal (`Bhaskara.bija136_near_five`); the second is a negative infinite
+number, about `-(4/3)ω` (`Bhaskara.bija136_neg_infinite`). -/
+theorem bija136_roots {s : K} (hs : s ^ 2 = 9 + 135 * z.ε) (x : K) :
+    bija136 z x = 15 ↔ x = 2 * (s - 3) / (9 * z.ε) ∨ x = -2 * (s + 3) / (9 * z.ε) := by
+  have hε := z.ε_ne_zero
+  have h9 : (9 : K) * z.ε ≠ 0 := mul_ne_zero (by norm_num) hε
+  -- `((9/2) ε x + 3)² - s² = 9ε · (B₁₃₆(x) - 15)`
+  have e : (9 / 2 * z.ε * x + 3 - s) * (9 / 2 * z.ε * x + 3 + s) =
+      9 * z.ε * (bija136 z x - 15) := by
+    rw [bija136_eq, show (9 / 2 * z.ε * x + 3 - s) * (9 / 2 * z.ε * x + 3 + s) =
+      (9 / 2 * z.ε * x + 3) ^ 2 - s ^ 2 by ring, hs]
+    ring
+  have key : bija136 z x = 15 ↔ (9 / 2 * z.ε * x + 3 - s) * (9 / 2 * z.ε * x + 3 + s) = 0 := by
+    rw [e, mul_eq_zero, sub_eq_zero, or_iff_right h9]
+  rw [key, mul_eq_zero]
+  apply or_congr
+  · constructor
+    · intro h; rw [eq_div_iff h9]; linear_combination 2 * h
+    · intro h; subst h; field_simp; try ring
+  · constructor
+    · intro h; rw [eq_div_iff h9]; linear_combination 2 * h
+    · intro h; subst h; field_simp; try ring
+
+/-- §136: every negative solution is infinite. -/
+theorem bija136_neg_infinite {x : K} (h : bija136 z x = 15) (hx : x < 0) : IsInfinite x := by
+  rw [bija136_eq] at h
+  have hε := z.pos
+  intro q
+  by_contra hq
+  push_neg at hq
+  rw [abs_of_neg hx] at hq
+  have hq2 : (0 : K) < (q : K) ^ 2 + 1 := by positivity
+  have hx2 : x ^ 2 ≤ (q : K) ^ 2 := by
+    nlinarith [mul_nonneg (by linarith : (0 : K) ≤ q + x) (by linarith : (0 : K) ≤ q - x)]
+  -- `ε (q² + 1) < 1`
+  have hr : (0 : ℚ) < 1 / (q ^ 2 + 1) := by positivity
+  have hl := z.infinitesimal _ hr
+  rw [abs_of_pos hε] at hl
+  have hr' : ((1 / (q ^ 2 + 1) : ℚ) : K) * ((q : K) ^ 2 + 1) = 1 := by
+    push_cast; field_simp
+  have h1 : z.ε * ((q : K) ^ 2 + 1) < 1 := by
+    calc z.ε * ((q : K) ^ 2 + 1) < ((1 / (q ^ 2 + 1) : ℚ) : K) * ((q : K) ^ 2 + 1) :=
+          mul_lt_mul_of_pos_right hl hq2
+      _ = 1 := hr'
+  -- `(9/4) ε x² = 15 - 3x > 15`, but `ε x² ≤ ε q² < 1`.
+  nlinarith [mul_nonneg hε.le (sub_nonneg.mpr hx2)]
+
+/-- §135, as a quadratic: with `y = (1 + ε) x`, the equation is
+`y² - 17εy + 72ε² - 90ε = 0`. -/
+theorem bija135_quad (x : K) :
+    bija135 z x = 90 ↔
+      ((1 + z.ε) * x) ^ 2 - 17 * z.ε * ((1 + z.ε) * x) + 72 * z.ε ^ 2 - 90 * z.ε = 0 := by
+  have hε := z.ε_ne_zero
+  have e : bija135 z x - 90 =
+      (((1 + z.ε) * x) ^ 2 - 17 * z.ε * ((1 + z.ε) * x) + 72 * z.ε ^ 2 - 90 * z.ε) / z.ε := by
+    rw [bija135_eq]
+    field_simp
+    ring
+  rw [← sub_eq_zero, e, div_eq_zero_iff, or_iff_left hε]
+
+/-- §135, solved: with `s² = ε² + 360ε`, the solutions are
+`(17ε ± s) / (2(1 + ε))`. Both are infinitesimal, about `±√(90ε)`
+(`Bhaskara.bija135_infinitesimal`, `Bhaskara.bija135_sq_div_near`). -/
+theorem bija135_roots {s : K} (hs : s ^ 2 = z.ε ^ 2 + 360 * z.ε) (x : K) :
+    bija135 z x = 90 ↔
+      x = (17 * z.ε + s) / (2 * (1 + z.ε)) ∨ x = (17 * z.ε - s) / (2 * (1 + z.ε)) := by
+  have hε := z.pos
+  have h2 : (2 : K) * (1 + z.ε) ≠ 0 := by positivity
+  have h4 : (4 : K) ≠ 0 := by norm_num
+  -- `(2y - 17ε)² - s² = 4 · (the quadratic)`
+  have e : (2 * (1 + z.ε) * x - 17 * z.ε - s) * (2 * (1 + z.ε) * x - 17 * z.ε + s) =
+      4 * (((1 + z.ε) * x) ^ 2 - 17 * z.ε * ((1 + z.ε) * x) + 72 * z.ε ^ 2 - 90 * z.ε) := by
+    rw [show (2 * (1 + z.ε) * x - 17 * z.ε - s) * (2 * (1 + z.ε) * x - 17 * z.ε + s) =
+      (2 * (1 + z.ε) * x - 17 * z.ε) ^ 2 - s ^ 2 by ring, hs]
+    ring
+  have key : ((1 + z.ε) * x) ^ 2 - 17 * z.ε * ((1 + z.ε) * x) + 72 * z.ε ^ 2 - 90 * z.ε = 0 ↔
+      (2 * (1 + z.ε) * x - 17 * z.ε - s) * (2 * (1 + z.ε) * x - 17 * z.ε + s) = 0 := by
+    rw [e, mul_eq_zero, or_iff_right h4]
+  rw [bija135_quad, key, mul_eq_zero]
+  apply or_congr
+  · constructor
+    · intro h; rw [eq_div_iff h2]; linear_combination h
+    · intro h; subst h; field_simp; try ring
+  · constructor
+    · intro h; rw [eq_div_iff h2]; linear_combination h
+    · intro h; subst h; field_simp; try ring
+
+/-- §135: every solution is infinitesimal. -/
+theorem bija135_infinitesimal {x : K} (h : bija135 z x = 90) : IsInfinitesimal x := by
+  rw [bija135_quad] at h
+  have hε := z.pos
+  set y := (1 + z.ε) * x with hy
+  -- `|y|² = y² = 17εy - 72ε² + 90ε ≤ 17ε|y| + 90ε`
+  have hy2 : |y| ^ 2 ≤ 17 * z.ε * |y| + 90 * z.ε := by
+    rw [sq_abs]
+    nlinarith [mul_le_mul_of_nonneg_left (le_abs_self y) (by positivity : (0 : K) ≤ 17 * z.ε),
+      sq_nonneg z.ε]
+  have hxy : |x| ≤ |y| := by
+    rw [hy, abs_mul, abs_of_pos (by positivity : (0 : K) < 1 + z.ε)]
+    nlinarith [abs_nonneg x]
+  intro q hq
+  by_contra hc
+  push_neg at hc
+  have hqy : (q : K) ≤ |y| := hc.trans hxy
+  have hq' : (0 : K) < q := by exact_mod_cast hq
+  have hya : 0 ≤ |y| := abs_nonneg y
+  -- `ε < q²/360` and `ε < q/34`
+  have hl := z.ε_lt_mul (c := q / 360) (q := q) (by positivity) hq
+  push_cast at hl
+  have hl' := z.ε_lt_mul (c := 1 / 34) (q := q) (by norm_num) hq
+  push_cast at hl'
+  -- `q|y| ≤ |y|² ≤ 17ε|y| + 90ε`, `(q/2)|y| ≤ (q - 17ε)|y|`, `q²/2 ≤ (q/2)|y|`:
+  -- so `q²/2 ≤ 90ε < q²/4`.
+  have ha : (q : K) * |y| ≤ |y| ^ 2 := by nlinarith [mul_le_mul_of_nonneg_right hqy hya]
+  have hb : 0 ≤ ((q : K) / 2 - 17 * z.ε) * |y| := mul_nonneg (by linarith) hya
+  have hc' : 0 ≤ (q : K) / 2 * (|y| - q) := mul_nonneg (by linarith) (by linarith)
+  nlinarith [mul_pos hq' hq']
+
+/-- §135: every solution has `x²/ε` near ninety, that is, `x ≈ ±√(90ε)` to
+leading order. -/
+theorem bija135_sq_div_near {x : K} (h : bija135 z x = 90) : Near (x ^ 2 / z.ε) 90 := by
+  have hx := bija135_infinitesimal z h
+  rw [bija135_quad] at h
+  have hε := z.pos
+  have hε0 := z.ε_ne_zero
+  have h1 : (0 : K) < 1 + z.ε := by positivity
+  -- `x²/ε - 90 = (17x + 17εx - 252ε - 90ε²) · (1+ε)⁻²`
+  have e : x ^ 2 / z.ε - 90 -
+      (17 * x + 17 * (z.ε * x) - 252 * z.ε - 90 * (z.ε * z.ε)) * ((1 + z.ε) ^ 2)⁻¹ =
+      (((1 + z.ε) * x) ^ 2 - 17 * z.ε * ((1 + z.ε) * x) + 72 * z.ε ^ 2 - 90 * z.ε) /
+        (z.ε * (1 + z.ε) ^ 2) := by
+    field_simp
+    ring
+  rw [h, zero_div, sub_eq_zero] at e
+  have hinv : |((1 + z.ε) ^ 2)⁻¹| ≤ 1 := by
+    rw [abs_of_pos (by positivity)]
+    apply inv_le_one_of_one_le₀
+    nlinarith
+  unfold Near
+  rw [e]
+  apply IsInfinitesimal.mul_of_abs_le_one _ hinv
+  have hεi := z.infinitesimal
+  have t1 : IsInfinitesimal (((17 : ℚ) : K) * x) := hx.rat_mul 17
+  have t2 : IsInfinitesimal (((17 : ℚ) : K) * (z.ε * x)) := (hεi.mul hx).rat_mul 17
+  have t3 : IsInfinitesimal (((252 : ℚ) : K) * z.ε) := hεi.rat_mul 252
+  have t4 : IsInfinitesimal (((90 : ℚ) : K) * (z.ε * z.ε)) := (hεi.mul hεi).rat_mul 90
+  have := ((t1.add t2).sub t3).sub t4
+  push_cast at this
+  exact this
+
 /-! ## Why no algebra can have it both ways -/
 
 /-- In any monoid, an element that is its own square and has a right inverse is
@@ -175,6 +335,16 @@ theorem no_idempotent_cancel {M : Type*} [Monoid M] {k h : M}
   calc k = k * (k * h) := by rw [hc, mul_one]
     _ = k * k * h := (mul_assoc k k h).symm
     _ = 1 := by rw [hk, hc]
+
+/-- The mirror case, for §135, where the khahara is squared: an element that
+is its own square and has a left inverse is `1`. Read `h` as "divided by zero"
+and `k` as "times zero": `k * h = 1` and `h * h = h` make dividing by zero the
+same as dividing by one. -/
+theorem no_idempotent_cancel_left {M : Type*} [Monoid M] {k h : M}
+    (hh : h * h = h) (hc : k * h = 1) : h = 1 := by
+  calc h = (k * h) * h := by rw [hc, one_mul]
+    _ = k * (h * h) := mul_assoc k h h
+    _ = 1 := by rw [hh, hc]
 
 /-! ## Lean's own zero -/
 
