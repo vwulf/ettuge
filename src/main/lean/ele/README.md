@@ -164,6 +164,26 @@ def twoWorkers : Pending [Async, Emit String] Unit := do
 - Typed errors cross fibers: a failure a fiber does not handle passes out of
   the scheduler and fails the run; a fiber that handles its own errors keeps
   them to itself (`Examples.lean` checks both).
+- **Handler order is the memory model.** Because `fork` resumes one
+  continuation twice, state handled *inside* the scheduler (`Var.run` before
+  `Async.run`) is copied for each fiber, as memory is by Unix `fork()`; state
+  handled *outside* it is shared by all fibers.
+
+`Async.collectAll ε xs` runs each computation in its own fiber and returns
+the results in order. Each fiber stores its result, or its `ε` failure, in
+shared `Slots`; once all have finished, the first failure by position is
+raised again in the caller. This is the shape of the TTS tool:
+
+```lean
+abbrev Par := [Async, Slots (Except String Nat), Emit String, Abort String]
+
+def synthAll : Pending Par (List Nat) :=
+  Async.collectAll String [synthChunk 1, synthChunk 2, synthChunk 3]
+
+-- chunks interleave: start 1, start 2, start 3, end 1, end 2, end 3
+-- results in order: [10, 20, 30]; if chunk 2 fails, the others still
+-- finish and "chunk 2 failed" is raised afterwards
+```
 
 ## Laws proved so far
 
@@ -192,7 +212,9 @@ def twoWorkers : Pending [Async, Emit String] Unit := do
    - A *pure* round-robin scheduler as a handler, keeping a queue of
      suspended continuations. Deterministic, so interleavings can be tested
      and simple properties proved. Done.
-   - Next: joining one fiber for its result, and channels between fibers.
+   - `collectAll`: parallel results in order, with typed errors carried
+     back to the caller. Done.
+   - Next: channels between fibers.
    - Then an `IO` runner on Lean's `Task`/`IO.Promise` (via `Std.Async`):
      a suspended fiber is a continuation registered on a promise, which is
      how Kyo's and ZIO's fibers work too.

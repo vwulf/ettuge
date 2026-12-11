@@ -7,4 +7,5 @@ import Ele.Emit
 import Ele.Resource
 import Ele.Scope
 import Ele.Async
+import Ele.Collect
 import Ele.Examples

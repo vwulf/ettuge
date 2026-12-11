@@ -5,6 +5,7 @@ import Ele.Emit
 import Ele.Resource
 import Ele.Scope
 import Ele.Async
+import Ele.Collect
 
 /-!
 # Examples
@@ -219,5 +220,51 @@ def traceErrors (x : Pending [Async, Emit String, Abort String] Unit) :
 #guard traceErrors failingChild matches (["child starts"], .error "child failed")
 #guard traceErrors recoveringChild matches
   (["child starts", "child recovered: child failed", "main done"], .ok (some ()))
+
+/-! ### Handler order is the memory model
+
+`fork` resumes one continuation twice. State handled outside the scheduler is
+shared by all fibers; state handled inside it is copied for each fiber, as
+memory is by Unix `fork()`. -/
+
+def counter : Pending [Async, Var Nat] Nat := do
+  Async.fork (Var.update (· + 1))
+  Async.fork (Var.update (· + 1))
+  Async.awaitAll
+  Var.get
+
+-- Shared: both increments are seen. (final state, main's result)
+#guard (counter |> Async.run 100 |> Var.run 0 |> Pending.run) matches (2, some 2)
+-- Per fiber: main never sees the children's increments.
+#guard (counter |> Var.run 0 |> Async.run 100 |> Pending.run) matches some (0, 0)
+
+/-! ### Collecting results in parallel
+
+The shape of the Gemini TTS tool: synthesize chunks in parallel fibers, get
+the results back in order, and carry a typed error back to the caller. -/
+
+abbrev Par := [Async, Slots (Except String Nat), Emit String, Abort String]
+
+/-- A stand-in for synthesizing chunk `i`; chunk `bad` fails. -/
+def synthChunk (bad i : Nat) : Pending Par Nat := do
+  Emit.emit s!"start {i}"
+  Async.yield
+  if i == bad then Abort.fail s!"chunk {i} failed"
+  Emit.emit s!"end {i}"
+  pure (i * 10)
+
+def synthAll (bad : Nat) : Pending Par (List Nat) :=
+  Async.collectAll String ((List.range 3).map fun i => synthChunk bad (i + 1))
+
+def traceSynth (bad : Nat) : List String × Except String (Option (List Nat)) :=
+  let r := synthAll bad |> Async.run 200 |> Var.run ([] : List (Nat × Except String Nat)) |> Abort.run String |> Emit.run |> Pending.run
+  (r.1, r.2.map (·.2))
+
+-- The chunks interleave, but the results come back in order.
+#guard traceSynth 0 matches
+  (["start 1", "start 2", "start 3", "end 1", "end 2", "end 3"], .ok (some [10, 20, 30]))
+-- Chunk 2 fails: the others still finish, then the failure is raised again.
+#guard traceSynth 2 matches
+  (["start 1", "start 2", "start 3", "end 1", "end 3"], .error "chunk 2 failed")
 
 end Ele.Examples
