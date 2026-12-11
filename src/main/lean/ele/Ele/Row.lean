@@ -83,6 +83,61 @@ def handle [r : Remove e es es'] (ret : α → Pending es' β)
     | .hit o h   => op o (fun x => handle ret op (k (cast h.symm x)))
     | .miss u' h => .suspend u' (fun x => handle ret op (k (cast h.symm x)))
 
+/-- `handle` with a state threaded through it, for effects such as `Var`
+whose interpretation depends on what earlier operations did. `op` receives
+the current state and a continuation that takes the next state. -/
+def handleS [r : Remove e es es'] {σ : Type} (ret : σ → α → Pending es' β)
+    (op : σ → (o : e.Op) → (σ → e.Ret o → Pending es' β) → Pending es' β) :
+    σ → Pending es α → Pending es' β
+  | s, .pure a => ret s a
+  | s, .suspend u k =>
+    match r.view u with
+    | .hit o h   => op s o (fun s' x => handleS ret op s' (k (cast h.symm x)))
+    | .miss u' h => .suspend u' (fun x => handleS ret op s (k (cast h.symm x)))
+
+/-- The basic law of handling: sending an operation of `e` and continuing
+with `f`, then handling `e`, is the handler applied to that operation. Every
+effect's own laws are instances of this. -/
+theorem handle_send_bind [r : Remove e es es'] (o : e.Op) (f : e.Ret o → Pending es α)
+    (ret : α → Pending es' β) (op : (o : e.Op) → (e.Ret o → Pending es' β) → Pending es' β) :
+    ((send e o).bind f).handle ret op = op o (fun x => (f x).handle ret op) := by
+  simp [send, Pending.bind, Pending.handle, Member.inj, r.view_inj]
+
+/-- The same law for `handleS`. -/
+theorem handleS_send_bind [r : Remove e es es'] {σ : Type} (s : σ) (o : e.Op)
+    (f : e.Ret o → Pending es α) (ret : σ → α → Pending es' β)
+    (op : σ → (o : e.Op) → (σ → e.Ret o → Pending es' β) → Pending es' β) :
+    handleS ret op s ((send e o).bind f) = op s o (fun s' x => handleS ret op s' (f x)) := by
+  simp [send, Pending.bind, handleS, Member.inj, r.view_inj]
+
+/-- Fusion: handling a sequenced computation is handling the first part with
+a `ret` that handles the rest. -/
+theorem handle_bind {γ : Type} [r : Remove e es es'] (x : Pending es α) (f : α → Pending es β)
+    (ret : β → Pending es' γ) (op : (o : e.Op) → (e.Ret o → Pending es' γ) → Pending es' γ) :
+    (x.bind f).handle ret op = x.handle (fun a => (f a).handle ret op) op := by
+  induction x with
+  | pure a => rfl
+  | suspend u k ih =>
+    simp only [Pending.bind, Pending.handle]
+    rcases hv : r.view u with ⟨o, h⟩ | ⟨u', h⟩ <;> simp only [ih]
+
+/-- When a handler's operations commute with `bind` (they only pass the
+continuation along), handling then sequencing is handling with a sequenced
+`ret`. -/
+theorem handle_bind_ret {γ : Type} [r : Remove e es es'] (x : Pending es α)
+    (ret : α → Pending es' β) (g : β → Pending es' γ)
+    (op : {δ : Type} → (o : e.Op) → (e.Ret o → Pending es' δ) → Pending es' δ)
+    (hop : ∀ {δ ε : Type} (o : e.Op) (k : e.Ret o → Pending es' δ) (g : δ → Pending es' ε),
+      (op o k).bind g = op o (fun x => (k x).bind g)) :
+    (x.handle ret op).bind g = x.handle (fun a => (ret a).bind g) op := by
+  induction x with
+  | pure a => rfl
+  | suspend u k ih =>
+    simp only [Pending.handle]
+    rcases hv : r.view u with ⟨o, h⟩ | ⟨u', h⟩
+    · simp only [hop, ih]
+    · simp only [Pending.bind, ih]
+
 /-- Put a computation back into the full row: the inverse direction of
 `handle`, used to re-raise after catching. -/
 def weaken [r : Remove e es es'] : Pending es' α → Pending es α

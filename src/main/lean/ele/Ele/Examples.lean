@@ -5,8 +5,8 @@ import Ele.Var
 /-!
 # Examples
 
-Handlers take effects out of the row. `Abort` can be handled wherever it sits
-in the row; `Env` and `Var` are still handled from the front.
+Handlers take effects out of the row, wherever each effect sits in it, so
+they can be applied in any order.
 -/
 
 namespace Ele.Examples
@@ -27,6 +27,15 @@ def runStep (limit start : Nat) : Except String (Nat × Nat) :=
 
 #guard runStep 5 0 matches .ok (1, 1)
 #guard runStep 5 5 matches .error "count 6 over limit 5"
+
+/-- The same handlers in a different order: errors first, then state, then
+the environment. -/
+def runStep' (limit start : Nat) : Except String Nat × Nat :=
+  let r := step |> Abort.run String |> Var.run start |> Env.run limit |> Pending.run
+  (r.2, r.1)
+
+#guard runStep' 5 0 matches (.ok 1, 1)
+#guard runStep' 5 5 matches (.error "count 6 over limit 5", 6)
 
 /-! ## Typed errors
 
