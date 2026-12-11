@@ -16,4 +16,4 @@ Needs a TeX Live with `cleveref` and `hyperref`. CI does not build the PDF; rebu
 
 ## Links
 
-The source links are pinned to one commit (the `\gh` macro, now ``). After the Lean changes, update the commit and check the line numbers in `\src{Module}{line}`. The literate links (`\lean{Module}{name}{text}`) use Verso's anchors, where every `.` in a qualified name becomes `___`; declarations whose names contain `ε` are linked by `\src` only.
+The source links are pinned to one commit (the `\gh` macro, now `2fb1d4d`). After the Lean changes, update the commit and check the line numbers in `\src{Module}{line}`. The literate links (`\lean{Module}{name}{text}`) use Verso's anchors, where every `.` in a qualified name becomes `___`; declarations whose names contain `ε` are linked by `\src` only.

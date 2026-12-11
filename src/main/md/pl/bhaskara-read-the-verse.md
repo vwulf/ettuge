@@ -253,7 +253,29 @@ theorem bija136_expansion {x : K} (hx : 0 ≤ x) (h : bija136 z x = 15) :
     0 ≤ x - (5 - 75 / 4 * z.ε) ∧ x - (5 - 75 / 4 * z.ε) ≤ 1125 / 8 * z.ε ^ 2
 ```
 
-§135 has two infinitesimal roots, `x ≈ ±√(90ε) = ±√90·ω^(−1/2)`. That is a stronger failure than §136. There the reading misses Bhāskara's answer but still has a root close to a real number, five. Here "the number" of the problem stops being a finite quantity at all: whatever it is, it is smaller than every positive rational. There is a neat way to see §135. Call the squared quantity `u = x/ε + x − 9`. Then the equation is `(u² + u)·ε = 90`, that is, `u² + u = 90ω`: Bhāskara's own `x² + x = 90`, but for `u`, with ninety multiplied by the khahara. His working cancels one zero too many. The square roots exist. In the hyperreals Lean builds them, by taking the square root of each term of a sequence that represents the number, and so the solutions are constructed there, not just characterised:
+§135 has two infinitesimal roots, `x ≈ ±√(90ε) = ±√90·ω^(−1/2)`. That is a stronger failure than §136. There the reading misses Bhāskara's answer but still has a root close to a real number, five. Here "the number" of the problem stops being a finite quantity at all: whatever it is, it is smaller than every positive rational. Lean checks the leading order too: `√ε = ω^(−1/2)` in the surreals, and for any `r > 0` with `r² = 90ε` every root has `x/r` near `1` or `−1`:
+
+```lean
+theorem bija135_asymp {x r : K} (hr0 : 0 < r) (hr : r ^ 2 = 90 * z.ε)
+    (h : bija135 z x = 90) : Near (x / r) 1 ∨ Near (x / r) (-1)
+
+theorem wpow_neg_half_sq : (ω^ (-(1 / 2) : Surreal)) ^ 2 = surrealOmega⁻¹
+
+theorem surreal_bija135_asymp {x : Surreal} (h : bija135 surrealKha x = 90) :
+    Near (x / surrealRoot90) 1 ∨ Near (x / surrealRoot90) (-1)
+```
+
+Here `surrealRoot90 = √90 · ω^(−1/2)`, built from the reals inside the surreals.
+
+There is a neat way to see §135. Call the squared quantity `u = x/ε + x − 9`. Then the equation is `(u² + u)·ε = 90`, that is, `u² + u = 90ω`: Bhāskara's own `x² + x = 90`, but for `u`, with ninety multiplied by the khahara. His working cancels one zero too many. Lean has this as a theorem as well:
+
+```lean
+theorem surreal_bija135_u (x : Surreal) :
+    bija135 surrealKha x = 90 ↔
+      (x * surrealOmega + x - 9) ^ 2 + (x * surrealOmega + x - 9) = 90 * surrealOmega
+```
+
+The exact square roots exist. In the hyperreals Lean builds them, by taking the square root of each term of a sequence that represents the number, and so the solutions are constructed there, not just characterised:
 
 ```lean
 theorem hyper_exists_sqrt {x : ℝ*} (hx : 0 ≤ x) : ∃ s : ℝ*, 0 ≤ s ∧ s ^ 2 = x
@@ -265,13 +287,13 @@ theorem hyper_bija135_solved : ∃ x y : ℝ*, x ≠ y ∧ bija135 hyperKha x = 
     bija135 hyperKha y = 90 ∧ IsInfinitesimal x ∧ IsInfinitesimal y
 ```
 
-The surreals are real closed too, but that is not yet in the combinatorial-games library, so for them the theorems take `s` as a hypothesis.
+The surreals are real closed too, but that is not yet in the combinatorial-games library, so for them the exact-root theorems take `s` as a hypothesis. (The leading-order root `√90·ω^(−1/2)` above needs no hypothesis.)
 
 | Example | Bhāskara's answer | Infinitesimal reading |
 |---|---|---|
 | *Līlāvatī* 48 | 14 | 14, exactly (`lilavati_63`) |
 | *Bījagaṇita* §136 | 2 | `5 − (75/4)ε + O(ε²)` (`bija136_roots`, `bija136_expansion`) and about `−(4/3)ω` (`bija136_neg_infinite`); 2 fails (`bija136_two`) |
-| *Bījagaṇita* §135 | 9 | two infinitesimals, about `±√(90ε)`: the number is no longer finite (`bija135_roots`, `bija135_sq_div_near`) |
+| *Bījagaṇita* §135 | 9 | two infinitesimals, about `±√(90ε)`: the number is no longer finite (`bija135_roots`, `bija135_asymp`, `surreal_bija135_u`) |
 
 In both *Bījagaṇita* examples the difference is one step. In §136 the square of a kept zero is taken to be that same zero, `((3/2)x·0)² = (9/4)x²·0`, where `ε² ≠ ε`. In §135 it is the khahara that is squared to itself, `(x/0)² = x²/0`, where `ω² ≠ ω`.
 
@@ -324,7 +346,14 @@ theorem surrealOmega_inv_simplest {x : Surreal} (hx : 0 < x) (hi : IsInfinitesim
     (hne : x ≠ surrealOmega⁻¹) : surrealOmega⁻¹.birthday < x.birthday
 ```
 
-The uniqueness argument is short: if two different positive infinitesimals were both born on day `ω`, the simplest number between them would be born earlier, and it would be a positive infinitesimal too, which is impossible. So of all the quantities that could play Bhāskara's kept zero, the construction of the numbers picks out exactly one. This is the sense in which the model is surreal, and not merely a model in some ordered field.
+The uniqueness argument is short: if two different positive infinitesimals were both born on day `ω`, the simplest number between them would be born earlier, and it would be a positive infinitesimal too, which is impossible. So of all the quantities that could play Bhāskara's kept zero, the construction of the numbers picks out exactly one. The same argument shows that `ω` is the simplest positive infinite number:
+
+```lean
+theorem surrealOmega_simplest_infinite {x : Surreal} (hx : 0 < x) (hi : IsInfinite x)
+    (hne : x ≠ surrealOmega) : surrealOmega.birthday < x.birthday
+```
+
+This is the sense in which the model is surreal, and not merely a model in some ordered field.
 
 (The birthday modules of combinatorial-games need a Mathlib two days newer than the v4.36.0 tag, so the `bhaskara` package pins the Mathlib commit that combinatorial-games itself uses, on the same Lean v4.36.0.)
 
@@ -357,7 +386,7 @@ Mathlib's `ArchimedeanClass` and `ArchimedeanClass.stdPart` generalise "infinite
 
 - H. T. Colebrooke (tr.), *Algebra, with Arithmetic and Mensuration, from the Sanscrit of Brahmegupta and Bháscara*, John Murray, London, 1817 ([scan, Internet Archive](https://archive.org/details/algebrawitharith00brahuoft)): *Līlāvatī* ch. 2 §4 (cipher), *Bījagaṇita* ch. 1 §3 (§§12–16, cipher), and the examples §§135–136
 - Avinash Sathaye, "Bhāskarācārya's Treatment of the Concept of Infinity", *Gaṇita Bhāratī* 37 (2015), pp. 55–67 ([copy](https://www.ms.uky.edu/~sohum/ma330/files/bhaskara_infinity.pdf)): the Sanskrit of §2, the idempotent reading, and the reconstruction of the §§135–136 working
-- "Ideas of infinitesimals of Bhāskarācārya", *Indian Journal of History of Science* 52 (2017) ([PDF](https://cahc.jainuniversity.ac.in/assets/ijhs/Vol52_1_2017_Art02.pdf)): the infinitesimal reading of khaguṇa and khahara, compared with Newton and Leibniz
+- A. B. Padmanabha Rao, "Ideas of infinitesimals of Bhāskarācārya in Līlāvatī and Siddhāntaśiromaṇi", *Indian Journal of History of Science* 52(1) (2017) 17–27 ([PDF](https://cahc.jainuniversity.ac.in/assets/ijhs/Vol52_1_2017_Art02.pdf)): the infinitesimal reading of khaguṇa and khahara, compared with Newton and Leibniz
 - J. H. Conway, *On Numbers and Games*, 1976; D. E. Knuth, *Surreal Numbers*, 1974: the surreals
 - Philip Ehrlich, "The absolute arithmetic continuum and the unification of all numbers great and small", *Bulletin of Symbolic Logic* 18 (2012): the surreals as the universal ordered field
 - J. A. Bergstra, Y. Hirshfeld, J. V. Tucker, "Meadows and the equational specification of division", *Theoretical Computer Science* 410 (2009); J. A. Bergstra, A. Ponse, "Division by zero in common meadows", 2015 ([arXiv:1406.6878](https://arxiv.org/abs/1406.6878)); J. A. Bergstra, "Division by zero, a survey of options", *Transmathematica* (2019)
