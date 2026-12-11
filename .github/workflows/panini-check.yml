@@ -31,7 +31,7 @@ jobs:
       run:
         working-directory: src/main/lean/panini
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Lean
         uses: leanprover/lean-action@v1
@@ -46,7 +46,7 @@ jobs:
 
       - name: Restore Lake build
         id: lake
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             src/main/lean/panini/.lake
@@ -59,7 +59,7 @@ jobs:
 
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             src/main/lean/panini/.lake

@@ -40,7 +40,7 @@ jobs:
       PKG_DIR: src/main/lean/${{ matrix.pkg }}
       OUT_DIR: ${{ github.workspace }}/_literate/${{ matrix.pkg }}-literate
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache keys
         id: keys
@@ -52,7 +52,7 @@ jobs:
 
       - name: Restore rendered pages
         id: html
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: _literate/${{ matrix.pkg }}-literate
           key: literate-html-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.src }}
@@ -72,7 +72,7 @@ jobs:
       - name: Restore Lake build
         if: steps.html.outputs.cache-hit != 'true'
         id: lake
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ${{ env.PKG_DIR }}/.lake
@@ -93,7 +93,7 @@ jobs:
 
       - name: Save Lake build
         if: always() && steps.html.outputs.cache-hit != 'true' && steps.lake.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ${{ env.PKG_DIR }}/.lake
@@ -102,13 +102,13 @@ jobs:
 
       - name: Save rendered pages
         if: steps.html.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: _literate/${{ matrix.pkg }}-literate
           key: literate-html-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.src }}
 
       - name: Upload rendered pages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.pkg }}-literate
           path: _literate/${{ matrix.pkg }}-literate
@@ -121,7 +121,7 @@ jobs:
     if: ${{ !cancelled() }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Copy Kannada markdown sources into docs/kannaDa/
         run: |
@@ -1344,7 +1344,7 @@ jobs:
 
       - name: Setup Pages
         id: setup-pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Build with Jekyll
         run: bundle exec jekyll build --baseurl "${{ steps.setup-pages.outputs.base_path }}"
@@ -1357,7 +1357,7 @@ jobs:
       # site after Jekyll, so Jekyll never processes them. A package whose render
       # failed is simply missing, which doesn't block the rest of the deploy.
       - name: Add the literate Lean pages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: "*-literate"
           path: docs/_site/FP
@@ -1366,9 +1366,11 @@ jobs:
         run: npx --yes pagefind --site docs/_site
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: docs/_site
+          # v4+ drops dotfiles by default; keep v3's behaviour.
+          include-hidden-files: true
 
   deploy:
     runs-on: ubuntu-latest
@@ -1379,4 +1381,4 @@ jobs:
     steps:
       - name: Deploy
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
