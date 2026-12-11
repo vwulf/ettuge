@@ -17,3 +17,7 @@ Needs a TeX Live with `cleveref` and `hyperref`. CI does not build the PDF; rebu
 ## Links
 
 The source links are pinned to one commit (the `\gh` macro, now `2fb1d4d`). After the Lean changes, update the commit and check the line numbers in `\src{Module}{line}`. The literate links (`\lean{Module}{name}{text}`) use Verso's anchors, where every `.` in a qualified name becomes `___`; declarations whose names contain `ε` are linked by `\src` only.
+
+## arXiv submission
+
+The paper is self-contained: one `.tex` file, an inline `thebibliography` (so no `.bib` or `.bbl`), and no figures. To upload, tar or zip `bhaskara-paper.tex` on its own. arXiv's TeX Live builds it with pdflatex in three passes, and the result is identical to the committed PDF. Don't upload the PDF: arXiv rejects PDFs built from TeX.
