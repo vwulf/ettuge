@@ -333,4 +333,57 @@ def childStuck : Pending [Async, Chan Nat] Nat := do
 
 #guard (childStuck |> Chan.run Nat 100 |> Pending.run) == some 7
 
+/-! ## The examples as theorems
+
+The `#guard`s above evaluate the examples; these state the main ones as
+theorems, checked by the kernel's own evaluation (`rfl`), so they hold by
+proof and not only by running the compiled code. -/
+
+/-- Closing a resource after the body, without `acquireRelease`, is lost when
+the body fails. -/
+theorem unguarded_loses_close : trace unguarded = (["open", "use"], .error "boom") := by rfl
+
+/-- With `acquireRelease`, the resource is closed and the failure raised again. -/
+theorem guarded_closes : trace guarded = (["open", "use", "close"], .error "boom") := by rfl
+
+/-- A scope closes its resources newest first, after success … -/
+theorem scope_closes_ok :
+    traceScope false = (["open a", "open b", "use a and b", "close b", "close a"], .ok ()) := by rfl
+
+/-- … and after failure. -/
+theorem scope_closes_fail :
+    traceScope true = (["open a", "open b", "close b", "close a"], .error "boom") := by rfl
+
+/-- Two workers interleave round robin. -/
+theorem workers_interleave :
+    traceFibers 100 twoWorkers = (["a1", "b1", "a2", "b2", "main done"], some ()) := by rfl
+
+/-- Out of fuel, the work done so far is kept and there is no result. -/
+theorem workers_out_of_fuel : traceFibers 6 twoWorkers = (["a1", "b1"], none) := by rfl
+
+/-- A child's unhandled failure fails the run. -/
+theorem child_failure_fails_run :
+    traceErrors failingChild = (["child starts"], .error "child failed") := by rfl
+
+/-- Handler order is the memory model: state handled outside the scheduler is
+shared by the fibers … -/
+theorem counter_shared : (counter |> Async.run 100 |> Var.run 0 |> Pending.run) = (2, some 2) := by
+  rfl
+
+/-- … and state handled inside it is copied for each fiber. -/
+theorem counter_copied : (counter |> Var.run 0 |> Async.run 100 |> Pending.run) = some (0, 0) := by
+  rfl
+
+/-- `collectAll`: a failing chunk does not stop the others, and its error
+reaches the caller. -/
+theorem collect_failing_chunk :
+    traceSynth 2 = (["start 1", "start 2", "start 3", "end 1", "end 3"], .error "chunk 2 failed") := by
+  rfl
+
+/-- A request and a reply channel between two fibers. -/
+theorem ping_pong : (pingPong |> Chan.run Nat 100 |> Pending.run) = some [2, 4, 6] := by rfl
+
+/-- Deadlock ends the run, without a result. -/
+theorem deadlock : (stuck |> Chan.run Nat 100 |> Pending.run) = none := by rfl
+
 end Ele.Examples
