@@ -3,6 +3,8 @@
 *Started Dec 1, 2026 · Vishwas*
 
 > The Lean code lives in the repo as a Lake project, [`src/main/lean/pingala`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/pingala) (Lean 4.36.0, core Lean only, no Mathlib); CI builds it on every change and fails if any proof or `#guard` fails; all of it checked Dec 1, 2026. The main theorems use only Lean's standard axioms (`propext`, `Quot.sound`, and `Classical.choice` for the meru count, via `simp`). The Haskell snippets are sketches and have not been compiled. Every sūtra's text and number below was checked Dec 2, 2026 against the Calcutta edition with Halāyudha's commentary ([archive.org scan](https://archive.org/details/ChhandaSutra-Pingala/page/n194/mode/2up), printed pp. 178–188); where that edition reads differently, the section says so. Its companion, [Read the Verse: Piṅgala, compiled](https://vwulf.github.io/ettuge/FP/pingala-literate/), goes from each sūtra to running code to theorem as literate Lean, with Lean's own output at each step. The paper version, [Read the Verse: Piṅgala's Algorithms on Syllable Patterns and Virahāṅka's *mātrā-meru*](pingala-paper.pdf) (PDF, 8 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration.
+>
+> **Listen:** [Combinatorics of Pingala's tradition](https://open.spotify.com/episode/1g2oMHZEQtY8bsD5ld5zMN), an audio discussion of this entry and the next (20 min, *Shannon speaks* on Spotify).
 
 <!-- section-index:begin -->
 ## Contents {#contents}

@@ -13,6 +13,7 @@ Indian mathematics read from the source: each entry puts the verse on the page, 
 
 Audio discussions of the entries, on *Shannon speaks* (Spotify):
 
+- [Combinatorics of Pingala's tradition](https://open.spotify.com/episode/1g2oMHZEQtY8bsD5ld5zMN) (20 min): entries 1 and 2.
 - [Madhava's Pi](https://open.spotify.com/episode/02xBt1OTnM7ECAEF1BWlf5) (41 min): entry 3.
 - [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) (44 min): entry 4.
 
