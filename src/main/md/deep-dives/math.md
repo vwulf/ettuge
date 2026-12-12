@@ -1,7 +1,7 @@
 ---
 title: Math Deep Dives
 created: 2026-11-13
-updated: 2026-12-03
+updated: 2026-12-12
 source: deep-dive reading sessions on papers and books (Oct–Nov 2026)
 ---
 
@@ -37,10 +37,6 @@ These notes come from close readings of papers, preprints and books, mostly the 
     - [Semidefinite programming in theory and practice](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#sdp)
     - [The ETH refutation](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#eth-refutation)
     - [Chowla's cosine problem](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#chowla-cosine)
-    - [A Euclidean geometry on the tensor spectrum](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#tensor-spectrum)
-    - [The hard step: Euclidean flats over every field](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#tensor-spectrum-proof)
-    - [How ω, Fourier and VP ≠ VNP use it](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#tensor-spectrum-uses)
-    - [What to check in the tensor spectrum](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#tensor-spectrum-checks)
     - [ω = 9/4: the upper bound held, the lower bound is the shock](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#matmul-nine-fourths)
     - [The Fourier transform needs N√log N linear gates](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#fft-sqrt-log)
     - [VP ≠ VNP, twice in one day](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#vp-vnp)
@@ -83,6 +79,15 @@ These notes come from close readings of papers, preprints and books, mostly the 
     - [Machine checking settles correctness, not meaning](https://vwulf.github.io/ettuge/Deep-Dives/math/ch6#themes-verification)
     - [Old tools, new combinations](https://vwulf.github.io/ettuge/Deep-Dives/math/ch6#themes-old-tools)
     - [Where the walls still are](https://vwulf.github.io/ettuge/Deep-Dives/math/ch6#themes-walls)
+7. [Euclidean tensor geometry and what depends on it](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7)
+    - [Everything that depends on it: 7 complexity papers, 12 number-theory papers](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-map)
+    - [A Euclidean geometry on the tensor spectrum](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-spectrum)
+    - [The hard step: Euclidean flats over every field](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-spectrum-proof)
+    - [How ω, Fourier and VP ≠ VNP use it](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-spectrum-uses)
+    - [What to check in the tensor spectrum](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-spectrum-checks)
+    - [Arithmetic tensor geometry: the move into number theory](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#arithmetic-tensor-geometry)
+    - [How abc and ERH use it, and the parallel with Alpöge](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-abc-erh)
+    - [One foundation, correlated failure: what to check](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-trust)
 
 ---
 
@@ -289,73 +294,7 @@ Why it's easy to confuse with UGC: MaxCut is UGC's most famous problem. But UGC 
 
 ---
 
-<a id="tensor-spectrum"></a>**One new tool sits under three of the Nov 24 results: tensor costs that follow Euclidean geometry, built inside Strassen's asymptotic spectrum.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#tensor-spectrum)
-[Papers › Theory of Computation](https://vwulf.github.io/ettuge/Books/Papers#theory-of-computation) · <https://github.com/openai/math/blob/main/history.md> (family 379)
-
-On Nov 24 OpenAI added seven manuscripts as one family: "Euclidean geometry in the asymptotic spectrum of tensors", plus applications to Valiant's hierarchy, circuit lower bounds for the permanent and Hamiltonian cycle, the Fourier transform, integer multiplication on tapes, the matrix multiplication exponent and sunflowers. The results below rise or fall together: if the framework has a gap, most of them do. This entry and the three after it come from reading the main paper's abstract, full introduction, README and bibliography directly (Nov 24 edition); its body sections and the companion papers have not been read yet.
-
-**The setup.**
-- **Tensors with positions.** Work over any field. Each index of a tensor is placed at a point, a *site*, in a real Hilbert space. Several indices may share a site; grouping them per site gives an ordinary tensor with one factor per site.
-- **Spectral points.** Strassen's asymptotic spectrum is the set of functions F on tensors that are nonnegative, send the unit tensor to 1, cannot increase under restriction (independent linear maps at each site), and are multiplicative under ⊗ and additive under ⊕. By his duality theorem, these functions decide asymptotic rank and asymptotic restriction.
-- **Prices.** A price is a positive multiple of log₂ F(T). Prices of independent pieces add, and a restriction can only lower the price.
-- **Pieces to price.** A *binary wire* is the 2 × 2 identity shared by two sites. A *shared label* with q values on a site set S is the unit (GHZ) tensor Σⱼ eⱼ⊗…⊗eⱼ. The *mean width* W(S) is the Gaussian mean width of the convex hull of S, normalized so a segment's width is its length; for a triangle it is half the perimeter.
-
-**The invariant (Theorem 1.1).** Over every field and Hilbert space there is one compatible price assignment in which a wire between u and v costs ‖u − v‖ and a shared label with q values on S costs W(S)·log₂ q. On each finite site set S it equals W(S)·log₂ F_S for a genuine spectral point F_S; adding unused sites changes nothing; and prices depend only on distances between labelled sites, scaling linearly when the placement is dilated.
-
-**What follows from it.**
-- Price is a seminorm on placements up to translation, and moving sites toward each other can only lower it.
-- Copying a label to a new site z costs at most (W(S ∪ {z}) − W(S))·log₂ q, so copies placed on segments are free.
-- A graph tensor costs Σ (edge length)·log₂(edge dimension).
-- The mean-width formula is forced: any compatible spectral system in which wires cost Euclidean length on a whole flat gives the same shared-label value.
-- A real spectral point is needed. Averaging cut ranks gets the wire lengths and mean width right but is not additive under ⊕: in the paper's square example the geometric-mean rank is √2 on each piece, so additivity would need 2√2, but the direct sum has rank 3. That breaks a four-point inequality every genuine price satisfies.
-
-**What it bounds.** If T restricts or degenerates, even asymptotically, to S, then S's price is at most T's in every placement. A rank-R unit tensor is a shared label, so log₂ R ≥ H(T)/W(S) for every placement: lower bounds come from placements where a tensor is expensive relative to the mean width of its sites.
-
-This is the exception to the "old tools, new combinations" pattern in [§6](ch6#themes-old-tools). The upper bounds came from recombining known machinery; the lower bounds need a genuinely new invariant. **[→ mathematics; cross-link → algorithms-data-structures]**
-
----
-
-<a id="tensor-spectrum-proof"></a>**The load-bearing step is Theorem 1.2: Euclidean "flats" of every dimension exist over every field, proved by contradiction through a diagonal argument.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#tensor-spectrum-proof)
-
-A *spectral flat* of dimension d is a copy of ℝᵈ with compatible spectral prices in which wires cost Euclidean length. Theorem 1.2 says one exists in every finite dimension over every field, and Theorem 1.1 is derived from it.
-
-**Part I, the geometry of prices.**
-1. Wire prices satisfy the triangle inequality, and sites can be inserted along segments.
-2. Exterior algebra makes prices convex in a common parameter.
-3. A shifted crossing identity, using Clifford algebras, gives nonpositive curvature in Alexandrov's sense. The crossing decompositions are credited to Khoruzhii and to Appendix B of Anthropic's 3-SAT preprint.
-4. On a flat, interior sites are free; a copying inequality then fixes segments and triangles.
-5. Polytope support functions are approximated by triangle ones, which yields the mean width; concentration on high-dimensional frames gives a single system on any Hilbert space.
-
-**Parts II and III, existence of flats.**
-1. Field transfer reduces any failure to a finite field whose largest flat dimension is some k ≥ 1.
-2. Corners of a (k+1)-cube are excluded, using bounded-degree port graphs and Mendel and Naor's nonlinear spectral calculus to control mean squared distances.
-3. Exact networks are compressed with tagged-permutation gates, built from local tests with borrowed wires, an exact routing identity, and an approximation with O(2ʰ h^(1+ε)) trivalent vertices.
-4. A collapse theorem: a bounded-degree computation of size V with few external bits has an approximation of amortized size at most V/(log V)^A.
-5. A diagonal argument on a universal weighted grid computation then makes the error exceed a strict bound. The paper cites Williams' algorithms-to-lower-bounds method as precedent.
-
-**Lean scope.** The README says the formal development identifies the price of a shared bit with normalized mean width *on a convex Euclidean chart with jointly convex diagonal prices*. That is a conditional piece of Part I, not Theorem 1.2. **[→ mathematics]**
-
----
-
-<a id="tensor-spectrum-uses"></a>**How the three claims use it: the naive triangle argument gives only ω ≥ 2, and everything past that is in the companion papers.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#tensor-spectrum-uses)
-
-- **ω.** ⟨n,n,n⟩ is a triangle of three independent wires of dimension n, so its price is the perimeter times log₂ n; a rank-r unit tensor on the same sites costs half the perimeter times log₂ r. That forces r ≥ n², which is only ω ≥ 2. The 9/4 comes from the companion "The matrix multiplication exponent is nine fourths", via spectral comparison and network compression. The introduction relates the shared-leg copying argument of OpenAI's October upper-bound paper to its own copying bound, so ω = 9/4 is that upper bound plus the new lower bound ([below](#matmul-nine-fourths)).
-- **The Fourier transform.** The introduction says high-dimensional placements tell apart the cuts of arithmetic computations, and that spectral comparison plus network compression gives circuit lower bounds. Presumably the DFT's inputs and outputs are placed so many cuts carry high price, and a small linear circuit compresses to a network too cheap to pay for them; that inference is unchecked against the companion ([below](#fft-sqrt-log)).
-- **VP ≠ VNP.** The companions "Paths, trees and grids separate Valiant's hierarchy" and "Circuit lower bounds for Hamiltonian cycle and the permanent" carry it; the titles suggest formulas, branching programs and circuits are told apart by the cut geometry of trees, paths and grids ([below](#vp-vnp)).
-- **How independent is Anthropic's VP ≠ VNP?** Its flat/contracting dichotomy has the same shape as this paper's flats-by-contradiction, and this paper credits part of its curvature argument to an Anthropic preprint. Shared ingredients make the agreement weaker evidence than "two independent proofs" suggests.
-
-Also named as applications: an exponential sunflower bound and integer multiplication on tapes. **[→ algorithms-data-structures; cross-link → mathematics]**
-
----
-
-<a id="tensor-spectrum-checks"></a>**What to check: monotonicity under degeneration comes for free, so the real question is whether these spectral points exist over every field.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch2#tensor-spectrum-checks)
-
-1. **Monotonicity under degeneration.** A degeneration implies an asymptotic restriction, and every spectral point respects asymptotic restriction, so a genuine F_S is automatically monotone under degeneration. The paper takes closure of its price bounds under degeneration from the polynomial sublevel method of Christandl, Hoeberechts, Nieuwboer, Vrana and Zuiddam (STOC 2025, "Asymptotic tensor rank is characterized by polynomials"), which is outside, refereed work. The worry moves to whether F_S is a spectral point at all: additive under ⊕, multiplicative under ⊗, compatible across site sets. *Falsified by:* small explicit tensors (over 𝔽₂, say) and a placement where the claimed prices break additivity or the four-point inequality, or a degeneration T → S with S priced above T.
-2. **Theorem 1.2 over every field.** *Falsified by:* a field, especially a small finite one, whose flat dimension is bounded, or a gap in the collapse theorem. Compressing every bounded-degree computation to V/(log V)^A amortized size is a strong statement in itself, so check it doesn't prove too much against known tight results such as sorting networks.
-3. **Field transfer.** *Falsified by:* a property that holds in every finite characteristic but fails in characteristic 0, or the reverse.
-4. **Lean scope.** *Falsified by:* an axiom or unproved placeholder standing in for the existence theorem, or the convexity hypotheses doing the work Theorem 1.2 is supposed to do.
-5. **Sanity of the rectangular bound.** For n × n by n × n^α the claim gives max{n², n^(1.5+0.75α)}, which stays n² up to α = 2/3, so it doesn't clash with the known dual exponent of about 0.32. *Falsified by:* any known algorithm beating one of the claimed bounds.
-6. **Barriers.** The lower bounds end in diagonalization against a universal computation; check how that avoids relativization and natural-proofs style barriers. **[→ mathematics; cross-link → algorithms-data-structures]**
+**The tensor spectrum behind the three results below now has [its own chapter](ch7).** It covers the invariant, its proof, and everything that depends on it, including the Dec 11 number-theory papers. **[→ mathematics]**
 
 ---
 
@@ -378,7 +317,7 @@ Also named as applications: an exponential sunflower bound and integer multiplic
 
 **Why it's a shock.** Every earlier lower-bound technique (flattenings, Koszul, border apolarity) tops out near 3n² and cannot lift ω above 2. Beating that needs a spectral point separating ⟨n,n,n⟩ from n², and Strassen's own conjecture that tight tensors have minimal asymptotic rank said none exists; the claim refutes it. It changes no GPU kernel: the count is exact algebraic multiplications, and fast algorithms only pay off at astronomical n.
 
-**What to check.** That "formal arithmetic circuit" and asymptotic rank are stated in Lean as in Bürgisser–Clausen–Shokrollahi, and that the new function is a genuine spectral point over every field; monotonicity under degeneration then comes for free ([what to check](#tensor-spectrum-checks)). **[→ algorithms-data-structures; cross-link → mathematics]**
+**What to check.** That "formal arithmetic circuit" and asymptotic rank are stated in Lean as in Bürgisser–Clausen–Shokrollahi, and that the new function is a genuine spectral point over every field; monotonicity under degeneration then comes for free ([what to check](ch7#tensor-spectrum-checks)). **[→ algorithms-data-structures; cross-link → mathematics]**
 
 ---
 
@@ -777,6 +716,146 @@ Related popular books in the catalogue: [Fermat's Last Theorem](https://vwulf.gi
 - **Credit.** Navier–Stokes and Buckmaster–Alpöge.
 - **Readability.** Moshkovitz on UGC, Radziwiłł on quasi-RH.
 
-<a id="themes-old-tools"></a>**Old tools, new combinations.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch6#themes-old-tools) The landmark proofs mostly assembled existing machinery in combinations nobody had tried. Quasi-RH used a family of L-functions that had been overlooked. UGC used the 2-to-2 inverse theorem plus a new gadget. Chowla used a 1970s spectral fact plus extremal MaxCut. Yang–Mills completed Bałaban's 1980s programme. Experts' main surprise was that the existing toolkits were already strong enough. The Nov 23–24 lower bounds are the exception: ω = 9/4, the Fourier bound and VP ≠ VNP all need a new invariant, the [Euclidean tensor spectrum](ch2#tensor-spectrum).
+<a id="themes-old-tools"></a>**Old tools, new combinations.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch6#themes-old-tools) The landmark proofs mostly assembled existing machinery in combinations nobody had tried. Quasi-RH used a family of L-functions that had been overlooked. UGC used the 2-to-2 inverse theorem plus a new gadget. Chowla used a 1970s spectral fact plus extremal MaxCut. Yang–Mills completed Bałaban's 1980s programme. Experts' main surprise was that the existing toolkits were already strong enough. The Nov 23–24 lower bounds are the exception: ω = 9/4, the Fourier bound and VP ≠ VNP all need a new invariant, the [Euclidean tensor spectrum](ch7#tensor-spectrum).
 
 <a id="themes-walls"></a>**Where the walls still are.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch6#themes-walls) The parity barrier blocks twin primes and binary Goldbach whatever happens to RH, including the Nov 20 claim. Small-Set Expansion stays open after UGC. The unforced Navier–Stokes equations and the Yang–Mills mass gap are untouched. In each case the AI results moved the boundary right up to a known obstruction without crossing it. **[→ mathematics]**
+
+---
+
+<a id="ch7"></a>
+## 7. Euclidean tensor geometry and what depends on it
+
+From Nov 24 to Dec 11, OpenAI released 19 manuscripts that rest on one new invariant: a price on tensors whose indices sit at points of Euclidean space. It first gave lower bounds in complexity theory (ω = 9/4, Valiant's hierarchy, the Fourier transform). Then, in an arithmetic form, it gave transcendence results (Schanuel, odd zeta values) and, by the papers' own citations, abc, Vojta and ERH. OpenAI's [history file](https://github.com/openai/math/blob/main/history.md) states the lineage: family 382 "builds on the theory of the Euclidean geometry of tensors", which "perhaps surprisingly … developed into a theory of arithmetic tensor geometry". These results rise or fall together, which is why the invariant gets its own chapter. Status as of Dec 12, 2026: none of the results has been independently built or checked.
+
+<a id="tensor-geometry-map"></a>**Everything that depends on it: seven complexity papers on Nov 24, twelve number-theory papers on Dec 11.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-map)
+<https://github.com/openai/math/blob/main/CONTENTS.md#family-379> · [family 382](https://github.com/openai/math/blob/main/CONTENTS.md#family-382) · [383](https://github.com/openai/math/blob/main/CONTENTS.md#family-383) · [384](https://github.com/openai/math/blob/main/CONTENTS.md#family-384)
+
+| Released | Result | Family | In a Comparator statement | Left unformalized |
+| --- | --- | --- | --- | --- |
+| Nov 24 | **The invariant:** Euclidean prices on the asymptotic spectrum, over every field | 379 | Prices in every finite dimension; shared bits cost the normalized mean width (half the perimeter for three sites) on finite-dimensional convex charts | The infinite-dimensional extension |
+| Nov 24 | ω = 9/4 over every field; dual exponent α = 1/2; a closed formula for every rectangular exponent | 379 | Square exponent, rectangular formula, division does not help | The per-size bound ⌈n^(9/4)/2⌉ |
+| Nov 24 | VF ⊊ VBP ⊊ VP ⊊ VNP over every field (subsumes the Nov 23 VP ≠ VNP paper) | 379 | All three strict inclusions, via paths, trees and grids | The explicit n^Ω((log n)^(1/12)) grid bound |
+| Nov 24 | Hamiltonian cycle (every field) and the permanent (characteristic ≠ 2) need superpolynomial circuits | 379 | Superpolynomial bounds | The quasi-polynomial exp(c(log N)²/(log log N)²) bound |
+| Nov 24 | Finite abelian Fourier transforms need Θ(n (log n)^(1/2+o(1))) linear gates | 379 | Ω(n√log n) and O(n (log n)^(1/2+ε)) | The lower bound for polynomial multiplication |
+| Nov 24 | Integer multiplication on tapes in n(log n)^(1/2+o(1)), optimal under Weak ETH | 379 | Both bounds | Division and square root |
+| Nov 24 | Sunflowers: more than C_r^k sets of size k contain an r-petal sunflower (Erdős–Rado form) | 379 | The fixed-base bound | The explicit log B_r = O((log r)⁴ (log log 2r)^(5/2)) |
+| Dec 11 | **The arithmetic extension:** arithmetic tensor geometry and the adelic comparison | 382 | Not a Comparator target; checked only inside the proofs below | The general tensor bounds and the Hodge-filtration comparison |
+| Dec 11 | Schanuel over ℂ and p-adically; e and π algebraically independent; four exponentials | 382 | Yes | — |
+| Dec 11 | π, ζ(3), ζ(5), … algebraically independent; Hoffman basis; Zagier's dimension formula | 382 | Yes | — |
+| Dec 11 | Leopoldt and Gross–Kuz'min for every number field and prime | 382 | Yes | Gross's leading-term formula |
+| Dec 11 | Mumford–Tate for abelian varieties; Tarski's question on ℝ_exp | 382 | No | Both |
+| Dec 11 | abc over every number field, with a computable optimal K_ε | 383 | Classical, effective and higher abc | — |
+| Dec 11 | Effective truncated Vojta; Lang's geometric conjecture; strong Bombieri–Lang | 383 | Yes | A numerical bound in Bombieri–Lang |
+| Dec 11 | Effective Zilber–Pink for mixed Shimura varieties | 383 | Yes | — |
+| Dec 11 | ERH for every number field; RH; Dirichlet GRH; Hecke and Artin L-functions | 384 | Yes | — |
+
+Sources: OpenAI's family summaries and Lean scope files ([379](https://github.com/openai/math/blob/main/lean/docs/379.md), [382](https://github.com/openai/math/blob/main/lean/docs/382.md), [383](https://github.com/openai/math/blob/main/lean/docs/383.md), [384](https://github.com/openai/math/blob/main/lean/docs/384.md)). History.md ties only family 382 to the tensor geometry explicitly. The abc and ERH rows depend on it through their own LaTeX (see [below](#tensor-geometry-abc-erh)); for Vojta and Zilber–Pink the dependence is inferred from shared citations.
+
+The Comparator configurations allow only the three standard axioms, and nanoda is switched off. The Lean scope file for family 382 notes one gap: the foundation itself, the general tensor bounds and the adelic comparison, has no Comparator statement of its own. **[→ mathematics; cross-link → algorithms-data-structures]**
+
+---
+
+<a id="tensor-spectrum"></a>**One new tool sits under three of the Nov 24 results: tensor costs that follow Euclidean geometry, built inside Strassen's asymptotic spectrum.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-spectrum)
+[Papers › Theory of Computation](https://vwulf.github.io/ettuge/Books/Papers#theory-of-computation) · <https://github.com/openai/math/blob/main/history.md> (family 379)
+
+On Nov 24 OpenAI added seven manuscripts as one family: "Euclidean geometry in the asymptotic spectrum of tensors", plus applications to Valiant's hierarchy, circuit lower bounds for the permanent and Hamiltonian cycle, the Fourier transform, integer multiplication on tapes, the matrix multiplication exponent and sunflowers. The results below rise or fall together: if the framework has a gap, most of them do. This entry and the three after it come from reading the main paper's abstract, full introduction, README and bibliography directly (Nov 24 edition); its body sections and the companion papers have not been read yet.
+
+**The setup.**
+- **Tensors with positions.** Work over any field. Each index of a tensor is placed at a point, a *site*, in a real Hilbert space. Several indices may share a site; grouping them per site gives an ordinary tensor with one factor per site.
+- **Spectral points.** Strassen's asymptotic spectrum is the set of functions F on tensors that are nonnegative, send the unit tensor to 1, cannot increase under restriction (independent linear maps at each site), and are multiplicative under ⊗ and additive under ⊕. By his duality theorem, these functions decide asymptotic rank and asymptotic restriction.
+- **Prices.** A price is a positive multiple of log₂ F(T). Prices of independent pieces add, and a restriction can only lower the price.
+- **Pieces to price.** A *binary wire* is the 2 × 2 identity shared by two sites. A *shared label* with q values on a site set S is the unit (GHZ) tensor Σⱼ eⱼ⊗…⊗eⱼ. The *mean width* W(S) is the Gaussian mean width of the convex hull of S, normalized so a segment's width is its length; for a triangle it is half the perimeter.
+
+**The invariant (Theorem 1.1).** Over every field and Hilbert space there is one compatible price assignment in which a wire between u and v costs ‖u − v‖ and a shared label with q values on S costs W(S)·log₂ q. On each finite site set S it equals W(S)·log₂ F_S for a genuine spectral point F_S; adding unused sites changes nothing; and prices depend only on distances between labelled sites, scaling linearly when the placement is dilated.
+
+**What follows from it.**
+- Price is a seminorm on placements up to translation, and moving sites toward each other can only lower it.
+- Copying a label to a new site z costs at most (W(S ∪ {z}) − W(S))·log₂ q, so copies placed on segments are free.
+- A graph tensor costs Σ (edge length)·log₂(edge dimension).
+- The mean-width formula is forced: any compatible spectral system in which wires cost Euclidean length on a whole flat gives the same shared-label value.
+- A real spectral point is needed. Averaging cut ranks gets the wire lengths and mean width right but is not additive under ⊕: in the paper's square example the geometric-mean rank is √2 on each piece, so additivity would need 2√2, but the direct sum has rank 3. That breaks a four-point inequality every genuine price satisfies.
+
+**What it bounds.** If T restricts or degenerates, even asymptotically, to S, then S's price is at most T's in every placement. A rank-R unit tensor is a shared label, so log₂ R ≥ H(T)/W(S) for every placement: lower bounds come from placements where a tensor is expensive relative to the mean width of its sites.
+
+This is the exception to the "old tools, new combinations" pattern in [§6](ch6#themes-old-tools). The upper bounds came from recombining known machinery; the lower bounds need a genuinely new invariant. **[→ mathematics; cross-link → algorithms-data-structures]**
+
+---
+
+<a id="tensor-spectrum-proof"></a>**The load-bearing step is Theorem 1.2: Euclidean "flats" of every dimension exist over every field, proved by contradiction through a diagonal argument.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-spectrum-proof)
+
+A *spectral flat* of dimension d is a copy of ℝᵈ with compatible spectral prices in which wires cost Euclidean length. Theorem 1.2 says one exists in every finite dimension over every field, and Theorem 1.1 is derived from it.
+
+**Part I, the geometry of prices.**
+1. Wire prices satisfy the triangle inequality, and sites can be inserted along segments.
+2. Exterior algebra makes prices convex in a common parameter.
+3. A shifted crossing identity, using Clifford algebras, gives nonpositive curvature in Alexandrov's sense. The crossing decompositions are credited to Khoruzhii and to Appendix B of Anthropic's 3-SAT preprint.
+4. On a flat, interior sites are free; a copying inequality then fixes segments and triangles.
+5. Polytope support functions are approximated by triangle ones, which yields the mean width; concentration on high-dimensional frames gives a single system on any Hilbert space.
+
+**Parts II and III, existence of flats.**
+1. Field transfer reduces any failure to a finite field whose largest flat dimension is some k ≥ 1.
+2. Corners of a (k+1)-cube are excluded, using bounded-degree port graphs and Mendel and Naor's nonlinear spectral calculus to control mean squared distances.
+3. Exact networks are compressed with tagged-permutation gates, built from local tests with borrowed wires, an exact routing identity, and an approximation with O(2ʰ h^(1+ε)) trivalent vertices.
+4. A collapse theorem: a bounded-degree computation of size V with few external bits has an approximation of amortized size at most V/(log V)^A.
+5. A diagonal argument on a universal weighted grid computation then makes the error exceed a strict bound. The paper cites Williams' algorithms-to-lower-bounds method as precedent.
+
+**Lean scope.** The README says the formal development identifies the price of a shared bit with normalized mean width *on a convex Euclidean chart with jointly convex diagonal prices*. That is a conditional piece of Part I, not Theorem 1.2. **[→ mathematics]**
+
+---
+
+<a id="tensor-spectrum-uses"></a>**How the three claims use it: the naive triangle argument gives only ω ≥ 2, and everything past that is in the companion papers.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-spectrum-uses)
+
+- **ω.** ⟨n,n,n⟩ is a triangle of three independent wires of dimension n, so its price is the perimeter times log₂ n; a rank-r unit tensor on the same sites costs half the perimeter times log₂ r. That forces r ≥ n², which is only ω ≥ 2. The 9/4 comes from the companion "The matrix multiplication exponent is nine fourths", via spectral comparison and network compression. The introduction relates the shared-leg copying argument of OpenAI's October upper-bound paper to its own copying bound, so ω = 9/4 is that upper bound plus the new lower bound ([below](ch2#matmul-nine-fourths)).
+- **The Fourier transform.** The introduction says high-dimensional placements tell apart the cuts of arithmetic computations, and that spectral comparison plus network compression gives circuit lower bounds. Presumably the DFT's inputs and outputs are placed so many cuts carry high price, and a small linear circuit compresses to a network too cheap to pay for them; that inference is unchecked against the companion ([below](ch2#fft-sqrt-log)).
+- **VP ≠ VNP.** The companions "Paths, trees and grids separate Valiant's hierarchy" and "Circuit lower bounds for Hamiltonian cycle and the permanent" carry it; the titles suggest formulas, branching programs and circuits are told apart by the cut geometry of trees, paths and grids ([below](ch2#vp-vnp)).
+- **How independent is Anthropic's VP ≠ VNP?** Its flat/contracting dichotomy has the same shape as this paper's flats-by-contradiction, and this paper credits part of its curvature argument to an Anthropic preprint. Shared ingredients make the agreement weaker evidence than "two independent proofs" suggests.
+
+Also named as applications: an exponential sunflower bound and integer multiplication on tapes. **[→ algorithms-data-structures; cross-link → mathematics]**
+
+---
+
+<a id="tensor-spectrum-checks"></a>**What to check: monotonicity under degeneration comes for free, so the real question is whether these spectral points exist over every field.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-spectrum-checks)
+
+1. **Monotonicity under degeneration.** A degeneration implies an asymptotic restriction, and every spectral point respects asymptotic restriction, so a genuine F_S is automatically monotone under degeneration. The paper takes closure of its price bounds under degeneration from the polynomial sublevel method of Christandl, Hoeberechts, Nieuwboer, Vrana and Zuiddam (STOC 2025, "Asymptotic tensor rank is characterized by polynomials"), which is outside, refereed work. The worry moves to whether F_S is a spectral point at all: additive under ⊕, multiplicative under ⊗, compatible across site sets. *Falsified by:* small explicit tensors (over 𝔽₂, say) and a placement where the claimed prices break additivity or the four-point inequality, or a degeneration T → S with S priced above T.
+2. **Theorem 1.2 over every field.** *Falsified by:* a field, especially a small finite one, whose flat dimension is bounded, or a gap in the collapse theorem. Compressing every bounded-degree computation to V/(log V)^A amortized size is a strong statement in itself, so check it doesn't prove too much against known tight results such as sorting networks.
+3. **Field transfer.** *Falsified by:* a property that holds in every finite characteristic but fails in characteristic 0, or the reverse.
+4. **Lean scope.** *Falsified by:* an axiom or unproved placeholder standing in for the existence theorem, or the convexity hypotheses doing the work Theorem 1.2 is supposed to do.
+5. **Sanity of the rectangular bound.** For n × n by n × n^α the claim gives max{n², n^(1.5+0.75α)}, which stays n² up to α = 2/3, so it doesn't clash with the known dual exponent of about 0.32. *Falsified by:* any known algorithm beating one of the claimed bounds.
+6. **Barriers.** The lower bounds end in diagonalization against a universal computation; check how that avoids relativization and natural-proofs style barriers. **[→ mathematics; cross-link → algorithms-data-structures]**
+
+---
+
+<a id="arithmetic-tensor-geometry"></a>**On Dec 11 the invariant moved from complexity theory into number theory: tensors over a number field, compared across its places.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#arithmetic-tensor-geometry)
+<https://github.com/openai/math/blob/main/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf> · [Adelic comparison for tensors and Hodge filtrations](https://github.com/openai/math/blob/main/preprints/Adelic-comparison-for-tensors-and-Hodge-filtrations-December-11-2026/paper.pdf)
+
+This entry comes from the two abstracts and the papers' citations; the bodies have not been read.
+
+- **Same pricing, new question.** The tensor factors again sit at points of a plane, and a shared index costs half the perimeter of the convex hull of its points times log₂ of its number of values. Costs add under tensor product. The new question is how accurately an algebraic tensor can reproduce shared indices at one embedding of a number field when it has simple approximations at the other places.
+- **The core bound.** Approximate Y^⊗n by a sum of subexponentially many wire products, allowing one error small in Euclidean norm and one divisible by 2^q. Then some wire product costs at least nw − o(n). For example, sharing n bits among the corners of a unit equilateral triangle needs at least 3n/2 − o(n) bits of wire capacity in some summand. The paper applies this to limit simultaneous approximation at the archimedean places and at the places above a fixed prime.
+- **The adelic comparison.** It extends the product formula, Σ_v log |x|_v = 0, from numbers to tensor measurements that add under tensor product. For a nonzero matrix at two points a unit distance apart, the global measurement is log of its rank. The companion paper on monodromy uses it about 250 times.
+- **Why this is a transcendence tool.** Classical transcendence proofs build an auxiliary polynomial, then play its smallness at one place against the product formula across all places. Tensor costs are a way to make that trade-off sharp. This reading is ours, not the papers'.
+
+The surprise is the direction. Strassen built the asymptotic spectrum to study matrix multiplication, and nothing in its history pointed at number theory. **[→ mathematics]**
+
+---
+
+<a id="tensor-geometry-abc-erh"></a>**abc and ERH name the same tools in their own outlines; it is not just OpenAI's grouping.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-abc-erh)
+[The abc conjecture](https://github.com/openai/math/blob/main/preprints/The-abc-conjecture-December-11-2026/paper.pdf) · [The extended Riemann hypothesis for Dedekind zeta functions](https://github.com/openai/math/blob/main/preprints/The-extended-Riemann-hypothesis-for-Dedekind-zeta-functions-December-11-2026/paper.pdf)
+
+From the papers' LaTeX outlines (Dec 11 editions):
+
+- **abc.** "To compare these linear maps with the local estimates we use the theory of *arithmetic tensor geometry* developed with AI." The adelic comparison theorem supplies a "geometric tensor functional" that is additive on tensor products, cannot increase under local maps, and scales with dilation. The paper places four points, two for the row and column indices of its transport matrices and two for copies, and cites the Nov 24 paper for "the geometry of moving indices". Its explicit bound goes through the effective truncated Vojta inequality on the line minus {0, 1, ∞}.
+- **ERH.** The outline introduces the same functional H through matrix multiplication. Put two inputs and the output at the corners of a unit equilateral triangle. Then H(⟨s,s,s⟩) = 3 log s, while coordinatewise multiplication of two R-tuples costs (3/2) log R, so R ≥ s². The paper then notes that the 9/4 lower bound "uses the geometry of the same spectrum on more general metric spaces". This is the triangle argument of the [uses entry](#tensor-spectrum-uses), now opening an RH paper.
+- **Size.** The abc paper is about 7,100 lines of LaTeX, the Vojta paper 9,400 and the ERH paper 11,800. The arithmetic tensor geometry paper is 8,200.
+
+**The parallel with Alpöge.** On Dec 7 Levent Alpöge announced abc, Vojta, effective Zilber–Pink and a new ERH proof, found with a colleague and Claude ([Number theory](ch3#rh-start)). He said "the key thing searched for and eventually found was the right definition", and that the new GRH proof is "also via stepanov". OpenAI's history file acknowledges his announcement and calls its release "our own approach, especially the remarkable connection it reveals between number theory and the Euclidean geometry of tensors". Whether his definition is this functional is unknown until his proofs appear. Two routes would be stronger evidence than one; two copies of one definition would not. **[→ mathematics]**
+
+---
+
+<a id="tensor-geometry-trust"></a>**One foundation means correlated failure: the shared Lean layer is the most valuable thing to check.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-trust)
+
+1. **Build the foundation first.** The Nov 24 invariant (Theorem 1.2, flats over every field) and the Dec 11 adelic comparison sit under every row of the [map](#tensor-geometry-map). Neither is stated as a Comparator target, so the only check is building the downstream proofs. *Falsified by:* an independent build that fails, or a `sorry`, extra axiom or `native_decide` in either layer.
+2. **Second kernel.** The configurations disable nanoda. RH was certified only after con-leche, con-ron and third-party checkers agreed. *Falsified by:* an export that Lean's kernel accepts and an independent kernel rejects.
+3. **New definitions.** RH and abc are stated with Mathlib or plain definitions. ERH goes through OpenAI's `IsDedekindZeta`, and Vojta and Zilber–Pink bring hundreds of lines of new definitions. *Falsified by:* a definition that is weaker than the standard one, such as a Dedekind zeta predicate satisfied by the wrong function.
+4. **Independence of evidence.** Anthropic's VP ≠ VNP shares ingredients with this paper ([uses](#tensor-spectrum-uses)), and Alpöge's route is not yet public. *What would help:* a proof of any row that avoids the tensor spectrum entirely.
+5. **Too strong?** The framework now proves a lot at once: lower bounds that had resisted decades of work, abc, Schanuel and ERH for all number fields. *Falsified by:* a consequence that contradicts a known result. The checks in the [tensor spectrum entry](#tensor-spectrum-checks), such as sorting networks and the dual exponent, are the place to start. **[→ mathematics; cross-link → algorithms-data-structures]**
