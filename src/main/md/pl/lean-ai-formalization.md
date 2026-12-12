@@ -1,6 +1,6 @@
 # Lean, Foundations, and the AI Formalization of Mathematics
 
-*Started Nov 1, 2026 · last updated Dec 9, 2026 · Vishwas*
+*Started Nov 1, 2026 · last updated Dec 12, 2026 · Vishwas*
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -49,6 +49,7 @@
   - [18.3 What the week shows](#s18-3)
 - [19. November 21–27, 2026: a shorter RH proof, and circuit lower bounds](#s19)
 - [20. November 28 – December 8, 2026: ERH, Ramanujan–Petersson, an exotic 4-sphere, resolution in characteristic p, and abc](#s20)
+- [21. December 11–12, 2026: OpenAI's Schanuel, abc and ERH release](#s21)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
@@ -75,6 +76,7 @@ Lean 4 is the de facto platform for AI-assisted formalization of mathematics, an
 - **Nov 29 – Dec 4, 2026:** Axiom posted a conditional Lean proof of ERH for totally real and CM fields and an unconditional new-route proof of Ramanujan–Petersson. OpenAI claimed to disprove the smooth 4D Poincaré conjecture, but its Lean proof has not yet been built in public (section 20).
 - **Dec 6, 2026:** Bhatt and Kollár posted an anonymous 4.5M-line Lean proof of resolution of singularities in positive and mixed characteristic; its statement matches the Formal Conjectures version, and proof checks are pending (section 20).
 - **Dec 7–8, 2026:** Alpöge announced abc over number fields, Vojta's conjecture and effective Mordell, with Lean statements but no released proofs (section 20).
+- **Dec 11–12, 2026:** OpenAI released Lean-backed proofs of Schanuel's conjecture (so e and π are algebraically independent), abc over number fields, Vojta and Bombieri–Lang, and ERH for every number field. None has been independently built yet (section 21).
 
 **Companion page:** the [Math Deep Dives](https://vwulf.github.io/ettuge/Deep-Dives/math) work through the mathematics behind many results here (UGC, quasi-RH, RH and GRH, Navier–Stokes, Yang–Mills, the formalized textbooks). Sections below link the matching entries.
 
@@ -897,6 +899,24 @@ Three famous problems got Lean claims this week, each checked to a different deg
 
 [↑ Contents](#contents)
 
+## 21. December 11–12, 2026: OpenAI's Schanuel, abc and ERH release {#s21}
+
+On Dec 12 OpenAI added 12 manuscripts in three result families to its [math repository](https://github.com/openai/math), each with Lean files and Comparator statements. If they hold, this single release settles more famous conjectures than the rest of the year combined. None has been independently built or checked yet.
+
+| Family | Claimed results | Comparator statements | Paper only |
+| --- | --- | --- | --- |
+| [382: periods and transcendence](https://github.com/openai/math/blob/main/lean/docs/382.md) | Schanuel's conjecture over ℂ and its p-adic analogue; four exponentials; π, ζ(3), ζ(5), … algebraically independent; Zagier's dimension formula for multiple zeta values; Leopoldt and Gross–Kuz'min for every number field and prime; Mumford–Tate for abelian varieties; decidability of the real exponential field (Tarski) | Schanuel (complex and p-adic), e and π, e^β and π, e^e, 2^e, four exponentials, logarithms, odd zeta values and the Hoffman basis, Leopoldt, subspace theorem | Mumford–Tate, Tarski decidability, the general tensor and monodromy theorems |
+| [383: Diophantine problems](https://github.com/openai/math/blob/main/lean/docs/383.md) | abc over every number field with a computable best constant Kε; effective truncated Vojta; Lang's geometric conjecture and strong Bombieri–Lang; effective Zilber–Pink for mixed Shimura varieties | Classical abc in three forms, effective abc, higher abc, truncated and effective Vojta, Bombieri–Lang, Zilber–Pink | A numerical bound for the Bombieri–Lang finiteness |
+| [384: ERH](https://github.com/openai/math/blob/main/lean/docs/384.md) | ERH for the Dedekind zeta of every number field; RH; GRH for Dirichlet characters; finite-order Hecke and Artin L-functions in the strip | ERH, RH (mathlib's `RiemannHypothesis`), Dirichlet GRH, Hecke and Artin | — |
+
+- **Lean setup.** About 20,000 new Lean files, mostly number theory, on Lean v4.34.1. Comparator configs allow only the three standard axioms, with nanoda disabled. The repository does not say whether the new families were built and run through Comparator; no one outside has reported a build.
+- **Statements to audit.** RH reuses mathlib's definition and abc is stated directly with `radical`, which makes those easy to trust. ERH goes through OpenAI's own `IsDedekindZeta` predicate, and the Vojta and Zilber–Pink statements run to hundreds of lines of new definitions (Buzzard's question 1).
+- **Overlap with Alpöge.** His Dec 7–8 list (section 20) named abc over number fields, Vojta and Bombieri–Lang, effective Zilber–Pink for mixed Shimura varieties, and a new ERH and Artin proof. OpenAI's release has the same list plus the transcendence family. Whether the two are independent is not public. Alpöge released statements only; OpenAI released Lean files it presents as proofs.
+- **What e and π gain.** Schanuel with z = 1, iπ makes e and π algebraically independent, so e + π, e − π, eπ, e/π and any nonconstant algebraic expression in them are transcendental. Before, it was known only that at least one of e + π and eπ is transcendental. e^e and 2^e are covered by Comparator statements; π^e is claimed in the paper but not in the Comparator list.
+- **Coverage (section 6).** If these hold, the kernel-checked column gains most of transcendence theory and Diophantine geometry, but none of it is in mathlib or human-reviewed.
+
+[↑ Contents](#contents)
+
 ## References {#references}
 
 Sections 1–3 (foundations, HoTT, Rocq) draw on general knowledge of the systems; the rest are linked below.
@@ -1000,6 +1020,7 @@ Sections 1–3 (foundations, HoTT, Rocq) draw on general knowledge of the system
 - [alphaXiv: abc and Vojta conjectures, announced results and Lean statements (Dec 8, 2026)](https://www.alphaxiv.org/abs/2612.abc-vojta-announced-results)
 - [Bhatt and Kollár, Resolutions (IAS page, Dec 6, 2026)](https://www.math.ias.edu/~bhatt/resolutions/index.html)
 - [Kim Morrison, Tau Ceti and Formal Commons (SF Lean Meetup, Dec 8, 2026)](https://kim-em.github.io/SF-Lean-Meetup-20261208/)
+- [OpenAI math repository, Dec 12 update: families 382–384 and their Lean scope](https://github.com/openai/math/blob/main/CONTENTS.md#family-382)
 - [Alpöge, Remark (RH/GRH)](https://alpo.ge/remark.pdf)
 - [Lean and Mathlib communities, Lean verification of the Riemann Hypothesis (Nov 21, 2026)](https://leanprover-community.github.io/blog/posts/riemann-hypothesis/)
 - [leanprover-community/riemann-hypothesis: Comparator setup and mirror](https://github.com/leanprover-community/riemann-hypothesis)
