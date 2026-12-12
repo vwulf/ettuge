@@ -254,7 +254,7 @@ def runIncrements (n : Nat) : IO (Option Nat) := do
 
 ## The TTS tool
 
-`EleTts` voices a two-speaker podcast script with Gemini TTS, built on Ele:
+`EleTts` voices a podcast script with Gemini TTS, built on Ele:
 
     GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Host=Kore,Guest=Puck]
 
@@ -265,7 +265,12 @@ script may start with a header, one line per field:
     Speakers: Mira (voice Sulafat), Arjun (voice Sadaltager)
     Style instructions: Mira is warm. Arjun is dry. Both speak slowly.
 
-Voices given on the command line win over the header's. Each speaker's style is
+Voices given on the command line win over the header's. A script may have
+any number of speakers: Gemini takes at most two per request, so a chunk ends
+where a third speaker would join it, and each request configures only its own
+chunk's speakers. Every speaker keeps one voice, so the joined audio sounds
+like one conversation. `EleTts/radio.txt` (Piṅgala, two speakers) and
+`EleTts/no-magic.txt` (No Magic, a four-way talk show) are examples. Each speaker's style is
 the sentences that start with their name plus the shared ones; it is sent as
 `speech_metadata.style` with every turn. The tool chunks the script, synthesizes the chunks in parallel
 fibers with `collectAll`, retries rate limits and server errors with
@@ -294,7 +299,7 @@ exponential backoff, and joins the audio, in order, into one WAV file.
   (headers go through a private temporary file, so API keys stay out of the
   process list); `Http.runWith f` answers them with a pure function.
 - **Proved:** chunking keeps every turn exactly once, in order, with no empty
-  chunk; the WAV header is 44 bytes; a WAV file is header plus audio; joining
+  chunk and no chunk with more than two speakers; the WAV header is 44 bytes; a WAV file is header plus audio; joining
   chunks adds exactly the gaps between them.
 
 ## Laws proved so far
@@ -309,7 +314,7 @@ exponential backoff, and joins the audio, in order, into one WAV file.
 | Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
 | Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first |
 | Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step |
-| EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
+| EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
 | Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 

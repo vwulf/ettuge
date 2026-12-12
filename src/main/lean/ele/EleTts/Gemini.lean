@@ -17,7 +17,8 @@ open Ele Lean
 structure GeminiConfig where
   apiKey  : String
   model   : String := "gemini-3.8-flash-tts"
-  /-- A voice for each speaker. -/
+  /-- A voice for each speaker in the script; each request uses those of
+  its own chunk's speakers. -/
   voices  : List (String × String)
   /-- How each speaker should sound; sent with every turn, never spoken. -/
   styles  : List (String × String) := []
@@ -26,7 +27,11 @@ structure GeminiConfig where
 
 /-! ## Request and response -/
 
-def requestJson (voices styles : List (String × String)) (turns : List Turn) : Json :=
+/-- The request for one chunk. Only the chunk's own speakers (at most two,
+by `chunk_atMostTwo`) are configured: one speaker gets a single voice, two get
+a multi-speaker config. A speaker with no voice in `voices` gets `Kore`. -/
+def requestJson (allVoices styles : List (String × String)) (turns : List Turn) : Json :=
+  let voices := (speakers turns).map fun s => (s, (allVoices.lookup s).getD "Kore")
   let multi := voices.length > 1
   let part (t : Turn) : Json :=
     let metadata : List (String × Json) :=

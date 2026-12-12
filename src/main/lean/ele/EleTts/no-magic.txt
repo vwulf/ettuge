@@ -1,0 +1,192 @@
+Speakers: Ravi (voice Puck), Lakshmi (voice Gacrux), Nikhil (voice Charon), Sharada (voice Kore)
+Style instructions: Ravi is the host and the layman: a friendly, curious talk-show host who is not a mathematician, asking the questions a listener would ask. Lakshmi is a philosopher: thoughtful, measured and precise, warm, and fond of a good distinction. Nikhil is a type theorist who loves explaining: energetic and quick, but always clear. Sharada is a senior pen-and-paper mathematician: dry wit, skeptical of computers but fair, with the authority of someone who has graded many proofs. Every voice speaks in a neutral, educated Indian English accent, as on Indian national radio; clear, not exaggerated. Pauses written as <short pause> are pauses, never read aloud.
+===== Cold open =====
+Ravi: Here's a sentence I read a few months ago. Computers have checked a formal proof of Fermat's Last Theorem, about thirteen million lines long. <short pause> Thirteen million lines. Nobody has read that. Nobody could. So why should anyone believe it?
+Ravi: I'm Ravi, and tonight I'm the layman. I did maths up to class twelve and I've been a little nervous of it ever since. With me are three people who are not nervous of it at all. Lakshmi Iyer is a philosopher. She works on what it means to know something.
+Lakshmi: Hello, Ravi. And I am nervous of it. Professionally.
+Ravi: Nikhil Rao is a type theorist. He designs the kind of logic that runs inside proof checkers.
+Nikhil: Which means I'm the one defending the machine tonight.
+Ravi: And Professor Sharada Menon is a number theorist who does her mathematics with a pencil, and, I'm told, has never once used a proof assistant.
+Sharada: Not once. I'm here to be persuaded.
+Ravi: Our text is an essay called No Magic. It takes one tiny theorem, adding up one plus two plus three, all the way up to n, and follows it from a pencil proof down to the very bottom of the machine. The claim in the title is that at every level it's just mathematics. No magic. <short pause> Let's see if that survives the four of us.
+===== Segment 1: The proof by hand =====
+Ravi: Professor, start us off. What's the theorem?
+Sharada: Add up the numbers from one to n. The answer is n times n plus one, divided by two. One to a hundred gives five thousand and fifty.
+Ravi: I know this one! There's a story about Gauss.
+Sharada: There is. Gauss as a schoolboy, told to add one to a hundred to keep him quiet. He pairs one with a hundred, two with ninety-nine, three with ninety-eight. Every pair makes a hundred and one, and there are fifty pairs. Five thousand and fifty. He's done before the teacher sits down.
+Ravi: That's lovely. Is that the proof the essay uses?
+Sharada: No. The essay uses induction, because induction is what the machine will follow. And it begins with something mathematicians usually skip. It defines the sum.
+Ravi: Defines it? Isn't it obvious what one plus two plus dot dot dot means?
+Sharada: The dots are doing a great deal of work. A precise definition says: the sum up to zero is zero, and the sum up to k plus one is the sum up to k, plus k plus one. Two lines, and the dots are gone.
+Ravi: Fine. And then?
+Sharada: A small trick. Division on whole numbers is awkward. Seven divided by two is three, with one left over. So you prove the doubled version instead: two times the sum equals n times n plus one. And you divide by two at the very end.
+Ravi: And induction is the dominoes thing.
+Sharada: The dominoes thing. Show it's true at zero. Then show that if it's true at some number k, it's true at k plus one. Then it's true for every number. <short pause> At zero, both sides are zero. For the step, you take two times the sum up to k plus one, open it up with the definition, use your assumption on the part up to k, and rearrange. Distributivity, then distributivity backwards, then commutativity. Five lines, and you land on the formula for k plus one.
+Ravi: That sounds finished.
+Sharada: It is finished. As far as I'm concerned.
+Lakshmi: And that's exactly where the essay gets interesting. Because it then lists what that proof quietly relied on. Five things that none of us wrote down.
+Ravi: Go on.
+Lakshmi: One, what the natural numbers are: start at zero, keep adding one. Two, the definition of the sum. Three, the principle of induction itself. Four, the laws of plus and times. And five, the meaning of equals, including the rule that you may replace equals by equals.
+Sharada: Every mathematician knows those.
+Lakshmi: Every mathematician takes them on trust, is how the essay puts it. And then it says the whole difference with Lean is that each of those five things becomes an explicit object. <short pause> That's really a claim about where trust lives.
+Ravi: Nikhil, is that fair?
+Nikhil: Completely fair. Everything Sharada just said in words, Lean will want as a thing it can point to.
+===== Segment 2: The same proof in Lean =====
+Ravi: So show us. What does it look like in Lean? Read it to us, gently.
+Nikhil: It's short. First the definition. Sum-to of zero is zero. Sum-to of k plus one is sum-to of k, plus k plus one. That's Sharada's two lines, almost character for character.
+Sharada: So far, so good.
+Nikhil: Then the theorem. For every n, two times sum-to n equals n times n plus one. And the proof begins with the words: induction on n.
+Sharada: Same as mine.
+Nikhil: Two cases. The zero case says just R F L. Reflexivity. It means: both sides are the same.
+Sharada: But they aren't the same. One side is two times the sum up to zero. The other is zero times one.
+Nikhil: They compute to the same thing. Lean runs the definition, gets zero on both sides, and accepts. That's the first thing to notice. Computation is part of the logic here.
+Sharada: On paper I'd just write "by definition".
+Nikhil: And Lean says "by computation", and actually does the computation. Then the step case is a chain of equations, a calc block, one line for each line of your proof. Unfold the definition: R F L again. Distributivity: a library lemma called Nat dot mul add. Use the induction hypothesis: a rewrite. Distributivity backwards: Nat dot add mul. Commutativity: Nat dot mul comm.
+Sharada: So the same five lines. With names on them.
+Nikhil: With names on them. The essay has a table that matches your moves to Lean's, line by line. Then a second small theorem divides by two at the end, with one more library lemma. It says: n times m, divided by n, is m, as long as n is positive.
+Sharada: Why does it need n positive?
+Nikhil: Because in Lean, dividing by zero gives zero. Five divided by zero is zero. It's a convention. So the lemma would be false for n equal to zero, and it asks you to hand over a proof that two is bigger than zero. Lean gets that proof by simply checking it.
+Sharada: You hand over a proof. Like passing an argument to a function.
+Nikhil: Exactly like that. Hold on to that thought; it comes back.
+Sharada: Where does the division lemma come from? I'd want to know it isn't hiding anything.
+Nikhil: The essay traces it. Division on natural numbers is defined as repeated subtraction: how many times can you take y away from x. From that there's a chain of six lemmas, one of them proved by induction, ending at the one we used. So "divide by two" reaches all the way back to division as repeated subtraction.
+Sharada: Good. That I can check by hand.
+Nikhil: And then there's the question of axioms. Lean will tell you which axioms any proof depends on; you type print axioms. For this proof the answer is one. Propositional extensionality, "prop ext". It says two statements that imply each other are equal.
+Sharada: Where does it come in? Not from the induction, surely.
+Nikhil: No. Your definition, the base case and the commutativity lemma use no axioms at all. Prop ext comes in through the library's own proofs of two lemmas: the add-mul one and the division one. And importantly, there's no axiom of choice anywhere, so the proof is constructive.
+Lakshmi: I'm flagging that word for later. Constructive.
+Ravi: Noted. Professor, there's a bit in the essay about something called Mathlib.
+Nikhil: Mathlib is the big community library. With it, the last four lines of the calculation collapse into one tactic called ring, which just does the algebra for you.
+Sharada: Then why not use it?
+Nikhil: Because here the algebra is the point. Ring would hide exactly the part you'd want to see. The essay also compares the textbook Mathematics in Lean, by Avigad and Massot, which proves this exact formula the Mathlib way. Same kernel underneath. It just asks you to trust more library code along the way. <short pause> As the essay puts it: nothing there is magic either; it's just more of it.
+Sharada: I like that line.
+===== Segment 3: What the program turns into =====
+Ravi: Here's where I start to get lost. The essay says the tactic script is not the proof.
+Nikhil: Right. What I just read you is a program that builds the proof. The part of Lean that runs it is called the elaborator. It fills in everything you left out. When you write "two times sum-to n", the elaborator works out which "times", which "two", fills in hidden arguments, and searches for the right pieces.
+Ravi: Searches. That sounds like something that could go wrong.
+Nikhil: It can! It can be clever, and it can be buggy. And that's fine, because it doesn't get the last word. Its only output is a single term, written in a small core language. And that term gets checked.
+Ravi: So the clever part isn't trusted.
+Nikhil: That's the whole design. The essay draws a dotted box around the parser and the elaborator, labelled untrusted, and a solid box around the kernel, labelled trusted. Everything in the dotted box can be rewritten, replaced, or written by an AI. None of it can make a false proof pass, because all it produces is a term for the kernel to check.
+Ravi: What's in the term, then?
+Nikhil: Surprisingly little. The natural numbers are declared in two lines: there's zero, and there's the successor of n. That's it. From that declaration, Lean generates, by a fixed recipe, something called the recursor. Nat dot rec.
+Ravi: Which does what?
+Nikhil: It says: give me a value at zero, and a way to get from n to n plus one, and I'll give you a value at every number.
+Ravi: Hang on. That's induction.
+Nikhil: Read it with a statement, it's induction. Read it with data, it's recursion. Same object, two readings. And the essay makes a point I love: induction isn't an extra axiom in Lean. It comes from what it means for the numbers to be generated by zero and successor.
+Ravi: And equals? Sharada's fifth hidden thing.
+Nikhil: Also declared, as its own little type. There's exactly one way to build a proof that a equals b, and it only works when a and b are the same. That's R F L. "Replace equals by equals" is equality's recursor. And the chain of equations is glued together by transitivity, a two-line theorem proved from that recursor.
+Ravi: So all five hidden things are...
+Nikhil: Declarations you can print and read. And if you write the whole proof without tactics, it's a single term. Nat dot rec. The base case is R F L. The step is a function that takes k and the hypothesis, and chains the equations with transitivity. Read it inside out, and it's Sharada's proof.
+Ravi: Lakshmi, you were nodding at "not an extra axiom".
+Lakshmi: Because it's philosophically interesting. In ordinary first-order Peano arithmetic, induction isn't one axiom at all. It's an axiom schema: an infinite list of axioms, one for each formula you can write down.
+Nikhil: And Lean's recursor quantifies over any predicate whatever, so a single rule replaces the whole infinite list. Lean's logic is higher order. Our theorem happens to live in the first-order fragment, but the tool is bigger than the job.
+Lakshmi: Which tells you something about what "the principle of induction" really is. Not a fact you discovered, but part of what you meant by "number" in the first place.
+Sharada: I'll admit that one term is closer to my proof than I expected.
+===== Segment 4: A type is a statement, a term is a proof =====
+Ravi: Now the part that sounds like a magic trick to me. A type is a statement, and a term is a proof. Nikhil, what does that even mean?
+Nikhil: In a programming language, a type says what kind of thing a value is. This is a number. This is a list. This is a function from numbers to numbers. In Lean, a statement is also a type. And a proof of the statement is any value of that type.
+Ravi: Give me an example a layman can hold in his hand.
+Nikhil: "A implies B." As a type, that's a function from A to B. So a proof of it is a function that turns any proof of A into a proof of B. "A and B" is a pair: a proof of A, together with a proof of B. "A or B" is one of the two, with a tag saying which. And "False" is a type with nothing in it. There's simply no way to build one.
+Ravi: And "for all n"?
+Nikhil: A function that takes any number n and gives you back a proof about that n. Which is why the whole theorem is a function. You feed it a number, it hands you the proof for that number.
+Ravi: And the proof that two is positive, that you handed to the division lemma...
+Nikhil: Exactly. Using a lemma is calling a function. This is the Curry–Howard correspondence, after Haskell Curry and William Howard.
+Ravi: Lakshmi, you look like you want to push.
+Lakshmi: A little. People say "it's not a metaphor", and I think they're right, but it's worth saying why. The claim isn't that proofs are somehow like programs. It's that the rules for using an "and" are literally the rules for using a pair. The same rules, written down twice, by people in two different fields.
+Nikhil: And one construction does most of the work. The dependent function type, called pi. It covers both "for all" and "implies"; an implication is just a "for all" that never uses its variable. In the original Calculus of Constructions, pi was the only way to build statements at all. Lean adds inductive types on top, so "and", "or", "there exists" and "equals" are ordinary declarations.
+Lakshmi: Now, the word I flagged. Constructive.
+Ravi: Go ahead.
+Lakshmi: Because a proof of "A or B" must carry a tag saying which one, Lean at its core can't simply say "either A or not A, and I don't care which". That's the law of the excluded middle. In Lean, classical reasoning like that comes in only through named axioms. Three of them: prop ext, quotient soundness, and choice.
+Sharada: I use the excluded middle every day of my life.
+Lakshmi: And you can in Lean too. You just have to say so, and print axioms will tell everyone that you did. That's what strikes me. The commitments are printed on the label.
+Sharada: And our little proof?
+Nikhil: Only prop ext, and only through those two library lemmas.
+Ravi: The essay also says types are "stratified". What's that?
+Nikhil: Types themselves have types. The statements live at the bottom, in Prop. Then comes Type, then the type of Type, and so on up a ladder. If you let Type contain itself, you can actually build a proof of False. That's Hurkens' paradox. And then every statement would be provable.
+Lakshmi: Which is the same family of problem that wrecked naive set theory over a century ago. A collection that contains itself. And the same family of fix: a hierarchy, so nothing contains itself.
+Sharada: So the ladder isn't fussiness. It's what keeps the floor from collapsing.
+Nikhil: Exactly that.
+===== Segment 5: How the kernel checks the proof =====
+Ravi: The kernel. The thing that actually says yes or no. Nikhil, does it think?
+Nikhil: Not at all. That's the whole point. It doesn't search for a proof. It's handed a finished term and a claimed type, and it runs a fixed algorithm to see whether they match.
+Ravi: What algorithm?
+Nikhil: A handful of rules, and three of them do almost everything. The lambda rule: to prove "for all x, B", prove B for an arbitrary x. The application rule: from "for all x, B" and a particular a, you get B for that a. And the conversion rule.
+Sharada: Which is your R F L business.
+Nikhil: Yes. A proof of A is also a proof of B whenever A and B compute to the same thing. And to check "compute to the same thing", the kernel reduces both sides with a few rewriting steps. Beta: apply a function to its argument. Delta: unfold a definition by its name. Iota: run a recursor on a zero or a successor. Then it compares what's left.
+Sharada: Walk me through my base case.
+Nikhil: The kernel needs R F L to have the type: two times sum-to zero equals zero times zero plus one. It unfolds sum-to; that's delta. The recursor sees zero and picks the zero case; that's iota. The arithmetic on the literals gives zero. On the right, zero times one is also zero. They match, so the conversion rule accepts.
+Sharada: And the step?
+Nikhil: It checks the body of the step function with k and the hypothesis in context. Each link in the chain must have its right side equal, by computation, to the left side of the next link. And at the very end, the recursor applied to n has the type "motive of n", which reduces to exactly the statement of the theorem. Accepted.
+Sharada: So no step needs insight.
+Nikhil: None at all. Lookups, substitutions, reductions, comparisons. That's why a kernel can be small. There's a book, MiniLean4, by Hideaki Takahashi, that builds a kernel like this in under three thousand lines of Rust. And the essay's companion project, MiniLean, is a kernel written in Lean whose trusted part is about seven hundred and forty-five lines. It proves this same theorem starting from an empty environment.
+Ravi: Seven hundred lines. That I could, in principle, read.
+Nikhil: In principle. On a long weekend.
+Sharada: A checker that only ever says yes would also be short.
+Nikhil: Good point, and MiniLean has tests for exactly that. It must refuse a false equation, refuse Type containing itself, and a few other bad things, and it does. It accepts that two times sum-to three is twelve, and rejects thirteen.
+Sharada: You said "in principle" a moment ago. What's the catch?
+Nikhil: There's one honest wrinkle, and the essay names it. In theory, Lean's "compute to the same thing" check isn't fully decidable. A feature called proof irrelevance interacts badly with certain inductive types; Abel and Coquand showed this. In practice it almost never comes up. And when it does, the kernel times out or says no. It never says yes to something false.
+Lakshmi: Failing safe. That's the right direction to fail in.
+===== Segment 6: Who checks the checker =====
+Ravi: Now my real question. Who checks the checker?
+Lakshmi: This is my favourite part of the essay, because it splits a vague worry into two precise ones. First: is the logic consistent? Second: is the program a correct implementation of that logic?
+Ravi: Start with the first.
+Lakshmi: Consistent means you can't prove False. And Gödel's second incompleteness theorem says that a system strong enough to do arithmetic can't prove its own consistency. So Lean can't certify itself. Something stronger has to do it.
+Nikhil: And that something is set theory. Mario Carneiro, in his thesis in twenty nineteen, built a model of Lean's type theory inside set theory. Every type becomes a set, every term an element of it, and False becomes the empty set.
+Lakshmi: And since the empty set has no elements, there can't be a proof of False. Provided set theory itself is consistent.
+Sharada: Which is exactly the assumption I make every morning before breakfast.
+Lakshmi: That's the essay's point. Lean ends up standing on the same floor as paper mathematics.
+Ravi: And the second question? Is the code right?
+Nikhil: That's the one that actually failed, this year. The logic was fine. The C plus plus was not.
+Ravi: Tell us the story.
+Nikhil: In late July, Ramana Kumar published an AI-assisted "disproof" of the Collatz conjecture that Lean accepted. And then he found that Lean would accept a proof of False itself.
+Sharada: Which is rather worse.
+Nikhil: Much worse. Kiran Gopinathan cut the exploit down to a small proof of False. A bug with nested inductive types quietly losing some type parameters. A fix came within an hour. Then OpenAI ran security-focused AI over the kernel for about three weeks and found several more implementation bugs. The fixes shipped in Lean four point thirty-three point one, in August. And in October, Lean four point thirty-five shipped with verified kernels.
+Lakshmi: What I like is the essay's reading of the episode. The bug was in roughly the one place a bug could matter. It was found by people using AI. And it was fixed in days. That's the system working as designed.
+Ravi: Verified kernels. Plural?
+Nikhil: Lean now ships with several independent checkers. Con-leche, written in Lean, and proved consistent: everything it accepts has a model in set theory. That one was implemented and proved by Claude, under Joachim Breitner's supervision. Con-ron, a Rust translation of it, proved to refine its algorithm. Lean-four-lean, which follows the C plus plus kernel closely. Nanoda, an independent Rust checker. And the official C plus plus checker. One paranoid command runs them all. So to get a false proof through, you'd need a bug that all of them share.
+Sharada: But you proved con-leche correct... in Lean. Checked by a Lean kernel. That's circular.
+Lakshmi: Partly. And the essay says so, plainly. But it's a small circle, and you can inspect it. What was proved is a mathematical statement: whatever this checker accepts has a model in set theory. And what's left to trust is written down as a short list. The consistency of set theory. The kernel that checked that one proof. And the compilers used to build the checkers. Running one checker on the Lean toolchain and another on Rust makes a shared compiler bug unlikely.
+Sharada: That's a more honest account than most referee reports I've received.
+Ravi: The essay says there are still two gaps that no kernel can close.
+Nikhil: The first is that a kernel checks the term it's given against the statement it's given. Clever metaprograms could, in principle, make what you see in your editor differ from what actually got checked. A tool called comparator closes that gap. You freeze the statement in a separate short file, with the proofs left as "sorry". Comparator rebuilds everything in a sandbox and accepts only if each theorem states exactly what the frozen file states, using only the axioms you allowed, with every kernel agreeing.
+Ravi: And the second gap?
+Lakshmi: Statement fidelity. Does the formal sentence actually say what you meant? Only a person can judge that.
+Sharada: That I understand. That's my job as a referee anyway.
+Nikhil: And the essay shows how it bites, with negative controls. Every time the code changes, the build also runs three deliberately broken versions and checks that each one is rejected. One claims the sum is n times n over two. Rejected: the statements don't match. One changes the definition, adding k instead of k plus one, but leaves the statement alone. Rejected: the definitions don't match.
+Sharada: Wait. With that change, the sum runs from zero to n minus one. The theorem is false.
+Nikhil: Exactly. And nothing in the proof's own file would have told you. Only the comparison with the frozen definition catches it. The third control allows no axioms at all, and it's rejected because the proof uses prop ext.
+Ravi: A check that never fails proves nothing.
+Nikhil: That's the line from the essay.
+Sharada: And the division. You said seven over two is three in Lean.
+Nikhil: The essay puts that one to the reader too. n times n plus one, over two, matches the paper formula only because n times n plus one is always even, which it is, since one of two consecutive numbers is even. But the clean statement is the doubled one, with no division at all. Whenever you see division that rounds down, or subtraction on natural numbers, where three minus five is zero, look for the version without it.
+Sharada: That's good advice for my students, never mind for computers.
+===== Segment 7: Why Lean is not set theory =====
+Ravi: There's a sidebar in the essay I really need help with. "Why Lean is not ZFC, and where the extra cardinals come from." I don't know what any of those words mean.
+Sharada: ZFC is the standard set theory. Zermelo–Fraenkel, with the axiom of choice. In it, everything is a set.
+Lakshmi: And Lean is different on purpose. In ZFC you can ask whether the number three is an element of pi. It's a legitimate question, and a meaningless one. In Lean it doesn't even type-check. In ZFC a proof is a derivation outside the theory; in Lean it's an object inside it. ZFC has no notion of computation; Lean has R F L. And in ZFC the natural numbers are one particular set, and induction is a theorem about it; in Lean induction is generated.
+Ravi: And the cardinals?
+Sharada: Remember Nikhil's ladder of types. To model each rung as a set, you need a set that's closed under everything you can build inside it: function spaces, power sets, unions of families. Such a set is called a Grothendieck universe.
+Ravi: Grothendieck, the algebraic geometer?
+Sharada: The very same. He brought universes into algebraic geometry in the nineteen sixties. And a universe like that exists exactly when there is a strongly inaccessible cardinal. An infinite size so large that you can't reach it from below, not by taking unions and not by taking power sets.
+Lakshmi: And ZFC can't prove that such a thing exists, because if it could, it would prove its own consistency. Gödel again. So it has to be added as an axiom.
+Ravi: So Lean needs more than ordinary mathematics?
+Sharada: A little more than bare ZFC. In Carneiro's model, each rung of the ladder sits at another inaccessible. Any single proof only uses finitely many rungs, so what you need is "there are n inaccessible cardinals", for each finite n. Mathematicians have been comfortable with that since Grothendieck.
+Lakshmi: And our sum formula needs none of it. I'll add that the essay is honest here as well. It marks this paragraph as still to be checked against Carneiro's thesis before the page comes out of work in progress.
+Ravi: A work in progress that tells you which parts are still in progress. I appreciate that.
+===== Segment 8: No magic =====
+Ravi: We're nearly out of time. Let me try to say the whole thing back, and you stop me when I go wrong. When Lean says "proved", it means one thing: a small program checked that a term has a type.
+Nikhil: Yes.
+Ravi: The theorem is the type. The proof is the term, built from induction, from equality, and from a few lemmas that are terms of the same kind.
+Nikhil: Yes.
+Ravi: Induction and equality aren't assumed. They're generated from two short declarations.
+Lakshmi: Yes.
+Ravi: The kernel checks the term with a few rules and no cleverness. One of the kernels has been proved correct. And the logic is consistent if set theory is.
+Sharada: Yes. You've done better than most of my second-years.
+Ravi: And the AI, the elaborator, the tactics, the editor...
+Nikhil: All outside the chain. They can make finding a proof easier or harder. They can't make a false one pass.
+Ravi: Then back to my thirteen million lines. Should I believe it?
+Nikhil: Believe that the statement was proved. Then go and read the statement. That part is still yours.
+Lakshmi: I'd put it this way. The essay changes the question. It's no longer "do you trust the machine?" It's "do you trust set theory, a small amount of code checked several independent ways, and your own reading of the statement?" And the essay's last claim is that this is less than a paper proof asks you to trust.
+Ravi: Professor, you came here to be persuaded.
+Sharada: <short pause> I'm persuaded the machine checks what it says it checks. I still prefer Gauss's pairing; it's prettier. But I'd let a student use it. As long as they can tell me what R F L just computed.
+Ravi: That's our show. The essay is No Magic, on the ettuge site, with companion pages that walk the same proof through Lean and through MiniLean, one step at a time. Thanks to Lakshmi, Nikhil and Sharada. <short pause> I'm Ravi, and I'm slightly less nervous of mathematics than I was half an hour ago.

@@ -10,9 +10,14 @@ and is never spoken. Before the first turn, a script may have a header:
 
 Long scripts are sent to the TTS API in
 chunks of whole turns, so that requests stay small and can run in parallel.
+Gemini's multi-speaker TTS takes at most two speakers per request, so a chunk
+also ends where a third speaker would join it. A script may have any number of
+speakers; each keeps one voice throughout, so the joined audio sounds like one
+conversation.
 
-The property the tool depends on is proved: chunking keeps every turn exactly
-once, in order (`chunk_flatten`), and no chunk is empty (`chunk_ne_nil`).
+The properties the tool depends on are proved: chunking keeps every turn
+exactly once, in order (`chunk_flatten`), no chunk is empty (`chunk_ne_nil`),
+and no chunk has more than two speakers (`chunk_atMostTwo`).
 -/
 
 namespace EleTts
@@ -95,24 +100,42 @@ def headerStyles (script : String) : List (String × String) :=
       (name, ". ".intercalate <| (style.splitOn ". ").filter fun sentence =>
         !(names.any fun n => n != name && sentence.startsWith (n ++ " ")))
 
-/-- A voice for each speaker: the one given, or else `Kore` for the first
-speaker and `Puck` for the second. The first entry for a speaker wins. -/
+/-- Fallback voices, in order of the speakers' first appearance. -/
+def defaultVoices : List String :=
+  ["Kore", "Puck", "Charon", "Gacrux", "Leda", "Orus", "Aoede", "Fenrir"]
+
+/-- A voice for each speaker: the one given, or else the next of
+`defaultVoices` (`Kore` for the first speaker, `Puck` for the second, …;
+`Kore` again past the end of the list). The first entry for a speaker wins. -/
 def chooseVoices (names : List String) (chosen : List (String × String)) : List (String × String) :=
-  (names.zip ["Kore", "Puck"]).map fun (name, fallback) => (name, (chosen.lookup name).getD fallback)
+  names.zipIdx.map fun (name, i) =>
+    (name, (chosen.lookup name).getD (defaultVoices.getD i "Kore"))
 
 /-! ## Chunking -/
 
+/-- No three turns of `ts` have three different speakers: the turns have at
+most two speakers between them. Stated with membership only, so it does not
+depend on the order of the turns. -/
+def AtMostTwo (ts : List Turn) : Prop :=
+  ∀ x ∈ ts, ∀ y ∈ ts, ∀ z ∈ ts,
+    x.speaker = y.speaker ∨ x.speaker = z.speaker ∨ y.speaker = z.speaker
+
+instance (ts : List Turn) : Decidable (AtMostTwo ts) := by
+  unfold AtMostTwo; infer_instance
+
 /-- Greedy chunking. `cur` is the current chunk, newest turn first, and `size`
-its size. A turn joins the current chunk if it fits under `max` (or the chunk
-is empty, so a turn longer than `max` gets a chunk of its own). -/
+its size. A turn joins the current chunk if it fits under `max` and brings no
+third speaker (or the chunk is empty, so a turn longer than `max` gets a chunk
+of its own). -/
 def chunkGo (max : Nat) : List Turn → Nat → List Turn → List (List Turn)
   | cur, _, [] => if cur.isEmpty then [] else [cur.reverse]
   | cur, size, t :: ts =>
-    if cur.isEmpty ∨ size + t.size ≤ max then chunkGo max (t :: cur) (size + t.size) ts
+    if cur.isEmpty ∨ (size + t.size ≤ max ∧ AtMostTwo (t :: cur)) then
+      chunkGo max (t :: cur) (size + t.size) ts
     else cur.reverse :: chunkGo max [t] t.size ts
 
 /-- Split turns into chunks of whole turns, each at most `max` in size unless
-it is a single longer turn. -/
+it is a single longer turn, and each with at most two speakers. -/
 def chunk (max : Nat) (turns : List Turn) : List (List Turn) :=
   chunkGo max [] 0 turns
 
@@ -147,5 +170,48 @@ theorem chunkGo_ne_nil (max : Nat) (cur : List Turn) (size : Nat) (ts : List Tur
 /-- No chunk is empty. -/
 theorem chunk_ne_nil (max : Nat) (turns : List Turn) : ∀ c ∈ chunk max turns, c ≠ [] :=
   chunkGo_ne_nil max [] 0 turns
+
+theorem atMostTwo_single (t : Turn) : AtMostTwo [t] := by
+  intro x hx y hy _ _
+  simp only [List.mem_singleton] at hx hy
+  subst hx; subst hy
+  exact .inl rfl
+
+theorem atMostTwo_reverse {ts : List Turn} (h : AtMostTwo ts) : AtMostTwo ts.reverse := by
+  intro x hx y hy z hz
+  exact h x (List.mem_reverse.mp hx) y (List.mem_reverse.mp hy) z (List.mem_reverse.mp hz)
+
+theorem chunkGo_atMostTwo (max : Nat) (cur : List Turn) (size : Nat) (ts : List Turn)
+    (hcur : AtMostTwo cur) : ∀ c ∈ chunkGo max cur size ts, AtMostTwo c := by
+  induction ts generalizing cur size with
+  | nil =>
+    intro c hc
+    cases cur with
+    | nil => simp [chunkGo] at hc
+    | cons t ts =>
+      simp only [chunkGo, List.isEmpty_cons, Bool.false_eq_true, ite_false,
+        List.mem_singleton] at hc
+      subst hc
+      exact atMostTwo_reverse hcur
+  | cons t ts ih =>
+    simp only [chunkGo]
+    split
+    · rename_i h
+      apply ih
+      rcases h with h | h
+      · cases cur with
+        | nil => exact atMostTwo_single t
+        | cons _ _ => simp at h
+      · exact h.2
+    · intro c hc
+      simp only [List.mem_cons] at hc
+      rcases hc with rfl | hc
+      · exact atMostTwo_reverse hcur
+      · exact ih [t] t.size (atMostTwo_single t) c hc
+
+/-- No chunk has more than two speakers, so each fits one Gemini request. -/
+theorem chunk_atMostTwo (max : Nat) (turns : List Turn) :
+    ∀ c ∈ chunk max turns, AtMostTwo c :=
+  chunkGo_atMostTwo max [] 0 turns (by intro x hx; simp at hx)
 
 end EleTts
