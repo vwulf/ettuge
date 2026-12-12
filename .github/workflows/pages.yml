@@ -167,6 +167,7 @@ jobs:
           cp src/main/md/pl/pingala-paper.pdf docs/FP/
           cp src/main/md/pl/madhava-paper.pdf docs/FP/
           cp src/main/md/pl/bhaskara-paper.pdf docs/FP/
+          cp src/main/md/pl/ele-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
           cp src/main/md/pl/pingala-read-the-verse.md docs/FP/
@@ -176,6 +177,7 @@ jobs:
           cp src/main/md/pl/katapayadi-phrases.md docs/FP/
           cp src/main/md/pl/panini-semantics-survey.md docs/FP/
           cp src/main/md/pl/decision-points-as-effects.md docs/FP/
+          cp src/main/md/pl/ele-effects.md docs/FP/
           cp src/main/md/pl/decision-cascade.png src/main/md/pl/latency-ladder.png docs/FP/
           # haskell/
           cp src/main/md/haskell/hsom.md docs/FP/
@@ -951,6 +953,7 @@ jobs:
               ]),
               ('bucket-effects-llm.md', 'Effects and LLM Systems', 4, [
                   ('decision-points-as-effects.md', 'Decision Points as Effects',  1),
+                  ('ele-effects.md',                'Effects, Provably: Ele (WIP)', 2),
               ]),
               ('bucket-proof-formalization.md', 'Proof and Formalization', 5, [
                   ('lean-ai-formalization.md',      'Lean and AI Formalization',   1),

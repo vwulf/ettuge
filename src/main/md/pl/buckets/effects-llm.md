@@ -5,6 +5,7 @@ Treating model calls as effects: what an algebraic-effects runtime (Kyo, in Scal
 ## Articles
 
 - [Decision Points as Effects](decision-points-as-effects.md) — a cascade for fuzzy decisions (rules, then a small decision model, then a reasoning model), with a cost model in "lines of code" units.
+- [Effects, Provably: Ele](ele-effects.md) *(work in progress)* — an effect system in Lean 4 modelled on Kyo, whose laws are proved by the compiler that runs it; with the paper [Ele: Extensible Lean Effects](ele-paper.pdf) (PDF, draft).
 
 ## Deep-dive gists
 

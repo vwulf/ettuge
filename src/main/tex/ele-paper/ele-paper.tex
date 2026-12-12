@@ -1,0 +1,1351 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{stmaryrd}
+\usepackage{mathpartir}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the Lean, pinned to one commit.
+%   \ele{Module}{line}  -> src/main/lean/ele/Ele/Module.lean#Lline
+%   \tts{Module}{line}  -> src/main/lean/ele/EleTts/Module.lean#Lline
+%   \nm{name}           -> a Lean name, in sans serif
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/ffff9f10c9f42e1ab06110a8a5cbb850b942c818/src/main/lean/ele/}
+\newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\tts[2]{\href{\gh EleTts/#1.lean\#L#2}{\texttt{\scriptsize EleTts/#1:#2}}}
+\newcommand\nm[1]{\textsf{#1}}
+\newcommand\leanref[1]{\hfill(#1)}
+
+% ---------------------------------------------------------------------------
+% Notation
+% ---------------------------------------------------------------------------
+\newcommand\Type{\mathsf{Type}}
+\newcommand\Sig{\mathsf{Sig}}
+\newcommand\Op{\mathsf{Op}}
+\newcommand\Rt{\mathsf{Ret}}
+\newcommand\U[1]{\mathcal{U}(#1)}
+\newcommand\R[1]{\mathcal{R}_{#1}}
+\newcommand\Pd[2]{\mathsf{P}_{#1}\,#2}
+\newcommand\pure{\mathsf{pure}}
+\newcommand\susp{\mathsf{susp}}
+\newcommand\bind{\mathbin{>\!\!>\!\!=}}
+\newcommand\then{\mathbin{>\!\!>}}
+\newcommand\send[2]{#1{!}#2}
+\newcommand\inl{\mathsf{inl}}
+\newcommand\inr{\mathsf{inr}}
+\newcommand\hit{\mathsf{hit}}
+\newcommand\miss{\mathsf{miss}}
+\newcommand\view{\mathsf{view}}
+\newcommand\inj{\mathsf{inj}}
+\newcommand\embed{\mathsf{embed}}
+\newcommand\cata[2]{\llparenthesis #1,\,#2 \rrparenthesis}
+\newcommand\cataS[3]{\llparenthesis #1,\,#2 \rrparenthesis^{#3}}
+\newcommand\rem[3]{#1 \in #2 \rightsquigarrow #3}
+\newcommand\mem[2]{#1 \in #2}
+\newcommand\lift{\mathsf{lift}}
+\newcommand\weaken{\mathsf{weaken}}
+\newcommand\Abort{\mathsf{Abort}}
+\newcommand\Env{\mathsf{Env}}
+\newcommand\Var{\mathsf{Var}}
+\newcommand\Emit{\mathsf{Emit}}
+\newcommand\Scope{\mathsf{Scope}}
+\newcommand\Async{\mathsf{Async}}
+\newcommand\Chan{\mathsf{Chan}}
+\newcommand\Http{\mathsf{Http}}
+\newcommand\Speech{\mathsf{Speech}}
+\newcommand\fail{\mathsf{fail}}
+\newcommand\run{\mathsf{run}}
+\newcommand\ok{\mathsf{ok}}
+\newcommand\err{\mathsf{error}}
+\newcommand\Except{\mathsf{Except}}
+\newcommand\Emp{\mathbf{0}}
+\newcommand\Unit{\mathbf{1}}
+\newcommand\Bool{\mathsf{Bool}}
+\newcommand\Nat{\mathbb{N}}
+\newcommand\absurd{\mathsf{absurd}}
+\newcommand\step{\mathsf{step}}
+\newcommand\some{\mathsf{some}}
+\newcommand\none{\mathsf{none}}
+\newcommand\IO{\mathsf{IO}}
+\newcommand\kw[1]{\mathsf{#1}}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{corollary}[definition]{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+\newtheorem*{example}{Example}
+
+\crefname{definition}{Definition}{Definitions}
+\crefname{theorem}{Theorem}{Theorems}
+\crefname{lemma}{Lemma}{Lemmas}
+\crefname{proposition}{Proposition}{Propositions}
+\crefname{corollary}{Corollary}{Corollaries}
+
+\title{Ele: Extensible Lean Effects\\[2pt]
+\large A Total Model of Row-Typed Effect Handlers, with Fibers, Channels and\\ Resource Safety, and Machine-Checked Laws}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Ele is an effect system for Lean~4 modelled on Kyo, the Scala library whose
+computations have types $A < S$: a value of type $A$ with the effects in the
+set $S$ still to be handled. Ele writes this $\Pd{\rho}{A}$ for a \emph{row}
+$\rho$ of effects, and represents a computation as a finite tree: a value, or
+an operation of some effect in the row together with a continuation. Effects
+are \emph{containers}, a type of operations with a result type for each, which
+keeps computations in Lean's lowest universe, so that operations may carry
+computations. Handlers are folds over the tree that remove one effect from
+wherever it sits in the row; type-class resolution finds the evidence, and a
+coherence condition on it makes the equational laws of every effect provable
+for any row. On this core we build typed errors, reader, state and output
+effects, resource safety (release on failure, and scopes that collect
+finalizers), fibers on a deterministic round-robin scheduler written as a
+handler, parallel collection of results, typed channels with deadlock
+detection, and a runtime that runs the same programs on Lean's tasks. Every
+definition in the model is total, without \texttt{partial}; the scheduler is
+made total by fuel. We state and prove the laws of each effect: the monad
+laws, a $\beta$-law and fusion law for handlers, the algebraic laws of
+errors, reader, state and output, that a resource is released when its use
+fails, that a scope runs its finalizers newest first on success and on
+failure, and the basic laws of the scheduler and of channels. Two
+observations about the design are stated as theorems on worked examples:
+that the order of handlers decides whether fibers share state or copy it, and
+that a failing fiber's typed error reaches its parent. A text-to-speech tool
+built on Ele, with proved invariants on its chunking and audio assembly, has
+been used to voice a podcast. The point of the exercise is that this is one
+artefact: the same Lean code is a practical application stack that runs, and
+the proofs of its laws are checked by the same compiler that builds it, where
+in Scala and Haskell effect laws are documented or sampled by property tests.
+Every statement and proof below is extracted from the Lean development, which
+checks them, and every result links to its source line.
+\end{abstract}
+
+\paragraph{How to read the links.}
+The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
+commit \texttt{ffff9f1}; names in sans serif, such as \nm{handle\_bind}, are
+the Lean names of the results. The development is core Lean~4.36 only (no
+Mathlib), about 2{,}700 lines including examples and the case study. Every
+theorem in it depends on at most Lean's standard axioms (\cref{app:table}).
+In proofs, we elide the type-cast terms that Lean uses to move a value along
+an equation of types, such as \nm{cast h.symm x}; they are identities on the
+data and are tracked by Lean.
+
+\tableofcontents
+\bigskip
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+In Kyo \cite{kyo}, a computation that may fail with an error of type $E$ and
+needs an environment of type $R$ has the type
+\texttt{A < (Abort[E] \& Env[R])}. The effects form a set, via Scala's
+intersection types; adding an effect widens the type by subtyping, and
+handling one, \texttt{Abort.run[E]}, removes it from wherever it is. The
+ergonomics are those of a row-polymorphic effect language such as Koka
+\cite{koka} or Effekt \cite{effekt}, obtained in a library.
+
+Lean has no subtyping, so a direct transcription is not possible, but Lean
+offers what Scala does not: proofs. The aim of Ele is an effect system that
+keeps Kyo's application stack, with typed errors, resources, fibers and
+channels, while being small enough to read in full and precise enough that
+the laws one relies on when programming with it are theorems. It is a
+\emph{reference model} first: every definition is total and structurally
+recursive, so that laws can be proved by computation or induction.
+Performance is a later concern; the runtime of \cref{sec:runtime} already
+runs the same programs on real threads.
+
+\paragraph{Why Lean.}
+Scala and Haskell have expressive type systems, and the effect libraries
+built on them (cats-effect, ZIO, Kyo; \texttt{mtl}, \texttt{polysemy}) state
+laws, but the laws are outside the language: in documentation, or sampled by
+property-based tests, as cats' \texttt{discipline} does with ScalaCheck. A
+type checker of that kind cannot express ``handling a failure that was just
+raised gives the handler'', let alone check it. Lean is both a programming
+language with a compiler, tasks and \texttt{IO}, and a proof assistant whose
+kernel checks the same definitions that run. In Ele a law is a theorem next
+to the handler it is about, and a build that succeeds is one in which every
+law holds. Being total helps here as well as in proofs: the model has no
+\texttt{partial} definitions, so nothing in it is opaque to reasoning, and
+the one unbounded loop lives in the runtime shell (\cref{sec:runtime}). The
+claim of this paper is that the price is modest: Ele's programs read like
+Kyo's, it runs a real tool, and the proofs are mostly a line or two each,
+because the effects' laws follow from three laws about handlers.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item An encoding of effects as containers \cite{containers} and of rows as
+  lists, in which the type of computations stays in $\Type$
+  (\cref{sec:core}), so that operations may carry computations; this is what
+  lets scopes register finalizers (\cref{sec:scope}).
+\item Row membership and removal as type classes, with a \emph{coherence}
+  condition that relates the two; it is what makes the laws of each effect
+  hold for any row, not only when the effect is first (\cref{sec:rows}).
+\item Handlers as folds, with a $\beta$-law, a fusion law and a commutation
+  law, from which the laws of the individual effects follow in a line or two
+  (\cref{sec:handlers,sec:basic}).
+\item Resource safety stated and proved: a resource is released after a use
+  that fails, and a scope runs every finalizer registered before a failure
+  (\cref{sec:resources}).
+\item Fibers, parallel results and channels on a deterministic scheduler
+  written as a handler and made total by fuel, with deadlock detection; and
+  the observation, proved on examples, that \emph{handler order is the memory
+  model} (\cref{sec:concurrency}).
+\item A runtime that runs the same programs on Lean's tasks
+  (\cref{sec:runtime}), and a case study, a text-to-speech tool written
+  against a domain effect and tested against fakes at two levels
+  (\cref{sec:tts}).
+\end{itemize}
+
+\paragraph{Notation.}
+$\Type$ is Lean's universe of small types. $\Emp$, $\Unit$ and $\Bool$ are
+the empty, unit and Boolean types, $A + B$ is a sum with injections $\inl$,
+$\inr$, and $\Except\,\varepsilon\,A = \varepsilon + A$ with constructors
+$\err$ and $\ok$. Lists are written $[a, b, c]$, $a :: l$ is cons and $l \cdot
+l'$ concatenation. $\absurd : \Emp \to A$ is the unique function. Function
+extensionality is used freely; it is a theorem in Lean (from
+\nm{Quot.sound}).
+
+%=============================================================================
+\section{Effects as containers, computations as trees}\label{sec:core}
+%=============================================================================
+
+\begin{definition}[Signature \ele{Core}{19}]
+An \emph{effect} (signature) is a pair $e = (\Op_e, \Rt_e)$ of a type
+$\Op_e : \Type$ of operations and a family $\Rt_e : \Op_e \to \Type$ giving
+the type each operation returns. A \emph{row} is a list
+$\rho = [e_1,\dots,e_n]$ of effects.
+\end{definition}
+
+A signature is a container \cite{containers} in the usual sense: shapes
+$\Op_e$ and positions $\Rt_e$. The effects of this paper are, for instance,
+\begin{align*}
+\Abort\,\varepsilon &= (\{\fail(x) \mid x : \varepsilon\},\ \_\mapsto \Emp), &
+\Env\,r &= (\{\kw{ask}\},\ \_\mapsto r),\\
+\Var\,\sigma &= (\{\kw{get}, \kw{set}(s), \kw{update}(f)\},\
+  \kw{get}\mapsto\sigma,\ \kw{set}(s)\mapsto\Unit,\ \kw{update}(f)\mapsto\Unit). &&
+\end{align*}
+The return type depends on the operation: $\kw{get}$ returns a state,
+$\kw{set}$ nothing. Failing returns $\Emp$: there is no value to resume with.
+
+\begin{definition}[Operations of a row \ele{Core}{29}, \ele{Core}{34}]
+The operations $\U{\rho}$ of a row, and what each returns, are defined by
+recursion on the row:
+\begin{align*}
+\U{[\,]} &= \Emp, & \U{e :: \rho} &= \Op_e + \U{\rho},\\
+&& \R{e::\rho}(\inl\,o) &= \Rt_e(o), \qquad \R{e::\rho}(\inr\,u) = \R{\rho}(u).
+\end{align*}
+\end{definition}
+
+\begin{definition}[Computations \ele{Core}{43}]\label{def:pending}
+For a row $\rho$ and $A : \Type$, the computations $\Pd{\rho}{A} : \Type$ are
+the inductive type with constructors
+\[
+\pure : A \to \Pd{\rho}{A},\qquad
+\susp : (u : \U{\rho}) \to (\R{\rho}(u) \to \Pd{\rho}{A}) \to \Pd{\rho}{A}.
+\]
+\end{definition}
+
+A computation is a well-founded tree: either it has finished with a value,
+or it is suspended on one operation of the row, with a continuation that
+receives the operation's result. It is the free monad on the sum of the
+containers in $\rho$, presented in the ``freer'' style of Kiselyov and Ishii
+\cite{freer}, except that the result type of an operation is computed from
+the operation rather than hidden behind an existential.
+
+\begin{remark}[Universes]
+In the freer presentation, a suspension stores an operation of type $F\,\beta$
+and a continuation $\beta \to \Pd{}{A}$ for some $\beta : \Type$; quantifying
+over $\beta$ places the type of computations in $\Type_1$, and then a
+computation can no longer be the argument of an operation. Computing
+$\R{\rho}(u)$ from $u$ avoids the quantifier. For the same reason $\U{\rho}$
+is defined by recursion on $\rho$ and not as an inductive family indexed by
+$\rho$: a constructor of such a family would store an effect $e : \Sig$,
+and $\Sig$ itself lives in $\Type_1$ (the first version of Ele made exactly
+this mistake). As defined, $\Pd{\rho}{A} : \Type$, and an operation may carry
+a computation of another row (\cref{sec:scope}).
+\end{remark}
+
+\begin{definition}[Bind \ele{Core}{51}]
+$\bind : \Pd{\rho}{A} \to (A \to \Pd{\rho}{B}) \to \Pd{\rho}{B}$ is defined by
+structural recursion:
+\[
+\pure\,a \bind f = f\,a, \qquad
+\susp(u, k) \bind f = \susp(u, \lambda r.\ k\,r \bind f).
+\]
+We write $x \then y$ for $x \bind \lambda\_.\,y$.
+\end{definition}
+
+\begin{proposition}[Monad laws \ele{Core}{59}, \ele{Core}{62}, \ele{Core}{69}]\label{prop:monad}
+For all $a$, $x$, $f$, $g$:
+\[
+\pure\,a \bind f = f\,a, \qquad
+x \bind \pure = x, \qquad
+(x \bind f) \bind g = x \bind (\lambda a.\ f\,a \bind g).
+\]
+\leanref{\nm{pure\_bind}, \nm{bind\_pure}, \nm{bind\_assoc}; \nm{LawfulMonad} instance \ele{Core}{77}}
+\end{proposition}
+\begin{proof}
+The first is the definition. The others are by induction on $x$. For
+$x = \pure\,a$ both sides reduce to the same term. For $x = \susp(u,k)$ the
+two sides are $\susp(u, \lambda r.\,\dots)$ with continuations that are equal
+at every $r$ by the induction hypothesis for $k\,r$; function extensionality
+concludes.
+\end{proof}
+
+Two more operations complete the core. $\lift : \Pd{\rho}{A} \to
+\Pd{e::\rho}{A}$ \ele{Core}{83} widens a computation by one effect, mapping
+$\susp(u,k)$ to $\susp(\inr\,u, \lift\circ k)$; Kyo obtains this by
+subtyping. A computation with no effects left is a value:
+$\run : \Pd{[\,]}{A} \to A$ \ele{Core}{88}, since $\U{[\,]} = \Emp$ leaves
+only $\pure$.
+
+%=============================================================================
+\section{Rows: membership and removal}\label{sec:rows}
+%=============================================================================
+
+To perform an operation of $e$ in a computation of row $\rho$, one needs to
+inject it into $\U{\rho}$. To handle $e$, one needs to tell the operations of
+$e$ apart from the others, and to know the row that remains. Both are given by
+evidence found by type-class resolution.
+
+\begin{definition}[Removal \ele{Row}{18}, \ele{Row}{23}]\label{def:remove}
+A \emph{removal} of $e$ from $\rho$ leaving $\rho'$, written
+$\rem{e}{\rho}{\rho'}$, consists of
+\begin{itemize}
+\item $\view : (u : \U{\rho}) \to \kw{View}(u)$, where $\kw{View}(u)$ is either
+  $\hit(o, h)$ with $o : \Op_e$ and $h : \R{\rho}(u) = \Rt_e(o)$, or
+  $\miss(u', h)$ with $u' : \U{\rho'}$ and $h : \R{\rho}(u) = \R{\rho'}(u')$;
+\item $\inj : \Op_e \to \U{\rho}$ with $\R{\rho}(\inj\,o) = \Rt_e(o)$;
+\item $\embed : \U{\rho'} \to \U{\rho}$ with $\R{\rho}(\embed\,u') = \R{\rho'}(u')$;
+\end{itemize}
+subject to \emph{coherence}: $\view(\inj\,o) = \hit(o, \_)$ for every $o$.
+\end{definition}
+
+The equations $h$ say that the result type is unchanged, so a continuation
+expecting $\R{\rho}(u)$ can be given a result of $\Rt_e(o)$ or $\R{\rho'}(u')$.
+The class has $\rho'$ as an output: resolution computes the remaining row.
+
+\begin{lemma}[Removal is derivable \ele{Row}{35}, \ele{Row}{45}]\label{lem:remove}
+Removals are given by the rules
+\begin{mathpar}
+\inferrule*[right=\textup{\textsc{head}}]{ }{\rem{e}{e :: \rho}{\rho}}
+\and
+\inferrule*[right=\textup{\textsc{tail}}]{\rem{e}{\rho}{\rho'}}{\rem{e}{e' :: \rho}{e' :: \rho'}}
+\end{mathpar}
+where \textup{\textsc{head}} has $\view(\inl\,o) = \hit(o)$, $\view(\inr\,u) =
+\miss(u)$, $\inj = \inl$, $\embed = \inr$; and \textup{\textsc{tail}} has
+$\view(\inl\,o) = \miss(\inl\,o)$, $\view(\inr\,u)$ obtained from the premise's
+$\view(u)$ by wrapping a miss in $\inr$, $\inj = \inr \circ \inj'$, and
+$\embed$ the identity on $\inl$ and $\inr \circ \embed'$ on $\inr$. Both
+satisfy coherence.
+\end{lemma}
+\begin{proof}
+For \textup{\textsc{head}}, $\view(\inj\,o) = \view(\inl\,o) = \hit(o)$ by definition.
+For \textup{\textsc{tail}}, $\view(\inj\,o) = \view(\inr(\inj'\,o))$ is computed from
+$\view'(\inj'\,o)$, which is $\hit(o)$ by coherence of the premise, and a hit
+is passed through unchanged. The type equations hold by reflexivity or are
+those of the premise.
+\end{proof}
+
+\textup{\textsc{head}} has priority, so resolution finds the first occurrence of $e$ in
+$\rho$. Membership, the evidence needed to \emph{perform} an operation, is
+derived from removal:
+
+\begin{definition}[Membership and sending \ele{Core}{96}, \ele{Row}{64}, \ele{Core}{101}]
+$\mem{e}{\rho}$ is a pair $(\inj, \_)$ as above; every removal
+$\rem{e}{\rho}{\rho'}$ gives one, and this is the only source of membership
+instances. Performing an operation is
+\[
+\send{e}{o} \;=\; \susp(\inj\,o,\ \lambda r.\ \pure\,r) \;:\; \Pd{\rho}{\Rt_e(o)}.
+\]
+\end{definition}
+
+\begin{remark}[Why coherence]
+Membership and removal could be two independent classes, and the first
+version of Ele had them so. Then the injection used to raise an operation and
+the view used to catch it are unrelated, and a law such as ``handling a
+failure that was just raised gives the handler'' is unprovable for a general
+row: nothing says that the view of the injected operation is a hit. Deriving
+membership from removal, and requiring coherence of removal, closes the gap;
+it is the single fact that every law in \cref{sec:handlers,sec:basic} uses
+about rows.
+\end{remark}
+
+Compared with Kyo, the price of rows as lists is that order matters: the
+type $\Pd{[\Env\,r, \Abort\,\varepsilon]}{A}$ is not the type
+$\Pd{[\Abort\,\varepsilon, \Env\,r]}{A}$, and widening is the explicit
+$\lift$. Handlers (next section) do not depend on the order, since removal
+finds an effect anywhere; and a function written for any row with the effects
+it needs, $[\mem{\Env\,r}{\rho}]\ [\mem{\Abort\,\varepsilon}{\rho}] \Rightarrow
+\Pd{\rho}{A}$, is used at every row that has them, as Kyo's functions are.
+
+%=============================================================================
+\section{Handlers}\label{sec:handlers}
+%=============================================================================
+
+\begin{definition}[Handlers \ele{Row}{77}, \ele{Row}{89}]\label{def:handle}
+Given $\rem{e}{\rho}{\rho'}$, a \emph{return clause} $r : A \to
+\Pd{\rho'}{B}$ and an \emph{operation clause}
+$h : (o : \Op_e) \to (\Rt_e(o) \to \Pd{\rho'}{B}) \to \Pd{\rho'}{B}$, the
+handler $\cata{r}{h} : \Pd{\rho}{A} \to \Pd{\rho'}{B}$ is defined by
+structural recursion:
+\begin{align*}
+\cata{r}{h}(\pure\,a) &= r\,a,\\
+\cata{r}{h}(\susp(u,k)) &= \begin{cases}
+  h\,o\ (\lambda x.\ \cata{r}{h}(k\,x)) & \view\,u = \hit(o),\\
+  \susp(u',\ \lambda x.\ \cata{r}{h}(k\,x)) & \view\,u = \miss(u').
+\end{cases}
+\end{align*}
+The stateful handler $\cataS{r}{h}{} : \sigma \to \Pd{\rho}{A} \to
+\Pd{\rho'}{B}$, with $r : \sigma \to A \to \Pd{\rho'}{B}$ and $h : \sigma \to
+(o : \Op_e) \to (\sigma \to \Rt_e(o) \to \Pd{\rho'}{B}) \to \Pd{\rho'}{B}$,
+threads a state $s : \sigma$:
+\begin{align*}
+\cataS{r}{h}{s}(\pure\,a) &= r\,s\,a,\\
+\cataS{r}{h}{s}(\susp(u,k)) &= \begin{cases}
+  h\,s\,o\ (\lambda s'\,x.\ \cataS{r}{h}{s'}(k\,x)) & \view\,u = \hit(o),\\
+  \susp(u',\ \lambda x.\ \cataS{r}{h}{s}(k\,x)) & \view\,u = \miss(u').
+\end{cases}
+\end{align*}
+\end{definition}
+
+$\cata{r}{h}$ is the fold of the tree (hence the banana brackets): operations
+of $e$ are interpreted by $h$, which receives the already-handled
+continuation, so it may resume it once, many times, or not at all; every other
+operation is re-suspended in the smaller row. Its inverse direction is
+$\weaken : \Pd{\rho'}{A} \to \Pd{\rho}{A}$ \ele{Row}{143}, which puts a
+computation back into the full row with $\embed$.
+
+The whole of the equational theory of the effects rests on three laws.
+
+\begin{theorem}[$\beta$-law \ele{Row}{101}, \ele{Row}{107}]\label{thm:beta}
+For every $o : \Op_e$ and $f : \Rt_e(o) \to \Pd{\rho}{A}$,
+\begin{align*}
+\cata{r}{h}(\send{e}{o} \bind f) &= h\,o\ (\lambda x.\ \cata{r}{h}(f\,x)),\\
+\cataS{r}{h}{s}(\send{e}{o} \bind f) &= h\,s\,o\ (\lambda s'\,x.\ \cataS{r}{h}{s'}(f\,x)).
+\end{align*}
+\leanref{\nm{handle\_send\_bind}, \nm{handleS\_send\_bind}}
+\end{theorem}
+\begin{proof}
+By the definitions of $\send{}{}$ and $\bind$, $\send{e}{o} \bind f =
+\susp(\inj\,o, \lambda r.\ \pure\,r \bind f) = \susp(\inj\,o, f)$. By
+coherence, $\view(\inj\,o) = \hit(o)$, so the hit case of the handler
+applies.
+\end{proof}
+
+\begin{theorem}[Fusion \ele{Row}{115}]\label{thm:fusion}
+$\cata{r}{h}(x \bind f) = \cata{\lambda a.\ \cata{r}{h}(f\,a)}{h}(x)$.
+\leanref{\nm{handle\_bind}}
+\end{theorem}
+\begin{proof}
+Induction on $x$. For $x = \pure\,a$ both sides are $\cata{r}{h}(f\,a)$.
+For $x = \susp(u,k)$ we have $x \bind f = \susp(u, \lambda y.\ k\,y \bind f)$;
+case on
+$\view\,u$: on a hit $o$, the left side is
+$h\,o\,(\lambda y.\ \cata{r}{h}(k\,y \bind f))$, and the induction hypothesis for $k\,y$ turns the
+continuation into that of the right side; a miss is the same with
+$\susp(u', \cdot)$ in place of $h\,o$.
+\end{proof}
+
+\begin{theorem}[Commutation \ele{Row}{127}]\label{thm:commute}
+Suppose the operation clause is natural in the answer type and commutes with
+$\bind$: $h\,o\,k \bind g = h\,o\,(\lambda x.\ k\,x \bind g)$ for all $o$,
+$k$, $g$. Then
+\[
+\cata{r}{h}(x) \bind g = \cata{\lambda a.\ r\,a \bind g}{h}(x).
+\]
+\leanref{\nm{handle\_bind\_ret}}
+\end{theorem}
+\begin{proof}
+Induction on $x$. For $\pure\,a$ both sides are $r\,a \bind g$. For
+$\susp(u,k)$ with $\view\,u = \hit(o)$, the left side is $h\,o\,(\lambda x.\
+\cata{r}{h}(k\,x)) \bind g$, which the hypothesis rewrites to $h\,o\,(\lambda
+x.\ \cata{r}{h}(k\,x) \bind g)$, and the induction hypothesis finishes. For a
+miss, $\susp(u', k') \bind g = \susp(u', \lambda x.\ k'\,x \bind g)$ by the
+definition of $\bind$, and again the induction hypothesis.
+\end{proof}
+
+The hypothesis of \cref{thm:commute} holds for handlers that only pass their
+continuation on, such as the reader's; it fails for $\Abort$'s, which discards
+it, and that difference is the subject of \cref{sec:resources}.
+
+%=============================================================================
+\section{The basic effects}\label{sec:basic}
+%=============================================================================
+
+Each effect below is a signature, a few operations defined with
+$\send{}{}$, and handlers defined with $\cata{}{}$ or $\cataS{}{}{}$. Each
+law holds for \emph{any} row containing the effect, given the removal
+evidence, and follows from \cref{thm:beta,thm:fusion,thm:commute}.
+
+\subsection{Typed errors: \texorpdfstring{$\Abort$}{Abort}}\label{sec:abort}
+
+\begin{definition}[$\Abort$ \ele{Abort}{31}, \ele{Abort}{37}, \ele{Abort}{47}, \ele{Abort}{51}, \ele{Abort}{56}, \ele{Abort}{62}]
+$\Abort\,\varepsilon$ has operations $\fail(x)$ for $x : \varepsilon$, each
+returning $\Emp$. For $\rem{\Abort\,\varepsilon}{\rho}{\rho'}$:
+\begin{align*}
+\fail\,x &= \send{\Abort\,\varepsilon}{\fail(x)} \bind \absurd
+  && : \Pd{\rho}{A}\\
+\run_\varepsilon &= \cata{\lambda a.\ \pure(\ok\,a)}{\lambda\,\fail(x)\,\_.\ \pure(\err\,x)}
+  && : \Pd{\rho}{A} \to \Pd{\rho'}{(\Except\,\varepsilon\,A)}\\
+\kw{recover}\,c &= \cata{\pure}{\lambda\,\fail(x)\,\_.\ c\,x}
+  && : \Pd{\rho}{A} \to \Pd{\rho'}{A}\\
+\kw{tryCatch}\,x\,c &= \weaken(\run_\varepsilon\,x) \bind
+  [\ok\,a \mapsto \pure\,a,\ \err\,y \mapsto c\,y]
+  && : \Pd{\rho}{A}\\
+\kw{mapError}\,f &= \kw{recover}\,(\lambda x.\ \fail(f\,x))
+  && : \Pd{\rho}{A} \to \Pd{\rho'}{A} \quad (\mem{\Abort\,\varepsilon'}{\rho'})
+\end{align*}
+\end{definition}
+
+The error type is part of the computation's type, several error types may be
+pending at once as separate $\Abort$s, and each is handled where it makes
+sense, wherever it is in the row. $\kw{recover}$ removes the effect, while
+$\kw{tryCatch}$ keeps it, since its handler may fail again; it is defined by
+handling and then $\weaken$ing back. $\Pd{\rho}{}$ is also Lean's
+\nm{MonadExceptOf}~$\varepsilon$ for each $\Abort\,\varepsilon$ in $\rho$
+\ele{Abort}{70}, so Lean's own \texttt{throw} and
+\texttt{try\,\dots\,catch} apply.
+
+\begin{lemma}[Handling a failure \ele{Abort}{83}]\label{lem:handle-fail}
+For any handler of $\Abort\,\varepsilon$,
+$\cata{r}{h}(\fail\,x \bind k) = h\,(\fail(x))\,\absurd$.
+\end{lemma}
+\begin{proof}
+By associativity, $\fail\,x \bind k = \send{\Abort\,\varepsilon}{\fail(x)}
+\bind (\lambda y.\ \absurd\,y \bind k)$. By the $\beta$-law the left side is
+$h\,(\fail(x))\,(\lambda y.\ \cata{r}{h}(\absurd\,y \bind k))$, and any two
+functions out of $\Emp$ are equal.
+\end{proof}
+
+\begin{theorem}[Laws of $\Abort$]\label{thm:abort}
+For $\rem{\Abort\,\varepsilon}{\rho}{\rho'}$ and all $x$, $k$, $a$, $c$:
+\begin{enumerate}
+\item $\fail\,x \bind k = \fail\,x$. \leanref{\nm{fail\_bind} \ele{Abort}{114}}
+\item $\run_\varepsilon(\fail\,x \bind k) = \pure(\err\,x)$ and
+  $\run_\varepsilon(\pure\,a) = \pure(\ok\,a)$.
+  \leanref{\nm{run\_fail\_bind} \ele{Abort}{91}, \nm{run\_pure} \ele{Abort}{96}}
+\item $\kw{recover}\,c\,(\fail\,x) = c\,x$.
+  \leanref{\nm{recover\_fail} \ele{Abort}{99}}
+\item $\kw{tryCatch}\,(\fail\,x \bind k)\,c = c\,x$ and
+  $\kw{tryCatch}\,(\pure\,a)\,c = \pure\,a$.
+  \leanref{\nm{tryCatch\_fail\_bind} \ele{Abort}{120}, \nm{tryCatch\_pure} \ele{Abort}{125}}
+\item $\kw{mapError}\,f\,(\fail\,x) = \fail(f\,x)$.
+  \leanref{\nm{mapError\_fail} \ele{Abort}{129}}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) $\fail\,x \bind k = \send{}{\fail(x)} \bind (\lambda y.\ \absurd\,y \bind
+k)$ by associativity, and $\lambda y.\ \absurd\,y \bind k = \absurd$ since
+both are functions out of $\Emp$. Note that this is an equality of
+computations, not one observed through a handler: a failure is
+\emph{literally} the end of the tree.
+(2) The first is \cref{lem:handle-fail}, the clause ignoring its
+continuation; the second is the return clause.
+(3) $\fail\,x = \fail\,x \bind \pure$, then \cref{lem:handle-fail}.
+(4) By (1) it suffices to take $k = \pure$. By (2), $\run_\varepsilon(\fail\,x)
+= \pure(\err\,x)$; $\weaken$ maps $\pure$ to $\pure$, and the case analysis
+gives $c\,x$. The success case is the same with $\ok$.
+(5) is (3) with $c = \lambda x.\ \fail(f\,x)$.
+\end{proof}
+
+\subsection{Reader: \texorpdfstring{$\Env$}{Env}}
+
+$\Env\,r$ has one operation $\kw{ask}$ returning $r$; $\kw{get} =
+\send{\Env\,r}{\kw{ask}}$ \ele{Env}{19}, and $\run_r = \cata{\pure}{h_r}$ with
+$h_r\,\kw{ask}\,k = k\,r$ \ele{Env}{23}, \ele{Env}{27}.
+
+\begin{theorem}[Laws of $\Env$]\label{thm:env}
+For $\rem{\Env\,r}{\rho}{\rho'}$, $v : r$, $x$, $f$:
+\begin{enumerate}
+\item $\run_v(\kw{get} \bind f) = \run_v(f\,v)$.
+  \leanref{\nm{run\_get\_bind} \ele{Env}{31}}
+\item $\run_v(x \bind f) = \run_v\,x \bind (\run_v \circ f)$: running is a
+  monad morphism. \leanref{\nm{run\_bind} \ele{Env}{38}}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) is the $\beta$-law. (2) By fusion, $\run_v(x \bind f) = \cata{\run_v \circ
+f}{h_v}(x)$, and $\run_v \circ f = \lambda a.\ \pure\,a \bind (\run_v \circ
+f)$. The clause $h_v$ commutes with $\bind$, since $h_v\,\kw{ask}\,k \bind g =
+k\,v \bind g = h_v\,\kw{ask}\,(\lambda y.\ k\,y \bind g)$, so
+\cref{thm:commute}, read from right to left, gives $\cata{\pure}{h_v}(x) \bind
+(\run_v \circ f)$.
+\end{proof}
+
+\subsection{State: \texorpdfstring{$\Var$}{Var}}
+
+$\Var\,\sigma$ has $\kw{get}$, $\kw{set}(s)$ and $\kw{update}(f)$
+\ele{Var}{13}; the last is a single operation, not $\kw{get}$ followed by
+$\kw{set}$, for a reason that appears only on real threads
+(\cref{sec:runtime}). Its handler threads the state:
+\[
+\run_s = \cataS{\lambda s\,a.\ \pure(s,a)}{h}{s},\qquad
+h\,s\,\kw{get}\,k = k\,s\,s,\quad
+h\,s\,\kw{set}(s')\,k = k\,s'\,(),\quad
+h\,s\,\kw{update}(f)\,k = k\,(f\,s)\,(). \tag*{\ele{Var}{35}}
+\]
+
+\begin{theorem}[Laws of $\Var$]\label{thm:var}
+For $\rem{\Var\,\sigma}{\rho}{\rho'}$ and all $s, t, u$, $f$, $k$:
+\begin{align*}
+\run_s(\kw{set}\,t \then \kw{get} \bind k) &= \run_t(k\,t)
+  & &\text{\nm{run\_set\_get} \ele{Var}{44}}\\
+\run_s(\kw{set}\,t \then \kw{set}\,u \then k\,()) &= \run_u(k\,())
+  & &\text{\nm{run\_set\_set} \ele{Var}{50}}\\
+\run_s(\kw{update}\,f \then k\,()) &= \run_{f\,s}(k\,())
+  & &\text{\nm{run\_update} \ele{Var}{56}}
+\end{align*}
+\end{theorem}
+\begin{proof}
+Each is the stateful $\beta$-law applied once per operation: for the first,
+$\run_s(\kw{set}\,t \bind \dots) = \run_t(\kw{get} \bind k)$, and then
+$\run_t(\kw{get} \bind k) = \run_t(k\,t)$.
+\end{proof}
+
+The laws are \emph{observational}: $\kw{set}\,t \then \kw{get}$ and
+$\kw{set}\,t \then \pure\,t$ are different trees, and only the handler
+identifies them. This is the usual situation for a free model, where the
+equations of an effect theory \cite{plotkin-power} hold in its handlers rather
+than in the syntax.
+
+\subsection{Output: \texorpdfstring{$\Emit$}{Emit}}
+
+$\Emit\,\omega$ has $\kw{emit}(w)$ returning $\Unit$ \ele{Emit}{22}. It has
+three handlers: collect the values \ele{Emit}{26},
+\[
+\run^{acc} = \cataS{\lambda acc\,a.\ \pure(\kw{reverse}\,acc, a)}{\lambda acc\,\kw{emit}(w)\,k.\ k\,(w :: acc)\,()}{acc};
+\]
+act on each, $\kw{forEach}_g = \cata{\pure}{\lambda\,\kw{emit}(w)\,k.\ g\,w
+\bind k}$ \ele{Emit}{37}; or drop them. By the $\beta$-laws:
+
+\begin{theorem}[Laws of $\Emit$ \ele{Emit}{49}, \ele{Emit}{55}]
+$\run^{acc}(\kw{emit}\,w \then k\,()) = \run^{w :: acc}(k\,())$ and
+$\kw{forEach}_g(\kw{emit}\,w \then k\,()) = g\,w \then \kw{forEach}_g(k\,())$.
+\leanref{\nm{runFrom\_emit\_bind}, \nm{runForeach\_emit\_bind}}
+\end{theorem}
+
+%=============================================================================
+\section{Resource safety}\label{sec:resources}
+%=============================================================================
+
+\subsection{Release on failure}
+
+\Cref{thm:abort}(1) has a consequence that every effect system has to face.
+A finalizer that is merely sequenced after a body is part of the body's
+continuation, and a failure discards the continuation:
+\[
+(\fail\,x \bind k) \then \mathit{fin} \;=\; \fail\,x .
+\]
+So the finalizer does not run. Ele's examples state this concretely, with
+$\Emit$ logging each step; both statements are theorems, proved by the
+kernel's evaluation:
+\begin{align*}
+\kw{trace}(\kw{open} \then \kw{use} \then \fail\,\texttt{"boom"} \then \kw{close})
+  &= ([\kw{open}, \kw{use}],\ \err\,\texttt{"boom"}),\\
+\kw{trace}(\kw{acquireRelease}\,\kw{open}\,\kw{close}\,(\kw{use} \then \fail\,\texttt{"boom"}))
+  &= ([\kw{open}, \kw{use}, \kw{close}],\ \err\,\texttt{"boom"}).
+\end{align*}
+\leanref{\nm{unguarded\_loses\_close} \ele{Examples}{344}, \nm{guarded\_closes} \ele{Examples}{347}}
+
+\begin{definition}[Ensuring \ele{Resource}{33}, \ele{Resource}{41}]
+For $\rem{\Abort\,\varepsilon}{\rho}{\rho'}$, $\mathit{fin} : \Pd{\rho}{\Unit}$:
+\begin{align*}
+\kw{ensuring}_\varepsilon\,\mathit{fin}\,x &=
+  \kw{tryCatch}\,x\,(\lambda y.\ \mathit{fin} \then \fail\,y)
+  \bind (\lambda a.\ \mathit{fin} \then \pure\,a),\\
+\kw{acquireRelease}_\varepsilon\,\mathit{acq}\,\mathit{rel}\,\mathit{use} &=
+  \mathit{acq} \bind (\lambda r.\ \kw{ensuring}_\varepsilon\,(\mathit{rel}\,r)\,(\mathit{use}\,r)).
+\end{align*}
+\end{definition}
+
+\begin{theorem}[Release on success and on failure]\label{thm:resource}
+For $\rem{\Abort\,\varepsilon}{\rho}{\rho'}$:
+\begin{enumerate}
+\item $\kw{ensuring}_\varepsilon\,\mathit{fin}\,(\pure\,a) = \mathit{fin} \then
+  \pure\,a$. \leanref{\nm{ensuring\_pure} \ele{Resource}{51}}
+\item $\kw{ensuring}_\varepsilon\,\mathit{fin}\,(\fail\,x \bind k) =
+  \mathit{fin} \then \fail\,x$: the finalizer runs once, and the same failure
+  is raised again. \leanref{\nm{ensuring\_fail\_bind} \ele{Resource}{56}}
+\item $\kw{acquireRelease}_\varepsilon\,\mathit{acq}\,\mathit{rel}\,(\lambda\_.\
+  \fail\,x \bind k) = \mathit{acq} \bind (\lambda r.\ \mathit{rel}\,r \then
+  \fail\,x)$. \leanref{\nm{acquireRelease\_fail} \ele{Resource}{62}}
+\item $\kw{acquireRelease}_\varepsilon\,(\fail\,x)\,\mathit{rel}\,\mathit{use} =
+  \fail\,x$: a failed acquisition releases nothing.
+  \leanref{\nm{acquireRelease\_acquire\_fail} \ele{Resource}{69}}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) By $\kw{tryCatch}\,(\pure\,a)\,c = \pure\,a$ (\cref{thm:abort}(4)) and
+the left unit law; it holds by computation.
+(2) By \cref{thm:abort}(1) the body is $\fail\,x$. By \cref{thm:abort}(4),
+$\kw{tryCatch}\,(\fail\,x)\,c = \mathit{fin} \then \fail\,x$. What follows,
+$\bind(\lambda a.\ \mathit{fin} \then \pure\,a)$, is absorbed: by associativity
+it comes after $\fail\,x$, and \cref{thm:abort}(1) applies again.
+(3) is (2) under $\mathit{acq} \bind$. (4) is \cref{thm:abort}(1).
+\end{proof}
+
+The guarantee is for the error type named. A failure of another type
+$\varepsilon'$ passes through $\kw{tryCatch}$ and discards the finalizer;
+since error types are part of the row, the type shows which ones a body can
+raise, and nesting $\kw{ensuring}$ covers several.
+
+\subsection{Scopes}\label{sec:scope}
+
+A scope collects finalizers registered anywhere in a block and runs them all
+when the block ends: Kyo's \texttt{Resource.ensure} inside
+\texttt{Resource.run}, ZIO's \texttt{Scope}. Here the operation must carry a
+computation, the finalizer, and two constraints shape the design.
+
+\paragraph{Stratification.}
+A finalizer has a row of its own. It cannot be the block's row, since that
+row contains the scope effect, which would then have to mention itself. So
+the effect is indexed by the row $\varphi$ its finalizers run in:
+\[
+\Scope\,\varphi = (\{\kw{ensure}(f) \mid f : \Pd{\varphi}{\Unit}\},\ \_ \mapsto \Unit).
+\tag*{\ele{Scope}{30}, \ele{Scope}{34}}
+\]
+This is well-defined because $\Pd{\varphi}{\Unit} : \Type$ (the remark on
+universes in \cref{sec:core}), and well-founded because $\varphi$ is given
+before $\Scope\,\varphi$ exists, so $\varphi$ cannot contain it.
+
+\paragraph{Failures before closing.}
+A failure discards everything after it (\cref{thm:abort}(1)), including what a
+handler further out would have returned: if the scope were closed first and
+failures handled afterwards, the record of the finalizers registered before a
+failure would be discarded with the rest. So closing a scope handles failures
+first, turning them into values, and only then runs the finalizers.
+
+\begin{definition}[Scope \ele{Scope}{40}, \ele{Scope}{44}, \ele{Scope}{51}]
+$\kw{ensure}\,f = \send{\Scope\,\varphi}{\kw{ensure}(f)}$;
+$\kw{runAll}\,[\,] = \pure\,()$, $\kw{runAll}\,(f :: fs) = f \then
+\kw{runAll}\,fs$; and for $\rem{\Abort\,\varepsilon}{\rho}{\rho_1}$ and
+$\rem{\Scope\,\varphi}{\rho_1}{\varphi}$,
+\[
+\run^{\Scope}_{\varepsilon} : \Pd{\rho}{A} \to \Pd{\varphi}{(\Except\,\varepsilon\,A)},\qquad
+\begin{aligned}
+\run^{\Scope}_\varepsilon\,x &= \cataS{\mathit{fin}}{\mathit{reg}}{[\,]}(\run_\varepsilon\,x),\\
+\mathit{fin}\,fs\,v &= \kw{runAll}\,fs \then \pure\,v,\qquad
+\mathit{reg}\,fs\,\kw{ensure}(f)\,k = k\,(f :: fs)\,().
+\end{aligned}
+\]
+\end{definition}
+
+The list of finalizers is kept newest first, so $\kw{runAll}$ releases in
+reverse order of acquisition.
+
+\begin{theorem}[Laws of scopes]\label{thm:scope}
+For blocks of row $\Scope\,\varphi :: \Abort\,\varepsilon :: \varphi$ and all
+$f, g : \Pd{\varphi}{\Unit}$:
+\begin{enumerate}
+\item $\run^{\Scope}_\varepsilon(\kw{ensure}\,f \then \pure\,a) = f \then
+  \pure(\ok\,a)$. \leanref{\nm{run\_ensure\_pure} \ele{Scope}{67}}
+\item $\run^{\Scope}_\varepsilon(\kw{ensure}\,f \then \fail\,x \bind k) = f
+  \then \pure(\err\,x)$: a finalizer registered before a failure runs.
+  \leanref{\nm{run\_ensure\_fail} \ele{Scope}{75}}
+\item $\run^{\Scope}_\varepsilon(\kw{ensure}\,f \then \kw{ensure}\,g \then
+  \pure\,a) = g \then f \then \pure(\ok\,a)$: newest first.
+  \leanref{\nm{run\_ensure\_ensure} \ele{Scope}{81}}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Each side reduces by computation to $\kw{runAll}\,L \bind (\lambda\_.\
+\pure\,v)$, with $L = [f]$, $[f]$ and $[g, f]$ and $v = \ok\,a$, $\err\,x$,
+$\ok\,a$. The inner $\run_\varepsilon$ re-suspends $\kw{ensure}$ as a miss,
+turns $\pure\,a$ into $\pure(\ok\,a)$, and turns $\fail\,x \bind k$ into
+$\pure(\err\,x)$ while discarding $k$; the outer handler has already pushed
+$f$ when the failure arrives. Then $\kw{runAll}\,[f] = f \then \pure\,()$ and
+associativity give the right-hand sides.
+\end{proof}
+
+These laws are proved for the standard shape of a block's row, not for an
+arbitrary row containing the two effects: the general statement relates
+removal evidence in two different rows ($\rho$ and $\rho_1$), which the
+classes of \cref{sec:rows} do not express. Ele's example of two files, opened
+in order and closed in reverse, is a theorem in both outcomes \ele{Examples}{350},
+\ele{Examples}{354}:
+\[
+\kw{trace}\ \kw{twoFiles} = \begin{cases}
+([\kw{open}\ a, \kw{open}\ b, \kw{use}, \kw{close}\ b, \kw{close}\ a],\ \ok\,()) & \text{on success},\\
+([\kw{open}\ a, \kw{open}\ b, \kw{close}\ b, \kw{close}\ a],\ \err\,\texttt{"boom"}) & \text{on failure}.
+\end{cases}
+\]
+
+\begin{remark}[Handler order]
+The same consideration decides what survives a failure in general: handling
+$\Abort$ \emph{inside} $\Emit$ keeps the output written before the failure,
+while handling it \emph{outside} loses it, because the failure discards the
+pair that the output handler would have returned. Ele's examples check both
+orders. This is the familiar non-commutativity of exceptions with state and
+output \cite{plotkin-power}, made visible as the order of two function
+applications.
+\end{remark}
+
+%=============================================================================
+\section{Concurrency}\label{sec:concurrency}
+%=============================================================================
+
+\subsection{Fibers on a scheduler written as a handler}
+
+\begin{definition}[$\Async$ \ele{Async}{50}]
+$\Async$ has operations $\kw{fork} : \Bool$, $\kw{yield} : \Unit$,
+$\kw{done} : \Emp$, $\kw{awaitAll} : \Unit$ and $\kw{sleep}(n) : \Unit$.
+\end{definition}
+
+\paragraph{Fork returns twice.}
+An operation cannot carry a computation of its own row, the same obstacle
+that stratified scopes. So $\kw{fork}$ works like Unix \texttt{fork()}: it
+returns $\kw{true}$ in the new fiber and $\kw{false}$ in the parent, and the
+scheduler resumes the \emph{same} continuation with both values, which a
+continuation, being a function, allows. The child's body lives in the
+continuation:
+\[
+\kw{fork}\,c = \send{\Async}{\kw{fork}} \bind \lambda b.\ \text{if } b \text{ then } c \then \kw{done} \text{ else } \pure\,(). \tag*{\ele{Async}{73}}
+\]
+This is the multi-shot use of continuations that also underlies
+nondeterminism (Kyo's \texttt{Choice}), and the resumption-passing
+concurrency of Claessen \cite{claessen}.
+
+\paragraph{Fuel.}
+A scheduler moves between fibers: it does not recurse on a sub-tree of one
+computation, so its termination is not structural, and in general a program
+with a fiber that never stops does not terminate. Rather than leave the model
+for \texttt{partial}, the scheduler takes \emph{fuel}, one unit per scheduling
+step, and gives no result when it runs out. The alternatives are a
+coinductive type of computations, as in interaction trees \cite{itrees} or
+Capretta's delay monad \cite{capretta}, which Lean does not support natively,
+or well-founded recursion on a measure, which a general program does not
+have. Fuel keeps the model total and every statement about it decidable by
+computation; the runtime of \cref{sec:runtime} needs none.
+
+\begin{definition}[Scheduler \ele{Async}{80}, \ele{Async}{100}]\label{def:sched}
+For $\rem{\Async}{\rho}{\rho'}$, a \emph{configuration} is the main fiber's
+result so far $\mathit{res} : \kw{Option}\,A$ and a queue $Q$ of fibers
+$(m, x)$, where $m : \Bool$ marks the main fiber and $x : \Pd{\rho}{A}$.
+$\step_n(\mathit{res}, Q) : \Pd{\rho'}{(\kw{Option}\,A)}$ is defined by
+recursion on the fuel $n$:
+\begin{align*}
+\step_n(\mathit{res}, [\,]) &= \pure\ \mathit{res}\\
+\step_0(\mathit{res}, \_ :: \_) &= \pure\ \none\\
+\step_{n+1}(\mathit{res}, (m, \pure\,a) :: Q) &=
+  \step_n(\text{if } m \text{ then } \some\,a \text{ else } \mathit{res},\ Q)
+\end{align*}
+and, for $\step_{n+1}(\mathit{res}, (m, \susp(u,k)) :: Q)$, by cases on
+$\view\,u$:
+\[
+\begin{array}{@{}l@{\quad}l@{}}
+\hit(\kw{fork}) & \step_n(\mathit{res},\ (m, k\,\kw{false}) :: Q \cdot [(\kw{false}, k\,\kw{true})])\\
+\hit(\kw{yield}),\ \hit(\kw{sleep}(\_)) & \step_n(\mathit{res},\ Q \cdot [(m, k\,())])\\
+\hit(\kw{done}) & \step_n(\mathit{res},\ Q)\\
+\hit(\kw{awaitAll}) & \step_n(\mathit{res}, [(m, k\,())]) \text{ if } Q = [\,];\ 
+  \text{else } \step_n(\mathit{res},\ Q \cdot [(m, \susp(u,k))])\\
+\miss(u') & \susp(u',\ \lambda x.\ \step_n(\mathit{res}, (m, k\,x) :: Q))
+\end{array}
+\]
+Finally $\run^{\Async}_n\,x = \step_n(\none, [(\kw{true}, x)])$.
+\end{definition}
+
+The front fiber runs until it yields, waits or ends; a forked child joins the
+back of the queue; the run ends when the queue is empty, with the main
+fiber's result, so no fiber outlives the run (structured concurrency). The
+last case makes the scheduler a \emph{handler}: an operation of any other
+effect is re-suspended in the residual row, so output, state and failures of
+all fibers reach the handlers further out in the order the scheduler runs
+them. A failure that a fiber does not handle therefore ends the whole run. In
+the model $\kw{sleep}$ is a $\kw{yield}$, there being no clock, and
+$\kw{awaitAll}$ waits by rejoining the queue.
+
+\begin{proposition}[Laws of the scheduler]
+For $\rem{\Async}{\rho}{\rho'}$:
+$\run^{\Async}_0\,x = \pure\,\none$;
+$\run^{\Async}_{n+1}(\pure\,a) = \pure(\some\,a)$;
+and with no other fiber, $\kw{yield}$ and $\kw{awaitAll}$ cost one step:
+$\run^{\Async}_{n+1}(\kw{yield} \bind k) = \run^{\Async}_n(k\,())$, and
+likewise for $\kw{awaitAll}$.
+\leanref{\nm{run\_zero} \ele{Async}{106}, \nm{run\_pure} \ele{Async}{109},
+\nm{run\_yield\_bind} \ele{Async}{114}, \nm{run\_awaitAll\_bind} \ele{Async}{119}}
+\end{proposition}
+\begin{proof}
+By the defining equations; the last two use coherence to see the operation
+as a hit, as in the $\beta$-law, and the second needs a case split on $n$ to
+expose the empty queue after the main fiber finishes.
+\end{proof}
+
+These laws are modest; the substance of the scheduler is in its behaviour on
+examples, which Ele states as theorems proved by evaluation. With two workers
+that each emit a value, yield, and emit again, and a main fiber that waits
+for both \ele{Examples}{358}, \ele{Examples}{362}:
+\begin{align*}
+\kw{trace}_{100}\,\kw{twoWorkers} &= ([a_1, b_1, a_2, b_2, \kw{main\ done}],\ \some\,()),\\
+\kw{trace}_{6}\,\kw{twoWorkers} &= ([a_1, b_1],\ \none) \qquad\text{(out of fuel: the work so far is kept)}.
+\end{align*}
+
+\subsection{Handler order is the memory model}\label{sec:memory}
+
+Because $\kw{fork}$ resumes one continuation twice, the place of a state
+handler relative to the scheduler decides whether fibers share the state or
+copy it. Let $\kw{counter}$ fork two fibers that each perform
+$\kw{update}(+1)$ on a $\Var\,\Nat$, wait for both, and return
+$\kw{get}$.
+
+\begin{theorem}[\ele{Examples}{370}, \ele{Examples}{374}]\label{thm:memory}
+\begin{align*}
+\run^{\Var}_0(\run^{\Async}_{100}\,\kw{counter}) &= (2,\ \some\,2)
+  && \text{state handled outside the scheduler: shared;}\\
+\run^{\Async}_{100}(\run^{\Var}_0\,\kw{counter}) &= \some\,(0,\ 0)
+  && \text{state handled inside it: copied for each fiber.}
+\end{align*}
+\leanref{\nm{counter\_shared}, \nm{counter\_copied}}
+\end{theorem}
+\begin{proof}
+By evaluation in the kernel (\texttt{rfl}). The reason is visible in the
+definitions. Outside, the scheduler handles first: $\Var$'s operations are
+misses for it and are re-suspended one at a time, in the order the fibers
+run, and $\Var$'s handler then threads one state through that single
+sequence. Inside, $\Var$'s handler runs first and threads its state through
+each continuation (\cref{def:handle}): $\kw{fork}$ is a miss for it, so it is
+re-suspended with a continuation that has captured the current state, and
+the scheduler's resuming that continuation twice gives each fiber its own
+copy, as memory is copied by \texttt{fork()}.
+\end{proof}
+
+The general statement, that for any program the outer order shares and the
+inner order copies, needs a notion of program equivalence up to scheduling
+that the development does not yet have; the theorem is stated on the example
+that shows it.
+
+\subsection{Collecting results in parallel}
+
+$\kw{collectAll}_\varepsilon\,[x_1,\dots,x_n]$ \ele{Collect}{46} runs each
+$x_i$ in its own fiber and returns their results in order, Kyo's
+\texttt{Async.collectAll} and ZIO's \texttt{foreachPar}. Each fiber catches
+its own $\varepsilon$ failure, stores $\ok\,v$ or $\err\,y$ with its index in
+shared \emph{slots}, a $\Var$ of indexed results; after $\kw{awaitAll}$, the
+results are read back in index order, and the first failure by position is
+raised again in the caller. By \cref{thm:memory} the slots must be handled
+outside the scheduler, and this requirement is visible in the row. Two
+theorems record the behaviour on typed errors \ele{Examples}{365},
+\ele{Examples}{379}: a child's unhandled failure fails the run, while under
+$\kw{collectAll}$, of three chunks of which the second fails, the others
+finish and the error then reaches the caller,
+\[
+\kw{trace}\,(\kw{synthAll}\ 2) = ([\kw{start}_1, \kw{start}_2, \kw{start}_3, \kw{end}_1, \kw{end}_3],\ \err\ \texttt{"chunk 2 failed"}).
+\]
+
+\subsection{Typed channels}\label{sec:chan}
+
+\begin{definition}[$\Chan$ \ele{Chan}{40}, \ele{Chan}{49}]
+A channel handle $\kw{ChanId}\,\tau$ is a number tagged with the type of its
+messages. $\Chan\,\tau$ has $\kw{make} : \kw{ChanId}\,\tau$,
+$\kw{send}(c, v) : \Unit$ and $\kw{recv}(c) : \tau$.
+\end{definition}
+
+The type in the handle flows from $\kw{make}$ to every use, as in Go's
+\texttt{chan T}, so sending a value of the wrong type does not type-check.
+Channels are unbounded: $\kw{send}$ never waits, $\kw{recv}$ waits for a
+value. Waiting is the scheduler's business: a fiber blocked on $\kw{recv}$
+must be set aside and woken by a later $\kw{send}$, and a handler outside the
+scheduler cannot pause a fiber. So channels are handled by an extension of
+the scheduler.
+
+\begin{definition}[Scheduler with channels \ele{Chan}{74}, \ele{Chan}{114}]
+A configuration adds to $(\mathit{res}, Q)$ a list $W$ of waiting fibers
+$(c, m, \kappa)$ with $\kappa : \tau \to \Pd{\rho}{A}$, oldest first, and the
+channels' buffers $B$, a list indexed by channel number. With
+$\rem{\Async}{\rho}{\rho_1}$ and $\rem{\Chan\,\tau}{\rho_1}{\rho_2}$, the
+cases of \cref{def:sched} are kept, and a $\Chan$ operation of the front
+fiber $(m, \susp(u,k))$ gives, with $k'$ its continuation:
+\[
+\begin{array}{@{}l@{\quad}l@{}}
+\kw{make} & \text{continue } k'\,|B| \text{ at the front},\ B := B \cdot [[\,]]\\
+\kw{send}(c, v) & \text{if a fiber } (c, m', \kappa) \text{ waits on } c\text{: remove it, continue } k'\,() \text{ at the front},\\
+  & \quad\text{and put } (m', \kappa\,v) \text{ at the back; otherwise append } v \text{ to } B_c \text{ and continue } k'\,()\\
+\kw{recv}(c) & \text{if } B_c = v :: vs\text{: } B_c := vs, \text{ continue } k'\,v \text{ at the front};\
+  \text{otherwise add } (c, m, k') \text{ to } W
+\end{array}
+\]
+As before, the run ends when the queue is empty, with $\pure\,\mathit{res}$.
+\end{definition}
+
+\paragraph{Deadlock.}
+When every fiber still running waits on a channel, the queue is empty and
+nothing can happen again. The run then ends, with the main fiber's result if
+it had finished and none otherwise; a deadlock is detected instead of
+spending fuel.
+
+\begin{proposition}[Laws of channels \ele{Chan}{122}, \ele{Chan}{128}]
+A fiber alone that receives on a fresh channel ends the run without a
+result: $\run^{\Chan}_{n+2}(\kw{make} \bind \lambda c.\ \kw{recv}\,c \bind k)
+= \pure\,\none$. A value sent and then received by the same fiber comes back:
+$\run^{\Chan}_{n+3}(\kw{make} \bind \lambda c.\ \kw{send}\,c\,v \then
+\kw{recv}\,c \bind k) = \step_n(\none, [(\kw{true}, k\,v)], [\,], [[\,]])$.
+\leanref{\nm{run\_make\_recv}, \nm{run\_send\_recv}}
+\end{proposition}
+\begin{proof}
+By computation; the first after a case split on $n$.
+\end{proof}
+
+Two more examples are theorems \ele{Examples}{384}, \ele{Examples}{387}: a
+server fiber that doubles requests on one channel and replies on another
+answers $[2,4,6]$ to $[1,2,3]$, and a main fiber receiving on a channel that
+no one sends to ends the run with $\none$.
+
+%=============================================================================
+\section{Running for real}\label{sec:runtime}
+%=============================================================================
+
+The model interprets effects by handlers into values. The runtime is where
+the remaining effects meet the world.
+
+\begin{definition}[Executors \ele{Runtime}{72}, \ele{Runtime}{80}]
+An executor for a row is a way to perform each of its operations in $\IO$:
+$\kw{Exec}\,\rho = (u : \U{\rho}) \to \IO\,(\R{\rho}(u))$, built from
+$\kw{Exec}\,[\,]$ (vacuous) and one function $(o : \Op_e) \to
+\IO\,(\Rt_e(o))$ per effect.
+\end{definition}
+
+An executor is an algebra for the residual row in $\IO$. $\kw{runFiber}$
+\ele{Runtime}{105} folds a computation of a row with $\rem{\Async}{\rho}{\rho'}$
+into $\IO$: $\kw{fork}$ starts a Lean task for the $\kw{true}$ branch and
+continues with $\kw{false}$; $\kw{awaitAll}$ waits for the tasks the current
+fiber forked; $\kw{sleep}$ sleeps; any other operation is performed by the
+executor and its result passed to the continuation. $\kw{runFiber}$ is
+structurally recursive like a handler. A fiber's task ends only after the
+fibers it forked, so here too no fiber outlives the run; the one
+\texttt{partial} definition in the development is the loop that waits for a
+set of tasks that may grow while it waits \ele{Runtime}{95}.
+
+\paragraph{One program, several interpretations.}
+A program written against a row runs unchanged on the pure scheduler, with
+pure handlers for the other effects, or on the runtime, with executors: $\Var$
+on a shared reference, $\Chan$ on Lean's \texttt{Std.Channel} (a
+$\kw{recv}$ blocks its fiber's task), $\Http$ over \texttt{curl}, and so on.
+$\kw{collectAll}$ gives the same results in both.
+
+\paragraph{Errors and defects.}
+Ele provides no executor for $\Abort$: a program is run after its typed
+errors are handled, so they come back as values, while $\IO$'s own errors
+remain exceptions. The two are kept apart, as ZIO keeps failures apart from
+defects \cite{zio}.
+
+\paragraph{Atomicity.}
+In the model, fibers switch only at $\kw{yield}$, $\kw{sleep}$, $\kw{fork}$,
+$\kw{done}$ and $\kw{awaitAll}$, so $\kw{get}$ followed by $\kw{set}$ is
+atomic. On real threads it is not. In a local run, 1{,}000 fibers each
+incrementing a shared counter by $\kw{get}$, $\kw{yield}$, $\kw{set}$ counted
+$236$; with the single operation $\kw{update}$, which the executor performs
+atomically, $20$ of $20$ runs of $1{,}000$ fibers counted exactly $1{,}000$.
+This is why $\kw{update}$ is an operation of $\Var$ and not a derived form.
+
+\paragraph{Adequacy.}
+The runtime is not proved to agree with the model. A statement would have to
+be relative to schedules: for programs whose fibers do not race on shared
+state, the runtime's result should be the model's for some fuel. This is
+future work (\cref{sec:future}).
+
+%=============================================================================
+\section{Case study: a text-to-speech tool}\label{sec:tts}
+%=============================================================================
+
+\texttt{ele-tts} voices a podcast script, lines \texttt{Speaker:~text}, with
+Gemini's multi-speaker speech generation, and has been used to voice the
+Read the Verse episode on Pi\.{n}gala. Its program is written against a
+\emph{domain} effect,
+\[
+\Speech = (\{\kw{synth}(ts) \mid ts \text{ a chunk of turns}\},\ \_ \mapsto
+\Except\,\kw{TtsError}\,\kw{Bytes}), \tag*{\tts{Speech}{34}}
+\]
+and its type mentions neither HTTP nor the provider
+\tts{Speech}{106}, \tts{Speech}{131}:
+\[
+\kw{synthesize} : \Pd{[\Async, \Speech, \kw{Cache}, \kw{Slots}, \Abort\,\kw{TtsError}, \kw{Console}]}{\kw{Bytes}} .
+\]
+It parses and chunks the script, skips chunks already in the cache (so an
+interrupted run resumes), synthesizes the rest in parallel \emph{lanes} that
+keep to the provider's quota of requests per minute, and joins the audio in
+order into one WAV file.
+
+\paragraph{Reinterpretation.}
+The provider is a handler that interprets $\Speech$ in terms of a lower-level
+effect, the service pattern of Kyo and ZIO:
+\[
+\kw{viaGemini} : \Pd{\rho}{A} \to \Pd{\Http :: \rho'}{A}
+\quad (\rem{\Speech}{\rho}{\rho'}),\qquad
+\kw{viaGemini} = \cata{\pure}{\lambda\,\kw{synth}(ts)\,k.\ \kw{request}(ts) \bind k} \circ \lift
+\tag*{\tts{Gemini}{133}}
+\]
+where $\kw{request}(ts)$ sends one HTTP request, retries rate limits and
+server errors with backoff, and turns $\Http$'s errors into $\kw{TtsError}$s,
+once. The program is tested at two levels, with no network: against a fake
+$\Speech$ (chunking, lanes, the cache, a failing chunk), and, through
+$\kw{viaGemini}$, against a fake $\Http$ (the request's format, a $400$ not
+retried, a $429$ retried, a response without audio).
+
+\paragraph{Proved invariants.}
+The parts of the tool with a specification are proved.
+
+\begin{definition}[Chunking \tts{Script}{119}, \tts{Script}{130}]
+A list of turns is $\kw{AtMostTwo}$ if no three of its turns have three
+different speakers. $\kw{chunk}_{\max} = \kw{go}([\,], 0)$, where
+$\kw{go}(\mathit{cur}, s, t :: ts)$ adds $t$ to the current chunk $\mathit{cur}$
+(kept newest first, of size $s$) if $\mathit{cur}$ is empty, or if
+$s + |t| \le \max$ and $\kw{AtMostTwo}(t :: \mathit{cur})$, and otherwise
+closes $\mathit{cur}$ and starts $[t]$; $\kw{go}(\mathit{cur}, s, [\,])$
+closes $\mathit{cur}$ if it is not empty.
+\end{definition}
+
+\begin{theorem}[Chunking \tts{Script}{151}, \tts{Script}{171}, \tts{Script}{213}]\label{thm:chunk}
+For all $\max$ and turns $ts$:
+(1) $\kw{flatten}(\kw{chunk}_{\max}\,ts) = ts$: every turn exactly once, in
+order; (2) no chunk is empty; (3) every chunk is $\kw{AtMostTwo}$, so fits one
+request, Gemini taking at most two speakers per request.
+\leanref{\nm{chunk\_flatten}, \nm{chunk\_ne\_nil}, \nm{chunk\_atMostTwo}}
+\end{theorem}
+\begin{proof}
+Each by induction on the remaining turns, generalizing the current chunk and
+its size. (1) The invariant is $\kw{flatten}(\kw{go}(\mathit{cur}, s, ts)) =
+\kw{reverse}\,\mathit{cur} \cdot ts$; both branches of the step preserve it.
+(2) A closed chunk is $\kw{reverse}\,\mathit{cur}$ with $\mathit{cur}$ non-empty,
+since a turn is added only when $\mathit{cur}$ is empty or by the second
+condition, which keeps it non-empty, and the last chunk is closed only if
+non-empty. (3) The invariant is $\kw{AtMostTwo}(\mathit{cur})$: a single turn
+satisfies it; a turn is added to a non-empty chunk only if the result
+satisfies it; and $\kw{AtMostTwo}$ is stated by membership, so it is
+preserved by reversal.
+\end{proof}
+
+\begin{theorem}[Audio \tts{Audio}{76}, \tts{Audio}{81}, \tts{Audio}{100}]
+The WAV header is $44$ bytes; $|\kw{wav}(p)| = 44 + |p|$; and joining
+$n$ chunks with $g$ bytes of silence between consecutive ones gives
+$|\kw{join}_g(p_1,\dots,p_n)| = \sum_i |p_i| + g\,(n-1)$.
+\leanref{\nm{header\_length}, \nm{wav\_size}, \nm{join\_size}}
+\end{theorem}
+\begin{proof}
+The header is a fixed list of fields; its length is $44$ by computation, with
+the lengths of the little-endian fields stated separately so that the proof
+need not evaluate the bytes. The second follows from the length of an
+appended array. The third is by induction on the list, with the cases of
+none, one, and at least two chunks.
+\end{proof}
+
+%=============================================================================
+\section{Related work}
+%=============================================================================
+
+\paragraph{Algebraic effects and handlers.}
+Ele's computations are the free models of the algebraic theories of Plotkin
+and Power \cite{plotkin-power}, and its handlers the folds of Plotkin and
+Pretnar \cite{plotkin-pretnar, pretnar-tutorial}; laws such as those of
+$\Var$ hold in the handlers, not in the free model. Extensible effects
+\cite{extensible} and freer monads \cite{freer} give the library encoding in
+Haskell; Ele's departure is to compute the result type from the operation,
+following containers \cite{containers}, which keeps computations in the
+lowest universe. Swierstra's data types \`a la carte \cite{alacarte} find
+injections into a sum by type classes, as Ele's membership does, and
+Idris's \texttt{Effects} \cite{brady} uses list-indexed effects with
+automatically found proofs of membership in a dependently typed language.
+
+\paragraph{Row-typed effect languages.}
+Koka \cite{koka} and Effekt \cite{effekt} have effect rows or capabilities in
+the language, with inference; Kyo \cite{kyo} and Effect-TS \cite{effect-ts}
+recover similar ergonomics in a library through intersection and union
+types. Ele obtains handling anywhere in the row from type-class resolution,
+at the price of ordered rows and explicit lifting.
+
+\paragraph{Scoped and higher-order effects.}
+Operations whose arguments are computations, such as catching or local
+environments, are the subject of effect handlers in scope \cite{wu-scope}
+and of hefty algebras \cite{hefty}. Ele avoids them in two ways: $\kw{tryCatch}$
+is not an operation but is defined by handling and weakening, and $\Scope$
+carries computations of a \emph{different}, earlier row, a stratification
+that the container encoding makes possible.
+
+\paragraph{Concurrency and non-termination.}
+Resumption-based concurrency goes back to Claessen's poor man's concurrency
+monad \cite{claessen}, whose scheduler is a function of a queue of
+continuations, as Ele's is. Interaction trees \cite{itrees} model effectful,
+possibly non-terminating programs coinductively in Coq, and the delay monad
+\cite{capretta} models general recursion; Ele chooses inductive, finite trees
+and fuel, so that every statement is decided by computation, and leaves
+non-termination to the runtime. ZIO \cite{zio} and Kyo implement fibers on
+the JVM; cats-effect \cite{cats-effect} grounds them in type classes with
+laws, which are checked by property-based tests \cite{cats-effect}; Ele
+states the corresponding laws as theorems, checked whenever the code is
+built.
+
+%=============================================================================
+\section{Limitations and future work}\label{sec:future}
+%=============================================================================
+
+\begin{itemize}
+\item \textbf{Generality of some laws.} The laws of scopes are proved for the
+  standard row of a block, and the memory-model and $\kw{collectAll}$
+  behaviours on examples. General statements need facts relating removal
+  evidence across rows, and an equivalence of programs up to scheduling.
+\item \textbf{Fairness.} Under the round-robin scheduler, every ready fiber
+  should eventually run, given enough fuel. This is not yet proved: it needs a
+  measure on configurations.
+\item \textbf{Adequacy of the runtime.} The runtime should agree with the
+  model for programs without races on shared state.
+\item \textbf{Ergonomics.} Rows are ordered, widening is explicit, and some
+  handlers need their effect's type named ($\run_\varepsilon$,
+  $\run^{\Chan}_\tau$) where nothing else determines it. The result slots
+  of $\kw{collectAll}$ appear in the row of every program that uses it.
+\item \textbf{Performance.} Interpreting trees allocates per operation and is
+  quadratic on left-nested binds. A faster kernel can be attached with
+  \texttt{@[implemented\_by]} behind the same definitions, so that the proofs
+  stay about the reference model.
+\item \textbf{Two verticals.} An application stack is judged by what is built
+  on it. The first vertical is agents: interoperating with language models
+  and tools as Kyo's \texttt{kyo-ai} does, as typed effects with structured
+  outputs, so that agent programs get the same proved laws. The second is the
+  one begun here: writing and voicing radio talk-show scripts end to end,
+  from script to audio.
+\item \textbf{Next application.} The planned end target is a port of a
+  reproduction of $\lambda$-RLM \cite{lambda-rlm} from Kyo: recursive
+  decomposition with language-model calls as the only neural leaf. In Lean
+  the executor's termination is checked by the compiler, and a bound on the
+  number of model calls can be stated and proved by a handler that counts
+  them.
+\end{itemize}
+
+\appendix
+%=============================================================================
+\section{All results}\label{app:table}
+%=============================================================================
+
+Every result of the paper, with its Lean name and the axioms it depends on, as
+reported by \texttt{\#print axioms}: \textsf{p} is \nm{propext}, \textsf{q}
+\nm{Quot.sound} (function extensionality), \textsf{c} \nm{Classical.choice}
+(through the tactics \nm{simp} and \nm{omega} on decidable propositions); a
+dash means none.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{\qquad}lll@{}}
+\toprule
+Result & Lean & Ax. & Result & Lean & Ax.\\
+\midrule
+\ref{prop:monad} & \nm{bind\_pure} & q & \ref{thm:resource}(1) & \nm{ensuring\_pure} & --\\
+\ref{prop:monad} & \nm{bind\_assoc} & q & \ref{thm:resource}(2) & \nm{ensuring\_fail\_bind} & pq\\
+\ref{thm:beta} & \nm{handle\_send\_bind} & pq & \ref{thm:resource}(3) & \nm{acquireRelease\_fail} & pq\\
+\ref{thm:beta} & \nm{handleS\_send\_bind} & pq & \ref{thm:resource}(4) & \nm{acquireRelease\_acquire\_fail} & q\\
+\ref{thm:fusion} & \nm{handle\_bind} & pq & \ref{thm:scope}(1--3) & \nm{run\_ensure\_\{pure,fail,ensure\}} & pq\\
+\ref{thm:commute} & \nm{handle\_bind\_ret} & pq & \S\ref{sec:concurrency} & \nm{Async.run\_zero}, \nm{run\_pure} & --\\
+\ref{thm:abort}(1) & \nm{fail\_bind} & q & \S\ref{sec:concurrency} & \nm{run\_yield\_bind}, \nm{run\_awaitAll\_bind} & p\\
+\ref{thm:abort}(2) & \nm{run\_fail\_bind} & q & \S\ref{sec:chan} & \nm{run\_make\_recv}, \nm{run\_send\_recv} & p\\
+\ref{thm:abort}(2) & \nm{Abort.run\_pure} & -- & \ref{thm:memory} & \nm{counter\_shared}, \nm{counter\_copied} & p\\
+\ref{thm:abort}(3) & \nm{recover\_fail} & q & examples & 10 further theorems by \texttt{rfl} & p\\
+\ref{thm:abort}(4) & \nm{tryCatch\_fail\_bind} & q & \ref{thm:chunk} & \nm{chunk\_flatten}, \nm{chunk\_ne\_nil} & pcq\\
+\ref{thm:abort}(4) & \nm{tryCatch\_pure} & -- & \ref{thm:chunk} & \nm{chunk\_atMostTwo} & pcq\\
+\ref{thm:abort}(5) & \nm{mapError\_fail} & q & \S\ref{sec:tts} & \nm{header\_length} & --\\
+\ref{thm:env} & \nm{Env.run\_get\_bind}, \nm{run\_bind} & pq & \S\ref{sec:tts} & \nm{wav\_size}, \nm{join\_size} & pq\\
+\ref{thm:var} & \nm{run\_set\_get}, \nm{set\_set}, \nm{update} & pq & \S\ref{sec:basic} & \nm{runFrom\_emit\_bind}, \nm{runForeach\_emit\_bind} & pq\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{thebibliography}{99}\small
+
+\bibitem{containers} M.~Abbott, T.~Altenkirch, N.~Ghani.
+\newblock Containers: constructing strictly positive types.
+\newblock \emph{Theoretical Computer Science} 342(1), 2005.
+
+\bibitem{hefty} C.~Bach Poulsen, C.~van der Rest.
+\newblock Hefty algebras: modular elaboration of higher-order algebraic effects.
+\newblock \emph{POPL}, 2023.
+
+\bibitem{effekt} J.~I.~Brachth\"auser, P.~Schuster, K.~Ostermann.
+\newblock Effects as capabilities: effect handlers and lightweight effect polymorphism.
+\newblock \emph{OOPSLA}, 2020.
+
+\bibitem{brady} E.~Brady.
+\newblock Programming and reasoning with algebraic effects and dependent types.
+\newblock \emph{ICFP}, 2013.
+
+\bibitem{capretta} V.~Capretta.
+\newblock General recursion via coinductive types.
+\newblock \emph{Logical Methods in Computer Science} 1(2), 2005.
+
+\bibitem{cats-effect} Typelevel.
+\newblock cats-effect.
+\newblock \url{https://typelevel.org/cats-effect/}.
+
+\bibitem{claessen} K.~Claessen.
+\newblock A poor man's concurrency monad.
+\newblock \emph{Journal of Functional Programming} 9(3), 1999.
+
+\bibitem{effect-ts} Effect.
+\newblock Effect-TS.
+\newblock \url{https://effect.website/}.
+
+\bibitem{freer} O.~Kiselyov, H.~Ishii.
+\newblock Freer monads, more extensible effects.
+\newblock \emph{Haskell Symposium}, 2015.
+
+\bibitem{extensible} O.~Kiselyov, A.~Sabry, C.~Swords.
+\newblock Extensible effects: an alternative to monad transformers.
+\newblock \emph{Haskell Symposium}, 2013.
+
+\bibitem{kyo} F.~Brasil and contributors.
+\newblock Kyo: toolkit for Scala development.
+\newblock \url{https://github.com/getkyo/kyo}.
+
+\bibitem{koka} D.~Leijen.
+\newblock Koka: programming with row polymorphic effect types.
+\newblock \emph{MSFP}, 2014.
+
+\bibitem{lean4} L.~de Moura, S.~Ullrich.
+\newblock The Lean 4 theorem prover and programming language.
+\newblock \emph{CADE}, 2021.
+
+\bibitem{plotkin-power} G.~Plotkin, J.~Power.
+\newblock Algebraic operations and generic effects.
+\newblock \emph{Applied Categorical Structures} 11, 2003.
+
+\bibitem{plotkin-pretnar} G.~Plotkin, M.~Pretnar.
+\newblock Handlers of algebraic effects.
+\newblock \emph{ESOP}, 2009.
+
+\bibitem{pretnar-tutorial} M.~Pretnar.
+\newblock An introduction to algebraic effects and handlers.
+\newblock \emph{MFPS}, 2015.
+
+\bibitem{lambda-rlm} V.~Srinivasan.
+\newblock kyo-lambda-rlm: an experimental reproduction of $\lambda$-RLM on Kyo.
+\newblock \url{https://github.com/vwulf/kyo-lambda-rlm}.
+
+\bibitem{alacarte} W.~Swierstra.
+\newblock Data types \`a la carte.
+\newblock \emph{Journal of Functional Programming} 18(4), 2008.
+
+\bibitem{wu-scope} N.~Wu, T.~Schrijvers, R.~Hinze.
+\newblock Effect handlers in scope.
+\newblock \emph{Haskell Symposium}, 2014.
+
+\bibitem{itrees} L.~Xia, Y.~Zakowski, P.~He, C.-K.~Hur, G.~Malecha, B.~C.~Pierce, S.~Zdancewic.
+\newblock Interaction trees: representing recursive and impure programs in Coq.
+\newblock \emph{POPL}, 2020.
+
+\bibitem{zio} ZIO.
+\newblock ZIO: type-safe, composable asynchronous and concurrent programming for Scala.
+\newblock \url{https://zio.dev/}.
+
+\end{thebibliography}
+\end{document}
