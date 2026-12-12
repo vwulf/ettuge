@@ -9,7 +9,9 @@ Runs `synthesize` with speech made by Gemini (`Speech.viaGemini`), on the real
 runtime: requests go through `curl`, progress is printed, and the result slots
 live in a shared `IO.Ref`. Typed errors come back as values and are reported.
 
-Voices default to `Kore` for the first speaker and `Puck` for the second.
+Voices come from the argument, then from the script's `Speakers:` line, then
+default to `Kore` for the first speaker and `Puck` for the second. Styles come
+from the script's `Style instructions:` line.
 -/
 
 namespace EleTts.Main
@@ -29,10 +31,12 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
   let some apiKey ← IO.getEnv "GEMINI_API_KEY"
     | IO.eprintln "GEMINI_API_KEY is not set"; return 2
   let script ← IO.FS.readFile scriptPath
-  let voices := voiceArg.map parseVoices |>.getD ((speakers (parse script)).zip ["Kore", "Puck"])
+  let chosen := (voiceArg.map parseVoices).getD [] ++ headerVoices script
+  let voices := chooseVoices (speakers (parse script)) chosen
+  let styles := headerStyles script
   let slots ← IO.mkRef ([] : List (Nat × Except TtsError ByteArray))
   let program := synthesize {} script
-    |> Speech.viaGemini { apiKey, voices }
+    |> Speech.viaGemini { apiKey, voices, styles }
     |> Abort.run TtsError
   match ← Runtime.run (Exec.cons Http.io (Exec.cons (Var.io slots) (Exec.cons Console.io Exec.nil))) program with
   | some (.ok wav) =>

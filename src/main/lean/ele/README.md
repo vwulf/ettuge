@@ -259,7 +259,15 @@ def runIncrements (n : Nat) : IO (Option Nat) := do
     GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Host=Kore,Guest=Puck]
 
 A script is `Speaker: text` lines (a line without a speaker continues the
-previous turn). The tool chunks the script, synthesizes the chunks in parallel
+previous turn). Lines starting with `===` are headings and are not spoken. A
+script may start with a header, one line per field:
+
+    Speakers: Mira (voice Sulafat), Arjun (voice Sadaltager)
+    Style instructions: Mira is warm. Arjun is dry. Both speak slowly.
+
+Voices given on the command line win over the header's. Each speaker's style is
+the sentences that start with their name plus the shared ones; it is sent as
+`speech_metadata.style` with every turn. The tool chunks the script, synthesizes the chunks in parallel
 fibers with `collectAll`, retries rate limits and server errors with
 exponential backoff, and joins the audio, in order, into one WAV file.
 

@@ -19,16 +19,21 @@ structure GeminiConfig where
   model   : String := "gemini-3.8-flash-tts"
   /-- A voice for each speaker. -/
   voices  : List (String × String)
+  /-- How each speaker should sound; sent with every turn, never spoken. -/
+  styles  : List (String × String) := []
   /-- How many times to retry a transient failure. -/
   retries : Nat := 4
 
 /-! ## Request and response -/
 
-def requestJson (voices : List (String × String)) (turns : List Turn) : Json :=
+def requestJson (voices styles : List (String × String)) (turns : List Turn) : Json :=
   let multi := voices.length > 1
   let part (t : Turn) : Json :=
-    if multi then Json.mkObj [("text", t.text), ("speech_metadata", Json.mkObj [("speaker", t.speaker)])]
-    else Json.mkObj [("text", t.text)]
+    let metadata : List (String × Json) :=
+      (if multi then [("speaker", (t.speaker : Json))] else [])
+        ++ ((styles.lookup t.speaker).map fun s => ("style", (s : Json))).toList
+    Json.mkObj <| ("text", (t.text : Json)) ::
+      (if metadata.isEmpty then [] else [("speech_metadata", Json.mkObj metadata)])
   let voice (name : String) : Json :=
     Json.mkObj [("prebuiltVoiceConfig", Json.mkObj [("voiceName", name)])]
   let speech : Json :=
@@ -70,7 +75,7 @@ def viaGeminiChunk [Member Http es] [Member Async es] [Member Console es]
     method := "POST",
     url := s!"https://generativelanguage.googleapis.com/v1beta/models/{cfg.model}:generateContent",
     headers := [("x-goog-api-key", cfg.apiKey), ("Content-Type", "application/json")],
-    body := (requestJson cfg.voices turns).compress }
+    body := (requestJson cfg.voices cfg.styles turns).compress }
   let rec go : Nat → Nat → Pending es (Except TtsError ByteArray)
     | retries, delay => do
       match ← Http.attempt req with
