@@ -3,6 +3,8 @@
 *Started Dec 1, 2026 · Vishwas*
 
 > Second entry in the Read the Verse series, after [Piṅgala](pingala-read-the-verse.md). The Lean code is [`Pingala/MatraMeru.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/pingala/Pingala/MatraMeru.lean) in the same Lake project, built by CI. Its companion, [Read the Verse: Piṅgala, compiled](https://vwulf.github.io/ettuge/FP/pingala-literate/), runs every rule as literate Lean, with Lean's own output at each step. The Prakrit and Sanskrit in §2 were read Dec 2, 2026 from page images of Velankar's printed editions (on jainqq.org); the English follows Singh's translations. The paper version, [Read the Verse: Piṅgala's Algorithms on Syllable Patterns and Virahāṅka's *mātrā-meru*](pingala-paper.pdf) (PDF, 8 pages), gives every theorem and proof as mathematics, each linked to its Lean declaration.
+>
+> **Listen:** [Combinatorics of Pingala's tradition](https://open.spotify.com/episode/1g2oMHZEQtY8bsD5ld5zMN), an audio discussion of this entry and the previous one (20 min, *Shannon speaks* on Spotify).
 
 <!-- section-index:begin -->
 ## Contents {#contents}

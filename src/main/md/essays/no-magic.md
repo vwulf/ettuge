@@ -10,6 +10,10 @@ One theorem, 1 + 2 + … + n = n(n+1)/2, followed from a hand proof down to the 
 4. [Validating MiniLean](../FP/minilean-validation) *(work in progress)*: from property-based tests to differential testing against Lean's kernel to a soundness proof.
 5. [No Magic, Top Down](../FP/minilean-paper.pdf) *(paper, PDF, draft)*: the whole thread as one paper, from the calculation down to the kernel's inference rules, every formula linked to its line of Lean.
 
+## Podcast
+
+- [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) (28 min, *Shannon speaks* on Spotify): an audio overview of the thread, why a proof checked by Lean can be trusted, from the hand proof down to the kernel.
+
 ## Reference
 
 - [A Short Primer: The Words Used in No Magic and MiniLean](../FP/lean-primer): λ-terms, reduction, typing rules, inductive types and recursors on one page. Keep it open alongside the articles above.
