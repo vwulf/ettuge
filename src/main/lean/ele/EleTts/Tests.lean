@@ -97,9 +97,33 @@ def fourBytes : List Turn → Except TtsError ByteArray := fun _ => .ok ⟨#[0, 
   (finish (synthesize opts script |> Speech.runWith fun turns =>
     if turns.any (·.speaker == "Guest") then .error (.badResponse "no audio") else fourBytes turns)).2
 
--- A script with three speakers is rejected before any speech is made.
-#guard finish (synthesize opts "A: one\nB: two\nC: three" |> Speech.runWith fourBytes) matches
-  ([], .error _)
+/-! ## More than two speakers
+
+Gemini takes at most two speakers per request, so a chunk ends where a third
+speaker would join it, even when there is room for more text. -/
+
+def panel : String := "
+Speakers: Ravi (voice Puck), Lakshmi (voice Gacrux), Nikhil (voice Charon), Sharada (voice Kore)
+Ravi: Who checks the checker?
+Lakshmi: Is the logic consistent?
+Ravi: And the code?
+Nikhil: The code was the part that failed.
+Sharada: Which is rather worse.
+Nikhil: Much worse.
+"
+
+#guard ((chunk 1500 (parse panel)).map (·.map (·.speaker))) ==
+  [["Ravi", "Lakshmi", "Ravi"], ["Nikhil", "Sharada", "Nikhil"]]
+#guard (chunk 1500 (parse panel)).all fun c => decide (AtMostTwo c)
+#guard chooseVoices (speakers (parse panel)) (headerVoices panel) ==
+  [("Ravi", "Puck"), ("Lakshmi", "Gacrux"), ("Nikhil", "Charon"), ("Sharada", "Kore")]
+-- Without a header, speakers get the default voices in order.
+#guard chooseVoices ["A", "B", "C", "D"] [] ==
+  [("A", "Kore"), ("B", "Puck"), ("C", "Charon"), ("D", "Gacrux")]
+
+-- A script with four speakers is synthesized, two chunks here.
+#guard finish (synthesize {} panel |> Speech.runWith fourBytes) matches
+  (["6 turns in 2 chunks", _, _], .ok _)
 
 /-! ## The Gemini handler, with `Http` faked -/
 
@@ -142,6 +166,22 @@ def partsOf (voices styles : List (String × String)) (turns : List Turn) : Stri
 #guard partsOf [("Host", "Kore")] [("Host", "Warm.")] [⟨"Host", "Hi"⟩] ==
   "[{\"speech_metadata\":{\"style\":\"Warm.\"},\"text\":\"Hi\"}]"
 #guard partsOf [("Host", "Kore")] [] [⟨"Host", "Hi"⟩] == "[{\"text\":\"Hi\"}]"
+
+-- A request configures only its own chunk's speakers.
+def speakerConfigs (voices : List (String × String)) (turns : List Turn) : String :=
+  ((requestJson voices [] turns).getObjValD "generationConfig"
+    |>.getObjValD "speechConfig").compress
+
+def panelVoices : List (String × String) := chooseVoices (speakers (parse panel)) (headerVoices panel)
+
+#guard speakerConfigs panelVoices [⟨"Nikhil", "Hi"⟩, ⟨"Sharada", "Yo"⟩] ==
+  "{\"multiSpeakerVoiceConfig\":{\"speakerVoiceConfigs\":[" ++
+  "{\"speaker\":\"Nikhil\",\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":\"Charon\"}}}," ++
+  "{\"speaker\":\"Sharada\",\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":\"Kore\"}}}]}}"
+-- A chunk with one speaker gets that speaker's voice, alone.
+#guard speakerConfigs panelVoices [⟨"Lakshmi", "Hi"⟩] ==
+  "{\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":\"Gacrux\"}}}"
+#guard partsOf panelVoices [] [⟨"Lakshmi", "Hi"⟩] == "[{\"text\":\"Hi\"}]"
 
 -- A permanent error (400) is not retried: it becomes `TtsError.http`.
 #guard failsWith "EleTts.TtsError.http (Ele.HttpError.status 400"

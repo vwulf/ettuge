@@ -10,7 +10,9 @@ runtime: requests go through `curl`, progress is printed, and the result slots
 live in a shared `IO.Ref`. Typed errors come back as values and are reported.
 
 Voices come from the argument, then from the script's `Speakers:` line, then
-default to `Kore` for the first speaker and `Puck` for the second. Styles come
+default to `Kore`, `Puck`, `Charon`, `Gacrux`, … in order of first
+appearance. A script may have any number of speakers; each request carries at
+most two. Styles come
 from the script's `Style instructions:` line.
 -/
 

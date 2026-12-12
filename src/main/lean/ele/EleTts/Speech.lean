@@ -64,9 +64,8 @@ parallel, and join their audio in order into one WAV file. -/
 def synthesize (opts : Options) (script : String) : Pending Row ByteArray := do
   let turns := parse script
   if turns.isEmpty then Abort.fail (TtsError.script "no turns found (expected `Speaker: text` lines)")
-  let names := speakers turns
-  if names.length > 2 then
-    Abort.fail (TtsError.script s!"Gemini TTS takes at most 2 speakers, found {names}")
+  -- Each chunk has at most two speakers (`chunk_atMostTwo`), as Gemini's
+  -- multi-speaker TTS requires; a script may have more.
   let chunks := chunk opts.maxChunk turns
   Console.println s!"{turns.length} turns in {chunks.length} chunks"
   let pcms ← Async.collectAll TtsError <| chunks.zipIdx.map fun (c, i) => do
