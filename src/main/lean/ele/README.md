@@ -270,7 +270,15 @@ any number of speakers: Gemini takes at most two per request, so a chunk ends
 where a third speaker would join it, and each request configures only its own
 chunk's speakers. Every speaker keeps one voice, so the joined audio sounds
 like one conversation. `EleTts/radio.txt` (Piṅgala, two speakers) and
-`EleTts/no-magic.txt` (No Magic, a four-way talk show) are examples. Each speaker's style is
+`EleTts/no-magic.txt` (No Magic, a four-way talk show) are examples.
+
+Requests keep to a quota, `ELE_TTS_RPM` per minute (default 10, Gemini's
+Tier 1 limit for `gemini-3.8-flash-tts`): the chunks are shared among that
+many lanes, and each lane waits a minute between its requests. A rate limit
+(429) is retried after Gemini's `retryDelay` or a minute, whichever is
+longer; transport errors (DNS, say) and server errors back off from 2 s up to
+a minute. Each finished chunk is saved at once under `out.wav.chunks/`, so a
+run that stops part way resumes when the same command is run again. Each speaker's style is
 the sentences that start with their name plus the shared ones; it is sent as
 `speech_metadata.style` with every turn. The tool chunks the script, synthesizes the chunks in parallel
 fibers with `collectAll`, retries rate limits and server errors with
