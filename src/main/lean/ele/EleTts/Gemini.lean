@@ -23,7 +23,15 @@ structure GeminiConfig where
   /-- How each speaker should sound; sent with every turn, never spoken. -/
   styles  : List (String × String) := []
   /-- How many times to retry a transient failure. -/
-  retries : Nat := 4
+  retries : Nat := 8
+  /-- The first wait after a transport or server error; it doubles each
+  time, up to `maxBackoffMs`. -/
+  backoffMs : Nat := 2000
+  maxBackoffMs : Nat := 60000
+  /-- The least wait after a rate limit (429). Gemini's own `retryDelay` is
+  used when it is longer. A minute keeps a retry inside the quota that the
+  program's lanes keep to (`Options.requestsPerMinute`). -/
+  rateLimitWaitMs : Nat := 60000
 
 /-! ## Request and response -/
 
@@ -66,14 +74,35 @@ def transient : HttpError → Bool
   | .transport _ => true
   | .status code _ => code == 429 || code ≥ 500
 
+/-- The wait Gemini asks for in a 429 answer, in milliseconds:
+`error.details[].retryDelay`, such as `"32s"` or `"32.4s"`, rounded up. -/
+def retryDelayMs (body : String) : Option Nat := do
+  let json ← (Json.parse body).toOption
+  let details ← ((json.getObjValD "error").getObjValD "details").getArr?.toOption
+  let delay ← details.toList.findSome? fun d => (d.getObjValAs? String "retryDelay").toOption
+  let secs ← (String.ofList (delay.toList.takeWhile Char.isDigit)).toNat?
+  let frac := (delay.toList.dropWhile Char.isDigit).any Char.isDigit
+  pure ((secs + if frac then 1 else 0) * 1000)
+
+/-- How long to wait before retrying, or `none` if the failure is permanent. -/
+def waitFor (cfg : GeminiConfig) (backoff : Nat) : HttpError → Option Nat
+  | .status 429 body => some (max cfg.rateLimitWaitMs ((retryDelayMs body).getD 0))
+  | e => if transient e then some backoff else none
+
+/-- One line about a failure, for the log (Gemini's error bodies are long). -/
+def brief : HttpError → String
+  | .status code _ => s!"HTTP {code}"
+  | .transport m => String.ofList (m.toList.take 100)
+
 /-! ## The handler -/
 
 namespace Speech
 variable {es : List Sig} {α : Type}
 
-/-- One Gemini request for a chunk, retrying transient failures with
-exponential backoff (1 s, 2 s, 4 s, …). The outcome is a value: audio, or
-a `TtsError`. -/
+/-- One Gemini request for a chunk, retrying transient failures: transport
+and server errors with exponential backoff (2 s, 4 s, … up to a minute), rate
+limits after Gemini's `retryDelay` or a minute, whichever is longer. The
+outcome is a value: audio, or a `TtsError`. -/
 def viaGeminiChunk [Member Http es] [Member Async es] [Member Console es]
     (cfg : GeminiConfig) (turns : List Turn) : Pending es (Except TtsError ByteArray) :=
   let req : Http.Request := {
@@ -82,22 +111,20 @@ def viaGeminiChunk [Member Http es] [Member Async es] [Member Console es]
     headers := [("x-goog-api-key", cfg.apiKey), ("Content-Type", "application/json")],
     body := (requestJson cfg.voices cfg.styles turns).compress }
   let rec go : Nat → Nat → Pending es (Except TtsError ByteArray)
-    | retries, delay => do
+    | retries, backoff => do
       match ← Http.attempt req with
       | .ok resp =>
         pure (match audioOf resp.body with
           | .ok pcm  => .ok pcm
           | .error e => .error (TtsError.badResponse e))
       | .error e =>
-        match retries with
-        | n + 1 =>
-          if transient e then do
-            Console.println s!"  retrying in {delay} ms ({repr e |>.pretty 60})"
-            Async.sleep delay
-            go n (delay * 2)
-          else pure (.error (TtsError.http e))
-        | 0 => pure (.error (TtsError.http e))
-  go cfg.retries 1000
+        match retries, waitFor cfg backoff e with
+        | n + 1, some ms => do
+          Console.println s!"  retrying in {(ms + 999) / 1000} s ({brief e})"
+          Async.sleep ms
+          go n (min (backoff * 2) cfg.maxBackoffMs)
+        | _, _ => pure (.error (TtsError.http e))
+  go cfg.retries cfg.backoffMs
 
 /-- Make speech with Gemini, wherever `Speech` is in the row: each `synth`
 becomes a request, sent through the `Http` effect this handler adds to the

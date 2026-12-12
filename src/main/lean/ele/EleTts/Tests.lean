@@ -28,9 +28,9 @@ def opts : Options := { maxChunk := 80 }
 /-- Run the rest of the pipeline once `Speech` has been handled: the
 scheduler, the shared slots, typed errors, and the log. Returns the log and
 the WAV size or the error. -/
-def finish {es : List Sig} [Remove Async es [Slots (Except TtsError ByteArray), Abort TtsError, Console]]
+def finish {es : List Sig} [Remove Async es [Slots (Except TtsError LaneResult), Abort TtsError, Console]]
     (x : Pending es ByteArray) : List String × Except String Nat :=
-  let r := x |> Async.run 10000 |> Var.run ([] : List (Nat × Except TtsError ByteArray))
+  let r := x |> Async.run 10000 |> Var.run ([] : List (Nat × Except TtsError LaneResult))
     |> Abort.run TtsError |> Console.run |> Pending.run
   (r.1, match r.2 with
     | .ok (_, some wav) => .ok wav.size
@@ -89,13 +89,41 @@ and four chunks have three gaps: 44 + 4 × 4 + 3 × 14400 = 43260. -/
 
 def fourBytes : List Turn → Except TtsError ByteArray := fun _ => .ok ⟨#[0, 1, 2, 255]⟩
 
-#guard finish (synthesize opts script |> Speech.runWith fourBytes) matches
-  (["4 turns in 4 chunks", _, _, _, _], .ok 43260)
+#guard finish (synthesize opts script |> Speech.runWith fourBytes |> Cache.none) matches
+  (["4 turns in 4 chunks: 0 already done, 4 to make, 4 at a time", _, _, _, _], .ok 43260)
 
 -- A failing chunk: the others still finish, then the error is raised.
 #guard failsWith "EleTts.TtsError.badResponse"
-  (finish (synthesize opts script |> Speech.runWith fun turns =>
-    if turns.any (·.speaker == "Guest") then .error (.badResponse "no audio") else fourBytes turns)).2
+  (finish (synthesize opts script |> Speech.runWith (fun turns =>
+    if turns.any (·.speaker == "Guest") then .error (.badResponse "no audio") else fourBytes turns)
+    |> Cache.none)).2
+
+/-! ## Resuming and the quota
+
+Chunks found in the cache are not synthesized again. -/
+
+-- The first two chunks are cached: only the other two are made.
+def firstTwo : String → Option ByteArray := fun key =>
+  if (chunk opts.maxChunk (parse script)).take 2 |>.any (chunkKey · == key) then some ⟨#[7, 7, 7, 7]⟩
+  else none
+
+#guard finish (synthesize opts script |> Speech.runWith fourBytes |> Cache.runWith firstTwo) matches
+  (["4 turns in 4 chunks: 2 already done, 2 to make, 2 at a time", _, _], .ok 43260)
+
+-- Everything cached: nothing is requested, and the audio is still in order.
+#guard finish (synthesize opts script |> Speech.runWith (fun _ => .error (.badResponse "called"))
+    |> Cache.runWith (fun _ => some ⟨#[7, 7, 7, 7]⟩)) matches
+  (["4 turns in 4 chunks: 4 already done, 0 to make, 0 at a time"], .ok 43260)
+
+-- Lanes share chunks round robin.
+#guard lanes 3 [0, 1, 2, 3, 4, 5, 6] == [[0, 3, 6], [1, 4], [2, 5]]
+
+-- With a quota of 1 a minute, chunks are made one at a time, in order.
+#guard finish (synthesize { opts with requestsPerMinute := 1 } script
+    |> Speech.runWith fourBytes |> Cache.none) matches
+  (["4 turns in 4 chunks: 0 already done, 4 to make, 1 at a time",
+    "  chunk 1/4: 4 bytes", "  chunk 2/4: 4 bytes", "  chunk 3/4: 4 bytes", "  chunk 4/4: 4 bytes"],
+   .ok 43260)
 
 /-! ## More than two speakers
 
@@ -122,8 +150,8 @@ Nikhil: Much worse.
   [("A", "Kore"), ("B", "Puck"), ("C", "Charon"), ("D", "Gacrux")]
 
 -- A script with four speakers is synthesized, two chunks here.
-#guard finish (synthesize {} panel |> Speech.runWith fourBytes) matches
-  (["6 turns in 2 chunks", _, _], .ok _)
+#guard finish (synthesize {} panel |> Speech.runWith fourBytes |> Cache.none) matches
+  (["6 turns in 2 chunks: 0 already done, 2 to make, 2 at a time", _, _], .ok _)
 
 /-! ## The Gemini handler, with `Http` faked -/
 
@@ -137,10 +165,10 @@ def okResponse : Http.Response :=
 
 /-- The whole tool, with every request answered by `fake`. -/
 def viaFake (fake : Http.Request → Except HttpError Http.Response) : List String × Except String Nat :=
-  finish (synthesize opts script |> Speech.viaGemini gemini |> Http.runWith fake)
+  finish (synthesize opts script |> Speech.viaGemini gemini |> Cache.none |> Http.runWith fake)
 
 #guard viaFake (fun _ => .ok okResponse) matches
-  (["4 turns in 4 chunks", _, _, _, _], .ok 43260)
+  (["4 turns in 4 chunks: 0 already done, 4 to make, 4 at a time", _, _, _, _], .ok 43260)
 
 -- Every request goes to the configured model, with the key and JSON.
 #guard viaFake (fun req =>
@@ -190,6 +218,21 @@ def panelVoices : List (String × String) := chooseVoices (speakers (parse panel
 -- A rate limit (429) is retried `retries` times per chunk, then raised.
 #guard ((viaFake fun _ => .ok { status := 429, body := "slow down" }).1.filter
   (·.startsWith "  retrying")).length == 4 * gemini.retries
+
+-- A rate limit waits for Gemini's `retryDelay`, or a minute if that is shorter.
+def tooMany (delay : String) : String :=
+  "{\"error\":{\"code\":429,\"details\":[{\"@type\":\"Help\"}," ++
+  "{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"" ++ delay ++ "\"}]}}"
+
+#guard retryDelayMs (tooMany "32s") == some 32000
+#guard retryDelayMs (tooMany "32.45s") == some 33000
+#guard retryDelayMs "not json" == none
+#guard waitFor gemini 2000 (.status 429 (tooMany "32s")) == some 60000
+#guard waitFor gemini 2000 (.status 429 (tooMany "90s")) == some 90000
+-- Transport errors (such as DNS) and server errors back off; a 400 is final.
+#guard waitFor gemini 2000 (.transport "Could not resolve host") == some 2000
+#guard waitFor gemini 4000 (.status 503 "") == some 4000
+#guard waitFor gemini 2000 (.status 400 "") == none
 
 -- A response without audio becomes `TtsError.badResponse`.
 #guard failsWith "EleTts.TtsError.badResponse"
