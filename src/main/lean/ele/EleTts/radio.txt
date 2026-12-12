@@ -1,0 +1,114 @@
+Speakers: Mira (voice Sulafat), Arjun (voice Sadaltager)
+Style instructions (paste into the style box): Mira is a warm, unhurried host who enjoys the puzzle. Arjun is a dry, curious skeptic, never dismissive. Each voice speaks in a neutral, educated Indian English accent, as on Indian national radio; clear, not exaggerated; Sanskrit words pronounced naturally, as an Indian speaker would. DUM is a stressed long syllable and da a short light one; they are words, never spelled out. When patterns like 'DUM DUM da' are read, keep a steady rhythm with a small gap between patterns.
+===== Cold open =====
+Mira: DUM DUM da. <short pause> That's a rhythm. Three syllables: heavy, heavy, light. Now here's a question a poet in ancient India could answer without writing anything down. If you list every three-syllable rhythm in the standard order, which row is DUM DUM da on?
+Arjun: I'd count. There are only eight.
+Mira: Fine. What about the row for a twenty-syllable rhythm? There are a million of those.
+Arjun: Then I'd want a trick.
+Mira: Pingala had one, two thousand years ago or so, in a handful of lines. Halve, add one, halve again. And when you look at what the trick is doing, it's binary numbers.
+Arjun: That's the claim you see on posters. Pingala invented binary. I want to know what the text actually says.
+Mira: That's the episode. We read the sootras, we run each procedure by hand, and then we ask what's been proved about it. Every claim today has a machine-checked proof behind it, in the theorem prover Lean. <short pause> And Arjun is going to tell me when I'm overselling.
+Arjun: Every time.
+===== Segment 1: The book and its style =====
+Arjun: Start with the basics. Who was Pingala, and what is this book?
+Mira: The book is the Chandah-shaastra, the science of metre. Nobody is sure of Pingala's dates; it's usually placed in the last few centuries BCE. It's a manual for poets and reciters: which rhythms exist, what they're called, how to handle them.
+Arjun: And the mathematics is in chapter eight.
+Mira: At the very end of chapter eight. About fifteen sootras, numbered eight point twenty to eight point thirty-four in the edition we use. A sootra is a thread: a line cut down to the fewest possible syllables, meant to be memorised and then unpacked by a teacher.
+Arjun: How short?
+Mira: The table for a single syllable is two words. Dvikau glau. The pair: g and l. Heavy, then light.
+Arjun: So the commentary does a lot of the work.
+Mira: It does. Our readings follow Amba Kulkarni's lectures and course notes, and the text is the Calcutta edition, with Halaayudha's commentary from the tenth century. When a reading depends on Halaayudha rather than on Pingala, we'll say so.
+Arjun: And the raw material is just two kinds of syllable.
+Mira: Heavy and light. Guru and laghu. A guru takes two beats, a laghu one. <short pause> DUM is guru, da is laghu. A metre is a pattern of them, and Pingala asks the questions anyone with a list would ask. Can you write them all out in order? Given a row number, what's the pattern? Given a pattern, what's its row? And how many are there?
+===== Segment 2: The prastaara, listing every pattern =====
+Mira: First question: write them all out. The sootras are eight point twenty to eight point twenty-three. Dvikau glau, the pair for one syllable. Then mishrau cha, and mixed. To get the next table, write the whole table with a heavy added at the end, then the whole table again with a light added.
+Arjun: Do it for two.
+Mira: Start with DUM. <short pause> da. Add a DUM to each: DUM DUM, <short pause> da DUM. Then add a da to each: DUM da, <short pause> da da. Four rows.
+Arjun: And three?
+Mira: Same move. The four with DUM on the end, then the four with da. DUM DUM DUM. <short pause> da DUM DUM. <short pause> DUM da DUM. <short pause> da da DUM. <long pause> DUM DUM da. <short pause> da DUM da. <short pause> DUM da da. <short pause> da da da. Eight. And the next sootra says exactly that: vasavas trikaah, the threes are the Vasus. There are eight Vasu gods, so it's a word-numeral for eight.
+Arjun: That's a recursion. The table for three is built out of the table for two.
+Mira: It is. And here's where a later author comes in. Kedaara-bhutta, in the Vritta-ratnaakara, lists the same table without any recursion. Start with all heavies. To get the next row, find the first DUM from the left, put a da under it, copy everything after it, and fill everything before it with DUM.
+Arjun: Try it from DUM DUM DUM.
+Mira: First DUM is the first syllable. It becomes da, copy the rest: da DUM DUM. Next, the first DUM is now the second syllable: that becomes da, the rest is copied, the front is filled with DUM: DUM da DUM. Same as Pingala's third row.
+Arjun: So two methods give the same list. On three syllables. Does that settle it?
+Mira: No, and that's the first thing the proof is for. The Lean development proves the recursive table and the iterative table are the same list for every length, and that the table for k syllables has two-to-the-k rows.
+Arjun: How do you prove that? They don't look alike.
+Mira: You go through a third description. Both of them turn out to be counting in binary. Kedaara's step, turn the first heavy into a light and reset everything before it, is adding one, with the lowest digit on the left. Light is a one, heavy is a zero. Once both tables are shown to be the numbers zero to two-to-the-k minus one, in binary, they have to match.
+Arjun: That's a nice proof. But it's the proof that brings in binary, not Pingala.
+Mira: Fair. Hold that thought. The next two sootras are where the binary is in the text itself.
+===== Segment 3: nushta and ood-dishta =====
+Mira: Back to the cold open. Nushta means lost: you've lost the table, someone gives you a row number, and you have to rebuild the pattern. Sootras eight point twenty-four and twenty-five: la ardhe, sa eke ga. Halve the number. If it halves cleanly, write da. If it doesn't, add one, then halve, and write DUM.
+Arjun: Row five, three syllables.
+Mira: Five doesn't halve. Add one, six, halve, three: write DUM. Three doesn't halve. Add one, four, halve, two: DUM. Two halves to one: da. <short pause> DUM DUM da.
+Arjun: And row five of the list we just read out was... DUM DUM da. Good.
+Mira: Now the other way. Ood-dishta, pointed out: someone points at a pattern and asks for its row. Sootras eight point twenty-six and twenty-seven. Pratiloma ganam dvir laadyam, tato gyekam jahyaat. Go backwards, from the right. Start at one. At every syllable double; at a heavy, also take one away.
+Arjun: DUM DUM da again.
+Mira: From the right. Start at one. da: double, two. DUM: double, four, take one, three. DUM: double, six, take one, five. <short pause> Row five.
+Arjun: So one undoes the other. On one example.
+Mira: And that's the first real theorem. For any length k, nushta is a one-to-one match between the numbers one to two-to-the-k and the patterns of length k, and ood-dishta is its exact inverse. Both directions are proved, each by induction on the length.
+Arjun: Now the binary claim. Where is it?
+Mira: Look at what nushta does. Does it halve? is: is it even? Halving is dropping the last binary digit. So nushta reads off the binary digits of the row number, lowest first. The theorem in the paper says: row n is n minus one written in binary, lowest digit first, with da for one and DUM for zero.
+Arjun: Check it. Row five.
+Mira: Five minus one is four. Four in binary, lowest digit first, is zero, zero, one. DUM DUM da.
+Arjun: <short pause> OK. Here's my objection. Pingala didn't write numbers in binary. Nothing in this text writes a number as a string of digits. He has a procedure on syllables.
+Mira: That's right, and the paper doesn't claim otherwise. What's proved is that his procedure is binary conversion: the same function. Whether he thought of the patterns as numbers is a historical question, and the proof can't answer it.
+Arjun: Though the later people seem to have.
+Mira: Kedaara-bhutta gives a second ood-dishta that's openly place value. Write one, two, four, and so on over the syllables from the left, add up the numbers over the lights, and add one. DUM DUM da: only the third is light, it carries four, plus one is five. Lean proves Pingala's doubling from the right and Kedaara's place values always agree.
+Arjun: So the honest version of the poster is: Pingala's procedure is binary numbering, proved; whether he saw it that way, open.
+Mira: That's the line.
+===== Segment 4: Counting, and the meru =====
+Arjun: Next question: how many patterns? We know the answer. Two to the n.
+Mira: We do. But Pingala gives a way to compute it that's worth hearing. Sootras eight point twenty-eight to thirty-one. Work down from n. If it halves, halve it and leave the mark two. If not, take away one and leave the mark shoonya, empty, zero. Then climb back up from one: at a zero, double; at a two, square.
+Arjun: Six syllables.
+Mira: Down: six halves to three, mark two. Three doesn't halve, take one, two, mark zero. Two halves to one, mark two. One, take one, zero, mark zero. <short pause> Now up, reading the marks in reverse. Start at one. Zero: double, two. Two: square, four. Zero: double, eight. Two: square, sixty-four.
+Arjun: Sixty-four is two to the sixth. And that's... exponentiation by repeated squaring.
+Mira: Which is how computers raise numbers to large powers today. Knuth, in The Art of Computer Programming, traces the method back to this passage. The Lean proof shows the procedure gives two to the n for every n, and that the marks behave like a stack: the way down pushes, the way up pops.
+Arjun: I should flag the word shoonya. People get excited about zero here.
+Mira: It's used as a mark, a label for took one away. That's interesting, but it isn't a claim about the number zero, and we don't make one. The next sootra, eight point thirty-two, adds that the patterns of all lengths up to n together number twice the last count, less two. Two plus four plus eight comes to sixteen minus two. Proved too.
+Arjun: Now the triangle. The famous one.
+Mira: The meru: a triangle where each cell is the sum of the two above it. It answers: how many patterns of k syllables have exactly r lights? The sixth row is one, six, fifteen, twenty, fifteen, six, one.
+Arjun: Pascal's triangle. Is it in Pingala?
+Mira: Here we have to be careful. The sootra people point to is the closing one, pare poornam. Reading the triangle into it is Halaayudha's interpretation, a thousand years or so later, and Weber disputed it. Kedaara-bhutta describes the triangle explicitly. So the paper defines the triangle by its rule and proves that it really does count the table, without claiming who first wrote it down.
+Arjun: And a small bonus: the printed edition has a typo.
+Mira: It does. The Calcutta edition prints the fifth cell of that sixth row as twenty-five instead of fifteen. The Lean check would catch that in a second.
+Arjun: One more thing from this part of the paper. The guna mnemonic.
+Mira: Ya maa taa raa ja bhaa na sa la gaa. <short pause> Ten syllables: da DUM DUM DUM da DUM da da da DUM. Slide a window of three along it and you meet all eight three-syllable patterns, each once. Join the ends in a circle and it's what's now called a de Bruijn sequence. The Lean development checks it by evaluation.
+===== Segment 5: Viraahaanka and the maatraa-meru =====
+Arjun: The third poster claim: Fibonacci numbers. Is that Pingala?
+Mira: No, and the paper says so plainly. It comes from a different kind of metre and later authors. So far we fixed the number of syllables. In a maatraa metre you fix the total duration instead: a light is one beat, a heavy is two. <short pause> DUM is two beats, da is one.
+Arjun: So: how many rhythms last exactly four beats?
+Mira: DUM DUM. <short pause> DUM da da. <short pause> da DUM da. <short pause> da da DUM. <short pause> da da da da. Five.
+Arjun: And three beats?
+Mira: DUM da, da DUM, da da da. Three. Two beats: DUM, da da. Two. One beat: da. One.
+Arjun: One, two, three, five.
+Mira: Viraahaanka, somewhere between six hundred and eight hundred CE, in the Vritta-jaati-samucchaya, says the variations of the two previous metres, mixed, give the next. His commentator Gopaala works out that four beats and five beats give thirteen for six. And Hemachandra, around eleven fifty, says it outright, the last plus the one before, and lists one, two, three, five, eight, thirteen, twenty-one, thirty-four. That's before Fibonacci's book in twelve oh two.
+Arjun: What does mixed mean, exactly?
+Mira: Any rhythm of n-plus-two beats starts with a DUM followed by an n-beat rhythm, or with a da followed by an n-plus-one-beat rhythm. So you build the table for n-plus-two out of the two tables before it.
+Arjun: That's a construction. It doesn't show the table is complete. Or that nothing's listed twice.
+Mira: Exactly the gap the proof closes. Lean proves that a pattern is in the table if and only if it lasts n beats, and that no pattern appears twice. Only then is the length of the table really the count, and that length is the Fibonacci number.
+Arjun: And the meru shows up again?
+Mira: Along its shallow diagonals. A pattern with some heavies takes fewer syllables for the same duration, so you sum the triangle along a slanted line, and the sums come out one, one, two, three, five, eight. That's proved from the triangle's addition rule alone.
+Arjun: And nushta for durations?
+Mira: The Praakrita Paingala, as Singh describes it, finds the pattern in a given row by subtracting Fibonacci numbers, the way Pingala's nushta halves. Each light contributes one Fibonacci number to the row number. The paper proves this nushta and its ood-dishta are inverse, just like the binary pair.
+===== Segment 6: What the proof adds, and what it doesn't =====
+Arjun: Let me ask the obvious thing. These are short inductions. Any decent student could do them on paper. Why a proof assistant?
+Mira: Two reasons. First, a proof assistant forces you to say exactly what the procedure is. Halve; if it doesn't halve, add one and halve, has to become a definition a machine can run. That's where the readings get pinned down: what counts as from the right, where the row numbering starts, what mixed means.
+Arjun: And second?
+Mira: The checker doesn't trust anyone. The development uses core Lean only, no maths library, so every fact about lists and numbers it needs is proved right there. The worked examples, like row five or the eight-row table, are checked by running them; if one is wrong, the build fails. The proofs were written in sessions with an AI assistant, and that's fine, because the checker doesn't care who wrote a proof, only whether it holds.
+Arjun: Now the limits.
+Mira: Three. One: we formalise a reading of the sootras, following Kulkarni and Halaayudha. If the reading is wrong, the theorem is about the wrong procedure. Two: the prose proofs in the paper are renderings of the Lean proofs; the Lean is what's checked, and every result links to it. Three: attribution. Whether Pingala himself described the triangle, and whether he knew the Fibonacci rule, are historical questions. The proofs say nothing about them.
+Arjun: So the scorecard. Binary?
+Mira: His nushta and ood-dishta are binary numbering. Proved.
+Arjun: Fast exponentiation?
+Mira: Sunkhyaa is repeated squaring, and gives two to the n. Proved.
+Arjun: Pascal's triangle?
+Mira: The triangle counts the table. Proved. That it's Pingala's: a commentator's reading.
+Arjun: Fibonacci?
+Mira: Viraahaanka's table lists each rhythm once and has Fibonacci-many rows. Proved. That it's Pingala's: no, it's Viraahaanka's.
+===== Close =====
+Arjun: So I'll take back half of my skepticism.
+Mira: Which half?
+Arjun: The half about the mathematics. The procedures do what's claimed, and now there's a proof anyone can rerun. The other half stays: who said what, and when, is still a question for the manuscripts.
+Mira: That's the right split. <short pause> One last time, for the road. Row five, three syllables?
+Arjun: DUM DUM da.
+Mira: Thanks for listening. The paper, the essays and the Lean code are linked in the show notes.
