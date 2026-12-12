@@ -51,6 +51,37 @@ def failsWith (kind : String) : Except String Nat → Bool
   some "And in it, a way of counting patterns of long and short syllables."
 #guard (chunk opts.maxChunk (parse script)).length == 4
 
+/-! ## Headers and headings -/
+
+def radio : String := "
+Speakers: Mira (voice Sulafat), Arjun (voice Sadaltager)
+Style instructions (paste into the style box): Mira is warm. Arjun is dry. Both speak slowly.
+===== Cold open =====
+Mira: DUM DUM da. <short pause> Which row?
+===== Segment 1: The book =====
+Arjun: Style: that is a word I would use.
+===== Close =====
+"
+
+-- Neither the header nor a heading is spoken, even one with a colon.
+#guard parse radio == [
+  { speaker := "Mira", text := "DUM DUM da. <short pause> Which row?" },
+  { speaker := "Arjun", text := "Style: that is a word I would use." }]
+#guard headerVoices radio == [("Mira", "Sulafat"), ("Arjun", "Sadaltager")]
+-- A speaker gets their own sentences and the shared ones.
+#guard headerStyles radio ==
+  [("Mira", "Mira is warm. Both speak slowly."), ("Arjun", "Arjun is dry. Both speak slowly.")]
+-- A script without a header has neither.
+#guard headerVoices script == [] && headerStyles script == []
+-- After the first turn, `Speakers:` is a speaker like any other.
+#guard speakers (parse "A: one\nSpeakers: two") == ["A", "Speakers"]
+#guard headerVoices "A: one\nSpeakers: A (voice Puck)" == []
+
+#guard chooseVoices ["Mira", "Arjun"] [] == [("Mira", "Kore"), ("Arjun", "Puck")]
+-- An earlier entry (the command line) wins over a later one (the header).
+#guard chooseVoices ["Mira", "Arjun"] ([("Mira", "Leda")] ++ headerVoices radio) ==
+  [("Mira", "Leda"), ("Arjun", "Sadaltager")]
+
 /-! ## The program, with `Speech` faked
 
 Four bytes of audio per chunk. 300 ms at 24 kHz, 16-bit mono is 14400 bytes,
@@ -95,9 +126,22 @@ def viaFake (fake : Http.Request → Except HttpError Http.Response) : List Stri
     then .ok okResponse else .error (.transport "unexpected request")) matches (_, .ok 43260)
 
 -- The request asks for raw PCM.
-#guard ((requestJson gemini.voices (parse script)).getObjValD "generationConfig"
+#guard ((requestJson gemini.voices [] (parse script)).getObjValD "generationConfig"
   |>.getObjValD "responseFormat" |>.getObjValD "audio"
   |>.getObjValAs? String "mimeType").toOption == some "AUDIO_L16"
+
+-- Each turn carries its speaker, and its style if there is one.
+def partsOf (voices styles : List (String × String)) (turns : List Turn) : String :=
+  (((requestJson voices styles turns).getObjValD "contents").getArrVal? 0
+    |>.toOption.getD .null |>.getObjValD "parts").compress
+
+#guard partsOf gemini.voices [("Host", "Warm.")] [⟨"Host", "Hi"⟩, ⟨"Guest", "Yo"⟩] ==
+  "[{\"speech_metadata\":{\"speaker\":\"Host\",\"style\":\"Warm.\"},\"text\":\"Hi\"}," ++
+  "{\"speech_metadata\":{\"speaker\":\"Guest\"},\"text\":\"Yo\"}]"
+-- One speaker: no `speaker` field, and no metadata without a style.
+#guard partsOf [("Host", "Kore")] [("Host", "Warm.")] [⟨"Host", "Hi"⟩] ==
+  "[{\"speech_metadata\":{\"style\":\"Warm.\"},\"text\":\"Hi\"}]"
+#guard partsOf [("Host", "Kore")] [] [⟨"Host", "Hi"⟩] == "[{\"text\":\"Hi\"}]"
 
 -- A permanent error (400) is not retried: it becomes `TtsError.http`.
 #guard failsWith "EleTts.TtsError.http (Ele.HttpError.status 400"
