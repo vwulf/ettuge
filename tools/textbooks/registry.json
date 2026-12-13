@@ -640,11 +640,11 @@
   "46-page outline of the shortened Lean proof by an analytic number theorist: Landau, Chebyshev's principle, CM divisibility, a Gram determinant, Theorems A–C."
  ],
  [
-  "stillwell-story-of-proof",
-  "stillwell-story-of-proof",
+  "openai-schanuel-conjecture",
+  "schanuel",
   "Mathematics",
-  "The Story of Proof: Logic and the History of Mathematics",
-  "John Stillwell",
-  "History of mathematics as a history of proof: Euclid to Hilbert, algebra, calculus, number theory, non-Euclidean geometry, set theory, choice, computation, incompleteness and reverse mathematics."
+  "Schanuel's conjecture (OpenAI, December 2026)",
+  "OpenAI",
+  "21-page claimed proof of Schanuel's conjecture via periods of 1-motives, Galois action on paths and a jet-counting argument; Lean challenge stated."
  ]
 ]
