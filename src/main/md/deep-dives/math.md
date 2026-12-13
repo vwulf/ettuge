@@ -62,6 +62,9 @@ These notes come from close readings of papers, preprints and books, mostly the 
     - [What follows](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-consequences)
     - [Masullo's separate human GRH draft](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#masullo-grh)
     - [Context](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-context)
+    - [OpenAI's Dec 12 release: ERH, abc, Schanuel from arithmetic tensor geometry](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#openai-dec12)
+    - [Williams's dependency graph](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#openai-dec12-graph)
+    - [What is checked in the Dec 12 release](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#openai-dec12-status)
     - [Prime gaps: level of distribution, not zeros](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#prime-gaps)
     - [Goldbach](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#goldbach)
     - [Factoring in proven L[1/3], and the rumor](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#factoring-l13)
@@ -490,6 +493,27 @@ So on Nov 20 there were two independent GRH claims in opposite shapes: one machi
 <a id="rh-context"></a>**Context.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-context) This is the year's starkest case of the "two versions" pattern: here there is only the machine-checked version, and the readable one doesn't exist yet. Alpöge says the timing of the announcement was constrained and that he chose to release before waiting further. He was earlier on the Claude result raising the share of zeros proved on the critical line from 41.6% to 67.2% (Aug), and on the Buckmaster–Alpöge forced Navier–Stokes work. **[→ mathematics; cross-link → machine-learning-ai]**
 
 Sources: [Alpöge, "Remark"](https://alpo.ge/remark.pdf), [community mirror](https://github.com/leanprover-community/riemann-hypothesis), [Plascencia's field guide](https://alexisdpc.github.io/riemann/), [Dupuy's printed notes](https://tdupu.github.io/riemann-public/riemann-book.pdf), [Holtz, arXiv:2612.03144](https://arxiv.org/abs/2612.03144), [Rubinstein's outline](https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf), [Ye Yu's GRH Proof (43 pp)](https://github.com/sdyy1990/riemann-hypothesis/blob/main/GRH_Proof_EN.pdf), [riemann-rev note on the condensed proof](https://nasqret.github.io/riemann-rev/summary/grh-condensed-summary.pdf), [OfficeChai: Vakil and Masullo](https://officechai.com/ai/hours-after-alpoges-ai-assisted-riemann-hypothesis-proof-ams-president-ravi-vakil-rushes-out-a-rival-all-human-proof-by-alessandro-masullo/), [Scientific American](https://www.scientificamerican.com/article/anthropic-mathematician-claims-to-prove-riemann-hypothesis-most-famous-problem-in-all-of-math/), [OfficeChai: reactions](https://officechai.com/ai/how-mathematicians-have-reacted-to-claimed-riemann-hypothesis-proof-by-anthropics-levent-alpoge/), [Pillitteri](https://pasqualepillitteri.it/en/news/35468/riemann-hypothesis-proof-claude-alpoge).
+
+---
+
+<a id="openai-dec12"></a>**OpenAI's December 12 release: twelve manuscripts claiming ERH, abc, Schanuel and more from one "arithmetic tensor geometry".** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#openai-dec12)
+
+On Dec 12, 2026 OpenAI added twelve manuscripts to its public [openai/math](https://github.com/openai/math) repository, credited only to "OpenAI" and produced by an unnamed internal model:
+
+| Group | Manuscripts |
+|---|---|
+| Foundations (the "engine") | Arithmetic tensor geometry (104 pp); Adelic comparison for tensors and Hodge filtrations (218 pp) |
+| Transcendence | Monodromy and algebraic relations among periods; Schanuel's conjecture; Mumford–Tate for abelian varieties; algebraic independence of odd zeta values; Leopoldt and Gross–Kuz'min; p-adic Schanuel |
+| Diophantine | abc; Vojta and strong Bombieri–Lang; effective Zilber–Pink for mixed Shimura varieties |
+| Riemann | the Extended Riemann Hypothesis for Dedekind zeta functions |
+
+<a id="openai-dec12-graph"></a>**How the claims depend on each other.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#openai-dec12-graph) Ryan Williams (MIT) posted [a dependency graph](https://x.com/rrwilliams/status/2131933206182019445). At the top sit two complexity-theory inputs, a succinct Cook–Levin theorem (Gurevich–Shelah NRAM) and diagonalization (speedup, Kleene recursion). They feed OpenAI's Nov 24 **Euclidean tensor geometry**, which carries the Valiant hierarchy, the sunflower bound, the finite Fourier exponent, integer multiplication on tapes, circuit lower bounds for Hamiltonian cycle and the permanent, and the claim that the matrix multiplication exponent is **exactly ω = 9/4** (a lower bound as well as an algorithm). Everything then funnels through **arithmetic tensor geometry** and **adelic comparison**, which extend the product formula from single numbers to tensors and prove no famous conjecture on their own. From there branch monodromy of periods (Schanuel, then p-adic Schanuel, then Leopoldt and Gross–Kuz'min; odd zeta values; Mumford–Tate; effective Zilber–Pink), Vojta/Bombieri–Lang (then abc), and ERH. Drawn this way, the two foundation papers are a single point of failure for almost the whole release.
+
+<a id="openai-dec12-status"></a>**What is checked.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#openai-dec12-status) As reported, Lean formalizations are listed for the ERH and abc results, the odd zeta values, the p-adic logarithm results and p-adic Schanuel; Schanuel itself, Mumford–Tate, Bombieri–Lang and Zilber–Pink have none. If the ERH and abc formalizations are complete, the foundations are machine-checked along those paths, but no independent replay or Comparator run had been reported on the first day. OpenAI calls the manuscripts "raw research data" and warns that unformalized results could have issues; none is peer-reviewed, and OpenAI retracted three Hodge-conjecture manuscripts over a sign error in October.
+
+<a id="openai-dec12-context"></a>**Context.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#openai-dec12-context) The ERH claim, if it covers all number fields as titled, is far broader than [Axiom's](https://github.com/AxiomMath/erh-totally-real) Nov 29 result for totally real and CM fields (conditional on three cited theorems) and would reach the applications that need general ERH (Bach's class-group bound, effective Chebotarev, Artin's primitive-root conjecture). abc is now claimed independently twice: here, and by Levent Alpöge with an anonymous colleague and Claude (announced Dec 7–8; statements released, proofs not yet). Schanuel would make e and π algebraically independent, so e + π would be irrational. **[→ mathematics]**
+
+Sources: [openai/math](https://github.com/openai/math), [Williams's dependency graph](https://x.com/rrwilliams/status/2131933206182019445), [OfficeChai: the twelve papers](https://officechai.com/ai/beyond-riemann-and-abc-openai-also-claims-%CE%B65-is-irrational-and-proofs-of-the-mumford-tate-leopoldt-and-bombieri-lang-conjectures/), [OfficeChai: Schanuel](https://officechai.com/ai/schanuels-conjecture-openai/), [alphaXiv: ω = 9/4](https://www.alphaxiv.org/abs/2611.matrix-multiplication-exponent-lower-bound).
 
 ---
 
