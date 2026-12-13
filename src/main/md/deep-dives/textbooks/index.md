@@ -79,10 +79,10 @@ Partial PDFs (samples, excerpts, unfinished drafts) are marked as such on their 
 - [Linear Algebra, Theory and Applications](kuttler-linear-algebra) (Kenneth Kuttler): Matrix computation and theory: factorizations, canonical forms, spectral theory, SVD, norms, numerics.
 - [Module Theory: An Approach to Linear Algebra](blyth-module-theory) (T. S. Blyth): Linear algebra over rings: exact sequences, projective and injective modules, tensors, PIDs and canonical forms.
 - [Notes on Alpöge's Proof of the Riemann Hypothesis](alpoge-riemann-hypothesis-notes) (AI-generated (Claude), printed by Taylor Dupuy): Lecture notes on the Lean-only RH/GRH proof: Stepanov's method as the model, the proof from twenty black boxes, then the tools; unreviewed.
+- [Schanuel's conjecture (OpenAI, December 2026)](openai-schanuel-conjecture) (OpenAI): 21-page claimed proof of Schanuel's conjecture via periods of 1-motives, Galois action on paths and a jet-counting argument; Lean challenge stated.
 - [Surreal Numbers (opening chapters)](surreal-numbers) (Knuth): Conway’s numbers rediscovered as a story
 - [The Discrete Algebra of the Fourier Transform](discrete-algebra-fourier-transform) (Gabriel Peyré): Fourier analysis on finite groups, the DFT and FFT, finite-field transforms and group representations.
 - [The Riddle of Scheherazade](smullyan-riddle-of-scheherazade) (Raymond M. Smullyan): Logic and recreational puzzles: liars and truth-tellers, coercive logic, Gödel-flavored puzzles, paradoxes.
-- [The Story of Proof: Logic and the History of Mathematics](stillwell-story-of-proof) (John Stillwell): History of mathematics as a history of proof: Euclid to Hilbert, algebra, calculus, number theory, non-Euclidean geometry, set theory, choice, computation, incompleteness and reverse mathematics.
 - [The condensed Lean proof of RH and GRH: a reading](grh-condensed-lean-reading) (riemann-rev (AI readers and writer)): 1,353-page reading of the compact Lean proof: Landau criterion, main inequality, Theorems A, B and C, the twists; unrefereed.
 
 ## Linguistics and Languages

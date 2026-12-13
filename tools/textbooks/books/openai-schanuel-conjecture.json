@@ -1,0 +1,262 @@
+{
+ "url": "https://drive.google.com/file/d/1kg9Rze-cqoG6g17Ue0FPA7A_zHm0nva_/view",
+ "chapters": [
+  {
+   "title": "1. Introduction",
+   "start": 1,
+   "end": 5,
+   "sections": [
+    {
+     "title": "Applications of Schanuel's conjecture",
+     "start": 2,
+     "end": 3,
+     "summary": "Applications: e, π, log π, e^π, π^e algebraically independent (Nesterenko had π and e^π); four exponentials, ordinary and strong (Roy's rank-one form); logarithms of algebraic numbers and of all primes; iterated exponentials and logarithms (Cheng et al.); decidability and axiomatisation of the real exponential field (Macintyre–Wilkie, Berarducci–Gallinaro)",
+     "terms": [
+      "Schanuel conjecture",
+      "Lindemann–Weierstrass",
+      "transcendence degree",
+      "e and π",
+      "Nesterenko",
+      "four exponentials",
+      "Roy",
+      "logarithms of primes",
+      "Tarski problem",
+      "Macintyre–Wilkie",
+      "real exponential field"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=2"
+    },
+    {
+     "title": "1.1. Differential independence on the exponential graph",
+     "start": 4,
+     "end": 4,
+     "summary": "Differential independence (Theorem 1.5): the field differential w(z) = dz − d(e^z)/e^z is additive, and the complex span of w(z₁), …, w(z_m) has dimension rank_ℚ z, equivalently every additive map is the exponential discrepancy of a field derivation; equality in Schanuel's bound characterised by isolation of (z, e^z) on the exponential graph; related work of Ax, Kirby, Wilkie, André and Bertolin",
+     "terms": [
+      "Kähler differentials",
+      "field derivation",
+      "exponential discrepancy",
+      "Ax theorem",
+      "Kirby",
+      "exponential graph",
+      "1-motives",
+      "André",
+      "Bertolin"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=4"
+    },
+    {
+     "title": "1.2. Outline of the proof",
+     "start": 5,
+     "end": 5,
+     "summary": "Outline: adjoin θ = 2πi and take a shortest counterexample; obtain a nonzero integral vector as a residue; the algebraic-endpoint case by Galois action on paths; otherwise approximate by branches, place branch images in an arithmetic monodromy group, and prove the group germ lies in the ambient image by a lower bound Ld − O(1) against an upper bound Cd on the mean order of vanishing",
+     "terms": [
+      "minimal counterexample",
+      "residue",
+      "arithmetic monodromy",
+      "mean order of vanishing",
+      "jets"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=5"
+    }
+   ],
+   "summary": "States the conjecture as trdeg ℚ(z, e^z) ≥ rank_ℚ z, derives the applications, recasts it as independence of the differentials dz − d(e^z)/e^z, and outlines the proof: a minimal counterexample, a residue producing a forbidden integral vector, and a group-germ inclusion proved by comparing orders of vanishing.",
+   "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=1"
+  },
+  {
+   "title": "2. The residue argument and the affine group",
+   "start": 6,
+   "end": 7,
+   "sections": [],
+   "summary": "Reduces Theorem 1.5 to finding the germ of an algebraic subgroup inside the local image of a map Φ to the affine group M = G_m ⋉ G_a^s, with one endpoint varying on its inverse image. Given that germ, a residue at a divisor where an endpoint has a zero or pole (Rosenlicht's simple-pole argument) yields a nonzero integral vector in the image of the differential, the forbidden vector, contradicting minimality.",
+   "terms": [
+    "affine group",
+    "G_m ⋉ G_a",
+    "map Φ",
+    "logarithmic differential",
+    "constant rank",
+    "Grassmannian",
+    "Blázquez-Sanz–Casale–Freitag–Nagloo",
+    "Rosenlicht",
+    "residue",
+    "normal projective model",
+    "prime divisor",
+    "integral vector"
+   ],
+   "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=6"
+  },
+  {
+   "title": "3. The arithmetic action on loops and paths",
+   "start": 8,
+   "end": 11,
+   "sections": [
+    {
+     "title": "3.1. Periods of the loop and the marked paths",
+     "start": 8,
+     "end": 8,
+     "summary": "Periods of the loop and the marked paths: relative homology H₁(G_m, {1, y}), the Tate line, comparison and connection matrices, the Hodge step; Bakker–Tsimerman for several endpoints",
+     "terms": [
+      "relative homology",
+      "Tate twist",
+      "Betti–de Rham comparison",
+      "Hodge filtration",
+      "1-motive",
+      "Bakker–Tsimerman"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=8"
+    },
+    {
+     "title": "3.2. The Galois action on roots of the endpoints",
+     "start": 9,
+     "end": 10,
+     "summary": "The Galois action on roots of the endpoints: the 2-adic image, Kummer theory, Jossen's comparison for 1-motives, Bertolin's dimension formula, and Lemma 3.1 identifying the Zariski closure with the group H defined by relations up to torsion",
+     "terms": [
+      "Galois action",
+      "2-adic Kummer theory",
+      "Zariski closure",
+      "Jossen",
+      "Bertolin",
+      "Baril Boudreau–Perucca"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=9"
+    },
+    {
+     "title": "3.3. Translation on polynomials and the fixed line test",
+     "start": 11,
+     "end": 11,
+     "summary": "Translation on polynomials and the fixed line test: polynomials of bounded degree on M with left translation, evaluation at the identity, and Proposition 3.2 that algebraic endpoints give algebraically independent θ, z",
+     "terms": [
+      "left translation",
+      "fixed line test",
+      "Proposition 3.2"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=11"
+    }
+   ],
+   "summary": "The algebraic-endpoint case. The loop 2πi and the paths from 1 to e^{z_i} are periods of relative homology of G_m, with an explicit Betti/de Rham comparison and Hodge filtration. The 2-adic Galois action on compatible roots of the endpoints is computed exactly: its Zariski closure is the affine group cut out by the multiplicative relations up to torsion (Lemma 3.1, Kummer image). Letting the group act on polynomials turns a relation into one linear functional, which the companion paper's fixed line test kills.",
+   "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=8"
+  },
+  {
+   "title": "4. The image of a branch in the arithmetic monodromy group",
+   "start": 12,
+   "end": 13,
+   "sections": [
+    {
+     "title": "4.1. Galois conjugates on the fine and coarse sheets",
+     "start": 12,
+     "end": 13,
+     "summary": "Galois conjugates on the fine and coarse sheets: sheets converging super-exponentially to the point, a gap principle for small polynomials, returns lemma giving one closed point with conjugates on every lift",
+     "terms": [
+      "analytic branch",
+      "fine sheet",
+      "coarse sheet",
+      "gap principle",
+      "height",
+      "returns",
+      "Galois packets"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=12"
+    },
+    {
+     "title": "4.2. From approximate relations to equations on the branch",
+     "start": 14,
+     "end": 14,
+     "summary": "From approximate relations to equations on the branch: a rational basis of subpower height for the ideal of the group via Cramer's rule, then the inclusion of the branch image in the group",
+     "terms": [
+      "orbit estimate",
+      "Cramer's rule",
+      "subpower height",
+      "ideal of the group"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=14"
+    }
+   ],
+   "summary": "When an endpoint is transcendental, the point is approximated by small analytic branches of algebraic varieties ('fine' and 'coarse' sheets) carrying algebraic points whose Galois conjugates land on chosen lifts. The companion paper's orbit estimate gives equations of controlled height for the arithmetic monodromy group, and a gap principle upgrades approximate relations to exact equations, placing the branch's image inside the group.",
+   "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=12"
+  },
+  {
+   "title": "5. Jets on the intersection of the subgroup and the image germ",
+   "start": 14,
+   "end": 16,
+   "sections": [
+    {
+     "title": "5.1. A transverse filtration by order of vanishing",
+     "start": 16,
+     "end": 16,
+     "summary": "A transverse filtration by order of vanishing: auxiliary copies of the polynomial space for Taylor multipliers, the jet filtration F^j(p), and the identification with vanishing on the intersection (Lemma 5.2)",
+     "terms": [
+      "order of contact",
+      "Taylor coefficients",
+      "constructible set",
+      "jets",
+      "transverse filtration",
+      "order of vanishing",
+      "Lemma 5.1"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=16"
+    }
+   ],
+   "summary": "If the group germ were not contained in the image germ, their intersection would keep only O(j^{h−1}) independent Taylor coefficients of order below j, uniformly in the point and group (Lemma 5.1), and the relevant condition is constructible over ℚ. A transverse filtration by order of vanishing makes this measurable at fixed points of the variety.",
+   "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=14"
+  },
+  {
+   "title": "6. An arithmetic upper bound for the mean order of vanishing",
+   "start": 17,
+   "end": 19,
+   "sections": [
+    {
+     "title": "6.1. The mean order estimate for transverse filtrations",
+     "start": 17,
+     "end": 17,
+     "summary": "The mean order estimate for transverse filtrations: Proposition 6.1, fixed exponents, and how the index of the orbit module enters through elementary divisors on dyadic digit blocks",
+     "terms": [
+      "mean order estimate",
+      "Proposition 6.1",
+      "digit bands",
+      "elementary divisors",
+      "dyadic",
+      "index"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=17"
+    },
+    {
+     "title": "6.2. The jet filtration at conjugate points",
+     "start": 18,
+     "end": 19,
+     "summary": "The jet filtration at conjugate points: weight-adapted bases and rescaling, regular equations for the flag, transport between packets modulo powers of 2",
+     "terms": [
+      "jet filtration",
+      "weights",
+      "rescaling",
+      "packets",
+      "transport",
+      "flag states",
+      "comparison theorem"
+     ],
+     "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=18"
+    }
+   ],
+   "summary": "The arithmetic upper bound: at Galois-conjugate points on the branches, the companion paper's mean-order estimate (Proposition 7.1, using flag states and the comparison theorem on dyadic digit blocks) bounds the mean truncated order of vanishing by a constant times d, independent of the truncation. Non-containment would force the mean to about Ld, so L > C gives the contradiction.",
+   "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=17"
+  },
+  {
+   "title": "7. Proof of the subgroup inclusion at the original point",
+   "start": 20,
+   "end": 21,
+   "sections": [],
+   "summary": "Transfers the existence of the subgroup and of a tangent moving one endpoint from points on the branches to the original point, using constructibility over ℚ and genericity, then assembles the proof: the algebraic case by Proposition 3.2, otherwise the residue argument gives a forbidden integral vector. This proves Theorem 1.5 and hence Schanuel.",
+   "terms": [
+    "subgroup inclusion",
+    "constructible set",
+    "genericity",
+    "Zariski closure",
+    "conclusion",
+    "Theorem 1.5"
+   ],
+   "href": "https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf#page=20"
+  }
+ ],
+ "title": "Schanuel's conjecture (OpenAI, December 2026)",
+ "byline": "OpenAI · December 11, 2026 edition (the PDF's title page says December 9) · 21 pages · credited only to \"OpenAI\", produced by an unnamed internal model · [online PDF](https://github.com/openai/math/blob/main/preprints/Schanuels-conjecture-December-11-2026/paper.pdf) · [Lean scope](https://github.com/openai/math/blob/main/lean/docs/382.md)",
+ "note": "PDF page = printed page. The paper is short because nearly all the arithmetic is imported from its companion, *Monodromy and algebraic relations among periods* (cited as [19]: the fixed line test, the arithmetic orbit estimate, the returns lemma, the mean-order Proposition 7.1, flag states and the comparison theorem), which in turn rests on *Arithmetic tensor geometry* and *Adelic comparison*. This page summarises the Schanuel paper alone. **Status (as of Dec 13):** not peer-reviewed. Unlike some early press reports, the complex Schanuel conjecture **is** stated as a Comparator challenge (`Schanuel.lean`, the standard three axioms) with a solution module of about 1,200 Lean files and no `sorry` in its top file; a second challenge states the differential-rank theorem. The repository's Lean notes say the Comparator statements do not cover the general tensor bounds, the adelic comparison or the monodromy theorem *as stated in the papers*, nor the decidability of the real exponential field; whatever of them the proof needs is proved inside the formalization. No independent replay had been reported, and this challenge's configuration has the independent nanoda checker switched off. GitHub's viewer may ignore the `#page=` part of the online links; the page numbers are given in each range. Summaries are in our own words; the text stays in the PDF.",
+ "summary": "Schanuel's conjecture says that for complex numbers z₁, …, z_m linearly independent over ℚ, the field generated by the z's and their exponentials has transcendence degree at least m. The paper claims a proof, and with it the algebraic independence of e, π, log π, e^π and π^e, the four exponentials conjecture in its ordinary and strong forms, the algebraic independence of logarithms of algebraic numbers (π together with the logarithms of all primes), Cheng et al.'s disjointness of the exponential and logarithmic closures of ℚ, and, through Macintyre–Wilkie and Berarducci–Gallinaro, decidability of the real exponential field, Tarski's problem. The proof first restates the conjecture as a statement about Kähler differentials: the forms w(z) = dz − d(e^z)/e^z span a space of dimension equal to the rational rank (Theorem 1.5), equivalently any additive map is realised as the 'exponential discrepancy' of some field derivation; Ax's theorem is the differential-field analogue. A minimal counterexample, with 2πi adjoined, gives a proper subspace of derivation values containing no nonzero integral vector of a certain shape. The idea is to read z as the integral of du/u along a path from 1 to e^z, so (2πi, z) are periods of a 1-motive, and to manufacture a forbidden integral vector as a residue (Rosenlicht's simple-pole argument) at a divisor where an endpoint has a zero or pole. If all endpoints are algebraic, the 2-adic Galois action on loops and paths (a Kummer computation of its Zariski closure, an affine group G_m ⋉ G_a^s) plus the companion paper's fixed line test already exclude any polynomial relation. Otherwise the endpoints vary on a variety; the proof approximates the point by analytic branches with algebraic points, places each branch's image inside an arithmetic monodromy group, and shows the group germ lies in the local image by a counting argument: if not, polynomials of degree d on the group would vanish to mean order about Ld, while an arithmetic estimate at Galois-conjugate points caps the mean at Cd with C independent of L. Choosing L > C gives the contradiction. That jet-counting step, a cousin of the auxiliary-polynomial method of transcendence theory, is where the arithmetic tensor machinery enters."
+}
