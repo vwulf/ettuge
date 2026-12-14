@@ -5,7 +5,8 @@ How the letters and the numbers came to be written: the path from older scripts 
 ## Read in this order
 
 1. [From Hieroglyphs to ಕ: the Hybrid Origins of Kannada Script](../kannaDa/eke/script-history): Brāhmī → Kadamba → Old Kannada → Modern Kannada, and where Brāhmī itself came from.
-2. [Zero Speculation](../kannaDa/eke/zero-speculation-illustrated.html): the Tamil *puḷḷi*, a possible Dravidian etymology for *śūnya*, and the K-127 Cambodia inscription (683 CE), arguing that the substrate for zero may be older and Dravidian.
+2. [Zero Speculation](../kannaDa/eke/zero-speculation) *(work in progress; being revised against the rebuttal)*: the Tamil *puḷḷi*, a possible Dravidian etymology for *śūnya*, and the K-127 Cambodia inscription (683 CE), arguing that the substrate for zero may be older and Dravidian. The original April 2026 essay, unchanged; also as an [illustrated page](../kannaDa/eke/zero-speculation-illustrated.html).
+3. [Zero Speculation, Checked Against the Stones](../kannaDa/eke/zero-speculation-rebuttal) *(work in progress)*: a rebuttal that reads the inscriptions themselves. The K-127 zero is a dot and the Kedukan Bukit zero, cut the same year, is a circle; the earliest dated place-value text comes from Pallava Kāñcī in 458 CE. Of 22 claims in the essay, 16 do not hold as written. What survives is a narrower thesis: the zero dot travelled east with South Indian astronomy, and shares its name, *bindu*, with a script diacritic.
 
 ## Where this thread meets the others
 
