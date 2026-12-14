@@ -1,0 +1,69 @@
+# Funcformer in Lean
+
+A Lean 4 port of Tuomas Laakkonen's [*Generalized Transformers from Applicative
+Functors*](https://cybercat.institute/2025/02/12/transformers-applicative-functors/)
+(GLAIVe / Cybercat Institute, 2025), with proofs.
+
+The post's observation is that attention and the MLP only need two pieces of
+structure on `Vector n`: `pair : f α → f β → f (α × β)` (an applicative) and
+`counit : f α → α` (which generalises summation). Write the transformer against
+those, and the same code runs on other containers:
+
+| Container | `pair` | `counit` | File |
+| --- | --- | --- | --- |
+| `Vec n` (tokens in a row) | zip by index | sum | `Instances.lean` |
+| `Tree` (tokens at the leaves) | common refinement | sum of the leaves | `Instances.lean` |
+| `Dist p` (a finite distribution) | independent product | expectation | `Instances.lean` |
+| `CVec` (a function of position on `[-1, 1]`) | pointwise | integral | `Proofs/Cheb.lean` (spec), `Cheb.lean` (Chebyshev series) |
+
+```lean
+def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (values : g (d α)) : f (d α) :=
+  mulMM ((fun row => soft row) <$> mulMMT queries keys) values
+```
+
+## Layout
+
+- `Funcformer/Basic.lean`: `pair`, `Counit`, `dot`, `mulMV`, `mulMMT`, `mulMM`,
+  `softmax`, `attention`, the MLP and a single-head block (`Block.run`). Core Lean.
+- `Funcformer/Instances.lean`: the `Vec`, `Tree` and `Dist` instances. Core Lean.
+- `Funcformer/Cheb.lean`: the continuous version as the post runs it. A function
+  on `[-1, 1]` is kept as `n` Chebyshev coefficients, `∫ f g` becomes `aᵀ W b`
+  with a closed-form `W`, and ReLU and the MLP go through the Chebyshev nodes.
+  The softmax is taken on coefficients, as in the post. Core Lean.
+- `Funcformer/Demo.lean`: `#guard` checks, and `lake exe funcformer-demo`, which
+  runs one block with the same weights over a vector, a tree and a function.
+- `Funcformer/Proofs/*.lean`: the theorems (Mathlib).
+
+## What is proved
+
+- **Laws.** `Vec n`, `Tree` and `Dist p` (weights in any monoid) are lawful
+  applicatives. For trees, the key step is `zip_assoc`: refining three trees does
+  not depend on the bracketing.
+- **Agreement with linear algebra.** On `Vec`, the generic `dot` is Mathlib's
+  `dotProduct` and `mulMV` is `Matrix.mulVec`.
+- **Symmetry.** Attention ignores the order of the keys and values
+  (`attention_perm_keys`). Self-attention, and a whole block, are
+  permutation-equivariant (`attention_perm`, `Block.run_perm`,
+  `softmax_attention_perm` over `ℝ`).
+- **The continuous dot product is exact.** `chebT` is Mathlib's Chebyshev `T`;
+  `∫_{-1}^{1} T_k` and `∫_{-1}^{1} T_j T_k` match the closed forms the code uses
+  (`integral_T`, `integral_T_mul_T`); so for any two Chebyshev series the
+  executable `CFun.dot` equals the integral that is the counit of `CVec`
+  (`CFun.integral_eval_mul_eval`, `CFun.dot_toCVec`).
+
+## What is not proved
+
+- Anything about `Float` rounding: the theorems are over `ℝ`, about the same
+  generic code.
+- How well a truncated series approximates a non-polynomial function, so the
+  ReLU and softmax steps of the continuous block are tested, not proved.
+- Training. There is no autodiff here yet; that is the next stage, on a Lean
+  binding to libtorch.
+
+## Build
+
+```bash
+lake exe cache get        # Mathlib's prebuilt files
+lake build                # checks every proof and #guard
+lake exe funcformer-demo
+```
