@@ -5,7 +5,7 @@ nav_order: 5
 
 # Zero Speculation, Checked Against the Stones
 
-*December 2026 · a rebuttal of [Zero Speculation](zero-speculation)*
+*December 2026 · a rebuttal of [Zero Speculation](zero-speculation); the second, on Babylon, Greece, China and Piṅgala/Pāṇini, is [Other Roads to Zero](zero-other-origins)*
 
 > **Work in progress.** This page tests the April 2026 essay [Zero Speculation](zero-speculation) ([illustrated](zero-speculation-illustrated.html)) against the inscriptions and texts themselves. Revising the essay to address these points, and reading the sources listed under [Still to read](#to-read), are both work in progress.
 
