@@ -62,6 +62,10 @@ These notes come from close readings of papers, preprints and books, mostly the 
     - [What follows](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-consequences)
     - [Masullo's separate human GRH draft](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#masullo-grh)
     - [Context](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-context)
+    - [Alpöge's second batch: abc, Vojta, Zilber–Pink, ERH (stated Dec 7, checked Dec 14)](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec)
+    - [What is established](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec-facts)
+    - [His two posts, verbatim](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec-tweets)
+    - [Speculation: how the posts might be read](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec-speculation)
     - [OpenAI's Dec 12 release: ERH, abc, Schanuel from arithmetic tensor geometry](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#openai-dec12)
     - [Williams's dependency graph](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#openai-dec12-graph)
     - [What is checked in the Dec 12 release](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#openai-dec12-status)
@@ -493,6 +497,67 @@ So on Nov 20 there were two independent GRH claims in opposite shapes: one machi
 <a id="rh-context"></a>**Context.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-context) This is the year's starkest case of the "two versions" pattern: here there is only the machine-checked version, and the readable one doesn't exist yet. Alpöge says the timing of the announcement was constrained and that he chose to release before waiting further. He was earlier on the Claude result raising the share of zeros proved on the critical line from 41.6% to 67.2% (Aug), and on the Buckmaster–Alpöge forced Navier–Stokes work. **[→ mathematics; cross-link → machine-learning-ai]**
 
 Sources: [Alpöge, "Remark"](https://alpo.ge/remark.pdf), [community mirror](https://github.com/leanprover-community/riemann-hypothesis), [Plascencia's field guide](https://alexisdpc.github.io/riemann/), [Dupuy's printed notes](https://tdupu.github.io/riemann-public/riemann-book.pdf), [Holtz, arXiv:2612.03144](https://arxiv.org/abs/2612.03144), [Rubinstein's outline](https://www.math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf), [Ye Yu's GRH Proof (43 pp)](https://github.com/sdyy1990/riemann-hypothesis/blob/main/GRH_Proof_EN.pdf), [riemann-rev note on the condensed proof](https://nasqret.github.io/riemann-rev/summary/grh-condensed-summary.pdf), [OfficeChai: Vakil and Masullo](https://officechai.com/ai/hours-after-alpoges-ai-assisted-riemann-hypothesis-proof-ams-president-ravi-vakil-rushes-out-a-rival-all-human-proof-by-alessandro-masullo/), [Scientific American](https://www.scientificamerican.com/article/anthropic-mathematician-claims-to-prove-riemann-hypothesis-most-famous-problem-in-all-of-math/), [OfficeChai: reactions](https://officechai.com/ai/how-mathematicians-have-reacted-to-claimed-riemann-hypothesis-proof-by-anthropics-levent-alpoge/), [Pillitteri](https://pasqualepillitteri.it/en/news/35468/riemann-hypothesis-proof-claude-alpoge).
+
+---
+
+<a id="alpoge-dec"></a>**Alpöge's second batch: abc, Vojta, Zilber–Pink and a new ERH proof, stated on Dec 7 and checked on Dec 14.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec)
+
+<a id="alpoge-dec-facts"></a>**What is established.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec-facts)
+
+| Date (UTC) | Event |
+|---|---|
+| Dec 7, 23:21 | Alpöge [posts](https://x.com/__alpoge__/status/2130080183470411888) a list of results obtained "a couple days after grh" with an "anonymous-for-now colleague", "heavily heavily using Claude", and releases `statements_only.tar.gz`: 41 Lean files (7,424 lines) whose proofs are all `sorry` |
+| Dec 12 | He sends 15 Lean projects to Andrew Sutherland (MIT) |
+| Dec 13, 06:17 | His [second post](https://x.com/__alpoge__/status/2131996806007664780), quoted below |
+| Dec 13 | Sutherland takes RFC 3161 timestamps of the inputs, logs and export hashes |
+| Dec 14 | Sutherland's [verification page](https://math.mit.edu/~drew/alpoge-anon-claude/) reports all checks finished: 15 projects, 100,327 modules, 14,577,554 lines on top of Mathlib; "All 41 published statements are proved"; only the three standard axioms; accepted by Lean's kernel. 26 statements passed every checker; on 15 (among them Vojta, Bombieri–Lang, sharp Mordell, Serre uniformity, Erdős–Szemerédi) some independent checker hit a step, recursion or stack limit, and none rejected anything |
+
+The 41 statements include abc over number fields and over ℚ, Szpiro (sharp), effective Roth, Ridout and subspace, effective Mordell, Faltings and Shafarevich, uniform Mordell counts, the torsion conjecture, Vojta, Bombieri–Lang in several forms, Lang–Silverman, Bogomolov–Miyaoka–Yau, Zilber–Pink, Fueter–Pólya, Skolem's problem and positivity, ERH, Dedekind's conjecture and Artin holomorphy. Because the statements were published five days before the proofs, the targets could not be adjusted to fit. Sutherland's page states the remaining caveat itself: "Whether those statements say what is intended is a separate question, not settled here." No manuscript, no definition and no name for the colleague have been released. The overlap with OpenAI's Dec 11–12 release is covered in [ch7](ch7#tensor-geometry-abc-erh); the Lean-side record is [§20 of the Lean page](https://vwulf.github.io/ettuge/FP/lean-ai-formalization#s20).
+
+<a id="alpoge-dec-tweets"></a>**His two posts, verbatim.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec-tweets)
+
+*Dec 7 ([@__alpoge__](https://x.com/__alpoge__/status/2130080183470411888)):*
+
+> a couple days after grh an anonymous-for-now colleague and i obtained the following heavily heavily using Claude.
+> 1. abc (over number fields, uniform, optimal to first order, Szpiro, …)
+> 2. effective Roth (subspace, …)
+> 3. effective Mordell (Shafarevich, …)
+> 4. Vojta (Bombieri-Lang, …)
+> 5. effective Zilber-Pink for all mixed Shimura varieties
+> 6. a plausible candidate notion of absolute shtuki
+> 7. a new proof of erh, artin, dedekind (i've a line towards rh for motives which i believe has worked for E/\Q, like with artin i expect automorphy via a particular converse theorem and continuing over the line)
+> 8. [lots of corollaries further afield, e.g. Skolem decidability etc.]
+>
+> the key thing searched for and eventually found was the right definition, at which point everything was ready. in number theory we all felt some such thing must be behind the scenes somewhere, but i think it's reasonable to say it's quite sci-fi to actually have in hand. personally it feels like finally being able to meet the integers for the first time. certainly i think next year people will have fun revisiting all definitions and flying through the theory building! (I've been careful about contamination e.g. I don't know the work but with things like 6. and perhaps a number of others I am certain Scholze and collaborators were there first!)
+>
+> the first hard-fought proof of grh i expect to teach us lots, but i think this one will be the one of the two that lasts, and certainly when i give talks im hoping to use this one, if i can fit stuff. (it's also via stepanov, yes i love it, more weil-like ideas aren't quite there yet)
+>
+> with respect to advances of this type in number theory, it's a lot. clearly we've taken our time since last month ignoring rumour-and-then-repro potential, but it'll be out soon. for now i've got alpo.ge/statements_onl… (less than last time but some garbage still in there, i am sorry, yes this is driving me fully crazy).
+
+*Dec 13, the day after OpenAI's release ([@__alpoge__](https://x.com/__alpoge__/status/2131996806007664780)):*
+
+> yes sent expert lean; yes verified compiled; yes been almost month; yes rfc 3161; yes same, strassen; yes taking time unperturbed; yes i am proud to work with and full of trust for my colleagues at anthropic.
+>
+> the safe development of artificial intelligence is the principal thing that matters.
+
+<a id="alpoge-dec-speculation"></a>**Speculation: how the posts might be read.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec-speculation) *Everything in this block is our interpretation, not Alpöge's and not established. Each item is marked by what the Dec 14 release did to it. It was drafted with Claude, an Anthropic model, and Alpöge works at Anthropic; weigh it accordingly.*
+
+*The Dec 13 post reads as yes-answers to questions people were asking after OpenAI's release.*
+
+- **"sent expert lean; verified compiled".** Outside experts already held the proofs. *Confirmed:* Sutherland says the projects arrived on Dec 12, and his checks finished on Dec 14.
+- **"been almost month".** The results date from shortly after the Nov 20 GRH release, matching "a couple days after grh". *Still unverifiable* from public material.
+- **"rfc 3161".** RFC 3161 is the standard trusted-timestamp protocol: a hash of a file is signed by a timestamp authority, proving the file existed at that moment without revealing it. Read as a priority claim: Alpöge can show cryptographically when he had the work. *Open:* the only public RFC 3161 tokens are Sutherland's, taken on Dec 13, which fix when the received files existed, not when they were written. Any earlier tokens of Alpöge's own have not been shown.
+- **"same, strassen".** The most ambiguous line. Reading A: he has the same results as OpenAI, matrix multiplication included (Strassen is the name attached to ω). Reading B: his "right definition" is the same idea as OpenAI's, Strassen's asymptotic spectrum of tensors, which underlies the [Euclidean tensor geometry](ch7#tensor-geometry-map). Under B, two groups found one hidden structure independently, which is evidence that the structure is real, but then the two proofs are not independent routes in the sense of [ch7's check 4](ch7#tensor-geometry-trust). *Open:* the 41 statements contain no matrix-multiplication target, which weakens A slightly; only a manuscript or the Lean definitions can settle B.
+- **"taking time unperturbed"; the last two lines.** He will not rush a manuscript in response to OpenAI, consistent with "ignoring rumour-and-then-repro potential" on Dec 7; and a statement of trust in his colleagues and of priorities. Nothing further is read into these.
+
+*The Dec 7 post.*
+
+- **The "right definition".** Items 1–5 are all about heights and Diophantine approximation, which Vojta's dictionary already treats as one subject. A single definition settling all of them is most naturally a new notion of height, or of arithmetic positivity, under which Vojta's main conjecture becomes provable; ERH following from the same definition fits the first proof, where [positivity carried the argument](#rh-start-breakthrough). *Open:* the 41 statements are consistent with this (Vojta, Bombieri–Lang, a "HeightConjecture" and Lang–Silverman are among them) but the definition itself has not been released.
+- **"also via stepanov".** The new GRH proof is a cleaner auxiliary-polynomial (Stepanov) argument, not a Weil-style proof in which Spec ℤ becomes a curve over something; "weil-like ideas aren't quite there yet" says so directly. *Consistent* with the release: ERH, Dedekind and Artin holomorphy are proved in a single project ("zeros"), separate from the Diophantine ones.
+- **"absolute shtuki".** Item 6 of 8, a "plausible candidate notion", with credit pre-assigned to Scholze and collaborators: a by-product of the definition rather than its foundation. That cuts against readings, including Naskręcki's, in which the batch amounts to F₁-geometry and RH becomes the curve case. *Open:* no shtuka statement is among the 41.
+- **"a line towards rh for motives".** The Langlands route: prove automorphy through a converse theorem, then use automorphic L-function tools, as with Artin. Not the Grothendieck route of building a cohomology and proving positivity. *Open:* not among the 41 statements; claimed only for E/ℚ.
+
+Sources: [Alpöge, Dec 7](https://x.com/__alpoge__/status/2130080183470411888), [Alpöge, Dec 13](https://x.com/__alpoge__/status/2131996806007664780), [Sutherland's verification page](https://math.mit.edu/~drew/alpoge-anon-claude/), [Scientific American, Dec 14](https://www.scientificamerican.com/article/anthropics-game-changing-math-results-verified-by-independent-mathematician/), [RFC 3161](https://www.rfc-editor.org/rfc/rfc3161).
 
 ---
 
