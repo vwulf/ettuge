@@ -49,7 +49,7 @@
   - [18.3 What the week shows](#s18-3)
 - [19. November 21–27, 2026: a shorter RH proof, and circuit lower bounds](#s19)
 - [20. November 28 – December 8, 2026: ERH, Ramanujan–Petersson, an exotic 4-sphere, resolution in characteristic p, and abc (updated Dec 14)](#s20)
-- [21. December 11–12, 2026: OpenAI's Schanuel, abc and ERH release](#s21)
+- [21. December 11–14, 2026: OpenAI's Schanuel, abc and ERH release, and how it compares with Alpöge's](#s21)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
@@ -903,7 +903,7 @@ Three famous problems got Lean claims this week, each checked to a different deg
 
 [↑ Contents](#contents)
 
-## 21. December 11–12, 2026: OpenAI's Schanuel, abc and ERH release {#s21}
+## 21. December 11–14, 2026: OpenAI's Schanuel, abc and ERH release, and how it compares with Alpöge's {#s21}
 
 On Dec 12 OpenAI added 12 manuscripts in three result families to its [math repository](https://github.com/openai/math), each with Lean files and Comparator statements. If they hold, this single release settles more famous conjectures than the rest of the year combined. None has been independently built or checked yet.
 
@@ -917,9 +917,21 @@ On Dec 12 OpenAI added 12 manuscripts in three result families to its [math repo
 
 - **Lean setup.** About 20,000 new Lean files, mostly number theory, on Lean v4.34.1. Comparator configs allow only the three standard axioms, with nanoda disabled. The repository does not say whether the new families were built and run through Comparator; no one outside has reported a build.
 - **Statements to audit.** RH reuses mathlib's definition and abc is stated directly with `radical`, which makes those easy to trust. ERH goes through OpenAI's own `IsDedekindZeta` predicate, and the Vojta and Zilber–Pink statements run to hundreds of lines of new definitions (Buzzard's question 1).
-- **Overlap with Alpöge.** His Dec 7–8 list (section 20) named abc over number fields, Vojta and Bombieri–Lang, effective Zilber–Pink for mixed Shimura varieties, and a new ERH and Artin proof. OpenAI's release has the same list plus the transcendence family. OpenAI's history file acknowledges his Dec 7 announcement and presents its release as "our own approach, especially the remarkable connection it reveals between number theory and the Euclidean geometry of tensors". Alpöge's proofs followed on Dec 12 and were checked by Sutherland by Dec 14 (section 20). abc, Vojta, Zilber–Pink and ERH now each have two Lean proofs from two labs; only Alpöge's has been checked outside its lab so far.
+- **Overlap with Alpöge.** His Dec 7–8 list (section 20) named abc over number fields, Vojta and Bombieri–Lang, effective Zilber–Pink for mixed Shimura varieties, and a new ERH and Artin proof. OpenAI's release has the same list plus the transcendence family. OpenAI's history file acknowledges his Dec 7 announcement and presents its release as "our own approach, especially the remarkable connection it reveals between number theory and the Euclidean geometry of tensors". Alpöge's proofs followed on Dec 12 and were checked by Sutherland by Dec 14 (section 20). abc, Vojta, Zilber–Pink and ERH now each have two Lean proofs from two labs; only Alpöge's has been checked outside its lab so far. His Dec 13 post ("yes same, strassen") suggests the two may share a foundation (see the comparison below).
 - **What e and π gain.** Schanuel with z = 1, iπ makes e and π algebraically independent, so e + π, e − π, eπ, e/π and any nonconstant algebraic expression in them are transcendental. Before, it was known only that at least one of e + π and eπ is transcendental. e^e and 2^e are covered by Comparator statements; π^e is claimed in the paper but not in the Comparator list.
 - **Coverage (section 6).** If these hold, the kernel-checked column gains most of transcendence theory and Diophantine geometry, but none of it is in mathlib or human-reviewed.
+
+**Comparing the two releases (Dec 14).** The lists in circulation overstate the differences. Many results credited to only one side follow from what both proved.
+
+|  | Results |
+| --- | --- |
+| Both | RH and ERH; abc over ℚ and over number fields, effective; Vojta; Bombieri–Lang; effective Zilber–Pink |
+| Only Alpöge, but corollaries of effective abc | Effective Mordell and Faltings (Elkies), effective Roth and Ridout (Bombieri), Szpiro, effective Shafarevich |
+| Only Alpöge, genuinely distinct | Skolem's problem and positivity, Fueter–Pólya, Erdős–Szemerédi, Serre uniformity, Lang–Silverman, the effective subspace theorem, Bogomolov–Miyaoka–Yau, Artin holomorphy and Dedekind's conjecture (OpenAI's Artin result locates zeros instead) |
+| Only OpenAI | Schanuel over ℂ and p-adically, with e and π, odd zeta values, Leopoldt, Gross–Kuz'min and Mumford–Tate; higher-dimensional abc, which Vojta implies |
+
+- **The checking is not symmetric.** Alpöge's 41 statements were fixed in advance and kernel-checked by Sutherland. OpenAI's have Comparator statements but no independent build yet.
+- **Same machinery?** A widely shared comparison says the two use "substantially different" methods. Alpöge's Dec 13 post answers "yes same, strassen". If that means his definition is also Strassen's asymptotic spectrum, two labs reached one structure independently. That is evidence the structure is real, but it gives one route, not two. If it means only the same results, the routes may still differ. His 15 Lean projects are public, so their definitions can settle this before a manuscript appears. The readings are laid out, and labelled as speculation, in the [Deep Dives number theory chapter](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec-speculation).
 
 [↑ Contents](#contents)
 
