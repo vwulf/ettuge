@@ -1,0 +1,998 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the Lean, pinned to one commit.
+%   \src{Module}{line}  -> src/main/lean/funcformer/Funcformer/Module.lean#Lline
+%   \nm{name}           -> a Lean name, in sans serif
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/062236f7e8b455b99765226f0b541dc6aebf55be/src/main/lean/funcformer/Funcformer/}
+\newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\nm[1]{\textsf{#1}}
+\newcommand\leanref[1]{\hfill(#1)}
+
+% ---------------------------------------------------------------------------
+% Notation
+% ---------------------------------------------------------------------------
+\newcommand\R{\mathbb{R}}
+\newcommand\N{\mathbb{N}}
+\newcommand\Fin[1]{\mathsf{Fin}\,#1}
+\newcommand\Vect[1]{\mathsf{Vec}_{#1}}
+\newcommand\Tree{\mathsf{Tree}}
+\newcommand\Dist[1]{\mathsf{Dist}_{#1}}
+\newcommand\CVec{\mathsf{CVec}}
+\newcommand\pair{\mathsf{pair}}
+\newcommand\counit{\varepsilon}
+\newcommand\pure{\mathsf{pure}}
+\newcommand\fmap{\mathbin{\langle\$\rangle}}
+\newcommand\ap{\mathbin{\langle*\rangle}}
+\newcommand\dotp{\mathsf{dot}}
+\newcommand\mulMV{\mathsf{mulMV}}
+\newcommand\mulMMT{\mathsf{mulMM^{T}}}
+\newcommand\mulMM{\mathsf{mulMM}}
+\newcommand\smul{\mathsf{smul}}
+\newcommand\soft{\mathsf{softmax}}
+\newcommand\att{\mathsf{attention}}
+\newcommand\relu{\mathsf{relu}}
+\newcommand\mlp{\mathsf{mlp}}
+\newcommand\lin{\mathsf{lin}}
+\newcommand\zip{\mathsf{zip}}
+\newcommand\leaf{\mathsf{leaf}}
+\newcommand\node{\mathsf{node}}
+\newcommand\map{\mathsf{map}}
+\newcommand\perm{\mathsf{perm}}
+\newcommand\run{\mathsf{run}}
+\newcommand\get{\mathsf{get}}
+\newcommand\sumv{\mathsf{sum}}
+\newcommand\E{\mathbb{E}}
+\newcommand\I{\mathcal{I}}
+\newcommand\W{W}
+\newcommand\Tc{T}
+\newcommand\Uc{U}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{exercise}{Exercise}
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{corollary}[definition]{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+\newtheorem*{example}{Example}
+
+\crefname{definition}{Definition}{Definitions}
+\crefname{theorem}{Theorem}{Theorems}
+\crefname{lemma}{Lemma}{Lemmas}
+\crefname{proposition}{Proposition}{Propositions}
+\crefname{corollary}{Corollary}{Corollaries}
+\crefname{exercise}{Exercise}{Exercises}
+
+\title{Funcformer in Lean\\[2pt]
+\large Transformers from Applicative Functors, Reverse-Engineered into\\ Definitions and Machine-Checked Theorems}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Laakkonen's blog post \emph{Generalized Transformers from Applicative Functors}
+\cite{laakkonen} observes that the transformer, written in Haskell, uses only
+two pieces of structure on its vectors: a way to pair two containers of the
+same shape, $\pair : F\,A \times F\,B \to F\,(A\times B)$, which is the
+monoidal structure of an applicative functor, and a way to collapse a
+container to one value, $\counit : F\,A \to A$, which generalises summation.
+Written against those two, the same attention layer runs on vectors, trees,
+probability distributions and functions of a real variable; the last gives a
+``Funcformer'' close to a neural operator, which the post trains to solve
+Poisson's equation. The post is a sketch: it gives types and diagrams, and
+states its laws as pictures. This paper is a self-study companion that
+reverse-engineers the post into a Lean~4 development and then reads the
+mathematics back out of the Lean. We give every definition, state every
+result, and write out every proof, each linked to the line of Lean it was
+extracted from: vectors, trees and finite distributions are lawful
+applicatives (for trees, refining three trees does not depend on the
+bracketing); the generic dot product and matrix--vector product are the
+usual ones; attention ignores the order of its keys and values, and a whole
+transformer block is permutation-equivariant; and in the continuous case the
+closed-form Chebyshev weight matrix that the implementation uses computes the
+$L^2$ inner product on $[-1,1]$ exactly. We say precisely what is not proved
+(floating point, and the approximation of ReLU and softmax by truncated
+series) and end with exercises that extend the development.
+\end{abstract}
+
+\paragraph{How to read the links.}
+The small \src{Basic}{47} tags link to the Lean source on GitHub, pinned to
+commit \texttt{062236f}; names in sans serif, such as \nm{zip\_assoc}, are the
+Lean names. The executable part (\texttt{Basic}, \texttt{Instances},
+\texttt{Cheb}, \texttt{Demo}) is core Lean~4.36 \cite{lean4}; the proofs
+(\texttt{Proofs/*}) use Mathlib \cite{mathlib20}, except those about trees,
+which are core Lean too. Every theorem depends only
+on Lean's standard axioms. The proofs below are prose renderings of the Lean
+proofs: they are not themselves machine-checked, but each follows the
+declaration it links to, step by step where the step is mathematical and in
+summary where it is bookkeeping (casts between $\N$, $\mathbb{Z}$ and $\R$,
+and unfolding of definitions).
+
+\tableofcontents
+\bigskip
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+A transformer layer \cite{vaswani} is usually presented with matrices. Given
+token vectors $x_1,\dots,x_n\in\R^d$ stacked as the rows of $X$, it forms
+queries, keys and values $Q = XW_Q$, $K = XW_K$, $V = XW_V$, and computes
+\[
+  \att(Q,K,V) \;=\; \soft\!\Big(\frac{QK^{\mathsf T}}{\sqrt{d_k}}\Big)\,V,
+\]
+with the softmax taken along each row. A two-layer perceptron then acts on
+every token separately.
+
+Laakkonen's observation \cite{laakkonen} is that nothing here needs $\R^d$ or
+$\R^{n\times d}$ as such. Every operation is built from two:
+\begin{itemize}[nosep]
+\item \emph{pairing} two containers of the same shape entry by entry, to
+  multiply them pointwise; and
+\item \emph{collapsing} a container to one value, to sum it.
+\end{itemize}
+The first is exactly the structure of an applicative functor
+\cite{mcbride-paterson}, in its monoidal presentation; the second the post
+calls a \emph{counit}. Replace ``vector of length $n$'' by any applicative
+with a counit and the formulas still make sense: a tree of tokens, a
+probability distribution over tokens, or a function of a real position, in
+which case sums become integrals and matrices become integral kernels. The
+post connects the last case to neural operators \cite{fno,neural-operator}
+and trains it on Poisson's equation; its diagrammatic companions
+\cite{anatomy,pattern-language} draw the same structure as tubes.
+
+The post is written in Haskell types and string diagrams, with an
+implementation in PyTorch. Its laws are drawn rather than proved, and its
+continuous implementation, a Chebyshev series with a ``closed-form weight
+matrix'', is described in a paragraph. To understand it properly, we did the
+opposite of the usual order: we wrote it in Lean~4 first, proved what could
+be proved, and then extracted the mathematics from the Lean. This paper is the
+result. It is meant to be read alongside the post and the Lean, and
+\cref{sec:exercises} suggests what to do next.
+
+\paragraph{What is proved.}
+\begin{itemize}[nosep]
+\item Vectors, trees and finite distributions are lawful applicatives
+  (\cref{thm:vec-lawful,thm:tree-lawful,thm:dist-lawful}).
+\item On vectors, the generic dot product and matrix--vector product, written
+  with $\pair$ and $\counit$ only, are the usual ones (\cref{thm:dot}).
+\item Attention ignores the order of its keys and values; self-attention and
+  a whole block are permutation-equivariant
+  (\cref{thm:keys,thm:self,thm:block}).
+\item The continuous dot product computed from Chebyshev coefficients equals
+  the integral $\int_{-1}^1 fg$ for all polynomial inputs
+  (\cref{thm:intT,thm:intTT,thm:exact}).
+\end{itemize}
+
+\paragraph{What is not.}
+Nothing about floating-point rounding: the theorems are over $\R$, about the
+same generic code that runs on \texttt{Float}. Nothing about how well a
+truncated Chebyshev series approximates ReLU or the softmax of a
+non-polynomial function: those steps are tested, not proved. And nothing
+about training, since the development has no automatic differentiation yet
+(\cref{sec:limits}).
+
+%=============================================================================
+\section{Two operations}\label{sec:ops}
+%=============================================================================
+
+Throughout, $F$, $G$, $H$, $K$, $D$ are type constructors
+$\mathsf{Type}\to\mathsf{Type}$ (``containers'') and $A$, $B$ are types.
+
+\begin{definition}[Applicative, monoidal form]\label{def:pair}
+An applicative functor is a functor $F$ with
+$\pure : A \to F\,A$ and $\ap : F\,(A\to B) \to F\,A \to F\,B$. Its
+\emph{pairing} is
+\[
+  \pair(a,b) \;=\; (\lambda x\,y.\,(x,y)) \fmap a \ap b \;:\; F\,(A\times B).
+  \leanref{\src{Basic}{37}}
+\]
+\end{definition}
+
+The applicative laws \cite{mcbride-paterson} are the four equations
+\begin{align*}
+  \pure\,\mathrm{id} \ap v &= v, &
+  \pure\,g \ap \pure\,x &= \pure\,(g\,x),\\
+  u \ap \pure\,y &= (\lambda g.\,g\,y) \fmap u, &
+  w \ap (v \ap u) &= ((\circ) \fmap w \ap v) \ap u,
+\end{align*}
+together with the functor laws; Lean's \nm{LawfulApplicative} packages
+exactly these. In the monoidal form they say that $\pair$ is natural,
+unital ($\pair(\pure\,(),b)\cong b$) and associative
+($\pair(a,\pair(b,c)) \cong \pair(\pair(a,b),c)$ up to re-bracketing the
+tuples). The post draws these as the coherence of joining tubes.
+
+\begin{definition}[Counit]\label{def:counit}
+A counit for $F$ at $A$ is a function $\counit : F\,A \to A$.
+\leanref{\src{Basic}{27}}
+\end{definition}
+
+The definition demands nothing: the meaning comes from the instances. For a
+vector it is the sum, for a tree the sum of its leaves, for a distribution
+the expectation, for a function on $[-1,1]$ the integral
+(\cref{tab:instances}).
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Container & $\pair$ & $\counit$ & Lean \\
+\midrule
+$\Vect n\,A = \Fin n \to A$ & index by index & $\sum_i v_i$ & \src{Instances}{25} \\
+$\Tree\,A$ (values at leaves) & common refinement & sum of leaves & \src{Instances}{77} \\
+$\Dist P\,A$ (weighted outcomes) & independent product & expectation & \src{Instances}{123} \\
+$\CVec\,A = \R \to A$ & pointwise & $\int_{-1}^{1}$ & \src{Proofs/Cheb}{33} \\
+\bottomrule
+\end{tabular}
+\caption{The instances. $\Vect n$ and $\CVec$ are both the Reader applicative
+$X\to(-)$, over $X=\Fin n$ and over $X=\R$.}
+\label{tab:instances}
+\end{table}
+
+%=============================================================================
+\section{Linear algebra from \texorpdfstring{$\pair$}{pair} and \texorpdfstring{$\counit$}{counit}}\label{sec:linalg}
+%=============================================================================
+
+Scalars only need $+$, $\times$ and $0$, so that the same definitions run on
+\texttt{Float} and are reasoned about over $\R$.
+
+\begin{definition}[Generic linear algebra]\label{def:linalg}
+For $a,b : F\,A$, a ``matrix'' $m : F\,(G\,A)$ (an $F$-container of
+$G$-rows), $v : G\,A$, weights $w : F\,(H\,A)$ and rows $r : H\,(G\,A)$:
+\begin{align*}
+  \dotp(a,b) &= \counit\big((\lambda (x,y).\,xy) \fmap \pair(a,b)\big)
+     &&\src{Basic}{47}\\
+  \mulMV(m,v) &= (\lambda \rho.\,\dotp(\rho,v)) \fmap m
+     &&\src{Basic}{53}\\
+  \mulMMT(a,b) &= (\lambda q.\,(\lambda k.\,\dotp(q,k)) \fmap b) \fmap a
+     &&\src{Basic}{58}\\
+  \mulMM(w,r) &= \big(\lambda \omega.\;\counit\big((\lambda(c,\rho).\,c\cdot\rho)
+     \fmap \pair(\omega,r)\big)\big) \fmap w
+     &&\src{Basic}{69}
+\end{align*}
+where $c\cdot\rho = (\lambda x.\,cx)\fmap\rho$ scales a row. An affine layer
+with weight rows $W : O\,(I\,A)$ and biases $b : O\,A$ is
+$\lin_{W,b}(x) = (\lambda(\omega,\beta).\,\dotp(\omega,x)+\beta)\fmap\pair(W,b)$.
+\leanref{\src{Basic}{84}}
+\end{definition}
+
+The post writes $\mulMV$ as $\mathsf{uncurry}\;\dotp \fmap \pair(m,\pure\,v)$;
+the two agree by the applicative laws, and the $\fmap$ form needs only a
+functor. In $\mulMM$ the counit is taken at type $G\,A$, so it must collapse
+a container of \emph{rows}: for vectors this is vector addition, which is why
+the instances below also provide counits at $\Vect m\,A$.
+
+\subsection{Vectors}
+
+\begin{definition}[Vectors]
+$\Vect n\,A$ is an array of length $n$ read through
+$\get : \Vect n\,A \to \Fin n \to A$. Its applicative structure is
+pointwise: $(g\fmap v)_i = g(v_i)$, $(\pure\,a)_i = a$,
+$(u\ap v)_i = u_i(v_i)$. Its counit is the left fold
+$\sumv(v) = (\cdots((0+v_0)+v_1)+\cdots)+v_{n-1}$.
+\leanref{\src{Instances}{49}, \src{Instances}{55}}
+\end{definition}
+
+\begin{remark}[Why an array]
+Mathematically $\Vect n\,A = \Fin n\to A$, and an early version stored the
+function. Every layer then read its input by calling the previous layer's
+function again, so evaluation time grew exponentially with depth: a
+three-token block took over a minute in Lean's interpreter. Storing the
+entries computes each once (\nm{Vec.ofFn}), and the same block runs in
+milliseconds. The proofs see only $\get$, so nothing else changed.
+\end{remark}
+
+\begin{theorem}[$\Vect n$ is a lawful applicative]\label{thm:vec-lawful}
+\leanref{\src{Proofs/Vec}{44}}
+\end{theorem}
+\begin{proof}
+Two vectors are equal when their entries are (\nm{Vec.ext},
+\src{Instances}{41}), and every operation is computed entry by entry
+(\nm{get\_map}, \nm{get\_pure}, \nm{get\_seq}, \src{Proofs/Vec}{24}--30). So
+each law reduces, at index $i$, to the same law for the identity functor, for
+example $(w\ap(v\ap u))_i = w_i(v_i(u_i)) = (w_i\circ v_i)(u_i) =
+(((\circ)\fmap w\ap v)\ap u)_i$.
+\end{proof}
+
+\begin{lemma}[The counit is the sum]\label{lem:sum}
+If $A$ is a commutative additive monoid, $\sumv(v) = \sum_{i<n} v_i$; and for
+a vector of rows, $\sumv(w)_j = \sum_i (w_i)_j$.
+\leanref{\src{Proofs/Vec}{57}, \src{Proofs/Vec}{80}}
+\end{lemma}
+\begin{proof}
+By induction on $n$, generalising the accumulator: the fold over $n+1$
+indices is the fold over the first $n$ followed by one more step
+($\mathsf{Fin.foldl\_succ\_last}$), so
+$\mathsf{foldl}_{n+1}(a) = (a + \sum_{i<n}v_i) + v_n = a + \sum_{i<n+1} v_i$.
+For rows, the same induction moves $\get_j$ inside the fold, because
+$(\rho+\rho')_j = \rho_j+\rho'_j$ (\nm{foldl\_get}).
+\end{proof}
+
+\begin{theorem}[Agreement with linear algebra]\label{thm:dot}
+Over a commutative semiring, for $a,b:\Vect n\,A$ and $M : \Vect m(\Vect n\,A)$,
+\[
+  \dotp(a,b) = \sum_{i} a_i b_i,
+  \qquad
+  \mulMV(M,v)_i = \sum_j M_{ij}v_j,
+\]
+that is, Mathlib's \nm{dotProduct} and \nm{Matrix.mulVec}.
+\leanref{\src{Proofs/Vec}{87}, \src{Proofs/Vec}{91}}
+\end{theorem}
+\begin{proof}
+$\pair(a,b)_i = (a_i,b_i)$, so the container summed in $\dotp$ has entries
+$a_ib_i$, and \cref{lem:sum} turns the counit into $\sum_i$. The second
+identity is the first applied to each row.
+\end{proof}
+
+%=============================================================================
+\section{Attention, the MLP and a block}\label{sec:block}
+%=============================================================================
+
+\begin{definition}[Softmax]\label{def:softmax}
+For $\exp : A\to A$, a scale $s$ and $v : F\,A$, let
+$e = (\lambda x.\,\exp(x/s))\fmap v$; then
+$\soft_s(v) = (\lambda y.\,y/\counit(e))\fmap e$.
+\leanref{\src{Basic}{105}}
+\end{definition}
+
+\begin{definition}[Attention]\label{def:attention}
+For a ``softmax'' $\sigma : G\,A\to G\,A$, queries $q : F\,(K\,A)$, keys
+$k : G\,(K\,A)$ and values $v : G\,(D\,A)$,
+\[
+  \att_\sigma(q,k,v) \;=\; \mulMM\big(\sigma\fmap\mulMMT(q,k),\; v\big)
+  \;:\; F\,(D\,A).
+  \leanref{\src{Basic}{125}}
+\]
+\end{definition}
+
+Spelled out for one query $q_i$: the scores are
+$s_{ij} = \dotp(q_i,k_j)$ for every key $j$ (a $G$-container), the weights
+are $\sigma(s_{i\bullet})$, and the output is
+$\counit_j(\sigma(s_{i\bullet})_j\cdot v_j)$, the weighted counit of the
+values. Queries live in $F$ and keys and values in $G$; nothing forces
+$F=G$ (cross-attention), and none of them need be vectors. The post leaves
+the softmax as a parameter because in its continuous case the softmax is
+approximated; we do the same, and \cref{def:softmax} is the usual choice.
+
+\begin{definition}[MLP and block]\label{def:block}
+$\mlp(x) = \lin_2(\relu\fmap\lin_1(x))$ with $\relu(x)=\max(x,0)$
+(\src{Basic}{131}). A single-head block has weights
+$W_Q : K\,(D\,A)$, $W_K : K\,(D\,A)$, $W_V : D\,(D\,A)$ and two affine layers
+(\src{Basic}{137}). On a sequence $xs : F\,(D\,A)$ it computes
+\begin{align*}
+  Q &= \mulMV(W_Q,-)\fmap xs, \quad K = \mulMV(W_K,-)\fmap xs, \quad
+  V = \mulMV(W_V,-)\fmap xs,\\
+  ys &= (\lambda(x,a).\,x+a)\fmap\pair\big(xs,\;\att_\sigma(Q,K,V)\big),\\
+  \run(xs) &= (\lambda y.\,y+\mlp(y))\fmap ys,
+\end{align*}
+self-attention and an MLP, each with a residual connection. Layer
+normalisation and multiple heads are left out, as in the post.
+\leanref{\src{Basic}{146}}
+\end{definition}
+
+%=============================================================================
+\section{Trees and distributions}\label{sec:instances}
+%=============================================================================
+
+\subsection{Trees: pairing by common refinement}
+
+\begin{definition}[Trees]
+$\Tree\,A$ is generated by $\leaf\,a$ and $\node\,l\,r$. Pairing walks both
+trees together; where one of them stops at a leaf, that leaf's value is
+copied across the other's subtree:
+\begin{align*}
+  \zip(\leaf\,a,\;t) &= \map\,(\lambda y.\,(a,y))\;t,\\
+  \zip(\node\,l\,r,\;\leaf\,b) &= \map\,(\lambda x.\,(x,b))\;(\node\,l\,r),\\
+  \zip(\node\,l\,r,\;\node\,l'\,r') &= \node\,(\zip(l,l'))\,(\zip(r,r')).
+\end{align*}
+The result has the shape of the common refinement of the two trees. Then
+$\pure = \leaf$, $u\ap t = \map\,(\lambda(g,x).\,g\,x)\,(\zip(u,t))$, and the
+counit sums the leaves. \leanref{\src{Instances}{92}, \src{Instances}{97}}
+\end{definition}
+
+\begin{example}
+$\dotp\big(\node\,(\leaf\,1)\,(\node\,(\leaf\,2)\,(\leaf\,3)),\;
+\node\,(\leaf\,10)\,(\leaf\,100)\big) = 1\cdot10+2\cdot100+3\cdot100 = 510$:
+the coarser tree's leaf $100$ is copied to both leaves under it. This is a
+\texttt{\#guard} in \src{Demo}{33}.
+\end{example}
+
+Two lemmas move a $\map$ out of a $\zip$; both are by induction on the first
+tree, with a case split on the second (\src{Proofs/Tree}{40},
+\src{Proofs/Tree}{49}):
+\[
+  \zip(\map\,f\,a,\;b) = \map\,(f\times\mathrm{id})\,(\zip(a,b)),\qquad
+  \zip(a,\;\map\,g\,b) = \map\,(\mathrm{id}\times g)\,(\zip(a,b)).
+\]
+Also $\zip(t,\leaf\,b) = \map\,(\lambda x.\,(x,b))\,t$ for every $t$, by cases
+(\src{Proofs/Tree}{34}).
+
+\begin{lemma}[Refinement is associative]\label{lem:zip-assoc}
+For trees $a,b,c$,
+$\zip(a,\zip(b,c)) = \map\,\alpha\,(\zip(\zip(a,b),c))$, where
+$\alpha((x,y),z) = (x,(y,z))$.
+\leanref{\src{Proofs/Tree}{59}}
+\end{lemma}
+\begin{proof}
+Induction on $a$, generalising $b$ and $c$.
+\emph{$a = \leaf\,x$.} The left side is $\map\,(x,-)\,(\zip(b,c))$. On the
+right, $\zip(\leaf\,x,b) = \map\,(x,-)\,b$, and moving that $\map$ out of the
+outer $\zip$ and composing with $\alpha$ gives the same.
+\emph{$a = \node\,l\,r$, $b=\leaf\,y$.} The left side is
+$\zip(a,\map\,(y,-)\,c) = \map\,(\lambda(x,z).(x,(y,z)))\,(\zip(a,c))$. On the
+right, $\zip(a,\leaf\,y) = \map\,(-,y)\,a$, so the right side is
+$\map\,\alpha\,(\map\,(\lambda(x,z).((x,y),z))\,(\zip(a,c)))$, which is the
+same map.
+\emph{$a=\node\,l\,r$, $b = \node\,l'\,r'$, $c = \leaf\,z$.} Both sides are
+$\map\,(\lambda(x,y).(x,(y,z)))\,(\zip(a,b))$, by the leaf-on-the-right
+lemma.
+\emph{All three are nodes.} Both sides are nodes, and their children are
+equal by the induction hypotheses for $l$ and $r$.
+\end{proof}
+
+\begin{theorem}[$\Tree$ is a lawful applicative]\label{thm:tree-lawful}
+\leanref{\src{Proofs/Tree}{73}}
+\end{theorem}
+\begin{proof}
+The functor laws are inductions on the tree. Identity:
+$\pure\,g\ap x = \map\,\mathsf{app}\,(\map\,(g,-)\,x) = \map\,g\,x$.
+Homomorphism: $\zip(\leaf\,g,\leaf\,x)=\leaf\,(g,x)$. Interchange: by the
+leaf-on-the-right lemma, $u \ap \pure\,y = \map\,(\lambda g.\,g\,y)\,u$.
+Composition: both sides of $w\ap(v\ap u) = ((\circ)\fmap w\ap v)\ap u$ are
+maps over a triple refinement; moving every $\map$ out of every $\zip$
+reduces them to $\zip(w,\zip(v,u))$ and $\zip(\zip(w,v),u)$, related by
+\cref{lem:zip-assoc}.
+\end{proof}
+
+\subsection{Distributions: the independent product}
+
+\begin{definition}[Finite distributions]
+$\Dist P\,A$ is a finite list of outcomes with weights in $P$. Then
+$\pure\,a = [(a,1)]$, $\map$ acts on outcomes, and
+\[
+  u \ap x = [\,(g\,y,\; p\,q) \mid (g,p)\in u,\;(y,q)\in x\,],
+\]
+the independent product. The counit at $P$ is the expectation
+$\E(d) = \sum_{(y,p)\in d} p\,y$, and at $\Vect n\,P$ it is the expectation
+coordinate by coordinate. \leanref{\src{Instances}{131}, \src{Instances}{137}}
+\end{definition}
+
+Nothing forces the weights to sum to one, and outcomes are not merged. With
+complex weights and the Born rule as counit one gets the post's ``quantum''
+instance, which we have not written.
+
+\begin{example}
+For independent $X$ uniform on $\{1,3\}$ and $Y$ taking $2,6$ with
+probabilities $\tfrac14,\tfrac34$, $\dotp(X,Y) = \E[XY] = \E[X]\,\E[Y] =
+2\cdot 5$. \leanref{\src{Demo}{37}}
+\end{example}
+
+\begin{theorem}[$\Dist P$ is lawful when $P$ is a monoid]\label{thm:dist-lawful}
+The laws hold as equalities of lists, not just up to reordering or merging
+outcomes. \leanref{\src{Proofs/Dist}{28}}
+\end{theorem}
+\begin{proof}
+Each law is a list identity. Identity and interchange need $1\cdot p = p$ and
+$p\cdot1 = p$; for interchange, $u\ap\pure\,y$ is a flat map of singletons,
+which is a map (by induction on $u$). Composition needs associativity of the
+flat map, $(\mathsf{flatMap}\,f\circ\mathsf{flatMap}\,g) =
+\mathsf{flatMap}\,(\mathsf{flatMap}\,f\circ g)$, and of multiplication,
+$p\,(q\,r) = (p\,q)\,r$; both sides then enumerate the triples
+$(h,g,x)$ in the same order with weight $p_h\,p_g\,p_x$.
+\end{proof}
+
+%=============================================================================
+\section{Symmetry: attention sees a set of tokens}\label{sec:symmetry}
+%=============================================================================
+
+A transformer without positional encodings should not depend on the order of
+its tokens. In the generic setting this is a statement about $\Vect n$:
+reordering the container reorders the output.
+
+\begin{definition}
+For a permutation $\pi$ of $\Fin n$, $\perm_\pi(v)_i = v_{\pi(i)}$.
+\leanref{\src{Proofs/Vec}{98}}
+\end{definition}
+
+Three facts are immediate from the entrywise description:
+\[
+  g\fmap\perm_\pi v = \perm_\pi(g\fmap v),\qquad
+  \pair(\perm_\pi a,\perm_\pi b) = \perm_\pi\,\pair(a,b),\qquad
+  \counit(\perm_\pi v) = \counit(v).
+\]
+The first two hold entry by entry (\src{Proofs/Vec}{103}--106); the third
+because a finite sum can be reindexed along a bijection, and it holds also
+for vectors of rows (\src{Proofs/Vec}{109}--114).
+
+\begin{lemma}[Softmax commutes with permutations]\label{lem:softmax-perm}
+$\soft_s(\perm_\pi v) = \perm_\pi(\soft_s v)$.
+\leanref{\src{Proofs/Vec}{129}}
+\end{lemma}
+\begin{proof}
+The exponentials of $\perm_\pi v$ are $\perm_\pi e$, whose counit is
+$\counit(e)$; so each entry is $e_{\pi(i)}/\counit(e)$.
+\end{proof}
+
+\begin{theorem}[Attention ignores the order of keys and values]\label{thm:keys}
+If $\sigma$ commutes with permutations, then for any queries $q$,
+\[
+  \att_\sigma(q,\perm_\pi k,\perm_\pi v) = \att_\sigma(q,k,v).
+  \leanref{\src{Proofs/Vec}{141}}
+\]
+\end{theorem}
+\begin{proof}
+Fix a query $q_i$. Its scores against the permuted keys are
+$(\lambda\kappa.\,\dotp(q_i,\kappa))\fmap\perm_\pi k = \perm_\pi s_i$; the
+weights are $\sigma(\perm_\pi s_i) = \perm_\pi\sigma(s_i)$; pairing them with
+$\perm_\pi v$ gives $\perm_\pi\,\pair(\sigma(s_i),v)$; scaling commutes with
+$\perm_\pi$; and the counit of a permuted vector of rows is the counit of the
+original.
+\end{proof}
+
+\begin{theorem}[Self-attention is equivariant]\label{thm:self}
+Under the same hypothesis,
+\[
+  \att_\sigma(\perm_\pi q,\perm_\pi k,\perm_\pi v) =
+  \perm_\pi\att_\sigma(q,k,v).
+  \leanref{\src{Proofs/Vec}{152}}
+\]
+\end{theorem}
+\begin{proof}
+By \cref{thm:keys} the permutation of keys and values can be dropped; what
+remains maps over the queries, and maps commute with $\perm_\pi$.
+\end{proof}
+
+\begin{theorem}[A block is equivariant]\label{thm:block}
+For any weights and activation, and $\sigma$ commuting with permutations,
+$\run(\perm_\pi xs) = \perm_\pi\run(xs)$. In particular this holds over $\R$
+with $\sigma = \soft_s$ and the real exponential.
+\leanref{\src{Proofs/Vec}{163}, \src{Proofs/Cheb}{210}}
+\end{theorem}
+\begin{proof}
+Every step of \cref{def:block} is a map (the projections, the residual, the
+MLP), a $\pair$ of two equally permuted vectors, or self-attention; each
+commutes with $\perm_\pi$, by the facts above and \cref{thm:self}. The
+second statement is the first with \cref{lem:softmax-perm}.
+\end{proof}
+
+%=============================================================================
+\section{The continuous Funcformer}\label{sec:continuous}
+%=============================================================================
+
+\subsection{The specification}
+
+\begin{definition}
+$\CVec\,A = \R\to A$ with the Reader applicative,
+$(g\fmap f)(x) = g(f(x))$, $(\pure\,a)(x) = a$, $(u\ap f)(x) = u(x)(f(x))$,
+and counit $\counit(f) = \int_{-1}^1 f(x)\,dx$.
+\leanref{\src{Proofs/Cheb}{33}--42}
+\end{definition}
+
+Then $\dotp(f,g) = \int_{-1}^1 fg$, the $L^2$ inner product on $[-1,1]$
+(\src{Proofs/Cheb}{45}). A ``matrix'' is a function of two variables
+$K(x,y)$, $\mulMV(K,v)(x) = \int K(x,y)v(y)\,dy$ is an integral operator, and
+attention over positions becomes
+\[
+  \att(q,k,v)(x) \;=\; \int_{-1}^{1}\sigma_y\big(q(x)\cdot k(y)\big)\,v(y)\,dy,
+\]
+which is the shape of a neural operator layer \cite{neural-operator,fno}. As
+a definition this is noncomputable; the post computes with polynomials.
+
+\subsection{Chebyshev series}
+
+Let $\Tc_k$ be the Chebyshev polynomials, $\Tc_0=1$, $\Tc_1 = x$,
+$\Tc_{k+2} = 2x\Tc_{k+1}-\Tc_k$, and $\Uc_k$ those of the second kind
+($\Uc_0=1$, $\Uc_1 = 2x$, same recurrence) \cite{mason-handscomb}. A function
+on $[-1,1]$ is kept as its first $n$ coefficients $c$, meaning
+$f(x) = \sum_{k<n} c_k \Tc_k(x)$ (\nm{CFun}, \src{Cheb}{54}). The code
+evaluates $\Tc_k(x)$ by the recurrence (\nm{chebT}, \src{Cheb}{48}), and it
+is Mathlib's $\Tc_k$: by induction on $k$, the pair
+$(\Tc_k(x),\Tc_{k+1}(x))$ steps to $(\Tc_{k+1}(x), 2x\Tc_{k+1}(x)-\Tc_k(x))$
+(\nm{chebT\_eq}, \src{Proofs/Cheb}{49}--62).
+
+\begin{definition}[Closed forms]\label{def:closed}
+\[
+  \I_k = \begin{cases} 0 & k\text{ odd},\\[2pt] \dfrac{2}{1-k^2} & k\text{ even},\end{cases}
+  \qquad
+  \W_{jk} = \tfrac12\big(\I_{j+k} + \I_{|j-k|}\big),
+  \qquad
+  \langle a,b\rangle_\W = \sum_{j,k<n} a_j\,\W_{jk}\,b_k .
+\]
+\leanref{\src{Cheb}{35}, \src{Cheb}{39}, \src{Cheb}{71}}
+\end{definition}
+
+The post states that dot products reduce to $a^{\mathsf T}\W b$ ``where
+$\W$ has a closed form''; \cref{def:closed} is that form, and the next three
+results say it is right.
+
+\begin{lemma}[Integrals of $\Uc$]\label{lem:intU}
+For $m\in\N$,
+$\displaystyle\int_{-1}^{1}\Uc_m = \frac{1-(-1)^{m+1}}{m+1}$.
+\leanref{\src{Proofs/Cheb}{77}, \src{Proofs/Cheb}{92}}
+\end{lemma}
+\begin{proof}
+The derivative of $\Tc_{m+1}$ is $(m+1)\,\Uc_m$ (Mathlib's
+\nm{T\_derivative\_eq\_U}). By the fundamental theorem of calculus for the
+polynomial $\Tc_{m+1}$,
+\[
+  (m+1)\int_{-1}^1\Uc_m = \Tc_{m+1}(1) - \Tc_{m+1}(-1) = 1-(-1)^{m+1},
+\]
+using $\Tc_k(1) = 1$ and $\Tc_k(-1) = (-1)^k$ (\src{Proofs/Cheb}{86}). Divide
+by $m+1\neq0$.
+\end{proof}
+
+\begin{theorem}[Integrals of $\Tc$]\label{thm:intT}
+$\displaystyle\int_{-1}^{1}\Tc_k = \I_k$ for every $k\in\N$.
+\leanref{\src{Proofs/Cheb}{104}}
+\end{theorem}
+\begin{proof}
+$k=0$: $\int_{-1}^1 1 = 2 = \I_0$. $k=1$: $x$ is the derivative of $x^2/2$,
+which takes the same value at $\pm1$, so the integral is $0$.
+For $k = j+2$, use $2\Tc_{j+2} = \Uc_{j+2}-\Uc_j$ (Mathlib's
+\nm{two\_mul\_T\_eq\_U\_sub\_U}) and \cref{lem:intU}:
+\[
+  \int_{-1}^1\Tc_{j+2}
+  = \frac12\Big(\frac{1-(-1)^{j+3}}{j+3} - \frac{1-(-1)^{j+1}}{j+1}\Big).
+\]
+If $j$ is odd, both numerators vanish, and $j+2$ is odd. If $j$ is even, both
+are $2$, and
+$\frac{1}{j+3}-\frac{1}{j+1} = \frac{-2}{(j+1)(j+3)} = \frac{2}{1-(j+2)^2}$,
+since $(j+1)(j+3) = (j+2)^2-1$.
+\end{proof}
+
+\begin{theorem}[The weight matrix is exact]\label{thm:intTT}
+$\displaystyle\int_{-1}^{1}\Tc_j\Tc_k = \W_{jk}$ for all $j,k\in\N$.
+\leanref{\src{Proofs/Cheb}{149}}
+\end{theorem}
+\begin{proof}
+The product formula $2\Tc_j\Tc_k = \Tc_{j+k}+\Tc_{j-k}$ (Mathlib's
+\nm{T\_mul\_T}, with integer indices) and $\Tc_{-m} = \Tc_m$ give
+$\Tc_j\Tc_k = \frac12(\Tc_{j+k}+\Tc_{|j-k|})$. Integrate and apply
+\cref{thm:intT} twice.
+\end{proof}
+
+\begin{theorem}[The executable dot product is the integral]\label{thm:exact}
+For any two series $a,b$ with $n$ coefficients, with
+$f_a = \sum_k a_k\Tc_k$ and $f_b = \sum_k b_k\Tc_k$,
+\[
+  \int_{-1}^1 f_a\,f_b \;=\; \langle a,b\rangle_\W,
+\]
+that is, the counit of $\CVec$ applied to $\pair(f_a,f_b)$ is computed exactly
+by the finite sum the code runs.
+\leanref{\src{Proofs/Cheb}{176}, \src{Proofs/Cheb}{197}}
+\end{theorem}
+\begin{proof}
+Expand the product as a double sum,
+$f_af_b = \sum_j\sum_k a_jb_k\,\Tc_j\Tc_k$; each term is continuous, so the
+integral of the finite sum is the sum of the integrals; pull out the
+constants $a_jb_k$ and apply \cref{thm:intTT}.
+\end{proof}
+
+\begin{corollary}
+The kernel application $\mulMV(K,v)$ used in place of matrix multiplication
+(\nm{CKer.apply}, \src{Cheb}{85}), which forms
+$\big(\langle K_{j\bullet},v\rangle_\W\big)_j$, is the exact Chebyshev
+coefficient vector of $x\mapsto\int_{-1}^1 K(x,y)\,v(y)\,dy$ whenever $K$ and
+$v$ are polynomials of degree $<n$ in each variable.
+\end{corollary}
+\begin{proof}
+If $K(x,y) = \sum_{j,l}A_{jl}\Tc_j(x)\Tc_l(y)$, then
+$\int K(x,y)v(y)\,dy = \sum_j\Tc_j(x)\sum_l A_{jl}\int\Tc_l v$, and the inner
+sum is $\langle A_{j\bullet},v\rangle_\W$ by \cref{thm:exact}. (This step is
+linearity on paper; it is not a separate declaration in the Lean.)
+\end{proof}
+
+\subsection{What the implementation approximates}
+
+Two steps leave the polynomials. ReLU and the MLP are applied
+\emph{pseudo-spectrally}: evaluate the series at the Chebyshev nodes
+$x_j = \cos\frac{\pi(j+1/2)}{n}$, apply the nonlinearity there, and
+interpolate back with the discrete Chebyshev transform
+$c_k = \frac{2-[k=0]}{n}\sum_j y_j\,\Tc_k(x_j)$ (\src{Cheb}{102}--117). The
+softmax is applied to the coefficients of each row of the score kernel
+$S(x,y) = \sum_c q_c(x)k_c(y)$ rather than to its values, which the post
+itself calls ``a slightly less faithful implementation''
+(\src{Cheb}{143}). Neither step is covered by a theorem; the
+\texttt{\#guard}s check that interpolation reproduces $x^2$ to $10^{-12}$
+and that the dot product reproduces $\int x^2 = \frac23$ and
+$\int x^4 = \frac25$ (\src{Demo}{40}--44).
+
+%=============================================================================
+\section{Running it}\label{sec:running}
+%=============================================================================
+
+\texttt{lake exe funcformer-demo} runs one block with fixed weights (model
+width $2$, key width $2$, hidden width $3$, $\sigma = \soft_{\sqrt2}$) on three
+containers (\src{Demo}{50}--64):
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Container & Input & Output \\
+\midrule
+$\Vect 3$ & $(1,0),(0,1),(1,1)$ & $(1.594,0.866),\ (0.443,1.879),\ (1.453,1.954)$\\
+$\Tree$ & the same, as $\node\,a\,(\node\,b\,c)$ & the same three vectors\\
+$\CVec$, $n=8$ & $x\mapsto(\sin 3x,\ x^2)$ & at $x=-0.5$: $(-0.961,0.116)$; at $0.5$: $(0.953,0.470)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+That the tree gives the same answer as the vector is not a coincidence:
+self-attention pairs a tree with itself, so no refinement happens, and the
+counit sums the same leaves. It is, however, only observed, not proved
+(\cref{ex:tree-vec}).
+
+%=============================================================================
+\section{Limitations}\label{sec:limits}
+%=============================================================================
+
+\begin{itemize}[nosep]
+\item \emph{Floating point.} The theorems are about $\R$. The executable code
+  is the same generic code at \texttt{Float}, but no bound on rounding error
+  is proved.
+\item \emph{Approximation.} The ReLU, MLP and softmax steps of the
+  continuous block are approximations whose error is not bounded here.
+\item \emph{Training.} There is no automatic differentiation, so the
+  Poisson experiment of the post is not reproduced. The intended next stage
+  is a Lean binding to libtorch in the style of tch-rs \cite{tch}, with the
+  definitions here as the specification it is tested against. TorchLean
+  \cite{torchlean} and SciLean \cite{scilean} are the existing Lean
+  alternatives.
+\item \emph{Scope.} A single head, no layer normalisation, no positional
+  encoding, no masking, as in the post. Directed acyclic graphs, mentioned in
+  the post, are not written.
+\item \emph{Semantics.} As the post notes, this is a semantics of one forward
+  pass, not of sampling or of the loop built around a model.
+\end{itemize}
+
+%=============================================================================
+\section{Exercises}\label{sec:exercises}
+%=============================================================================
+
+For self-study, in rough order of difficulty. Each is a statement about the
+existing definitions; none needs new infrastructure.
+
+\begin{exercise}
+Prove that $\mulMV(m,v) = (\lambda(\rho,w).\,\dotp(\rho,w))\fmap\pair(m,\pure\,v)$
+for any lawful applicative, which is the post's definition.
+\end{exercise}
+
+\begin{exercise}
+Show that the counit of $\Dist P$ is linear: $\E$ of a pointwise sum of two
+distributions on the same outcomes is the sum of the expectations. What goes
+wrong for $\pair$ of two distributions that are not independent?
+\end{exercise}
+
+\begin{exercise}
+State and prove \cref{thm:dot} for $\mulMM$: on vectors it is
+\nm{Matrix.mul}.
+\end{exercise}
+
+\begin{exercise}\label{ex:tree-vec}
+Let $\mathsf{leaves}(t)$ be the list of leaves of a tree. Prove that for
+self-attention on a tree $t$, the leaves of the output are the output of
+self-attention on $\mathsf{leaves}(t)$ as a vector (\cref{sec:running}). Is
+the same true when queries and keys come from trees of different shapes?
+\end{exercise}
+
+\begin{exercise}
+Prove that $\Tree$-attention is invariant under swapping the two children of
+a node of the key and value trees together. Which symmetry group acts?
+\end{exercise}
+
+\begin{exercise}
+Prove $\int_{-1}^1 \Tc_k(x)\,dx = \int_0^\pi\cos(k\theta)\sin\theta\,d\theta$
+with $x = \cos\theta$ (Mathlib has \nm{T\_real\_cos}), and recover
+\cref{thm:intT} that way.
+\end{exercise}
+
+\begin{exercise}
+Prove that the discrete Chebyshev transform of \cref{sec:continuous} inverts
+evaluation at the nodes on polynomials of degree $<n$ (discrete
+orthogonality of $\Tc_k$ at the Chebyshev nodes).
+\end{exercise}
+
+\begin{exercise}
+Replace the coefficient-wise softmax by a faithful one: sample the score
+kernel on the node grid, apply the softmax along $y$ with quadrature weights,
+and interpolate back. Compare the two on the demo.
+\end{exercise}
+
+\begin{exercise}[Open-ended]
+Bound the error of $\langle a,b\rangle_\W$ computed in IEEE double
+precision, for instance with the techniques of \cite{higham}.
+\end{exercise}
+
+%=============================================================================
+\section{Related work}
+%=============================================================================
+
+The construction is Laakkonen's \cite{laakkonen}; its diagrammatic
+background is the analysis of attention as a composite of string-diagram
+building blocks \cite{anatomy} and a pattern language for machine-learning
+tasks \cite{pattern-language}. Applicative functors in the monoidal form are
+due to McBride and Paterson \cite{mcbride-paterson}. Neural operators
+\cite{neural-operator} learn maps between function spaces, with the Fourier
+neural operator \cite{fno} as the best-known instance; the continuous
+Funcformer is a Chebyshev-basis relative. On the Lean side, TorchLean
+\cite{torchlean} formalises neural networks with shape-indexed tensors and
+proved gradients over a LibTorch backend, and SciLean \cite{scilean} provides
+scientific computing and automatic differentiation; this development is
+smaller and only about the algebra of the forward pass. Hasktorch and tch-rs
+\cite{tch} bind libtorch from Haskell and Rust.
+
+%=============================================================================
+\section*{Declarations}
+%=============================================================================
+
+\paragraph{Proof checking.}
+Every theorem and lemma above is a declaration in the Lean~4 development of
+the ettuge repository (\texttt{src/main/lean/\allowbreak funcformer}), checked
+by \texttt{lake build} under Lean~4.36.0 \cite{lean4} with Mathlib
+\cite{mathlib20}; the build fails if any proof or \texttt{\#guard} fails, and
+CI runs it. The proofs in this paper are prose renderings of those Lean
+proofs and are \emph{not} themselves machine-checked; each links to the
+declaration it was read from. The paper is typeset with pdf\LaTeX.
+
+\paragraph{Generative AI.}
+Claude Opus~5.5 (Anthropic), used through Claude Code, was used extensively:
+\begin{itemize}
+\item \emph{The Lean development.} The choice to port the post, and the plan
+  (an executable core first, then proofs of the laws, of agreement with
+  linear algebra, of permutation equivariance and of the Chebyshev weights),
+  are the author's. The definitions and proofs were written in sessions with
+  Claude at the author's direction; the commits record this with
+  \texttt{Co-Authored-By} trailers.
+\item \emph{This paper.} The idea of a reverse-engineered companion for
+  self-study is the author's. Claude extracted the statements and proofs from
+  the Lean sources, drafted the text, the exercises and the \LaTeX, and
+  assembled the bibliography.
+\end{itemize}
+Generated text was reviewed by the author, who takes responsibility for the
+paper's content. In line with arXiv's policy \cite{arxivpolicy} and with Tao's
+view that credit and responsibility belong to humans \cite{tao26}, the AI
+system is acknowledged here rather than listed as an author.
+
+\paragraph{Affiliations.} The author has no affiliations to declare.
+
+%=============================================================================
+\begin{thebibliography}{99}
+\small
+
+\bibitem{arxivpolicy}
+arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+
+\bibitem{lean4}
+L.~de~Moura and S.~Ullrich.
+\newblock The Lean~4 theorem prover and programming language.
+\newblock In \emph{CADE-28}, LNCS 12699, pages 625--635. Springer, 2021.
+
+\bibitem{torchlean}
+R.~J. George, J.~Cruden, W.~Adkisson, X.~Zhong, H.~Zhang and A.~Anandkumar.
+\newblock TorchLean: formalizing neural networks in Lean.
+\newblock \emph{ICML}, 2026.
+\newblock \href{https://arxiv.org/abs/2602.22631}{arXiv:2602.22631}.
+
+\bibitem{higham}
+N.~J. Higham.
+\newblock \emph{Accuracy and Stability of Numerical Algorithms}.
+\newblock SIAM, 2nd edition, 2002.
+
+\bibitem{anatomy}
+N.~Khatri, T.~Laakkonen, J.~Liu and V.~Wang-Ma\'scianica.
+\newblock On the anatomy of attention.
+\newblock \href{https://arxiv.org/abs/2407.02423}{arXiv:2407.02423}, 2024.
+
+\bibitem{neural-operator}
+N.~Kovachki, Z.~Li, B.~Liu, K.~Azizzadenesheli, K.~Bhattacharya, A.~Stuart
+and A.~Anandkumar.
+\newblock Neural operator: learning maps between function spaces.
+\newblock \emph{JMLR} 24, 2023.
+
+\bibitem{laakkonen}
+T.~Laakkonen.
+\newblock Generalized transformers from applicative functors.
+\newblock Blog post, GLAIVe / Cybercat Institute, February 2025.
+\newblock \url{https://cybercat.institute/2025/02/12/transformers-applicative-functors/}.
+
+\bibitem{fno}
+Z.~Li, N.~Kovachki, K.~Azizzadenesheli, B.~Liu, K.~Bhattacharya, A.~Stuart
+and A.~Anandkumar.
+\newblock Fourier neural operator for parametric partial differential
+equations.
+\newblock \emph{ICLR}, 2021.
+
+\bibitem{mason-handscomb}
+J.~C. Mason and D.~C. Handscomb.
+\newblock \emph{Chebyshev Polynomials}.
+\newblock Chapman \& Hall/CRC, 2003.
+
+\bibitem{mathlib20}
+The mathlib Community.
+\newblock The Lean mathematical library.
+\newblock In \emph{CPP 2020}, pages 367--381. ACM, 2020.
+
+\bibitem{tch}
+L.~Mazare.
+\newblock tch-rs: Rust bindings for the C++ API of PyTorch.
+\newblock \url{https://github.com/LaurentMazare/tch-rs}.
+
+\bibitem{mcbride-paterson}
+C.~McBride and R.~Paterson.
+\newblock Applicative programming with effects.
+\newblock \emph{Journal of Functional Programming} 18(1):1--13, 2008.
+
+\bibitem{scilean}
+T.~Skřivan.
+\newblock SciLean: scientific computing in Lean~4.
+\newblock \url{https://github.com/lecopivo/SciLean}.
+
+\bibitem{tao26}
+T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
+
+\bibitem{pattern-language}
+B.~Rodatz, I.~Fan, T.~Laakkonen, N.~J. Ortega, T.~Hoffmann and
+V.~Wang-Ma\'scianica.
+\newblock A pattern language for machine learning tasks.
+\newblock \href{https://arxiv.org/abs/2407.02424}{arXiv:2407.02424}, 2024.
+
+\bibitem{vaswani}
+A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N. Gomez,
+\L.~Kaiser and I.~Polosukhin.
+\newblock Attention is all you need.
+\newblock \emph{NeurIPS}, 2017.
+
+\end{thebibliography}
+
+%=============================================================================
+\appendix
+\section{All results}\label{app:table}
+%=============================================================================
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Result & Lean name & Source \\
+\midrule
+\Cref{thm:vec-lawful} & \nm{Vec.instLawfulApplicative} & \src{Proofs/Vec}{44}\\
+\Cref{lem:sum} & \nm{foldl\_add\_eq}, \nm{sum\_eq}, \nm{get\_sum} & \src{Proofs/Vec}{57}\\
+\Cref{thm:dot} & \nm{dot\_eq}, \nm{get\_mulMV} & \src{Proofs/Vec}{87}\\
+\Cref{lem:zip-assoc} & \nm{zip\_assoc} & \src{Proofs/Tree}{59}\\
+\Cref{thm:tree-lawful} & \nm{Tree.instLawfulApplicative} & \src{Proofs/Tree}{73}\\
+\Cref{thm:dist-lawful} & \nm{Dist.instLawfulApplicative} & \src{Proofs/Dist}{28}\\
+\Cref{lem:softmax-perm} & \nm{softmax\_perm} & \src{Proofs/Vec}{129}\\
+\Cref{thm:keys} & \nm{attention\_perm\_keys} & \src{Proofs/Vec}{141}\\
+\Cref{thm:self} & \nm{attention\_perm} & \src{Proofs/Vec}{152}\\
+\Cref{thm:block} & \nm{Block.run\_perm}, \nm{softmax\_attention\_perm} & \src{Proofs/Vec}{163}\\
+\Cref{lem:intU} & \nm{integral\_U}, \nm{integral\_U'} & \src{Proofs/Cheb}{77}\\
+\Cref{thm:intT} & \nm{integral\_T} & \src{Proofs/Cheb}{104}\\
+\Cref{thm:intTT} & \nm{integral\_T\_mul\_T} & \src{Proofs/Cheb}{149}\\
+\Cref{thm:exact} & \nm{CFun.integral\_eval\_mul\_eval}, \nm{CFun.dot\_toCVec} & \src{Proofs/Cheb}{176}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
