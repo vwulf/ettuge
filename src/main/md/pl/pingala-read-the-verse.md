@@ -191,7 +191,7 @@ theorem kedara_eq_pingala (k : Nat) : kedaraPrastara k = prastara k
 
 For `n = 6`: 6 halves, mark two, 3; 3 does not, mark zero, 2; 2 halves, mark two, 1; mark zero, 0. Back up: 1 → ×2 = 2 → squared 4 → ×2 = 8 → squared 64 = 2⁶.
 
-This is exponentiation by squaring, which takes about `log n` steps instead of `n`, and it is the method Knuth credits to Piṅgala. It is also where *śūnya* appears as a working symbol: a mark in a calculation, before it is a digit.
+This is exponentiation by squaring, which takes about `log n` steps instead of `n`, and it is the method Knuth credits to Piṅgala. It is also where *śūnya* appears as a working symbol: a mark in a calculation, before it is a digit. How this fits the wider story of zero is in [Other Roads to Zero](../kannaDa/eke/zero-other-origins#india-before).
 
 The marks form a stack: the way down pushes, the way up pops in reverse. In recursion-scheme terms that is a **hylomorphism**: an unfold that builds the stack followed by a fold that consumes it. In Haskell, as a sketch:
 

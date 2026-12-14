@@ -824,8 +824,10 @@ jobs:
                                  nav_order=2, has_children=True))
                       f.write(body)
                   sidebar_files.add(eke_index)
-              # reference.md, motivation.md, script-history.md → L3 under Eke
-              page_nav_map = {'reference': 1, 'motivation': 2, 'script-history': 3}
+              # reference.md, motivation.md, script-history.md, zero-speculation*.md → L3 under Eke
+              page_nav_map = {'reference': 1, 'motivation': 2, 'script-history': 3,
+                              'zero-speculation': 4, 'zero-speculation-rebuttal': 5,
+                              'zero-other-origins': 6}
               for fname in sorted(os.listdir(EKEDIR)):
                   if not fname.endswith('.md') or fname in ('index.md', 'README.md'):
                       continue

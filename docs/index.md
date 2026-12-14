@@ -55,7 +55,7 @@ Close readings of papers and books, written up after the fact. Each entry gives 
 - **[Dr. D. N. Shankara Bhat — digital archive](kannaDa/dnsbhat/)**: all 33 known works by the linguist whose central argument is that Kannada grammar must be built from Kannada's own structure. Transcripts, recovered blog posts and OCR'd books, each with structured Kannada text, Eke romanisation and an English summary.
 - **[Eke — a romanisation for Kannada](kannaDa/eke/reference)**: a lightweight scheme between informal internet habits and Harvard-Kyoto, following Bhat's *Ellara Kannada* in dropping aspirates that natural Kannada speech doesn't have.
 - **[Grammar](kannaDa/grammar/)**: illustrated verb paradigms (ಮಾಡು, ಇರು, ಇಲ್ಲ) and Bhat's framework compared with others.
-- **[Zero Speculation](kannaDa/eke/zero-speculation-illustrated.html)**: an essay linking the Tamil *puḷḷi*, the possible Dravidian etymology of *śūnya* and the K-127 Cambodia inscription (683 CE) to argue that the substrate for zero may be older and Dravidian.
+- **[Zero Speculation](kannaDa/eke/zero-speculation)** *(work in progress)*: an essay linking the Tamil *puḷḷi*, the possible Dravidian etymology of *śūnya* and the K-127 Cambodia inscription (683 CE) to argue that the substrate for zero may be older and Dravidian. Rebuttal: **[Checked Against the Stones](kannaDa/eke/zero-speculation-rebuttal)** *(work in progress)* reads the inscriptions and finds most of its arguments do not hold, though a narrower South Indian thesis does.
 
 ---
 
