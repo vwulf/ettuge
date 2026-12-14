@@ -1,0 +1,72 @@
+name: Funcformer — build, check proofs and run the demo (Mathlib)
+
+# Builds src/main/lean/funcformer (Mathlib). The build fails if any proof or
+# #guard fails, so a green run means every theorem checks; then it runs the demo.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/funcformer/**"
+      - ".github/workflows/funcformer-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/funcformer/**"
+      - ".github/workflows/funcformer-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR cancels the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src/main/lean/funcformer
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/funcformer
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Restore Lake build
+        id: lake
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            src/main/lean/funcformer/.lake
+            !src/main/lean/funcformer/.lake/packages/mathlib/.lake
+          key: funcformer-lake-v1-${{ hashFiles('src/main/lean/funcformer/lake-manifest.json', 'src/main/lean/funcformer/lean-toolchain', 'src/main/lean/funcformer/lakefile.toml') }}
+
+      - name: Fetch Mathlib's prebuilt cache
+        run: lake exe cache get
+
+      - name: Build (checks every proof)
+        run: lake build
+
+      - name: Run the demo
+        run: lake exe funcformer-demo
+
+      - name: Save Lake build
+        if: always() && steps.lake.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            src/main/lean/funcformer/.lake
+            !src/main/lean/funcformer/.lake/packages/mathlib/.lake
+          key: funcformer-lake-v1-${{ hashFiles('src/main/lean/funcformer/lake-manifest.json', 'src/main/lean/funcformer/lean-toolchain', 'src/main/lean/funcformer/lakefile.toml') }}
