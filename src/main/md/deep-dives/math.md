@@ -1,7 +1,7 @@
 ---
 title: Math Deep Dives
 created: 2026-11-13
-updated: 2026-12-12
+updated: 2026-12-14
 source: deep-dive reading sessions on papers and books (Oct–Nov 2026)
 ---
 
@@ -749,7 +749,7 @@ Related popular books in the catalogue: [Fermat's Last Theorem](https://vwulf.gi
 <a id="ch7"></a>
 ## 7. Euclidean tensor geometry and what depends on it
 
-From Nov 24 to Dec 11, OpenAI released 19 manuscripts that rest on one new invariant: a price on tensors whose indices sit at points of Euclidean space. It first gave lower bounds in complexity theory (ω = 9/4, Valiant's hierarchy, the Fourier transform). Then, in an arithmetic form, it gave transcendence results (Schanuel, odd zeta values) and, by the papers' own citations, abc, Vojta and ERH. OpenAI's [history file](https://github.com/openai/math/blob/main/history.md) states the lineage: family 382 "builds on the theory of the Euclidean geometry of tensors", which "perhaps surprisingly … developed into a theory of arithmetic tensor geometry". These results rise or fall together, which is why the invariant gets its own chapter. Status as of Dec 12, 2026: none of the results has been independently built or checked.
+From Nov 24 to Dec 11, OpenAI released 19 manuscripts that rest on one new invariant: a price on tensors whose indices sit at points of Euclidean space. It first gave lower bounds in complexity theory (ω = 9/4, Valiant's hierarchy, the Fourier transform). Then, in an arithmetic form, it gave transcendence results (Schanuel, odd zeta values) and, by the papers' own citations, abc, Vojta and ERH. OpenAI's [history file](https://github.com/openai/math/blob/main/history.md) states the lineage: family 382 "builds on the theory of the Euclidean geometry of tensors", which "perhaps surprisingly … developed into a theory of arithmetic tensor geometry". These results rise or fall together, which is why the invariant gets its own chapter. Status as of Dec 14, 2026: none of OpenAI's results has been independently built or checked. Alpöge's separate Lean proofs of abc, Vojta, Zilber–Pink and ERH were checked by Andrew Sutherland on Dec 14 ([below](#tensor-geometry-abc-erh)).
 
 <a id="tensor-geometry-map"></a>**Everything that depends on it: seven complexity papers on Nov 24, twelve number-theory papers on Dec 11.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-map)
 <https://github.com/openai/math/blob/main/CONTENTS.md#family-379> · [family 382](https://github.com/openai/math/blob/main/CONTENTS.md#family-382) · [383](https://github.com/openai/math/blob/main/CONTENTS.md#family-383) · [384](https://github.com/openai/math/blob/main/CONTENTS.md#family-384)
@@ -872,7 +872,9 @@ From the papers' LaTeX outlines (Dec 11 editions):
 - **ERH.** The outline introduces the same functional H through matrix multiplication. Put two inputs and the output at the corners of a unit equilateral triangle. Then H(⟨s,s,s⟩) = 3 log s, while coordinatewise multiplication of two R-tuples costs (3/2) log R, so R ≥ s². The paper then notes that the 9/4 lower bound "uses the geometry of the same spectrum on more general metric spaces". This is the triangle argument of the [uses entry](#tensor-spectrum-uses), now opening an RH paper.
 - **Size.** The abc paper is about 7,100 lines of LaTeX, the Vojta paper 9,400 and the ERH paper 11,800. The arithmetic tensor geometry paper is 8,200.
 
-**The parallel with Alpöge.** On Dec 7 Levent Alpöge announced abc, Vojta, effective Zilber–Pink and a new ERH proof, found with a colleague and Claude ([Number theory](ch3#rh-start)). He said "the key thing searched for and eventually found was the right definition", and that the new GRH proof is "also via stepanov". OpenAI's history file acknowledges his announcement and calls its release "our own approach, especially the remarkable connection it reveals between number theory and the Euclidean geometry of tensors". Whether his definition is this functional is unknown until his proofs appear. Two routes would be stronger evidence than one; two copies of one definition would not. **[→ mathematics]**
+**The parallel with Alpöge.** On Dec 7 Levent Alpöge announced abc, Vojta, effective Zilber–Pink and a new ERH proof, found with a colleague and Claude ([Number theory](ch3#rh-start)). He said "the key thing searched for and eventually found was the right definition", and that the new GRH proof is "also via stepanov". OpenAI's history file acknowledges his announcement and calls its release "our own approach, especially the remarkable connection it reveals between number theory and the Euclidean geometry of tensors". Whether his definition is this functional is still unknown. Two routes would be stronger evidence than one; two copies of one definition would not.
+
+**Update, Dec 14: Alpöge's proofs are checked.** On Dec 12 he sent [Andrew Sutherland](https://math.mit.edu/~drew/alpoge-anon-claude/) 15 Lean projects (100,327 modules, 14.6M lines on top of Mathlib) proving all 41 statements he had published on Dec 7. Sutherland checked them with Claude Code. Each proof matches its pre-published statement, uses only the three standard axioms, and is accepted by Lean's kernel. Other independent checkers passed everything they finished, though some ran out of step, recursion or stack budget on 15 targets, including Vojta, Bombieri–Lang and sharp Mordell. abc, Vojta, Zilber–Pink and ERH now each have two Lean proofs from two labs, and Alpöge's are the first checked outside their lab. No manuscript has appeared, so it is still unknown whether his route goes through the tensor spectrum. If it does not, that is the independent route [check 4](#tensor-geometry-trust) asks for. **[→ mathematics]**
 
 ---
 

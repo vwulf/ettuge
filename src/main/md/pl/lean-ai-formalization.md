@@ -1,6 +1,6 @@
 # Lean, Foundations, and the AI Formalization of Mathematics
 
-*Started Nov 1, 2026 · last updated Dec 12, 2026 · Vishwas*
+*Started Nov 1, 2026 · last updated Dec 14, 2026 · Vishwas*
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -48,7 +48,7 @@
   - [18.2 Other announcements](#s18-2)
   - [18.3 What the week shows](#s18-3)
 - [19. November 21–27, 2026: a shorter RH proof, and circuit lower bounds](#s19)
-- [20. November 28 – December 8, 2026: ERH, Ramanujan–Petersson, an exotic 4-sphere, resolution in characteristic p, and abc](#s20)
+- [20. November 28 – December 8, 2026: ERH, Ramanujan–Petersson, an exotic 4-sphere, resolution in characteristic p, and abc (updated Dec 14)](#s20)
 - [21. December 11–12, 2026: OpenAI's Schanuel, abc and ERH release](#s21)
 - [References](#references)
 
@@ -77,6 +77,7 @@ Lean 4 is the de facto platform for AI-assisted formalization of mathematics, an
 - **Dec 6, 2026:** Bhatt and Kollár posted an anonymous 4.5M-line Lean proof of resolution of singularities in positive and mixed characteristic; its statement matches the Formal Conjectures version, and proof checks are pending (section 20).
 - **Dec 7–8, 2026:** Alpöge announced abc over number fields, Vojta's conjecture and effective Mordell, with Lean statements but no released proofs (section 20).
 - **Dec 11–12, 2026:** OpenAI released Lean-backed proofs of Schanuel's conjecture (so e and π are algebraically independent), abc over number fields, Vojta and Bombieri–Lang, and ERH for every number field. None has been independently built yet (section 21).
+- **Dec 12–14, 2026:** Alpöge, an anonymous colleague and Claude released 14.6M lines of Lean proving all 41 of his Dec 7 statements, including abc, Vojta and ERH. Andrew Sutherland checked them: standard axioms only, accepted by Lean's kernel (section 20).
 
 **Companion page:** the [Math Deep Dives](https://vwulf.github.io/ettuge/Deep-Dives/math) work through the mathematics behind many results here (UGC, quasi-RH, RH and GRH, Navier–Stokes, Yang–Mills, the formalized textbooks). Sections below link the matching entries.
 
@@ -874,12 +875,13 @@ The week after the RH certification brought a 50-fold shorter RH proof and Lean-
 
 [↑ Contents](#contents)
 
-## 20. November 28 – December 8, 2026: ERH, Ramanujan–Petersson, an exotic 4-sphere, resolution in characteristic p, and abc {#s20}
+## 20. November 28 – December 8, 2026: ERH, Ramanujan–Petersson, an exotic 4-sphere, resolution in characteristic p, and abc (updated Dec 14) {#s20}
 
 Three famous problems got Lean claims this week, each checked to a different degree. Axiom gave a conditional proof of the Extended Riemann Hypothesis for two large classes of number fields and an unconditional new proof of the Ramanujan–Petersson bound. OpenAI claimed that the smooth 4D Poincaré conjecture is false, but its Lean proof has not yet been built in public.
 
 | Date | Result | Lean status | What remains |
 | --- | --- | --- | --- |
+| Dec 12–14 | Alpöge, an anonymous colleague and Claude: proofs of all 41 statements published on Dec 7, checked by Andrew Sutherland (MIT). The targets include abc and Szpiro, Vojta, Bombieri–Lang, Mordell and Faltings, Serre uniformity, Zilber–Pink, ERH, Dedekind's conjecture and Artin holomorphy | 15 projects, 100,327 modules, 14.6M lines on top of Mathlib. Every proof matches its published statement, uses only the three standard axioms, and is accepted by Lean's kernel. Other independent checkers passed everything they finished; on 15 targets (Vojta, Bombieri–Lang, sharp Mordell, Serre uniformity among them) some hit step, recursion or stack limits but rejected nothing. Six projects passed every checker on every target. Inputs carry RFC 3161 timestamps | Whether the 41 statements say what is intended (the page leaves this open explicitly); the remaining checkers finishing on the 15 targets; a manuscript and the "right definition" |
 | Dec 7–8 | Alpöge (with Claude), announced: abc over number fields (uniform, optimal to first order), Vojta's conjecture with Bombieri–Lang, effective Roth and Mordell, effective Zilber–Pink for mixed Shimura varieties, a new proof of ERH and Artin, and corollaries such as decidability of Skolem's problem | Statements only: 41 Lean files ending in sorry; abc and Vojta are marked "statement only; proof not released". No proofs, line counts, Comparator runs or axiom lists | Everything: the proofs themselves, then all four of Buzzard's checks. The author says some statement files still contain errors |
 | Dec 6 | Anonymous sender, posted by Bhargav Bhatt (IAS) and János Kollár (Princeton): resolution of singularities and semistable reduction in positive and mixed characteristic, open since Hironaka's 1964 characteristic-zero theorem. Main theorem Desingularization.ResolutionOverPerfectField, with no bound on dimension | About 4.5M lines in 38,409 files across six libraries; took several days to compile. A comparison file shows the statement matches DeepMind's Formal Conjectures version using only the three standard axioms. That checks the statement only; a Comparator run on the proofs is pending. The five PDF expositions were written by an LLM reading the code | Comparator and independent kernels on the proofs; the axioms each final theorem uses. Bhatt and Kollár claim no contribution and do not vouch for the PDFs |
 | Dec 4 | OpenAI: the smooth 4D Poincaré conjecture is false (exotic 4-spheres exist). Six manuscripts, about 465 pages, inside a 736-manuscript repository release | One target, "the smooth Poincaré conjecture is false in dimension four", adapted from DeepMind's Formal Conjectures and Junyan Xu's mathlib work; only the three standard axioms allowed. The Lean proof uses a different argument from the papers. Lean and Comparator were not run when it was merged | A public build; review by four-manifold specialists |
@@ -894,6 +896,8 @@ Three famous problems got Lean claims this week, each checked to a different deg
 **Resolution in characteristic p would be the biggest of these if it holds.** It is a central open problem of algebraic geometry, known before only up to dimension 3 (Abhyankar, Cossart–Piltant). Mathematicians receiving an anonymous Lean proof and posting it for checking is new: the [Resolutions page](https://www.math.ias.edu/~bhatt/resolutions/index.html) acts as a mailbox, not an endorsement. As with the 4D Poincaré claim, the statement was fixed in advance by a community formalization, so the open work is the proof checks (Buzzard's questions 3 and 4). Chris Birkbeck runs a GitHub mirror. Section 6 would gain the most if it passes, since the characteristic-zero case is already inside the RH archive.
 
 **abc is an announcement, not a proof.** The [alphaXiv summary](https://www.alphaxiv.org/abs/2612.abc-vojta-announced-results) calls itself "a placeholder summary, not an original research manuscript or a proof". It publishes Lean *statements* so the targets are fixed before any proof appears, the reverse of RH, where the proof came first. The key step is credited to finding "the right definition", which is not given. Until proofs are released, nothing here is kernel-checked and nothing changes in section 6. Unlike Mochizuki's disputed IUT proof of abc, which has resisted formalization, a released proof would be checked by kernel rather than by consensus.
+
+**Update, Dec 14: the proofs are out and kernel-checked.** On Dec 12 Alpöge sent [Andrew Sutherland](https://math.mit.edu/~drew/alpoge-anon-claude/) 15 Lean projects proving all 41 Dec 7 statements. Sutherland checked them with Claude Code by Dec 14: each proof matches its pre-published statement, uses only the standard axioms, and passes Lean's kernel. The order matters: the statements were fixed and hashed five days before the proofs arrived, so the targets could not be adjusted to fit. The open question is now Buzzard's question 1 for 41 new statements, plus the independent checkers that ran out of budget on 15 targets. The anonymous colleague is still unnamed, and no manuscript or definition has been released.
 
 **Deep dives:** [Quasi-RH, the earlier zero-free bounds](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#quasi-rh) · [What follows from RH](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#rh-consequences)
 
@@ -913,7 +917,7 @@ On Dec 12 OpenAI added 12 manuscripts in three result families to its [math repo
 
 - **Lean setup.** About 20,000 new Lean files, mostly number theory, on Lean v4.34.1. Comparator configs allow only the three standard axioms, with nanoda disabled. The repository does not say whether the new families were built and run through Comparator; no one outside has reported a build.
 - **Statements to audit.** RH reuses mathlib's definition and abc is stated directly with `radical`, which makes those easy to trust. ERH goes through OpenAI's own `IsDedekindZeta` predicate, and the Vojta and Zilber–Pink statements run to hundreds of lines of new definitions (Buzzard's question 1).
-- **Overlap with Alpöge.** His Dec 7–8 list (section 20) named abc over number fields, Vojta and Bombieri–Lang, effective Zilber–Pink for mixed Shimura varieties, and a new ERH and Artin proof. OpenAI's release has the same list plus the transcendence family. OpenAI's history file acknowledges his Dec 7 announcement and presents its release as "our own approach, especially the remarkable connection it reveals between number theory and the Euclidean geometry of tensors". Alpöge released statements only; OpenAI released Lean files it presents as proofs.
+- **Overlap with Alpöge.** His Dec 7–8 list (section 20) named abc over number fields, Vojta and Bombieri–Lang, effective Zilber–Pink for mixed Shimura varieties, and a new ERH and Artin proof. OpenAI's release has the same list plus the transcendence family. OpenAI's history file acknowledges his Dec 7 announcement and presents its release as "our own approach, especially the remarkable connection it reveals between number theory and the Euclidean geometry of tensors". Alpöge's proofs followed on Dec 12 and were checked by Sutherland by Dec 14 (section 20). abc, Vojta, Zilber–Pink and ERH now each have two Lean proofs from two labs; only Alpöge's has been checked outside its lab so far.
 - **What e and π gain.** Schanuel with z = 1, iπ makes e and π algebraically independent, so e + π, e − π, eπ, e/π and any nonconstant algebraic expression in them are transcendental. Before, it was known only that at least one of e + π and eπ is transcendental. e^e and 2^e are covered by Comparator statements; π^e is claimed in the paper but not in the Comparator list.
 - **Coverage (section 6).** If these hold, the kernel-checked column gains most of transcendence theory and Diophantine geometry, but none of it is in mathlib or human-reviewed.
 
@@ -1023,6 +1027,7 @@ Sections 1–3 (foundations, HoTT, Rocq) draw on general knowledge of the system
 - [Bhatt and Kollár, Resolutions (IAS page, Dec 6, 2026)](https://www.math.ias.edu/~bhatt/resolutions/index.html)
 - [Kim Morrison, Tau Ceti and Formal Commons (SF Lean Meetup, Dec 8, 2026)](https://kim-em.github.io/SF-Lean-Meetup-20261208/)
 - [OpenAI math repository, Dec 12 update: families 382–384 and their Lean scope](https://github.com/openai/math/blob/main/CONTENTS.md#family-382)
+- [Andrew Sutherland, Alpöge–Anonymous–Claude: checks of 15 Lean projects against the 41 published statements (Dec 14, 2026)](https://math.mit.edu/~drew/alpoge-anon-claude/)
 - [Alpöge, Remark (RH/GRH)](https://alpo.ge/remark.pdf)
 - [Lean and Mathlib communities, Lean verification of the Riemann Hypothesis (Nov 21, 2026)](https://leanprover-community.github.io/blog/posts/riemann-hypothesis/)
 - [leanprover-community/riemann-hypothesis: Comparator setup and mirror](https://github.com/leanprover-community/riemann-hypothesis)
