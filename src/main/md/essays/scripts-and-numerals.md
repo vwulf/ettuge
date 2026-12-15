@@ -9,6 +9,10 @@ How the letters and the numbers came to be written: the path from older scripts 
 3. [Zero Speculation, Checked Against the Stones](../kannaDa/eke/zero-speculation-rebuttal) *(work in progress)*: a rebuttal that reads the inscriptions themselves. The K-127 zero is a dot and the Kedukan Bukit zero, cut the same year, is a circle; the earliest dated place-value text comes from Pallava Kāñcī in 458 CE. Of 22 claims in the essay, 16 do not hold as written. What survives is a narrower thesis: the zero dot travelled east with South Indian astronomy, and shares its name, *bindu*, with a script diacritic.
 4. [Other Roads to Zero: Babylon, Greece, China, and India Before the Digit](../kannaDa/eke/zero-other-origins) *(work in progress)*: the second rebuttal. Babylon's placeholder (never at the end), the Greek astronomers' circle, the Maya shell, and Chinese counting rods and the abacus (no evidence the abacus touched Indian numerals; the zero sign went from India to China). Also two Indian zeros older than any digit: Piṅgala's *śūnya* mark and the unnamed zero in his row numbers, and Pāṇini's *lopa*.
 
+## Listen
+
+- [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) (*Shannon speaks* on Spotify): a radio mystery built on the two rebuttals. A Kannadiga enthusiast brings the Dravidian-zero theory to a historian of mathematics and an epigraphist, and they test it case file by case file. It was recorded before two later findings: the Chandravalli dots turned out to be anusvāras, not virāmas ([eye-copy](../kannaDa/eke/zero-speculation-rebuttal#chandravalli)), and Soutif reads the K-127 date as Śaka 604, not 605 ([K-127](../kannaDa/eke/zero-speculation-rebuttal#k127)).
+
 ## Where this thread meets the others
 
 - [Read the Verse](read-the-verse) reads the mathematics in those scripts: Piṅgala's binary counting, Virahāṅka's mātrā-meru, Mādhava's series for π.
