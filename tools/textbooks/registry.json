@@ -646,5 +646,13 @@
   "Schanuel's conjecture (OpenAI, December 2026)",
   "OpenAI",
   "21-page claimed proof of Schanuel's conjecture via periods of 1-motives, Galois action on paths and a jet-counting argument; Lean challenge stated."
+ ],
+ [
+  "arithmetic-tensor-geometry-done-right",
+  "atg",
+  "Mathematics",
+  "Arithmetic Tensor Geometry Done Right",
+  "@perelman020306",
+  "Unofficial undergraduate textbook on the tensor geometry behind OpenAI's abc, ERH and Schanuel manuscripts: cut rank, Strassen's spectrum, half-perimeter costs, the two-error theorem, adelic comparison, with guided applications."
  ]
 ]
