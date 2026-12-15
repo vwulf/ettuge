@@ -20,6 +20,16 @@ def env (k : String) : IO (Option String) := do
   | some v => pure (if v.isEmpty then none else some v)
   | none => pure none
 
+/-- The least level of log entry to write, from `ELE_LOG` (`debug`, `info`,
+`warn`, `error`); `warn` by default, so retries and failures show and a
+normal run stays quiet. Entries are JSON lines on standard error. -/
+def logLevel : IO Ele.Log.Level := do
+  pure <| match (← env "ELE_LOG").map (·.toLower) with
+    | some "debug" => .debug
+    | some "info" => .info
+    | some "error" => .error
+    | _ => .warn
+
 /-- The provider and its configuration, from the flags and the environment. -/
 def chooseProvider (provider model : Option String) : IO (Except String (Provider × ProviderConfig)) := do
   let provider ← match provider with
@@ -35,6 +45,8 @@ def chooseProvider (provider model : Option String) : IO (Except String (Provide
     | some m => pure (some m)
     | none => env "ELE_AI_MODEL"
   let anthropicKey ← env "ANTHROPIC_API_KEY"
+  -- A proxy, or a fake server in tests.
+  let anthropicBase ← env "ANTHROPIC_BASE_URL"
   let openaiKey ← env "OPENAI_API_KEY"
   let geminiKey ← env "GEMINI_API_KEY"
   let key (k : String) (v : Option String) : Except String String :=
@@ -47,7 +59,8 @@ def chooseProvider (provider model : Option String) : IO (Except String (Provide
   match provider with
   | "anthropic" => pure do
       let k ← key "ANTHROPIC_API_KEY" anthropicKey
-      pure (Anthropic.provider, Anthropic.config k (model.getD "claude-sonnet-5-5"))
+      let cfg := Anthropic.config k (model.getD "claude-sonnet-5-5")
+      pure (Anthropic.provider, match anthropicBase with | some b => { cfg with baseUrl := b } | none => cfg)
   | "openai" => pure do
       let k ← key "OPENAI_API_KEY" openaiKey
       pure (OpenAI.provider, OpenAI.config k (← needModel))

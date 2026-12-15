@@ -79,7 +79,7 @@ def serve : IO UInt32 := do
 /-- An MCP server to start: its name and command line. -/
 abbrev ServerCmd := String × String × Array String
 
-abbrev AskRow := [LLM, Async, McpRpc, Conversation, Abort AiError, Console]
+abbrev AskRow := [LLM, Async, McpRpc, Conversation, Abort AiError, Clock, Random, Log, Console]
 
 /-- The program: gather the MCP servers' tools, then ask. -/
 def askProgram (servers : List String) (prompt : String) : Pending AskRow String := do
@@ -106,7 +106,9 @@ def ask (provider model : Option String) (stream : Bool) (servers : List ServerC
     let program := askProgram (servers.map (·.1)) prompt
       |> LLM.via p cfg (fun d => Console.print d)
       |> AI.run |> Abort.run AiError
-    let r ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons (McpRpc.io conns) (Exec.cons Console.io Exec.nil))) program
+    let r ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons (McpRpc.io conns)
+      (Exec.cons Clock.io (Exec.cons Random.io (Exec.cons (Log.io (← logLevel)) (Exec.cons Console.io Exec.nil))))))
+      program
     for (_, c) in conns do try c.kill catch _ => pure ()
     match r with
     | some (.ok answer) =>

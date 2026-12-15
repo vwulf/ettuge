@@ -72,6 +72,22 @@ jobs:
           echo "$out" | grep -q 'RESULT: needle found'
           grep -q 'inflight-max=4' fake-model.log
 
+      - name: Retries under injected 429s, through two providers
+        # Every third request is refused with 429 and `retry-after: 1`. The run must still find
+        # the needle, through the OpenAI-compatible handler and the Anthropic one, and the JSON
+        # log on stderr must show each retry with its wait.
+        run: |
+          FAKE_429_EVERY=3 FAKE_PORT=3914 node EleRlm/fake-model.js 2> fake-429.log &
+          sleep 1
+          for p in local anthropic; do
+            out=$(ELE_AI_PROVIDER=$p ELE_AI_BASE_URL=http://127.0.0.1:3914 ANTHROPIC_API_KEY=fake \
+                  ANTHROPIC_BASE_URL=http://127.0.0.1:3914 timeout 180 .lake/build/bin/ele-rlm 2> retries-$p.log)
+            echo "== $p"; echo "$out"; cat retries-$p.log
+            echo "$out" | grep -q 'RESULT: needle found'
+            grep '"msg":"llm.retry"' retries-$p.log | grep -q '"wait_ms":'
+          done
+          cat fake-429.log | grep 429
+
 
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'

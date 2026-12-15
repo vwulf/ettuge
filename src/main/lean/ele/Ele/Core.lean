@@ -101,4 +101,22 @@ class Member (e : Sig) (es : List Sig) where
 def send (e : Sig) {es : List Sig} [m : Member e es] (o : e.Op) : Pending es (e.Ret o) :=
   .suspend (m.inj o) (fun r => .pure (cast (m.ret o) r))
 
+/-- `All P x`: every way `x` can finish, whatever its operations answer,
+ends in a value satisfying `P`. This is how a law about a handler's result
+is stated when other effects are still pending: they may answer anything, and
+the law must hold on every branch. -/
+inductive Pending.All {es : List Sig} {α : Type} (P : α → Prop) : Pending es α → Prop where
+  | pure {a : α} : P a → Pending.All P (.pure a)
+  | suspend {u : Union es} {k : Union.Ret es u → Pending es α} :
+      (∀ r, Pending.All P (k r)) → Pending.All P (.suspend u k)
+
+/-- `All` through `bind`: if `x` always ends in `Q`, and `f` turns any value
+in `Q` into a computation that always ends in `P`, so does `x.bind f`. -/
+theorem Pending.All.bind {es : List Sig} {α β : Type} {Q : α → Prop} {P : β → Prop}
+    {x : Pending es α} {f : α → Pending es β}
+    (hx : Pending.All Q x) (hf : ∀ a, Q a → Pending.All P (f a)) : Pending.All P (x.bind f) := by
+  induction hx with
+  | pure h => exact hf _ h
+  | suspend _ ih => exact .suspend ih
+
 end Ele

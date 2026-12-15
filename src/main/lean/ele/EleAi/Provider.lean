@@ -43,9 +43,13 @@ structure ProviderConfig where
   errors, transport errors). -/
   retries      : Nat := 4
   /-- The first wait before a retry; it doubles each time, up to
-  `maxBackoffMs`. -/
+  `maxBackoffMs`. A `Retry-After` from the server that asks for longer wins. -/
   backoffMs    : Nat := 1000
   maxBackoffMs : Nat := 30000
+  /-- Spread each wait by up to this many percent either way. -/
+  jitterPct    : Nat := 20
+  /-- Give up on one HTTP attempt after this long (it is then retried). -/
+  timeoutMs    : Option Nat := some 600000
 
 /-- A tool call being put together from a stream. -/
 structure PartialCall where
@@ -126,39 +130,42 @@ end J
 
 /-! ## Retries -/
 
+/-- The retry schedule a configuration asks for: exponential from
+`backoffMs`, capped at `maxBackoffMs`, `retries` times, with jitter. -/
+def ProviderConfig.schedule (cfg : ProviderConfig) : Schedule :=
+  ((Schedule.exponential cfg.backoffMs cfg.retries).capped cfg.maxBackoffMs).jittered cfg.jitterPct
+
 /-- A failure worth retrying: rate limits, overload, server errors and
 transport errors. -/
-def transient : HttpError → Bool
-  | .transport _ => true
-  | .status code _ => code == 408 || code == 429 || code ≥ 500
+def transient (e : HttpError) : Bool := Http.classify e != .stop
 
-/-- One HTTP attempt, retried while it fails transiently. -/
-def retrying {es : List Sig} {β : Type} [Member Async es] (cfg : ProviderConfig)
-    (attempt : Pending es (Except HttpError β)) : Pending es (Except HttpError β) :=
-  let rec go : Nat → Nat → Pending es (Except HttpError β)
-    | retries, backoff => do
-      match ← attempt with
-      | .ok b => pure (.ok b)
-      | .error e =>
-        match retries with
-        | n + 1 =>
-          if transient e then do
-            Async.sleep backoff
-            go n (min (backoff * 2) cfg.maxBackoffMs)
-          else pure (.error e)
-        | 0 => pure (.error e)
-  go cfg.retries cfg.backoffMs
+/-- One line about an HTTP failure, for the log. -/
+def briefHttp : HttpError → String
+  | .status code body _ => s!"HTTP {code}: {(body.take 200).toString}"
+  | .transport m => (m.take 200).toString
+
+/-- One HTTP attempt, retried as the configuration's schedule says, for
+failures that `Http.classify` calls transient. Each retry is logged with its
+wait. -/
+def retrying {es : List Sig} {β : Type} [Member Clock es] [Member Random es] [Member Log es]
+    (p : String) (cfg : ProviderConfig) (attempt : Pending es (Except HttpError β)) :
+    Pending es (Except HttpError β) :=
+  Retry.retry cfg.schedule Http.classify (fun _ => attempt) fun n e w =>
+    Log.warn "llm.retry" [("provider", .str p), ("model", .str cfg.model),
+      ("retry", Lean.toJson (n + 1)), ("wait_ms", Lean.toJson w), ("error", .str (briefHttp e))]
 
 namespace LLM
 
-variable {es es' a : List Sig} {α : Type}
+variable {es es' c r l : List Sig} {α : Type}
 
-/-- One completion through a provider: a whole response, or a stream whose
-text goes to `onDelta` as it arrives. -/
-def completeVia [Member Http es] [Member Async es] (p : Provider) (cfg : ProviderConfig)
-    (onDelta : String → Pending es Unit) (req : LLM.Request) : Pending es (Except AiError LLM.Completion) := do
+/-- One completion through a provider, with retries: a whole response, or a
+stream whose text goes to `onDelta` as it arrives. -/
+def completeRaw [Member Http es] [Member Clock es] [Member Random es] [Member Log es]
+    (p : Provider) (cfg : ProviderConfig) (onDelta : String → Pending es Unit)
+    (req : LLM.Request) : Pending es (Except AiError LLM.Completion) := do
+  let withTimeout (r : Http.Request) : Http.Request := { r with timeoutMs := cfg.timeoutMs }
   if cfg.stream then
-    let r ← retrying cfg (Http.foldSse (p.request cfg req true) ({} : StreamAcc) fun acc ev => do
+    let r ← retrying p.name cfg (Http.foldSse (withTimeout (p.request cfg req true)) ({} : StreamAcc) fun acc ev => do
       let (acc', delta) := p.feed acc ev
       if !delta.isEmpty then onDelta delta
       pure (if acc'.done || acc'.error.isSome then .done acc' else .yield acc'))
@@ -166,15 +173,36 @@ def completeVia [Member Http es] [Member Async es] (p : Provider) (cfg : Provide
       | .error e => .error (.http e)
       | .ok acc => acc.finish.mapError AiError.badResponse
   else
-    match ← retrying cfg (Http.attempt (p.request cfg req false)) with
+    match ← retrying p.name cfg (Http.attempt (withTimeout (p.request cfg req false))) with
     | .error e => pure (.error (.http e))
     | .ok resp => pure ((p.parse resp.body).mapError AiError.badResponse)
 
+
+/-- One completion through a provider (`completeRaw`), logged with its
+provider, model, latency and tokens. -/
+def completeVia [Member Http es] [Member Clock es] [Member Random es] [Member Log es]
+    (p : Provider) (cfg : ProviderConfig)
+    (onDelta : String → Pending es Unit) (req : LLM.Request) : Pending es (Except AiError LLM.Completion) := do
+  let (ms, r) ← Clock.timed (completeRaw p cfg onDelta req)
+  match r with
+  | .ok c =>
+    Log.info "llm.complete" [("provider", .str p.name), ("model", .str cfg.model),
+      ("latency_ms", Lean.toJson ms), ("input_tokens", Lean.toJson c.usage.inputTokens),
+      ("output_tokens", Lean.toJson c.usage.outputTokens), ("tool_calls", Lean.toJson c.calls.length),
+      ("stop", .str c.stopReason)]
+  | .error e =>
+    Log.error "llm.failed" [("provider", .str p.name), ("model", .str cfg.model),
+      ("latency_ms", Lean.toJson ms), ("error", .str (reprStr e))]
+  pure r
+
 /-- Handle `LLM` with a provider, wherever it is in the row: each completion
 becomes a request (or a stream) through the `Http` effect this handler adds
-to the front of the row. `onDelta` receives streamed text. Apply it before
-the scheduler, so a fiber's retries stay in that fiber. -/
-def via [Remove LLM es es'] [Remove Async es' a] (p : Provider) (cfg : ProviderConfig)
+to the front of the row. `onDelta` receives streamed text. Retries wait on
+`Clock` (with jitter from `Random`), and every completion, retry and failure
+is written to `Log` with its provider, model, tokens and latency. Apply it
+before the scheduler, so a fiber's retries stay in that fiber. -/
+def via [Remove LLM es es'] [Remove Clock es' c] [Remove Random es' r] [Remove Log es' l]
+    (p : Provider) (cfg : ProviderConfig)
     (onDelta : String → Pending (Http :: es') Unit := fun _ => pure ()) (x : Pending es α) :
     Pending (Http :: es') α :=
   (Pending.lift (e := Http) x).handle (e := LLM) .pure

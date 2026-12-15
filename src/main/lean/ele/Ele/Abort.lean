@@ -63,6 +63,36 @@ def mapError [Remove (Abort ε) es es'] [Member (Abort ε') es'] (f : ε → ε'
     (x : Pending es α) : Pending es' α :=
   recover (fun e => fail (f e)) x
 
+/-- Lift an `Option`: `none` becomes the failure `e`. -/
+def fromOption [Member (Abort ε) es] (e : ε) : Option α → Pending es α
+  | some a => .pure a
+  | none   => fail e
+
+/-- Try `x`; if it fails with an `ε` error, run `y` instead. `y` may fail
+again, so `Abort ε` stays in the row. ZIO's `orElse`, and the base of a
+fallback cascade (one provider, then another). The error type is named,
+as in `run ε`. -/
+def orElse (ε : Type) [Remove (Abort ε) es es'] (x : Pending es α) (y : Pending es α) : Pending es α :=
+  tryCatch (ε := ε) x (fun _ => y)
+
+/-- Handle both outcomes at once, removing `Abort ε`: ZIO's `fold`. -/
+def fold [Remove (Abort ε) es es'] (onError : ε → β) (onOk : α → β) (x : Pending es α) :
+    Pending es' β :=
+  (run ε x).bind fun
+    | .ok a    => .pure (onOk a)
+    | .error e => .pure (onError e)
+
+/-- Handle every `ε` error with `h`: ZIO's `catchAll`, the same as
+`recover`. -/
+abbrev catchAll [Remove (Abort ε) es es'] (h : ε → Pending es' α) (x : Pending es α) :
+    Pending es' α :=
+  recover h x
+
+/-- Keep a result only if it passes `p`; otherwise fail with `e a`: ZIO's
+`filterOrFail`. -/
+def filter [Member (Abort ε) es] (p : α → Bool) (e : α → ε) (x : Pending es α) : Pending es α :=
+  x.bind fun a => if p a then .pure a else fail (e a)
+
 set_option synthInstance.checkSynthOrder false in
 /-- `ε` is only a semi-output of `MonadExceptOf`, so Lean cannot prove in
 advance that it is known when the instance is used; with several `Abort`s in
@@ -129,6 +159,28 @@ theorem tryCatch_pure (h : ε → Pending es α) (a : α) :
 theorem mapError_fail [Member (Abort ε') es'] (f : ε → ε') (e : ε) :
     mapError f (fail e : Pending es α) = fail (f e) :=
   recover_fail _ e
+
+/-- `orElse` runs the fallback when the first computation fails. -/
+theorem orElse_fail (e : ε) (y : Pending es α) : orElse ε (fail e : Pending es α) y = y :=
+  tryCatch_fail _ e
+
+/-- `orElse` keeps a success. -/
+theorem orElse_pure (a : α) (y : Pending es α) : orElse ε (.pure a : Pending es α) y = .pure a := rfl
+
+/-- `fold` of a failure is the error branch. -/
+theorem fold_fail {β : Type} (f : ε → β) (g : α → β) (e : ε) :
+    fold f g (fail e : Pending es α) = .pure (f e) := by
+  have := run_fail_bind (es := es) (α := α) e .pure
+  simp only [Pending.bind_pure] at this
+  simp only [fold, this]; rfl
+
+/-- `fold` of a success is the success branch. -/
+theorem fold_pure {β : Type} (f : ε → β) (g : α → β) (a : α) :
+    fold f g (.pure a : Pending es α) = .pure (g a) := rfl
+
+/-- `filter` fails exactly when the predicate does. -/
+theorem filter_pure (p : α → Bool) (e : α → ε) (a : α) :
+    filter p e (.pure a : Pending es α) = if p a then .pure a else fail (e a) := rfl
 
 end Laws
 end Abort

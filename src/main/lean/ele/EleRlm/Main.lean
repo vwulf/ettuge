@@ -36,7 +36,7 @@ def document (lines : Nat) : String :=
     if i == pos then s!"Log entry {n}: security note. {needle}"
     else s!"Log entry {n}: routine check on {subsystems[i % 7]!} subsystem completed without incident.")
 
-abbrev Row := [LLM, Async, Slots (Except AiError String), Abort AiError, Console]
+abbrev Row := [LLM, Async, Slots (Except AiError String), Abort AiError, Clock, Random, Log, Console]
 
 def natEnv (k : String) (d : Nat) : IO Nat := do
   pure (((← env k).bind String.toNat?).getD d)
@@ -48,7 +48,8 @@ def runOn {α : Type} (p : Provider) (pc : ProviderConfig) (program : Pending Ro
     IO (Option (Except AiError α)) := do
   let streams ← Http.Streams.new
   let slots ← IO.mkRef ([] : List (Nat × Except AiError String))
-  Runtime.run (Exec.cons (Http.io streams) (Exec.cons (Var.io slots) (Exec.cons Console.io Exec.nil)))
+  Runtime.run (Exec.cons (Http.io streams) (Exec.cons (Var.io slots) (Exec.cons Clock.io
+    (Exec.cons Random.io (Exec.cons (Log.io (← logLevel)) (Exec.cons Console.io Exec.nil))))))
     (program |> LLM.via p pc (fun _ => pure ()) |> Abort.run AiError)
 
 def main (args : List String) : IO UInt32 := do

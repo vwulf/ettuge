@@ -324,7 +324,7 @@ def viaHttp [Remove McpRpc es es'] (endpoints : List (String × Endpoint)) (x : 
           let st := { st with nextId := st.nextId + 1 }
           match ← Http.openStream (post ep (httpHeaders ep st server method params)
               (Mcp.Rpc.request id method params)) with
-          | .error (.status code body) =>
+          | .error (.status code body _) =>
             k st (.error ((errorInBody body).getD (.transport s!"HTTP {code}: {body.take 200}")))
           | .error e => k st (.error (.transport (reprStr e)))
           | .ok opened =>

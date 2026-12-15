@@ -72,7 +72,7 @@ def audioOf (body : String) : Except String ByteArray := do
 /-- A failure worth retrying: rate limits, server errors, transport errors. -/
 def transient : HttpError → Bool
   | .transport _ => true
-  | .status code _ => code == 429 || code ≥ 500
+  | .status code _ _ => code == 429 || code ≥ 500
 
 /-- The wait Gemini asks for in a 429 answer, in milliseconds:
 `error.details[].retryDelay`, such as `"32s"` or `"32.4s"`, rounded up. -/
@@ -86,12 +86,12 @@ def retryDelayMs (body : String) : Option Nat := do
 
 /-- How long to wait before retrying, or `none` if the failure is permanent. -/
 def waitFor (cfg : GeminiConfig) (backoff : Nat) : HttpError → Option Nat
-  | .status 429 body => some (max cfg.rateLimitWaitMs ((retryDelayMs body).getD 0))
+  | .status 429 body _ => some (max cfg.rateLimitWaitMs ((retryDelayMs body).getD 0))
   | e => if transient e then some backoff else none
 
 /-- One line about a failure, for the log (Gemini's error bodies are long). -/
 def brief : HttpError → String
-  | .status code _ => s!"HTTP {code}"
+  | .status code _ _ => s!"HTTP {code}"
   | .transport m => String.ofList (m.toList.take 100)
 
 /-! ## The handler -/

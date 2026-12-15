@@ -1,5 +1,6 @@
 import Ele.Abort
 import Ele.Runtime
+import Ele.Retry
 
 /-!
 # Http: an HTTP client effect
@@ -37,6 +38,9 @@ structure Request where
   url     : String
   headers : List (String × String) := []
   body    : String := ""
+  /-- Give up on the whole request after this many milliseconds (`curl
+  --max-time`); a timeout is a transport error. -/
+  timeoutMs : Option Nat := none
 
 structure Response where
   status  : Nat
@@ -65,8 +69,9 @@ end Http
 inductive HttpError where
   /-- The request did not complete: no connection, DNS, TLS, … -/
   | transport (message : String)
-  /-- The server answered with a status outside 200–299. -/
-  | status (code : Nat) (body : String)
+  /-- The server answered with a status outside 200–299. The headers say,
+  for a 429 or 503, how long to wait (`Retry-After`). -/
+  | status (code : Nat) (body : String) (headers : List (String × String) := [])
   deriving Repr
 
 inductive HttpOp where
@@ -95,7 +100,7 @@ def ok (status : Nat) : Bool := 200 ≤ status && status < 300
 def check : Except HttpError Response → Except HttpError Response
   | .ok resp =>
     if ok resp.status then .ok resp
-    else .error (.status resp.status resp.body)
+    else .error (.status resp.status resp.body resp.headers)
   | .error e => .error e
 
 /-- Send a request and get the outcome as a value: the response, or why it
@@ -108,6 +113,38 @@ def attempt [Member Http es] (req : Request) : Pending es (Except HttpError Resp
 typed `HttpError`s. -/
 def request [Member Http es] [Member (Abort HttpError) es] (req : Request) : Pending es Response :=
   (attempt req).bind Abort.get
+
+/-! ## Which failures to retry -/
+
+/-- How long a response asks the client to wait, in milliseconds:
+`retry-after-ms` (sent by OpenAI and Anthropic), or `Retry-After` in whole
+seconds. An HTTP date in `Retry-After` is not read. -/
+def retryAfterMs (headers : List (String × String)) : Option Nat :=
+  match (header headers "retry-after-ms").bind (·.trimAscii.toString.toNat?) with
+  | some ms => some ms
+  | none => (header headers "retry-after").bind (·.trimAscii.toString.toNat?) |>.map (· * 1000)
+
+/-- Whether a status is worth retrying: timeouts (408), rate limits (429),
+server errors (5xx, including Anthropic's 529 "overloaded"). -/
+def retryableStatus (code : Nat) : Bool := code == 408 || code == 429 || code ≥ 500
+
+/-- The classifier for `Retry`: transport failures and retryable statuses are
+transient, honouring `Retry-After`; any other 4xx is permanent. -/
+def classify : HttpError → Retry.Decision
+  | .transport _ => .retry
+  | .status code _ headers =>
+    if retryableStatus code then
+      match retryAfterMs headers with
+      | some ms => .retryAfter ms
+      | none => .retry
+    else .stop
+
+#guard classify (.status 429 "" [("retry-after", "7")]) == .retryAfter 7000
+#guard classify (.status 529 "" [("retry-after-ms", "250")]) == .retryAfter 250
+#guard classify (.status 503 "") == .retry
+#guard classify (.status 400 "") == .stop
+#guard classify (.status 404 "") == .stop
+#guard classify (.transport "reset") == .retry
 
 /-! ## Streams -/
 
@@ -240,7 +277,10 @@ def start (req : Request) : IO (Except HttpError (Nat × List (String × String)
       cmd := "curl",
       args := #["-sS", "-N", "--suppress-connect-headers", "-X", req.method, req.url,
                 "-H", s!"@{headerFile}", "-D", "-", "-o", "-"] ++
-              (if req.body.isEmpty then #[] else #["--data-binary", "@-"]),
+              (if req.body.isEmpty then #[] else #["--data-binary", "@-"]) ++
+              (match req.timeoutMs with
+                | some ms => #["--max-time", toString ((ms.toFloat / 1000.0))]
+                | none => #[]),
       stdin := .piped, stdout := .piped, stderr := .piped }
     let (stdin, child) ← child.takeStdin
     stdin.putStr req.body
@@ -289,7 +329,7 @@ def io (streams : Streams) : (o : Http.Op) → IO (Http.Ret o)
     | .ok (status, headers, live) =>
       if !ok status then
         return match ← finishBody live status headers with
-          | .ok resp => .error (.status status resp.body)
+          | .ok resp => .error (.status status resp.body headers)
           | .error e => .error e
       let n ← streams.next.modifyGet fun n => (n, n + 1)
       streams.open_.modify ((n, live) :: ·)
