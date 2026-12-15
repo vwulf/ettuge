@@ -192,6 +192,18 @@ def synthAll : Pending Par (List Nat) :=
 -- finish and "chunk 2 failed" is raised afterwards
 ```
 
+**Fiber trees.** Every fiber has an id and a parent. `Async.forkWith child`
+starts a child that knows its own id and gives the parent that id;
+`Async.join ids` waits for exactly those fibers; `Async.interrupt ids` stops
+them and all their descendants. `collectAll` keys each result by its fiber's
+id and joins only its own children, so it nests: λ-RLM's MAP runs as a tree
+of fibers, each node's `collectAll` inside its parent's. On the pure scheduler
+an interrupted fiber is dropped from the queue at once; on the runtime a fiber
+checks before each operation, so a call already in flight finishes first.
+Each runtime fiber has its own thread (`Task.Priority.dedicated`), so a
+blocking call (a `curl` subprocess, a file read) does not starve the other
+fibers of Lean's worker pool.
+
 ## Channels
 
 `Chan τ` passes values of type `τ` between fibers, through typed handles
@@ -281,6 +293,24 @@ JSON lines on stderr, from the level in `ELE_LOG` (`warn` by default). CI runs
 λ-RLM against a fake model that refuses every third request with 429, through
 both the OpenAI-compatible and the Anthropic handler, and checks the log shows
 each retry with its wait.
+
+## Files, jailed
+
+`Ele.Files` is the filesystem as an effect (`read`, `write`, `list`, `stat`,
+`remove`, `mkdirs`), brought forward from the interop roadmap because agent
+tools need it. Every path is relative to the handler's root: a leading `/`
+means the root and `..` goes up, but a `..` at the root is refused
+(`FilesError.outside`), not clamped. `normalize_safe` proves a normalized path
+has no `..`, `.` or empty segment, so joining it under the root cannot climb
+out. The real handler, `Files.io root`, also resolves symbolic links and
+refuses anything that lands outside the resolved root, and writes atomically
+(a temporary file, then a rename). `Files.runMemory` is the pure model, with
+read-after-write proved (`runMemory_write_read`).
+
+`ele-ai mcp-files ROOT` serves `read_file`, `write_file`, `list_dir` and
+`make_dir` over MCP, jailed to `ROOT`. The build runs a traversal suite
+against the real handler in a temporary directory (`FilesExamples.lean`), and
+CI runs it again through the MCP server.
 
 ## Running for real
 
@@ -552,7 +582,7 @@ that the four leaves were in flight at once.
 | Emit | for any row with `Emit ω`: `runFrom acc (emit w *> k ()) = runFrom (w :: acc) (k ())`; `runForeach f (emit w *> k ()) = f w *> runForeach f (k ())` |
 | Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
 | Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first; `run_ensureAll_pure`, `run_ensureAll_fail`: any number of finalizers each run exactly once, in reverse order of registration, on success and on failure |
-| Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step |
+| Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step; `nested_collect` (Examples): a `collectAll` of `collectAll`s gives every result and leaves no slot behind |
 | EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
 | Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back |
 | Sse | a comment line leaves the event being read as it was (`feed_comment`) |
@@ -561,6 +591,7 @@ that the four leaves were in flight at once.
 | Retry | `retry_attempts`: `retry` never asks for an attempt numbered above the schedule's limit, so it makes at most `limit + 1`; `retry_stop`: a permanent failure is not retried; `both_assoc`, `either_assoc`, `both_comm`: schedule composition |
 | Abort (fallbacks) | `orElse ε (fail e) y = y`; `orElse ε (pure a) y = pure a`; `fold f g (fail e) = pure (f e)`; `fold f g (pure a) = pure (g a)` |
 | Random | `nat_lt`: a seeded draw is below its bound |
+| Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: read after write gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap

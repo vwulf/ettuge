@@ -374,6 +374,39 @@ theorem counter_shared : (counter |> Async.run 100 |> Var.run 0 |> Pending.run) 
 theorem counter_copied : (counter |> Var.run 0 |> Async.run 100 |> Pending.run) = some (0, 0) := by
   rfl
 
+/-! ## Nested `collectAll` and interruption -/
+
+/-- A `collectAll` whose children run `collectAll`s of their own: each waits
+for its own fibers, by id. -/
+def nested : Pending [Async, Slots (Except String Nat), Abort String] (List Nat) :=
+  Async.collectAll String [
+    (Async.collectAll String [pure 1, pure 2]).bind (fun l => pure (l.foldl (· + ·) 0)),
+    (Async.collectAll String [pure 3, pure 4, pure 5]).bind (fun l => pure (l.foldl (· + ·) 0))]
+
+theorem nested_collect :
+    (nested |> Async.run 1000 |> Var.run ([] : List (Nat × Except String Nat)) |> Abort.run String
+      |> Pending.run) = .ok ([], some [3, 12]) := by
+  rfl
+
+/-- Two workers; the first is interrupted, with the child it started. -/
+def interrupted : Pending [Async, Emit String] Unit := do
+  let a ← Async.forkWith fun _ => do
+    Async.fork do
+      for i in [0:5] do Emit.emit s!"c{i}"; Async.yield
+    for i in [0:5] do Emit.emit s!"a{i}"; Async.yield
+  let b ← Async.forkWith fun _ => do
+    for i in [0:5] do Emit.emit s!"b{i}"; Async.yield
+  Async.yield; Async.yield
+  Async.interrupt [a]
+  Async.join [a, b]
+  Emit.emit "joined"
+
+def traceInterrupted : List String := (interrupted |> Async.run 1000 |> Emit.run |> Pending.run).1
+
+-- `b` runs to the end; `a` and its child `c` stop at once and do nothing more.
+#guard traceInterrupted.contains "b4" && traceInterrupted.getLast? == some "joined"
+#guard !traceInterrupted.contains "a2" && !traceInterrupted.contains "c2"
+
 /-- `collectAll`: a failing chunk does not stop the others, and its error
 reaches the caller. -/
 theorem collect_failing_chunk :

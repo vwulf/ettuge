@@ -15,8 +15,10 @@ import Ele.Random
 import Ele.Log
 import Ele.Retry
 import Ele.Live
+import Ele.Files
 import Ele.Http
 import Ele.Sse
 import Ele.Examples
 import Ele.RuntimeExamples
 import Ele.TimeExamples
+import Ele.FilesExamples

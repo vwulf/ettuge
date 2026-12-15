@@ -14,23 +14,26 @@ dropped with `AI.run`, so no two calls share context (the conditional
 independence the paper's Theorem 3 assumes), and fibers can run them in
 parallel with nothing to race on.
 
-## The recursion, by levels
+## The recursion, as a tree of fibers
 
-kyo-lambda-rlm forks a fiber per piece at every level. Ele's `collectAll`
-does not nest (it waits for every fiber, and its result slots are shared), so
-the recursion is run by levels instead, with the same calls and results:
+As in kyo-lambda-rlm, MAP forks a fiber per piece at every level:
 
 1. Build the recursion tree. It is pure (`build`), so it is known before any
    call; its leaves are the pieces the model reads (Theorem 1 bounds them).
-2. Make every leaf call at once, through `par`: one `collectAll`, or a
-   sequential `mapM` where there is no scheduler.
-3. Put the tree back together bottom up: each node REDUCEs its children's
-   results; for a synthesis task, a node whose combination fits `τ` makes one
-   more call, as kyo-lambda-rlm's `phiStr` does.
-4. At the root, combine (CROSS for pairwise tasks) and make the one typed
+2. Walk it (`mapTree`): a leaf makes its call; a node runs its children
+   through `par` (one `collectAll`, which nests, or a sequential `mapM`
+   where there is no scheduler), then REDUCEs their results. For a synthesis
+   task, a node whose combination fits `τ` makes one more call, as
+   kyo-lambda-rlm's `phiStr` does. A subtree's synthesis starts as soon as
+   its own leaves are done, without waiting for the rest of the tree.
+3. At the root, combine (CROSS for pairwise tasks) and make the one typed
    call. If the combined evidence is still too long, recurse on it, but only
    while it is strictly shorter than the input, so the recursion is
    well-founded and Lean checks that it terminates.
+
+(Before fibers could be joined by id, `collectAll` did not nest, and Φ ran
+every leaf in one `collectAll` and put the tree back together by levels. The
+calls and results are the same.)
 
 So the calls are 1 for detection, one per leaf (at most `kᵈ`), one per
 internal synthesis node that fits, and 1 at the root: the paper's
@@ -100,18 +103,16 @@ def detect (prompt si : String) (opts : GenOptions := {}) : Pending es TaskType 
 
 /-! ## Φ -/
 
-/-- Put a tree back together from its leaves' results, in order: each node
-REDUCEs its children, and a synthesis node that fits `τ` makes one call. -/
-def assemble (opts : GenOptions) (op : ComposeOp) (τ : Nat) (si : String) :
-    Tree Char → StateT (List String) (Pending es) String
-  | .leaf _ => do
-    match ← get with
-    | r :: rest => set rest; pure r
-    | [] => pure ""
+/-- MAP and REDUCE over the recursion tree, as a tree of fibers: a leaf makes
+its call; a node runs its children through `par`, then REDUCEs them, and a
+synthesis node that fits `τ` makes one call. -/
+def mapTree (opts : GenOptions) (op : ComposeOp) (τ : Nat) (si : String) (src : Input) (par : Par es) :
+    Tree Char → Pending es String
+  | .leaf piece => leaf opts op si src (String.ofList piece)
   | .node cs => do
-    let parts ← cs.attach.mapM fun ⟨c, _⟩ => assemble opts op τ si c
+    let parts ← par (cs.attach.map fun ⟨c, _⟩ => mapTree opts op τ si src par c)
     let combined := reduce op parts
-    if op == .synth && combined.length ≤ τ then StateT.lift (subText opts (systemFor si .evidence) combined)
+    if op == .synth && combined.length ≤ τ then subText opts (systemFor si .evidence) combined
     else pure combined
 
 /-- Φ: the answer for `p`, read as `src`. -/
@@ -120,9 +121,7 @@ def phi (answer : Answer es α) (opts : GenOptions) (params : PlanParams) (si : 
   if p.length ≤ params.tau then answer (systemFor si src) p
   else do
     let children := (split params.k p.toList).map (build params.k params.tau)
-    let pieces := (children.map Tree.leaves).flatten.map String.ofList
-    let results ← par (pieces.map (leaf opts params.compose si src))
-    let parts ← (children.mapM (assemble opts params.compose params.tau si)).run' results
+    let parts ← par (children.map (mapTree opts params.compose params.tau si src par))
     let evidence := combine params.compose parts
     if _h : params.tau < evidence.length ∧ evidence.length < p.length then
       phi answer opts params si par evidence .evidence

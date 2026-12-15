@@ -27,8 +27,13 @@ failing fiber does not stop the others. Once all have finished, the first
 failure by position is raised again in the caller, which is how a child's
 typed errors reach the parent.
 
-`collectAll` waits with `awaitAll`, so it also waits for any other fibers
-running at the time, and it resets the slots, so calls must not overlap.
+## Nesting
+
+Each child stores its result under its own fiber id, and `collectAll` waits
+with `join` for exactly its own children, then takes their slots out. So
+calls nest and overlap: a child may run a `collectAll` of its own, as a tree
+of fibers does (λ-RLM's MAP at every level). The slots are shared by every
+`collectAll` over the same result type, and fiber ids keep them apart.
 -/
 
 namespace Ele
@@ -45,15 +50,14 @@ If any fails with an `ε` error, the others still run, and the first failure
 by position is raised afterwards. -/
 def collectAll (ε : Type) [Member Async es] [Remove (Abort ε) es es']
     [Member (Slots (Except ε τ)) es] (xs : List (Pending es τ)) : Pending es (List τ) := do
-  Var.set (σ := List (Nat × Except ε τ)) []
-  for (x, i) in xs.zipIdx do
-    Async.fork do
-      let r ← Abort.tryCatch (ε := ε) (x.bind fun v => .pure (Except.ok v))
-        (fun e => .pure (Except.error e))
-      Var.update (σ := List (Nat × Except ε τ)) ((i, r) :: ·)
-  Async.awaitAll
+  let ids ← xs.mapM fun x => Async.forkWith fun me => do
+    let r ← Abort.tryCatch (ε := ε) (x.bind fun v => .pure (Except.ok v))
+      (fun e => .pure (Except.error e))
+    Var.update (σ := List (Nat × Except ε τ)) ((me, r) :: ·)
+  Async.join ids
   let slots ← Var.get (σ := List (Nat × Except ε τ))
-  let results := (List.range xs.length).filterMap (fun i => List.lookup i slots)
+  Var.update (σ := List (Nat × Except ε τ)) (·.filter fun p => !ids.contains p.1)
+  let results := ids.filterMap (fun i => List.lookup i slots)
   Abort.get (results.mapM id)
 
 end Async
