@@ -102,14 +102,18 @@ def ask (provider model : Option String) (stream : Bool) (servers : List ServerC
   | .ok (p, cfg) =>
     let cfg := { cfg with stream }
     let conns ← servers.mapM fun (name, cmd, args) => do pure (name, ← McpRpc.Conn.spawn cmd args)
-    let streams ← Http.Streams.new
+    let logLvl ← logLevel
     let program := askProgram (servers.map (·.1)) prompt
       |> LLM.via p cfg (fun d => Console.print d)
       |> AI.run |> Abort.run AiError
-    let r ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons (McpRpc.io conns)
-      (Exec.cons Clock.io (Exec.cons Random.io (Exec.cons (Log.io (← logLevel)) (Exec.cons Console.io Exec.nil))))))
-      program
-    for (_, c) in conns do try c.kill catch _ => pure ()
+    -- Streams left open and the MCP servers are stopped however the run ends.
+    let r ← try
+        Http.withStreams fun streams =>
+          Runtime.run (Exec.cons (Http.io streams) (Exec.cons (McpRpc.io conns)
+            (Exec.cons Clock.io (Exec.cons Random.io (Exec.cons (Log.io logLvl) (Exec.cons Console.io Exec.nil))))))
+            program
+      finally
+        for (_, c) in conns do try c.kill catch _ => pure ()
     match r with
     | some (.ok answer) =>
       if stream then IO.println "" else IO.println answer
@@ -140,17 +144,66 @@ def toolsProgram (call : Option (String × Json)) : Pending ToolsRow UInt32 := d
 
 def tools (call : Option (String × Json)) (cmd : String) (args : Array String) : IO UInt32 := do
   let conn ← McpRpc.Conn.spawn cmd args
-  let r ← Runtime.run (Exec.cons (McpRpc.io [("server", conn)]) (Exec.cons Console.io Exec.nil))
-    (toolsProgram call)
-  try conn.kill catch _ => pure ()
-  return r.getD 1
+  try
+    let r ← Runtime.run (Exec.cons (McpRpc.io [("server", conn)]) (Exec.cons Console.io Exec.nil))
+      (toolsProgram call)
+    return r.getD 1
+  finally
+    try conn.kill catch _ => pure ()
 
 /-- The same over Streamable HTTP. -/
 def toolsHttp (call : Option (String × Json)) (url : String) : IO UInt32 := do
-  let streams ← Http.Streams.new
-  let r ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons Console.io Exec.nil))
-    (toolsProgram call |> McpRpc.viaHttp [("server", { url })])
-  return r.getD 1
+  Http.withStreams fun streams => do
+    let r ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons Console.io Exec.nil))
+      (toolsProgram call |> McpRpc.viaHttp [("server", { url })])
+    return r.getD 1
+
+/-! ## `leak-check`
+
+Phase 2's gate: a stream abandoned part way, here by a timeout, leaves no
+`curl` process and no open file descriptor. Reads an endless event stream at
+`URL` for `ms` milliseconds under `Clock.timeout`, twice: with the stream's
+close registered with a `Scope`, and without. The scoped run must leave no
+stream open; the unscoped one shows the leak that `Scope` prevents (and that
+`withStreams` then cleans up). -/
+
+abbrev Fins := [Clock, Http, Async]
+abbrev LeakRow := [Clock, Scope Fins, Abort HttpError, Http, Async]
+
+/-- Read lines until the timeout, counting them. -/
+def readFor (useScope : Bool) (url : String) (ms : Nat) : Pending LeakRow (Option Nat) :=
+  Clock.timeout ms do
+    let step := fun (n : Nat) (_ : String) => pure (ForInStep.yield (n + 1))
+    let r ← if useScope then Http.foldLinesScoped (fs := Fins) { url } 0 step else Http.foldLines { url } 0 step
+    match r with
+    | .ok n => pure n
+    | .error e => Abort.fail e
+
+/-- Open file descriptors of this process (Linux). -/
+def fdCount : IO Nat := do
+  try return (← System.FilePath.readDir "/proc/self/fd").size catch _ => return 0
+
+def leakCheck (url : String) (ms : Nat) : IO UInt32 := do
+  let mut ok := true
+  for useScope in [true, false] do
+    let fds ← fdCount
+    let streams ← Http.Streams.new
+    let r ← Runtime.run (Exec.cons Clock.io (Exec.cons (Http.io streams) Exec.nil))
+      (readFor useScope url ms |> Scope.run HttpError Fins)
+    let left ← streams.openCount
+    streams.closeAll
+    IO.sleep 100
+    let fdsAfter ← fdCount
+    let label := if useScope then "scoped" else "unscoped"
+    let outcome := match r with
+      | some (.ok none) => "timed out"
+      | some (.ok (some n)) => s!"ended after {n} lines"
+      | some (.error e) => s!"failed: {repr e}"
+      | none => "no result"
+    IO.println s!"{label}: {outcome}; open streams after the run: {left}; fds before {fds}, after cleanup {fdsAfter}"
+    if useScope && (left != 0 || fdsAfter > fds) then ok := false
+  IO.println (if ok then "LEAK CHECK: ok" else "LEAK CHECK: leaked")
+  return (if ok then 0 else 1)
 
 /-! ## Arguments -/
 
@@ -158,7 +211,8 @@ def usage : String := "usage:
   ele-ai ask [--provider anthropic|openai|gemini|local] [--model M] [--stream] [--mcp NAME -- CMD ARGS… ;]… PROMPT
   ele-ai mcp-serve
   ele-ai mcp-tools [--call TOOL JSON] -- CMD ARGS…
-  ele-ai mcp-tools [--call TOOL JSON] --url URL"
+  ele-ai mcp-tools [--call TOOL JSON] --url URL
+  ele-ai leak-check URL [MS]"
 
 structure AskArgs where
   provider : Option String := none
@@ -199,4 +253,6 @@ def main (args : List String) : IO UInt32 := do
     | .ok j => toolsHttp (some (tool, j)) url
     | .error e => IO.eprintln s!"bad JSON: {e}"; return 2
   | ["mcp-tools", "--url", url] => toolsHttp none url
+  | ["leak-check", url] => leakCheck url 1500
+  | ["leak-check", url, ms] => leakCheck url (ms.toNat?.getD 1500)
   | _ => IO.eprintln usage; return 2

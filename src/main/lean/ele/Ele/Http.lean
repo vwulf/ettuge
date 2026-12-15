@@ -1,6 +1,7 @@
 import Ele.Abort
 import Ele.Runtime
 import Ele.Retry
+import Ele.Scope
 
 /-!
 # Http: an HTTP client effect
@@ -189,6 +190,26 @@ def foldLines [Member Http es] (req : Request) (init : σ)
   | .error e => pure (.error e)
   | .ok o    => foldOpen o.stream init step fuel
 
+/-- Open a stream and register its `close` with the enclosing `Scope`, whose
+finalizers run in `fs`. However the block ends (success, an `ε` failure, or
+a timeout that abandons the rest of it), the stream is closed when the scope
+closes. Closing a stream twice is harmless: the second close finds nothing
+open. -/
+def openScoped {fs : List Sig} [Member Http es] [Member (Scope fs) es] [Member Http fs] (req : Request) :
+    Pending es (Except HttpError Opened) := do
+  match ← openStream req with
+  | .ok o => Scope.ensure (fs := fs) (close o.stream); pure (.ok o)
+  | .error e => pure (.error e)
+
+/-- `foldLines`, with the stream's `close` registered with the enclosing
+`Scope` (see `openScoped`). -/
+def foldLinesScoped {fs : List Sig} [Member Http es] [Member (Scope fs) es] [Member Http fs]
+    (req : Request) (init : σ) (step : σ → String → Pending es (ForInStep σ)) (fuel : Nat := 1000000) :
+    Pending es (Except HttpError σ) := do
+  match ← openScoped (fs := fs) req with
+  | .error e => pure (.error e)
+  | .ok o    => foldOpen o.stream init step fuel
+
 /-! ## The pure handler -/
 
 /-- The lines of a body, as a stream reads them: split at line feeds, with a
@@ -238,6 +259,24 @@ structure Streams where
 /-- No streams open yet. -/
 def Streams.new : IO Streams := do
   pure { next := ← IO.mkRef 0, open_ := ← IO.mkRef [] }
+
+/-- How many streams are open: the leak counter. A program that has ended
+should leave none. -/
+def Streams.openCount (s : Streams) : IO Nat := return (← s.open_.get).length
+
+/-- Close every stream still open: stop its `curl` and collect it. -/
+def Streams.closeAll (s : Streams) : IO Unit := do
+  let open_ ← s.open_.modifyGet fun l => (l, [])
+  for (_, live) in open_ do
+    try live.kill catch _ => pure ()
+    try let _ ← live.finish catch _ => pure ()
+
+/-- Run `f` with a fresh set of streams, and close any it leaves open, also
+when `f` throws. The last line of defence: inside a program, `openScoped`
+closes streams as soon as their scope ends. -/
+def withStreams {β : Type} (f : Streams → IO β) : IO β := do
+  let s ← Streams.new
+  try f s finally s.closeAll
 
 /-- A line read from `curl`, without its line ending. -/
 private def chomp (s : String) : String :=
