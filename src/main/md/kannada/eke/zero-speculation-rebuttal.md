@@ -9,6 +9,8 @@ nav_order: 5
 
 > **Work in progress.** This page tests the April 2026 essay [Zero Speculation](zero-speculation) ([illustrated](zero-speculation-illustrated.html)) against the inscriptions and texts themselves. Revising the essay to address these points, and reading the sources listed under [Still to read](#to-read), are both work in progress.
 
+> **Listen:** [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr), a radio mystery built on these pages. It was recorded before two later findings: the Chandravalli dots turned out to be anusvāras, not virāmas ([eye-copy](#chandravalli)), and Soutif reads the K-127 date as Śaka 604, not 605 ([K-127](#k127)).
+
 The essay's core hunch, that South Indian scribal practice carried the zero dot east, fits the stones. Most of its supporting arguments do not: the Dravidian etymology of *śūnya*, the Kadamba attribution of K-127, the Śaka-era argument and the Kannada *-u* timeline each fail on dates or on the primary text.
 
 ## Contents {#contents}
