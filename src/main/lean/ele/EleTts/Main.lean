@@ -67,7 +67,8 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
   let program := synthesize { requestsPerMinute := rpm } script
     |> Speech.viaGemini cfg
     |> Abort.run TtsError
-  match ← Runtime.run (Exec.cons Http.io (Exec.cons (cacheIO cacheDir)
+  let streams ← Http.Streams.new
+  match ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons (cacheIO cacheDir)
       (Exec.cons (Var.io slots) (Exec.cons Console.io Exec.nil)))) program with
   | some (.ok wav) =>
     IO.FS.writeBinFile outPath wav

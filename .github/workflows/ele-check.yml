@@ -56,6 +56,13 @@ jobs:
       - name: Build (checks every proof)
         run: lake build
 
+      - name: MCP over stdio (Ele's client against Ele's server)
+        run: |
+          out=$(timeout 60 .lake/build/bin/ele-ai mcp-tools --call pingala_count '{"n": 10}' -- .lake/build/bin/ele-ai mcp-serve)
+          echo "$out"
+          echo "$out" | grep -q 'era: EleAi.Mcp.Era.modern'
+          echo "$out" | grep -q 'pingala_count → "89"'
+
 
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'

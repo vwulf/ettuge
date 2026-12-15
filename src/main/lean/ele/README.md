@@ -310,6 +310,124 @@ exponential backoff, and joins the audio, in order, into one WAV file.
   chunk and no chunk with more than two speakers; the WAV header is 44 bytes; a WAV file is header plus audio; joining
   chunks adds exactly the gaps between them.
 
+## Streaming HTTP
+
+`Http` sends a request and returns the response, or opens it as a stream:
+`openStream` waits for the status and headers, `next` reads one line of the
+body as it arrives, and `close` ends the stream early. `Http.foldLines` and
+`Http.foldSse` wrap the three, and `Ele.Sse` parses Server-Sent Events one
+line at a time, which is how LLM token streams and MCP's HTTP transport
+arrive. Every loop has fuel, so the model stays total.
+
+The real handler is still `curl` (`-N`, with `-D -` for the status and
+headers, which responses now carry). `Http.runWith` answers a stream with
+the lines of the body its function returns, so streaming is tested with no
+network. Because programs see only the `Http` effect, a libcurl binding such
+as [leanhttp](https://github.com/theoriclabs/leanhttp) can replace `curl`
+later by changing the handler alone.
+
+## AI, tools and MCP (`EleAi`)
+
+`EleAi` is the base for λ-RLM on Ele: the parts of kyo-ai that agents need,
+with Kyo's traditional interop (databases, filesystems, protobufs) left for
+when a production stack is the goal.
+
+```lean
+structure Finding where
+  /-- Whether this text contains the answer. -/
+  found  : Bool
+  answer : String
+  deriving ToJson, FromJson, JsonSchema
+
+def add : Tool Row := Tool.make "add" "Add two integers." fun (x : AddArgs) => pure (x.a + x.b)
+
+def find : Pending [LLM, Conversation, Abort AiError] Finding :=
+  AI.genFor Finding "Is 7319-ALPHA in this log?" [add]
+```
+
+| Piece | What it is | kyo-ai |
+|---|---|---|
+| `LLM` | the one neural operation: a conversation and tools in, text and tool calls out | the provider's `completion` |
+| `Conversation` | `Var Context`, the conversation as state in the row | `AI` = `Var[Context] & Async` |
+| `AI.gen α`, `AI.genFor α` | a typed answer, through a `result` tool whose schema is `α`'s | `AI.gen[A]` and its result tool |
+| `AI.chat`, `AI.ask` | talk until the model answers in text, running the tools it calls | |
+| `AI.fresh`, `AI.forget` | run on an empty conversation, or discard what a call adds | `AI.fresh`, `AI.forget` |
+| `Tool es` | a typed function the model can call, running in the program's own row | `Tool.init` |
+| `deriving JsonSchema` | JSON Schema from a structure or enumeration; doc comments become descriptions | ZIO Schema and `@doc` |
+
+- **Providers are handlers.** `LLM.via p cfg` sends completions through
+  `Http` in one of three wire formats: OpenAI-compatible chat completions
+  (OpenAI, and llama-server for local Liquid models, Ollama, vLLM, LM
+  Studio, OpenRouter), Anthropic messages, and Gemini `generateContent`
+  (Gemini's thought signatures are sent back with tool calls). Transient
+  failures are retried with backoff. With `stream := true` the answer is read
+  as events and each piece of text goes to `onDelta` as it arrives; the
+  program gets the same completion either way.
+- **Tests replay a model.** `LLM.replay replies` answers with fixed
+  completions and records every request, so a test checks what the program
+  sent as well as what it did. The number of requests is the number of
+  neural calls, which is what λ-RLM's bounds count.
+- **Bounded loops.** The tool loop is structurally recursive on
+  `maxIterations` (8 by default). A model that never answers ends in
+  `AiError.noResult`, not in a hang. The `IO` shells (`serveStdio`, the stdio
+  connection's read loop, `Http`'s header reader) are `partial`, as the
+  runtime's `awaitTasks` is.
+- **Typed errors.** `AiError` is `http`, `badResponse`, `noResult` or
+  `tool`. A tool's own failure, and arguments that do not decode, go back to
+  the model as tool errors, so it can try again.
+
+**Doc comments and `deriving`.** Lean attaches a type's and its
+constructors' doc comments after it runs `deriving` handlers, so an inline
+`deriving JsonSchema` sees only the fields' doc comments. For an
+enumeration whose constructor docs should reach the model, write
+`deriving instance JsonSchema for T` after the type.
+
+### MCP
+
+`Mcp.Server.handle info tools` answers one JSON-RPC message, so any list of
+Ele tools is an MCP server; `serveStdio` runs it on standard input and
+output. On the client side, `Mcp.connect` opens a session, `Mcp.listTools`
+and `Mcp.callTool` use it, and `Mcp.tools` turns a server's tools into Ele
+tools for `AI.chat` and `AI.gen`.
+
+The client speaks through the `McpRpc` effect, whose handlers are the
+transports: `McpRpc.io` (servers as subprocesses, stdio),
+`McpRpc.viaHttp` (Streamable HTTP over the `Http` effect, reading either a
+JSON response or an event stream), and `McpRpc.loopback` (an in-process
+server, for tests).
+
+MCP changed shape in revision 2026-07-28: no `initialize` handshake, the
+version and client info on every request in `_meta`, `server/discover`,
+`resultType` on results, and no sessions. Both ends handle both eras. The
+server answers modern requests statelessly and `initialize` the old way. The
+client probes with `server/discover` and falls back to `initialize` (keeping
+the HTTP session id) when the answer is not a modern one, as the
+specification's compatibility rules say.
+
+Checked for real: Ele's client against Ele's server over stdio (CI runs
+this), the official TypeScript SDK client against Ele's server, and Ele's
+client against the reference `server-everything` over stdio and over
+Streamable HTTP (both legacy, so the fallback works).
+
+Not done yet: `x-mcp-header` parameter headers, multi-round-trip requests
+(`input_required`), resources and prompts, and subscriptions.
+
+### `ele-ai`
+
+    lake exe ele-ai ask [--provider anthropic|openai|gemini|local] [--model M] [--stream] \
+        [--mcp NAME -- CMD ARGS… ;]… PROMPT
+    lake exe ele-ai mcp-serve
+    lake exe ele-ai mcp-tools [--call TOOL JSON] -- CMD ARGS…
+    lake exe ele-ai mcp-tools [--call TOOL JSON] --url URL
+
+`ask` picks a provider from `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or
+`GEMINI_API_KEY`, else a local OpenAI-compatible server at
+`ELE_AI_BASE_URL` (default `http://localhost:8080/v1`, llama-server's), and
+gives the model the tools of every `--mcp` server. `mcp-serve` serves example
+tools (Piṅgala's count of metres, a word count, addition); to use them from
+Claude Code, run `claude mcp add ele -- lake exe ele-ai mcp-serve` in this
+directory.
+
 ## Laws proved so far
 
 | Module | Law |
@@ -324,6 +442,7 @@ exponential backoff, and joins the audio, in order, into one WAV file.
 | Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step |
 | EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
 | Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back |
+| Sse | a comment line leaves the event being read as it was (`feed_comment`) |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap
@@ -349,18 +468,18 @@ exponential backoff, and joins the audio, in order, into one WAV file.
      suspended fibers as continuations registered on `IO.Promise`s (via
      `Std.Async`) instead of one task each, which is how Kyo's and ZIO's
      fibers work.
-5. **HTTP client** on top, then the Gemini TTS tool with its chunking and
+5. **HTTP client** on top (streaming since `EleAi`), then the Gemini TTS tool with its chunking and
    WAV invariants proved. Done: `Ele.Http` and `EleTts`.
 6. **Run the TTS tool against Gemini with a real key**, and adjust the model
    name or audio format if the API asks.
 7. **End target: [kyo-lambda-rlm](https://github.com/vwulf/kyo-lambda-rlm) on
    Ele.** The λ-RLM reproduction is about 920 lines of Scala on Kyo: pure
    combinators (`Split`, `Map`, `Filter`, `Reduce`), a planner, a recursive
-   executor, and LLM calls as the only neural leaf. Ele already has
-   `Async`, `Console` and typed errors; what remains:
-   - an `LLM` effect over `Http` (OpenAI-compatible endpoints for local
-     Liquid models, and Gemini), with typed structured output from JSON
-     schemas (Lean's `deriving ToJson, FromJson`);
+   executor, and LLM calls as the only neural leaf. Done: `Async`,
+   `Console`, typed errors, and `EleAi`: the `LLM` effect over `Http`
+   (OpenAI-compatible endpoints for local Liquid models, Anthropic and
+   Gemini, with streaming), typed answers from derived JSON schemas, tools,
+   and MCP both ways. What remains:
    - small `Log` and `Clock` effects;
    - the combinators and executor themselves.
 
