@@ -102,6 +102,11 @@ inductive AiError where
   /-- A tool failed in a way the model cannot fix (the tool's own typed
   error, raised rather than reported to the model). -/
   | tool (name : String) (message : String)
+  /-- The run's token budget is spent (`LLM.budgeted`). -/
+  | budget (spent limit : Nat)
+  /-- The provider failed too often lately, and calls are held back until
+  `retryAtMs` (`LLM.breaker`). -/
+  | circuitOpen (retryAtMs : Nat)
   deriving Repr
 
 inductive LLMOp where

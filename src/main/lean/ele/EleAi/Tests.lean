@@ -1,5 +1,6 @@
 import EleAi.Providers
 import EleAi.McpClient
+import EleAi.Meter
 
 /-!
 # Tests
@@ -399,5 +400,37 @@ def overHttp (legacy : Bool) : Except AiError (Option (List String)) :=
 -- Header values that are not plain ASCII are sent in Base64.
 #guard McpRpc.headerValue "get_weather" == "get_weather"
 #guard McpRpc.headerValue "Hello, 世界" == "=?base64?SGVsbG8sIOS4lueVjA==?="
+
+/-! ## Metering: budgets and circuit breakers -/
+
+def hello : LLM.Request := { messages := [.user "hello"] }
+
+/-- Four calls in a row, each answer as a value. -/
+def fourCalls {es : List Sig} [Member LLM es] : Pending es (List (Except AiError LLM.Completion)) :=
+  (List.range 4).mapM fun _ => LLM.attempt hello
+
+-- Each call uses 15 tokens; with a budget of 40, the fourth is refused
+-- without reaching the model.
+#guard match fourCalls (es := [LLM, Var LLM.Spend]) |> LLM.budgeted 40
+    |> LLM.record (fun _ => .ok { text := "hi", usage := { inputTokens := 10, outputTokens := 5 } })
+    |> Var.run ({} : LLM.Spend) |> Pending.run with
+  | (spend, reqs, rs) => reqs.length == 3 && spend.total == 45 &&
+      (rs.getLast? matches some (.error (.budget 45 40)))
+
+/-- Two failures open the circuit for a second: the third call is held back
+without reaching the model; after the cooldown one call goes through. -/
+def breakerRun : Pending [LLM, Clock, Var LLM.Breaker] (List (Except AiError LLM.Completion)) := do
+  let a ← LLM.attempt hello
+  let b ← LLM.attempt hello
+  let c ← LLM.attempt hello
+  Clock.sleep 1000
+  let d ← LLM.attempt hello
+  pure [a, b, c, d]
+
+#guard match breakerRun |> LLM.breaker |> LLM.record (fun _ => .error (.badResponse "down"))
+    |> Clock.runTest 0 |> Var.run ({ threshold := 2, cooldownMs := 1000 } : LLM.Breaker) |> Pending.run with
+  | (b, _, reqs, [_, _, .error (.circuitOpen 1000), .error (.badResponse _)]) =>
+    reqs.length == 3 && b.openUntil == 2000
+  | _ => false
 
 end EleAi.Tests

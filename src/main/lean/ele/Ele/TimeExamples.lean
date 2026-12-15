@@ -6,6 +6,8 @@ import Ele.Live
 import Ele.Var
 import Ele.Scope
 import Ele.Emit
+import Ele.Meter
+import Ele.Collect
 
 /-!
 # Examples: time, randomness, logs, retries and typed `IO`
@@ -63,6 +65,34 @@ def twoResources : Pending [Clock, Scope Fin, Abort String, Emit String] (Option
 #guard match twoResources |> Scope.run String Fin |> Clock.runTest 0 |> Emit.run |> Pending.run with
   | (log, 50, .ok none) => log == ["open a", "open b", "close b", "close a"]
   | _ => false
+
+/-! ## Rate limits and concurrency caps
+
+Five fibers ask a limiter allowing 10 requests a second (bursts of 2) at time
+0. Each logs when it starts: two at once, then one every 100 ms. -/
+
+def burst : Pending [Async, Clock, RateLimiter, Emit Nat] Unit := do
+  for _ in [0:5] do
+    Async.fork (RateLimiter.limited do Emit.emit (← Clock.now))
+  Async.awaitAll
+
+#guard match burst |> Async.run 1000 |> Clock.runTest 0 |> Var.run (Gcra.perSecond 10 2)
+    |> Emit.run |> Pending.run with
+  | (starts, _, _, _) => starts == [0, 0, 100, 200, 300]
+
+/-- Six fibers through a semaphore of 2: a shared counter of fibers inside
+records the most at once. -/
+def capped : Pending [Async, Chan Unit, Var (Nat × Nat)] Nat := do
+  let sem ← Semaphore.make 2
+  for _ in [0:6] do
+    Async.fork <| sem.withPermit do
+      Var.update (σ := Nat × Nat) fun (n, m) => (n + 1, max m (n + 1))
+      Async.yield; Async.yield
+      Var.update (σ := Nat × Nat) fun (n, m) => (n - 1, m)
+  Async.awaitAll
+  pure (← Var.get (σ := Nat × Nat)).2
+
+#guard (capped |> Chan.run Unit 10000 |> Var.run (0, 0) |> Pending.run).2 == some 2
 
 /-! ## Timing -/
 

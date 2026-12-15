@@ -294,6 +294,25 @@ JSON lines on stderr, from the level in `ELE_LOG` (`warn` by default). CI runs
 both the OpenAI-compatible and the Anthropic handler, and checks the log shows
 each retry with its wait.
 
+## Meters, budgets and breakers
+
+`Ele.Meter` has the two limits model APIs impose. A `Semaphore` is a channel
+of permits (`withPermit`), so it waits on the pure scheduler and on real
+threads alike. `Gcra`, the token bucket as one number, spaces requests at
+`rate` a second with bursts of `burst`; `admits_spaced` proves any two
+requests started `n` apart start at least `n · interval − tolerance` ms apart,
+so no window admits more than the rate allows. `RateLimiter.limited` keeps the
+state in a `Var` shared by all fibers, updated atomically with the new
+`Var.updateGet`.
+
+`EleAi.Meter` applies them to every model call a program makes
+(`LLM.wrapEach`): `LLM.capped sem`, `LLM.rateLimited`, `LLM.budgeted limit`
+(stop at a token budget, as `AiError.budget`), and `LLM.breaker` (after
+`threshold` failures in a row, hold calls back for `cooldownMs`, as
+`AiError.circuitOpen`, then let one through). `ele-rlm` takes
+`RLM_MAX_INFLIGHT` and `RLM_RATE`; CI runs it capped at 2 against a fake model
+that refuses a third request in flight, and checks no request was refused.
+
 ## Files, jailed
 
 `Ele.Files` is the filesystem as an effect (`read`, `write`, `list`, `stat`,
@@ -591,6 +610,7 @@ that the four leaves were in flight at once.
 | Retry | `retry_attempts`: `retry` never asks for an attempt numbered above the schedule's limit, so it makes at most `limit + 1`; `retry_stop`: a permanent failure is not retried; `both_assoc`, `either_assoc`, `both_comm`: schedule composition |
 | Abort (fallbacks) | `orElse ε (fail e) y = y`; `orElse ε (pure a) y = pure a`; `fold f g (fail e) = pure (f e)`; `fold f g (pure a) = pure (g a)` |
 | Random | `nat_lt`: a seeded draw is below its bound |
+| Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
 | Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: read after write gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 

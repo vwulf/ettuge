@@ -1,4 +1,5 @@
 import EleAi.Choose
+import EleAi.Meter
 import EleAi.Cassette
 import EleRlm.Models
 
@@ -12,7 +13,9 @@ kyo-lambda-rlm's demo: hide one fact in a long synthetic log, and ask for it.
 The model's context window is capped (`RLM_WINDOW`, default 20,000 tokens) so
 that the document, `RLM_LINES` lines (default 1,200, about 97,000
 characters), actually recurses: τ = (window − 8,192) × 3 characters.
-`RLM_DEBUG=1` first prints each quarter's leaf result. `RLM_SEQUENTIAL=1` makes
+`RLM_MAX_INFLIGHT=k` caps the model calls in flight at `k`, and `RLM_RATE=r`
+lets at most `r` start a second (`EleAi.Meter`). `RLM_DEBUG=1` first prints
+each quarter's leaf result. `RLM_SEQUENTIAL=1` makes
 the leaf calls one after another instead of in parallel.
 
 The provider is chosen as for `ele-ai` (`ELE_AI_PROVIDER`, the API keys, or a
@@ -47,7 +50,7 @@ def document (lines : Nat) : String :=
     else s!"Log entry {n}: routine check on {subsystems[i % 7]!} subsystem completed without incident.")
 
 abbrev Row := [LLM, Async, Slots (Except AiError String), Abort AiError, Clock, Random, Log,
-  Emit Cassette.Entry, Console]
+  Emit Cassette.Entry, Chan Unit, RateLimiter, Console]
 
 def natEnv (k : String) (d : Nat) : IO Nat := do
   pure (((← env k).bind String.toNat?).getD d)
@@ -60,19 +63,29 @@ inductive Source where
   | replay (entries : List Cassette.Entry)
 
 /-- Run `program` on real tasks, answering its model calls from `src`. Every
-call is taped: counted in `calls`, and written to `tape` if given. -/
+call is taped: counted in `calls`, and written to `tape` if given. Calls are
+capped at `RLM_MAX_INFLIGHT` in flight and `RLM_RATE` starts a second, if
+set. -/
 def runOn {α : Type} (src : Source) (calls : IO.Ref Nat) (tape : Option IO.FS.Handle)
     (program : Pending Row α) : IO (Option (Except AiError α)) := do
   let slots ← IO.mkRef ([] : List (Nat × Except AiError String))
+  let chans ← IO.mkRef (#[] : Array (Std.Channel Unit))
+  let rate ← natEnv "RLM_RATE" 0
+  let limiter ← IO.mkRef (if rate = 0 then ({ interval := 0 } : Gcra) else Gcra.perSecond rate)
+  let cap ← natEnv "RLM_MAX_INFLIGHT" 0
+  let metered : Pending Row α := do
+    let sem ← Semaphore.make (if cap = 0 then 1000 else cap)
+    program |> Cassette.tape |> LLM.rateLimited |> LLM.capped sem
   let rest := Exec.cons (Var.io slots) (Exec.cons Clock.io (Exec.cons Random.io
-    (Exec.cons (Log.io (← logLevel)) (Exec.cons (Cassette.io calls tape) (Exec.cons Console.io Exec.nil)))))
+    (Exec.cons (Log.io (← logLevel)) (Exec.cons (Cassette.io calls tape) (Exec.cons (Chan.io chans)
+      (Exec.cons (Var.io limiter) (Exec.cons Console.io Exec.nil)))))))
   match src with
   | .live p pc =>
-    let streams ← Http.Streams.new
-    Runtime.run (Exec.cons (Http.io streams) rest)
-      (program |> Cassette.tape |> LLM.via p pc (fun _ => pure ()) |> Abort.run AiError)
+    Http.withStreams fun streams =>
+      Runtime.run (Exec.cons (Http.io streams) rest)
+        (metered |> LLM.via p pc (fun _ => pure ()) |> Abort.run AiError)
   | .replay entries =>
-    Runtime.run rest (program |> Cassette.tape |> Cassette.replay entries |> Abort.run AiError)
+    Runtime.run rest (metered |> Cassette.replay entries |> Abort.run AiError)
 
 def main (args : List String) : IO UInt32 := do
   let window ← natEnv "RLM_WINDOW" 20000
