@@ -1,0 +1,754 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{stmaryrd}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the Lean, pinned to one commit.
+%   \rlm{Module}{line}  -> src/main/lean/ele/EleRlm/Module.lean#Lline
+%   \eai{Module}{line}  -> src/main/lean/ele/EleAi/Module.lean#Lline
+%   \ele{Module}{line}  -> src/main/lean/ele/Ele/Module.lean#Lline
+%   \nm{name}           -> a Lean name, in sans serif
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/77a03b264d7fb057bae22f9b040ff132dd7b1e8c/src/main/lean/ele/}
+\newcommand\rlm[2]{\href{\gh EleRlm/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
+\newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize Ele/#1:#2}}}
+\newcommand\nm[1]{\textsf{#1}}
+\newcommand\leanref[1]{\hfill(#1)}
+
+% ---------------------------------------------------------------------------
+% Notation
+% ---------------------------------------------------------------------------
+\newcommand\kw[1]{\mathsf{#1}}
+\newcommand\len[1]{\lvert #1\rvert}
+\newcommand\cat{\mathbin{+\!\!+}}
+\newcommand\Flat{\kw{flatten}}
+\newcommand\chunks{\kw{chunksOf}}
+\newcommand\splitf{\kw{split}}
+\newcommand\build{\kw{build}}
+\newcommand\leaves{\kw{leaves}}
+\newcommand\depth{\kw{depth}}
+\newcommand\ps{\kw{pieceSize}}
+\newcommand\kk{\bar k}
+\newcommand\tb{\bar\tau}
+\newcommand\Pd[2]{\mathsf{P}_{#1}\,#2}
+\newcommand\LLM{\kw{LLM}}
+\newcommand\Async{\kw{Async}}
+\newcommand\Abort{\kw{Abort}}
+\newcommand\Var{\kw{Var}}
+\newcommand\Conv{\kw{Conversation}}
+\newcommand\Nat{\mathbb{N}}
+\newcommand\then{\mathbin{>\!\!>}}
+\newcommand\ceil[1]{\lceil #1 \rceil}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{corollary}[definition]{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+\newtheorem*{example}{Example}
+
+\crefname{definition}{Definition}{Definitions}
+\crefname{theorem}{Theorem}{Theorems}
+\crefname{lemma}{Lemma}{Lemmas}
+\crefname{proposition}{Proposition}{Propositions}
+\crefname{corollary}{Corollary}{Corollaries}
+
+\title{\texorpdfstring{$\lambda$}{λ}-RLM in Lean\\[2pt]
+\large A Recursive Long-Context Executor with Machine-Checked Termination\\ and Leaf Bound, on an Effect System}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+$\lambda$-RLM answers a question about a text longer than a language model's
+context window by a fixed recursion: split the text into $k$ pieces until each
+fits a leaf threshold $\tau$, ask the model about each leaf, combine the
+answers symbolically, and make one final call. Its authors prove that the
+recursion terminates and makes $k^d + 1$ model calls for depth
+$d = \ceil{\log_k(n/\tau)}$. We port a Scala reproduction of $\lambda$-RLM,
+written on the Kyo effect system, to Lean~4, on Ele, an effect system in
+Lean, and its library for language models. The symbolic layer is a set of pure
+functions on lists, and for it we prove, in Lean: that splitting keeps the
+text and yields at most $k$ pieces, each strictly shorter; that the recursion
+tree is well-founded, so its termination is checked by the compiler; that its
+leaves read the text exactly once, in order, each within $\tau$; and that a
+text of length at most $\tau k^d$ has at most $k^d$ leaves, which is the
+paper's call count as an upper bound. The executor is written against a model
+effect, with each call on a conversation of its own; it runs every leaf call
+at once in parallel fibers and then reassembles the tree, and its own
+recursion is well-founded too. What the Scala reproduction learned from runs
+against real models, a found flag on search leaves and telling the final call
+that it reads partial results, is carried over and checked against fake
+models, which also count the calls. Every theorem below is extracted from the
+Lean development and links to its source line.
+\end{abstract}
+
+\paragraph{How to read the links.}
+The small \rlm{Plan}{263} tags link to the Lean source on GitHub, pinned to
+commit \texttt{77a03b2}; names in sans serif, such as \nm{leaves\_le}, are the
+Lean names of the results. The development, \texttt{EleRlm}, is about 1{,}100
+lines of core Lean~4.36 (no Mathlib), of which 270 are the proved plan and 290
+the tests. Every theorem in it depends on at most Lean's standard axioms
+(\cref{app:table}). The proofs below are prose renderings of the Lean proofs;
+they are not themselves machine-checked, but each links to the declaration it
+was read from, which is.
+
+\tableofcontents
+\bigskip
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+Language models degrade on long inputs: accuracy falls as an input grows
+past the window the model handles well. Recursive language models
+\cite{rlm} let the model write code in a REPL to inspect and recurse over a
+long prompt; $\lambda$-RLM \cite{lambdarlm} replaces that open-ended loop by
+one fixed combinator,
+\[
+\lambda\text{-RLM} \equiv \kw{fix}\;\lambda f.\,\lambda P.\;
+\text{if } \len{P} \le \tau \text{ then } M(P)
+\text{ else } \kw{REDUCE}(\oplus, \kw{MAP}(\lambda p_i.\,f(p_i), \kw{SPLIT}(P, k))),
+\]
+where $M$ is a model call, SPLIT, MAP and REDUCE are deterministic, and $k$,
+$\tau$ and the operator $\oplus$ are chosen before any call from the length
+of $P$ and the kind of task. The structure is a three-layer hierarchy:
+symbolic combinators, which cost nothing; a planner, which is arithmetic; and
+the model, which is called only on pieces that fit. The authors prove that the
+recursion terminates (the rank $\ceil{\log_k(\len P/\tau)}$ decreases at each
+SPLIT), that it makes $N(n) = k^d + 1$ calls, a cost bound linear in
+$n/\tau$, and an accuracy bound that decays polynomially rather than
+exponentially in $n$.
+
+In their Python implementation the separation between the layers is a
+convention, and the combinators are ``pre-verified'' by inspection.
+\texttt{kyo-lambda-rlm} \cite{kyolambda} reproduces $\lambda$-RLM in Scala on
+Kyo \cite{kyo} and its \texttt{kyo-ai} module, where the separation is
+enforced by types: only the leaf call has the model effect in its type. This
+paper goes one step further and ports that reproduction to Lean~4
+\cite{lean4}, on Ele \cite{elepaper}, a Kyo-like effect system in Lean, and
+its library for language models, EleAi. Lean lets the laws of the symbolic
+layer be stated and proved, and lets the compiler check that the recursion
+terminates.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item SPLIT on lists, with its laws proved: the pieces concatenate back to the
+  text, there are at most $k$ of them, and each is strictly shorter than a
+  text of two or more elements (\cref{sec:split}).
+\item The recursion as a tree computed before any call, defined by
+  well-founded recursion on length, so that Lean checks termination; its
+  leaves read the text exactly once and each fits $\tau$ (\cref{sec:tree}).
+\item The paper's call count, proved as a bound: a text of length at most
+  $\tau k^d$ has at most $k^d$ leaves, for the least such $d$
+  (\cref{sec:bound}).
+\item An executor on a model effect, with each call on its own conversation,
+  all leaves in parallel fibers, and its own recursion well-founded
+  (\cref{sec:executor}); and the Scala reproduction's lessons from real
+  models, carried over and checked against fake models that count the calls
+  (\cref{sec:tests}).
+\end{itemize}
+
+\paragraph{Notation.}
+Lists are written $[a, b, c]$; $l \cat l'$ is concatenation, $\len l$ the
+length, $\Flat$ the concatenation of a list of lists, $l.\kw{take}(n)$ and
+$l.\kw{drop}(n)$ the first $n$ elements and the rest. Division on $\Nat$ is
+truncating, so $\ceil{n/k} = (n + k - 1)/k$ for $k \ge 1$. To keep every
+function total, the development reads a branching factor below $2$ as $2$ and
+a threshold below $1$ as $1$:
+\[
+\kk = \max(k, 2), \qquad \tb = \max(\tau, 1). \tag*{\rlm{Plan}{29}, \rlm{Plan}{32}}
+\]
+So no lemma below needs a side condition on $k$ or $\tau$.
+
+%=============================================================================
+\section{The setting: models as effects}\label{sec:setting}
+%=============================================================================
+
+Ele \cite{elepaper} represents a computation with effects in a row $\rho$ as
+a finite tree $\Pd{\rho}{A}$: a value, or an operation of an effect in
+$\rho$ with a continuation. Handlers are folds that remove one effect from
+the row. EleAi adds a model as an effect with one operation,
+\[
+\LLM = (\{\kw{complete}(q)\},\ \_ \mapsto \kw{Except}\,\kw{AiError}\,\kw{Completion}),
+\tag*{\eai{LLM}{111}}
+\]
+and a conversation as state, $\Conv = \Var\,\kw{Context}$. A typed answer of
+type $\alpha$ is asked for, as in \texttt{kyo-ai}, by offering the model one
+tool, \texttt{result}, whose argument schema is derived from $\alpha$, and
+requiring it to call that tool \eai{AI}{182}. Providers (OpenAI-compatible
+servers, Anthropic, Gemini) are handlers that reinterpret $\LLM$ as HTTP. For
+tests, the handler $\kw{LLM.record}_f$ \eai{LLM}{146} answers every request
+with a pure function $f$ and returns the list of requests, so a run's model
+calls can be read and counted.
+
+The layering of $\lambda$-RLM is then visible in types. The combinators and
+planner of \cref{sec:split,sec:tree,sec:bound,sec:combinators} are functions
+on lists and strings, with no effect at all; only the executor of
+\cref{sec:executor} has $\LLM$ in its row, and within it only two functions
+send it.
+
+%=============================================================================
+\section{Splitting}\label{sec:split}
+%=============================================================================
+
+\begin{definition}[Chunks \rlm{Plan}{38}]
+For a size $s$, let $s' = \max(s, 1)$. Then $\chunks_s([\,]) = [\,]$ and, for
+$l \ne [\,]$,
+$\chunks_s(l) = l.\kw{take}(s') :: \chunks_s(l.\kw{drop}(s'))$.
+The recursion is on $\len l$, which decreases since $s' \ge 1$.
+\end{definition}
+
+\begin{lemma}[\rlm{Plan}{44}, \rlm{Plan}{49}, \rlm{Plan}{59}]\label{lem:chunks}
+For all $s$ and $l$: (1) $\Flat(\chunks_s(l)) = l$; (2) every
+$c \in \chunks_s(l)$ has $\len c \le \max(s, 1)$; (3) no
+$c \in \chunks_s(l)$ is empty.
+\leanref{\nm{flatten\_chunksOf}, \nm{length\_le\_of\_mem\_chunksOf}, \nm{ne\_nil\_of\_mem\_chunksOf}}
+\end{lemma}
+\begin{proof}
+Each by the induction principle that Lean derives from the definition, which
+has a case for $[\,]$ and a case for $x :: xs$ with the hypothesis for
+$(x :: xs).\kw{drop}(s')$. (1) The empty case is immediate; in the other,
+$\Flat(l.\kw{take}(s') :: \chunks_s(l.\kw{drop}(s'))) =
+l.\kw{take}(s') \cat l.\kw{drop}(s') = l$ by the hypothesis and
+$\kw{take\_append\_drop}$. (2) A member is either the head,
+$l.\kw{take}(s')$, of length $\min(s', \len l) \le s'$, or a member of the
+rest, covered by the hypothesis. (3) The head is the take of $s' \ge 1$
+elements of a non-empty list, so is non-empty; the rest by the hypothesis.
+\end{proof}
+
+\begin{lemma}[Count \rlm{Plan}{70}]\label{lem:count}
+If $\len l \le m \cdot \max(s, 1)$, then $\len{\chunks_s(l)} \le m$.
+\leanref{\nm{length\_chunksOf\_le}}
+\end{lemma}
+\begin{proof}
+By the same induction, generalizing $m$. The empty case gives $0 \le m$. For
+$l \ne [\,]$, if $m = 0$ the hypothesis says $\len l \le 0$, a contradiction.
+Otherwise $m = m' + 1$, and $\len{l.\kw{drop}(s')} = \len l - s' \le
+(m' + 1) s' - s' = m' s'$, so the hypothesis gives at most $m'$ chunks for
+the rest, and $m' + 1 = m$ in all.
+\end{proof}
+
+\begin{definition}[SPLIT \rlm{Plan}{83}, \rlm{Plan}{86}]
+The piece size for a length $n$ is $\ps(n, k) = (n + \kk - 1)/\kk =
+\ceil{n/\kk}$, and $\splitf_k(l) = \chunks_{\ps(\len l, k)}(l)$: at most $k$
+contiguous pieces of nearly equal size.
+\end{definition}
+
+The arithmetic is two facts about the ceiling.
+
+\begin{lemma}[Ceiling \rlm{Plan}{99}, \rlm{Plan}{106}]\label{lem:ceil}
+(1) $n \le \kk \cdot \ps(n, k)$. (2) If $n \le a \cdot \kk$ then
+$\ps(n, k) \le a$.
+\leanref{\nm{le\_mul\_pieceSize}, \nm{pieceSize\_le}}
+\end{lemma}
+\begin{proof}
+(1) Write $n + \kk - 1 = \kk q + r$ with $r < \kk$ (division with
+remainder); then $\kk q = n + \kk - 1 - r \ge n$. Lean's \nm{omega} closes
+this once the two facts about $q$ and $r$ are in context, treating $\kk q$ as
+an atom. (2) $(n + \kk - 1)/\kk \le a$ iff $n + \kk - 1 \le \kk a + (\kk -
+1)$, by $\nm{Nat.div\_le\_iff\_le\_mul\_add\_pred}$, which is the hypothesis.
+\end{proof}
+
+\begin{theorem}[SPLIT \rlm{Plan}{88}, \rlm{Plan}{112}, \rlm{Plan}{130}]\label{thm:split}
+For all $k$ and $l$:
+(1) $\Flat(\splitf_k(l)) = l$: every element once, in order;
+(2) $\len{\splitf_k(l)} \le \kk$;
+(3) if $\len l \ge 2$, every piece $c \in \splitf_k(l)$ has $\len c < \len l$:
+the rank decreases.
+\leanref{\nm{flatten\_split}, \nm{length\_split\_le}, \nm{length\_lt\_of\_mem\_split}}
+\end{theorem}
+\begin{proof}
+(1) is \cref{lem:chunks}(1). (2) By \cref{lem:count} with $m = \kk$, it is
+enough that $\len l \le \kk \cdot \max(\ps(\len l, k), 1)$. This follows
+from \cref{lem:ceil}(1), as a number is at most its maximum with~$1$.
+(3) By
+\cref{lem:chunks}(2), $\len c \le \max(\ps(n, k), 1)$ with $n = \len l \ge
+2$, so it is enough that $\ps(n, k) < n$, that is, $n + \kk - 1 < n\kk$
+(by \nm{Nat.\allowbreak div\_lt\_iff\_lt\_mul}). This is the lemma \nm{add\_lt\_mul}
+\rlm{Plan}{121}: for $n, \kk \ge 2$, $n\kk = n(\kk - 1) + n$ and $n(\kk - 1)
+\ge 2(\kk - 1) \ge \kk$, so $n\kk \ge n + \kk > n + \kk - 1$. The two
+products are the only nonlinear terms, and are given to \nm{omega} as facts.
+\end{proof}
+
+\begin{remark}
+The condition $\len l \ge 2$ in (3) cannot be dropped: a one-element list is
+its own only piece. It is why the threshold is at least $1$: a list longer
+than $\tb \ge 1$ has at least two elements. The Scala reproduction has the
+same edge, guarded by its threshold being thousands of characters.
+\end{remark}
+
+%=============================================================================
+\section{The recursion tree}\label{sec:tree}
+%=============================================================================
+
+In the Scala reproduction, the recursion is the executor itself. Here its
+shape is first computed as data, before any call.
+
+\begin{definition}[Tree \rlm{Plan}{144}, \rlm{Plan}{150}, \rlm{Plan}{156}]
+A tree is a $\kw{leaf}(p)$, holding a piece, or a $\kw{node}(cs)$, holding a
+list of trees. Its leaves are $\leaves(\kw{leaf}\,p) = [p]$ and
+$\leaves(\kw{node}\,cs) = \Flat(\kw{map}\ \leaves\ cs)$. The recursion tree of
+$l$ is
+\[
+\build_{k,\tau}(l) =
+\begin{cases}
+\kw{leaf}(l) & \text{if } \len l \le \tb,\\
+\kw{node}(\kw{map}\ \build_{k,\tau}\ (\splitf_k(l))) & \text{otherwise.}
+\end{cases}
+\]
+\end{definition}
+
+\begin{proposition}[Termination \rlm{Plan}{156}]
+$\build$ is well-defined: Lean accepts it by well-founded recursion on
+$\len l$.
+\end{proposition}
+\begin{proof}
+The recursive call is on a piece $c \in \splitf_k(l)$ in the branch where
+$\len l > \tb \ge 1$, so $\len l \ge 2$ and $\len c < \len l$ by
+\cref{thm:split}(3). In Lean the map is over $\splitf_k(l)$ with membership
+proofs attached (\nm{List.attach}), so that this proof is available at the
+call; the obligation is discharged by \nm{length\_lt\_of\_mem\_split}.
+\end{proof}
+
+This is the paper's Theorem~1 (termination) as the compiler sees it: there is
+no definition to accept until the rank decreases. Two unfolding lemmas,
+\nm{build\_leaf} and \nm{build\_node} \rlm{Plan}{170}, \rlm{Plan}{174}, state
+the two cases with the membership proofs removed, and \nm{leaves\_node}
+\rlm{Plan}{164} does the same for $\leaves$.
+
+\begin{theorem}[Leaves \rlm{Plan}{179}, \rlm{Plan}{190}]\label{thm:leaves}
+For all $k$, $\tau$ and $l$:
+(1) $\Flat(\leaves(\build_{k,\tau}(l))) = l$: the leaves read the text exactly
+once, in order;
+(2) every leaf $c$ has $\len c \le \tb$.
+\leanref{\nm{flatten\_leaves}, \nm{length\_le\_of\_mem\_leaves}}
+\end{theorem}
+\begin{proof}
+Both by the induction principle Lean derives for $\build$, whose cases are a
+leaf ($\len l \le \tb$) and a node ($\len l > \tb$, with the hypothesis for
+every $c \in \splitf_k(l)$).
+(1) For a leaf, $\Flat([l]) = l$. For a node,
+\begin{align*}
+\Flat(\Flat(\kw{map}\ (\leaves \circ \build)\ (\splitf_k\,l)))
+&= \Flat(\kw{map}\ (\Flat \circ \leaves \circ \build)\ (\splitf_k\,l))\\
+&= \Flat(\kw{map}\ \kw{id}\ (\splitf_k\,l)) = l,
+\end{align*}
+by $\Flat \circ \Flat = \Flat \circ \kw{map}\,\Flat$, the hypothesis on each
+member (\nm{List.map\_congr\_left}), and \cref{thm:split}(1).
+(2) For a leaf, the only leaf is $l$, and $\len l \le \tb$ is the case's
+condition. For a node, a leaf of the node is a leaf of the tree of some
+$c \in \splitf_k(l)$, and the hypothesis for $c$ applies.
+\end{proof}
+
+%=============================================================================
+\section{The call bound}\label{sec:bound}
+%=============================================================================
+
+\begin{definition}[Depth \rlm{Plan}{235}, \rlm{Plan}{240}]
+$\depth(n, \tau, k)$ is the least $d \le n$ with $n \le \tb\,\kk^d$, found by
+trying $d = 0, 1, \dots, n$; it is $\ceil{\log_{\kk}(n/\tb)}$, without logarithms.
+\end{definition}
+
+\begin{lemma}[\rlm{Plan}{242}, \rlm{Plan}{258}]\label{lem:depth}
+$n \le \tb\,\kk^{\depth(n,\tau,k)}$.
+\leanref{\nm{le\_pow\_self}, \nm{le\_depth}}
+\end{lemma}
+\begin{proof}
+The search stops at the first $d$ that satisfies the inequality, and
+otherwise returns $d = n$ (\nm{depthFrom\_spec}, by induction on the
+remaining tries with the invariant $d + \mathit{fuel} = n$). So it is enough
+that $d = n$ satisfies it: $n < 2^n \le \kk^n \le \tb\,\kk^n$, by
+\nm{Nat.lt\_two\_pow\_self}, monotonicity of powers in the base, and
+$\tb \ge 1$.
+\end{proof}
+
+\begin{theorem}[Leaf bound \rlm{Plan}{212}]\label{thm:pow}
+If $\len l \le \tb\,\kk^d$ then $\len{\leaves(\build_{k,\tau}(l))} \le \kk^d$.
+\leanref{\nm{leaves\_le\_pow}}
+\end{theorem}
+\begin{proof}
+By induction on $d$, for all $l$.
+For $d = 0$, $\len l \le \tb$, so the tree is a leaf, with one leaf.
+For $d + 1$: if $\len l \le \tb$, the tree is again a leaf, and
+$1 \le \kk^{d+1}$. Otherwise the tree is a node and
+\[
+\len{\leaves(\build\,l)} = \sum_{c \in \splitf_k(l)} \len{\leaves(\build\,c)}
+\le \len{\splitf_k(l)} \cdot \kk^d \le \kk \cdot \kk^d = \kk^{d+1},
+\]
+using \nm{List.length\_flatten}, a lemma that a sum of terms each at most $b$
+is at most the count times $b$ (\nm{sum\_le\_length\_mul} \rlm{Plan}{200},
+by induction on the list), and \cref{thm:split}(2). The middle step needs the
+hypothesis for each piece $c$, that is $\len c \le \tb\,\kk^d$. By
+\cref{lem:chunks}(2), $\len c \le \max(\ps(\len l, k), 1)$. Now
+$\ps(\len l, k) \le \tb\,\kk^d$ by \cref{lem:ceil}(2), since
+$\len l \le \tb\,\kk^{d+1} = (\tb\,\kk^d)\,\kk$; and $1 \le \tb\,\kk^d$
+since both factors are positive.
+\end{proof}
+
+\begin{corollary}[Theorem 1 of $\lambda$-RLM \rlm{Plan}{263}]\label{cor:thm1}
+For all $k$, $\tau$ and $l$,
+$\len{\leaves(\build_{k,\tau}(l))} \le \kk^{\depth(\len l, \tau, k)}$.
+\leanref{\nm{leaves\_le}}
+\end{corollary}
+\begin{proof}
+\Cref{thm:pow} with $d = \depth(\len l, \tau, k)$, whose hypothesis is
+\cref{lem:depth}.
+\end{proof}
+
+\begin{example}
+The bound is reached when the length is $\tau k^d$ exactly: for
+$n = 128{,}000$ and $\tau = 32{,}000$ the tree has $4 = 2^2$ leaves. It is an
+upper bound otherwise: for $n = 41$ and $\tau = 10$, $d = 3$ and the bound is
+$8$, but the tree has $5$ leaves, of lengths $6, 5, 10, 10, 10$, since the
+piece of length $20$ needs no third level. Both are checked by
+\texttt{\#guard} \rlm{Tests}{58}, \rlm{Tests}{62}. The paper's
+$N(n) = k^d + 1$ counts the leaves and the one root call as if the tree were
+always full.
+\end{example}
+
+%=============================================================================
+\section{Combinators and the planner}\label{sec:combinators}
+%=============================================================================
+
+The rest of the symbolic layer is on strings, via lists of characters, and
+follows the Scala reproduction function for function.
+
+\begin{itemize}
+\item \textbf{Task types} \rlm{Combinators}{26}: search, classify, aggregate,
+  pairwise, summarise and multi-hop, the paper's taxonomy, each with the
+  description that task detection shows the model. Each has a composition
+  operator \rlm{Combinators}{53}: search uses \emph{best}, classify
+  \emph{concat}, aggregate \emph{merge}, pairwise \emph{cross}, and summarise
+  and multi-hop \emph{synth}.
+\item \textbf{REDUCE} \rlm{Combinators}{87}: \emph{best} keeps the longest
+  non-blank result; the others concatenate with a separator that a later level
+  can split on. Only \emph{synth} costs a model call, made by the executor.
+\item \textbf{Root combination} \rlm{Combinators}{96}: for \emph{cross}, the
+  partial results are split back into labels, trimmed, deduplicated, and every
+  ordered pair of distinct labels is listed (CROSS, quadratic and symbolic);
+  otherwise REDUCE.
+\item \textbf{The planner} \rlm{Combinators}{122}: $k = 2$, which is optimal
+  under the paper's linear cost model (its Theorem~4), $\tau$ the leaf
+  threshold, $d = \depth(n, \tau, k)$ and the task's operator. The threshold in
+  characters for a window of $w$ tokens is
+  $\max(w - 8192, 1024) \cdot 3$ \rlm{Combinators}{134}: tokens are held back
+  for instructions and the answer, and three characters per token is a
+  conservative guess.
+\end{itemize}
+
+%=============================================================================
+\section{The executor}\label{sec:executor}
+%=============================================================================
+
+\paragraph{The only generation sites.}
+Two functions send $\LLM$, and both run on a conversation of their own:
+\begin{align*}
+\kw{subM}_\alpha(\mathit{sys}, x) &= \kw{AI.run}\,(\kw{system}(\mathit{sys}) \then \kw{genFor}_\alpha(x)) \tag*{\rlm{Rlm}{66}}\\
+\kw{subText}(\mathit{sys}, x) &= \kw{AI.run}\,(\kw{system}(\mathit{sys}) \then \kw{ask}(x)) \tag*{\rlm{Rlm}{74}}
+\end{align*}
+$\kw{AI.run}$ handles $\Conv$ with an empty context and drops it afterwards,
+so the program is in the row $\Conv :: \rho$ only inside the call. No two
+calls share context, which is the conditional independence the paper's
+accuracy bound assumes, and parallel fibers have no conversation to race on.
+$\kw{subM}$ asks for a typed answer through the \texttt{result} tool;
+$\kw{subText}$ is a plain completion with no tool.
+
+\paragraph{Leaves.}
+A search leaf \rlm{Rlm}{90} asks for a $\kw{Finding} = \{\kw{found} :
+\kw{Bool}, \kw{answer} : \kw{String}\}$ and contributes its answer if found
+and nothing otherwise; every other leaf is a plain completion. Leaves read the
+caller's text; calls that read combined partial results are given a different
+system message (\cref{sec:tests}).
+
+\paragraph{By levels.}
+The Scala executor forks a fiber per piece at every level. Ele's
+$\kw{collectAll}$ \ele{Collect}{46} does not nest: its result slots are one
+shared variable, and in the model the fiber that waits for the others waits
+for every fiber. The executor therefore runs the recursion by levels, with
+the same calls and results. For a text $p$ longer than $\tau$,
+$\phi$ \rlm{Rlm}{118}:
+\begin{enumerate}[nosep]
+\item builds the trees of the pieces of $\splitf_k(p)$, before any call;
+\item makes every leaf call at once through a parameter $\mathit{par}$,
+  either $\kw{collectAll}$ or a sequential traversal \rlm{Rlm}{47};
+\item reassembles the trees bottom up from the leaves' results
+  \rlm{Rlm}{105}: each node REDUCEs its children, and for \emph{synth} a node
+  whose combination fits $\tau$ makes one more plain call;
+\item combines at the root, and makes the one typed call on the result, the
+  evidence; or, if the evidence is still longer than $\tau$ but strictly
+  shorter than $p$, recurses on it.
+\end{enumerate}
+If $\len p \le \tau$, $\phi$ makes the final call on $p$ directly.
+
+\begin{proposition}[Termination of $\phi$ \rlm{Rlm}{118}]
+$\phi$ is well-defined by well-founded recursion on $\len p$.
+\end{proposition}
+\begin{proof}
+The only recursive call is in the branch guarded by
+$\tau < \len e \wedge \len e < \len p$ for the evidence $e$; the guard is a
+named hypothesis, and its second half is the decreasing proof. The rest of
+$\phi$ calls only $\build$, whose termination is the previous section's.
+\end{proof}
+
+\paragraph{The calls.}
+For a text that needs splitting, the leaf calls are exactly the leaves of
+$\build_{k,\tau}(p)$, so by \cref{cor:thm1} there are at most $k^d$ of them.
+A run then makes one detection call (one typed choice among the task types,
+over a 500-character preview), the leaf calls, one call per \emph{synth}
+node whose combination fits, and one root call, plus the calls of any
+recursion on the evidence. For the symbolic operators, without a recursion
+on the evidence, that is at most $1 + k^d + 1$: the paper's count with
+detection. What is proved is the bound on the leaves; that $\phi$ sends
+exactly these calls is checked on runs (\cref{sec:tests}), not yet proved
+over the $\LLM$ operations it sends (\cref{sec:limits}).
+
+%=============================================================================
+\section{What the models taught, as tests}\label{sec:tests}
+%=============================================================================
+
+The Scala reproduction ran against Anthropic models, the Claude Code command
+line, and Liquid AI's LFM2.5 on a local \texttt{llama-server}, and changed in
+response. Those changes are carried over, and the tests \rlm{Tests}{1} check
+them against fake models that answer by what they are asked, through
+$\kw{LLM.record}$, so every request of a run can be read and counted. The
+build fails if any check does.
+
+\paragraph{A found flag on search leaves.}
+A search leaf on a chunk without the answer tends to say so at length, so
+``longest wins'' chose the non-answer over the real one. A leaf now answers
+with a $\kw{Finding}$; a non-answer contributes nothing, and \emph{best}
+chooses among real answers \rlm{Tests}{81}.
+
+\paragraph{Telling the root what it reads.}
+The root call, given only a bare partial result such as
+``\texttt{7319-ALPHA}'', judged it against the original question as if it
+were the document, and answered that it ``does not mention'' a code. Every
+call on combined results now gets a system message that says it reads
+partial results from a document it cannot see, and that ``this text'' in the
+task means the original document \rlm{Combinators}{165}, \rlm{Tests}{73}.
+
+\paragraph{Small local models.}
+\texttt{kyo-ai} asks for every answer, text included, through a forced tool
+call, and \texttt{llama.cpp}'s grammar for LFM2.5 admits prose before the
+call, so leaf-sized prompts got prose and no call. Here only typed calls
+force a tool, so a task that needs no typed answer runs on such a model: a
+fake that never calls a tool completes a classification \rlm{Tests}{284}.
+LFM2.5's settings, a 32K window, a 512-token answer ceiling and temperature
+$0.3$, are in \texttt{Models}.
+
+\paragraph{The demo.}
+A log of 1{,}200 lines, about 97{,}000 characters, hides ``The vault access
+code is 7319-ALPHA.'' at line 780, and a window of 20{,}000 tokens gives
+$\tau = 35{,}424$ characters, so $d = 2$. Against a fake that answers as a
+capable model would \rlm{Tests}{155}:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Run & Model calls & Checked \\
+\midrule
+Search, sequential & $1 + 4 + 1 = 6$ & code found; leaves read the text once; root told it reads evidence \\
+Search, parallel fibers & $6$ & same answer and same requests as sequential \\
+Search, task given & $4 + 1 = 5$ & no detection call \\
+Summarise & $1 + 4 + 2 + 1 = 8$ & one synthesis call per fitting node \\
+Pairwise & $1 + 4 + 1$ & root reads the CROSS of the leaves' labels \\
+Model never answers & -- & typed failure after the allowed iterations \\
+Failing leaf, parallel & -- & the run fails with the leaf's error \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Every request in these runs has at most two messages, a system
+message and the input: each call is on a fresh conversation.
+
+%=============================================================================
+\section{Running it}\label{sec:running}
+%=============================================================================
+
+\texttt{lake exe ele-rlm} runs the demo against a real provider, chosen as
+for EleAi's command-line tool (an API key, or a local OpenAI-compatible
+server), or against Liquid's LFM2.5 on a local \texttt{llama-server}. The
+program runs on Ele's runtime, where fibers are Lean tasks and the model
+calls are HTTP requests. Continuous integration runs it against a fake
+OpenAI-compatible server that waits $300$\,ms per answer: the four leaf
+requests are in flight at once, and the run takes about $0.9$\,s against
+$1.9$\,s in sequence. It has not yet been run against a real model from this
+development.
+
+%=============================================================================
+\section{Limitations and future work}\label{sec:limits}
+%=============================================================================
+
+\begin{itemize}
+\item \textbf{The executor's calls.} The leaf bound is proved for the tree,
+  and the executor's leaf calls are the tree's leaves by construction, but
+  that $\phi$ sends exactly $1 + \len{\leaves} + s + 1$ $\LLM$ operations is
+  checked on runs, not proved. A proof would count the operations of a
+  computation by a handler and use Ele's fusion law for handlers through the
+  recursion.
+\item \textbf{Real models.} The accuracy bound (the paper's Theorem~3)
+  concerns real models and is not addressed; neither is the cost bound,
+  beyond counting calls. The development has not yet been run against a real
+  model.
+\item \textbf{Detection.} The Scala reproduction can route task detection to
+  a decision model with calibrated probabilities (TypeSafe's Jev); here it is
+  one typed call to the completion model.
+\item \textbf{Parallelism.} Running by levels makes the synthesis calls of
+  one level wait for every leaf. A nesting $\kw{collectAll}$ in Ele would let
+  each subtree proceed on its own.
+\end{itemize}
+
+%=============================================================================
+\section{Related work}
+%=============================================================================
+
+$\lambda$-RLM \cite{lambdarlm} builds on recursive language models
+\cite{rlm}, which let a model recurse over a long prompt through code it
+writes; it fixes the recursion to one combinator and proves termination, cost
+and accuracy bounds on paper. \texttt{kyo-lambda-rlm} \cite{kyolambda}
+reproduces it on Kyo \cite{kyo}, where effect types separate the symbolic and
+neural layers, runs its leaves in parallel fibers, and documents what changed
+against real models; this paper is a port of it. Ele \cite{elepaper} is the
+effect system underneath, and its laws (handler fusion, state, typed errors,
+parallel collection) are proved there. Machine-checked work on neural
+networks, such as TorchLean \cite{torchlean}, verifies the networks
+themselves; here the model is an opaque effect, and what is verified is the
+control structure around it.
+
+%=============================================================================
+\section*{Declarations}
+%=============================================================================
+
+\paragraph{Proof checking.}
+Every theorem and lemma above is a declaration in the Lean~4 development of
+the ettuge repository (\texttt{src/main/lean/\allowbreak ele/\allowbreak
+EleRlm}), checked by \texttt{lake build} under Lean~4.36.0 \cite{lean4}, core
+Lean only; the build fails if any proof or \texttt{\#guard} fails, and CI
+runs it. The proofs in this paper are prose renderings of those Lean proofs
+and are \emph{not} themselves machine-checked; each links to the declaration
+it was read from. The paper is typeset with pdf\LaTeX.
+
+\paragraph{Generative AI.}
+Claude Opus~5.5 (Anthropic), used through Claude Code, was used extensively:
+\begin{itemize}
+\item \emph{The Lean development.} The choice to port
+  \texttt{kyo-lambda-rlm} to Ele, with its tests as the specification, is
+  the author's. The definitions, proofs and tests were written in sessions
+  with Claude at the author's direction; the commits record this with
+  \texttt{Co-Authored-By} trailers.
+\item \emph{This paper.} The request for a separate paper with the proofs
+  extracted from the Lean is the author's. Claude extracted the statements and
+  proofs from the Lean sources, drafted the text and the \LaTeX, and
+  assembled the bibliography.
+\end{itemize}
+Generated text was reviewed by the author, who takes responsibility for the
+paper's content. In line with arXiv's policy \cite{arxivpolicy} and with Tao's
+view that credit and responsibility belong to humans \cite{tao26}, the AI
+system is acknowledged here rather than listed as an author.
+
+\paragraph{Affiliations.} The author has no affiliations to declare.
+
+%=============================================================================
+\begin{thebibliography}{99}
+\small
+
+\bibitem{arxivpolicy}
+arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+
+\bibitem{kyo}
+F.~Brasil and contributors.
+\newblock Kyo: toolkit for Scala development.
+\newblock \url{https://github.com/getkyo/kyo}.
+
+\bibitem{torchlean}
+R.~J. George, J.~Cruden, W.~Adkisson, X.~Zhong, H.~Zhang and A.~Anandkumar.
+\newblock TorchLean: formalizing neural networks in Lean.
+\newblock \emph{ICML}, 2026.
+\newblock \href{https://arxiv.org/abs/2602.22631}{arXiv:2602.22631}.
+
+\bibitem{lean4}
+L.~de~Moura and S.~Ullrich.
+\newblock The Lean~4 theorem prover and programming language.
+\newblock In \emph{CADE-28}, LNCS 12699, pages 625--635. Springer, 2021.
+
+\bibitem{lambdarlm}
+A.~Roy, R.~Tutunov, X.~Ji, M.~Zimmer and H.~Bou-Ammar.
+\newblock The Y-combinator for LLMs: solving long-context rot with
+$\lambda$-calculus.
+\newblock \href{https://arxiv.org/abs/2603.20105}{arXiv:2603.20105}, 2026.
+\newblock Code: \url{https://github.com/lambda-calculus-LLM/lambda-RLM}.
+
+\bibitem{elepaper}
+V.~Srinivasan.
+\newblock Ele: extensible Lean effects. A total model of row-typed effect
+handlers, with fibers, channels and resource safety, and machine-checked laws.
+\newblock Draft, 2026.
+\newblock \url{https://vwulf.github.io/ettuge/FP/ele-paper.pdf}.
+
+\bibitem{kyolambda}
+V.~Srinivasan.
+\newblock kyo-lambda-rlm: an experimental reproduction of $\lambda$-RLM on Kyo.
+\newblock \url{https://github.com/vwulf/kyo-lambda-rlm}.
+
+\bibitem{tao26}
+T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
+
+\bibitem{rlm}
+A.~L. Zhang, T.~Kraska and O.~Khattab.
+\newblock Recursive language models.
+\newblock \href{https://arxiv.org/abs/2512.24601}{arXiv:2512.24601}, 2026.
+
+\end{thebibliography}
+
+\appendix
+%=============================================================================
+\section{All results}\label{app:table}
+%=============================================================================
+
+Every result of the paper, with its Lean name and the axioms it depends on, as
+reported by \texttt{\#print axioms}: \textsf{p} is \nm{propext}, \textsf{q}
+\nm{Quot.sound} (function extensionality), \textsf{c} \nm{Classical.choice}
+(through \nm{simp} on decidable propositions).
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{\qquad}lll@{}}
+\toprule
+Result & Lean & Ax. & Result & Lean & Ax.\\
+\midrule
+\ref{lem:chunks}(1) & \nm{flatten\_chunksOf} & pq & \ref{thm:split}(3) & \nm{add\_lt\_mul} & pq\\
+\ref{lem:chunks}(2) & \nm{length\_le\_of\_mem\_chunksOf} & pq & \S\ref{sec:tree} & \nm{build\_leaf}, \nm{build\_node} & pq\\
+\ref{lem:chunks}(3) & \nm{ne\_nil\_of\_mem\_chunksOf} & pcq & \S\ref{sec:tree} & \nm{leaves\_node} & pq\\
+\ref{lem:count} & \nm{length\_chunksOf\_le} & pq & \ref{thm:leaves}(1) & \nm{flatten\_leaves} & pq\\
+\ref{lem:ceil}(1) & \nm{le\_mul\_pieceSize} & pq & \ref{thm:leaves}(2) & \nm{length\_le\_of\_mem\_leaves} & pq\\
+\ref{lem:ceil}(2) & \nm{pieceSize\_le} & pq & \ref{lem:depth} & \nm{le\_pow\_self}, \nm{depthFrom\_spec} & pq\\
+\ref{thm:split}(1) & \nm{flatten\_split} & pq & \ref{lem:depth} & \nm{le\_depth} & pq\\
+\ref{thm:split}(2) & \nm{length\_split\_le} & pq & \ref{thm:pow} & \nm{leaves\_le\_pow}, \nm{sum\_le\_length\_mul} & pq\\
+\ref{thm:split}(3) & \nm{length\_lt\_of\_mem\_split} & pq & \ref{cor:thm1} & \nm{leaves\_le} & pq\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

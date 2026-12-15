@@ -169,6 +169,7 @@ jobs:
           cp src/main/md/pl/bhaskara-paper.pdf docs/FP/
           cp src/main/md/pl/ele-paper.pdf docs/FP/
           cp src/main/md/pl/funcformer-paper.pdf docs/FP/
+          cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
           cp src/main/md/pl/pingala-read-the-verse.md docs/FP/
