@@ -133,6 +133,25 @@ jobs:
           done
           cat fake-429.log | grep 429
 
+      - name: Cassettes (record, replay with no server, replay committed sessions)
+        # Record a run against the fake model, then replay it with nothing listening: the
+        # answer and the call count must come out the same. Then replay every committed
+        # cassette. ele-rlm exits 3 if a run makes more calls than λ-RLM's bound allows.
+        run: |
+          FAKE_PORT=3915 node EleRlm/fake-model.js 2> /dev/null &
+          sleep 1
+          ELE_CASSETTE_RECORD=recorded.jsonl ELE_AI_PROVIDER=local ELE_AI_BASE_URL=http://127.0.0.1:3915 \
+            timeout 120 .lake/build/bin/ele-rlm | tee live.txt
+          kill %1
+          ELE_CASSETTE_REPLAY=recorded.jsonl timeout 60 .lake/build/bin/ele-rlm | tee replay.txt
+          grep -q 'RESULT: needle found' replay.txt
+          diff <(grep '^calls:' live.txt) <(grep '^calls:' replay.txt)
+          for f in EleRlm/cassettes/*.jsonl; do
+            echo "== $f"
+            ELE_CASSETTE_REPLAY=$f timeout 60 .lake/build/bin/ele-rlm | tee out.txt
+            grep -q 'RESULT: needle found' out.txt
+          done
+
 
       - name: Soak under injected faults (ELE_FAULTS)
         # 30% of requests fail with an injected 503, on ten seeds. Every run must still find the
