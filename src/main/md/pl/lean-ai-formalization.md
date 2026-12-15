@@ -49,7 +49,7 @@
   - [18.3 What the week shows](#s18-3)
 - [19. November 21–27, 2026: a shorter RH proof, and circuit lower bounds](#s19)
 - [20. November 28 – December 8, 2026: ERH, Ramanujan–Petersson, an exotic 4-sphere, resolution in characteristic p, and abc (updated Dec 14)](#s20)
-- [21. December 11–14, 2026: OpenAI's Schanuel, abc and ERH release, and how it compares with Alpöge's](#s21)
+- [21. December 11–15, 2026: OpenAI's Schanuel, abc and ERH release, and how it compares with Alpöge's](#s21)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
@@ -78,6 +78,7 @@ Lean 4 is the de facto platform for AI-assisted formalization of mathematics, an
 - **Dec 7–8, 2026:** Alpöge announced abc over number fields, Vojta's conjecture and effective Mordell, with Lean statements but no released proofs (section 20).
 - **Dec 11–12, 2026:** OpenAI released Lean-backed proofs of Schanuel's conjecture (so e and π are algebraically independent), abc over number fields, Vojta and Bombieri–Lang, and ERH for every number field. The ERH family was built outside OpenAI on Dec 12 (Rubinstein; an MIT page) and passed; the Schanuel and abc families have no reported outside build yet (section 21).
 - **Dec 12–14, 2026:** Alpöge, an anonymous colleague and Claude released 14.6M lines of Lean proving all 41 of his Dec 7 statements, including abc, Vojta and ERH. Andrew Sutherland checked them: standard axioms only, accepted by Lean's kernel (section 20).
+- **Dec 15, 2026:** Two independent readings of Alpöge's code (Abhishek Saha's agents; a ULAM.AI paper extracting his shtuka definition) find the same tensor-comparison core as OpenAI's. ERH and abc now look like one route found twice; RH and Dirichlet GRH still have a second, different route in the Nov 20 proof (section 21).
 
 **Companion page:** the [Math Deep Dives](https://vwulf.github.io/ettuge/Deep-Dives/math) work through the mathematics behind many results here (UGC, quasi-RH, RH and GRH, Navier–Stokes, Yang–Mills, the formalized textbooks). Sections below link the matching entries.
 
@@ -903,7 +904,7 @@ Three famous problems got Lean claims this week, each checked to a different deg
 
 [↑ Contents](#contents)
 
-## 21. December 11–14, 2026: OpenAI's Schanuel, abc and ERH release, and how it compares with Alpöge's {#s21}
+## 21. December 11–15, 2026: OpenAI's Schanuel, abc and ERH release, and how it compares with Alpöge's {#s21}
 
 On Dec 12 OpenAI added 12 manuscripts in three result families to its [math repository](https://github.com/openai/math), each with Lean files and Comparator statements. If they hold, this single release settles more famous conjectures than the rest of the year combined. Family 384 (ERH) has been built and checked outside OpenAI; families 382 and 383 have not (see *Independent checking* below).
 
@@ -933,6 +934,10 @@ On Dec 12 OpenAI added 12 manuscripts in three result families to its [math repo
 
 - **The checking is not symmetric.** Alpöge's 41 statements were fixed in advance and kernel-checked by Sutherland. OpenAI's ERH family has been built outside OpenAI (Rubinstein, MIT); its Schanuel and abc families have Comparator statements but no independent build yet, and none of OpenAI's statements were fixed before the proofs.
 - **Same machinery?** A widely shared comparison says the two use "substantially different" methods. Alpöge's Dec 13 post answers "yes same, strassen". If that means his definition is also Strassen's asymptotic spectrum, two labs reached one structure independently. That is evidence the structure is real, but it gives one route, not two. If it means only the same results, the routes may still differ. His 15 Lean projects are public, so their definitions can settle this before a manuscript appears. The readings are laid out, and labelled as speculation, in the [Deep Dives number theory chapter](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec-speculation).
+- **Update (Dec 15): the same core, read twice.** Abhishek Saha [reported](https://x.com/obhisheksaha/status/2132776826569138420) his agents' preliminary reading of the Alpöge–Claude–Unknown (ACU) proofs: the key tool is tensor comparison, which in ACU comes from a support-function integral and an identity proved in a separate module, and in OpenAI's work is the first theorem of the tensor paper. The abc proofs diverge near the end and the ERH proofs differ in smaller ways, but the tensor theories look "strikingly close". The ULAM.AI paper below independently quotes the source theorem "every flat equals the support integral". Two readings, one of the definitions and one of the proofs, thus point to a shared foundation, so the second reading of "yes same, strassen" is now the likely one.
+  - *What stays independent.* Saha says ACU's ERH proof is quite different from Alpöge's Nov 20 RH/GRH proof (section 18.1). RH and Dirichlet GRH therefore have two genuinely different routes; ERH, abc, Vojta and Zilber–Pink rest on the tensor core alone, so a flaw there would take both labs' versions down together.
+  - *Priority.* Saha says ACU had these proofs around Thanksgiving, timestamped and sent to experts before OpenAI's Dec 12 release. OpenAI's tensor paper (family 379) is dated Nov 24, so the two labs reached it at about the same time.
+  - *Artin holomorphy (ACU only).* Saha quotes an AI summary (Astra 6.3) of the new idea: auxiliary objects whose heights are bounded two ways. Locally, Frobenius acting as the p-th power map mod p makes the heights measure correlations indexed by Galois elements; globally, the tensor geometry bounds them. A pole of an Artin L-function at height γ would, through the explicit formula and Heilbronn's character, force those correlations up by about (log)², where the bound allows only log. This is Weil-style positivity fed into the explicit formula, the trace-formula side of the Berry–Keating dictionary, obtained "without constructing" an automorphic or cohomological interpretation. It is a relayed AI summary of preliminary impressions, not a checked account.
 
 **A human candidate for "absolute shtukas": Masullo (Dec 13–14).** Alessandro Masullo, author of the human-written GRH draft (section 18.1), revised a 630-page manuscript, *Arithmetic Deformations of Crystalline Cohomology*, on Dec 13. Ryan McCorvie posted it with a partial Lean formalization and a [status tracker](https://mccorvie.github.io/arithmetic-deformations-masullo/status/) ([repository](https://github.com/mccorvie/arithmetic-deformations-masullo)).
 
@@ -942,7 +947,14 @@ On Dec 12 OpenAI added 12 manuscripts in three result families to its [math repo
 
 **An analytic sketch alongside it: Bulka.** Nicholas Bulka's ["Absolute Shtuka" page](https://www.nicholasbulka.com/portfolio/absolute-shtuka-candidate/) works on the universal cover of ℂ×: exp: ℂ → ℂ×, with τ_n(w) = n·w lifting the n-th power map, a comparison map g(z) = e^z/z, and weights ln p/(p−1). It says the constructions came out of an attempt at RH, without claiming a proof, and its Fargues–Fontaine dictionary is an analogy table, not a bundle construction. Two points connect it to Masullo. Writing q = e^w turns Masullo's Frobenius q ↦ q^p into Bulka's w ↦ pw, so Bulka's picture looks like the archimedean, complex-analytic shadow of the q-line. And ln p/(p−1) is the log-radius of the disc where the p-adic exponential converges, the disc on which OpenAI's family 382 claims p-adic Schanuel. Both links are my reading, not claims of either author. Bulka's object is rank one and archimedean: a model of the 𝔾ₘ layer, not a shtuka over Spec ℤ.
 
-So there are now three public candidates: Alpöge's "absolute shtuki" (unpublished, credited to Scholze), OpenAI's arithmetic tensor geometry, and Masullo's provisional shtukas over Spec ℤ. Only Masullo's is written down, and it is not in Lean.
+**Alpöge's definition, extracted from his Lean: ULAM.AI (Dec 15).** [*Shtukas over Spec Z: Definition, Calculus and Use*](https://www.ulam.ai/archive/shtukas-over-spec-z.pdf), credited only to ULAM.AI (Przemysław Chojecki [linked it](https://x.com/prz_chojecki/status/2132789644672815183) in reply to Saha), reads the definitions out of the anonymised 15-project ACU source. Its identification with the announced "absolute shtuki" is its own inference.
+
+- **The definition, as extracted.** A ℚ-vector space of mass 1 with distinguished subspaces and a real-valued relative dimension; filtrations indexed by weighted partition chains, jointly Gaussian with an entropy covariance; ℓ-typical lattice data at each prime; a "product inequality" bounding Σ log ℓ · (local index) by an entropy term; and objects over 𝔽_p with reduction maps. The shtuka condition is a Frobenius condition on reductions only: dimensions after reduction mod p are unchanged when matrix entries are raised to the p-th power. There is no separate archimedean place; it enters through the entropy term −u log u. The paper matches the object to a shtuka *without legs* (descent to 𝔽_p and ℤ_p).
+- **How it is used.** abc copies Mason–Stothers for polynomials, with Witt-vector components in place of the derivative. RH for Dedekind zeta copies Stepanov–Bombieri for curves: a one-sided, smoothed Chebotarev estimate with a power saving excludes zeros via Landau's lemma. Artin goes through Heilbronn characters and correlation bounds along Frobenius classes, matching Saha's account above.
+- **Limits.** The authors did not compile the source, read only definitions and top-level declarations of three statements, and did not read the proofs of the key theorems (10.3, 10.4, 11.4(ii), 12.7(ii), 13.4). They list as open whether the source's objects are tensor-product structures, and they know no functor to Gestalten or to mixed-characteristic shtukas.
+- **Against Masullo.** This is a different object: Masullo's has Frobenius isomorphisms around roots of unity on a q-line; this one has no legs and imposes Frobenius only mod p. The q = e^w link to Bulka above does not carry over to it.
+
+So there are now three public candidates: Alpöge's "absolute shtuki" (credited to Scholze; no manuscript, but a definition extracted from his Lean by ULAM.AI), OpenAI's arithmetic tensor geometry, and Masullo's provisional shtukas over Spec ℤ. The first two now look like one tensor core seen from two labs. Only Masullo's is written down by its author, and it is not in Lean.
 
 [↑ Contents](#contents)
 
@@ -1054,6 +1066,9 @@ Sections 1–3 (foundations, HoTT, Rocq) draw on general knowledge of the system
 - [Masullo, Arithmetic Deformations of Crystalline Cohomology (revised Dec 13, 2026), with Ryan McCorvie's partial Lean formalization](https://github.com/mccorvie/arithmetic-deformations-masullo)
 - [Michael Rubinstein, OpenAI's proof of the Extended Riemann Hypothesis: checking the formal proof (Dec 12, 2026)](https://www.math.uwaterloo.ca/~mrubinst/openai_erh/)
 - [Nicholas Bulka, Absolute Shtuka](https://www.nicholasbulka.com/portfolio/absolute-shtuka-candidate/)
+- [ULAM.AI, Shtukas over Spec Z: Definition, Calculus and Use (Dec 15, 2026)](https://www.ulam.ai/archive/shtukas-over-spec-z.pdf)
+- [Abhishek Saha, preliminary impressions of the Alpöge–Claude–Unknown proofs (X, Dec 15, 2026)](https://x.com/obhisheksaha/status/2132776826569138420)
+- [Przemysław Chojecki, reply linking the ULAM.AI paper (X, Dec 15, 2026)](https://x.com/prz_chojecki/status/2132789644672815183)
 - [Alpöge, Remark (RH/GRH)](https://alpo.ge/remark.pdf)
 - [Lean and Mathlib communities, Lean verification of the Riemann Hypothesis (Nov 21, 2026)](https://leanprover-community.github.io/blog/posts/riemann-hypothesis/)
 - [leanprover-community/riemann-hypothesis: Comparator setup and mirror](https://github.com/leanprover-community/riemann-hypothesis)
