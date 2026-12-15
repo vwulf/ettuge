@@ -75,6 +75,7 @@ def Var.io {σ : Type} (ref : IO.Ref σ) : (o : (Var σ).Op) → IO ((Var σ).Re
   | .get      => ref.get
   | .set s    => ref.set s
   | .update f => ref.modify f
+  | .updateGet f => ref.modifyGet fun s => let s' := f s; (s', s')
 
 /-! ## Exec -/
 

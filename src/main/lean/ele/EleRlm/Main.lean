@@ -1,4 +1,5 @@
 import EleAi.Choose
+import EleAi.Meter
 import EleRlm.Models
 
 /-!
@@ -11,7 +12,9 @@ kyo-lambda-rlm's demo: hide one fact in a long synthetic log, and ask for it.
 The model's context window is capped (`RLM_WINDOW`, default 20,000 tokens) so
 that the document, `RLM_LINES` lines (default 1,200, about 97,000
 characters), actually recurses: τ = (window − 8,192) × 3 characters.
-`RLM_DEBUG=1` first prints each quarter's leaf result. `RLM_SEQUENTIAL=1` makes
+`RLM_MAX_INFLIGHT=k` caps the model calls in flight at `k`, and `RLM_RATE=r`
+lets at most `r` start a second (`EleAi.Meter`). `RLM_DEBUG=1` first prints
+each quarter's leaf result. `RLM_SEQUENTIAL=1` makes
 the leaf calls one after another instead of in parallel.
 
 The provider is chosen as for `ele-ai` (`ELE_AI_PROVIDER`, the API keys, or a
@@ -36,21 +39,32 @@ def document (lines : Nat) : String :=
     if i == pos then s!"Log entry {n}: security note. {needle}"
     else s!"Log entry {n}: routine check on {subsystems[i % 7]!} subsystem completed without incident.")
 
-abbrev Row := [LLM, Async, Slots (Except AiError String), Abort AiError, Clock, Random, Log, Console]
+abbrev Row := [LLM, Async, Slots (Except AiError String), Abort AiError, Clock, Random, Log,
+  Chan Unit, RateLimiter, Console]
 
 def natEnv (k : String) (d : Nat) : IO Nat := do
   pure (((← env k).bind String.toNat?).getD d)
 
 def quote (s : String) : String := "\"" ++ ((s.replace "\n" "\\n").take 200).toString ++ "\""
 
-/-- Run `program` on real tasks with the provider. -/
+/-- Run `program` on real tasks with the provider. Its calls are capped at
+`RLM_MAX_INFLIGHT` in flight and `RLM_RATE` starts a second, if set. -/
 def runOn {α : Type} (p : Provider) (pc : ProviderConfig) (program : Pending Row α) :
     IO (Option (Except AiError α)) := do
-  let streams ← Http.Streams.new
   let slots ← IO.mkRef ([] : List (Nat × Except AiError String))
-  Runtime.run (Exec.cons (Http.io streams) (Exec.cons (Var.io slots) (Exec.cons Clock.io
-    (Exec.cons Random.io (Exec.cons (Log.io (← logLevel)) (Exec.cons Console.io Exec.nil))))))
-    (program |> LLM.via p pc (fun _ => pure ()) |> Abort.run AiError)
+  let chans ← IO.mkRef (#[] : Array (Std.Channel Unit))
+  let rate ← natEnv "RLM_RATE" 0
+  let limiter ← IO.mkRef (if rate = 0 then ({ interval := 0 } : Gcra) else Gcra.perSecond rate)
+  let cap ← natEnv "RLM_MAX_INFLIGHT" 0
+  let metered : Pending Row α := do
+    let sem ← Semaphore.make (if cap = 0 then 1000 else cap)
+    program |> LLM.rateLimited |> LLM.capped sem
+  let lvl ← logLevel
+  Http.withStreams fun streams =>
+    Runtime.run (Exec.cons (Http.io streams) (Exec.cons (Var.io slots) (Exec.cons Clock.io
+      (Exec.cons Random.io (Exec.cons (Log.io lvl) (Exec.cons (Chan.io chans)
+        (Exec.cons (Var.io limiter) (Exec.cons Console.io Exec.nil))))))))
+      (metered |> LLM.via p pc (fun _ => pure ()) |> Abort.run AiError)
 
 def main (args : List String) : IO UInt32 := do
   let window ← natEnv "RLM_WINDOW" 20000

@@ -16,6 +16,7 @@ import Ele.Log
 import Ele.Retry
 import Ele.Live
 import Ele.Files
+import Ele.Meter
 import Ele.Http
 import Ele.Sse
 import Ele.Examples

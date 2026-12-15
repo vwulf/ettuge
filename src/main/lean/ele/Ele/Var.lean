@@ -14,9 +14,11 @@ inductive VarOp (σ : Type) where
   | get : VarOp σ
   | set : σ → VarOp σ
   | update : (σ → σ) → VarOp σ
+  /-- Update, and give back the new state, in one atomic step. -/
+  | updateGet : (σ → σ) → VarOp σ
 
 abbrev Var (σ : Type) : Sig :=
-  { Op := VarOp σ, Ret := fun | .get => σ | .set _ => Unit | .update _ => Unit }
+  { Op := VarOp σ, Ret := fun | .get => σ | .set _ => Unit | .update _ => Unit | .updateGet _ => σ }
 
 namespace Var
 variable {σ α : Type} {es es' : List Sig}
@@ -30,6 +32,12 @@ updates, so `update` is its own operation and the `IO` runner makes it
 atomic. -/
 def update [Member (Var σ) es] (f : σ → σ) : Pending es Unit := send (Var σ) (.update f)
 
+/-- Update the state and get the new one, in one atomic step (Kyo's
+`AtomicRef.updateAndGet`): what a rate limiter or a counter shared by
+fibers on real threads needs, since `update` then `get` could see another
+fiber's update in between. -/
+def updateGet [Member (Var σ) es] (f : σ → σ) : Pending es σ := send (Var σ) (.updateGet f)
+
 /-- Handle the state, wherever `Var σ` is in the row, starting from `s`;
 returns the final state with the result. -/
 def run [Remove (Var σ) es es'] (s : σ) (x : Pending es α) : Pending es' (σ × α) :=
@@ -37,7 +45,8 @@ def run [Remove (Var σ) es es'] (s : σ) (x : Pending es α) : Pending es' (σ 
     (fun s o k => match o with
       | .get    => k s s
       | .set s' => k s' ()
-      | .update f => k (f s) ())
+      | .update f => k (f s) ()
+      | .updateGet f => k (f s) (f s))
     s x
 
 /-- Law (observed through `run`): get after set returns what was set. -/
