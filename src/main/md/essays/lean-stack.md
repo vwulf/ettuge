@@ -1,0 +1,28 @@
+# The Lean Stack: Effects to Tensors
+
+*Started Dec 15, 2026 · Vishwas · work in progress*
+
+This thread asks whether Lean can be the language for whole applications as well as for proofs: an effect system, the programs written on it, and eventually neural networks and the kernels they run on. The thesis is the same as in [No Magic](no-magic), but the target changes. The laws of the stack are checked by the compiler that builds it, and C, C++, Rust or CUDA are used only where performance needs them.
+
+Some of the pieces below are written and some are only planned. Entries marked *(work in progress)* or *(planned)* are not written yet.
+
+## Read in this order
+
+1. [**Effects, Provably: Ele, an Application Stack in Lean**](../FP/ele-effects) *(work in progress)*: the hub for Ele, which has row-typed effect handlers, fibers, channels and resource safety, with the laws proved. The paper is [Ele: Extensible Lean Effects](../FP/ele-paper.pdf) (PDF, draft).
+2. **EleTts, a podcast voiced from Lean**: the first application built on Ele. `lake exe ele-tts script.txt out.wav` turns a script with any number of speakers into one WAV file through Gemini TTS, and it proves that every request holds at most two speakers. It voiced the [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) episode. The code is in [`src/main/lean/ele/EleTts`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele/EleTts).
+3. [**Funcformer in Lean**](../FP/funcformer-paper.pdf) *(paper, PDF, draft)*: a port to Lean of Laakkonen's *Generalized Transformers from Applicative Functors*, written up for self-study. One transformer block runs on vectors, trees, probability distributions and Chebyshev functions, and it is proved equivariant under permutation. The code is in [`src/main/lean/funcformer`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/funcformer).
+4. **A practical Lean torch** *(planned)*: a binding to libtorch in the style of tch-rs, aimed at training and pretrained weights rather than at proofs, so that Funcformer models can be trained. TorchLean is the verified alternative.
+5. **kyo-lambda in Lean** *(planned)*: a Lean counterpart of the kyo-lambda-rlm semantics stack, built on Ele.
+6. **A Lean kernel DSL** *(planned, long term)*: a Triton-like language for writing GPU kernels, in which Lean schedules and generates the kernels.
+
+## Related work
+
+- [TorchLean](https://github.com/lean-dojo/TorchLean): shape-indexed tensors and autograd with proved gradients in Lean, with a LibTorch backend for GPUs.
+- [Theoric Labs](https://github.com/theoriclabs): `t-grad` is a renderer written in Lean that generates Metal kernels for bf16 matmul on Apple Silicon, and is a template for item 6. `leanhttp` binds libcurl and could replace the curl subprocess that Ele's HTTP uses. `LeanDB` keeps Lean values in SQLite or Postgres and could back a persistence effect.
+- [tch-rs](https://github.com/LaurentMazare/tch-rs): Rust bindings generated over libtorch's C++ API, the model for item 4.
+
+## Where this thread meets the others
+
+- [No Magic](no-magic) explains why a proof checked by Lean can be trusted. This thread relies on that trust for programs.
+- [Effects and LLM Systems](../FP/bucket-effects-llm) collects the wider context: Kyo, kyo-ai and effect systems in Scala.
+- [Algebra and Categories](../FP/bucket-algebra-categories) has the applicative-functor background for Funcformer.

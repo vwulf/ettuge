@@ -168,6 +168,7 @@ jobs:
           cp src/main/md/pl/madhava-paper.pdf docs/FP/
           cp src/main/md/pl/bhaskara-paper.pdf docs/FP/
           cp src/main/md/pl/ele-paper.pdf docs/FP/
+          cp src/main/md/pl/funcformer-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
           cp src/main/md/pl/pingala-read-the-verse.md docs/FP/
@@ -955,7 +956,7 @@ jobs:
               ]),
               ('bucket-effects-llm.md', 'Effects and LLM Systems', 4, [
                   ('decision-points-as-effects.md', 'Decision Points as Effects',  1),
-                  ('ele-effects.md',                'Effects, Provably: Ele (WIP)', 2),
+                  # ele-effects.md is in the Essays section (Pass 6a), under The Lean Stack.
               ]),
               ('bucket-proof-formalization.md', 'Proof and Formalization', 5, [
                   ('lean-ai-formalization.md',      'Lean and AI Formalization',   1),
@@ -1031,6 +1032,9 @@ jobs:
               ]),
               # Articles of this thread stay under ಕನ್ನಡ › Eke; the hub links to them.
               ('scripts-and-numerals.md', 'Scripts and Numerals', 3, [], []),
+              ('lean-stack.md', 'The Lean Stack: Effects to Tensors', 4, [], [
+                  ('docs/FP/ele-effects.md',              'Effects, Provably: Ele (WIP)', 1),
+              ]),
           ]
 
           if os.path.isdir(ESSDIR):
