@@ -29,17 +29,41 @@ Seven witnesses carry the story. Read in date order, they show the zero as a wor
 | [Lokavibhāga](https://en.wikipedia.org/wiki/Lokavibhaga) colophon | 25 Aug 458 CE (Śaka 380) | Pāṭalika near Kāñcī, 22nd year of Siṃhavarman; Sanskrit Jain cosmology | Place-value numbers in words, e.g. *pañcabhyaḥ khalu śūnyebhyaḥ paraṃ dve sapta cāmbaraṃ ekaṃ trīṇi ca rūpaṃ ca*: five zeros, then 2, 7, sky (0), 1, 3, 1, read from the units up = 13,107,200,000 | Words (*śūnya*, *ambara*) |
 | Subandhu, *Vāsavadattā* | late 6th c. | Sanskrit prose romance | Stars scattered on the night sky likened to *śūnya-bindu*, zero dots | Dot (metaphor) |
 | [Kedukan Bukit](https://en.wikipedia.org/wiki/Kedukan_Bukit_inscription) | Śaka 604 or 605 = 682/683 CE | Palembang, Sumatra; Old Malay; Pallava script | *svasti śrī śakavarṣātīta 605 ekādaśī śuklapakṣa vulan vaiśākha*: "Hail! 605 Śaka years elapsed, the 11th of the bright fortnight, month Vaiśākha" | Small hollow circle |
-| K-127, Sambor-on-Mekong | Śaka 605 = 683 CE | Cambodia; Old Khmer; Southern Brāhmī derivative | "The Śaka era reached year 605 on the fifth day of the waning moon" (Aczel's rendering), then a record of slaves, five pairs of oxen and white rice | Dot |
+| K-127, Sambor-on-Mekong | Śaka 605 = 683 CE (Cœdès), or 604 = 682/683 CE (Soutif 2009; [below](#k127)) | Cambodia; Old Khmer; Southern Brāhmī derivative | "The Śaka era reached year 605 on the fifth day of the waning moon" (Aczel's rendering), then a record of slaves, five pairs of oxen and white rice | Dot |
 | [Bakhshālī manuscript](https://en.wikipedia.org/wiki/Bakhshali_manuscript) | Folios carbon-dated 224–383, 680–779 and 885–993 CE | Birch bark, Gandhāra region; Śāradā script | Place-value arithmetic with a dot placeholder called *śūnya-bindu* | Dot |
 | Gwalior, Caturbhuja temple | Vikrama 933 = 876 CE | Madhya Pradesh; Sanskrit; Siddhamātṛkā | A garden 270 × 187 *hasta*s and 50 garlands a day for the temple | Small circle |
 
 Two readings matter most. First, the K-127 zero is a dot and the Kedukan Bukit zero, cut in the same year 2,000 km away, is a circle. Second, the earliest dated place-value text is from Pallava Kāñcī, and it gives its own date in the Śaka era.
 
+### K-127, read from the museum photo {#k127}
+
+A [photograph of K-127 at the National Museum of Cambodia](https://commons.wikimedia.org/wiki/File:03-National_Museum_of_Cambodia-nX-1.jpg) shows the stone broken at the top. The date sits in the third surviving line, near the left edge. Read glyph by glyph, it says *[ca]ka parigraha* 6 · ? *pañcamī …*. Cœdès (1931) read this as *caka parigraha 605 pañcamī roc*, "the Śaka era reached 605, on the fifth [of the waning moon]".
+
+- **The 6** is the spiral-shaped Old Khmer numeral.
+- **The 0** is a single round dot, cut at mid-height between the 6 and the last digit. It is a solid point, not a ring.
+- **The last digit is disputed.** Dominique Soutif's 2009 thesis re-reads it, and the last digit of the Palembang (Kedukan Bukit) date, as **4**. On his reading both stones say Śaka **604** (682/683 CE), and Cœdès's 5 was a consistent misreading ([Goodall on the Indology list, quoting Soutif](https://list.indology.info/pipermail/indology/2017-June/046121.html)). The photo is not sharp enough to decide between the Old Khmer 4 and 5.
+
+Either way, the zero in the oldest dated stone is a free-standing dot, carved like a digit in the digit row. It is not attached to any letter, as an anusvāra or a virāma would be. The *bindu* name for a zero describes it exactly. If Soutif is right, the Cambodian dot and the Sumatran circle share the same year, 604, which makes the "same year, two shapes" point even sharper.
+
+### Chandravalli, read from the eye-copy {#chandravalli}
+
+The essay's two-dot claim came from an X post. The [Commons image](https://commons.wikimedia.org/wiki/File:4th_century_CE_Chandravalli_inscription_of_Mayurasarman,_Brahmi,_Prakrit_and_Sanskrit,_tank_near_Bhairavesvara_temple_2.jpg) is not a photograph of the stone. It is a hand-drawn eye-copy of three lines, with doubtful letters drawn in outline. What it shows:
+
+- **Dots above a letter.** In line 2, a triangle (Brāhmī *e*) carries a small ring on top. This is an anusvāra in the usual place.
+- **Dots beside letters.** A dot sits at the upper right of the second letter of line 1, of the last letter of line 1, and of a letter in line 2. The first word reads *ka-daṃ-bā-…*, the dynasty's name. Its side dot falls exactly where *Kadamba* has its nasal, so that dot is an anusvāra written beside the letter, not above it. Early Brāhmī inscriptions often place the anusvāra beside the letter rather than above it.
+- **A dot inside a letter.** The ringed dot ⊙ below lines 1 and 3 is the Brāhmī letter *tha*, a circle with a dot in the middle. That dot is part of the letter and marks nothing.
+- **No virāma is needed.** The language is Prakrit, whose words end in vowels or in the anusvāra. With no word-final bare consonant, there is nothing for a *puḷḷi*-type mark to sit on.
+
+- **The dot at the end of line 1 is on a vowel.** The X post's own transcription reads the line as *Kadaṃbāṇāṃ Mayūraśammaṇa vinimmiaṃ*, "the tank built by Mayūraśarman of the Kadambas". The last letter is the independent vowel *a* of Prakrit *vinimmiaṃ* (Sanskrit *vinirmitam*, with the *t* lost between vowels). A dot beside a vowel letter can only be the nasal *-ṃ*. A virāma removes a consonant's vowel, so it has nothing to act on there.
+- **The dot on *ma*.** In the post's letter samples, *ma* has a dot at the end of its right arm. It touches the stroke, and the post transcribes that *ma* (in *Mayūra-*) with no nasal, so it is the knob at the end of a stroke, not a diacritic.
+
+So the dots do come in two positions, but every one the post transcribes is a nasal: its own reading writes them all as *ṃ*. The post's argument is actually about dating, comparing *ba*, *ma* and *la* with the Talagunda record. The virāma reading was added in the essay, not taken from the post. This copy cannot settle every dot: an ink copy of a weathered stone can turn a pit into a dot. A photograph or rubbing of the stone would still be worth checking.
+
 The Lokavibhāga survives only in an 11th–12th century palm-leaf copy. Plofker and colleagues argue the Bakhshālī text was written at the date of its latest folio (10th century), not its earliest.
 
 ## Claim by claim {#claims}
 
-Of 22 claims checked, 2 hold, 1 is half right, 3 are unverified and 16 are wrong, unsupported or self-contradicting. Rows follow the essay's own order (§2 to §7).
+Of 22 claims checked, 2 hold, 2 are half right, 2 are unverified and 16 are wrong, unsupported or self-contradicting. Rows follow the essay's own order (§2 to §7).
 
 | Essay claim | Verdict | What the evidence says |
 | --- | --- | --- |
@@ -49,7 +73,7 @@ Of 22 claims checked, 2 hold, 1 is half right, 3 are unverified and 16 are wrong
 | §2.2 Kannada *sonne* means only the numeral | Wrong | Dictionaries give "empty" and "emptiness" ([Alar](https://alar.ink/dictionary/kannada/english/%E0%B2%B8%E0%B3%8A%E0%B2%A8%E0%B3%8D%E0%B2%A8%E0%B3%86)). *Sonne* and Telugu *sunna* follow the regular *śūnya > suṇṇa* tadbhava path; the essay's "cognate, not tadbhava" note inverts it. |
 | §3.1 The *puḷḷi* is attested from the 2nd c. CE | Holds | 2nd c. coins and the Ānaimalai label show it ([CMI note](https://www.cmi.ac.in/gift/Epigraphy/epig_pulli.htm)). |
 | §3.1 The *Piṅkalantai* is the oldest text to use *virāma* | Wrong | Pāṇini already defines it: *virāmo 'vasānam* (Aṣṭādhyāyī 1.4.110), as a pause in speech. |
-| §3.2 Chandravalli shows two dot types, 345–365 CE | Unverified | The only source is an X post. Epigraphia Indica XXIII says Mayūraśarman's date "is not definitely fixed" (mid-3rd vs mid-4th c.). This needs photographs. |
+| §3.2 Chandravalli shows two dot types, one a *puḷḷi*-like virāma, 345–365 CE | Half right | The dots are there, both above and beside letters ([eye-copy](#chandravalli)). But the side dot of the first word, *ka-daṃ-bā-…*, is the nasal of *Kadamba*: an anusvāra written beside the letter, as early Brāhmī often does. The text is Prakrit, which has no consonant-final words for a virāma to mark, and the [X post](https://x.com/pfkodial/status/2047296109656313934) itself transcribes every dot as *ṃ*. Epigraphia Indica XXIII also says Mayūraśarman's date "is not definitely fixed" (mid-3rd vs mid-4th c.). |
 | §3.2 Talagunda is much later than 370 CE | Unsupported | No published redating is cited. |
 | §3.4 The Bakhshālī dot zero is 3rd–4th c. | Overstated | Folios span six centuries; the case for a 10th-c. writing is at least as strong. |
 | §3.4 Zero grew from dot to hollow dot to circle | Contradicted | The dot (K-127) and the circle (Kedukan Bukit) appear in the same year, 683 CE. |
@@ -80,9 +104,12 @@ A narrower thesis stands up and is more interesting than the original: the zero 
 
 Five sources would settle the open rows, in the way the [Bhāskara](../../FP/bhaskara-read-the-verse) verses were read from the original.
 
-- [ ] **K-127 estampage and photo** (Cœdès 1931, *BSOAS* 6; EFEO rubbings): transcribe the date line in Old Khmer and draw the dot next to the Old Khmer 6 and 5.
+- [x] **K-127 photo** ([museum photograph](https://commons.wikimedia.org/wiki/File:03-National_Museum_of_Cambodia-nX-1.jpg)): date line read [above](#k127); the zero is a solid mid-height dot.
+- [ ] **Soutif 2009 thesis (HAL tel-01355425)**: his edited text of K-127 and the case for reading 604, not 605.
+- [ ] **K-127 estampage** (Cœdès 1931, *BSOAS* 6; EFEO rubbings): confirm the last digit and the broken first letter.
 - [ ] **Kedukan Bukit photo**: settle 604 vs 605 and draw the circle zero beside the K-127 dot.
-- [ ] **Chandravalli photographs** (Mysore Archaeological Report, 1929): count the dots, beside vs above, before relying on the two-dot claim.
+- [x] **Chandravalli eye-copy** ([Commons](https://commons.wikimedia.org/wiki/File:4th_century_CE_Chandravalli_inscription_of_Mayurasarman,_Brahmi,_Prakrit_and_Sanskrit,_tank_near_Bhairavesvara_temple_2.jpg)): read [above](#chandravalli). The side dot is an anusvāra, not a virāma.
+- [ ] **Chandravalli stone photograph or rubbing** (Mysore Archaeological Report, 1929): confirm the eye-copy's dots on the stone itself.
 - [ ] **Mayrhofer, EWAia II, s.v. *śūna*/*śūnyá***: confirm the IE etymology and whether a Dravidian source is ever raised.
 - [ ] **Lokavibhāga, Balachandra Shastri's edition (1962)**: quote the Śaka 380 colophon and the 13,107,200,000 verse from the printed text.
 
