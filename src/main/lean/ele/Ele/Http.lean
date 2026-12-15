@@ -2,6 +2,8 @@ import Ele.Abort
 import Ele.Runtime
 import Ele.Retry
 import Ele.Scope
+import Ele.Curl
+import Ele.Lines
 
 /-!
 # Http: an HTTP client effect
@@ -16,18 +18,20 @@ Server-Sent Events (`Ele.Sse`), one line at a time, on a response that may
 stay open for a long while.
 
 A stream is a handle (`StreamId`): `openStream` starts the request and waits
-for the status and headers, `next` reads one line of the body, and `close`
-ends it. `Http.foldLines` and `Http.foldSse` wrap the three.
+for the status and headers, `next` reads one line of the body, `read` reads
+the next chunk of it as raw bytes, and `close` ends it. `Http.foldLines`,
+`Http.foldChunks` and `Http.foldSse` wrap them; `Ele.HttpStream` has more
+(NDJSON, `Emit`, paged APIs).
 
 Two handlers:
 
-- `Http.io streams` performs requests for real, with `curl` (Lean's
-  `Std.Http` has no TLS). Headers go through a private temporary file rather
-  than the command line, so secrets such as API keys do not show up in the
-  process list. Open streams are kept in `streams`.
+- `Http.io streams` performs requests for real. Since Lean's `Std` has no
+  HTTP client and no TLS, it uses libcurl, in process (`Ele.Curl`), and
+  falls back to the `curl` command only where libcurl cannot be loaded.
+  Open streams are kept in `streams`.
 - `Http.runWith f` answers requests with a pure function, so programs that use
   HTTP can be tested deterministically, without a network. A stream reads the
-  lines of the body `f` returns.
+  body `f` returns, one line per `next` or per `read`.
 -/
 
 namespace Ele
@@ -79,15 +83,17 @@ inductive HttpOp where
   | send : Http.Request → HttpOp
   | openStream : Http.Request → HttpOp
   | next : Http.StreamId → HttpOp
+  | read : Http.StreamId → HttpOp
   | close : Http.StreamId → HttpOp
 
 /-- Sending a request answers with a response or a failure. Opening a stream
 answers once the status and headers are in; each `next` is one line of the
-body, or `none` at its end. -/
+body, and each `read` the next chunk of its bytes, or `none` at its end. -/
 abbrev Http : Sig := { Op := HttpOp, Ret := fun
   | .send _       => Except HttpError Http.Response
   | .openStream _ => Except HttpError Http.Opened
   | .next _       => Except HttpError (Option String)
+  | .read _       => Except HttpError (Option ByteArray)
   | .close _      => Unit }
 
 namespace Http
@@ -159,6 +165,13 @@ end of the body. -/
 def next [Member Http es] (s : StreamId) : Pending es (Except HttpError (Option String)) :=
   send Http (.next s)
 
+/-- The next chunk of a stream's body, as raw bytes, in whatever pieces the
+network delivered it; `none` at the end of the body. Use `next` or `read` on
+a stream, not both: lines that `next` has decoded but not given back come
+back from `read` with `\n` endings. -/
+def read [Member Http es] (s : StreamId) : Pending es (Except HttpError (Option ByteArray)) :=
+  send Http (.read s)
+
 /-- Close a stream, whether or not its body was read to the end. -/
 def close [Member Http es] (s : StreamId) : Pending es Unit :=
   send Http (.close s)
@@ -180,6 +193,32 @@ def foldOpen [Member Http es] (s : StreamId) (init : σ)
         | .done acc'  => do close s; pure (.ok acc')
         | .yield acc' => go n acc'
   go fuel init
+
+/-- Read up to `fuel` chunks of an open stream, folding each into the state,
+and close it; `foldOpen` for raw bytes. -/
+def foldOpenChunks [Member Http es] (s : StreamId) (init : σ)
+    (step : σ → ByteArray → Pending es (ForInStep σ)) (fuel : Nat) :
+    Pending es (Except HttpError σ) :=
+  let rec go : Nat → σ → Pending es (Except HttpError σ)
+    | 0, acc => do close s; pure (.ok acc)
+    | n + 1, acc => do
+      match ← read s with
+      | .error e    => do close s; pure (.error e)
+      | .ok none    => do close s; pure (.ok acc)
+      | .ok (some chunk) =>
+        match ← step acc chunk with
+        | .done acc'  => do close s; pure (.ok acc')
+        | .yield acc' => go n acc'
+  go fuel init
+
+/-- Open a request and fold the chunks of its body as they arrive: for
+bodies that are not lines (audio, images, archives). -/
+def foldChunks [Member Http es] (req : Request) (init : σ)
+    (step : σ → ByteArray → Pending es (ForInStep σ)) (fuel : Nat := 1000000) :
+    Pending es (Except HttpError σ) := do
+  match ← openStream req with
+  | .error e => pure (.error e)
+  | .ok o    => foldOpenChunks o.stream init step fuel
 
 /-- Open a request and fold the lines of its body, as they arrive. At most
 `fuel` lines are read (the model is total), a million by default. -/
@@ -221,62 +260,93 @@ def bodyLines (body : String) : List String :=
   | "" :: rest => rest.reverse
   | _ => ls
 
+/-- The first line of a body, with its line ending, and the rest; `none`
+once the body is used up. -/
+def takeLine (body : String) : Option (String × String) :=
+  if body.isEmpty then none
+  else match body.splitOn "\n" with
+    | [l] => some (l, "")
+    | l :: rest => some (l ++ "\n", "\n".intercalate rest)
+    | [] => none
+
+/-- A line without its line ending. -/
+def chompLine (l : String) : String :=
+  let l := if l.endsWith "\n" then (l.dropEnd 1).toString else l
+  if l.endsWith "\r" then (l.dropEnd 1).toString else l
+
 /-- Answer every request with `f`: a pure, deterministic handler for tests.
-A stream reads the lines of the body that `f` gives. -/
+A stream reads the body that `f` gives: one line per `next`, and one line,
+with its line ending, per `read`, so a test sees a body in several chunks. -/
 def runWith [Remove Http es es'] (f : Request → Except HttpError Response) (x : Pending es α) :
     Pending es' α :=
   Pending.handleS (e := Http) (fun _ a => .pure a)
-    (fun (st : Nat × List (Nat × List String)) o k => match o with
+    (fun (st : Nat × List (Nat × String)) o k =>
+      let take (s : StreamId) : Option String × (Nat × List (Nat × String)) :=
+        match (st.2.lookup s.id).bind takeLine with
+        | some (l, rest) => (some l, (st.1, st.2.map fun p => if p.1 == s.id then (p.1, rest) else p))
+        | none => (none, st)
+      match o with
       | .send req => k st (check (f req))
       | .openStream req =>
         match check (f req) with
-        | .ok resp => k (st.1 + 1, (st.1, bodyLines resp.body) :: st.2)
+        | .ok resp => k (st.1 + 1, (st.1, resp.body) :: st.2)
             (.ok { stream := ⟨st.1⟩, status := resp.status, headers := resp.headers })
         | .error e => k st (.error e)
-      | .next s =>
-        match st.2.lookup s.id with
-        | some (l :: rest) =>
-          k (st.1, st.2.map fun p => if p.1 == s.id then (p.1, rest) else p) (.ok (some l))
-        | _ => k st (.ok none)
+      | .next s => let (l, st') := take s; k st' (.ok (l.map chompLine))
+      | .read s => let (l, st') := take s; k st' (.ok (l.map String.toUTF8))
       | .close s => k (st.1, st.2.filter (·.1 != s.id)) ())
     (0, []) x
 
-/-! ## The real handler -/
+/-! ## The real handler
 
-/-- A stream that `curl` is still writing: how to read its next line, and how
-to end it (stop `curl` if need be, then report its exit code and stderr). -/
-structure Live where
-  readLine : IO String
-  /-- Stop `curl` before the body has ended. -/
-  kill     : IO Unit
-  finish   : IO (UInt32 × String)
+A transport starts a request and hands back a `Raw` response: status,
+headers, and a way to pull the body one chunk at a time. Two transports:
 
-/-- The streams open on the real handler, by number. -/
-structure Streams where
-  next : IO.Ref Nat
-  open_ : IO.Ref (List (Nat × Live))
+- `native`, the default: libcurl in this process (`Ele.Curl`). No process
+  is started, headers (and the API keys in them) never leave memory, and the
+  body arrives in the chunks the network delivers.
+- `cli`, the `curl` command, as Ele used before. Kept as a fallback for a
+  machine where libcurl cannot be loaded, or on request (`ELE_HTTP=cli`).
 
-/-- No streams open yet. -/
-def Streams.new : IO Streams := do
-  pure { next := ← IO.mkRef 0, open_ := ← IO.mkRef [] }
+On top of either, `Live` turns chunks into lines for `next` with
+`Lines.Decoder`, so a line, a CRLF or a UTF-8 character split across
+chunks comes out whole. -/
 
-/-- How many streams are open: the leak counter. A program that has ended
-should leave none. -/
-def Streams.openCount (s : Streams) : IO Nat := return (← s.open_.get).length
+/-- A response being received, from either transport. -/
+structure Raw where
+  status    : Nat
+  headers   : List (String × String)
+  /-- The next chunk of the body as it arrives; empty at its end. A transport
+  failure part way is thrown. -/
+  readChunk : IO ByteArray
+  /-- Stop the transfer if it is still running, and free it. -/
+  close     : IO Unit
 
-/-- Close every stream still open: stop its `curl` and collect it. -/
-def Streams.closeAll (s : Streams) : IO Unit := do
-  let open_ ← s.open_.modifyGet fun l => (l, [])
-  for (_, live) in open_ do
-    try live.kill catch _ => pure ()
-    try let _ ← live.finish catch _ => pure ()
+/-- How requests reach the network. -/
+abbrev Transport := Request → IO (Except HttpError Raw)
 
-/-- Run `f` with a fresh set of streams, and close any it leaves open, also
-when `f` throws. The last line of defence: inside a program, `openScoped`
-closes streams as soon as their scope ends. -/
-def withStreams {β : Type} (f : Streams → IO β) : IO β := do
-  let s ← Streams.new
-  try f s finally s.closeAll
+/-- A header line `Name: value`, name in lower case. -/
+def parseHeader (line : String) : Option (String × String) :=
+  match line.splitOn ":" with
+  | name :: rest@(_ :: _) =>
+    some (name.trimAscii.toString.toLower, (":".intercalate rest).trimAscii.toString)
+  | _ => none
+
+#guard parseHeader "Retry-After: 7" == some ("retry-after", "7")
+#guard parseHeader "location: https://x/y" == some ("location", "https://x/y")
+#guard parseHeader "garbage" == none
+
+/-- The native transport: libcurl, in process. -/
+def native : Transport := fun req => do
+  -- libcurl drops a header written `Name:` with no value; `Name;` sends it empty.
+  let lines := req.headers.toArray.map fun (k, v) => if v.isEmpty then s!"{k};" else s!"{k}: {v}"
+  try
+    let t ← Curl.start req.method req.url lines req.body.toUTF8 (req.timeoutMs.getD 0).toUInt64
+    let status ← Curl.status t
+    let headers := (← Curl.headerLines t).toList.filterMap parseHeader
+    return .ok { status := status.toNat, headers, readChunk := Curl.read t, close := Curl.close t }
+  catch e =>
+    return .error (.transport (toString e))
 
 /-- A line read from `curl`, without its line ending. -/
 private def chomp (s : String) : String :=
@@ -295,16 +365,14 @@ private partial def readHead (readLine : IO String) : IO (Option (Nat × List (S
     let l ← readLine
     let l := chomp l
     if l.isEmpty then break
-    match l.splitOn ":" with
-    | name :: rest => headers := headers ++ [(name.trimAscii.toString.toLower,
-        (":".intercalate rest).trimAscii.toString)]
-    | [] => pure ()
+    if let some h := parseHeader l then headers := headers ++ [h]
   if 100 ≤ status && status < 200 then readHead readLine
   else return some (status, headers)
 
-/-- Start `curl` on a request and read its status and headers. The body is
-left to read from the returned `Live`. -/
-def start (req : Request) : IO (Except HttpError (Nat × List (String × String) × Live)) := do
+/-- The `curl` command as a transport. Headers go through a private
+temporary file rather than the command line, so secrets such as API keys do
+not show up in the process list. -/
+def cli : Transport := fun req => do
   let (h, headerFile) ← IO.FS.createTempFile
   let removeHeaders : IO Unit := try IO.FS.removeFile headerFile catch _ => pure ()
   try
@@ -325,73 +393,164 @@ def start (req : Request) : IO (Except HttpError (Nat × List (String × String)
     stdin.putStr req.body
     stdin.flush
     let stderr ← IO.asTask child.stderr.readToEnd Task.Priority.dedicated
+    let finished ← IO.mkRef (none : Option (UInt32 × String))
     let finish : IO (UInt32 × String) := do
+      if let some r ← finished.get then return r
       let code ← child.wait
       removeHeaders
       let err := match stderr.get with | .ok s => s.trimAscii.toString | .error e => toString e
+      finished.set (some (code, err))
       pure (code, err)
-    let live : Live := { readLine := child.stdout.getLine, kill := child.kill, finish }
-    match ← readHead live.readLine with
-    | some (status, headers) => return .ok (status, headers, live)
+    match ← readHead child.stdout.getLine with
     | none =>
       let (code, err) ← finish
       return .error (.transport s!"curl exited with {code}: {err}")
+    | some (status, headers) =>
+      let readChunk : IO ByteArray := do
+        let b ← child.stdout.read 65536
+        if !b.isEmpty then return b
+        let (code, err) ← finish
+        if code != 0 then throw (IO.userError s!"curl exited with {code}: {err}")
+        return b
+      let close : IO Unit := do
+        if (← finished.get).isNone then
+          try child.kill catch _ => pure ()
+          let _ ← finish
+      return .ok { status, headers, readChunk, close }
   catch e =>
     removeHeaders
     return .error (.transport (toString e))
 
-/-- Read the rest of a body and end `curl`. -/
-private def finishBody (live : Live) (status : Nat) (headers : List (String × String)) :
-    IO (Except HttpError Response) := do
-  let mut body := ""
-  repeat
-    let l ← live.readLine
-    if l.isEmpty then break
-    body := body ++ l
-  let (code, err) ← live.finish
-  if code != 0 then return .error (.transport s!"curl exited with {code}: {err}")
-  return .ok { status, body, headers }
+/-- The transport to use: `ELE_HTTP=cli` asks for the `curl` command;
+otherwise libcurl, falling back to the command (with a warning) where libcurl
+cannot be loaded. -/
+def defaultTransport : IO Transport := do
+  if (← IO.getEnv "ELE_HTTP") == some "cli" then return cli
+  try
+    let _ ← Curl.version
+    return native
+  catch e =>
+    IO.eprintln s!"[http] {e}; using the curl command instead"
+    return cli
 
-/-- Perform a request with `curl`. -/
-def perform (req : Request) : IO (Except HttpError Response) := do
-  match ← start req with
+/-- A stream open on the real handler: its response, and the lines decoded
+from it but not yet read. -/
+structure Live where
+  raw     : Raw
+  decoder : IO.Ref Lines.Decoder
+  queued  : IO.Ref (List String)
+  ended   : IO.Ref Bool
+
+/-- The streams open on the real handler, by number, and the transport they
+use. -/
+structure Streams where
+  transport : Transport
+  next : IO.Ref Nat
+  open_ : IO.Ref (List (Nat × Live))
+
+/-- No streams open yet, over `transport` (by default, `defaultTransport`). -/
+def Streams.new (transport : Option Transport := none) : IO Streams := do
+  let transport ← match transport with | some t => pure t | none => defaultTransport
+  pure { transport, next := ← IO.mkRef 0, open_ := ← IO.mkRef [] }
+
+/-- How many streams are open: the leak counter. A program that has ended
+should leave none. -/
+def Streams.openCount (s : Streams) : IO Nat := return (← s.open_.get).length
+
+/-- Close every stream still open. -/
+def Streams.closeAll (s : Streams) : IO Unit := do
+  let open_ ← s.open_.modifyGet fun l => (l, [])
+  for (_, live) in open_ do
+    try live.raw.close catch _ => pure ()
+
+/-- Run `f` with a fresh set of streams, and close any it leaves open, also
+when `f` throws. The last line of defence: inside a program, `openScoped`
+closes streams as soon as their scope ends. -/
+def withStreams {β : Type} (f : Streams → IO β) (transport : Option Transport := none) : IO β := do
+  let s ← Streams.new transport
+  try f s finally s.closeAll
+
+private def transportError (e : IO.Error) : HttpError := .transport (toString e)
+
+/-- The next line of a live stream, reading chunks until one completes it. -/
+partial def Live.nextLine (live : Live) : IO (Except HttpError (Option String)) := do
+  match ← live.queued.get with
+  | l :: rest => live.queued.set rest; return .ok (some l)
+  | [] =>
+    if ← live.ended.get then return .ok none
+    let chunk ← try live.raw.readChunk catch e => return .error (transportError e)
+    if chunk.isEmpty then
+      live.ended.set true
+      let last := (← live.decoder.get).finish
+      live.decoder.set {}
+      return .ok last
+    let (ls, d) := (← live.decoder.get).push chunk
+    live.decoder.set d
+    live.queued.set ls.toList
+    live.nextLine
+
+/-- The next chunk of a live stream. Lines already decoded by `next` come
+back first (with line feeds), then the bytes of an unfinished line, so a
+stream can switch from lines to chunks without losing anything. -/
+def Live.nextChunk (live : Live) : IO (Except HttpError (Option ByteArray)) := do
+  let queued ← live.queued.modifyGet fun q => (q, [])
+  let pending ← live.decoder.modifyGet fun d => (d.pending, {})
+  let held := queued.foldl (fun b l => b ++ (l ++ "\n").toUTF8) .empty ++ pending
+  if !held.isEmpty then return .ok (some held)
+  if ← live.ended.get then return .ok none
+  let chunk ← try live.raw.readChunk catch e => return .error (transportError e)
+  if chunk.isEmpty then live.ended.set true; return .ok none
+  return .ok (some chunk)
+
+/-- Read the rest of a body, then free the transfer. -/
+private partial def drain (raw : Raw) (acc : ByteArray := .empty) : IO (Except HttpError ByteArray) := do
+  let chunk ← try raw.readChunk catch e => do
+    try raw.close catch _ => pure ()
+    return .error (transportError e)
+  if chunk.isEmpty then
+    raw.close
+    return .ok acc
+  drain raw (acc ++ chunk)
+
+/-- Perform a request and read its whole body. -/
+def perform (transport : Transport) (req : Request) : IO (Except HttpError Response) := do
+  match ← transport req with
   | .error e => return .error e
-  | .ok (status, headers, live) => finishBody live status headers
+  | .ok raw =>
+    return (← drain raw).map fun body => { status := raw.status, body := Lines.decode body, headers := raw.headers }
 
-/-- The `Exec` handler for `Http`: perform requests for real, keeping open
-streams in `streams`. -/
+/-- The `Exec` handler for `Http`: perform requests for real, over
+`streams`' transport, keeping open streams in `streams`. -/
 def io (streams : Streams) : (o : Http.Op) → IO (Http.Ret o)
-  | .send req => perform req
+  | .send req => perform streams.transport req
   | .openStream req => do
-    match ← start req with
+    match ← streams.transport req with
     | .error e => return .error e
-    | .ok (status, headers, live) =>
-      if !ok status then
-        return match ← finishBody live status headers with
-          | .ok resp => .error (.status status resp.body headers)
+    | .ok raw =>
+      if !ok raw.status then
+        return match ← drain raw with
+          | .ok body => .error (.status raw.status (Lines.decode body) raw.headers)
           | .error e => .error e
       let n ← streams.next.modifyGet fun n => (n, n + 1)
+      let live : Live := { raw, decoder := ← IO.mkRef {}, queued := ← IO.mkRef [], ended := ← IO.mkRef false }
       streams.open_.modify ((n, live) :: ·)
-      return .ok { stream := ⟨n⟩, status, headers }
+      return .ok { stream := ⟨n⟩, status := raw.status, headers := raw.headers }
   | .next s => do
     match (← streams.open_.get).lookup s.id with
     | none => return .ok none
-    | some live =>
-      let l ← live.readLine
-      if !l.isEmpty then return .ok (some (chomp l))
-      streams.open_.modify (·.filter (·.1 != s.id))
-      let (code, err) ← live.finish
-      if code != 0 then return .error (.transport s!"curl exited with {code}: {err}")
-      return .ok none
+    | some live => live.nextLine
+  | .read s => do
+    match (← streams.open_.get).lookup s.id with
+    | none => return .ok none
+    | some live => live.nextChunk
   | .close s => do
     match (← streams.open_.get).lookup s.id with
     | none => pure ()
     | some live =>
       streams.open_.modify (·.filter (·.1 != s.id))
-      -- Closing early: stop `curl`, whose body may never end (an event
-      -- stream), then collect it.
-      try live.kill catch _ => pure ()
-      let _ ← live.finish
+      -- Closing early stops the transfer, whose body may never end (an
+      -- event stream).
+      try live.raw.close catch _ => pure ()
 
 end Http
 

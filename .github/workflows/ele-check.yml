@@ -1,6 +1,6 @@
 name: Ele — build and check proofs
 
-# Builds src/main/lean/ele (core Lean only). The build fails if any proof or #guard fails, so a
+# Builds src/main/lean/ele (core Lean, plus c/ele_curl.c, the libcurl binding behind Http). The build fails if any proof or #guard fails, so a
 # green run means every stated effect law holds.
 
 on:
@@ -51,7 +51,7 @@ jobs:
           path: |
             src/main/lean/ele/.lake
             !src/main/lean/ele/.lake/packages/mathlib/.lake
-          key: ele-lake-v1-${{ hashFiles('src/main/lean/ele/lake-manifest.json', 'src/main/lean/ele/lean-toolchain', 'src/main/lean/ele/lakefile.toml') }}
+          key: ele-lake-v1-${{ hashFiles('src/main/lean/ele/lake-manifest.json', 'src/main/lean/ele/lean-toolchain', 'src/main/lean/ele/lakefile.lean', 'src/main/lean/ele/c/**') }}
 
       - name: Build (checks every proof)
         run: lake build
@@ -167,6 +167,41 @@ jobs:
           done
           if pgrep -x curl; then echo "curl left running"; exit 1; fi
 
+      - name: Native streaming HTTP, YouTube and Spotify (ele-media against a fake server)
+        # Everything here goes through libcurl in process, with no curl command. A UTF-8
+        # character and a CRLF cut across chunks must come out as whole events; chunks must
+        # arrive one by one; paged APIs must stop asking for pages once enough items are read.
+        run: |
+          .lake/build/bin/ele-media fetch https://raw.githubusercontent.com/vwulf/ettuge/master/src/main/lean/ele/lean-toolchain | grep -q leanprover
+          FAKE_PORT=3920 node EleMedia/fake-media.js 2> fake-media.log &
+          sleep 1
+          B=.lake/build/bin/ele-media
+          U=http://127.0.0.1:3920
+          out=$($B sse $U/split-sse); echo "$out"
+          test "$out" = "$(printf 'message: ಎಲೆ\ndone: ok')"
+          $B ndjson $U/ndjson | tee nd.txt; test "$(wc -l < nd.txt)" = 3
+          $B fetch --trace $U/split-sse 2> trace.txt > /dev/null; cat trace.txt
+          test "$(wc -l < trace.txt)" -ge 4
+          out=$(YOUTUBE_API_KEY=KEY YOUTUBE_API_BASE=$U/youtube/v3 $B youtube uploads ettuge 3); echo "$out"
+          echo "$out" | grep -q 'watch?v=v3'; echo "$out" | grep -q -- '-- ettuge (UC1)'
+          test "$(grep -c 'playlistItems' fake-media.log)" = 2
+          YOUTUBE_API_KEY=wrong YOUTUBE_API_BASE=$U/youtube/v3 $B youtube uploads ettuge 3 | grep -q 'HTTP 403'
+          export SPOTIFY_CLIENT_ID=id SPOTIFY_CLIENT_SECRET=secret SPOTIFY_ACCOUNTS_BASE=$U/accounts SPOTIFY_API_BASE=$U/v1
+          out=$($B spotify episode https://open.spotify.com/episode/e6?si=x); echo "$out"
+          echo "$out" | grep -q 'from ettuge radio (S1), 6 episodes'
+          out=$($B spotify show S1 3); echo "$out"
+          test "$(echo "$out" | grep -c 'open.spotify.com/episode')" = 3
+          test "$(grep -c 'S1/episodes' fake-media.log)" = 2
+          SPOTIFY_CLIENT_SECRET=wrong $B spotify show S1 3 | grep -q 'HTTP 400'
+          cat fake-media.log
+
+      - name: The curl command still works as a fallback (ELE_HTTP=cli)
+        run: |
+          FAKE_PORT=3921 node EleRlm/fake-model.js 2> /dev/null &
+          sleep 1
+          out=$(ELE_HTTP=cli ELE_AI_PROVIDER=local ELE_AI_BASE_URL=http://127.0.0.1:3921 timeout 120 .lake/build/bin/ele-rlm)
+          echo "$out" | grep -q 'RESULT: needle found'
+
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -174,4 +209,4 @@ jobs:
           path: |
             src/main/lean/ele/.lake
             !src/main/lean/ele/.lake/packages/mathlib/.lake
-          key: ele-lake-v1-${{ hashFiles('src/main/lean/ele/lake-manifest.json', 'src/main/lean/ele/lean-toolchain', 'src/main/lean/ele/lakefile.toml') }}
+          key: ele-lake-v1-${{ hashFiles('src/main/lean/ele/lake-manifest.json', 'src/main/lean/ele/lean-toolchain', 'src/main/lean/ele/lakefile.lean', 'src/main/lean/ele/c/**') }}

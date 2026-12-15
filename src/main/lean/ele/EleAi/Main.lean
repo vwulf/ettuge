@@ -214,7 +214,7 @@ def toolsHttp (call : Option (String × Json)) (url : String) : IO UInt32 := do
 /-! ## `leak-check`
 
 Phase 2's gate: a stream abandoned part way, here by a timeout, leaves no
-`curl` process and no open file descriptor. Reads an endless event stream at
+transfer (or `curl` process, with `ELE_HTTP=cli`) and no open file descriptor. Reads an endless event stream at
 `URL` for `ms` milliseconds under `Clock.timeout`, twice: with the stream's
 close registered with a `Scope`, and without. The scoped run must leave no
 stream open; the unscoped one shows the leak that `Scope` prevents (and that

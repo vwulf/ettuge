@@ -78,6 +78,11 @@ def faulty [Remove Random es es'] (f : Faults) : Pending (Http :: es) α → Pen
         match f.cut roll with
         | some e => faulty f (k (.error e))
         | Option.none => .suspend (.inl (.next s)) fun x => faulty f (k x)
+    | .read s, k =>
+      (Random.nat 100).bind fun roll =>
+        match f.cut roll with
+        | some e => faulty f (k (.error e))
+        | Option.none => .suspend (.inl (.read s)) fun x => faulty f (k x)
     | .close s, k => .suspend (.inl (.close s)) fun x => faulty f (k x)
   | .suspend (.inr u) k => .suspend (.inr u) fun x => faulty f (k x)
 
@@ -109,6 +114,10 @@ def faultyIO (seed : Nat) (f : Faults) (inner : (o : Http.Op) → IO (Http.Ret o
       match f.cut (← draw) with
       | some e => pure (.error e)
       | Option.none => inner (.next s)
+    | .read s => do
+      match f.cut (← draw) with
+      | some e => pure (.error e)
+      | Option.none => inner (.read s)
     | .close s => inner (.close s)
 
 /-- Faults from the environment: `ELE_FAULTS=pct` fails that percentage of

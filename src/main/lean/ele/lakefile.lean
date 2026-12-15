@@ -1,0 +1,70 @@
+import Lake
+open Lake DSL System
+
+/-! Ele's Lake configuration. It was a `lakefile.toml` until Ele gained a
+little C (`c/ele_curl.c`, the native HTTP transport over libcurl), which a
+TOML configuration cannot build. -/
+
+package ele where
+  version := v!"0.1.0"
+
+/-- The native HTTP transport: a small binding to libcurl, which it loads at
+run time with `dlopen`, so no curl headers or link flags are needed. Compiled
+with the system C compiler, since the Lean toolchain ships no libc headers. -/
+target ele_curl.o pkg : FilePath := do
+  let oFile := pkg.buildDir / "c" / "ele_curl.o"
+  let srcJob ← inputTextFile <| pkg.dir / "c" / "ele_curl.c"
+  let weakArgs := #["-I", (← getLeanIncludeDir).toString]
+  buildO oFile srcJob weakArgs #["-std=gnu11", "-O2", "-fPIC", "-U_FORTIFY_SOURCE"] "cc"
+
+target libelecurl pkg : FilePath := do
+  let o ← ele_curl.o.fetch
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "elecurl") #[o]
+
+-- A Kyo-inspired effect system, stepped through for understanding:
+-- a total reference model first, performance later. Core Lean, plus the
+-- libcurl binding above for real HTTP.
+@[default_target]
+lean_lib Ele where
+  globs := #[.andSubmodules `Ele]
+  moreLinkObjs := #[libelecurl]
+
+-- The Gemini TTS tool, built on Ele.
+@[default_target]
+lean_lib EleTts where
+  globs := #[.andSubmodules `EleTts]
+
+-- GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Speaker=Voice,Speaker=Voice]
+@[default_target]
+lean_exe «ele-tts» where
+  root := `EleTts.Main
+
+-- LLMs, tools and MCP, built on Ele: the base for a Lean kyo-lambda.
+@[default_target]
+lean_lib EleAi where
+  globs := #[.andSubmodules `EleAi]
+
+-- lake exe ele-ai ask "…" | lake exe ele-ai mcp-serve | lake exe ele-ai mcp-tools -- cmd args…
+@[default_target]
+lean_exe «ele-ai» where
+  root := `EleAi.Main
+
+-- λ-RLM (recursive long-context reasoning) on EleAi: the port of kyo-lambda-rlm.
+@[default_target]
+lean_lib EleRlm where
+  globs := #[.andSubmodules `EleRlm]
+
+-- lake exe ele-rlm: hide a fact in a long log and find it with λ-RLM.
+@[default_target]
+lean_exe «ele-rlm» where
+  root := `EleRlm.Main
+
+-- YouTube and Spotify over Ele's streaming Http: paged APIs read as streams.
+@[default_target]
+lean_lib EleMedia where
+  globs := #[.andSubmodules `EleMedia]
+
+-- lake exe ele-media youtube … | spotify … | fetch URL | sse URL
+@[default_target]
+lean_exe «ele-media» where
+  root := `EleMedia.Main
