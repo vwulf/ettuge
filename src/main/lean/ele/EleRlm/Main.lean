@@ -1,5 +1,6 @@
 import EleAi.Choose
 import EleAi.Meter
+import EleAi.Cassette
 import EleRlm.Models
 
 /-!
@@ -22,6 +23,15 @@ local OpenAI-compatible server), or `RLM_PROVIDER=liquid` for Liquid's LFM2.5
 on a local llama-server (`LIQUID_MODEL`, default `lfm2.5-1.2b`;
 `LIQUID_BASE_URL`, default `http://127.0.0.1:8080/v1`), which also sets
 LFM2.5's window and sampling.
+
+## Cassettes and bounds
+
+`ELE_CASSETTE_RECORD=run.jsonl` writes every model call of the run to a
+cassette (`EleAi.Cassette`); `ELE_CASSETTE_REPLAY=run.jsonl` answers every
+call from one instead, with no provider, key or network. Either way the run
+counts its model calls and checks them against λ-RLM's bound for the plan:
+one detection call, `kᵈ` leaves and one root, each typed call taking at most
+`maxIterations` completions. A run over the bound fails with `BOUND BROKEN`.
 -/
 
 namespace EleRlm.Main
@@ -40,17 +50,24 @@ def document (lines : Nat) : String :=
     else s!"Log entry {n}: routine check on {subsystems[i % 7]!} subsystem completed without incident.")
 
 abbrev Row := [LLM, Async, Slots (Except AiError String), Abort AiError, Clock, Random, Log,
-  Chan Unit, RateLimiter, Console]
+  Emit Cassette.Entry, Chan Unit, RateLimiter, Console]
 
 def natEnv (k : String) (d : Nat) : IO Nat := do
   pure (((← env k).bind String.toNat?).getD d)
 
 def quote (s : String) : String := "\"" ++ ((s.replace "\n" "\\n").take 200).toString ++ "\""
 
-/-- Run `program` on real tasks with the provider. Its calls are capped at
-`RLM_MAX_INFLIGHT` in flight and `RLM_RATE` starts a second, if set. -/
-def runOn {α : Type} (p : Provider) (pc : ProviderConfig) (program : Pending Row α) :
-    IO (Option (Except AiError α)) := do
+/-- Where model calls are answered. -/
+inductive Source where
+  | live (p : Provider) (pc : ProviderConfig)
+  | replay (entries : List Cassette.Entry)
+
+/-- Run `program` on real tasks, answering its model calls from `src`. Every
+call is taped: counted in `calls`, and written to `tape` if given. Calls are
+capped at `RLM_MAX_INFLIGHT` in flight and `RLM_RATE` starts a second, if
+set. -/
+def runOn {α : Type} (src : Source) (calls : IO.Ref Nat) (tape : Option IO.FS.Handle)
+    (program : Pending Row α) : IO (Option (Except AiError α)) := do
   let slots ← IO.mkRef ([] : List (Nat × Except AiError String))
   let chans ← IO.mkRef (#[] : Array (Std.Channel Unit))
   let rate ← natEnv "RLM_RATE" 0
@@ -58,13 +75,17 @@ def runOn {α : Type} (p : Provider) (pc : ProviderConfig) (program : Pending Ro
   let cap ← natEnv "RLM_MAX_INFLIGHT" 0
   let metered : Pending Row α := do
     let sem ← Semaphore.make (if cap = 0 then 1000 else cap)
-    program |> LLM.rateLimited |> LLM.capped sem
-  let lvl ← logLevel
-  Http.withStreams fun streams =>
-    Runtime.run (Exec.cons (Http.io streams) (Exec.cons (Var.io slots) (Exec.cons Clock.io
-      (Exec.cons Random.io (Exec.cons (Log.io lvl) (Exec.cons (Chan.io chans)
-        (Exec.cons (Var.io limiter) (Exec.cons Console.io Exec.nil))))))))
-      (metered |> LLM.via p pc (fun _ => pure ()) |> Abort.run AiError)
+    program |> Cassette.tape |> LLM.rateLimited |> LLM.capped sem
+  let rest := Exec.cons (Var.io slots) (Exec.cons Clock.io (Exec.cons Random.io
+    (Exec.cons (Log.io (← logLevel)) (Exec.cons (Cassette.io calls tape) (Exec.cons (Chan.io chans)
+      (Exec.cons (Var.io limiter) (Exec.cons Console.io Exec.nil)))))))
+  match src with
+  | .live p pc =>
+    Http.withStreams fun streams =>
+      Runtime.run (Exec.cons (Http.io streams) rest)
+        (metered |> LLM.via p pc (fun _ => pure ()) |> Abort.run AiError)
+  | .replay entries =>
+    Runtime.run rest (metered |> Cassette.replay entries |> Abort.run AiError)
 
 def main (args : List String) : IO UInt32 := do
   let window ← natEnv "RLM_WINDOW" 20000
@@ -80,21 +101,31 @@ def main (args : List String) : IO UInt32 := do
       | some m => pure (.ok (OpenAI.provider,
           Models.liquidServer m ((← env "LIQUID_BASE_URL").getD "http://127.0.0.1:8080/v1")))
     else chooseProvider none none
+  let replayFile ← env "ELE_CASSETTE_REPLAY"
+  let chosen ← match replayFile with
+    | some f => do
+      match Cassette.parse (← IO.FS.readFile f) with
+      | .ok entries => pure (.ok (Source.replay entries, s!"cassette {f} ({entries.length} calls)"))
+      | .error e => pure (.error s!"cannot read cassette {f}: {e}")
+    | none => pure (chosen.map fun (p, pc) => (Source.live p pc, s!"{p.name} / {pc.model}"))
+  let tape ← match ← env "ELE_CASSETTE_RECORD" with
+    | some f => pure (some (← IO.FS.Handle.mk f .write))
+    | none => pure none
   match chosen with
   | .error e => IO.eprintln e; return 2
-  | .ok (p, pc) =>
+  | .ok (src, label) =>
   let cfg : EleRlm.Config :=
     if liquid then { Models.liquid with contextWindow := min window Models.liquid.contextWindow }
     else { contextWindow := window }
   let doc := document lines
   let par : Par Row := if (← env "RLM_SEQUENTIAL").isSome then sequential else parallel
   let planned := cfg.planFor doc.length .search
-  IO.println s!"provider: {p.name} / {pc.model}  (context window capped at {cfg.contextWindow} tokens)"
+  IO.println s!"provider: {label}  (context window capped at {cfg.contextWindow} tokens)"
   IO.println s!"document: {doc.length} chars, {lines} lines, needle at line {lines * 65 / 100}"
   IO.println s!"plan (if Search): k={planned.k} τ={planned.tau} depth={planned.depth} leaves≤{planned.totalCalls - 1}"
   if (← env "RLM_DEBUG").isSome then
     for (piece, i) in (splitText 4 doc).zipIdx do
-      match ← runOn p pc (leafResult piece .search question cfg.gen) with
+      match ← runOn src (← IO.mkRef 0) none (leafResult piece .search question cfg.gen) with
       | some (.ok out) =>
         let has := decide ((piece.splitOn "7319").length > 1)
         IO.println s!"  leaf {i} ({piece.length} chars, has needle={has}): {quote out}"
@@ -105,12 +136,26 @@ def main (args : List String) : IO UInt32 := do
     Console.println s!"detected task: {repr task}"
     let a ← runWithTask (text cfg.gen) cfg doc task question par
     pure (task, a)
-  match ← runOn p pc program with
-  | some (.ok (_, answer)) =>
+  let calls ← IO.mkRef 0
+  match ← runOn src calls tape program with
+  | some (.ok (task, answer)) =>
     IO.println s!"answer: {trim answer}"
     IO.println s!"elapsed: {(← IO.monoMsNow) - start} ms"
+    let made ← calls.get
+    let plan := cfg.planFor doc.length task
+    -- Detection, kᵈ leaves and the root, each typed call taking at most
+    -- `maxIterations` completions. Search composes by picking the best
+    -- leaf, so it makes no synthesis calls; other tasks may, so only Search
+    -- is checked.
+    let bound := (plan.totalCalls + 1) * cfg.gen.maxIterations
+    if task == .search then
+      IO.println s!"calls: {made} (tight: {plan.totalCalls + 1}, bound: {bound})"
+    else IO.println s!"calls: {made} (bound checked for search only)"
     let found := (answer.splitOn "7319-ALPHA").length > 1
     IO.println (if found then "RESULT: needle found ✓" else "RESULT: needle NOT found ✗")
+    if task == .search && made > bound then
+      IO.println s!"BOUND BROKEN: {made} calls > {bound}"
+      return 3
     return (if found then 0 else 1)
   | some (.error e) => IO.eprintln s!"failed: {repr e}"; return 1
   | none => IO.eprintln "failed: no result"; return 1
