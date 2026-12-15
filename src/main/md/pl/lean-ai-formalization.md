@@ -933,6 +933,14 @@ On Dec 12 OpenAI added 12 manuscripts in three result families to its [math repo
 - **The checking is not symmetric.** Alpöge's 41 statements were fixed in advance and kernel-checked by Sutherland. OpenAI's have Comparator statements but no independent build yet.
 - **Same machinery?** A widely shared comparison says the two use "substantially different" methods. Alpöge's Dec 13 post answers "yes same, strassen". If that means his definition is also Strassen's asymptotic spectrum, two labs reached one structure independently. That is evidence the structure is real, but it gives one route, not two. If it means only the same results, the routes may still differ. His 15 Lean projects are public, so their definitions can settle this before a manuscript appears. The readings are laid out, and labelled as speculation, in the [Deep Dives number theory chapter](https://vwulf.github.io/ettuge/Deep-Dives/math/ch3#alpoge-dec-speculation).
 
+**A human candidate for "absolute shtukas": Masullo (Dec 13–14).** Alessandro Masullo, author of the human-written GRH draft (section 18.1), revised a 630-page manuscript, *Arithmetic Deformations of Crystalline Cohomology*, on Dec 13. Ryan McCorvie posted it with a partial Lean formalization and a [status tracker](https://mccorvie.github.io/arithmetic-deformations-masullo/status/) ([repository](https://github.com/mccorvie/arithmetic-deformations-masullo)).
+
+- **The definition.** Part IV gives a *provisional* definition of a shtuka over the ring of integers of a number field. It is one finite projective module over a ring of power series in q = 1 + h, with, for every prime and every j ≥ 1, an isomorphism between its restrictions to the punctured discs around primitive p^j-th and p^(j−1)-th roots of unity. So one bundle carries Frobenius comparisons at all primes at once, which makes it "absolute" in the sense Alpöge's item 6 suggests. The manuscript credits the question to Scholze's 2018 ICM address and Drinfeld, and maps these objects to Scholze–Weinstein local shtukas.
+- **What it is not.** The manuscript never mentions RH or GRH. Its results are about integral q-crystalline and prismatic cohomology built from a single global complex, plus a Harder–Narasimhan filtration and examples from geometry. Nothing links it to Alpöge's or OpenAI's work.
+- **Lean status.** About 561K lines on Tau Ceti and Lean v4.37.0-rc1, with 452 `sorry`s. Four Comparator targets are proved, all from Parts I and II, with nanoda off. 143 of 447 numbered results are marked formalized. Part IV, where the shtuka definition lives, has none of its 71 items formalized.
+
+So there are now three public candidates: Alpöge's "absolute shtuki" (unpublished, credited to Scholze), OpenAI's arithmetic tensor geometry, and Masullo's provisional shtukas over Spec ℤ. Only Masullo's is written down, and it is not in Lean.
+
 [↑ Contents](#contents)
 
 ## References {#references}
@@ -1040,6 +1048,7 @@ Sections 1–3 (foundations, HoTT, Rocq) draw on general knowledge of the system
 - [Kim Morrison, Tau Ceti and Formal Commons (SF Lean Meetup, Dec 8, 2026)](https://kim-em.github.io/SF-Lean-Meetup-20261208/)
 - [OpenAI math repository, Dec 12 update: families 382–384 and their Lean scope](https://github.com/openai/math/blob/main/CONTENTS.md#family-382)
 - [Andrew Sutherland, Alpöge–Anonymous–Claude: checks of 15 Lean projects against the 41 published statements (Dec 14, 2026)](https://math.mit.edu/~drew/alpoge-anon-claude/)
+- [Masullo, Arithmetic Deformations of Crystalline Cohomology (revised Dec 13, 2026), with Ryan McCorvie's partial Lean formalization](https://github.com/mccorvie/arithmetic-deformations-masullo)
 - [Alpöge, Remark (RH/GRH)](https://alpo.ge/remark.pdf)
 - [Lean and Mathlib communities, Lean verification of the Riemann Hypothesis (Nov 21, 2026)](https://leanprover-community.github.io/blog/posts/riemann-hypothesis/)
 - [leanprover-community/riemann-hypothesis: Comparator setup and mirror](https://github.com/leanprover-community/riemann-hypothesis)
