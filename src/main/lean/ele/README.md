@@ -223,6 +223,18 @@ def pingPong : Pending [Async, Chan Nat] (List Nat) := do
   `recv` blocks its fiber's task. Stress-tested locally: 10,000 round trips,
   and 200 producers × 100 messages, repeatedly exact on two cores.
 
+**Acquiring in a scope.** `Scope.acquire acq release` acquires a resource and
+registers its release with the enclosing scope, so it runs when the scope
+closes: after success, after an `ε` failure, and after a timeout abandons the
+rest of the block, which a release merely sequenced after the work would miss.
+`run_ensureAll_pure` and `run_ensureAll_fail` prove that finalizers
+registered in the order `l` run exactly once each, in the order `l.reverse`.
+`Http.openScoped` and `Http.foldLinesScoped` register a stream's `close` this
+way. At the `IO` edge, `Http.withStreams` closes any stream a run leaves open,
+even when it throws, and `Streams.openCount` is the leak counter.
+`ele-ai leak-check URL` is the gate: it abandons an endless event stream with
+a timeout and checks no stream, `curl` process or file descriptor is left.
+
 ## Time, randomness, logs and retries
 
 Phase 1 of the robustness roadmap: what a program needs before it talks to
@@ -539,7 +551,7 @@ that the four leaves were in flight at once.
 | Env | for any row with `Env ρ`: `run r (get >>= f) = run r (f r)`; `run r (x >>= f) = run r x >>= (run r ∘ f)` |
 | Emit | for any row with `Emit ω`: `runFrom acc (emit w *> k ()) = runFrom (w :: acc) (k ())`; `runForeach f (emit w *> k ()) = f w *> runForeach f (k ())` |
 | Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
-| Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first |
+| Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first; `run_ensureAll_pure`, `run_ensureAll_fail`: any number of finalizers each run exactly once, in reverse order of registration, on success and on failure |
 | Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step |
 | EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
 | Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back |

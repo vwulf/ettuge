@@ -55,6 +55,20 @@ def run (ε : Type) (fs : List Sig) [Remove (Abort ε) es es₁] [Remove (Scope 
     (fun fins o k => match o with | .ensure f => k (f :: fins) ())
     [] (Abort.run ε x)
 
+/-- Register finalizers in list order: the first is registered first, so it
+runs last. -/
+def ensureAll [Member (Scope fs) es] : List (Pending fs Unit) → Pending es Unit
+  | []        => .pure ()
+  | f :: rest => (ensure f).bind fun _ => ensureAll rest
+
+/-- Acquire a resource and register its release with the enclosing scope:
+Kyo's `Resource.acquireRelease` inside `Resource.run`. The release runs
+when the scope closes, newest first, after success or an `ε` failure, and
+also when a timeout abandons the rest of the block. -/
+def acquire [Member (Scope fs) es] (acq : Pending es α) (release : α → Pending fs Unit) :
+    Pending es α :=
+  acq.bind fun a => (ensure (release a)).bind fun _ => .pure a
+
 /-! ## Laws
 
 Stated for the row `Scope fs :: Abort ε :: fs`: a block that may register
@@ -84,6 +98,55 @@ theorem run_ensure_ensure (f g : Pending fs Unit) (a : α) :
       g.bind (fun _ => f.bind (fun _ => .pure (.ok a))) := by
   show (runAll [g, f]).bind (fun _ => Pending.pure (Except.ok a : Except ε α)) = _
   simp [runAll, Pending.bind_assoc]
+
+/-- The scope's state machine, before closing: what `run` does with a block,
+given the finalizers registered so far. -/
+private abbrev go (ε : Type) (fs : List Sig) (fins : List (Pending fs Unit))
+    (x : Pending (Scope fs :: Abort ε :: fs) α) : Pending fs (Except ε α) :=
+  Pending.handleS (e := Scope fs)
+    (fun fins r => (runAll fins).bind fun _ => .pure r)
+    (fun fins o k => match o with | .ensure f => k (f :: fins) ())
+    fins (Abort.run ε x)
+
+private theorem go_ensure_bind (fins : List (Pending fs Unit)) (f : Pending fs Unit)
+    (k : Unit → Pending (Scope fs :: Abort ε :: fs) α) :
+    go ε fs fins ((ensure f).bind k) = go ε fs (f :: fins) (k ()) := rfl
+
+private theorem go_ensureAll_bind (l fins : List (Pending fs Unit))
+    (k : Unit → Pending (Scope fs :: Abort ε :: fs) α) :
+    go ε fs fins ((ensureAll l).bind k) = go ε fs (l.reverse ++ fins) (k ()) := by
+  induction l generalizing fins with
+  | nil => rfl
+  | cons f rest ih =>
+    simp only [ensureAll, Pending.bind_assoc]
+    rw [go_ensure_bind, ih]
+    simp
+
+private theorem go_pure (fins : List (Pending fs Unit)) (a : α) :
+    go ε fs fins (.pure a) = (runAll fins).bind fun _ => .pure (.ok a) := rfl
+
+private theorem go_fail_bind (fins : List (Pending fs Unit)) (e : ε)
+    (k : β → Pending (Scope fs :: Abort ε :: fs) α) :
+    go ε fs fins ((Abort.fail e).bind k) = (runAll fins).bind fun _ => .pure (.error e) := by
+  rw [Abort.fail_bind]; rfl
+
+/-- **Each resource is released exactly once, in reverse order, on
+success.** Finalizers registered in the order `l` run once each, in the
+order `l.reverse`, then the block's value is returned. -/
+theorem run_ensureAll_pure (l : List (Pending fs Unit)) (a : α) :
+    run ε fs ((ensureAll l).bind (fun _ => .pure a) : Pending (Scope fs :: Abort ε :: fs) α) =
+      (runAll l.reverse).bind (fun _ => .pure (.ok a)) := by
+  show go ε fs [] _ = _
+  rw [go_ensureAll_bind, go_pure, List.append_nil]
+
+/-- **Each resource is released exactly once, in reverse order, on
+failure**, and the failure is reported. -/
+theorem run_ensureAll_fail (l : List (Pending fs Unit)) (e : ε)
+    (k : β → Pending (Scope fs :: Abort ε :: fs) α) :
+    run ε fs ((ensureAll l).bind (fun _ => (Abort.fail e).bind k)) =
+      (runAll l.reverse).bind (fun _ => .pure (.error e)) := by
+  show go ε fs [] _ = _
+  rw [go_ensureAll_bind, go_fail_bind, List.append_nil]
 
 end Laws
 end Scope

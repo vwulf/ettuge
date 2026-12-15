@@ -4,6 +4,8 @@ import Ele.Log
 import Ele.Retry
 import Ele.Live
 import Ele.Var
+import Ele.Scope
+import Ele.Emit
 
 /-!
 # Examples: time, randomness, logs, retries and typed `IO`
@@ -42,6 +44,25 @@ def countedNaps : Pending [Clock, Var Nat] Nat := do
   == (5, 100, some 5)
 #guard (Clock.timeout 50 countedNaps |> Clock.runTest 0 |> Var.run 0 |> Pending.run)
   == (3, 50, none)
+
+/-! ## Timeouts and scopes
+
+A timeout abandons the rest of its block, so a release sequenced after the
+work never runs. A release registered with a `Scope` does: the scope closes
+after the timeout, and releases everything acquired, newest first. -/
+
+abbrev Fin := [Clock, Emit String]
+
+def twoResources : Pending [Clock, Scope Fin, Abort String, Emit String] (Option Unit) :=
+  Clock.timeout 50 do
+    let _ ← Scope.acquire (fs := Fin) (Emit.emit "open a") (fun _ => Emit.emit "close a")
+    let _ ← Scope.acquire (fs := Fin) (Emit.emit "open b") (fun _ => Emit.emit "close b")
+    Clock.sleep 100
+    Emit.emit "never"
+
+#guard match twoResources |> Scope.run String Fin |> Clock.runTest 0 |> Emit.run |> Pending.run with
+  | (log, 50, .ok none) => log == ["open a", "open b", "close b", "close a"]
+  | _ => false
 
 /-! ## Timing -/
 
