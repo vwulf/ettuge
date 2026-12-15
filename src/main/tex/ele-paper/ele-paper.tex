@@ -18,9 +18,10 @@
 %   \tts{Module}{line}  -> src/main/lean/ele/EleTts/Module.lean#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/ffff9f10c9f42e1ab06110a8a5cbb850b942c818/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/5b7b5d578b3e3fc71325cb81700b3d7b57ec6bf8/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\tts[2]{\href{\gh EleTts/#1.lean\#L#2}{\texttt{\scriptsize EleTts/#1:#2}}}
+\newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\leanref[1]{\hfill(#1)}
 
@@ -128,7 +129,13 @@ observations about the design are stated as theorems on worked examples:
 that the order of handlers decides whether fibers share state or copy it, and
 that a failing fiber's typed error reaches its parent. A text-to-speech tool
 built on Ele, with proved invariants on its chunking and audio assembly, has
-been used to voice a podcast. The point of the exercise is that this is one
+been used to voice a podcast. A second library, built for agents, treats a
+language model as an effect and the conversation as state: tools run in the
+program's row, typed answers come back through a tool whose schema is
+derived from a Lean type, model loops are bounded by construction, and
+providers are handlers that reinterpret the model in a streaming HTTP
+effect. It serves and uses tools over the Model Context Protocol, in both
+its stateless 2026 revision and the earlier ones. The point of the exercise is that this is one
 artefact: the same Lean code is a practical application stack that runs, and
 the proofs of its laws are checked by the same compiler that builds it, where
 in Scala and Haskell effect laws are documented or sampled by property tests.
@@ -138,9 +145,11 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{ffff9f1}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{5b7b5d5}; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
-Mathlib), about 2{,}700 lines including examples and the case study. Every
+Mathlib), about 5{,}400 lines: 2{,}100 for Ele itself, 1{,}000 for the
+text-to-speech tool and 2{,}300 for the model and MCP library, with their
+examples and tests. Every
 theorem in it depends on at most Lean's standard axioms (\cref{app:table}).
 In proofs, we elide the type-cast terms that Lean uses to move a value along
 an equation of types, such as \nm{cast h.symm x}; they are identities on the
@@ -183,7 +192,8 @@ kernel checks the same definitions that run. In Ele a law is a theorem next
 to the handler it is about, and a build that succeeds is one in which every
 law holds. Being total helps here as well as in proofs: the model has no
 \texttt{partial} definitions, so nothing in it is opaque to reasoning, and
-the one unbounded loop lives in the runtime shell (\cref{sec:runtime}). The
+the unbounded loops live in the runtime shell and in the transports that
+read from processes (\cref{sec:runtime,sec:http}). The
 claim of this paper is that the price is modest: Ele's programs read like
 Kyo's, it runs a real tool, and the proofs are mostly a line or two each,
 because the effects' laws follow from three laws about handlers.
@@ -211,6 +221,11 @@ because the effects' laws follow from three laws about handlers.
   (\cref{sec:runtime}), and a case study, a text-to-speech tool written
   against a domain effect and tested against fakes at two levels
   (\cref{sec:tts}).
+\item Streaming HTTP and Server-Sent Events as an effect with a pure handler
+  for tests (\cref{sec:http}), and on it a library for agents: a model
+  effect, tools in the program's row, typed answers from derived schemas,
+  provider handlers, and a client and server for the Model Context Protocol
+  in two eras (\cref{sec:ai}).
 \end{itemize}
 
 \paragraph{Notation.}
@@ -1014,7 +1029,7 @@ no one sends to ends the run with $\none$.
 The model interprets effects by handlers into values. The runtime is where
 the remaining effects meet the world.
 
-\begin{definition}[Executors \ele{Runtime}{72}, \ele{Runtime}{80}]
+\begin{definition}[Executors \ele{Runtime}{82}, \ele{Runtime}{90}]
 An executor for a row is a way to perform each of its operations in $\IO$:
 $\kw{Exec}\,\rho = (u : \U{\rho}) \to \IO\,(\R{\rho}(u))$, built from
 $\kw{Exec}\,[\,]$ (vacuous) and one function $(o : \Op_e) \to
@@ -1022,21 +1037,24 @@ $\kw{Exec}\,[\,]$ (vacuous) and one function $(o : \Op_e) \to
 \end{definition}
 
 An executor is an algebra for the residual row in $\IO$. $\kw{runFiber}$
-\ele{Runtime}{105} folds a computation of a row with $\rem{\Async}{\rho}{\rho'}$
+\ele{Runtime}{115} folds a computation of a row with $\rem{\Async}{\rho}{\rho'}$
 into $\IO$: $\kw{fork}$ starts a Lean task for the $\kw{true}$ branch and
 continues with $\kw{false}$; $\kw{awaitAll}$ waits for the tasks the current
 fiber forked; $\kw{sleep}$ sleeps; any other operation is performed by the
 executor and its result passed to the continuation. $\kw{runFiber}$ is
 structurally recursive like a handler. A fiber's task ends only after the
-fibers it forked, so here too no fiber outlives the run; the one
-\texttt{partial} definition in the development is the loop that waits for a
-set of tasks that may grow while it waits \ele{Runtime}{95}.
+fibers it forked, so here too no fiber outlives the run. The model has no
+\texttt{partial} definition; the shells have four: the loop that waits for a
+set of tasks that may grow while it waits \ele{Runtime}{105}, and three that
+read lines from a process until it says something (the head of an HTTP
+response, and an MCP server or client over standard input and output,
+\cref{sec:http,sec:ai}).
 
 \paragraph{One program, several interpretations.}
 A program written against a row runs unchanged on the pure scheduler, with
 pure handlers for the other effects, or on the runtime, with executors: $\Var$
 on a shared reference, $\Chan$ on Lean's \texttt{Std.Channel} (a
-$\kw{recv}$ blocks its fiber's task), $\Http$ over \texttt{curl}, and so on.
+$\kw{recv}$ blocks its fiber's task), $\Http$ over \texttt{curl} (\cref{sec:http}), and so on.
 $\kw{collectAll}$ gives the same results in both.
 
 \paragraph{Errors and defects.}
@@ -1059,6 +1077,66 @@ The runtime is not proved to agree with the model. A statement would have to
 be relative to schedules: for programs whose fibers do not race on shared
 state, the runtime's result should be the model's for some fuel. This is
 future work (\cref{sec:future}).
+
+%=============================================================================
+\section{Streaming HTTP}\label{sec:http}
+%=============================================================================
+
+Language models stream their answers as Server-Sent Events, and a remote MCP
+server may answer a request with a stream, so $\Http$ has to deliver a body
+as it arrives and not only whole. It has four operations
+\ele{Http}{72}, \ele{Http}{81}:
+\[
+\Http = \left(\begin{array}{l@{\ \mapsto\ }l}
+\kw{send}(q) & \Except\,\kw{HttpError}\,\kw{Response}\\
+\kw{openStream}(q) & \Except\,\kw{HttpError}\,\kw{Opened}\\
+\kw{next}(s) & \Except\,\kw{HttpError}\,(\kw{Option}\,\kw{String})\\
+\kw{close}(s) & \Unit
+\end{array}\right)
+\]
+where $\kw{Opened}$ carries a stream $s$, the status and the response
+headers, $\kw{next}(s)$ is the next line of the body or $\none$ at its end,
+and $\kw{HttpError}$ is a transport failure or a status outside $200$--$299$
+\ele{Http}{65}. A stream is a resource in the sense of
+\cref{sec:resources}, but it is closed by the folds that read it rather than
+by a scope: $\kw{foldOpen}(s, a, f, n)$ \ele{Http}{131} reads at most $n$
+lines, folding each into $a$ with $f$, which may stop early, and closes $s$
+on every path out (end of body, early stop, failure, or fuel). Fuel keeps
+the fold structurally recursive, as it does the scheduler; the default is a
+million lines. $\kw{foldLines}$ \ele{Http}{148} opens a request and folds
+its body.
+
+\paragraph{Two handlers.}
+The pure handler $\kw{runWith}_f$ \ele{Http}{168} answers every request with
+a function $f$ from requests to responses, and serves a stream as the lines
+of $f$'s body, split as a stream reads them \ele{Http}{160}; its state is
+the set of open streams, so a test can check that a stream was closed. The
+executor \ele{Http}{284} runs \texttt{curl} with \texttt{-N}, reads the
+status and headers first, skipping informational ($1xx$) responses
+\ele{Http}{231}, and then hands out the body one line at a time;
+$\kw{close}$ stops \texttt{curl} if it is still writing, so an early stop
+does not read the rest of a long answer. A request with a whole body,
+$\kw{send}$, is the same process read to the end. Replacing \texttt{curl}
+by a library binding would change this executor and nothing above it.
+
+\paragraph{Server-Sent Events.}
+An event stream is a sequence of lines \texttt{field:~value}, ended by an
+empty line; \texttt{data} lines accumulate, \texttt{event} and \texttt{id}
+set the event's type and identifier, and lines that begin with a colon are
+comments. $\kw{Sse.feed}$ \ele{Sse}{40} is the parser's step function, from
+a state and a line to a state and possibly a completed event, and
+$\kw{foldSse}$ \ele{Sse}{92} folds $\kw{feed}$ over $\kw{foldLines}$, so that
+a program folds events as they arrive.
+
+\begin{proposition}[Comments \ele{Sse}{77}]\label{prop:sse}
+$\kw{feed}(st, \texttt{":"} \cdot r) = (st, \none)$ for every state $st$ and
+text $r$: a comment line, such as a server's keep-alive, changes nothing.
+\leanref{\nm{Sse.feed\_comment}}
+\end{proposition}
+\begin{proof}
+The line is not empty and starts with a colon, so $\kw{feed}$ takes its
+second branch.
+\end{proof}
 
 %=============================================================================
 \section{Case study: a text-to-speech tool}\label{sec:tts}
@@ -1146,6 +1224,171 @@ none, one, and at least two chunks.
 \end{proof}
 
 %=============================================================================
+\section{Models, tools and MCP}\label{sec:ai}
+%=============================================================================
+
+The second application is the agentic one: calling language models, letting
+them call tools, and serving and using tools over the Model Context Protocol
+(MCP) \cite{mcp}. It is the library \texttt{EleAi}, about 1{,}900 lines
+besides its tests, on top of Ele and $\Http$, and it follows Kyo's
+\texttt{kyo-ai} \cite{kyo-ai} in treating a model as an effect and a
+conversation as state. Its purpose is to be the base for the planned port of
+$\lambda$-RLM (\cref{sec:future}), so its design is driven by what that
+needs: typed answers, a bound on the number of model calls, and conversations
+that can be forgotten. Nothing in it is proved yet beyond what the types say;
+it is checked by $54$ \texttt{\#guard}s that run at build time, and by
+running it against other implementations (\cref{sec:ai-checked}).
+
+\paragraph{The model as an effect.}
+A model is an effect with one operation,
+\[
+\kw{LLM} = (\{\kw{complete}(q) \mid q : \kw{Request}\},\ \_ \mapsto
+\Except\,\kw{AiError}\,\kw{Completion}), \tag*{\eai{LLM}{111}}
+\]
+where a request \eai{LLM}{75} is a list of messages (system, user, assistant
+with tool calls, and tool results), the tools on offer, whether a tool must
+be called, and sampling options, and a completion \eai{LLM}{84} is the text,
+the tool calls, the reason the model stopped, and the tokens used. The
+conversation is state: $\kw{Conversation} = \Var\,\kw{Context}$
+\eai{AI}{47}, with $\kw{Context}$ a list of messages. This is
+\texttt{kyo-ai}'s $\kw{AI} = \Var[\kw{Context}] \mathbin{\&} \Async$ split in
+two, so that a program that only reads a conversation need not have a model,
+and a model handler need not know about conversations. $\kw{AI.forget}(x)$
+\eai{AI}{126} runs $x$ and then puts the conversation back, and
+$\kw{AI.fresh}(x)$ \eai{AI}{134} runs $x$ on an empty one; these are the
+laws of $\Var$ (\cref{thm:var}) put to use, and $\lambda$-RLM runs each leaf
+with $\kw{fresh}$ so that branches share nothing.
+
+\paragraph{Tools in the program's row.}
+A tool is a specification (a name, a description and a JSON Schema for its
+arguments) and a function
+\[
+\kw{run} : \kw{Json} \to \Pd{\rho}{(\Except\,\kw{String}\,\kw{Json})}
+\tag*{\eai{AI}{50}}
+\]
+into the \emph{program's} row $\rho$, so a tool may use any effect the
+program has: state, other tools, a model, or an MCP server. An error is a
+value, given back to the model as a failed tool result rather than raised.
+$\kw{Tool.make}$ \eai{AI}{84} builds a tool from a typed function $I \to
+\Pd{\rho}{(\Except\,\kw{String}\,O)}$, decoding arguments with Lean's
+\nm{FromJson} and taking the schema from $I$.
+
+\paragraph{Schemas from types.}
+\texttt{deriving JsonSchema} \eai{Schema}{134} derives a JSON Schema for a
+structure, an object whose fields are the structure's, with the fields of
+$\kw{Option}$ type not required, or for an enumeration, a string with an
+\texttt{enum} of the constructors' names, and turns doc comments into
+\texttt{description}s, which is how \texttt{kyo-ai}'s \texttt{@doc} reaches
+the model. Together with Lean's \texttt{deriving ToJson, FromJson}, the
+schema, the encoder and the decoder come from one type and agree on optional
+fields.
+
+\paragraph{Bounded loops.}
+$\kw{AI.chat}$ \eai{AI}{146} sends the conversation, appends the answer, and
+if the model called tools, runs them, appends their results and goes round
+again, until the model answers without calling a tool. The loop is
+structural recursion on a number of iterations (eight by default), and runs
+out with the typed error $\kw{noResult}$; so a program's model calls are
+bounded by its iterations, by construction. This is the bound that
+$\lambda$-RLM needs to state.
+
+\paragraph{Typed answers.}
+$\kw{AI.gen}\,\alpha$ \eai{AI}{182} asks for a value of type $\alpha$ the way
+\texttt{kyo-ai} does: it adds a tool named \texttt{result}, whose argument
+schema is $\alpha$'s \eai{AI}{161}, requires the model to call a tool, and
+takes the first \texttt{result} call whose arguments decode. A call that does
+not decode is answered with the decoding error, and the loop goes round
+again, so the model sees why its answer was refused. Every call in an answer
+gets a result message, the \texttt{result} call included, because the
+providers reject a conversation with an unanswered call.
+
+\paragraph{Providers as handlers.}
+A provider \eai{Provider}{96} is three pure functions: from a request to an
+HTTP request, from a whole response body to a completion, and from one
+streamed event to the completion so far and any new text. Ele has three:
+OpenAI's chat completions, which local servers such as \texttt{llama.cpp}
+and \texttt{vLLM} also speak \eai{Providers}{97}, Anthropic's messages
+\eai{Providers}{213}, and Gemini's \eai{Providers}{325}. A provider becomes a
+handler by reinterpretation, as the speech provider of \cref{sec:tts} does:
+\[
+\kw{LLM.via}_{p} : \Pd{\rho}{A} \to \Pd{\Http :: \rho'}{A}
+\quad (\rem{\kw{LLM}}{\rho}{\rho'},\ \mem{\Async}{\rho'})
+\tag*{\eai{Provider}{177}}
+\]
+where each $\kw{complete}(q)$ becomes one HTTP request, or, when streaming,
+a $\kw{foldSse}$ that passes each piece of text to a callback as it arrives
+\eai{Provider}{158}. Rate limits, overload and server errors are retried
+with exponential backoff, by $\Async$'s $\kw{sleep}$, so a retry waits only
+in its own fiber \eai{Provider}{136}. The handler for tests,
+$\kw{LLM.replay}$ \eai{LLM}{134}, answers from a list of completions and
+returns every request the program made. Their number is the number of
+neural calls, which is what $\lambda$-RLM's cost bounds count.
+
+\paragraph{MCP in two eras.}
+MCP is JSON-RPC between a client, here the program, and servers that offer
+tools, over a process's standard input and output or over HTTP. Its revision
+of July 2026 is stateless: there is no \texttt{initialize} handshake and no
+session; each request carries the protocol version and client information in
+its \texttt{\_meta}, a client learns what a server supports from
+\texttt{server/discover}, and results say whether they are complete and how
+long they may be cached. Earlier revisions begin with \texttt{initialize},
+and over HTTP keep a session. Most servers today are of the earlier kind, so
+Ele speaks both \eai{Mcp}{40}, \eai{Mcp}{43}.
+\begin{itemize}
+\item The server \eai{Mcp}{111} is a function from a message to an optional
+  answer, in the row of its tools: it answers \texttt{initialize} for old
+  clients, and for new ones \texttt{server/discover} and requests with a
+  version in their \texttt{\_meta}, refusing an unknown version with the
+  versions it supports. It is pure up to its tools; serving over standard
+  input and output is a loop around it.
+\item The client talks through an effect \eai{McpClient}{62},
+  \[
+  \kw{McpRpc} = \{\kw{request}(\mathit{server}, m, p) \mapsto
+  \Except\,\kw{McpError}\,\kw{Json},\ \kw{notify}(\mathit{server}, m, p) \mapsto \Unit\}.
+  \] $\kw{Mcp.connect}$ \eai{McpClient}{103} first asks
+  \texttt{server/discover}; if the server answers, or refuses with a list of
+  versions that includes a modern one, the session is modern, and otherwise
+  it falls back to \texttt{initialize}. $\kw{Mcp.tools}$ \eai{McpClient}{186}
+  turns a server's tools into $\kw{Tool}\,\rho$, so a model calls them like
+  any other.
+\item Three handlers interpret $\kw{McpRpc}$: $\kw{loopback}$
+  \eai{McpClient}{207}, which calls a server in the same program, for tests;
+  $\kw{viaHttp}$ \eai{McpClient}{315}, which reinterprets it in $\Http$ as
+  MCP's Streamable HTTP, a response being JSON or an event stream, read with
+  $\kw{foldSse}$, with the session identifier kept for old servers and the
+  new routing headers sent to new ones; and an executor over standard input
+  and output of child processes \eai{McpClient}{422}.
+\end{itemize}
+
+\paragraph{The program.}
+\texttt{ele-ai ask} connects to the MCP servers it is given, collects their
+tools, and asks a model, streaming its answer \eai{Main}{131}:
+\[
+\kw{askProgram} : \Pd{[\kw{LLM}, \Async, \kw{McpRpc}, \kw{Conversation},
+\Abort\,\kw{AiError}, \kw{Console}]}{\kw{String}},
+\]
+run by $\kw{LLM.via}$, $\kw{AI.run}$ and $\Abort.\run$, and then the runtime
+with executors for $\Http$, $\kw{McpRpc}$ and $\kw{Console}$. The same
+program runs in the tests with $\kw{LLM.replay}$ and $\kw{loopback}$, with
+no network. \texttt{ele-ai mcp-serve} serves example tools, and
+\texttt{ele-ai mcp-tools} lists and calls the tools of any server.
+
+\paragraph{How it was checked.}\label{sec:ai-checked}
+The \texttt{\#guard}s, which fail the build if false, cover derived schemas;
+the tool loop and typed answers under $\kw{LLM.replay}$, including a refused
+answer and a model that never answers; each provider's request, response and
+stream formats on recorded examples; $\kw{LLM.via}$ over a fake $\Http$,
+with a persistent $429$, which is retried, and a $400$ both coming back as typed errors; the server in both eras; the client
+against the server by $\kw{loopback}$ in both eras; and Streamable HTTP
+against a fake server that answers with events. Outside the build, the
+client and server were run against each other over standard input and
+output (this is in continuous integration), the server against the official
+TypeScript SDK's client, and the client against that SDK's reference server
+over standard input and output and over HTTP, where it falls back to the old
+era as it should. The model providers have been run only against a local
+fake server, not yet against the real services.
+
+%=============================================================================
 \section{Related work}
 %=============================================================================
 
@@ -1190,6 +1433,16 @@ laws, which are checked by property-based tests \cite{cats-effect}; Ele
 states the corresponding laws as theorems, checked whenever the code is
 built.
 
+\paragraph{Models as effects.}
+\texttt{kyo-ai} \cite{kyo-ai} makes a model an effect of Kyo with the
+conversation as state, derives schemas from Scala types, and gets typed
+answers through a tool; \cref{sec:ai} follows it, splitting its $\kw{AI}$
+effect into a model and a conversation, and putting tools in the program's
+row. Function calling with JSON Schema arguments is common to the model
+providers' interfaces, and the Model Context Protocol \cite{mcp} standardizes
+it between programs; Ele implements MCP's revisions from its own reading of
+the specification and checks itself against the official SDK.
+
 %=============================================================================
 \section{Limitations and future work}\label{sec:future}
 %=============================================================================
@@ -1213,17 +1466,24 @@ built.
   \texttt{@[implemented\_by]} behind the same definitions, so that the proofs
   stay about the reference model.
 \item \textbf{Two verticals.} An application stack is judged by what is built
-  on it. The first vertical is agents: interoperating with language models
-  and tools as Kyo's \texttt{kyo-ai} does, as typed effects with structured
-  outputs, so that agent programs get the same proved laws. The second is the
-  one begun here: writing and voicing radio talk-show scripts end to end,
-  from script to audio.
+  on it. Both have begun: voicing radio talk-show scripts end to end
+  (\cref{sec:tts}), and agents (\cref{sec:ai}). The agent library has no
+  theorems yet. The first to prove are that $\kw{AI.chat}$ and $\kw{AI.gen}$
+  make at most their number of iterations of model calls, under any handler,
+  and that $\kw{AI.forget}$ leaves the conversation as it was; both should
+  follow from the handler laws and those of $\Var$.
+\item \textbf{MCP and HTTP.} Not yet implemented: the 2026 revision's
+  routing of tool parameters into HTTP headers, requests that pause for the
+  user's input, resources and prompts, and server-to-client requests other
+  than \texttt{ping}. The models have been run only against a local fake
+  server. $\Http$'s executor runs \texttt{curl}; a binding to
+  \texttt{libcurl} would replace it without changing the effect.
 \item \textbf{Next application.} The planned end target is a port of a
   reproduction of $\lambda$-RLM \cite{lambda-rlm} from Kyo: recursive
-  decomposition with language-model calls as the only neural leaf. In Lean
-  the executor's termination is checked by the compiler, and a bound on the
-  number of model calls can be stated and proved by a handler that counts
-  them.
+  decomposition with language-model calls as the only neural leaf, on the
+  library of \cref{sec:ai}. In Lean the executor's termination is checked by
+  the compiler, and a bound on the number of model calls can be stated and
+  proved by a handler that counts them, as $\kw{LLM.replay}$ already does.
 \end{itemize}
 
 \appendix
@@ -1257,6 +1517,7 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:abort}(5) & \nm{mapError\_fail} & q & \S\ref{sec:tts} & \nm{header\_length} & --\\
 \ref{thm:env} & \nm{Env.run\_get\_bind}, \nm{run\_bind} & pq & \S\ref{sec:tts} & \nm{wav\_size}, \nm{join\_size} & pq\\
 \ref{thm:var} & \nm{run\_set\_get}, \nm{set\_set}, \nm{update} & pq & \S\ref{sec:basic} & \nm{runFrom\_emit\_bind}, \nm{runForeach\_emit\_bind} & pq\\
+ & & & \ref{prop:sse} & \nm{Sse.feed\_comment} & pcq\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1307,6 +1568,10 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \newblock Kyo: toolkit for Scala development.
 \newblock \url{https://github.com/getkyo/kyo}.
 
+\bibitem{kyo-ai} kyo-ai.
+\newblock AI-related modules for Kyo.
+\newblock \url{https://github.com/vwulf/kyo-ai}.
+
 \bibitem{koka} D.~Leijen.
 \newblock Koka: programming with row polymorphic effect types.
 \newblock \emph{MSFP}, 2014.
@@ -1314,6 +1579,10 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \bibitem{lean4} L.~de Moura, S.~Ullrich.
 \newblock The Lean 4 theorem prover and programming language.
 \newblock \emph{CADE}, 2021.
+
+\bibitem{mcp} Model Context Protocol.
+\newblock Specification, revisions 2024-11-05 to 2026-07-28.
+\newblock \url{https://modelcontextprotocol.io/specification}.
 
 \bibitem{plotkin-power} G.~Plotkin, J.~Power.
 \newblock Algebraic operations and generic effects.
