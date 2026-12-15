@@ -19,7 +19,7 @@
 %   \ele{Module}{line}  -> src/main/lean/ele/Ele/Module.lean#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/77a03b264d7fb057bae22f9b040ff132dd7b1e8c/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/f8bf6b3c356d01adba71167d7006906cee3f827a/src/main/lean/ele/}
 \newcommand\rlm[2]{\href{\gh EleRlm/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize Ele/#1:#2}}}
@@ -91,20 +91,25 @@ tree is well-founded, so its termination is checked by the compiler; that its
 leaves read the text exactly once, in order, each within $\tau$; and that a
 text of length at most $\tau k^d$ has at most $k^d$ leaves, which is the
 paper's call count as an upper bound. The executor is written against a model
-effect, with each call on a conversation of its own; it runs every leaf call
-at once in parallel fibers and then reassembles the tree, and its own
-recursion is well-founded too. What the Scala reproduction learned from runs
-against real models, a found flag on search leaves and telling the final call
-that it reads partial results, is carried over and checked against fake
-models, which also count the calls. Every theorem below is extracted from the
+effect, with each call on a conversation of its own; it walks the recursion
+tree as a tree of fibers, one parallel collection at every node, as the Scala
+reproduction does, and its own recursion is well-founded too. What the Scala
+reproduction learned from runs against real models, a found flag on search
+leaves and telling the final call that it reads partial results, is carried
+over and checked against fake models, which also count the calls. A run is
+recorded to a cassette and replayed in continuous integration without a
+network, matched by request and not by order, and each run checks its count
+of model calls against the proved bound. Calls are retried with backoff,
+logged, capped in flight and rate-limited, and a soak with injected faults
+runs in continuous integration. Every theorem below is extracted from the
 Lean development and links to its source line.
 \end{abstract}
 
 \paragraph{How to read the links.}
 The small \rlm{Plan}{263} tags link to the Lean source on GitHub, pinned to
-commit \texttt{77a03b2}; names in sans serif, such as \nm{leaves\_le}, are the
-Lean names of the results. The development, \texttt{EleRlm}, is about 1{,}100
-lines of core Lean~4.36 (no Mathlib), of which 270 are the proved plan and 290
+commit \texttt{f8bf6b3}; names in sans serif, such as \nm{leaves\_le}, are the
+Lean names of the results. The development, \texttt{EleRlm}, is about 1{,}200
+lines of core Lean~4.36 (no Mathlib), of which 270 are the proved plan and 330
 the tests. Every theorem in it depends on at most Lean's standard axioms
 (\cref{app:table}). The proofs below are prose renderings of the Lean proofs;
 they are not themselves machine-checked, but each links to the declaration it
@@ -160,10 +165,13 @@ terminates.
   $\tau k^d$ has at most $k^d$ leaves, for the least such $d$
   (\cref{sec:bound}).
 \item An executor on a model effect, with each call on its own conversation,
-  all leaves in parallel fibers, and its own recursion well-founded
-  (\cref{sec:executor}); and the Scala reproduction's lessons from real
-  models, carried over and checked against fake models that count the calls
-  (\cref{sec:tests}).
+  the recursion tree walked as a tree of fibers, and its own recursion
+  well-founded (\cref{sec:executor}); and the Scala reproduction's lessons
+  from real models, carried over and checked against fake models that count
+  the calls (\cref{sec:tests}).
+\item Runs that can be trusted without a key: cassettes replayed by request,
+  the call bound checked on every run's trace, and retries, rate limits and
+  injected faults exercised in continuous integration (\cref{sec:running}).
 \end{itemize}
 
 \paragraph{Notation.}
@@ -188,14 +196,14 @@ $\rho$ with a continuation. Handlers are folds that remove one effect from
 the row. EleAi adds a model as an effect with one operation,
 \[
 \LLM = (\{\kw{complete}(q)\},\ \_ \mapsto \kw{Except}\,\kw{AiError}\,\kw{Completion}),
-\tag*{\eai{LLM}{111}}
+\tag*{\eai{LLM}{116}}
 \]
 and a conversation as state, $\Conv = \Var\,\kw{Context}$. A typed answer of
 type $\alpha$ is asked for, as in \texttt{kyo-ai}, by offering the model one
 tool, \texttt{result}, whose argument schema is derived from $\alpha$, and
 requiring it to call that tool \eai{AI}{182}. Providers (OpenAI-compatible
 servers, Anthropic, Gemini) are handlers that reinterpret $\LLM$ as HTTP. For
-tests, the handler $\kw{LLM.record}_f$ \eai{LLM}{146} answers every request
+tests, the handler $\kw{LLM.record}_f$ \eai{LLM}{152} answers every request
 with a pure function $f$ and returns the list of requests, so a run's model
 calls can be read and counted.
 
@@ -419,7 +427,7 @@ $n = 128{,}000$ and $\tau = 32{,}000$ the tree has $4 = 2^2$ leaves. It is an
 upper bound otherwise: for $n = 41$ and $\tau = 10$, $d = 3$ and the bound is
 $8$, but the tree has $5$ leaves, of lengths $6, 5, 10, 10, 10$, since the
 piece of length $20$ needs no third level. Both are checked by
-\texttt{\#guard} \rlm{Tests}{58}, \rlm{Tests}{62}. The paper's
+\texttt{\#guard} \rlm{Tests}{59}, \rlm{Tests}{63}. The paper's
 $N(n) = k^d + 1$ counts the leaves and the one root call as if the tree were
 always full.
 \end{example}
@@ -461,8 +469,8 @@ follows the Scala reproduction function for function.
 \paragraph{The only generation sites.}
 Two functions send $\LLM$, and both run on a conversation of their own:
 \begin{align*}
-\kw{subM}_\alpha(\mathit{sys}, x) &= \kw{AI.run}\,(\kw{system}(\mathit{sys}) \then \kw{genFor}_\alpha(x)) \tag*{\rlm{Rlm}{66}}\\
-\kw{subText}(\mathit{sys}, x) &= \kw{AI.run}\,(\kw{system}(\mathit{sys}) \then \kw{ask}(x)) \tag*{\rlm{Rlm}{74}}
+\kw{subM}_\alpha(\mathit{sys}, x) &= \kw{AI.run}\,(\kw{system}(\mathit{sys}) \then \kw{genFor}_\alpha(x)) \tag*{\rlm{Rlm}{69}}\\
+\kw{subText}(\mathit{sys}, x) &= \kw{AI.run}\,(\kw{system}(\mathit{sys}) \then \kw{ask}(x)) \tag*{\rlm{Rlm}{77}}
 \end{align*}
 $\kw{AI.run}$ handles $\Conv$ with an empty context and drops it afterwards,
 so the program is in the row $\Conv :: \rho$ only inside the call. No two
@@ -472,37 +480,54 @@ $\kw{subM}$ asks for a typed answer through the \texttt{result} tool;
 $\kw{subText}$ is a plain completion with no tool.
 
 \paragraph{Leaves.}
-A search leaf \rlm{Rlm}{90} asks for a $\kw{Finding} = \{\kw{found} :
+A search leaf \rlm{Rlm}{93} asks for a $\kw{Finding} = \{\kw{found} :
 \kw{Bool}, \kw{answer} : \kw{String}\}$ and contributes its answer if found
 and nothing otherwise; every other leaf is a plain completion. Leaves read the
 caller's text; calls that read combined partial results are given a different
 system message (\cref{sec:tests}).
 
-\paragraph{By levels.}
-The Scala executor forks a fiber per piece at every level. Ele's
-$\kw{collectAll}$ \ele{Collect}{46} does not nest: its result slots are one
-shared variable, and in the model the fiber that waits for the others waits
-for every fiber. The executor therefore runs the recursion by levels, with
-the same calls and results. For a text $p$ longer than $\tau$,
-$\phi$ \rlm{Rlm}{118}:
+\paragraph{A tree of fibers.}
+The Scala executor forks a fiber per piece at every level, and so does this
+one. A parameter $\mathit{par}$ runs a list of calls, either in parallel
+fibers with Ele's $\kw{collectAll}$ \ele{Collect}{51} or in sequence
+\rlm{Rlm}{53}, \rlm{Rlm}{57}. $\kw{mapTree}$ \rlm{Rlm}{109} walks a
+recursion tree: a leaf makes its call; a node runs its children through
+$\mathit{par}$, REDUCEs their results, and, for \emph{synth}, makes one more
+plain call if the combination fits $\tau$. For a text $p$ longer than $\tau$,
+$\phi$ \rlm{Rlm}{119}:
 \begin{enumerate}[nosep]
 \item builds the trees of the pieces of $\splitf_k(p)$, before any call;
-\item makes every leaf call at once through a parameter $\mathit{par}$,
-  either $\kw{collectAll}$ or a sequential traversal \rlm{Rlm}{47};
-\item reassembles the trees bottom up from the leaves' results
-  \rlm{Rlm}{105}: each node REDUCEs its children, and for \emph{synth} a node
-  whose combination fits $\tau$ makes one more plain call;
+\item runs $\kw{mapTree}$ on each of them through $\mathit{par}$;
 \item combines at the root, and makes the one typed call on the result, the
   evidence; or, if the evidence is still longer than $\tau$ but strictly
   shorter than $p$, recurses on it.
 \end{enumerate}
-If $\len p \le \tau$, $\phi$ makes the final call on $p$ directly.
+If $\len p \le \tau$, $\phi$ makes the final call on $p$ directly. With
+$\mathit{par} = \kw{collectAll}$, every node of the tree is a
+$\kw{collectAll}$ inside its parent's, so the collections nest, and a
+subtree's synthesis call starts as soon as its own leaves are done, without
+waiting for the rest of the tree.
 
-\begin{proposition}[Termination of $\phi$ \rlm{Rlm}{118}]
-$\phi$ is well-defined by well-founded recursion on $\len p$.
+This depends on a property of Ele that its first version lacked. Its
+$\kw{collectAll}$ kept results by position in one shared variable and waited
+with an operation that waits for \emph{every} fiber in the run, so a
+collection inside a fiber waited for its own parent. The first version of
+this executor therefore made every leaf call in one $\kw{collectAll}$ and
+reassembled the tree bottom up, level by level. Ele now gives fibers
+identities, keys results by fiber and joins exactly a collection's own
+children, and a $\kw{collectAll}$ of $\kw{collectAll}$s is a theorem on an
+example there \cite{elepaper}; the level-by-level reassembly is gone. The
+calls and results are the same, and every test of \cref{sec:tests} passed
+unchanged across the change.
+
+\begin{proposition}[Termination of $\phi$ \rlm{Rlm}{119}]
+$\kw{mapTree}$ is defined by recursion on the tree, and $\phi$ by
+well-founded recursion on $\len p$.
 \end{proposition}
 \begin{proof}
-The only recursive call is in the branch guarded by
+$\kw{mapTree}$ recurses only on the children of a node, through Lean's
+$\kw{attach}$, which gives each child with a proof that it is a member of the
+list. In $\phi$ the only recursive call is in the branch guarded by
 $\tau < \len e \wedge \len e < \len p$ for the evidence $e$; the guard is a
 named hypothesis, and its second half is the decreasing proof. The rest of
 $\phi$ calls only $\build$, whose termination is the previous section's.
@@ -535,7 +560,7 @@ build fails if any check does.
 A search leaf on a chunk without the answer tends to say so at length, so
 ``longest wins'' chose the non-answer over the real one. A leaf now answers
 with a $\kw{Finding}$; a non-answer contributes nothing, and \emph{best}
-chooses among real answers \rlm{Tests}{81}.
+chooses among real answers \rlm{Tests}{82}.
 
 \paragraph{Telling the root what it reads.}
 The root call, given only a bare partial result such as
@@ -543,14 +568,14 @@ The root call, given only a bare partial result such as
 were the document, and answered that it ``does not mention'' a code. Every
 call on combined results now gets a system message that says it reads
 partial results from a document it cannot see, and that ``this text'' in the
-task means the original document \rlm{Combinators}{165}, \rlm{Tests}{73}.
+task means the original document \rlm{Combinators}{165}, \rlm{Tests}{74}.
 
 \paragraph{Small local models.}
 \texttt{kyo-ai} asks for every answer, text included, through a forced tool
 call, and \texttt{llama.cpp}'s grammar for LFM2.5 admits prose before the
 call, so leaf-sized prompts got prose and no call. Here only typed calls
 force a tool, so a task that needs no typed answer runs on such a model: a
-fake that never calls a tool completes a classification \rlm{Tests}{284}.
+fake that never calls a tool completes a classification \rlm{Tests}{285}.
 LFM2.5's settings, a 32K window, a 512-token answer ceiling and temperature
 $0.3$, are in \texttt{Models}.
 
@@ -558,7 +583,7 @@ $0.3$, are in \texttt{Models}.
 A log of 1{,}200 lines, about 97{,}000 characters, hides ``The vault access
 code is 7319-ALPHA.'' at line 780, and a window of 20{,}000 tokens gives
 $\tau = 35{,}424$ characters, so $d = 2$. Against a fake that answers as a
-capable model would \rlm{Tests}{155}:
+capable model would \rlm{Tests}{156}:
 
 \begin{center}\small
 \begin{tabular}{@{}lll@{}}
@@ -579,6 +604,18 @@ Failing leaf, parallel & -- & the run fails with the leaf's error \\
 \noindent Every request in these runs has at most two messages, a system
 message and the input: each call is on a fresh conversation.
 
+\paragraph{Record, then replay in any order.}
+EleAi's cassettes \cite{elepaper} record each model call of a run, keyed by a
+hash of the request, and replay a run by key rather than by position. The
+parallel search run is taped under the capable fake, giving six entries and
+the code, and then replayed from its cassette with the entries
+\emph{reversed}: it gives the same answer from the same six calls
+\rlm{Tests}{309}, \rlm{Tests}{313}. The leaves of a parallel run finish in
+any order, so a replay by position would give a leaf another leaf's answer;
+by key, it cannot. The cassette survives its round trip through JSON lines,
+and the same run with a different question is a miss, an error, rather than
+a stale answer.
+
 %=============================================================================
 \section{Running it}\label{sec:running}
 %=============================================================================
@@ -586,12 +623,51 @@ message and the input: each call is on a fresh conversation.
 \texttt{lake exe ele-rlm} runs the demo against a real provider, chosen as
 for EleAi's command-line tool (an API key, or a local OpenAI-compatible
 server), or against Liquid's LFM2.5 on a local \texttt{llama-server}. The
-program runs on Ele's runtime, where fibers are Lean tasks and the model
-calls are HTTP requests. Continuous integration runs it against a fake
-OpenAI-compatible server that waits $300$\,ms per answer: the four leaf
-requests are in flight at once, and the run takes about $0.9$\,s against
-$1.9$\,s in sequence. It has not yet been run against a real model from this
-development.
+program runs on Ele's runtime, where fibers are Lean tasks, each on its own
+thread, and the model calls are HTTP requests. Continuous integration runs
+it against a fake OpenAI-compatible server that waits $300$\,ms per answer:
+the four leaf requests are in flight at once, and the run takes about
+$0.9$\,s against $1.9$\,s in sequence. It has not yet been run against a real
+model from this development. What surrounds the calls comes from Ele and
+EleAi \cite{elepaper}.
+
+\paragraph{The bound, checked on every run.}
+Every call is taped, so every run counts its model calls, live or replayed
+\rlm{Main}{151}. For a search, the plan's bound is one detection call, at
+most $k^d$ leaves and one root call, each typed call taking at most its
+number of iterations of completions; the run prints
+\texttt{calls: $N$ (tight: $k^d + 2$, bound: \dots)} and exits with an error,
+\texttt{BOUND BROKEN}, if $N$ exceeds it. Only search is checked, since the
+other operators may add synthesis calls. With
+\texttt{ELE\_CASSETTE\_RECORD} a run writes its cassette, and with
+\texttt{ELE\_CASSETTE\_REPLAY} it reads one instead of calling a provider,
+with no key and no network. Continuous integration records a run against
+the fake server, replays it with nothing listening and checks the same
+answer and the same \texttt{calls:} line, and replays every cassette
+committed to the repository; the first, from the fake server, is there.
+
+\paragraph{Retries, limits and faults.}
+Model calls are retried on rate limits, overload and server errors with
+capped exponential backoff and jitter, honouring the server's
+\texttt{Retry-After}, and every call, retry and failure is logged as a JSON
+line at the level \texttt{ELE\_LOG}. \texttt{RLM\_MAX\_INFLIGHT=$k$} caps the
+calls in flight with a semaphore and \texttt{RLM\_RATE=$r$} lets at most
+$r$ start a second, through a rate limiter whose spacing law is proved in
+Ele \rlm{Main}{69}. Against the fake server, which can refuse a request with
+a $429$ every $n$th time or whenever more than $n$ are in flight,
+continuous integration checks that:
+\begin{itemize}[nosep]
+\item through both the OpenAI and the Anthropic handler, with every third
+  request refused, the run finds the code and the log shows each retry and
+  its wait;
+\item with the server refusing more than two in flight, an uncapped run
+  meets two $429$s and retries them, while a run capped at two meets none;
+\item ten runs with $30\%$ of requests failing by injected faults, seeds $1$
+  to $10$, all find the code, and no \texttt{curl} process is left
+  running.
+\end{itemize}
+In a local run with \texttt{RLM\_RATE=4}, the six calls start about
+$250$\,ms apart.
 
 %=============================================================================
 \section{Limitations and future work}\label{sec:limits}
@@ -607,13 +683,18 @@ development.
 \item \textbf{Real models.} The accuracy bound (the paper's Theorem~3)
   concerns real models and is not addressed; neither is the cost bound,
   beyond counting calls. The development has not yet been run against a real
-  model.
+  model, and no cassette from one is committed; recording one is a single
+  run with a key.
 \item \textbf{Detection.} The Scala reproduction can route task detection to
   a decision model with calibrated probabilities (TypeSafe's Jev); here it is
   one typed call to the completion model.
-\item \textbf{Parallelism.} Running by levels makes the synthesis calls of
-  one level wait for every leaf. A nesting $\kw{collectAll}$ in Ele would let
-  each subtree proceed on its own.
+\item \textbf{Bounds on other tasks.} The call count is checked on runs
+  only for search; the other operators add synthesis calls whose number
+  depends on which nodes fit $\tau$, and a bound that counts them is not
+  yet stated.
+\item \textbf{Failures part way.} A failing leaf in a parallel run fails the
+  run once the other leaves finish; there is no partial answer. A streamed
+  answer cut after its first piece is not retried.
 \end{itemize}
 
 %=============================================================================
@@ -628,7 +709,7 @@ reproduces it on Kyo \cite{kyo}, where effect types separate the symbolic and
 neural layers, runs its leaves in parallel fibers, and documents what changed
 against real models; this paper is a port of it. Ele \cite{elepaper} is the
 effect system underneath, and its laws (handler fusion, state, typed errors,
-parallel collection) are proved there. Machine-checked work on neural
+parallel collection, retries, rate limits) are proved there. Machine-checked work on neural
 networks, such as TorchLean \cite{torchlean}, verifies the networks
 themselves; here the model is an opaque effect, and what is verified is the
 control structure around it.
