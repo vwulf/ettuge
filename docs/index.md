@@ -11,6 +11,20 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-15** · [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) (podcast) · *Scripts and Numerals*
+- **2026-12-15** · [The Lean Stack: Effects to Tensors](Essays/lean-stack) · *The Lean Stack*
+- **2026-12-15** · [λ-RLM in Lean, the paper](FP/rlm-paper.pdf) (PDF) · *The Lean Stack*
+- **2026-12-14** · [Funcformer in Lean, the paper](FP/funcformer-paper.pdf) (PDF) · *The Lean Stack*
+- **2026-12-14** · [Zero Speculation, checked against the stones](kannaDa/eke/zero-speculation-rebuttal) · *Scripts and Numerals*
+- **2026-12-14** · [Other roads to zero: Babylon, Greece, China, and India before the digit](kannaDa/eke/zero-other-origins) · *Scripts and Numerals*
+- **2026-12-14** · [Arithmetic Tensor Geometry Done Right](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right) · *Deep Dives*
+- **2026-12-13** · [Schanuel's conjecture (OpenAI, December 2026)](Deep-Dives/textbooks/openai-schanuel-conjecture) · *Deep Dives*
+- **2026-12-13** · [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) (podcast) · *No Magic*
+- **2026-12-12** · [Euclidean tensor geometry and what depends on it](Deep-Dives/math) · *Deep Dives*
+- **2026-12-12** · [Effects, provably: Ele, an application stack in Lean](FP/ele-effects) · *The Lean Stack*
+- **2026-12-12** · [Podcasts on Piṅgala, Mādhava and Bhāskara](Essays/read-the-verse#podcast) · *Read the Verse*
+- **2026-12-07** · [Read the Verse, almost: a surreal take on Bhāskara's 0/0](FP/bhaskara-read-the-verse) · *Read the Verse*
+- **2026-12-07** · [Bhāskara's 0/0, the paper](FP/bhaskara-paper.pdf) (PDF) · *Read the Verse*
 - **2026-12-06** · [Mādhava's series for π, the paper](FP/madhava-paper.pdf) (PDF) · *Read the Verse*
 - **2026-12-06** · [Piṅgala and Virahāṅka, the paper](FP/pingala-paper.pdf) (PDF) · *Read the Verse*
 - **2026-12-04** · [Kaṭapayādi phrases: do the number-words also mean something?](FP/katapayadi-phrases) · *Read the Verse*
@@ -34,6 +48,7 @@ Original writing, grouped into threads that cross each other: the scripts carry 
 - **[No Magic: Lean all the way down](Essays/no-magic)**: 1 + 2 + … + n = n(n+1)/2 from a hand proof to Lean's kernel, then rebuilt in MiniLean, a kernel small enough to read
 - **[Read the Verse: Indian mathematics](Essays/read-the-verse)**: Piṅgala, Virahāṅka and Mādhava read from the verse, turned into algorithms, and proved correct in Lean
 - **[Scripts and Numerals](Essays/scripts-and-numerals)**: from older scripts to Brāhmī to ಕ, and the Dravidian case for zero
+- **[The Lean Stack: Effects to Tensors](Essays/lean-stack)** *(work in progress)*: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to a Funcformer transformer, and next a Lean torch
 
 ---
 
