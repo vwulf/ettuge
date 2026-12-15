@@ -81,8 +81,9 @@ def runOn {α : Type} (src : Source) (calls : IO.Ref Nat) (tape : Option IO.FS.H
       (Exec.cons (Var.io limiter) (Exec.cons Console.io Exec.nil)))))))
   match src with
   | .live p pc =>
-    Http.withStreams fun streams =>
-      Runtime.run (Exec.cons (Http.io streams) rest)
+    Http.withStreams fun streams => do
+      let http ← Http.ioWithFaults streams
+      Runtime.run (Exec.cons http rest)
         (metered |> LLM.via p pc (fun _ => pure ()) |> Abort.run AiError)
   | .replay entries =>
     Runtime.run rest (metered |> Cassette.replay entries |> Abort.run AiError)

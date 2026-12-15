@@ -289,6 +289,44 @@ def backoffLog := viaFakeLog OpenAI.provider
 #guard (viaFakeLog OpenAI.provider (OpenAI.localServer "lfm2") (fun _ => .ok (okBody "hi"))
   (AI.ask "hello")).2.1.map (·.message) == ["llm.complete"]
 
+/-! ## Fault injection
+
+`Http.faulty` fails a share of requests between the provider handler and the
+(faked) network, drawing from the seeded `Random`, so each seed is one exact,
+replayable run. `Faults.sweep` runs the check over many seeds. -/
+
+def viaFaults {α : Type} (f : Faults) (seed : Nat) (p : Provider) (cfg : ProviderConfig)
+    (fake : Http.Request → Except HttpError Http.Response) (x : Pending (LLM :: ProvRow) α) :
+    List Log.Entry × Except AiError (Option α) :=
+  let (_, logs, _, r) := x |> LLM.via p cfg (fun d => Console.println d) |> Http.faulty f
+    |> Http.runWith fake |> Async.run 100000 |> AI.run |> Abort.run AiError |> Clock.runTest 0
+    |> Random.runSeeded seed.toUInt64 |> Log.run |> Console.run |> Pending.run
+  (logs, r)
+
+def askUnder (f : Faults) (retries : Nat) (seed : Nat) : List Log.Entry × Except AiError (Option String) :=
+  viaFaults f seed OpenAI.provider { OpenAI.localServer "lfm2" with retries }
+    (fun _ => .ok (okBody "hi")) (AI.ask "hello")
+
+def retriesIn (logs : List Log.Entry) : Nat := (logs.filter (·.message == "llm.retry")).length
+
+-- With 30% of requests failing (503s) and five retries, every one of 50
+-- seeded runs still answers, after 18 retries in all.
+#guard Faults.sweep (List.range 50) (fun s => (askUnder { failPct := 30 } 5 s).2 matches .ok (some "hi")) == []
+#guard ((List.range 50).map fun s => retriesIn (askUnder { failPct := 30 } 5 s).1).foldl (· + ·) 0 == 18
+-- Without retries, about 30% of the runs fail (15 of 50).
+#guard (Faults.sweep (List.range 50) fun s => (askUnder { failPct := 30 } 0 s).2 matches .ok (some "hi")).length == 15
+-- Transport errors (no connection) are retried too.
+#guard Faults.sweep (List.range 50)
+  (fun s => (askUnder { failPct := 30, transportPct := 100 } 5 s).2 matches .ok (some "hi")) == []
+-- When every request fails, the failure surfaces once retries run out.
+#guard (askUnder { failPct := 100 } 2 0).2 matches .error (.http (.status 503 _ _))
+#guard retriesIn (askUnder { failPct := 100 } 2 0).1 == 2
+-- A stream cut mid-body is an error, not a hang. It is not retried, since
+-- part of the answer may already have reached `onDelta`.
+#guard (viaFaults { cutPct := 100 } 0 OpenAI.provider { OpenAI.localServer "lfm2" with stream := true, retries := 2 }
+  (fun _ => .ok { status := 200, body := oaTextStream }) (AI.ask "hello")).2
+  matches .error (.http (.transport _))
+
 /-! ## The MCP server -/
 
 abbrev SRow := [Abort AiError]

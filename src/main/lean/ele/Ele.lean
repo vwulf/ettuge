@@ -19,6 +19,7 @@ import Ele.Files
 import Ele.Config
 import Ele.Meter
 import Ele.Http
+import Ele.Faults
 import Ele.Sse
 import Ele.Examples
 import Ele.RuntimeExamples
