@@ -11,5 +11,6 @@ import Ele.Chan
 import Ele.Collect
 import Ele.Runtime
 import Ele.Http
+import Ele.Sse
 import Ele.Examples
 import Ele.RuntimeExamples

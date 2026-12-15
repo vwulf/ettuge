@@ -42,6 +42,9 @@ namespace Ele
 
 inductive ConsoleOp where
   | println : String → ConsoleOp
+  /-- Print without a line break, for text that arrives in pieces (a model's
+  streamed answer). -/
+  | print : String → ConsoleOp
 
 abbrev Console : Sig := { Op := ConsoleOp, Ret := fun _ => Unit }
 
@@ -49,15 +52,22 @@ namespace Console
 def println {es : List Sig} [Member Console es] (s : String) : Pending es Unit :=
   send Console (.println s)
 
-/-- Collect printed lines instead of printing: a pure handler for tests. -/
+def print {es : List Sig} [Member Console es] (s : String) : Pending es Unit :=
+  send Console (.print s)
+
+/-- Collect printed text instead of printing: a pure handler for tests.
+Each `println`, and each `print`, is one entry. -/
 def run {es es' : List Sig} {α : Type} [Remove Console es es'] (x : Pending es α) :
     Pending es' (List String × α) :=
   Pending.handleS (e := Console) (fun acc a => .pure (acc.reverse, a))
-    (fun acc o k => match o with | .println s => k (s :: acc) ()) [] x
+    (fun acc o k => match o with
+      | .println s => k (s :: acc) ()
+      | .print s => k (s :: acc) ()) [] x
 
 /-- Print for real. -/
 def io : (o : Console.Op) → IO (Console.Ret o)
   | .println s => IO.println s
+  | .print s => do IO.print s; (← IO.getStdout).flush
 end Console
 
 /-- Perform `Var σ`'s operations on a shared reference; `update` is atomic. -/
