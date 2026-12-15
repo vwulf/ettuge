@@ -29,7 +29,7 @@ Seven witnesses carry the story. Read in date order, they show the zero as a wor
 | [Lokavibhāga](https://en.wikipedia.org/wiki/Lokavibhaga) colophon | 25 Aug 458 CE (Śaka 380) | Pāṭalika near Kāñcī, 22nd year of Siṃhavarman; Sanskrit Jain cosmology | Place-value numbers in words, e.g. *pañcabhyaḥ khalu śūnyebhyaḥ paraṃ dve sapta cāmbaraṃ ekaṃ trīṇi ca rūpaṃ ca*: five zeros, then 2, 7, sky (0), 1, 3, 1, read from the units up = 13,107,200,000 | Words (*śūnya*, *ambara*) |
 | Subandhu, *Vāsavadattā* | late 6th c. | Sanskrit prose romance | Stars scattered on the night sky likened to *śūnya-bindu*, zero dots | Dot (metaphor) |
 | [Kedukan Bukit](https://en.wikipedia.org/wiki/Kedukan_Bukit_inscription) | Śaka 604 or 605 = 682/683 CE | Palembang, Sumatra; Old Malay; Pallava script | *svasti śrī śakavarṣātīta 605 ekādaśī śuklapakṣa vulan vaiśākha*: "Hail! 605 Śaka years elapsed, the 11th of the bright fortnight, month Vaiśākha" | Small hollow circle |
-| K-127, Sambor-on-Mekong | Śaka 605 = 683 CE | Cambodia; Old Khmer; Southern Brāhmī derivative | "The Śaka era reached year 605 on the fifth day of the waning moon" (Aczel's rendering), then a record of slaves, five pairs of oxen and white rice | Dot |
+| K-127, Sambor-on-Mekong | Śaka 605 = 683 CE (Cœdès), or 604 = 682/683 CE (Soutif 2009; [below](#k127)) | Cambodia; Old Khmer; Southern Brāhmī derivative | "The Śaka era reached year 605 on the fifth day of the waning moon" (Aczel's rendering), then a record of slaves, five pairs of oxen and white rice | Dot |
 | [Bakhshālī manuscript](https://en.wikipedia.org/wiki/Bakhshali_manuscript) | Folios carbon-dated 224–383, 680–779 and 885–993 CE | Birch bark, Gandhāra region; Śāradā script | Place-value arithmetic with a dot placeholder called *śūnya-bindu* | Dot |
 | Gwalior, Caturbhuja temple | Vikrama 933 = 876 CE | Madhya Pradesh; Sanskrit; Siddhamātṛkā | A garden 270 × 187 *hasta*s and 50 garlands a day for the temple | Small circle |
 
@@ -37,13 +37,13 @@ Two readings matter most. First, the K-127 zero is a dot and the Kedukan Bukit z
 
 ### K-127, read from the museum photo {#k127}
 
-A [photograph of K-127 at the National Museum of Cambodia](https://commons.wikimedia.org/wiki/File:03-National_Museum_of_Cambodia-nX-1.jpg) shows the stone broken at the top. The date sits in the third surviving line, near the left edge. Read glyph by glyph, it says *[ca]ka parigraha* 6 · 5 *pañcamī …*, which matches Cœdès's *caka parigraha 605 pañcamī roc*, "the Śaka era reached 605, on the fifth [of the waning moon]".
+A [photograph of K-127 at the National Museum of Cambodia](https://commons.wikimedia.org/wiki/File:03-National_Museum_of_Cambodia-nX-1.jpg) shows the stone broken at the top. The date sits in the third surviving line, near the left edge. Read glyph by glyph, it says *[ca]ka parigraha* 6 · ? *pañcamī …*. Cœdès (1931) read this as *caka parigraha 605 pañcamī roc*, "the Śaka era reached 605, on the fifth [of the waning moon]".
 
 - **The 6** is the spiral-shaped Old Khmer numeral.
-- **The 0** is a single round dot, cut at mid-height between the 6 and the 5. It is a solid point, not a ring.
-- **The 5** follows at full letter height, and *pañcamī* starts after it.
+- **The 0** is a single round dot, cut at mid-height between the 6 and the last digit. It is a solid point, not a ring.
+- **The last digit is disputed.** Dominique Soutif's 2009 thesis re-reads it, and the last digit of the Palembang (Kedukan Bukit) date, as **4**. On his reading both stones say Śaka **604** (682/683 CE), and Cœdès's 5 was a consistent misreading ([Goodall on the Indology list, quoting Soutif](https://list.indology.info/pipermail/indology/2017-June/046121.html)). The photo is not sharp enough to decide between the Old Khmer 4 and 5.
 
-So the zero in the oldest dated stone is a free-standing dot, carved like a digit in the digit row. It is not attached to any letter, as an anusvāra or a virāma would be. The *bindu* name for a zero describes it exactly.
+Either way, the zero in the oldest dated stone is a free-standing dot, carved like a digit in the digit row. It is not attached to any letter, as an anusvāra or a virāma would be. The *bindu* name for a zero describes it exactly. If Soutif is right, the Cambodian dot and the Sumatran circle share the same year, 604, which makes the "same year, two shapes" point even sharper.
 
 ### Chandravalli, read from the eye-copy {#chandravalli}
 
@@ -105,7 +105,8 @@ A narrower thesis stands up and is more interesting than the original: the zero 
 Five sources would settle the open rows, in the way the [Bhāskara](../../FP/bhaskara-read-the-verse) verses were read from the original.
 
 - [x] **K-127 photo** ([museum photograph](https://commons.wikimedia.org/wiki/File:03-National_Museum_of_Cambodia-nX-1.jpg)): date line read [above](#k127); the zero is a solid mid-height dot.
-- [ ] **K-127 estampage** (Cœdès 1931, *BSOAS* 6; EFEO rubbings): confirm the reading of the whole line, including the broken first letter.
+- [ ] **Soutif 2009 thesis (HAL tel-01355425)**: his edited text of K-127 and the case for reading 604, not 605.
+- [ ] **K-127 estampage** (Cœdès 1931, *BSOAS* 6; EFEO rubbings): confirm the last digit and the broken first letter.
 - [ ] **Kedukan Bukit photo**: settle 604 vs 605 and draw the circle zero beside the K-127 dot.
 - [x] **Chandravalli eye-copy** ([Commons](https://commons.wikimedia.org/wiki/File:4th_century_CE_Chandravalli_inscription_of_Mayurasarman,_Brahmi,_Prakrit_and_Sanskrit,_tank_near_Bhairavesvara_temple_2.jpg)): read [above](#chandravalli). The side dot is an anusvāra, not a virāma.
 - [ ] **Chandravalli stone photograph or rubbing** (Mysore Archaeological Report, 1929): confirm the eye-copy's dots on the stone itself.
