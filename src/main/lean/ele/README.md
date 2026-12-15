@@ -192,6 +192,18 @@ def synthAll : Pending Par (List Nat) :=
 -- finish and "chunk 2 failed" is raised afterwards
 ```
 
+**Fiber trees.** Every fiber has an id and a parent. `Async.forkWith child`
+starts a child that knows its own id and gives the parent that id;
+`Async.join ids` waits for exactly those fibers; `Async.interrupt ids` stops
+them and all their descendants. `collectAll` keys each result by its fiber's
+id and joins only its own children, so it nests: λ-RLM's MAP runs as a tree
+of fibers, each node's `collectAll` inside its parent's. On the pure scheduler
+an interrupted fiber is dropped from the queue at once; on the runtime a fiber
+checks before each operation, so a call already in flight finishes first.
+Each runtime fiber has its own thread (`Task.Priority.dedicated`), so a
+blocking call (a `curl` subprocess, a file read) does not starve the other
+fibers of Lean's worker pool.
+
 ## Channels
 
 `Chan τ` passes values of type `τ` between fibers, through typed handles
@@ -570,7 +582,7 @@ that the four leaves were in flight at once.
 | Emit | for any row with `Emit ω`: `runFrom acc (emit w *> k ()) = runFrom (w :: acc) (k ())`; `runForeach f (emit w *> k ()) = f w *> runForeach f (k ())` |
 | Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
 | Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first; `run_ensureAll_pure`, `run_ensureAll_fail`: any number of finalizers each run exactly once, in reverse order of registration, on success and on failure |
-| Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step |
+| Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step; `nested_collect` (Examples): a `collectAll` of `collectAll`s gives every result and leaves no slot behind |
 | EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
 | Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back |
 | Sse | a comment line leaves the event being read as it was (`feed_comment`) |
