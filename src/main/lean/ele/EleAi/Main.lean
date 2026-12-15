@@ -160,8 +160,9 @@ def ask (provider model : Option String) (stream : Bool) (servers : List ServerC
       |> AI.run |> Abort.run AiError
     -- Streams left open and the MCP servers are stopped however the run ends.
     let r ← try
-        Http.withStreams fun streams =>
-          Runtime.run (Exec.cons (Http.io streams) (Exec.cons (McpRpc.io conns)
+        Http.withStreams fun streams => do
+          let http ← Http.ioWithFaults streams
+          Runtime.run (Exec.cons http (Exec.cons (McpRpc.io conns)
             (Exec.cons Clock.io (Exec.cons Random.io (Exec.cons (Log.io logLvl) (Exec.cons Console.io Exec.nil))))))
             program
       finally

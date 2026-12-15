@@ -60,8 +60,9 @@ def runOn {α : Type} (p : Provider) (pc : ProviderConfig) (program : Pending Ro
     let sem ← Semaphore.make (if cap = 0 then 1000 else cap)
     program |> LLM.rateLimited |> LLM.capped sem
   let lvl ← logLevel
-  Http.withStreams fun streams =>
-    Runtime.run (Exec.cons (Http.io streams) (Exec.cons (Var.io slots) (Exec.cons Clock.io
+  Http.withStreams fun streams => do
+    let http ← Http.ioWithFaults streams
+    Runtime.run (Exec.cons http (Exec.cons (Var.io slots) (Exec.cons Clock.io
       (Exec.cons Random.io (Exec.cons (Log.io lvl) (Exec.cons (Chan.io chans)
         (Exec.cons (Var.io limiter) (Exec.cons Console.io Exec.nil))))))))
       (metered |> LLM.via p pc (fun _ => pure ()) |> Abort.run AiError)

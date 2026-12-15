@@ -330,6 +330,22 @@ JSON lines on stderr, from the level in `ELE_LOG` (`warn` by default). CI runs
 both the OpenAI-compatible and the Anthropic handler, and checks the log shows
 each retry with its wait.
 
+## Fault injection
+
+`Http.faulty f` sits between a handler and the network and fails a share of
+requests (a 503 or a transport error) or cuts streams short, drawing from
+`Random`, so a seed replays one exact run. `Faults.sweep seeds check` runs a
+check over many seeds and lists the ones that fail: a dependency-free stand-in
+for property tests. In `EleAi.Tests`, 50 seeded runs with 30% of requests
+failing and five retries all answer (18 retries in all); without retries, 15
+of the 50 fail. A stream cut mid-body is an error rather than a hang, and is
+not retried, since part of the answer may already have been shown.
+
+At the `IO` edge, `Http.faultyIO` wraps the real handler, and `ele-ai ask` and
+`ele-rlm` turn it on with `ELE_FAULTS=pct` (`ELE_FAULTS_CUT=pct` for stream
+cuts, `ELE_FAULTS_SEED`). CI soaks `ele-rlm` on ten seeds at 30% and checks
+each run still finds the needle and no `curl` is left running.
+
 ## Meters, budgets and breakers
 
 `Ele.Meter` has the two limits model APIs impose. A `Semaphore` is a channel
@@ -640,6 +656,7 @@ that the four leaves were in flight at once.
 | Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step; `nested_collect` (Examples): a `collectAll` of `collectAll`s gives every result and leaves no slot behind |
 | EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
 | Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back; `run_bounded_full`: a second send to a full channel of capacity 1, with no receiver, never returns |
+| Faults | `faulty_none_send`: with no faults configured, a request reaches the real handler unchanged |
 | Config | `runWith_get_bind`: a `get` is answered from the list; `Layer.provide_fail`: a layer that fails to build never runs the program |
 | Sse | a comment line leaves the event being read as it was (`feed_comment`) |
 | EleRlm | `flatten_split`, `length_split_le`, `length_lt_of_mem_split`: SPLIT keeps the text, makes at most `k` pieces, each shorter; `flatten_leaves`: the leaves read the text once, in order; `length_le_of_mem_leaves`: each fits `τ`; `leaves_le`: at most `kᵈ` leaves for the planned depth `d` (Theorem 1) |

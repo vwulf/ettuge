@@ -134,6 +134,20 @@ jobs:
           cat fake-429.log | grep 429
 
 
+      - name: Soak under injected faults (ELE_FAULTS)
+        # 30% of requests fail with an injected 503, on ten seeds. Every run must still find the
+        # needle through retries, and no curl process may be left behind.
+        run: |
+          FAKE_PORT=3919 node EleRlm/fake-model.js 2> fake-soak.log &
+          sleep 1
+          for i in $(seq 1 10); do
+            out=$(ELE_FAULTS=30 ELE_FAULTS_SEED=$i ELE_AI_PROVIDER=local ELE_AI_BASE_URL=http://127.0.0.1:3919 \
+                  timeout 180 .lake/build/bin/ele-rlm 2> soak-$i.log)
+            echo "seed $i: $(grep -c '"msg":"llm.retry"' soak-$i.log) retries"
+            echo "$out" | grep -q 'RESULT: needle found' || { echo "$out"; cat soak-$i.log; exit 1; }
+          done
+          if pgrep -x curl; then echo "curl left running"; exit 1; fi
+
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
