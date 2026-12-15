@@ -111,34 +111,86 @@ partial def awaitTasks (children : Children) : IO Unit := do
     | .error e => throw e
   awaitTasks children
 
-/-- Run one fiber. `none` means the fiber ended with `done`. -/
-def runFiber [r : Remove Async es es'] (ex : Exec es') (children : Children) :
+/-- What every fiber of a run shares: the next fiber id, each fiber's task
+and parent, and the fibers that were interrupted. -/
+structure Ctx where
+  next        : IO.Ref Nat
+  tasks       : IO.Ref (List (Nat × Task (Except IO.Error Unit)))
+  parents     : IO.Ref (List (Nat × Nat))
+  interrupted : IO.Ref (List Nat)
+
+def Ctx.new : IO Ctx := do
+  pure { next := ← IO.mkRef 1, tasks := ← IO.mkRef [], parents := ← IO.mkRef [],
+         interrupted := ← IO.mkRef [] }
+
+/-- Whether fiber `id`, or one of its ancestors, was interrupted. -/
+def Ctx.stopped (ctx : Ctx) (id : Nat) : IO Bool := do
+  let gone ← ctx.interrupted.get
+  if gone.isEmpty then return false
+  let parents ← ctx.parents.get
+  -- Walk up at most as many steps as there are fibers.
+  let mut cur := id
+  for _ in [0:parents.length + 1] do
+    if gone.contains cur then return true
+    match parents.lookup cur with
+    | some p => if p == cur then return false else cur := p
+    | none => return false
+  return false
+
+/-- Wait for the fibers `ids`. -/
+def Ctx.join (ctx : Ctx) (ids : List Nat) : IO Unit := do
+  for (i, t) in ← ctx.tasks.get do
+    if ids.contains i then
+      match ← IO.wait t with
+      | .ok _ => pure ()
+      | .error e => throw e
+
+/-- Run one fiber, `self`. `none` means the fiber ended with `done`, or was
+interrupted: before each operation it checks whether it or an ancestor was. -/
+def runFiber [r : Remove Async es es'] (ex : Exec es') (ctx : Ctx) (self : Nat) (children : Children) :
     Pending es α → IO (Option α)
   | .pure a => pure (some a)
-  | .suspend u k =>
+  | .suspend u k => do
+    if ← ctx.stopped self then return none
     match r.view u with
     | .hit o h =>
-      match o, h with
-      | .fork, h => do
+      -- Start a child fiber with id `id` running `c`, on its own thread, so
+      -- that a blocking call in one fiber does not starve the others.
+      let start (id : Nat) (body : Children → IO Unit) : IO Unit := do
+        ctx.parents.modify ((id, self) :: ·)
         let mine ← IO.mkRef []
-        let t ← IO.asTask do
-          let _ ← runFiber ex mine (k (cast h.symm true))
+        let t ← IO.asTask (prio := .dedicated) do
+          body mine
           awaitTasks mine
         children.modify (t :: ·)
-        runFiber ex children (k (cast h.symm false))
-      | .yield, h    => do IO.sleep 0; runFiber ex children (k (cast h.symm ()))
-      | .sleep ms, h => do IO.sleep ms.toUInt32; runFiber ex children (k (cast h.symm ()))
+        ctx.tasks.modify ((id, t) :: ·)
+      match o, h with
+      | .fork, h => do
+        let id ← ctx.next.modifyGet fun n => (n, n + 1)
+        start id fun mine => do let _ ← runFiber ex ctx id mine (k (cast h.symm true))
+        runFiber ex ctx self children (k (cast h.symm false))
+      | .spawn, h => do
+        let id ← ctx.next.modifyGet fun n => (n, n + 1)
+        start id fun mine => do let _ ← runFiber ex ctx id mine (k (cast h.symm (true, id)))
+        runFiber ex ctx self children (k (cast h.symm (false, id)))
+      | .yield, h    => do IO.sleep 0; runFiber ex ctx self children (k (cast h.symm ()))
+      | .sleep ms, h => do IO.sleep ms.toUInt32; runFiber ex ctx self children (k (cast h.symm ()))
       | .done, _     => pure none
-      | .awaitAll, h => do awaitTasks children; runFiber ex children (k (cast h.symm ()))
+      | .awaitAll, h => do awaitTasks children; runFiber ex ctx self children (k (cast h.symm ()))
+      | .join ids, h => do ctx.join ids; runFiber ex ctx self children (k (cast h.symm ()))
+      | .interrupt ids, h => do
+        ctx.interrupted.modify (ids ++ ·)
+        runFiber ex ctx self children (k (cast h.symm ()))
     | .miss u' h => do
       let x ← ex u'
-      runFiber ex children (k (cast h.symm x))
+      runFiber ex ctx self children (k (cast h.symm x))
 
 /-- Run `x` as the main fiber on real tasks, performing the other effects
 with `ex`. Returns when every fiber has ended, with the main fiber's result. -/
 def run [Remove Async es es'] (ex : Exec es') (x : Pending es α) : IO (Option α) := do
   let children ← IO.mkRef []
-  let r ← runFiber ex children x
+  let ctx ← Ctx.new
+  let r ← runFiber ex ctx 0 children x
   awaitTasks children
   pure r
 

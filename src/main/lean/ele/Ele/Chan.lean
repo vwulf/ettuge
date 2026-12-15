@@ -62,50 +62,74 @@ def send [Member (Chan τ) es] (c : ChanId τ) (v : τ) : Pending es Unit :=
 /-- Take the oldest value from a channel, waiting until there is one. -/
 def recv [Member (Chan τ) es] (c : ChanId τ) : Pending es τ := Ele.send (Chan τ) (.recv c)
 
-/-- Remove the first entry waiting on `c`. -/
-def takeWaiter {β : Type} (c : ChanId τ) : List (ChanId τ × β) → Option (β × List (ChanId τ × β))
+/-- A fiber waiting on a channel: the channel, the fiber's id and parent,
+and what it does with the value. -/
+structure Waiter (es : List Sig) (τ α : Type) where
+  chan   : ChanId τ
+  id     : Nat
+  parent : Nat
+  resume : τ → Pending es α
+
+/-- Remove the first fiber waiting on `c`. -/
+def takeWaiter {es : List Sig} {α : Type} (c : ChanId τ) : List (Waiter es τ α) → Option (Waiter es τ α × List (Waiter es τ α))
   | [] => none
-  | (c', w) :: ws =>
-    if c'.id == c.id then some (w, ws) else (takeWaiter c ws).map fun (w', ws') => (w', (c', w) :: ws')
+  | w :: ws =>
+    if w.chan.id == c.id then some (w, ws) else (takeWaiter c ws).map fun (w', ws') => (w', w :: ws')
 
 /-- The scheduler of `Async.run`, also handling channels. Besides the ready
-queue it keeps the fibers waiting on a channel (oldest first, with the main
-flag) and each channel's buffer, indexed by its number. -/
+queue it keeps the fibers waiting on a channel (oldest first) and each
+channel's buffer, indexed by its number. -/
 def step [ra : Remove Async es es₁] [rc : Remove (Chan τ) es₁ es₂] :
-    Nat → Option α → List (Bool × Pending es α) → List (ChanId τ × Bool × (τ → Pending es α)) →
+    Nat → Option α → Nat → List (Nat × Nat) → List (Async.Fiber es α) → List (Waiter es τ α) →
       List (List τ) → Pending es₂ (Option α)
-  | _, res, [], _, _ => .pure res
-  | 0, _, _ :: _, _, _ => .pure none
-  | n + 1, res, (isMain, .pure a) :: rest, waiting, bufs =>
-    step n (if isMain then some a else res) rest waiting bufs
-  | n + 1, res, (isMain, .suspend u k) :: rest, waiting, bufs =>
+  | _, res, _, _, [], _, _ => .pure res
+  | 0, _, _, _, _ :: _, _, _ => .pure none
+  | n + 1, res, next, tree, ⟨id, _, .pure a⟩ :: rest, waiting, bufs =>
+    step n (if id == 0 then some a else res) next tree rest waiting bufs
+  | n + 1, res, next, tree, ⟨id, par, .suspend u k⟩ :: rest, waiting, bufs =>
     match ra.view u with
     | .hit o h =>
       match o, h with
       | .fork, h =>
-        step n res ((isMain, k (cast h.symm false)) :: rest ++ [(false, k (cast h.symm true))]) waiting bufs
-      | .yield, h    => step n res (rest ++ [(isMain, k (cast h.symm ()))]) waiting bufs
-      | .sleep _, h  => step n res (rest ++ [(isMain, k (cast h.symm ()))]) waiting bufs
-      | .done, _     => step n res rest waiting bufs
+        step n res (next + 1) ((next, id) :: tree)
+          (⟨id, par, k (cast h.symm false)⟩ :: rest ++ [⟨next, id, k (cast h.symm true)⟩]) waiting bufs
+      | .spawn, h =>
+        step n res (next + 1) ((next, id) :: tree)
+          (⟨id, par, k (cast h.symm (false, next))⟩ :: rest ++ [⟨next, id, k (cast h.symm (true, next))⟩])
+          waiting bufs
+      | .yield, h    => step n res next tree (rest ++ [⟨id, par, k (cast h.symm ())⟩]) waiting bufs
+      | .sleep _, h  => step n res next tree (rest ++ [⟨id, par, k (cast h.symm ())⟩]) waiting bufs
+      | .done, _     => step n res next tree rest waiting bufs
       | .awaitAll, h =>
-        if rest.isEmpty then step n res [(isMain, k (cast h.symm ()))] waiting bufs
-        else step n res (rest ++ [(isMain, .suspend u k)]) waiting bufs
+        if rest.isEmpty then step n res next tree [⟨id, par, k (cast h.symm ())⟩] waiting bufs
+        else step n res next tree (rest ++ [⟨id, par, .suspend u k⟩]) waiting bufs
+      | .join ids, h =>
+        if rest.any (fun f => ids.contains f.id) || waiting.any (fun w => ids.contains w.id) then
+          step n res next tree (rest ++ [⟨id, par, .suspend u k⟩]) waiting bufs
+        else step n res next tree (⟨id, par, k (cast h.symm ())⟩ :: rest) waiting bufs
+      | .interrupt ids, h =>
+        let gone := Async.descendants tree ids
+        let rest' := rest.filter fun f => !gone.contains f.id
+        let waiting' := waiting.filter fun w => !gone.contains w.id
+        if gone.contains id then step n res next tree rest' waiting' bufs
+        else step n res next tree (⟨id, par, k (cast h.symm ())⟩ :: rest') waiting' bufs
     | .miss u₁ h₁ =>
       match rc.view u₁ with
       | .hit o h₂ =>
         let k' := fun x => k (cast h₁.symm (cast h₂.symm x))
         match o, k' with
-        | .make, k' => step n res ((isMain, k' ⟨bufs.length⟩) :: rest) waiting (bufs ++ [[]])
+        | .make, k' => step n res next tree (⟨id, par, k' ⟨bufs.length⟩⟩ :: rest) waiting (bufs ++ [[]])
         | .send c v, k' =>
           match takeWaiter c waiting with
-          | some ((m, w), waiting') => step n res ((isMain, k' ()) :: rest ++ [(m, w v)]) waiting' bufs
-          | none => step n res ((isMain, k' ()) :: rest) waiting (bufs.set c.id (bufs.getD c.id [] ++ [v]))
+          | some (w, waiting') =>
+            step n res next tree (⟨id, par, k' ()⟩ :: rest ++ [⟨w.id, w.parent, w.resume v⟩]) waiting' bufs
+          | none => step n res next tree (⟨id, par, k' ()⟩ :: rest) waiting (bufs.set c.id (bufs.getD c.id [] ++ [v]))
         | .recv c, k' =>
           match bufs.getD c.id [] with
-          | v :: vs => step n res ((isMain, k' v) :: rest) waiting (bufs.set c.id vs)
-          | []      => step n res rest (waiting ++ [(c, isMain, k')]) bufs
+          | v :: vs => step n res next tree (⟨id, par, k' v⟩ :: rest) waiting (bufs.set c.id vs)
+          | []      => step n res next tree rest (waiting ++ [⟨c, id, par, k'⟩]) bufs
       | .miss u₂ h₂ =>
-        .suspend u₂ fun x => step n res ((isMain, k (cast h₁.symm (cast h₂.symm x))) :: rest) waiting bufs
+        .suspend u₂ fun x => step n res next tree (⟨id, par, k (cast h₁.symm (cast h₂.symm x))⟩ :: rest) waiting bufs
 
 /-- Run `x` as the main fiber, with fibers and channels, for at most `fuel`
 steps. The channels' type is given explicitly, as with `Abort.run ε`.
@@ -113,7 +137,7 @@ The run ends when no fiber can run any more: all have ended, or the
 rest are waiting on channels. Its result is the main fiber's. -/
 def run (τ : Type) [Remove Async es es₁] [Remove (Chan τ) es₁ es₂] (fuel : Nat) (x : Pending es α) :
     Pending es₂ (Option α) :=
-  step (τ := τ) fuel none [(true, x)] [] []
+  step (τ := τ) fuel none 1 [] [⟨0, 0, x⟩] [] []
 
 /-! ## Laws -/
 
@@ -128,7 +152,7 @@ theorem run_make_recv (n : Nat) (k : τ → Pending [Async, Chan τ] α) :
 theorem run_send_recv (n : Nat) (v : τ) (k : τ → Pending [Async, Chan τ] α) :
     run τ (es₁ := [Chan τ]) (es₂ := []) (n + 3)
       ((make (τ := τ)).bind fun c => (send c v).bind fun _ => (recv c).bind k) =
-      step (τ := τ) (es₁ := [Chan τ]) n none [(true, k v)] [] [[]] := by
+      step (τ := τ) (es₁ := [Chan τ]) n none 1 [] [⟨0, 0, k v⟩] [] [[]] := by
   rfl
 
 /-! ## On the real runtime -/
