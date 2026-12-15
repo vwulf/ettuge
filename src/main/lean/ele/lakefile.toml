@@ -1,6 +1,6 @@
 name = "ele"
 version = "0.1.0"
-defaultTargets = ["Ele", "EleTts", "ele-tts", "EleAi", "ele-ai"]
+defaultTargets = ["Ele", "EleTts", "ele-tts", "EleAi", "ele-ai", "EleRlm", "ele-rlm"]
 
 # A Kyo-inspired effect system, stepped through for understanding:
 # a total reference model first, performance later. Core Lean only.
@@ -27,3 +27,13 @@ globs = ["EleAi.*"]
 [[lean_exe]]
 name = "ele-ai"
 root = "EleAi.Main"
+
+# λ-RLM (recursive long-context reasoning) on EleAi: the port of kyo-lambda-rlm.
+[[lean_lib]]
+name = "EleRlm"
+globs = ["EleRlm.*"]
+
+# lake exe ele-rlm: hide a fact in a long log and find it with λ-RLM.
+[[lean_exe]]
+name = "ele-rlm"
+root = "EleRlm.Main"

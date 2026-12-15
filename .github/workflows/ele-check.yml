@@ -63,6 +63,15 @@ jobs:
           echo "$out" | grep -q 'era: EleAi.Mcp.Era.modern'
           echo "$out" | grep -q 'pingala_count → "89"'
 
+      - name: λ-RLM end to end (ele-rlm against a fake model)
+        run: |
+          node EleRlm/fake-model.js 2> fake-model.log &
+          sleep 1
+          out=$(ELE_AI_PROVIDER=local ELE_AI_BASE_URL=http://127.0.0.1:3913 timeout 120 .lake/build/bin/ele-rlm)
+          echo "$out"; cat fake-model.log
+          echo "$out" | grep -q 'RESULT: needle found'
+          grep -q 'inflight-max=4' fake-model.log
+
 
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'

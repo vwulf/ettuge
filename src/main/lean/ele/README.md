@@ -428,6 +428,54 @@ tools (Piṅgala's count of metres, a word count, addition); to use them from
 Claude Code, run `claude mcp add ele -- lake exe ele-ai mcp-serve` in this
 directory.
 
+## λ-RLM (`EleRlm`)
+
+A port of [kyo-lambda-rlm](https://github.com/vwulf/kyo-lambda-rlm), the Kyo
+reproduction of λ-RLM (Roy et al., *The Y-Combinator for LLMs*,
+[arXiv:2603.20105](https://arxiv.org/abs/2603.20105)): answer a question
+about a text longer than the model's window by a fixed recursion, splitting
+until each piece fits, asking the model only at the leaves and the root, and
+combining the answers symbolically.
+
+| Layer | kyo-lambda-rlm | `EleRlm` |
+|---|---|---|
+| Combinators (SPLIT, PEEK, CONCAT, CROSS, REDUCE) | pure Scala | pure Lean, `Combinators`; SPLIT's laws proved in `Plan` |
+| Planner (k, τ, d) | `PlanParams` | the same, with `d` the least depth with `n ≤ τ·kᵈ` |
+| Recursion | named recursion, argued to terminate | the tree `build` and the executor `phi`, both well-founded, so Lean checks termination |
+| Call count `N(n) = kᵈ + 1` (Theorem 1) | a formula, tested | `leaves_le`: at most `kᵈ` leaves, proved; counted on runs by `LLM.record` |
+| Neural calls | `< LLM`, fresh `AI` per call | `subM`/`subText`, each on its own conversation (`AI.run`) |
+| MAP in parallel | a fiber per piece, nested | every leaf at once in one `collectAll`, then the tree put back together by levels |
+| Task detection | `Decider.choose`, Jev optional | one typed call with the same state and option descriptions; no Jev |
+
+**Proved** (`EleRlm/Plan.lean`): SPLIT's pieces concatenate back to the text
+and number at most `k`; each is strictly shorter, so the recursion
+terminates; the tree's leaves read the text exactly once, in order, each
+within `τ`; and there are at most `kᵈ` of them.
+
+**Ported from the live runs**: a Search leaf answers with a `found` flag and
+contributes nothing when it is false, so long non-answers cannot beat the
+real one (kyo-lambda-rlm issue #2); every call that reads combined partial
+results is told so, or the model rejects a bare answer for "not mentioning"
+the question (issue #1); and Liquid's LFM2.5 settings (32K window, 512-token
+ceiling, temperature 0.3). That issue on Liquid, prose instead of a forced
+tool call, is avoided where it can be: only typed calls force a tool here,
+so leaves, synthesis and a text root are plain completions.
+
+`EleRlm/Tests.lean` ports kyo-lambda-rlm's tests and runs the demo against
+fake models that answer by what they are asked: the needle is found with
+1 + 4 + 1 calls, sequentially and in parallel fibers, each on a fresh
+conversation; a summary makes one synthesis call per fitting node; a pairwise
+task reads the CROSS of the leaves' labels; a model that never answers gives
+a typed failure; a model that cannot call tools still runs a task that needs
+no typed answer.
+
+    lake exe ele-rlm [QUESTION]
+
+hides a fact in a ~97,000-character log and finds it, with the provider
+chosen as for `ele-ai`, or `RLM_PROVIDER=liquid` for a local LFM2.5. CI runs
+it against `EleRlm/fake-model.js`, a fake OpenAI-compatible model, and checks
+that the four leaves were in flight at once.
+
 ## Laws proved so far
 
 | Module | Law |
@@ -443,6 +491,7 @@ directory.
 | EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
 | Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back |
 | Sse | a comment line leaves the event being read as it was (`feed_comment`) |
+| EleRlm | `flatten_split`, `length_split_le`, `length_lt_of_mem_split`: SPLIT keeps the text, makes at most `k` pieces, each shorter; `flatten_leaves`: the leaves read the text once, in order; `length_le_of_mem_leaves`: each fits `τ`; `leaves_le`: at most `kᵈ` leaves for the planned depth `d` (Theorem 1) |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap
@@ -481,12 +530,14 @@ directory.
    Gemini, with streaming), typed answers from derived JSON schemas, tools,
    and MCP both ways. What remains:
    - small `Log` and `Clock` effects;
-   - the combinators and executor themselves.
+   - a proof that `phi` makes exactly the calls the tree predicts, over the
+     `LLM` operations it sends (today: the leaves are proved, the calls are
+     counted on runs);
+   - runs against real models, and Jev for task detection.
 
-   What Lean adds over the Scala version: the executor's termination is
-   checked by the compiler rather than argued, and the paper's bound on the
-   number of LLM calls can be stated and proved, by counting the `LLM`
-   operations a plan sends.
+   Done: the combinators, planner and executor (`EleRlm`), with the
+   executor's termination checked by the compiler rather than argued, and the
+   paper's bound on the leaves proved.
 8. **Performance**, behind `@[implemented_by]`, only once the above works.
 
 ## Acknowledgements and licenses
