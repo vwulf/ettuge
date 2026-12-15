@@ -35,6 +35,16 @@ Seven witnesses carry the story. Read in date order, they show the zero as a wor
 
 Two readings matter most. First, the K-127 zero is a dot and the Kedukan Bukit zero, cut in the same year 2,000 km away, is a circle. Second, the earliest dated place-value text is from Pallava Kāñcī, and it gives its own date in the Śaka era.
 
+### K-127, read from the museum photo {#k127}
+
+A [photograph of K-127 at the National Museum of Cambodia](https://commons.wikimedia.org/wiki/File:03-National_Museum_of_Cambodia-nX-1.jpg) shows the stone broken at the top. The date sits in the third surviving line, near the left edge. Read glyph by glyph, it says *[ca]ka parigraha* 6 · 5 *pañcamī …*, which matches Cœdès's *caka parigraha 605 pañcamī roc*, "the Śaka era reached 605, on the fifth [of the waning moon]".
+
+- **The 6** is the spiral-shaped Old Khmer numeral.
+- **The 0** is a single round dot, cut at mid-height between the 6 and the 5. It is a solid point, not a ring.
+- **The 5** follows at full letter height, and *pañcamī* starts after it.
+
+So the zero in the oldest dated stone is a free-standing dot, carved like a digit in the digit row. It is not attached to any letter, as an anusvāra or a virāma would be. The *bindu* name for a zero describes it exactly.
+
 ### Chandravalli, read from the eye-copy {#chandravalli}
 
 The essay's two-dot claim came from an X post. The [Commons image](https://commons.wikimedia.org/wiki/File:4th_century_CE_Chandravalli_inscription_of_Mayurasarman,_Brahmi,_Prakrit_and_Sanskrit,_tank_near_Bhairavesvara_temple_2.jpg) is not a photograph of the stone. It is a hand-drawn eye-copy of three lines, with doubtful letters drawn in outline. What it shows:
@@ -94,7 +104,8 @@ A narrower thesis stands up and is more interesting than the original: the zero 
 
 Five sources would settle the open rows, in the way the [Bhāskara](../../FP/bhaskara-read-the-verse) verses were read from the original.
 
-- [ ] **K-127 estampage and photo** (Cœdès 1931, *BSOAS* 6; EFEO rubbings): transcribe the date line in Old Khmer and draw the dot next to the Old Khmer 6 and 5.
+- [x] **K-127 photo** ([museum photograph](https://commons.wikimedia.org/wiki/File:03-National_Museum_of_Cambodia-nX-1.jpg)): date line read [above](#k127); the zero is a solid mid-height dot.
+- [ ] **K-127 estampage** (Cœdès 1931, *BSOAS* 6; EFEO rubbings): confirm the reading of the whole line, including the broken first letter.
 - [ ] **Kedukan Bukit photo**: settle 604 vs 605 and draw the circle zero beside the K-127 dot.
 - [x] **Chandravalli eye-copy** ([Commons](https://commons.wikimedia.org/wiki/File:4th_century_CE_Chandravalli_inscription_of_Mayurasarman,_Brahmi,_Prakrit_and_Sanskrit,_tank_near_Bhairavesvara_temple_2.jpg)): read [above](#chandravalli). The side dot is an anusvāra, not a virāma.
 - [ ] **Chandravalli stone photograph or rubbing** (Mysore Archaeological Report, 1929): confirm the eye-copy's dots on the stone itself.
