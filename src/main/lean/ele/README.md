@@ -76,6 +76,12 @@ def checked [Member (Env Nat) es] [Member (Abort ParseError) es]
 | `Abort.recover h x` | removes `Abort ε` | `Abort.recover` |
 | `Abort.tryCatch x h` | keeps `Abort ε` (the handler may fail again) | |
 | `Abort.mapError f x` | replaces `Abort ε` with `Abort ε'` | |
+| `Abort.orElse ε x y` | keeps `Abort ε`; runs `y` if `x` fails | ZIO `orElse` |
+| `Abort.fold f g x` | removes `Abort ε`; both outcomes become a value | ZIO `fold` |
+| `Abort.catchAll h x` | removes `Abort ε` (same as `recover`) | ZIO `catchAll` |
+| `Abort.filter p e x` | needs `Abort ε`; fails when `p` does not hold | ZIO `filterOrFail` |
+| `Abort.fromOption e o` | lifts an `Option` | `Abort.get` |
+| `Sys.attempt f act` | runs an `IO` action; an exception becomes `Abort ε` | ZIO `attempt` |
 
 `Pending es` is a `MonadExceptOf ε` for each `Abort ε` in its row, so Lean's
 own `throw`, `try ... catch _ : ε => ...`, `throwThe` and `tryCatchThe` work.
@@ -216,6 +222,53 @@ def pingPong : Pending [Async, Chan Nat] (List Nat) := do
 - On the real runtime, `Chan.io` performs channels with `Std.Channel`; a
   `recv` blocks its fiber's task. Stress-tested locally: 10,000 round trips,
   and 200 producers × 100 messages, repeatedly exact on two cores.
+
+## Time, randomness, logs and retries
+
+Phase 1 of the robustness roadmap: what a program needs before it talks to
+flaky model APIs. Each is an effect with a pure handler for tests and a real
+one for `Runtime.run`, so a retry loop runs the same under a virtual clock in
+a `#guard` as against a real server.
+
+| Effect | Operations | Test handler | Real handler |
+|---|---|---|---|
+| `Clock` | `now`, `sleep`, `timed`, `timeout` | `Clock.runTest t`: virtual time, moved only by `sleep` | `Clock.io`: `IO.monoMsNow`, `IO.sleep` |
+| `Random` | `nat bound`, `between lo hi` | `Random.runSeeded seed`: SplitMix64 | `Random.io` |
+| `Log` | `debug`, `info`, `warn`, `error`, with JSON fields | `Log.run` collects | `Log.io level`: JSON lines on stderr |
+| `Sys α` | `attempt f act`: run `IO`, exceptions typed | `Sys.runWith answers` | `Sys.io` |
+
+```lean
+def twoNaps : Pending [Clock] Nat := do
+  Clock.sleep 30; Clock.sleep 30; pure 7
+
+Clock.timeout 100 twoNaps |> Clock.runTest 0 |> Pending.run   -- (60, some 7)
+Clock.timeout 50 twoNaps |> Clock.runTest 0 |> Pending.run    -- (50, none)
+```
+
+**Retries.** A `Schedule` is data: a limit, a wait per retry, and a jitter
+(`Schedule.exponential 1000 4 |>.capped 30000 |>.jittered 20`), composed with
+`both` and `either`. `Retry.retry s classify attempt onRetry` asks the
+classifier about each failure: `stop`, `retry`, or `retryAfter ms` when the
+server said how long to wait, in which case the longer wait wins.
+`Http.classify` is the classifier for HTTP: transport errors, 408, 429 and 5xx
+(including 529, "overloaded") are retried, honouring `Retry-After` and
+`retry-after-ms`; every other 4xx is not.
+
+**Timeouts are cooperative for now.** `Clock.timeout` caps sleeps at the
+deadline and checks it after every other operation, so under the test clock it
+returns by its deadline (proved). A blocking operation on the real runtime
+cannot be stopped part way: an HTTP request carries its own limit
+(`Http.Request.timeoutMs`, `curl --max-time`). Cancelling a running fiber
+belongs to structured concurrency (phase 3).
+
+**In EleAi.** `LLM.via` now retries with the configuration's schedule on
+`Clock`, with jitter from `Random`, and writes every completion (`llm.complete`,
+with provider, model, latency and tokens), retry (`llm.retry`, with its wait)
+and failure (`llm.failed`) to `Log`. The command-line tools write the log as
+JSON lines on stderr, from the level in `ELE_LOG` (`warn` by default). CI runs
+λ-RLM against a fake model that refuses every third request with 429, through
+both the OpenAI-compatible and the Anthropic handler, and checks the log shows
+each retry with its wait.
 
 ## Running for real
 
@@ -480,7 +533,7 @@ that the four leaves were in flight at once.
 
 | Module | Law |
 |---|---|
-| Core | `bind_pure`, `bind_assoc`, `LawfulMonad` instance |
+| Core | `bind_pure`, `bind_assoc`, `LawfulMonad` instance; `Pending.All P x` (every branch ends in `P`) and `All.bind` |
 | Row | `Remove.view_inj`: raising and handling an effect agree; `handle_send_bind`, `handleS_send_bind`: handling a sent operation gives the handler; `handle_bind`: fusion; `handle_bind_ret`: handlers that pass their continuation along commute with `bind` |
 | Abort | for any row with `Abort ε`: `fail e >>= k = fail e`; `run ε (fail e >>= k) = pure (.error e)`; `run ε (pure a) = pure (.ok a)`; `recover h (fail e) = h e`; `tryCatch (fail e) h = h e`; `tryCatch (pure a) h = pure a`; `mapError f (fail e) = fail (f e)` |
 | Env | for any row with `Env ρ`: `run r (get >>= f) = run r (f r)`; `run r (x >>= f) = run r x >>= (run r ∘ f)` |
@@ -492,6 +545,10 @@ that the four leaves were in flight at once.
 | Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back |
 | Sse | a comment line leaves the event being read as it was (`feed_comment`) |
 | EleRlm | `flatten_split`, `length_split_le`, `length_lt_of_mem_split`: SPLIT keeps the text, makes at most `k` pieces, each shorter; `flatten_leaves`: the leaves read the text once, in order; `length_le_of_mem_leaves`: each fits `τ`; `leaves_le`: at most `kᵈ` leaves for the planned depth `d` (Theorem 1) |
+| Clock | `runTest_sleep`: a sleep moves the virtual clock by exactly its length; `runTest_timed_sleep`: `timed` measures it exactly; `timeout_by_deadline`: under the virtual clock, `timeout ms x` ends by `t + ms` on every branch, whatever `x` does |
+| Retry | `retry_attempts`: `retry` never asks for an attempt numbered above the schedule's limit, so it makes at most `limit + 1`; `retry_stop`: a permanent failure is not retried; `both_assoc`, `either_assoc`, `both_comm`: schedule composition |
+| Abort (fallbacks) | `orElse ε (fail e) y = y`; `orElse ε (pure a) y = pure a`; `fold f g (fail e) = pure (f e)`; `fold f g (pure a) = pure (g a)` |
+| Random | `nat_lt`: a seeded draw is below its bound |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap
@@ -529,7 +586,8 @@ that the four leaves were in flight at once.
    (OpenAI-compatible endpoints for local Liquid models, Anthropic and
    Gemini, with streaming), typed answers from derived JSON schemas, tools,
    and MCP both ways. What remains:
-   - small `Log` and `Clock` effects;
+   - small `Log` and `Clock` effects (done: `Ele.Clock`, `Ele.Log`, with
+     `Retry` and `Random`);
    - a proof that `phi` makes exactly the calls the tree predicts, over the
      `LLM` operations it sends (today: the leaves are proved, the calls are
      counted on runs);

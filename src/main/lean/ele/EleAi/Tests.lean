@@ -211,15 +211,25 @@ data: {\"type\":\"message_stop\"}
 
 /-! ## A provider handler end to end, with HTTP faked -/
 
-abbrev ProvRow := [Async, Conversation, Abort AiError, Console]
+abbrev ProvRow := [Async, Conversation, Abort AiError, Clock, Random, Log, Console]
 
 /-- Run a program whose `LLM` goes through `p`, answering HTTP with
-`fake`, and printing streamed text. -/
+`fake`, and printing streamed text: under the virtual clock (from 0), with
+seeded randomness, collecting the log. Gives the printed text, the log, the
+final virtual time and the result. -/
+def viaFakeLog {α : Type} (p : Provider) (cfg : ProviderConfig)
+    (fake : Http.Request → Except HttpError Http.Response) (x : Pending (LLM :: ProvRow) α) :
+    List String × List Log.Entry × Nat × Except AiError (Option α) :=
+  let (printed, logs, t, r) := x |> LLM.via p cfg (fun d => Console.println d) |> Http.runWith fake
+    |> Async.run 100000 |> AI.run |> Abort.run AiError |> Clock.runTest 0 |> Random.runSeeded 1
+    |> Log.run |> Console.run |> Pending.run
+  (printed, logs, t, r)
+
+/-- `viaFakeLog`, keeping only the printed text and the result. -/
 def viaFake {α : Type} (p : Provider) (cfg : ProviderConfig) (fake : Http.Request → Except HttpError Http.Response)
     (x : Pending (LLM :: ProvRow) α) : List String × Except AiError (Option α) :=
-  let r := x |> LLM.via p cfg (fun d => Console.println d) |> Http.runWith fake |> Async.run 100000
-    |> AI.run |> Abort.run AiError |> Console.run |> Pending.run
-  (r.1, r.2)
+  let (printed, _, _, r) := viaFakeLog p cfg fake x
+  (printed, r)
 
 def okBody (text : String) : Http.Response :=
   { status := 200, body := s!"\{\"choices\":[\{\"message\":\{\"content\":\"{text}\"},\"finish_reason\":\"stop\"}]}" }
@@ -242,10 +252,41 @@ data: [DONE]
 -- A 429 is retried; a 400 is not.
 #guard viaFake OpenAI.provider { OpenAI.localServer "lfm2" with retries := 2 }
   (fun _ => .ok { status := 429, body := "slow down" }) (AI.ask "hello")
-  matches ([], .error (.http (.status 429 _)))
+  matches ([], .error (.http (.status 429 _ _)))
 #guard viaFake Anthropic.provider (Anthropic.config "k" "claude")
   (fun _ => .ok { status := 400, body := "{\"error\":{\"message\":\"bad\"}}" }) (AI.ask "hello")
-  matches ([], .error (.http (.status 400 _)))
+  matches ([], .error (.http (.status 400 _ _)))
+
+-- Retries wait as the schedule says, on the virtual clock, and honour a
+-- server's `Retry-After` when it asks for longer. Each retry is logged with
+-- its wait; the completion is logged with its latency and tokens.
+/-- A server that always answers 429, asking to wait `afterSecs`. -/
+def alwaysLimited (afterSecs : Nat) : Http.Request → Except HttpError Http.Response :=
+  fun _ => .ok { status := 429, body := "slow down", headers := [("retry-after", toString afterSecs)] }
+
+def retryLog := viaFakeLog OpenAI.provider
+  { OpenAI.localServer "lfm2" with retries := 3, backoffMs := 1000, jitterPct := 0 }
+  (alwaysLimited 5) (AI.ask "hello")
+
+-- Three retries, each waiting the server's 5 s, which is longer than each
+-- of the backoff's 1, 2 and 4 s, so 15 s of virtual time pass.
+#guard retryLog.2.2.1 == 15000
+#guard (retryLog.2.1.filter (·.message == "llm.retry")).map (·.fields.lookup "wait_ms") ==
+  [some (Lean.toJson 5000), some (Lean.toJson 5000), some (Lean.toJson 5000)]
+#guard (retryLog.2.1.filter (·.message == "llm.failed")).length == 1
+#guard retryLog.2.2.2 matches .error (.http (.status 429 _ _))
+
+-- Without `Retry-After`, the waits follow the exponential backoff, capped.
+def backoffLog := viaFakeLog OpenAI.provider
+  { OpenAI.localServer "lfm2" with retries := 4, backoffMs := 1000, maxBackoffMs := 3000, jitterPct := 0 }
+  (fun _ => .ok { status := 503, body := "busy" }) (AI.ask "hello")
+#guard (backoffLog.2.1.filter (·.message == "llm.retry")).map (·.fields.lookup "wait_ms") ==
+  [some (Lean.toJson 1000), some (Lean.toJson 2000), some (Lean.toJson 3000), some (Lean.toJson 3000)]
+#guard backoffLog.2.2.1 == 9000
+
+-- A success is logged once, with its provider, model and latency.
+#guard (viaFakeLog OpenAI.provider (OpenAI.localServer "lfm2") (fun _ => .ok (okBody "hi"))
+  (AI.ask "hello")).2.1.map (·.message) == ["llm.complete"]
 
 /-! ## The MCP server -/
 
