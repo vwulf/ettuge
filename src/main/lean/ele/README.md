@@ -282,6 +282,24 @@ JSON lines on stderr, from the level in `ELE_LOG` (`warn` by default). CI runs
 both the OpenAI-compatible and the Anthropic handler, and checks the log shows
 each retry with its wait.
 
+## Files, jailed
+
+`Ele.Files` is the filesystem as an effect (`read`, `write`, `list`, `stat`,
+`remove`, `mkdirs`), brought forward from the interop roadmap because agent
+tools need it. Every path is relative to the handler's root: a leading `/`
+means the root and `..` goes up, but a `..` at the root is refused
+(`FilesError.outside`), not clamped. `normalize_safe` proves a normalized path
+has no `..`, `.` or empty segment, so joining it under the root cannot climb
+out. The real handler, `Files.io root`, also resolves symbolic links and
+refuses anything that lands outside the resolved root, and writes atomically
+(a temporary file, then a rename). `Files.runMemory` is the pure model, with
+read-after-write proved (`runMemory_write_read`).
+
+`ele-ai mcp-files ROOT` serves `read_file`, `write_file`, `list_dir` and
+`make_dir` over MCP, jailed to `ROOT`. The build runs a traversal suite
+against the real handler in a temporary directory (`FilesExamples.lean`), and
+CI runs it again through the MCP server.
+
 ## Running for real
 
 `Runtime.run` runs a program on Lean's real tasks and performs each effect left
@@ -561,6 +579,7 @@ that the four leaves were in flight at once.
 | Retry | `retry_attempts`: `retry` never asks for an attempt numbered above the schedule's limit, so it makes at most `limit + 1`; `retry_stop`: a permanent failure is not retried; `both_assoc`, `either_assoc`, `both_comm`: schedule composition |
 | Abort (fallbacks) | `orElse ε (fail e) y = y`; `orElse ε (pure a) y = pure a`; `fold f g (fail e) = pure (f e)`; `fold f g (pure a) = pure (g a)` |
 | Random | `nat_lt`: a seeded draw is below its bound |
+| Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: read after write gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap

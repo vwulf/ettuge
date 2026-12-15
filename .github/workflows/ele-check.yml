@@ -72,6 +72,24 @@ jobs:
           echo "$out" | grep -q 'RESULT: needle found'
           grep -q 'inflight-max=4' fake-model.log
 
+      - name: Jailed filesystem MCP server survives a traversal suite
+        run: |
+          R=$(mktemp -d); mkdir "$R/root"; echo secret > "$R/outside.txt"; echo hi > "$R/root/a.txt"
+          ln -s "$R" "$R/root/link"
+          B=.lake/build/bin/ele-ai
+          call() { timeout 30 $B mcp-tools --call "$1" "$2" -- $B mcp-files "$R/root" | tail -1; }
+          call read_file '{"path":"a.txt"}' | grep -q 'read_file → "hi'
+          call read_file '{"path":"/a.txt"}' | grep -q 'read_file → "hi'
+          for p in ../outside.txt a/../../outside.txt link/outside.txt link ../../../../etc/passwd; do
+            out=$(call read_file "{\"path\":\"$p\"}"); echo "$p: $out"
+            echo "$out" | grep -q 'outside the root'
+          done
+          call write_file '{"path":"../pwn.txt","text":"x"}' | grep -q 'outside the root'
+          call write_file '{"path":"link/pwn.txt","text":"x"}' | grep -q 'outside the root'
+          test ! -e "$R/pwn.txt"
+          call write_file '{"path":"b.txt","text":"ok"}' | grep -q 'write_file → "ok"'
+          test "$(cat "$R/root/b.txt")" = ok
+
       - name: No leaks when a stream is abandoned (Scope + timeout)
         # Reads an endless event stream under a 1.5 s timeout. With the stream's close in a
         # Scope, nothing may be left open; afterwards no curl to that server may be running.

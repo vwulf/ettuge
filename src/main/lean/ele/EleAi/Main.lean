@@ -6,6 +6,7 @@ import EleAi.McpClient
 
     lake exe ele-ai ask [--provider P] [--model M] [--stream] [--mcp NAME -- CMD ARGS… ;] PROMPT
     lake exe ele-ai mcp-serve
+    lake exe ele-ai mcp-files ROOT
     lake exe ele-ai mcp-tools [--call TOOL JSON] -- CMD ARGS…
     lake exe ele-ai mcp-tools [--call TOOL JSON] --url URL
 
@@ -15,6 +16,9 @@ import EleAi.McpClient
 - **`mcp-serve`** serves a few example tools over stdio, for any MCP client
   (Claude Code: `claude mcp add ele -- lake exe ele-ai mcp-serve`, run from
   this directory).
+- **`mcp-files ROOT`** serves files under `ROOT` (read, write, list, make a
+  directory) over stdio, jailed: `..`, absolute paths and symbolic links
+  cannot reach outside `ROOT` (`Ele.Files`).
 - **`mcp-tools`** starts an MCP server (or reaches one over Streamable HTTP
   with `--url`), says which era it speaks, and lists its tools; `--call` also
   calls one.
@@ -72,6 +76,54 @@ def serve : IO UInt32 := do
     pure <| match Mcp.Server.handleLine serverInfo exampleTools line |> Abort.run AiError |> Pending.run with
       | .ok r => r
       | .error e => some (Mcp.Rpc.error Json.null (-32603) s!"internal error: {repr e}")
+  return 0
+
+/-! ## `mcp-files`: a jailed filesystem server -/
+
+abbrev FilesRow := [Async, Files, Abort AiError]
+
+structure PathArg where
+  /-- A path under the server's root; `..` may not climb out of it. -/
+  path : String
+  deriving FromJson, JsonSchema
+
+structure WriteArgs where
+  /-- A path under the server's root. -/
+  path : String
+  /-- The file's whole new text. -/
+  text : String
+  deriving FromJson, JsonSchema
+
+/-- A file error as text for the model. -/
+def filesMessage : FilesError → String
+  | .notFound p => s!"no such file or directory: {p}"
+  | .outside p => s!"refused: {p} is outside the root"
+  | .io p m => s!"{p}: {m}"
+
+def reported {α : Type} (x : Pending FilesRow (Except FilesError α)) : Pending FilesRow (Except String α) :=
+  x.bind fun r => pure (r.mapError filesMessage)
+
+def filesTools : List (Tool FilesRow) := [
+  Tool.make? "read_file" "Read a text file." fun (a : PathArg) => reported (Files.tryRead a.path),
+  Tool.make? "write_file" "Write a text file, replacing it whole (atomically)." fun (a : WriteArgs) =>
+    reported ((Files.tryWrite a.path a.text).bind fun r => pure (r.map fun _ => "ok")),
+  Tool.make? "list_dir" "List the names in a directory (\"\" is the root)." fun (a : PathArg) =>
+    reported (Files.tryList a.path),
+  Tool.make? "make_dir" "Create a directory and its parents." fun (a : PathArg) =>
+    reported ((Files.tryMkdirs a.path).bind fun r => pure (r.map fun _ => "ok"))]
+
+def filesInfo (root : String) : Mcp.Info :=
+  { name := "ele-files", version := "0.1.0",
+    instructions := some s!"Files under one directory ({root}). Paths are relative to it; nothing outside it can be reached." }
+
+def serveFiles (root : String) : IO UInt32 := do
+  Mcp.Server.serveStdio fun line => do
+    let r ← Runtime.run (Exec.cons (Files.io root) Exec.nil)
+      (Mcp.Server.handleLine (filesInfo root) filesTools line |> Abort.run AiError)
+    pure <| match r with
+      | some (.ok r) => r
+      | some (.error e) => some (Mcp.Rpc.error Json.null (-32603) s!"internal error: {repr e}")
+      | none => some (Mcp.Rpc.error Json.null (-32603) "internal error: no result")
   return 0
 
 /-! ## `ask` -/
@@ -210,6 +262,7 @@ def leakCheck (url : String) (ms : Nat) : IO UInt32 := do
 def usage : String := "usage:
   ele-ai ask [--provider anthropic|openai|gemini|local] [--model M] [--stream] [--mcp NAME -- CMD ARGS… ;]… PROMPT
   ele-ai mcp-serve
+  ele-ai mcp-files ROOT
   ele-ai mcp-tools [--call TOOL JSON] -- CMD ARGS…
   ele-ai mcp-tools [--call TOOL JSON] --url URL
   ele-ai leak-check URL [MS]"
@@ -243,6 +296,7 @@ def main (args : List String) : IO UInt32 := do
     if a.prompt.isEmpty then IO.eprintln usage; return 2
     ask a.provider a.model a.stream a.servers (" ".intercalate a.prompt)
   | ["mcp-serve"] => serve
+  | ["mcp-files", root] => serveFiles root
   | "mcp-tools" :: "--call" :: tool :: json :: "--" :: cmd :: rest =>
     match Lean.Json.parse json with
     | .ok j => tools (some (tool, j)) cmd rest.toArray
