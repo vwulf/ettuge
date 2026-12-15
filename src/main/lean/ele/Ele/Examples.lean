@@ -333,6 +333,73 @@ def childStuck : Pending [Async, Chan Nat] Nat := do
 
 #guard (childStuck |> Chan.run Nat 100 |> Pending.run) == some 7
 
+
+/-! ### Bounded channels: backpressure -/
+
+/-- The same producer and consumer as `pipeline`, on a channel holding one
+value. `sent i` is logged once `send` returns: the first value goes
+straight to the waiting consumer, the second fills the buffer, and the third
+`send` waits until the consumer has taken one (it returns only after
+`recv 2` has moved its value into the buffer). On an unbounded channel all
+three would be sent before the first `recv` (compare `pipeline`). -/
+def boundedPipeline : Pending [Async, Chan Nat, Emit String] Nat := do
+  let c ← Chan.makeBounded 1
+  Async.fork do
+    for i in [1, 2, 3] do
+      Chan.send c i
+      Emit.emit s!"sent {i}"
+  let mut total := 0
+  for _ in [1, 2, 3] do
+    let v ← Chan.recv c
+    Emit.emit s!"recv {v}"
+    total := total + v
+  pure total
+
+#guard (boundedPipeline |> Chan.run Nat 100 |> Emit.run (ω := String) |> Pending.run) ==
+  (["sent 1", "sent 2", "recv 1", "recv 2", "recv 3", "sent 3"], some 6)
+
+/-- Capacity 0 is a rendezvous: each `send` waits for its `recv`. The first
+value goes straight to the already-waiting consumer; the second `send` waits
+until the consumer's second `recv`. -/
+def rendezvous : Pending [Async, Chan Nat, Emit String] Nat := do
+  let c ← Chan.makeBounded 0
+  Async.fork do
+    for i in [1, 2] do
+      Chan.send c i
+      Emit.emit s!"sent {i}"
+  let a ← Chan.recv c
+  Emit.emit s!"got {a}"
+  let b ← Chan.recv c
+  Emit.emit s!"got {b}"
+  pure (a + b)
+
+#guard (rendezvous |> Chan.run Nat 100 |> Emit.run (ω := String) |> Pending.run) ==
+  (["sent 1", "got 1", "got 2", "sent 2"], some 3)
+
+/-- A hub: one producer, two consumers, each sees every value in order. -/
+def hubBoth : Pending [Async, Chan Nat] (List Nat × List Nat) := do
+  let h ← Hub.make (τ := Nat) 1 2
+  Async.fork do
+    for i in [1, 2, 3] do h.publish i
+  let mut a := []
+  let mut b := []
+  for _ in [1, 2, 3] do
+    a := a ++ [← Chan.recv (h.subscriber 0)]
+    b := b ++ [← Chan.recv (h.subscriber 1)]
+  pure (a, b)
+
+#guard (hubBoth |> Chan.run Nat 200 |> Pending.run) == some ([1, 2, 3], [1, 2, 3])
+
+/-- A producer to a full bounded channel no one reads waits forever, and
+the run ends without a result (`run_bounded_full`). -/
+def boundedStuck : Pending [Async, Chan Nat] Nat := do
+  let c ← Chan.makeBounded 1
+  Chan.send c 1
+  Chan.send c 2
+  pure 0
+
+#guard (boundedStuck |> Chan.run Nat 100 |> Pending.run) == none
+
 /-! ## The examples as theorems
 
 The `#guard`s above evaluate the examples; these state the main ones as

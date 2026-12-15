@@ -1,3 +1,4 @@
+import Ele.Chan
 import Ele.Clock
 import Ele.Random
 import Ele.Log
@@ -218,5 +219,42 @@ def realSleep : IO Bool := do
 
 /-- info: true -/
 #guard_msgs in #eval realSleep
+
+/-! ## Backpressure on real threads
+
+The gate for bounded channels: one stream published through a `Hub` to two
+consumers, one fast and one that takes `slowMs` per value. With a buffer of
+one per consumer, the producer can't run ahead of the slow consumer: the ten
+publishes take at least about eight of its naps, while both consumers still
+see every value. -/
+
+def hubPace (slowMs : Nat) : Pending [Async, Chan Nat, Clock] (Nat × Nat × Nat) := do
+  let h ← Hub.make (τ := Nat) 1 2
+  let done ← Chan.make (τ := Nat)
+  Async.fork do
+    let mut sum := 0
+    for _ in List.range 10 do sum := sum + (← Chan.recv (h.subscriber 0))
+    Chan.send done sum
+  Async.fork do
+    let mut sum := 0
+    for _ in List.range 10 do
+      sum := sum + (← Chan.recv (h.subscriber 1))
+      Clock.sleep slowMs
+    Chan.send done sum
+  let (ms, ()) ← Clock.timed do
+    for i in List.range 10 do h.publish (i + 1)
+  let a ← Chan.recv done
+  let b ← Chan.recv done
+  pure (ms, a, b)
+
+def runHubPace : IO Bool := do
+  let reg ← IO.mkRef (#[] : Array (Std.Channel Nat))
+  let r ← Runtime.run (Exec.cons (Chan.io reg) (Exec.cons Clock.io Exec.nil)) (hubPace 20)
+  pure <| match r with
+    | some (ms, a, b) => ms ≥ 7 * 20 && a == 55 && b == 55
+    | none => false
+
+/-- info: true -/
+#guard_msgs in #eval runHubPace
 
 end Ele.TimeExamples
