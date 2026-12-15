@@ -5,4 +5,5 @@ import EleAi.Provider
 import EleAi.Providers
 import EleAi.Mcp
 import EleAi.McpClient
+import EleAi.Cassette
 import EleAi.Tests

@@ -1,5 +1,6 @@
 import EleRlm.Rlm
 import EleRlm.Models
+import EleAi.Cassette
 
 /-!
 # Tests
@@ -287,5 +288,43 @@ def prose (r : LLM.Request) : Except AiError LLM.Completion := .ok { text := s!"
 #guard match runSeq (fun _ => .ok { text := "{\"found\": true, \"answer\": \"x\"}" })
     (subM (es := Row) Finding {} "" "q") with
   | .ok (_, f) => f.found | _ => false
+
+/-! ## Cassettes: record, then replay in any order
+
+A parallel run is taped under a pure model, then replayed from its cassette
+with the entries reversed: calls are found by key, not by position, so the
+answer and the number of calls come out the same. -/
+
+abbrev TapeRest := [Async, Slots (Except AiError String), Abort AiError, Clock, Emit Cassette.Entry]
+abbrev TapeRow := LLM :: TapeRest
+
+/-- Tape `x`'s calls, answered by `answer`: the cassette, and the result. -/
+def tapeWith {α : Type} (answer : Pending TapeRow α → Pending TapeRest α) (x : Pending TapeRow α) :
+    Except AiError (List Cassette.Entry × Option α) :=
+  let (entries, _, r) := x |> Cassette.tape |> answer |> Async.run 100000
+    |> Var.run ([] : List (Nat × Except AiError String)) |> Abort.run AiError |> Clock.runTest 0
+    |> Emit.run |> Pending.run
+  r.map fun (_, a) => (entries, a)
+
+def taped := tapeWith (LLM.runWith capable) (EleRlm.run text demoCfg doc question (par := parallel))
+
+#guard match taped with | .ok (entries, some a) => entries.length == 6 && a == "7319-ALPHA" | _ => false
+
+def replayed := match taped with
+  | .ok (entries, _) => tapeWith (Cassette.replay entries.reverse) (EleRlm.run text demoCfg doc question (par := parallel))
+  | .error e => .error e
+
+#guard match replayed with | .ok (entries, some a) => entries.length == 6 && a == "7319-ALPHA" | _ => false
+-- A cassette round-trips through its JSON lines.
+#guard match taped with
+  | .ok (entries, _) => match Cassette.parse ("\n".intercalate (entries.map (·.toJson.compress))) with
+    | .ok back => back.map (·.key) == entries.map (·.key) | .error _ => false
+  | _ => false
+-- A different question is a different key: the replay reports a miss.
+#guard match taped with
+  | .ok (entries, _) =>
+    match tapeWith (Cassette.replay entries) (EleRlm.run text demoCfg doc "Who wrote this log?" (par := parallel)) with
+    | .error (.badResponse m) => m.startsWith "cassette miss" | _ => false
+  | _ => false
 
 end EleRlm.Tests
