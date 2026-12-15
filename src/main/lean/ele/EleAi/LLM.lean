@@ -141,6 +141,15 @@ def replay [Remove LLM es es'] (replies : List Completion) (x : Pending es α) :
         | [] => k (req :: st.1, []) (.error (.badResponse "no more replies")))
     ([], replies) x
 
+/-- Answer every request with `f`, and record every request: a pure model
+for tests that answers by what it is asked rather than in a fixed order, so
+the program may make its calls in any order. -/
+def record [Remove LLM es es'] (f : Request → Except AiError Completion) (x : Pending es α) :
+    Pending es' (List Request × α) :=
+  Pending.handleS (e := LLM) (fun (st : List Request) a => .pure (st.reverse, a))
+    (fun st o k => match o with | .complete req => k (req :: st) (f req))
+    [] x
+
 end LLM
 
 end EleAi

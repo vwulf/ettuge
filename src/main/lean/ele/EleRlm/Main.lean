@@ -1,0 +1,105 @@
+import EleAi.Choose
+import EleRlm.Models
+
+/-!
+# `ele-rlm`: λ-RLM's end-to-end run
+
+kyo-lambda-rlm's demo: hide one fact in a long synthetic log, and ask for it.
+
+    lake exe ele-rlm [QUESTION]
+
+The model's context window is capped (`RLM_WINDOW`, default 20,000 tokens) so
+that the document, `RLM_LINES` lines (default 1,200, about 97,000
+characters), actually recurses: τ = (window − 8,192) × 3 characters.
+`RLM_DEBUG=1` first prints each quarter's leaf result. `RLM_SEQUENTIAL=1` makes
+the leaf calls one after another instead of in parallel.
+
+The provider is chosen as for `ele-ai` (`ELE_AI_PROVIDER`, the API keys, or a
+local OpenAI-compatible server), or `RLM_PROVIDER=liquid` for Liquid's LFM2.5
+on a local llama-server (`LIQUID_MODEL`, default `lfm2.5-1.2b`;
+`LIQUID_BASE_URL`, default `http://127.0.0.1:8080/v1`), which also sets
+LFM2.5's window and sampling.
+-/
+
+namespace EleRlm.Main
+
+open Lean Ele EleAi EleRlm EleAi.Main
+
+def needle : String := "The vault access code is 7319-ALPHA."
+
+def document (lines : Nat) : String :=
+  let subsystems := #["cooling", "telemetry", "power-bus", "hydraulics", "navigation", "comms", "storage"]
+  let pos := lines * 65 / 100
+  "\n".intercalate ((List.range lines).map fun i =>
+    let n := toString i
+    let n := String.ofList (List.replicate (5 - min 5 n.length) '0') ++ n
+    if i == pos then s!"Log entry {n}: security note. {needle}"
+    else s!"Log entry {n}: routine check on {subsystems[i % 7]!} subsystem completed without incident.")
+
+abbrev Row := [LLM, Async, Slots (Except AiError String), Abort AiError, Console]
+
+def natEnv (k : String) (d : Nat) : IO Nat := do
+  pure (((← env k).bind String.toNat?).getD d)
+
+def quote (s : String) : String := "\"" ++ ((s.replace "\n" "\\n").take 200).toString ++ "\""
+
+/-- Run `program` on real tasks with the provider. -/
+def runOn {α : Type} (p : Provider) (pc : ProviderConfig) (program : Pending Row α) :
+    IO (Option (Except AiError α)) := do
+  let streams ← Http.Streams.new
+  let slots ← IO.mkRef ([] : List (Nat × Except AiError String))
+  Runtime.run (Exec.cons (Http.io streams) (Exec.cons (Var.io slots) (Exec.cons Console.io Exec.nil)))
+    (program |> LLM.via p pc (fun _ => pure ()) |> Abort.run AiError)
+
+def main (args : List String) : IO UInt32 := do
+  let window ← natEnv "RLM_WINDOW" 20000
+  let lines ← natEnv "RLM_LINES" 1200
+  let question := match args with
+    | [] => "What is the vault access code mentioned in this log?"
+    | q => " ".intercalate q
+  let liquid := (← env "RLM_PROVIDER").map (·.toLower) == some "liquid"
+  let chosen ← if liquid then do
+      let name := (← env "LIQUID_MODEL").getD "lfm2.5-1.2b"
+      match Models.liquidModel name with
+      | none => pure (.error s!"unknown LIQUID_MODEL {name} (lfm2.5-1.2b, lfm2.5-8b-a1b)")
+      | some m => pure (.ok (OpenAI.provider,
+          Models.liquidServer m ((← env "LIQUID_BASE_URL").getD "http://127.0.0.1:8080/v1")))
+    else chooseProvider none none
+  match chosen with
+  | .error e => IO.eprintln e; return 2
+  | .ok (p, pc) =>
+  let cfg : EleRlm.Config :=
+    if liquid then { Models.liquid with contextWindow := min window Models.liquid.contextWindow }
+    else { contextWindow := window }
+  let doc := document lines
+  let par : Par Row := if (← env "RLM_SEQUENTIAL").isSome then sequential else parallel
+  let planned := cfg.planFor doc.length .search
+  IO.println s!"provider: {p.name} / {pc.model}  (context window capped at {cfg.contextWindow} tokens)"
+  IO.println s!"document: {doc.length} chars, {lines} lines, needle at line {lines * 65 / 100}"
+  IO.println s!"plan (if Search): k={planned.k} τ={planned.tau} depth={planned.depth} leaves≤{planned.totalCalls - 1}"
+  if (← env "RLM_DEBUG").isSome then
+    for (piece, i) in (splitText 4 doc).zipIdx do
+      match ← runOn p pc (leafResult piece .search question cfg.gen) with
+      | some (.ok out) =>
+        let has := decide ((piece.splitOn "7319").length > 1)
+        IO.println s!"  leaf {i} ({piece.length} chars, has needle={has}): {quote out}"
+      | other => IO.println s!"  leaf {i}: {repr (other.map (·.toOption))}"
+  let start ← IO.monoMsNow
+  let program : Pending Row (TaskType × String) := do
+    let task ← detect doc question cfg.gen
+    Console.println s!"detected task: {repr task}"
+    let a ← runWithTask (text cfg.gen) cfg doc task question par
+    pure (task, a)
+  match ← runOn p pc program with
+  | some (.ok (_, answer)) =>
+    IO.println s!"answer: {trim answer}"
+    IO.println s!"elapsed: {(← IO.monoMsNow) - start} ms"
+    let found := (answer.splitOn "7319-ALPHA").length > 1
+    IO.println (if found then "RESULT: needle found ✓" else "RESULT: needle NOT found ✗")
+    return (if found then 0 else 1)
+  | some (.error e) => IO.eprintln s!"failed: {repr e}"; return 1
+  | none => IO.eprintln "failed: no result"; return 1
+
+end EleRlm.Main
+
+def main (args : List String) : IO UInt32 := EleRlm.Main.main args
