@@ -1,0 +1,120 @@
+Speakers: Lokesh (voice Fenrir), Eleanor (voice Sulafat), Ilango (voice Algenib)
+Style instructions: This is a mystery radio show, told late at night. Lokesh is the narrator and the man with the theory: a Kannadiga engineer from Mysuru and a mathematics enthusiast, excited, fast, a little theatrical, who loves a good conspiracy and is generous when he loses a point. He speaks Indian English with a light Kannada lilt. Eleanor is a historian of mathematics from England: crisp, dry, amused, precise about dates, with a received-pronunciation British accent. Ilango is a retired Tamil epigraphist who has spent fifty years reading stones: slow, gentle, unhurried, with a soft Tamil Indian English accent and a grandfather's patience. When Lokesh narrates between scenes, he drops his voice like a radio detective. Pauses written as <short pause> are pauses, never read aloud.
+===== Cold open: Six hundred and five =====
+Lokesh: It is two in the morning in Mysuru, and I cannot sleep, because of a book. <short pause> The book is called Finding Zero, by Amir Aczel. A mathematician who spent his life chasing one question. Where did the zero come from?
+Lokesh: And at the end of his chase, in January twenty thirteen, Aczel finds a stone. A slab of sandstone, lying among hundreds of others in a shed in Cambodia. It is called K one two seven. It was cut in the year six eighty three. And on it, there is a date. Six hundred and five. <short pause> Six. Then a small dot. Then five.
+Lokesh: That dot is the oldest zero ever found carved in stone. Older than anything in India by nearly two hundred years.
+Lokesh: Now, I am a Kannadiga. I grew up writing Kannada. And when I saw that dot, I thought, I know that dot. I have seen that dot all my life. <short pause> Tonight I am going to tell you a theory. A dangerous theory. That the zero is not a child of Sanskrit philosophy at all. That it was born in the south. From a Dravidian word, from a Dravidian dot, carried across the sea by South Indian scribes.
+Lokesh: I have invited two people to break my theory into pieces. Doctor Eleanor Hale is a historian of mathematics from Cambridge. She has spent thirty years on the history of numerals.
+Eleanor: Good evening, Lokesh. Or good morning. I've brought a hammer.
+Lokesh: And Professor Ilango has read more South Indian inscriptions than anyone I know. Tamil-Brāhmī caves, Pallava copper plates, everything.
+Ilango: Good evening. I have brought a magnifying glass. It is less dramatic than a hammer, but it lasts longer.
+Lokesh: This is Sonne, the case of the missing nothing. <short pause> Let us open the file.
+===== Case file 1: The word =====
+Lokesh: My first clue is a word. Śūnya. The Sanskrit word for empty, for void, and later for zero. Everyone says it is pure Sanskrit. But listen to Tamil. Suḻi. It means a whirl, a curl, a spiral. And the Tamil word for the numeral zero is suḻiyam. Named from the shape of the symbol, the little curl.
+Lokesh: Now say them side by side. Suḻi. Śūnya. Palatalise the s, drop the retroflex l, lengthen the vowel, add a Sanskrit suffix. And in Kannada, our word for zero is sonne. Telugu says sunna. I say the Dravidian word came first, and Sanskrit borrowed it.
+Ilango: <short pause> It is a lovely sound. I will grant you that it is a lovely sound.
+Lokesh: Thank you.
+Ilango: But it is a sound, and not a path. A borrowing must follow rules. When Sanskrit takes a Tamil word, the sounds change in the same way every time. There is no rule by which Tamil ḻ becomes Sanskrit ū. And your path never tells me where the n comes from. Śūnya has an n in its middle. Suḻi does not.
+Eleanor: And Sanskrit doesn't need the borrowing. Śūnya sits in a perfectly respectable Indo-European family. It goes back to a root meaning hollow, swollen. The same root gives Latin cavus, hollow. That's where English cave comes from, and cavity.
+Lokesh: Cave. <short pause> So my zero is a hollow, like a cave.
+Eleanor: Your zero is a hollow, yes. Which I rather like. But it means the essay's first claim, that śūnya has no clean Indo-European cognates, simply isn't so.
+Ilango: There is also a matter of age. Pali writes suñña. The Prakrits write suṇṇa. These are already there in the time of Aśoka, in the third century before Christ. The Sanskrit shape is old. It is older than any Tamil writing at all.
+Lokesh: Fine, fine. But suḻiyam. Named from the curl of the zero. That is a concrete, visual name. That feels ancient.
+Ilango: It feels ancient, and it is modern. Suḻiyam is a word of the last few centuries. The old Tamil word for void is pāḻ. And here is the difficulty. A name taken from the shape of the circle cannot be older than the circle. And the old Tamil numerals did not use a circle. They had no zero at all. They wrote ten, hundred, thousand as their own signs.
+Lokesh: Ah. So the name came after the shape, and the shape came late.
+Ilango: Exactly so.
+Lokesh: Then I fall back to Kannada. Sonne. In Kannada, sonne means only the numeral. For ordinary nothing we say ēnilla. So sonne must be a special word, a cousin of śūnya, not a child of it.
+Ilango: Lokesh, open a Kannada dictionary. Sonne also means empty, emptiness. And sonne is what a Kannada mouth does to śūnya. Śūnya becomes suṇṇa in Prakrit, and suṇṇa becomes sonne. Telugu sunna is the same. This is the most ordinary road a Sanskrit word takes into Kannada. We call it a tadbhava.
+Lokesh: <short pause> So my Dravidian word is a Sanskrit word that came home in Kannada clothes.
+Eleanor: Beautifully put. And it's on the record.
+Lokesh: Case file one. The word. <short pause> I am losing.
+===== Case file 2: The dot =====
+Lokesh: But the word was never my best clue. My best clue is the dot. In Tamil writing, there is a dot called the puḷḷi. You put it on a consonant to say, no vowel here. An empty slot, marked by a dot. Absence, made visible.
+Lokesh: And what is a zero? An empty place in a number, marked by a dot. The very same idea. Professor, tell me the puḷḷi is old.
+Ilango: The puḷḷi is old. This one you have right. We see it on coins from the second century of the common era, and in a cave label at Ānaimalai, near Madurai. A small dot beside the letter, saying, this consonant is bare.
+Lokesh: Yes!
+Ilango: But please, do not run yet. The essay says the Tamil grammar Piṅkalantai is the oldest text to use the idea of virāma, the stopping of a vowel. It is not. Pāṇini already defines virāma, a pause, in his grammar. That is many centuries earlier, and in Sanskrit.
+Lokesh: And Chandravalli? The essay says that at Chandravalli, near Chitradurga, in my own state, an early Kadamba inscription shows two kinds of dots. From three forty five to three sixty five.
+Ilango: I have looked for this. The only source I can find is a post on X. The Epigraphia Indica says the date of Mayūraśarman, the Kadamba king, is not definitely fixed. Mid third century or mid fourth, nobody is sure. I would need to see the photographs and count the dots myself. Until then, it is a rumour, not a stone.
+Eleanor: And there's a deeper problem with the dot, Lokesh, which isn't about dates at all. It's about logic. Your essay says the living puḷḷi made it easy for Tamil to think of zero. And then, a few pages later, it says the living puḷḷi made Tamil not need zero. Which is why Tamil kept its old numerals.
+Lokesh: Yes. Both are interesting.
+Eleanor: Both can't be evidence. If the dot explains Tamil taking zero, and the dot explains Tamil not taking zero, then the dot explains nothing. A theory that predicts every outcome predicts none of them.
+Lokesh: <short pause> That hurts more than the dictionary.
+Eleanor: It's meant kindly.
+Lokesh: Then let me try one more clue in this file. Kannada lost its bare final consonants. Sanskrit rājan becomes Kannada rājanu. A little euphonic u at the end. Tamil kept the bare consonant, and kept the puḷḷi alive. And the essay says the Kannada u and the Kannada zero arrive together, in the ninth and tenth century. Two kinds of absence, reshaped at the same time.
+Ilango: Here the calendar is unkind. The extra u becomes common in Middle Kannada, after the twelfth century. Not the ninth. And Tamil also has its own short u at the end of words. The grammarians have a name for it, kuṟṟiyalukaram. So the contrast you need, Tamil without the u and Kannada with it, is not clean.
+Lokesh: Case file two. The dot. <short pause> The puḷḷi is real. Everything I built on it is wobbling.
+===== Case file 3: Two stones =====
+Lokesh: Let us go back to Cambodia. To the stone. Professor, the essay has a story about the shape of zero. First a solid dot. Then a hollow dot. Then a circle. A smooth evolution, from the puḷḷi to the modern zero.
+Ilango: Let me tell you about two stones. The first is your K one two seven, at Sambor on the Mekong. Śaka year six hundred and five. Six eighty three of the common era. The zero is a dot.
+Lokesh: Yes.
+Ilango: The second stone is at Kedukan Bukit, in Palembang, on the island of Sumatra. It is written in Old Malay, in a southern Indian script. It begins, svasti śrī śakavarṣātīta. Hail, the Śaka years having passed. And then the number. Six hundred and five. Or perhaps six hundred and four; the readings differ by one, and I want a photograph. Same year, or within a year. About two thousand kilometres away.
+Lokesh: And the zero?
+Ilango: The zero is a small circle.
+Lokesh: <short pause> A circle. In the same year.
+Eleanor: So there was no march from dot to circle. Both shapes were already in use at the same moment, in two places. The shape was a local habit, a choice of the hand, not a stage of evolution.
+Lokesh: And Aczel? He found the stone in Phnom Penh. That's in the essay.
+Eleanor: He didn't, actually. He wrote about it himself. He found it in a storage shed run by the Angkor Conservation office, near Siem Reap. A small thing, but if you're building a case, every brick should be where you say it is.
+Lokesh: And the dot in India? The Bakhshālī manuscript. Birch bark, from the north-west. It uses a dot for zero, and it is from the third or fourth century. That's the essay's date.
+Eleanor: The Bakhshālī is a wonderful document and a terrible clock. When it was carbon-dated, the folios came out in three different ranges. Two hundred and twenty-four to three eighty-three. Six eighty to seven seventy-nine. And eight eighty-five to nine ninety-three. Six centuries on one manuscript. Several of us think the text was written at the date of the latest folio, in the tenth century. So you can't hang the earliest dot on it.
+Lokesh: Case file three. Two stones. <short pause> The dot and the circle were twins, not father and son.
+===== Case file 4: The calendar =====
+Lokesh: Now my favourite part. The part where it becomes a detective story. Who carved K one two seven? Which South Indian tradition did the scribes come from?
+Lokesh: The textbooks say Pallava. The Pallavas of Kāñcī, in Tamil country. I say Kadamba, of Banavasi, in Karnataka. And here is my proof. The date on the stone is in the Śaka era. The essay says the Śaka era was introduced by the Chalukyas of Badami. Karnataka kings. And the Pallavas never used it. So the calendar points to Karnataka.
+Ilango: <short pause> Lokesh, have you heard of the Lokavibhāga?
+Lokesh: No.
+Ilango: It is a Jain book of cosmology, in Sanskrit. And at the end, the writer tells us when and where he finished it. In Pāṭalika, near Kāñcī. In the twenty-second year of King Siṃhavarman. A Pallava king. And he gives the year again in another calendar. Śaka three hundred and eighty.
+Lokesh: Śaka. In Kāñcī.
+Ilango: In Pallava Kāñcī. In four hundred and fifty-eight of the common era. The first Chalukya date in the Śaka era is at Badami, in five forty-three. Eighty-five years later.
+Eleanor: And the era itself is much older than either of them. The Western Kṣatrapas were dating things in the Śaka era in the second century. It's an era astronomers used everywhere. The Khmer kings use Śaka from their very first Sanskrit inscriptions. So a Śaka date tells you that a scribe knew astronomy. It doesn't tell you who his grandfather was.
+Lokesh: Wait. Go back. The Lokavibhāga. Does it have numbers?
+Ilango: Ah. Now you have found the real treasure. It does. And it writes them in words, in place value. One line says, beyond five zeros, two, seven, then sky, then one, three, one. Read from the units upwards. Thirteen billion, one hundred and seven million, two hundred thousand.
+Lokesh: Sky.
+Ilango: Ambara. Sky means zero. The sky is empty. Śūnya is there too. In four fifty-eight, in Kāñcī, a writer is already using zero as a word inside a place-value number. Two hundred years before your stone.
+Lokesh: <short pause> So the south really is in the story. Just the wrong part of the south.
+Ilango: The south is at the centre of the story. But the calendar does not separate Kadamba from Pallava. It joins them.
+Lokesh: One more brick. The essay names a king of Cambodia, Kaḍaveśa Harivarma. Kaḍaveśa, lord of the Kaḍavas. Kaḍava, Kadamba. That's a Karnataka link.
+Ilango: Kāḍava is a Pallava name. It is the name of a branch of the Pallava family, the line of Bhīmavarman. And the famous story goes the other way. When the Pallava throne in Kāñcī was empty, in the eighth century, a young prince was fetched from Cambodia to take it. Nandivarman the Second. He was a Pallava of that Kāḍava branch. So the name points to Kāñcī, not to Banavasi. And I could not find this Harivarma at all, Lokesh. The records I know name that prince's father as Hiraṇyavarman.
+Lokesh: And the conjuncts? Khmer stacks its consonants one under another, like Kannada ottakṣaras. Tamil uses the puḷḷi instead. So Khmer looks like Kannada.
+Ilango: Grantha stacks too. Grantha is the script the Pallavas used for Sanskrit. Nearly every southern daughter of Brāhmī stacks. When every suspect wears the same shirt, the shirt does not identify the thief.
+Lokesh: Case file four. The calendar. <short pause> The Śaka era walked from Kāñcī, and the prince walked from Cambodia, and both of them are Pallava.
+===== Case file 5: Other suspects =====
+Lokesh: Let me be fair to my opponents. Eleanor, if the zero is not a Dravidian dot, where does it come from? Who else is a suspect?
+Eleanor: Quite a crowd, I'm afraid. Start with Babylon. They wrote numbers in base sixty, by place value, two thousand years before Christ. At first a missing place was just a gap. By about three hundred before Christ, they're filling the gap with a sign, two little slanted wedges. A visible mark for nothing in this place.
+Lokesh: No puḷḷi in Babylon.
+Eleanor: No virāma anywhere near it. But their sign was never written at the end of a number. So sixty and one looked the same. Context told you which. It was a placeholder, not a number.
+Eleanor: Then the Greek astronomers. They borrowed the Babylonian base sixty for angles and hours, and they wrote an empty place with a small circle, often with a bar over it. Ptolemy uses it in the Almagest, around a hundred and fifty, in the middle of numbers and at the end. And Greek astronomy came to India. Two of the five systems in Varāhamihira's Pañcasiddhāntikā are Greek in origin. Nobody has a letter saying, here is our circle, please use it. But if the Indian circle has a foreign ancestor, that circle is a far better candidate than a Tamil curl.
+Lokesh: And the Maya?
+Eleanor: The Maya made a zero all on their own, for their long-count calendar. Base twenty. They wrote it as a shell. The earliest dates are from the first century before Christ. No contact with Asia whatsoever. So a placeholder sign doesn't need a script diacritic to inspire it. People invent it whenever place value demands it.
+Lokesh: China? Everyone says the abacus.
+Eleanor: The abacus is too late, and it has no zero to give anyone. An empty rod is just an empty rod. Counting rods are the serious case. Decimal, positional, laid out on a board centuries before our Indian evidence. An empty square for zero. A scholar in Singapore has argued our numerals descend from them. But nobody can show the road, and the dated evidence doesn't test it either way. And the zero sign itself went the other direction. An Indian astronomer at the Tang court described the Indian dot zero in seven eighteen. The circle shows up in Chinese books only in the thirteenth century.
+Ilango: And let us not forget India before the digit. Piṅgala, the prosodist, two thousand years ago. To count the patterns of long and short syllables, he halves a number, and when it does not halve, he takes away one and writes down śūnya. A mark. A zero in a procedure, before any numeral.
+Eleanor: And Pāṇini, deleting a suffix and saying the deleted suffix still does its work. Lopa. A zero element with grammatical force. Linguists still use that idea.
+Lokesh: <short pause> So absence as a working mark is everywhere. Babylon, Greece, the Maya, Piṅgala, Pāṇini.
+Eleanor: Which is why it can't be the secret ingredient. What's special about India is narrower. One sign for zero, used in every position, inside a system of nine digits, base ten. And then Brahmagupta in six twenty-eight, giving zero its own arithmetic. Zero plus a number. A number minus itself. Zero as a number you can calculate with.
+Lokesh: Case file five. Other suspects. <short pause> The room was crowded before I walked in.
+===== Case file 6: What remains =====
+Lokesh: So. I came here with a theory. A Dravidian word, a Dravidian dot, a Kannada calendar, a Kadamba prince. Let me count what is left. <short pause> Professor Ilango, is anything still standing?
+Ilango: More than you think. And it is more interesting than what you lost.
+Ilango: First, the dot is real, but its name is Sanskrit. In Sanskrit the word bindu names the anusvāra, the little nasal dot above a letter. And bindu also names the zero. Subandhu, a poet of the sixth century, describes the stars scattered across the night sky as śūnya-bindu. Zero dots. The Bakhshālī calls its zero the same thing. So your intuition, that a script dot and a number dot are related, has a written trail. It runs through bindu, not through puḷḷi.
+Lokesh: Śūnya-bindu. The stars as zeros. <short pause> I will take that.
+Ilango: Second, the south is at the centre. The earliest dated place-value text we have, the Lokavibhāga, was finished near Kāñcī. Two centuries before any stone zero.
+Eleanor: Third, Southeast Asia has the oldest zeros in stone. Both stones of six eighty three, the dot and the circle, are written in scripts that descend from the south, and dated in the astronomers' Śaka era. That points to a South Indian network of astronomers and scribes, carrying Sanskrit and numbers across the Bay of Bengal. It just doesn't let you pick Kadamba over Pallava.
+Ilango: Fourth, the shape was local. A dot here, a circle there, at the same time.
+Eleanor: And fifth, your best question survives, even though your answer doesn't. Tamil kept its old additive numerals, with separate signs for ten and hundred, into the modern era. Kannada took the zero. Why? That's a real fact with no explanation yet. The vowel story doesn't fit the dates. But the question is a good one.
+Lokesh: So the case is not closed.
+Ilango: The case is never closed. There are stones I want to see. The rubbing of K one two seven, to draw the dot beside the Old Khmer six and five. A clear photograph of Kedukan Bukit, to settle six hundred and four or six hundred and five. The Chandravalli photographs, to count the dots with my own eyes. The printed Lokavibhāga, to quote the colophon from the page. And the great etymological dictionary, Mayrhofer, under śūnya.
+Eleanor: That's how a case ought to end. With a reading list.
+===== Closing: Pūrṇam adaḥ =====
+Lokesh: One last thing. The essay ends with a verse many of us heard as children. Pūrṇam adaḥ, pūrṇam idam. That is full, this is full. From the full, the full is taken, and the full remains. The essay says this is a verse about infinity, and about zero.
+Eleanor: As a mathematician I can't resist that one. Read it as arithmetic. x minus x equals x. In ordinary numbers, only one x does that.
+Lokesh: Zero.
+Eleanor: Zero. So read literally, the verse makes the full into zero. To make it about infinity, you need the arithmetic of infinite sets, where infinity minus infinity has no fixed answer at all. The verse is half right, which, frankly, is a very good score for something that old.
+Ilango: And it was Bhāskara, in the twelfth century, who tried to write down what happens when you divide by zero. But that is another night's story.
+Lokesh: <short pause> It is now four in the morning in Mysuru. I came in with a theory that the zero was a Dravidian secret. I am leaving with something better. A word that is a hollow, like a cave. Stars that are zero dots. A Jain monk in Kāñcī counting the sky. And two stones, in the same year, one with a dot and one with a circle, waiting for someone to look at them properly.
+Lokesh: My thanks to Doctor Eleanor Hale, who brought a hammer.
+Eleanor: And used it sparingly.
+Lokesh: And to Professor Ilango, who brought a magnifying glass.
+Ilango: Thank you, Lokesh. Keep reading stones.
+Lokesh: This was Sonne, the case of the missing nothing. <short pause> Good night.
