@@ -44,6 +44,8 @@ The essay's two-dot claim came from an X post. The [Commons image](https://commo
 - **A dot inside a letter.** The ringed dot ⊙ below lines 1 and 3 is the Brāhmī letter *tha*, a circle with a dot in the middle. That dot is part of the letter and marks nothing.
 - **No virāma is needed.** The language is Prakrit, whose words end in vowels or in the anusvāra. With no word-final bare consonant, there is nothing for a *puḷḷi*-type mark to sit on.
 
+- **The open case: the dot at the end of line 1.** The end of line 1 reads *ra · śa · mma · ṇā · vi · ni · mmi · ta·*, i.e. *Mayūraśammaṇā vinimmitaṃ*, "built by Mayūraśarman". The final dot is then the *-ṃ* of *vinimmitaṃ*. If the last letter were *ma* and not *ta*, "m + dot" could instead be a Sanskrit-style final *m* with a virāma. This word-final nasal is the one spot where Sanskrit would want a virāma and Prakrit writes a dot, so it is the dot to check on the stone.
+
 So the post was right that the dots come in two positions, but the side dot is a second way of writing the nasal, not a vowel-killer. This copy cannot settle every dot: an ink copy of a weathered stone can turn a pit into a dot. A photograph or rubbing of the stone would still be worth checking.
 
 The Lokavibhāga survives only in an 11th–12th century palm-leaf copy. Plofker and colleagues argue the Bakhshālī text was written at the date of its latest folio (10th century), not its earliest.
