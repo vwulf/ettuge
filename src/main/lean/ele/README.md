@@ -223,7 +223,19 @@ def pingPong : Pending [Async, Chan Nat] (List Nat) := do
   pure out                            -- [2, 4, 6]
 ```
 
-- `send` never waits (channels are unbounded); `recv` waits for a value.
+- `send` on a `Chan.make` channel never waits (it is unbounded); `recv`
+  waits for a value.
+- **Backpressure**: `Chan.makeBounded cap` holds at most `cap` values, and a
+  `send` to a full one waits until a `recv` makes room, so a slow consumer
+  slows its producer instead of letting memory grow (`run_bounded_full`;
+  `boundedPipeline` shows the interleaving). Capacity 0 is a rendezvous. On
+  the runtime this is `Std.Channel.new (some cap)`, and `send` waits for the
+  value to be accepted.
+- **Hubs**: `Hub.make cap n` and `h.publish v` hand every value to `n`
+  subscribers, one bounded channel each, so the slowest subscriber sets the
+  pace. The gate, `runHubPace` in `TimeExamples`, runs it on real threads:
+  ten values to a fast and a 20 ms consumer take about 160 ms to publish,
+  and both see all ten.
 - **Waiting is the scheduler's business**, so in the pure model channels are
   handled by `Chan.run`, the round-robin scheduler extended with the
   channels' buffers and the fibers waiting on them. Shared state outside the
@@ -246,6 +258,30 @@ way. At the `IO` edge, `Http.withStreams` closes any stream a run leaves open,
 even when it throws, and `Streams.openCount` is the leak counter.
 `ele-ai leak-check URL` is the gate: it abandons an endless event stream with
 a timeout and checks no stream, `curl` process or file descriptor is left.
+
+## Settings and layers
+
+`Config` asks for settings by name, and the handler decides where they come
+from: `Config.io sources` reads the process environment, then each source
+(`Config.fromFile ".env"`, defaults), and `Config.runWith kvs` answers from a
+list in tests. `Config.require` and `Config.parse` turn a missing or
+malformed setting into the typed `ConfigError`. Provider choice in `EleAi`
+(`chooseFrom`) is a `Config` program, tested over fixed settings.
+
+A `Layer es ρ` builds a service with effects (often from `Config`), and
+`l.provide x` hands it to `x` as its `Env ρ`. `Layer.provide_fail`: if
+building fails, the program never runs, and the failure is the result.
+
+```lean
+def endpoint : Layer [Config, Abort ConfigError] Endpoint :=
+  ⟨do
+    let url ← Config.require "API_URL"
+    let retries ← Config.parse "API_RETRIES" Config.nat
+    pure { url, retries := retries.getD 3 }⟩
+
+-- endpoint.provide describe |> Config.runWith [] |> Abort.run ConfigError
+--   = .error (.missing "API_URL")
+```
 
 ## Time, randomness, logs and retries
 
@@ -603,7 +639,8 @@ that the four leaves were in flight at once.
 | Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first; `run_ensureAll_pure`, `run_ensureAll_fail`: any number of finalizers each run exactly once, in reverse order of registration, on success and on failure |
 | Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step; `nested_collect` (Examples): a `collectAll` of `collectAll`s gives every result and leaves no slot behind |
 | EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
-| Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back |
+| Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back; `run_bounded_full`: a second send to a full channel of capacity 1, with no receiver, never returns |
+| Config | `runWith_get_bind`: a `get` is answered from the list; `Layer.provide_fail`: a layer that fails to build never runs the program |
 | Sse | a comment line leaves the event being read as it was (`feed_comment`) |
 | EleRlm | `flatten_split`, `length_split_le`, `length_lt_of_mem_split`: SPLIT keeps the text, makes at most `k` pieces, each shorter; `flatten_leaves`: the leaves read the text once, in order; `length_le_of_mem_leaves`: each fits `τ`; `leaves_le`: at most `kᵈ` leaves for the planned depth `d` (Theorem 1) |
 | Clock | `runTest_sleep`: a sleep moves the virtual clock by exactly its length; `runTest_timed_sleep`: `timed` measures it exactly; `timeout_by_deadline`: under the virtual clock, `timeout ms x` ends by `t + ms` on every branch, whatever `x` does |
