@@ -9,6 +9,8 @@ Kannada's direct script lineage: **Brāhmī → Kadamba script (4th–6th c. CE)
 
 Kannada letters did not appear from nowhere. Every curve and stroke in the modern script carries a 4,000-year paper trail — from Egyptian stone carvings through Semitic merchants, Greek philosophers, and Indian grammarians, arriving finally at the alphabet you are reading right now. This is that journey.
 
+> **Listen:** [ಅಕ್ಷರ (Akshara)](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) (37 min, *Shannon speaks* on Spotify), a seminar in which an epigraphist presents this page's thesis to a room of sceptics, and they push back.
+
 ---
 
 ## The Hybrid Origin Theory

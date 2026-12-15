@@ -11,6 +11,7 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-15** · [ಅಕ್ಷರ (Akshara): where Kannada's letters come from](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) (podcast) · *Scripts and Numerals*
 - **2026-12-15** · [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) (podcast) · *Scripts and Numerals*
 - **2026-12-15** · [The Lean Stack: Effects to Tensors](Essays/lean-stack) · *The Lean Stack*
 - **2026-12-15** · [λ-RLM in Lean, the paper](FP/rlm-paper.pdf) (PDF) · *The Lean Stack*
