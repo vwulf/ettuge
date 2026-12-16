@@ -201,7 +201,7 @@ of fibers, each node's `collectAll` inside its parent's. On the pure scheduler
 an interrupted fiber is dropped from the queue at once; on the runtime a fiber
 checks before each operation, so a call already in flight finishes first.
 Each runtime fiber has its own thread (`Task.Priority.dedicated`), so a
-blocking call (a `curl` subprocess, a file read) does not starve the other
+blocking call (an HTTP transfer, a file read) does not starve the other
 fibers of Lean's worker pool.
 
 ## Channels
@@ -257,7 +257,7 @@ registered in the order `l` run exactly once each, in the order `l.reverse`.
 way. At the `IO` edge, `Http.withStreams` closes any stream a run leaves open,
 even when it throws, and `Streams.openCount` is the leak counter.
 `ele-ai leak-check URL` is the gate: it abandons an endless event stream with
-a timeout and checks no stream, `curl` process or file descriptor is left.
+a timeout and checks no stream, transfer or file descriptor is left.
 
 ## Settings and layers
 
@@ -318,7 +318,7 @@ server said how long to wait, in which case the longer wait wins.
 deadline and checks it after every other operation, so under the test clock it
 returns by its deadline (proved). A blocking operation on the real runtime
 cannot be stopped part way: an HTTP request carries its own limit
-(`Http.Request.timeoutMs`, `curl --max-time`). Cancelling a running fiber
+(`Http.Request.timeoutMs`, libcurl's `CURLOPT_TIMEOUT_MS`). Cancelling a running fiber
 belongs to structured concurrency (phase 3).
 
 **In EleAi.** `LLM.via` now retries with the configuration's schedule on
@@ -344,7 +344,8 @@ not retried, since part of the answer may already have been shown.
 At the `IO` edge, `Http.faultyIO` wraps the real handler, and `ele-ai ask` and
 `ele-rlm` turn it on with `ELE_FAULTS=pct` (`ELE_FAULTS_CUT=pct` for stream
 cuts, `ELE_FAULTS_SEED`). CI soaks `ele-rlm` on ten seeds at 30% and checks
-each run still finds the needle and no `curl` is left running.
+each run still finds the needle and no `curl` is left running (with the
+native transport none is ever started).
 
 ## Meters, budgets and breakers
 
@@ -469,9 +470,9 @@ exponential backoff, and joins the audio, in order, into one WAV file.
   `Main.lean` runs the same program for real.
 - **Typed errors throughout:** `TtsError` is `script`, `http` (wrapping
   `HttpError`), or `badResponse`.
-- **`Http`** is a general effect: `Http.io` performs requests with `curl`
-  (headers go through a private temporary file, so API keys stay out of the
-  process list); `Http.runWith f` answers them with a pure function.
+- **`Http`** is a general effect: `Http.io` performs requests with libcurl
+  in process (so API keys never reach a command line or a file);
+  `Http.runWith f` answers them with a pure function.
 - **Proved:** chunking keeps every turn exactly once, in order, with no empty
   chunk and no chunk with more than two speakers; the WAV header is 44 bytes; a WAV file is header plus audio; joining
   chunks adds exactly the gaps between them.
@@ -485,12 +486,81 @@ body as it arrives, and `close` ends the stream early. `Http.foldLines` and
 line at a time, which is how LLM token streams and MCP's HTTP transport
 arrive. Every loop has fuel, so the model stays total.
 
-The real handler is still `curl` (`-N`, with `-D -` for the status and
-headers, which responses now carry). `Http.runWith` answers a stream with
-the lines of the body its function returns, so streaming is tested with no
-network. Because programs see only the `Http` effect, a libcurl binding such
-as [leanhttp](https://github.com/theoriclabs/leanhttp) can replace `curl`
-later by changing the handler alone.
+`read` is the raw form of `next`: the next chunk of the body as bytes, in
+whatever pieces the network delivered it, for bodies that are not lines
+(`Http.foldChunks`).
+
+### The native transport
+
+The real handler no longer runs the `curl` command. Lean's `Std` has an HTTP
+server but no HTTP client and no TLS, so `c/ele_curl.c` binds libcurl
+directly, about 300 lines of C over libcurl's multi interface, and
+`Ele.Curl` declares it to Lean. Two choices keep it small and portable:
+
+- **libcurl is loaded at run time** (`dlopen`), so building Ele needs no
+  curl headers and no link flags, and the Lean toolchain's linker never meets
+  the system's libcurl. `ELE_LIBCURL` names a library to use instead.
+- **A transfer is driven only when it is read.** `Curl.read` runs libcurl
+  until a chunk has arrived and hands it over; nothing runs in the
+  background, so a stream nobody reads is not read from the network either.
+
+Lines are cut from chunks in Lean by `Lines.Decoder`: it splits at
+line-feed bytes and only then decodes UTF-8, so a line, a CRLF or a
+three-byte Kannada character cut across chunks comes out whole. Its byte
+model has two proofs: feeding a body in any chunks gives the same state as
+feeding it at once (`feed_chunks`), and nothing is lost (`feed_lossless`);
+`#guard`s check the decoder against the model for every chunk size up to 12.
+
+The `curl` command stays as a fallback transport (`Http.cli`): Ele uses it
+where libcurl cannot be loaded (with a warning), or when `ELE_HTTP=cli`
+asks. Both are `Http.Transport`s under the same `Http.io`, so programs do
+not change.
+
+Building Ele now needs a C compiler (`cc`): Xcode's command-line tools on
+macOS, gcc or clang on Linux. The Lean toolchain's own clang ships no libc
+headers, so Lake compiles `c/ele_curl.c` with `cc` (see `lakefile.lean`,
+which replaces `lakefile.toml` because TOML cannot describe a C target).
+
+### Streaming extensions (`Ele.HttpStream`)
+
+| | |
+|---|---|
+| `Http.foldChunks`, `Http.emitChunks` | raw bytes as they arrive |
+| `Http.foldNdjson`, `Http.emitNdjson` | one JSON value per line (Ollama, log exports) |
+| `Http.emitLines`, `Http.emitSse` | lines and Server-Sent Events as `Emit` streams |
+| `Http.Paged`, `Http.foldPaged`, `Http.emitPaged` | paged JSON APIs: items stream across pages, and the next page is requested only when the consumer wants more |
+| `Http.query`, `Http.form`, `Http.basicAuth` | query strings, form bodies, Basic credentials |
+
+The `emit…` forms make a body a stream in Kyo's `Emit` style: the consumer is
+a handler (`Emit.runForeach` to act on each value as it arrives, `Emit.run`
+to collect them in a test), and the producer does not know which.
+
+## YouTube and Spotify (`EleMedia`)
+
+The exercise for the streaming layer: two real APIs, both paged.
+
+- **YouTube Data API v3** (`EleMedia.YouTube`): a channel by handle, then
+  its uploads playlist page by page (50 a page, `nextPageToken`), or a
+  search. The API key goes in the `X-Goog-Api-Key` header, not the URL.
+- **Spotify Web API** (`EleMedia.Spotify`): a client-credentials token
+  (form POST with Basic credentials), an episode and its show, and the
+  show's episodes page by page (`next` URLs). These endpoints survived
+  Spotify's February 2026 cuts; a Personal-tier app's owner needs Premium.
+
+```
+lake exe ele-media fetch --trace URL           # the body chunk by chunk, sizes and times on stderr
+lake exe ele-media sse URL | ndjson URL
+YOUTUBE_API_KEY=… lake exe ele-media youtube uploads @handle 20
+YOUTUBE_API_KEY=… lake exe ele-media youtube search "D. N. Shankara Bhat" 10
+SPOTIFY_CLIENT_ID=… SPOTIFY_CLIENT_SECRET=… lake exe ele-media spotify episode https://open.spotify.com/episode/…
+SPOTIFY_CLIENT_ID=… SPOTIFY_CLIENT_SECRET=… lake exe ele-media spotify show SHOW_ID 20
+```
+
+`EleMedia/Tests.lean` checks both clients against canned pages with no
+network: what each request sends (headers, query, form body), that items
+stream across pages, and that stopping early fetches no further page. In CI,
+`EleMedia/fake-media.js` serves the same APIs and a deliberately cut event
+stream, and `ele-media` runs against it over the native transport.
 
 ## AI, tools and MCP (`EleAi`)
 

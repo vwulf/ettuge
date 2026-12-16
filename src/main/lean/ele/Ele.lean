@@ -18,9 +18,12 @@ import Ele.Live
 import Ele.Files
 import Ele.Config
 import Ele.Meter
+import Ele.Curl
+import Ele.Lines
 import Ele.Http
 import Ele.Faults
 import Ele.Sse
+import Ele.HttpStream
 import Ele.Examples
 import Ele.RuntimeExamples
 import Ele.TimeExamples

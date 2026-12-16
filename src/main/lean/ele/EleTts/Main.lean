@@ -6,7 +6,7 @@ import EleTts.Gemini
     GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Host=Kore,Guest=Puck]
 
 Runs `synthesize` with speech made by Gemini (`Speech.viaGemini`), on the real
-runtime: requests go through `curl`, progress is printed, and the result slots
+runtime: requests go through Ele's native `Http` (libcurl), progress is printed, and the result slots
 live in a shared `IO.Ref`. Typed errors come back as values and are reported.
 
 Voices come from the argument, then from the script's `Speakers:` line, then
