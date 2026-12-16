@@ -1,0 +1,180 @@
+---
+title: "Podcast Scripts — ಎಲ್ಲರಕನ್ನಡ ಮಾತುಕತೆಗಳು"
+nav_order: 11
+parent: "ಸೊಲ್ಲು ಕಟ್ಟುವ ಕೂಟ"
+grand_parent: "ಕನ್ನಡ"
+---
+
+# Podcast Scripts — ಎಲ್ಲರಕನ್ನಡ ಮಾತುಕತೆಗಳು
+
+*Words coined while turning four English podcast scripts into Ellara Kannada scripts for EleTts.*
+
+Each Kannada script says the technical term in English first, then "ಅಂದರೆ ಎಲ್ಲರಕನ್ನಡದಲ್ಲಿ …", and uses the Kannada word alone after that. Names, titles, Lean identifiers and Sanskrit or Tamil quotations keep their own spelling. The rest is hosa baraha, with no aspirated letters.
+
+**Source** says where each word came from: **Book 31** is Bhat's English→Kannada dictionary ([*ಇಂಗ್ಲಿಶ್ ಪದಗಳಿಗೆ ಕನ್ನಡದ್ದೇ ಪದಗಳು*](../dnsbhat/)), **Bhat** is a word he uses elsewhere, **native** is an everyday Kannada word, and **coined** is new here.
+
+| Podcast | English script | Ellara Kannada script | Listen (English) | Thread |
+|---------|----------------|-----------------------|------------------|--------|
+| Piṅgala | [radio.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/radio.txt) | [radio.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/radio.kn.txt) | — | [Read the Verse](../../Essays/read-the-verse) |
+| No Magic | [no-magic.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.txt) | [no-magic.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.kn.txt) | [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) | [No Magic](../../Essays/no-magic) |
+| Sonne | [zero-mystery.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/zero-mystery.txt) | [zero-mystery.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/zero-mystery.kn.txt) | [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
+| ಅಕ್ಷರ | [akshara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/akshara.txt) | [akshara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/akshara.kn.txt) | [ಅಕ್ಷರ (Akshara)](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
+
+The Kannada scripts are not voiced yet.
+
+---
+
+## Piṅgala: metre, counting, proof
+
+| English | Kannada | Eke | Source / breakdown |
+|---------|---------|-----|--------------------|
+| syllable | ಉಲಿಕಂತೆ | ulikante | Book 31; ಉಲಿ (sound) + ಕಂತೆ (bundle) |
+| metre | ಹಾಡಿನಳತೆ | hADinaLate | Book 31; ಹಾಡು (song) + ಅಳತೆ (measure) |
+| prosody | ಹಾಡರಿಮೆ | hADarime | Book 31; ಹಾಡು + ಅರಿಮೆ (-logy) |
+| heavy / light | ತೂಕದ / ಹಗುರ | tUkada / hagura | Book 31 |
+| pattern | ಹಮ್ಮುಗೆ | hammuge | Book 31 |
+| table / row | ಪಟ್ಟಿ / ಸಾಲು | paTTi / sAlu | Book 31 |
+| binary | ಇಬ್ಬಗೆಯ ಎಣಿಕೆ | ibbageya eNike | Book 31; two-kind counting |
+| proof | ನನ್ನಿಗೆಯ್ತ | nannigeyta | Book 31; ನನ್ನಿ (truth) + ಗೆಯ್ (make) + -ತ |
+| theorem | ಹೇಳ್ಮೆ | hELme | Book 31 |
+| inverse | ಮಾರು | mAru | Book 31 |
+| digit | ಅಂಕೆ | anke | Book 31 |
+| triangle | ಮುಮ್ಮೂಲೆ | mummUle | Book 31; three-corner |
+| sequence | ವರಸೆ | varase | Book 31 |
+| stack | ಬಣವೆ | baNave | Book 31; a haystack |
+| history | ಹಿನ್ನಡವಳಿ | hinnaDavaLi | Book 31 |
+| mathematics | ಎಣಿಕೆಯರಿಮೆ | eNikeyarime | Book 31 |
+| poet | ಹಾಡುಕಟ್ಟುಗ | hADukaTTuga | Book 31 |
+| chapter / edition | ಪಸುಗೆ / ಅಚ್ಚು | pasuge / accu | Book 31 |
+| rhythm / beat | ನಡೆ / ಬಡಿತ | naDe / baDita | coined; ಬಡಿ (strike) + -ತ |
+| duration | ಹೊತ್ತಳವು | hottaLavu | coined; ಹೊತ್ತು (time) + ಅಳವು (extent) |
+| recursion | ತನ್ನಕರೆತ | tannakareta | coined; ತನ್ನ (self) + ಕರೆ (call) + -ತ |
+| iteration | ಮರುಸುತ್ತು | marusuttu | coined; ಮರು (re-) + ಸುತ್ತು (round) |
+| induction | ಮೆಟ್ಟಿಲ ನನ್ನಿಗೆಯ್ತ | meTTila nannigeyta | coined; staircase proof |
+| power / square | ಮಡಿ / ತನ್ಮಡಿ | maDi / tanmaDi | coined; ಮಡಿ (fold, times); self-times |
+| exponentiation | ಮಡಿಯೇರಿಕೆ | maDiyErike | coined; raising the fold |
+| place value | ಎಡೆಬೆಲೆ | eDebele | coined; place + worth |
+| diagonal | ಓರೆಸಾಲು | OresAlu | coined; slanting row |
+| definition | ಗೊತ್ತುಪಡಿಕೆ | gottupaDike | coined; ಗೊತ್ತುಪಡಿಸು (fix) + -ಇಕೆ |
+| commentary / commentator | ಬಿಡಿಸುಬರಹ / ಬಿಡಿಸುಗ | biDisubaraha / biDisuga | coined; ಬಿಡಿಸು (unravel) |
+| mnemonic | ನೆನಪುಗಟ್ಟು | nenapugaTTu | coined; memory-knot |
+| paper (research) | ಅರಿಮೆಬರಹ | arimebaraha | coined |
+| theorem prover | ಹೇಳ್ಮೆ ನನ್ನಿಗೆಯ್ಕ | hELme nannigeyka | coined; -ಕ (instrument) |
+| proof assistant | ನನ್ನಿಗೆಯ್ತದ ನೆರವುಕ | nannigeytada neravuka | coined; ನೆರವು (help) + -ಕ |
+| checker | ಸರಿನೋಡುಕ | sarinODuka | coined |
+| computer | ಎಣ್ಣುಕ | eNNuka | coined; ಎಣ್ಣು (count) + -ಕ |
+| even / odd | ಸರಿ / ಬೆಸ | sari / besa | native |
+
+## No Magic: Lean, types, logic
+
+| English | Kannada | Eke | Source / breakdown |
+|---------|---------|-----|--------------------|
+| type | ಬಗೆ | bage | Book 31 |
+| type theory / type theorist | ಬಗೆಯರಿಮೆ / ಬಗೆಯರಿಗ | bageyarime / bageyariga | coined; ಬಗೆ + ಅರಿಮೆ / ಅರಿಗ |
+| term | ಕಟ್ಟುಗೆ | kaTTuge | coined; ಕಟ್ಟು (build) + -ಗೆ (result) |
+| statement | ಹೇಳಿಕೆ | hELike | native |
+| kernel | ತಿರುಳು | tiruLu | native (core) |
+| library | ಕಡತಮನೆ | kaDatamane | coined; file-house |
+| philosopher | ಅರಿವಿನರಿಗ | arivinariga | coined |
+| program | ಹಮ್ಮುಗೆ | hammuge | Book 31 (plan) |
+| programming language | ಹಮ್ಮುಗೆನುಡಿ | hammugenuDi | coined |
+| metaprogram | ಮೇಲ್ಹಮ್ಮುಗೆ | mElhammuge | coined; ಮೇಲ್ (meta) |
+| set / set theory | ಕಂತೆ / ಕಂತೆಯರಿಮೆ | kante / kanteyarime | coined |
+| universe | ಇಡಿಯೆಡೆ | iDiyeDe | coined; whole-place |
+| paradox | ತಪ್ಪೆನಿಸುವ ಸೊಲ್ಲು | tappenisuva sollu | coined; a saying that seems wrong |
+| conjecture | ತೋರಿಕೆ | tOrike | coined; what seems |
+| bug | ತಿಗಣೆ | tigaNe | native (bedbug) |
+| referee | ತೀರ್ಪುಗಾರ | tIrpugAra | Bhat |
+| geometry | ಗೆರೆಯರಿಮೆ | gereyarime | coined; line-lore |
+| verified | ನನ್ನಿಮಾಡಿದ | nannimADida | coined |
+| axiom / axiom schema | ಮೊದಲೊಪ್ಪಿಗೆ / ಮೊದಲೊಪ್ಪಿಗೆಯ ಅಚ್ಚು | modaloppige / modaloppigeya accu | coined; first agreement |
+| lemma | ಕಿರುಹೇಳ್ಮೆ | kiruhELme | coined; ಕಿರು- (small) + ಹೇಳ್ಮೆ |
+| tactic | ಚಳಕ | caLaka | native (knack) |
+| elaborator | ತುಂಬುಕ | tumbuka | coined; filler-in |
+| parser | ಓದುಕ | Oduka | coined; reader |
+| compiler | ತಿರುಗಿಸುಕ | tirugisuka | coined; turner |
+| editor | ತಿದ್ದುಕ | tidduka | coined; corrector |
+| recursor | ತನ್ನಕರೆಕ | tannakareka | coined |
+| natural numbers | ಹುಟ್ಟೆಣಿಕೆ | huTTeNike | coined; born numbers |
+| successor | ಮುಂದೆಣಿಕೆ | mundeNike | coined; next number |
+| equals | ಸಾಟಿ | sATi | native |
+| reflexivity / transitivity | ತನ್ನಸಾಟಿ / ದಾಟಿಕೆ | tannasATi / dATike | coined |
+| distributivity / commutativity | ಹಂಚಿಕೆ ಕಟ್ಟಲೆ / ಅದಲುಬದಲು ಕಟ್ಟಲೆ | hancike kaTTale / adalubadalu kaTTale | coined; sharing rule / swap rule |
+| function | ಮಾರ್ಪುಕ | mArpuka | coined; ಮಾರ್ಪು (change) + -ಕ |
+| argument (of a function) | ಒಳಸರಕು | oLasaraku | coined; input goods |
+| dependent function type | ಆತುಕೊಂಡ ಮಾರ್ಪುಕದ ಬಗೆ | AtukonDa mArpukada bage | coined |
+| inductive types | ಕಟ್ಟುಬಗೆಗಳು | kaTTubagegaLu | coined; built types |
+| constructive | ಕಟ್ಟಿತೋರಿಸುವ | kaTTitOrisuva | coined; build-and-show |
+| excluded middle | ನಡುವಿಲ್ಲದ ಕಟ್ಟಲೆ | naDuvillada kaTTale | coined; no-middle rule |
+| logic | ಸರಿಯರಿಮೆ | sariyarime | coined |
+| consistency | ಒಳಹೊಂದಿಕೆ | oLahondike | coined |
+| model | ಮಾದರಿ | mAdari | native |
+| cardinal | ಅಳವೆಣಿಕೆ | aLaveNike | coined; size-number |
+| inaccessible | ಎಟುಕದ | eTukada | native |
+| incompleteness theorem | ಮುಗಿಯದಿಕೆಯ ಹೇಳ್ಮೆ | mugiyadikeya hELme | coined |
+| algebra | ಗುರುತೆಣಿಕೆ | guruteNike | coined; sign-counting |
+| test / negative controls | ಒರೆ / ಸೋಲಲೇಬೇಕಾದ ಒರೆಗಳು | ore / sOlalEbEkAda oregaLu | coined; ಒರೆ (touchstone) |
+| disproof / false | ಹುಸಿಗೆಯ್ತ / ಹುಸಿ | husigeyta / husi | coined, after ನನ್ನಿಗೆಯ್ತ |
+| context | ಹಿನ್ನೆಲೆ | hinnele | native |
+| application | ಹಚ್ಚುವಿಕೆ | haccuvike | coined |
+
+## Sonne: zero and the inscriptions
+
+| English | Kannada | Eke | Source / breakdown |
+|---------|---------|-----|--------------------|
+| inscription | ಕಲ್ಬರಹ | kalbaraha | coined; stone-writing |
+| historian | ಹಿನ್ನಡವಳಿಯರಿಗ | hinnaDavaLiyariga | coined |
+| numeral | ಅಂಕೆ | anke | Book 31 |
+| dictionary | ಪದನೆರಕೆ | padanerake | Bhat (Book 15's title) |
+| etymology | ಪದದ ಹಿನ್ನೆಲೆ | padada hinnele | coined; a word's background |
+| vowel / consonant | ತೆರೆಯುಲಿ / ಮುಚ್ಚುಲಿ | tereyuli / mucculi | coined; open sound / closed sound |
+| suffix | ಹಿನ್ನೊಟ್ಟು | hinnoTTu | Bhat |
+| grammar / grammarian | ಸೊಲ್ಲರಿಮೆ / ಸೊಲ್ಲರಿಗ | sollarime / sollariga | Bhat |
+| astronomy / astronomer | ಬಾನರಿಮೆ / ಬಾನರಿಗ | bAnarime / bAnariga | coined; ಬಾನ್ (sky) |
+| clue / detective | ಸುಳಿವು / ತುಬ್ಬುಗಾರ | suLivu / tubbugAra | native |
+| mystery | ಗುಟ್ಟು | guTTu | native |
+| theory | ಕೇಣ | kENa | Bhat |
+| evidence | ಗುರುತು | gurutu | native |
+| evolution | ಬೆಳವಣಿಗೆ | beLavaNige | native |
+| prince | ಅರಸುಮಗ | arasumaga | coined |
+| loanword / cognate | ಎರವಲು ಪದ / ಒಡಹುಟ್ಟು ಪದ | eravalu pada / oDahuTTu pada | coined; borrowed word / sibling word |
+| retroflex | ಮಡಚುಲಿ | maDaculi | coined; folded sound |
+| palatalise | ಅಂಗುಳಿಸು | anguLisu | coined; ಅಂಗುಳ (palate) + -ಇಸು |
+| letter | ಬರಿಗೆ | barige | Bhat |
+| conjunct | ಒತ್ತಕ್ಶರ | ottakSara | native; ಒತ್ತು (pressed) + ಅಕ್ಶರ |
+| circle | ದುಂಡು | dunDu | native |
+| calendar / era | ದಿನಪಟ್ಟಿ / ವರುಶವೆಣಿಕೆ | dinapaTTi / varuSaveNike | coined |
+| placeholder | ಎಡೆಹಿಡಿಕ | eDehiDika | coined; place-holder + -ಕ |
+| base (of a number system) | ನೆಲೆ | nele | native |
+| diacritic | ಮೇಲ್ಗುರುತು | mElgurutu | coined; over-mark |
+| cosmology | ಇಡಿಯೆಡೆಯರಿಮೆ | iDiyeDeyarime | coined |
+| prosodist | ಹಾಡರಿಗ | hADariga | coined |
+| magnifying glass | ಹಿರಿಗನ್ನಡಿ | hirigannaDi | coined; big-mirror |
+| infinity | ಕೊನೆಯಿಲ್ಲದ್ದು | koneyilladdu | coined; that which has no end |
+| suspects | ಕಣ್ಣಿಟ್ಟವರು | kaNNiTTavaru | coined; those kept an eye on |
+
+## ಅಕ್ಷರ: the origins of Brāhmī
+
+| English | Kannada | Eke | Source / breakdown |
+|---------|---------|-----|--------------------|
+| seminar | ಕಲಿಕೂಟ | kalikUTa | coined; learning gathering |
+| alphabet | ಬರಿಗೆಸಾಲು | barigesAlu | coined; row of letters |
+| edict | ಅಪ್ಪಣೆಬರಹ | appaNebaraha | coined; order-writing |
+| scribe | ಬರೆಗ | barega | coined; ಬರೆ (write) + -ಗ |
+| epigraphy / epigraphist | ಕಲ್ಬರಹದರಿಮೆ / ಕಲ್ಬರಹದರಿಗ | kalbarahadarime / kalbarahadariga | coined |
+| empire | ಹಿರಿಯಾಳ್ವಿಕೆ | hiriyALvike | coined; great rule |
+| thesis | ನಿಲುವು | niluvu | native (stand) |
+| hypothesis | ತೋರಿಕೆ | tOrike | coined |
+| consensus | ಎಲ್ಲರೊಪ್ಪಿಗೆ | ellaroppige | coined; everyone's agreement |
+| phonetics | ಉಲಿಯರಿಮೆ | uliyarime | coined |
+| aspirated / dental | ಉಸಿರುಲಿ / ಹಲ್ಲುಲಿ | usiruli / halluli | coined; breath sound / tooth sound |
+| nasal | ಮೂಗುಲಿ | mUguli | coined; nose sound |
+| hieroglyphs | ಪಟಬರಹ | paTabaraha | coined; picture-writing |
+| archaeologist / excavation | ಅಗೆತದರಿಗ / ಅಗೆತ | agetadariga / ageta | coined; ಅಗೆ (dig) + -ತ |
+| proto-script | ಮುನ್ಬರಹ | munbaraha | coined; ಮುನ್- (fore-) |
+| abjad | ಮುಚ್ಚುಲಿಬರಹ | mucculibaraha | coined; consonant-writing |
+| abugida | ಉಲಿಕಂತೆಬರಹ | ulikantebaraha | coined; syllable-writing |
+
+---
+
+*Skill used: [`ellara-kannada-word-coiner`](../dnsbhat/) · Back to [ಸೊಲ್ಲು ಕಟ್ಟುವ ಕೂಟ](./)*
