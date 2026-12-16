@@ -25,7 +25,20 @@ inductive TtsError where
   | script (message : String)
   | http (error : HttpError)
   | badResponse (message : String)
+  /-- The provider asked to wait `waitMs` before the next request, longer
+  than the run is willing to wait: a quota (hourly, daily) is used up. -/
+  | quota (waitMs : Nat) (error : HttpError)
   deriving Repr
+
+/-- What went wrong, for a person: plain words first, the details after.
+With `debug`, the raw HTTP response follows. -/
+def TtsError.explain (debug : Bool := false) : TtsError → String
+  | .script m => s!"the script could not be read: {m}"
+  | .http e => e.explain debug
+  | .badResponse m => s!"the provider answered, but with no audio we could read: {m}"
+  | .quota ms e =>
+    s!"stopped: the provider's quota is used up and it asks to wait {Http.Explain.waitText ms}\n" ++
+    e.explain debug
 
 inductive SpeechOp where
   | synth : List Turn → SpeechOp

@@ -28,8 +28,7 @@ abbrev Row := [Async, Http, Console]
 
 def showError (e : StreamError) : String :=
   match e with
-  | .http (.transport m) => s!"request failed: {m}"
-  | .http (.status code body _) => s!"HTTP {code}: {(body.take 300).toString}"
+  | .http e => e.explain (debugHint := false)
   | .decode what m => s!"could not read {what}: {m}"
 
 /-- Run a program over the real `Http` (with any faults `ELE_FAULTS` asks

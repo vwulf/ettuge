@@ -158,7 +158,7 @@ def main (args : List String) : IO UInt32 := do
       IO.println s!"BOUND BROKEN: {made} calls > {bound}"
       return 3
     return (if found then 0 else 1)
-  | some (.error e) => IO.eprintln s!"failed: {repr e}"; return 1
+  | some (.error e) => IO.eprintln s!"failed: {e.explain ((← IO.getEnv "ELE_DEBUG").any (· != "0"))}"; return 1
   | none => IO.eprintln "failed: no result"; return 1
 
 end EleRlm.Main

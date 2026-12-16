@@ -347,6 +347,19 @@ cuts, `ELE_FAULTS_SEED`). CI soaks `ele-rlm` on ten seeds at 30% and checks
 each run still finds the needle and no `curl` is left running (with the
 native transport none is ever started).
 
+### Readable errors (`Ele.HttpExplain`)
+
+`HttpError.summary` is one plain line (`HTTP 429 (too many requests): the
+daily request quota (100) for gemini-3.8-flash-tts is used up`), and
+`HttpError.explain` adds what the provider said (`error.message`, which
+Google, OpenAI-compatible servers and Anthropic all send) and what to do: a
+wrong or missing key, an API not enabled for the key's project, a retired
+model, which quota ran out and when Google's daily quotas reset, or, for a
+transport failure, whether it looks like DNS, a refused connection, a timeout
+or TLS. `ele-tts`, `ele-ai`, `ele-rlm` and `ele-media` print it on failure;
+`ELE_DEBUG=1` adds the raw response and headers. `TtsError.explain` and
+`AiError.explain` do the same for their own errors.
+
 ## Meters, budgets and breakers
 
 `Ele.Meter` has the two limits model APIs impose. A `Semaphore` is a channel
@@ -444,8 +457,12 @@ Tier 1 limit for `gemini-3.8-flash-tts`): the chunks are shared among that
 many lanes, and each lane waits a minute between its requests. A rate limit
 (429) is retried after Gemini's `retryDelay` or a minute, whichever is
 longer; transport errors (DNS, say) and server errors back off from 2 s up to
-a minute. Each finished chunk is saved at once under `out.wav.chunks/`, so a
-run that stops part way resumes when the same command is run again. Each speaker's style is
+a minute. A rate limit that asks for longer than `ELE_TTS_MAX_WAIT` seconds
+(default 300), as Gemini does once an hourly or daily quota is used up, is not
+waited out: the run stops with `TtsError.quota`, says which quota ran out, how
+many chunks are saved and the clock time to run again. Each finished chunk is
+saved at once under `out.wav.chunks/`, so a run that stops part way resumes
+when the same command is run again. Each speaker's style is
 the sentences that start with their name plus the shared ones; it is sent as
 `speech_metadata.style` with every turn. The tool chunks the script, synthesizes the chunks in parallel
 fibers with `collectAll`, retries rate limits and server errors with
