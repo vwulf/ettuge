@@ -1,4 +1,5 @@
 import Funcformer.Tensor
+import Funcformer.Proofs.Tree
 
 /-!
 # Lowering containers to tensors (roadmap phase T2)
@@ -71,27 +72,11 @@ variable {α β : Type}
 /-- The shape of a tree: the tree with its leaves erased. -/
 def shape (t : Tree α) : Tree Unit := t.map fun _ => ()
 
-theorem map_map (f : α → β) {γ : Type} (g : β → γ) (t : Tree α) :
-    (t.map f).map g = t.map (g ∘ f) := by
-  induction t with
-  | leaf a => rfl
-  | node l r ihl ihr => simp [map, ihl, ihr]
-
 @[simp] theorem shape_leaf (a : α) : (leaf a).shape = leaf () := rfl
 @[simp] theorem shape_node (l r : Tree α) : (node l r).shape = node l.shape r.shape := rfl
 
 @[simp] theorem shape_map (f : α → β) (t : Tree α) : (t.map f).shape = t.shape := by
   simp only [shape, map_map]
-
-theorem map_id' (t : Tree α) : t.map (fun a => a) = t := by
-  induction t with
-  | leaf a => rfl
-  | node l r ihl ihr => simp [map, ihl, ihr]
-
-instance : LawfulFunctor Tree where
-  map_const := rfl
-  id_map t := map_id' t
-  comp_map f g t := (map_map f g t).symm
 
 /-- A shape is its own shape. -/
 @[simp] theorem shape_shape (s : Tree Unit) : s.shape = s := by
