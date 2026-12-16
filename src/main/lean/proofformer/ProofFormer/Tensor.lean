@@ -1,9 +1,9 @@
-import Funcformer.Instances
+import ProofFormer.Instances
 
 /-!
-# A tensor backend for Funcformer
+# A tensor backend for ProofFormer
 
-`Funcformer.Basic` writes the block against an applicative and a counit, one
+`ProofFormer.Basic` writes the block against an applicative and a counit, one
 token at a time. A tensor library works the other way round: it has a handful of
 whole-array operations (matrix products, a row softmax, broadcasting) and no
 notion of `pair`. This file is the bridge.
@@ -13,19 +13,19 @@ notion of `pair`. This file is the bridge.
   `linear` is torch's `F.linear` (`x Wᵀ`), `scores` is `q kᵀ` and `mix` is `a v`.
 * `BlockT.run` is the block written once over that interface.
 * `Dense α` nests `Vec`: a tensor of shape `[n, d]` is literally a
-  `Vec n (Vec d α)`, and its operations are the generic Funcformer ones. So it is
+  `Vec n (Vec d α)`, and its operations are the generic ProofFormer ones. So it is
   the proved code, and `BlockT.run_dense` says the tensor block on `Dense` is
   `Block.run`, for any scalar type.
 * `Flat` keeps a row-major `FloatArray`, the storage a torch tensor has. It adds in
   the same order as `Dense`, so on `Float` the two agree bit for bit
-  (`Funcformer.TensorSuite` checks this on random blocks).
+  (`ProofFormer.TensorSuite` checks this on random blocks).
 
 A libtorch backend is the next instance of the same class (roadmap phase T5).
 
 Core Lean only.
 -/
 
-namespace Funcformer
+namespace ProofFormer
 
 /-! ## Dense tensors: nested vectors -/
 
@@ -55,7 +55,7 @@ end Dense
 
 /-! ## The interface -/
 
-/-- What a tensor library has to provide to run a Funcformer block. Shapes are in
+/-- What a tensor library has to provide to run a ProofFormer block. Shapes are in
 the types; a backend whose tensors carry their shape at run time (libtorch)
 checks it at the boundary. -/
 class Backend (T : List Nat → Type) (α : outParam Type) where
@@ -133,10 +133,10 @@ def add : (s : List Nat) → Dense α s → Dense α s → Dense α s
 
 /-- ReLU on every entry. -/
 def relu : (s : List Nat) → Dense α s → Dense α s
-  | [], a => Funcformer.relu a
+  | [], a => ProofFormer.relu a
   | _ :: s, a => relu s <$> a
 
-/-- Every operation is the generic Funcformer one on `Vec`. -/
+/-- Every operation is the generic ProofFormer one on `Vec`. -/
 instance backend : Backend (Dense α) α where
   ofDense x := x
   toDense x := x
@@ -170,14 +170,14 @@ namespace Backend
 variable {α : Type} [Add α] [Mul α] [Zero α] [Div α] [Max α] [Exp α]
 
 /-- On the reference backend, the tensor block computes exactly what the
-applicative block of `Funcformer.Basic` computes, for any scalar type: the
+applicative block of `ProofFormer.Basic` computes, for any scalar type: the
 theorems proved about `Block.run` (permutation equivariance, agreement with
 `Matrix.mulVec`) hold for `BlockT.run` on `Dense` as stated. -/
 theorem BlockT.run_dense {d k h n : Nat} (blk : Block (Vec d) (Vec k) (Vec h) α) (scale : α)
     (xs : Vec n (Vec d α)) :
-    (BlockT.ofBlock (T := Dense α) blk).run scale xs = blk.run (softmax scale) Funcformer.relu xs := by
+    (BlockT.ofBlock (T := Dense α) blk).run scale xs = blk.run (softmax scale) ProofFormer.relu xs := by
   apply Vec.ext; intro i
-  simp only [BlockT.run, BlockT.mlp, BlockT.ofBlock, Block.run, Funcformer.mlp, Backend.add,
+  simp only [BlockT.run, BlockT.mlp, BlockT.ofBlock, Block.run, ProofFormer.mlp, Backend.add,
     Backend.addBias, Backend.linear, Backend.relu, Backend.scores, Backend.mix,
     Backend.softmaxRows, Backend.ofDense, Dense.add, Dense.relu, attention]
   simp only [Vec.get_map, Vec.get_add, Dense.add_pair, Dense.linear_run]
@@ -236,8 +236,8 @@ instance backend : Backend Flat Float where
     ⟨tabulate n m fun r c => at! e (r * m + c) / sumTo m fun l => at! e (r * m + l)⟩
   add a b := ⟨zipWith (· + ·) a.data b.data⟩
   addBias {n o} x b := ⟨tabulate n o fun r c => at! x.data (r * o + c) + at! b.data c⟩
-  relu a := ⟨map Funcformer.relu a.data⟩
+  relu a := ⟨map ProofFormer.relu a.data⟩
 
 end Flat
 
-end Funcformer
+end ProofFormer

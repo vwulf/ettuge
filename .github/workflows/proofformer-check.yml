@@ -1,18 +1,18 @@
-name: Funcformer — build, check proofs and run the demo (Mathlib)
+name: ProofFormer — build, check proofs and run the demo (Mathlib)
 
-# Builds src/main/lean/funcformer (Mathlib). The build fails if any proof or
+# Builds src/main/lean/proofformer (Mathlib). The build fails if any proof or
 # #guard fails, so a green run means every theorem checks; then it runs the demo.
 
 on:
   push:
     branches: ["master"]
     paths:
-      - "src/main/lean/funcformer/**"
-      - ".github/workflows/funcformer-check.yml"
+      - "src/main/lean/proofformer/**"
+      - ".github/workflows/proofformer-check.yml"
   pull_request:
     paths:
-      - "src/main/lean/funcformer/**"
-      - ".github/workflows/funcformer-check.yml"
+      - "src/main/lean/proofformer/**"
+      - ".github/workflows/proofformer-check.yml"
   workflow_dispatch:
 
 permissions:
@@ -29,14 +29,14 @@ jobs:
     timeout-minutes: 60
     defaults:
       run:
-        working-directory: src/main/lean/funcformer
+        working-directory: src/main/lean/proofformer
     steps:
       - uses: actions/checkout@v7
 
       - name: Set up Lean
         uses: leanprover/lean-action@v1
         with:
-          lake-package-directory: src/main/lean/funcformer
+          lake-package-directory: src/main/lean/proofformer
           auto-config: "false"
           build: "false"
           test: "false"
@@ -49,9 +49,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: |
-            src/main/lean/funcformer/.lake
-            !src/main/lean/funcformer/.lake/packages/mathlib/.lake
-          key: funcformer-lake-v1-${{ hashFiles('src/main/lean/funcformer/lake-manifest.json', 'src/main/lean/funcformer/lean-toolchain', 'src/main/lean/funcformer/lakefile.toml') }}
+            src/main/lean/proofformer/.lake
+            !src/main/lean/proofformer/.lake/packages/mathlib/.lake
+          key: proofformer-lake-v1-${{ hashFiles('src/main/lean/proofformer/lake-manifest.json', 'src/main/lean/proofformer/lean-toolchain', 'src/main/lean/proofformer/lakefile.toml') }}
 
       - name: Fetch Mathlib's prebuilt cache
         run: lake exe cache get
@@ -60,19 +60,19 @@ jobs:
         run: lake build
 
       - name: Run the demo
-        run: lake exe funcformer-demo
+        run: lake exe proofformer-demo
 
       - name: Run the tensor backend suite
-        run: lake exe funcformer-tensor-suite
+        run: lake exe proofformer-tensor-suite
 
       - name: Check gradients and train a block on CPU
-        run: lake exe funcformer-train
+        run: lake exe proofformer-train
 
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
-            src/main/lean/funcformer/.lake
-            !src/main/lean/funcformer/.lake/packages/mathlib/.lake
-          key: funcformer-lake-v1-${{ hashFiles('src/main/lean/funcformer/lake-manifest.json', 'src/main/lean/funcformer/lean-toolchain', 'src/main/lean/funcformer/lakefile.toml') }}
+            src/main/lean/proofformer/.lake
+            !src/main/lean/proofformer/.lake/packages/mathlib/.lake
+          key: proofformer-lake-v1-${{ hashFiles('src/main/lean/proofformer/lake-manifest.json', 'src/main/lean/proofformer/lean-toolchain', 'src/main/lean/proofformer/lakefile.toml') }}

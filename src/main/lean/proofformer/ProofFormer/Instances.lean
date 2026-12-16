@@ -1,10 +1,10 @@
-import Funcformer.Basic
+import ProofFormer.Basic
 
 /-!
 # The post's instances: vectors, trees and finite distributions
 
 * `Vec n` is `Fin n → α` (stored as an array), the Reader applicative on `Fin n`. The
-  continuous `CVector` of the post (`Funcformer.Cheb`) is the same functor read
+  continuous `CVector` of the post (`ProofFormer.Cheb`) is the same functor read
   over a real interval instead of `Fin n`.
 * `Tree` pairs two trees by their common refinement and sums its leaves.
 * `Dist p` is a finite weighted list: `pair` multiplies weights (independent
@@ -13,7 +13,7 @@ import Funcformer.Basic
 Core Lean only.
 -/
 
-namespace Funcformer
+namespace ProofFormer
 
 /-! ## Vectors: the Reader applicative on `Fin n` -/
 
@@ -90,6 +90,17 @@ def ofList (d : α) (xs : List α) : Vec n α := ofFn fun i => xs.getD i.val d
 def toList (v : Vec n α) : List α := List.ofFn v.get
 
 instance [Repr α] : Repr (Vec n α) := ⟨fun v p => reprPrec v.toList p⟩
+
+instance : LawfulApplicative (Vec n) where
+  map_const := rfl
+  id_map v := by ext; simp
+  comp_map f g v := by ext; simp
+  seqLeft_eq _ _ := rfl
+  seqRight_eq _ _ := rfl
+  pure_seq g x := by ext; simp
+  map_pure g x := by ext; simp
+  seq_pure g x := by ext; simp
+  seq_assoc x g h := by ext; simp
 
 end Vec
 
@@ -168,4 +179,4 @@ instance {n : Nat} [Add p] [Mul p] [Zero p] : Counit (Dist p) (Vec n p) :=
 
 end Dist
 
-end Funcformer
+end ProofFormer

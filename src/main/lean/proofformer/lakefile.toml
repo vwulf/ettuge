@@ -1,0 +1,33 @@
+name = "proofformer"
+version = "0.1.0"
+defaultTargets = ["ProofFormer", "proofformer-demo", "proofformer-tensor-suite", "proofformer-train"]
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.36.0"
+
+# ProofFormer: Funcformer (Laakkonen, "Generalized Transformers from Applicative Functors",
+# 2025): transformers written against an applicative and a counit, so `Vector n`
+# can be swapped for trees, distributions or functions. Executable on Float;
+# the proofs (ProofFormer.Proofs.*) are over ℝ and use Mathlib.
+[[lean_lib]]
+name = "ProofFormer"
+globs = ["ProofFormer.*"]
+
+# Runs a tiny ProofFormer block on each instance and prints the results.
+[[lean_exe]]
+name = "proofformer-demo"
+root = "ProofFormer.Demo"
+
+# The tensor backend suite (ProofFormer.Tensor): every backend against the proved
+# block, over many random seeds. Exits non-zero on a failure.
+[[lean_exe]]
+name = "proofformer-tensor-suite"
+root = "ProofFormer.TensorSuiteMain"
+
+# Reverse-mode autodiff on the flat backend (ProofFormer.Autodiff): forward and
+# gradient checks, then a seeded training run on CPU. Exits non-zero on a failure.
+[[lean_exe]]
+name = "proofformer-train"
+root = "ProofFormer.Train"

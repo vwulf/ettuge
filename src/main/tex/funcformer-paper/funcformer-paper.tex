@@ -14,6 +14,7 @@
 % ---------------------------------------------------------------------------
 % Links into the Lean, pinned to one commit.
 %   \src{Module}{line}  -> src/main/lean/funcformer/Funcformer/Module.lean#Lline
+%   (the code is now src/main/lean/proofformer/ProofFormer; the pinned commit keeps the old path)
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
 \newcommand\gh{https://github.com/vwulf/ettuge/blob/062236f7e8b455b99765226f0b541dc6aebf55be/src/main/lean/funcformer/Funcformer/}
@@ -79,7 +80,7 @@
 \crefname{corollary}{Corollary}{Corollaries}
 \crefname{exercise}{Exercise}{Exercises}
 
-\title{Funcformer in Lean\\[2pt]
+\title{ProofFormer: Funcformer in Lean\\[2pt]
 \large Transformers from Applicative Functors, Reverse-Engineered into\\ Definitions and Machine-Checked Theorems}
 \author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
 \date{December 2026 \quad (draft)}
@@ -719,7 +720,7 @@ $\int x^4 = \frac25$ (\src{Demo}{40}--44).
 \section{Running it}\label{sec:running}
 %=============================================================================
 
-\texttt{lake exe funcformer-demo} runs one block with fixed weights (model
+\texttt{lake exe proofformer-demo} runs one block with fixed weights (model
 width $2$, key width $2$, hidden width $3$, $\sigma = \soft_{\sqrt2}$) on three
 containers (\src{Demo}{50}--64):
 
@@ -845,7 +846,7 @@ smaller and only about the algebra of the forward pass. Hasktorch and tch-rs
 
 \paragraph{Proof checking.}
 Every theorem and lemma above is a declaration in the Lean~4 development of
-the ettuge repository (\texttt{src/main/lean/\allowbreak funcformer}), checked
+the ettuge repository (\texttt{src/main/lean/\allowbreak proofformer}, called \texttt{funcformer} before December 2026), checked
 by \texttt{lake build} under Lean~4.36.0 \cite{lean4} with Mathlib
 \cite{mathlib20}; the build fails if any proof or \texttt{\#guard} fails, and
 CI runs it. The proofs in this paper are prose renderings of those Lean

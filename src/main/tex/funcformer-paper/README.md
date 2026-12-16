@@ -1,6 +1,8 @@
-# Funcformer in Lean — LaTeX source
+# ProofFormer: Funcformer in Lean — LaTeX source
 
-A self-study companion to Laakkonen's *Generalized Transformers from Applicative Functors*, reverse-engineered from the Lean port [`src/main/lean/funcformer`](../../lean/funcformer): every definition and theorem written as mathematics, each proof read from its Lean declaration and linked to its line, with exercises.
+The Lean package was renamed from `funcformer` to ProofFormer (`src/main/lean/proofformer`) in December 2026. The `.tex` title is updated; the PDF still carries the old title until it is rebuilt with the commands below. The source links stay pinned to commit 062236f, where the old paths exist.
+
+A self-study companion to Laakkonen's *Generalized Transformers from Applicative Functors*, reverse-engineered from the Lean port [`src/main/lean/proofformer`](../../lean/proofformer): every definition and theorem written as mathematics, each proof read from its Lean declaration and linked to its line, with exercises.
 
 - Published PDF: [`src/main/md/pl/funcformer-paper.pdf`](../../md/pl/funcformer-paper.pdf), served at <https://vwulf.github.io/ettuge/FP/funcformer-paper.pdf>
 - Hub entry: [Algebra and Categories](../../md/pl/buckets/algebra-categories.md)
