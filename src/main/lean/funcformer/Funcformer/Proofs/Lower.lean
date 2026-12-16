@@ -56,7 +56,8 @@ theorem counit_vec {β : Type} [AddCommMonoid β] {d : ℕ} (x : Shaped s (Vec d
   rw [hc]
   change Vec.sum (toVec.φ _) = _
   rw [hm, Vec.sum_eq]
-  simp
+  simp only [Vec.get_map]
+  rfl
 
 /-- A block on a shaped tree, read off at the leaves, is the block on the vector
 of leaves. -/
