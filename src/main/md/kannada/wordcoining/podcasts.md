@@ -18,10 +18,11 @@ Each Kannada script says the technical term in English first, then "ಅಂದರ
 | Piṅgala | [radio.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/radio.txt) | [radio.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/radio.kn.txt) | — | [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) | [Read the Verse](../../Essays/read-the-verse) |
 | No Magic | [no-magic.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.txt) | [no-magic.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.kn.txt) | [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) | [ಲೀನಿನಲ್ಲಿನ ನಂಬಿಕೆ](https://open.spotify.com/episode/5NmM8BqPiTVMAu7A6R27pZ) | [No Magic](../../Essays/no-magic) |
 | Sonne | [zero-mystery.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/zero-mystery.txt) | [zero-mystery.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/zero-mystery.kn.txt) | [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) | [ಸೊನ್ನೆಯ ಗುಟ್ಟು](https://open.spotify.com/episode/1xBMqelqBqehT1ag7jltac) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
+| Mādhava's Pi | [madhava.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/madhava.txt) | [madhava.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/madhava.kn.txt) | not voiced yet | not voiced yet | [Read the Verse](../../Essays/read-the-verse) |
 | ಅಕ್ಷರ | [akshara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/akshara.txt) | [akshara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/akshara.kn.txt) | [ಅಕ್ಷರ (Akshara)](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) | [ಅಕ್ಷರ](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
 | Bhāskara's 0/0 | [bhaskara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/bhaskara.txt) | [bhaskara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/bhaskara.kn.txt) | not voiced yet | not voiced yet | [Read the Verse](../../Essays/read-the-verse) |
 
-The first four Kannada episodes were voiced with EleTts on 2026-12-16; Bhāskara's 0/0 (a four-person panel: an expert presents the surreal reading, three critics push back) is written but not voiced yet. Sonne still has the 605 date and the open Chandravalli question, like the English episode.
+The first four Kannada episodes were voiced with EleTts on 2026-12-16. Bhāskara's 0/0 (a four-person panel: an expert presents the surreal reading, three critics push back) and Mādhava's Pi are written but not voiced yet. Sonne still has the 605 date and the open Chandravalli question, like the English episode.
 
 ---
 
@@ -154,6 +155,50 @@ The first four Kannada episodes were voiced with EleTts on 2026-12-16; Bhāskara
 | magnifying glass | ಹಿರಿಗನ್ನಡಿ | hirigannaDi | coined; big-mirror |
 | infinity | ಕೊನೆಯಿಲ್ಲದ್ದು | koneyilladdu | coined; that which has no end |
 | suspects | ಕಣ್ಣಿಟ್ಟವರು | kaNNiTTavaru | coined; those kept an eye on |
+
+## Mādhava's Pi: the series for π
+
+Sine, cosine, tangent and π keep the [Maths](maths) page's ನೇರಪಾಲು, ಪಕ್ಕಪಾಲು, ತಾಗುಪಾಲು and ಸುತ್ತುಪಾಲು. Multiply, divide, product and square root follow Bhāskara's 0/0 below (ಸಲೆಮಾಡು, ಪಾಲುಮಾಡು, ಸಲೆ, ತನ್ಮಡಿಬೇರು). The circle words follow the Sanskrit picture of the bow: the arc is the bow (*cāpa*, *dhanus*) and the chord its string (*jyā*).
+
+| English | Kannada | Eke | Source / breakdown |
+|---------|---------|-----|--------------------|
+| series | ಕೂಡುವರಸೆ | kUDuvarase | coined; ಕೂಡು (add) + Book 31's ವರಸೆ (series), since ವರಸೆ alone is already "sequence" above |
+| term (of a series) | ಪದ | pada | Book 31 |
+| sum | ಮೊತ್ತ | motta | Book 31 |
+| circumference | ಸುತ್ತಳತೆ | suttaLate | Book 31 |
+| diameter | ಅಡ್ಡಳತೆ | aDDaLate | Book 31 |
+| radius | ಅರೆಯಡ್ಡಳತೆ | areyaDDaLate | coined; half-diameter (Book 31 gives ಅರೆ alone) |
+| arc | ಬಿಲ್ಲು | billu | coined; the bow, as in Sanskrit |
+| chord / half-chord | ಹೆದೆ / ಅರೆಹೆದೆ | hede / arehede | coined; the bowstring, as Sanskrit *jyā* |
+| tangent (line) | ಮುಟ್ಟುಗೆರೆ | muTTugere | Book 31 (ಮುಟ್ಟುವ ಗೆರೆ) |
+| arctangent | ತಾಗುಪಾಲಿನ ಬಿಲ್ಲು | tAgupAlina billu | coined; the arc of a tangent |
+| square (figure) / centre | ಚವುಕ / ನಡು | cavuka / naDu | native |
+| similar triangles | ಹೋಲುವ ಮುಮ್ಮೂಲೆಗಳು | hOluva mummUlegaLu | coined; triangles that resemble |
+| geometric series | ಮಡಿವರಸೆ | maDivarase | coined; ಮಡಿ (power) + ವರಸೆ |
+| power sum | ಮಡಿಮೊತ್ತ | maDimotta | coined; ಮಡಿ + ಮೊತ್ತ |
+| repeated summation (*saṅkalita*) | ಮರುಕೂಡಿಕೆ | marukUDike | coined; ಮರು- (re-) + ಕೂಡಿಕೆ |
+| telescoping sum | ಮಡಚುಮೊತ್ತ | maDacumotta | coined; a sum that folds up like a telescope (ಗೆಂಟುತೋರ್ಪುಕ, Bhat) |
+| correction / end correction | ತಿದ್ದುಪಡಿ / ಕೊನೆತಿದ್ದುಪಡಿ | tiddupaDi / konetiddupaDi | Book 31 / coined |
+| approximation | ತೋರೆಣಿಕೆ | tOreNike | Book 31 |
+| accuracy | ಸರಿಮೆ | sarime | Book 31 |
+| decimal places | ಚುಕ್ಕೆಯಾಚೆಯ ಅಂಕೆಗಳು | cukkeyAceya ankegaLu | coined; digits beyond the dot |
+| fraction | ಚಿಕ್ಕತುಂಡು | cikkatunDu | Book 31 |
+| remainder | ಉಳಿಕೆ | uLike | Book 31 |
+| bound | ಎಲ್ಲೆ | elle | Book 31 (boundary) |
+| limit / converge | ಸೇರುನೆಲೆ / ಒಂದೆಡೆ ಸೇರು | sErunele / ondeDe sEru | coined from Book 31's ಒಂದೆಡೆ ಸೇರು (converge) / Book 31 |
+| inequality | ಸಾಟಿಯಿಲ್ಲದಿಕೆ | sATiyilladike | coined after ಸಾಟಿ (equals) and Book 31's ದೊರೆಯಿಲ್ಲದಿಕೆ |
+| calculus | ತೀರಚಿಕ್ಕದರಿಮೆ | tIracikkadarime | coined; the lore of the infinitesimal (ತೀರಚಿಕ್ಕ, Book 31, as in Bhāskara's 0/0) + ಅರಿಮೆ |
+| integral / area / curve | ಹರವೆಣಿಕೆ / ಹರವು / ಬಾಗುಗೆರೆ | haraveNike / haravu / bAgugere | coined; area-reckoning / Book 31 / coined, bent line |
+| polynomial | ಹಲಪದ | halapada | coined; ಹಲ- (many) + ಪದ (term) |
+| word-numeral (*bhūtasaṅkhyā*) | ಪದದಂಕೆ | padadanke | coined; word-digit |
+| verse | ಹಾಡು | hADu | Book 31 |
+| variant reading | ಬೇರೋದಿಕೆ | bErOdike | coined; other reading |
+| manuscript / palm leaf | ಕಯ್ಬರಹ / ಓಲೆಗರಿ | kaybaraha / Olegari | coined; hand-writing / native |
+| translation | ನುಡಿಮಾರ್ಪು | nuDimArpu | coined; language-change |
+| attribution | ಹೆಸರುಹಚ್ಚಿಕೆ | hesaruhaccike | coined; putting a name on |
+| priority (being first) | ಮೊದಲತನ | modalatana | coined; ಮೊದಲ + -ತನ |
+| expert | ಅರಿವಿಗ | ariviga | Book 31 |
+| critic | ಒರೆಗಾರ | oregAra | coined; ಒರೆ (touchstone) + -ಗಾರ, after Book 31's ಒರೆದುನೋಡು (criticise) |
 
 ## ಅಕ್ಷರ: the origins of Brāhmī
 
