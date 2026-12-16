@@ -11,6 +11,11 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-16** · [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ: Piṅgala in Ellara Kannada](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) (podcast) · *Read the Verse*
+- **2026-12-16** · [ಲೀನಿನಲ್ಲಿನ ನಂಬಿಕೆ: In Lean we trust, in Ellara Kannada](https://open.spotify.com/episode/5NmM8BqPiTVMAu7A6R27pZ) (podcast) · *No Magic*
+- **2026-12-16** · [ಅಕ್ಷರ: the Akshara seminar in Ellara Kannada](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) (podcast) · *Scripts and Numerals*
+- **2026-12-16** · [ಸೊನ್ನೆಯ ಗುಟ್ಟು: Sonne in Ellara Kannada](https://open.spotify.com/episode/1xBMqelqBqehT1ag7jltac) (podcast) · *Scripts and Numerals*
+- **2026-12-16** · [Podcast Scripts: the words coined for the Ellara Kannada episodes](kannaDa/wordcoining/podcasts) · *ಸೊಲ್ಲು ಕಟ್ಟುವ ಕೂಟ*
 - **2026-12-15** · [ಅಕ್ಷರ (Akshara): where Kannada's letters come from](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) (podcast) · *Scripts and Numerals*
 - **2026-12-15** · [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) (podcast) · *Scripts and Numerals*
 - **2026-12-15** · [The Lean Stack: Effects to Tensors](Essays/lean-stack) · *The Lean Stack*

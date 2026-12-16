@@ -10,6 +10,8 @@ nav_order: 6
 > **Work in progress.** The essay treats zero as a single South Indian invention with a Dravidian seed. This page sets out the rival and earlier claims the essay leaves out: placeholder zeros in Mesopotamia and Greek astronomy, the Maya, and Chinese counting rods and the abacus. It also covers two zeros in India before the digit, in Piṅgala and Pāṇini. Reading the primary texts for each is still to do.
 
 > **Listen:** [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr), a radio mystery built on these pages. It was recorded before two later findings: the Chandravalli dots turned out to be anusvāras, not virāmas ([eye-copy](zero-speculation-rebuttal#chandravalli)), and Soutif reads the K-127 date as Śaka 604, not 605 ([K-127](zero-speculation-rebuttal#k127)).
+>
+> **ಕನ್ನಡದಲ್ಲಿ:** [ಸೊನ್ನೆಯ ಗುಟ್ಟು](https://open.spotify.com/episode/1xBMqelqBqehT1ag7jltac), the same episode in Ellara Kannada (29 min); it follows the same script, so the same two corrections apply. Words coined for it: [Podcast Scripts](../wordcoining/podcasts).
 
 A visible "nothing in this place" mark was invented at least three times before the Indian digit 0: in Babylon, in Greek astronomy and among the Maya. So a placeholder alone does not need the *puḷḷi* to explain it. What the record credits to India is narrower and stronger: one sign for zero inside a decimal system with nine digits, used in every position, and treated as a number with its own arithmetic.
 

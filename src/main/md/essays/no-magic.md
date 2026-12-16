@@ -13,7 +13,7 @@ One theorem, 1 + 2 + … + n = n(n+1)/2, followed from a hand proof down to the 
 ## Podcast
 
 - [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) (28 min, *Shannon speaks* on Spotify): an audio overview of the thread, why a proof checked by Lean can be trusted, from the hand proof down to the kernel.
-- Ellara Kannada script: [no-magic.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.kn.txt) (not voiced yet). Its coined terms, such as type theory → ಬಗೆಯರಿಮೆ, are in [Podcast Scripts](../kannaDa/wordcoining/podcasts#no-magic-lean-types-logic).
+- [ಲೀನಿನಲ್ಲಿನ ನಂಬಿಕೆ](https://open.spotify.com/episode/5NmM8BqPiTVMAu7A6R27pZ) (39 min, *Shannon speaks* on Spotify): the same episode in Ellara Kannada, from [no-magic.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.kn.txt). Its coined terms, such as type theory → ಬಗೆಯರಿಮೆ, are in [Podcast Scripts](../kannaDa/wordcoining/podcasts#no-magic-lean-types-logic).
 
 ## Reference
 
