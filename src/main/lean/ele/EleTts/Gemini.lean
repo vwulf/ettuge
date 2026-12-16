@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import EleTts.Speech
+import EleTts.Usage
 
 /-!
 # Speech via Gemini
@@ -103,12 +104,36 @@ def brief (e : HttpError) : String := e.summary
 namespace Speech
 variable {es : List Sig} {α : Type}
 
-/-- One Gemini request for a chunk, retrying transient failures: transport
-and server errors with exponential backoff (2 s, 4 s, … up to a minute), rate
-limits after Gemini's `retryDelay` or a minute, whichever is longer. A rate
-limit that asks for more than `maxWaitMs` is not waited out: it becomes
-`TtsError.quota` at once. The outcome is a value: audio, or a `TtsError`. -/
-def viaGeminiChunk [Member Http es] [Member Async es] [Member Console es]
+/-- Wait until `Usage` lets a request go, for at most `maxWaitMs` at a time:
+`none` once it may go (it is counted), or the wait and limit that stop it. -/
+def admit [Member Usage es] [Member Async es] (cfg : GeminiConfig) :
+    Nat → Pending es (Option (Nat × Limit))
+  | 0 => Usage.take
+  | n + 1 => do
+    match ← Usage.take with
+    | none => pure none
+    | some (ms, l) =>
+      if ms > cfg.maxWaitMs then pure (some (ms, l))
+      else do Async.sleep ms; admit cfg n
+
+/-- Tell `Usage` the size of any quota a 429 names, so later runs know it. -/
+def learnFrom [Member Usage es] : HttpError → Pending es Unit
+  | .status 429 body _ =>
+    (Http.Explain.quotas body).forM fun q =>
+      match q.kind, q.limit with
+      | "request", some n => Usage.learn q.period n
+      | _, _ => pure ()
+  | _ => pure ()
+
+/-- One Gemini request for a chunk. Each attempt first asks `Usage`, which
+counts requests against the per-minute, hourly and daily limits, waiting for
+a slot of at most `maxWaitMs` (else `TtsError.limit`, with nothing sent).
+Transient failures are retried: transport and server errors with exponential
+backoff (2 s, 4 s, … up to a minute), rate limits after Gemini's `retryDelay`
+or a minute, whichever is longer. A rate limit that asks for more than
+`maxWaitMs` is not waited out: it becomes `TtsError.quota` at once. The
+outcome is a value: audio, or a `TtsError`. -/
+def viaGeminiChunk [Member Http es] [Member Usage es] [Member Async es] [Member Console es]
     (cfg : GeminiConfig) (turns : List Turn) : Pending es (Except TtsError ByteArray) :=
   let req : Http.Request := {
     method := "POST",
@@ -117,12 +142,16 @@ def viaGeminiChunk [Member Http es] [Member Async es] [Member Console es]
     body := (requestJson cfg.voices cfg.styles turns).compress }
   let rec go : Nat → Nat → Pending es (Except TtsError ByteArray)
     | retries, backoff => do
+      match ← admit cfg 1000 with
+      | some (ms, l) => pure (.error (TtsError.limit ms l.name l.max))
+      | none =>
       match ← Http.attempt req with
       | .ok resp =>
         pure (match audioOf resp.body with
           | .ok pcm  => .ok pcm
           | .error e => .error (TtsError.badResponse e))
       | .error e =>
+        learnFrom e
         let wait := waitFor cfg backoff e
         match retries, wait.filter (· ≤ cfg.maxWaitMs), wait with
         | n + 1, some ms, _ => do
@@ -135,12 +164,12 @@ def viaGeminiChunk [Member Http es] [Member Async es] [Member Console es]
   go cfg.retries cfg.backoffMs
 
 /-- Make speech with Gemini, wherever `Speech` is in the row: each `synth`
-becomes a request, sent through the `Http` effect this handler adds to the
-front of the row. Apply it before the scheduler, so a fiber's retries and
-waits stay in that fiber. -/
+becomes a request, counted by the `Usage` effect and sent through the `Http`
+effect, both of which this handler adds to the front of the row. Apply it
+before the scheduler, so a fiber's retries and waits stay in that fiber. -/
 def viaGemini {es' a c : List Sig} [Remove Speech es es'] [Remove Async es' a] [Remove Console es' c]
-    (cfg : GeminiConfig) (x : Pending es α) : Pending (Http :: es') α :=
-  (Pending.lift (e := Http) x).handle (e := Speech) .pure
+    (cfg : GeminiConfig) (x : Pending es α) : Pending (Http :: Usage :: es') α :=
+  (Pending.lift (e := Http) (Pending.lift (e := Usage) x)).handle (e := Speech) .pure
     (fun o k => match o with | .synth turns => (viaGeminiChunk cfg turns).bind k)
 
 end Speech
