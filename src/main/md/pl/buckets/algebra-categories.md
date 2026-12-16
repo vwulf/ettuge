@@ -5,7 +5,7 @@ The algebraic structures used every day in Scala and Haskell (semigroups, monoid
 ## Articles
 
 - [Monoids and Semigroups](monoids-and-semigroups.md) — associativity explains why joining markdown files with pandoc works one file at a time or all at once.
-- [Funcformer in Lean](funcformer-paper.pdf) (PDF, draft) — Laakkonen's transformers from applicative functors, ported to Lean 4 and read back out as mathematics for self-study: lawful applicatives for vectors, trees and distributions, permutation-equivariant attention, and an exact Chebyshev dot product, every proof linked to its Lean, with exercises. Code: [`src/main/lean/funcformer`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/funcformer).
+- [ProofFormer: Funcformer in Lean](funcformer-paper.pdf) (PDF, draft) — Laakkonen's transformers from applicative functors, ported to Lean 4 and read back out as mathematics for self-study: lawful applicatives for vectors, trees and distributions, permutation-equivariant attention, and an exact Chebyshev dot product, every proof linked to its Lean, with exercises. Code: [`src/main/lean/funcformer`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/funcformer).
 
 ## Deep-dive gists
 

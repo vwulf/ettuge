@@ -1,10 +1,10 @@
-import Funcformer.Tensor
-import Funcformer.Proofs.Tree
+import ProofFormer.Tensor
+import ProofFormer.Proofs.Tree
 
 /-!
 # Lowering containers to tensors (roadmap phase T2)
 
-A tensor library only knows dense arrays, so a Funcformer block over trees or
+A tensor library only knows dense arrays, so a ProofFormer block over trees or
 functions has to reach it as a block over vectors. This file says when that is
 exact.
 
@@ -18,18 +18,18 @@ exact.
   `Shaped.toVec` into `Vec`, reading the leaves left to right. Every container a
   block builds from its input has the input's shape, so this covers a block on
   any tree.
-* `Funcformer.Proofs.Lower` supplies the counit hypotheses (sums of leaves, which
+* `ProofFormer.Proofs.Lower` supplies the counit hypotheses (sums of leaves, which
   need associativity, so Mathlib) and states the result for trees.
 
 Distributions do not lower this way: their `pair` is the independent product, so
 two distributions on `n` points pair to one on `n²`. The Chebyshev block is
 already dense (coefficient vectors and kernel matrices) and is written over the
-backend in `Funcformer.ChebT`.
+backend in `ProofFormer.ChebT`.
 
 Core Lean only.
 -/
 
-namespace Funcformer
+namespace ProofFormer
 
 /-! ## Lowerings and the general theorem -/
 
@@ -212,4 +212,4 @@ end Shaped
 /-- View a tree as a tree of its own shape. -/
 def Tree.shaped {α : Type} (t : Tree α) : Shaped t.shape α := ⟨t, rfl⟩
 
-end Funcformer
+end ProofFormer

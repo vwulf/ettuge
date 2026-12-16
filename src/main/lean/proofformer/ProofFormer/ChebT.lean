@@ -1,6 +1,6 @@
-import Funcformer.Cheb
-import Funcformer.Lower
-import Funcformer.TensorSuite
+import ProofFormer.Cheb
+import ProofFormer.Lower
+import ProofFormer.TensorSuite
 
 /-!
 # The continuous block on a tensor backend (roadmap phase T2)
@@ -16,7 +16,7 @@ matrices:
 * `I`, interpolation back to coefficients (the discrete Chebyshev transform).
 
 `CSeq.blockT` is that program over any `Backend`. It is checked against
-`CSeq.block` on random inputs (`Funcformer.TensorSuiteMain`); the two group their
+`CSeq.block` on random inputs (`ProofFormer.TensorSuiteMain`); the two group their
 sums differently (`A (W v)` against `(A W) v`), so they agree to rounding, not
 bit for bit. The approximation error of the truncated series is the same on both
 sides and is not what is compared.
@@ -24,9 +24,9 @@ sides and is not what is compared.
 Core Lean only.
 -/
 
-namespace Funcformer
+namespace ProofFormer
 
-open Funcformer.Backend
+open ProofFormer.Backend
 
 namespace CSeq
 variable {n d k h : Nat}
@@ -76,4 +76,4 @@ def checkBlockT (T : List Nat → Type) [Backend T Float] (blk : Block (Vec d) (
 
 end CSeq
 
-end Funcformer
+end ProofFormer

@@ -1,6 +1,6 @@
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Algebra.BigOperators.Fin
-import Funcformer.Instances
+import ProofFormer.Instances
 
 /-!
 # Proofs about the vector instance
@@ -14,7 +14,7 @@ import Funcformer.Instances
   the input tokens permutes the output tokens the same way.
 -/
 
-namespace Funcformer
+namespace ProofFormer
 
 open Finset
 
@@ -138,4 +138,4 @@ theorem Block.run_perm [CommSemiring α] {d k h : ℕ} (blk : Block (Vec d) (Vec
 
 end Attention
 
-end Funcformer
+end ProofFormer

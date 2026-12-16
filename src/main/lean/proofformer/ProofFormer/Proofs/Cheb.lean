@@ -2,15 +2,15 @@ import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.SpecialFunctions.Exp
 import Mathlib.RingTheory.Polynomial.Chebyshev
-import Funcformer.Cheb
-import Funcformer.Proofs.Vec
+import ProofFormer.Cheb
+import ProofFormer.Proofs.Vec
 
 /-!
 # The continuous Funcformer, stated over `ℝ`
 
 The post's `CVector a = Float -> a` read over `ℝ`: functions on `[-1, 1]`, with
 integration as the counit. This file proves that the executable Chebyshev
-representation of `Funcformer.Cheb` computes exactly those integrals:
+representation of `ProofFormer.Cheb` computes exactly those integrals:
 
 * `chebT_eq`: the recurrence `chebT` is Mathlib's Chebyshev polynomial `T k`;
 * `integral_T`: `∫_{-1}^{1} T_k = chebIntT k` (zero for odd `k`, `2/(1-k²)` for even);
@@ -25,7 +25,7 @@ approximates a non-polynomial function (the ReLU and softmax steps): those are
 tested, not proved.
 -/
 
-namespace Funcformer
+namespace ProofFormer
 
 open Polynomial Polynomial.Chebyshev intervalIntegral
 
@@ -195,7 +195,7 @@ theorem integral_eval_mul_eval (a b : CFun n ℝ) :
 /-- The executable dot product is the spec's: on Chebyshev series, the generic
 `dot` of `CVec` (an integral) equals `CFun.dot` (a finite sum). -/
 theorem dot_toCVec (a b : CFun n ℝ) :
-    Funcformer.dot (show CVec ℝ from fun x => a.eval x) (fun x => b.eval x) = CFun.dot a b :=
+    ProofFormer.dot (show CVec ℝ from fun x => a.eval x) (fun x => b.eval x) = CFun.dot a b :=
   integral_eval_mul_eval a b
 
 end CFun
@@ -213,4 +213,4 @@ theorem softmax_attention_perm {n dk dv : ℕ} (scale : ℝ) (σ : Equiv.Perm (F
       = Vec.perm σ (attention (softmax scale) qs ks vs) :=
   attention_perm _ (fun σ s => softmax_perm scale σ s) σ qs ks vs
 
-end Funcformer
+end ProofFormer

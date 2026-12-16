@@ -1,11 +1,11 @@
-import Funcformer.TensorSuite
-import Funcformer.ChebT
+import ProofFormer.TensorSuite
+import ProofFormer.ChebT
 
-/-! `lake exe funcformer-tensor-suite`: the backend suite over 200 seeds, the
-lowering checks (trees and the Chebyshev block on tensors), and a rough timing. Kept apart from `Funcformer.TensorSuite` so other modules can import
+/-! `lake exe proofformer-tensor-suite`: the backend suite over 200 seeds, the
+lowering checks (trees and the Chebyshev block on tensors), and a rough timing. Kept apart from `ProofFormer.TensorSuite` so other modules can import
 the checks without a second `main`. -/
 
-namespace Funcformer.TensorSuite
+namespace ProofFormer.TensorSuite
 
 /-- A random tree with the given leaves: split at a seeded point, recursively. -/
 def treeOf {α : Type} (dflt : α) (g : Rng) (xs : List α) (fuel : Nat := xs.length) : Tree α :=
@@ -37,13 +37,13 @@ def checkCheb (T : List Nat → Type) [Backend T Float] (seed : Nat) : Float :=
   let (xs, _) := g.dense [8, 4]
   CSeq.checkBlockT T blk (Float.sqrt 3) (CSeq.ofDense (n := 8) xs)
 
-end Funcformer.TensorSuite
+end ProofFormer.TensorSuite
 
-open Funcformer Funcformer.TensorSuite in
+open ProofFormer ProofFormer.TensorSuite in
 def main : IO UInt32 := do
   let seeds := 200
   let tol := 1e-12
-  IO.println s!"Funcformer backend suite: {seeds} seeds, tolerance {sci tol}\n"
+  IO.println s!"ProofFormer backend suite: {seeds} seeds, tolerance {sci tol}\n"
   let mut failed := false
   for (name, r) in [("Dense (reference)", checkMany (Dense Float) seeds), ("Flat (FloatArray)", checkMany Flat seeds)] do
     let ok := r.ok tol

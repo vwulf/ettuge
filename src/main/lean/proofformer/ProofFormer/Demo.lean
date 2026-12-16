@@ -1,17 +1,17 @@
-import Funcformer.Cheb
+import ProofFormer.Cheb
 
 /-!
-# Running one Funcformer block on every instance
+# Running one ProofFormer block on every instance
 
-`lake exe funcformer-demo` runs the same block weights over three sequence
+`lake exe proofformer-demo` runs the same block weights over three sequence
 containers: a vector of tokens, a tree of tokens and
 a continuous function of position. The `#guard`s check small cases by hand, so
 `lake build` fails if the definitions drift.
 -/
 
-namespace Funcformer.Demo
+namespace ProofFormer.Demo
 
-open Funcformer
+open ProofFormer
 
 abbrev V (n : Nat) := Vec n Float
 
@@ -68,11 +68,11 @@ def fmt (x : Float) : String :=
 
 def showV {n : Nat} (u : V n) : String := "[" ++ ", ".intercalate (u.toList.map fmt) ++ "]"
 
-end Funcformer.Demo
+end ProofFormer.Demo
 
-open Funcformer Funcformer.Demo in
+open ProofFormer ProofFormer.Demo in
 def main : IO Unit := do
-  IO.println "Funcformer: one block, the same weights, three sequence containers\n"
+  IO.println "ProofFormer: one block, the same weights, three sequence containers\n"
   IO.println "Vec 3 (tokens in a row):"
   for u in runVec.toList do IO.println s!"  {showV u}"
   IO.println "\nTree (tokens at the leaves):"

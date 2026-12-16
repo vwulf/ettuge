@@ -1,10 +1,10 @@
-import Funcformer.Autodiff
-import Funcformer.TensorSuite
+import ProofFormer.Autodiff
+import ProofFormer.TensorSuite
 
 /-!
 # Checking the tape and training a block on CPU (roadmap phase T3)
 
-`lake exe funcformer-train`:
+`lake exe proofformer-train`:
 
 1. **forward**: the tape's forward value equals `BlockT.run` on `Flat`, bit for bit;
 2. **gradients**: every parameter's gradient matches central finite differences
@@ -17,9 +17,9 @@ import Funcformer.TensorSuite
 Core Lean only.
 -/
 
-namespace Funcformer.Train
+namespace ProofFormer.Train
 
-open Funcformer Funcformer.Backend Funcformer.AD Funcformer.TensorSuite
+open ProofFormer ProofFormer.Backend ProofFormer.AD ProofFormer.TensorSuite
 
 abbrev D := 4
 abbrev K := 3
@@ -141,9 +141,9 @@ def train (steps every : Nat) (lr : Float) : List (Nat × Float) := Id.run do
       w := w'
   return log.toList
 
-end Funcformer.Train
+end ProofFormer.Train
 
-open Funcformer Funcformer.Backend Funcformer.AD Funcformer.Train Funcformer.TensorSuite in
+open ProofFormer ProofFormer.Backend ProofFormer.AD ProofFormer.Train ProofFormer.TensorSuite in
 def main : IO UInt32 := do
   let mut failed := false
   -- 1. Forward.

@@ -1,10 +1,10 @@
-import Funcformer.Basic
+import ProofFormer.Basic
 
 /-!
 # The post's instances: vectors, trees and finite distributions
 
 * `Vec n` is `Fin n → α` (stored as an array), the Reader applicative on `Fin n`. The
-  continuous `CVector` of the post (`Funcformer.Cheb`) is the same functor read
+  continuous `CVector` of the post (`ProofFormer.Cheb`) is the same functor read
   over a real interval instead of `Fin n`.
 * `Tree` pairs two trees by their common refinement and sums its leaves.
 * `Dist p` is a finite weighted list: `pair` multiplies weights (independent
@@ -13,7 +13,7 @@ import Funcformer.Basic
 Core Lean only.
 -/
 
-namespace Funcformer
+namespace ProofFormer
 
 /-! ## Vectors: the Reader applicative on `Fin n` -/
 
@@ -179,4 +179,4 @@ instance {n : Nat} [Add p] [Mul p] [Zero p] : Counit (Dist p) (Vec n p) :=
 
 end Dist
 
-end Funcformer
+end ProofFormer

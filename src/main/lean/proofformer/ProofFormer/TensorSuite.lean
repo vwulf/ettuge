@@ -1,4 +1,4 @@
-import Funcformer.Tensor
+import ProofFormer.Tensor
 
 /-!
 # The backend suite
@@ -12,16 +12,16 @@ Checks that any `Backend T Float` must pass, run here on `Dense` and `Flat`
   (the proved code) within a tolerance;
 * **equivariance**: permuting the input tokens permutes the output tokens.
 
-`lake exe funcformer-tensor-suite` (`Funcformer.TensorSuiteMain`) runs it over
+`lake exe proofformer-tensor-suite` (`ProofFormer.TensorSuiteMain`) runs it over
 many seeds and exits non-zero on a failure. The `#guard`s below run one seed at build time, so `lake build` fails if
 the backends drift from the reference.
 
 Core Lean only.
 -/
 
-namespace Funcformer.TensorSuite
+namespace ProofFormer.TensorSuite
 
-open Funcformer Funcformer.Backend
+open ProofFormer ProofFormer.Backend
 
 /-! ## Seeded random tensors -/
 
@@ -141,4 +141,4 @@ def timeBlock (T : List Nat → Type) [Backend T Float] (reps : Nat) : IO Nat :=
   if acc.isNaN then IO.println "  (NaN)"
   return stop - start
 
-end Funcformer.TensorSuite
+end ProofFormer.TensorSuite
