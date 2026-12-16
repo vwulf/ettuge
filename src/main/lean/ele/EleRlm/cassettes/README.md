@@ -7,6 +7,8 @@ allows.
 
 - `fake-model-search.jsonl`: the default run (1,200 lines, 20,000-token
   window) against `EleRlm/fake-model.js`.
+- `gemini-3.5-flash-lite.jsonl`: a live run against Gemini 3.5 Flash-Lite
+  (Dec 16 2026): the needle found in 6 calls, λ-RLM's tight count.
 
 To add a live session, record it with the default settings and commit the
 file here:
