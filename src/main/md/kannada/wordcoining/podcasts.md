@@ -7,7 +7,7 @@ grand_parent: "ಕನ್ನಡ"
 
 # Podcast Scripts — ಎಲ್ಲರಕನ್ನಡ ಮಾತುಕತೆಗಳು
 
-*Words coined while turning four English podcast scripts into Ellara Kannada scripts for EleTts.*
+*Words coined while turning English podcast scripts into Ellara Kannada scripts for EleTts.*
 
 Each Kannada script says the technical term in English first, then "ಅಂದರೆ ಎಲ್ಲರಕನ್ನಡದಲ್ಲಿ …", and uses the Kannada word alone after that. Names, titles, Lean identifiers and Sanskrit or Tamil quotations keep their own spelling. The rest is hosa baraha, with no aspirated letters.
 
@@ -19,8 +19,9 @@ Each Kannada script says the technical term in English first, then "ಅಂದರ
 | No Magic | [no-magic.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.txt) | [no-magic.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.kn.txt) | [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) | [ಲೀನಿನಲ್ಲಿನ ನಂಬಿಕೆ](https://open.spotify.com/episode/5NmM8BqPiTVMAu7A6R27pZ) | [No Magic](../../Essays/no-magic) |
 | Sonne | [zero-mystery.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/zero-mystery.txt) | [zero-mystery.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/zero-mystery.kn.txt) | [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) | [ಸೊನ್ನೆಯ ಗುಟ್ಟು](https://open.spotify.com/episode/1xBMqelqBqehT1ag7jltac) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
 | ಅಕ್ಷರ | [akshara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/akshara.txt) | [akshara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/akshara.kn.txt) | [ಅಕ್ಷರ (Akshara)](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) | [ಅಕ್ಷರ](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
+| Bhāskara's 0/0 | [bhaskara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/bhaskara.txt) | [bhaskara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/bhaskara.kn.txt) | not voiced yet | not voiced yet | [Read the Verse](../../Essays/read-the-verse) |
 
-All four Kannada episodes were voiced with EleTts on 2026-12-16. Sonne still has the 605 date and the open Chandravalli question, like the English episode.
+The first four Kannada episodes were voiced with EleTts on 2026-12-16; Bhāskara's 0/0 (a four-person panel: an expert presents the surreal reading, three critics push back) is written but not voiced yet. Sonne still has the 605 date and the open Chandravalli question, like the English episode.
 
 ---
 
@@ -175,6 +176,49 @@ All four Kannada episodes were voiced with EleTts on 2026-12-16. Sonne still has
 | proto-script | ಮುನ್ಬರಹ | munbaraha | coined; ಮುನ್- (fore-) |
 | abjad | ಮುಚ್ಚುಲಿಬರಹ | mucculibaraha | coined; consonant-writing |
 | abugida | ಉಲಿಕಂತೆಬರಹ | ulikantebaraha | coined; syllable-writing |
+
+## Bhāskara's 0/0: the kept zero
+
+| English | Kannada | Eke | Source / breakdown |
+|---------|---------|-----|--------------------|
+| zero | ಸೊನ್ನೆ | sonne | native (Book 31 has ಮುಚ್ಚರು; the everyday word is kept, as in Sonne) |
+| kept zero (kept in mind) | ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ | nenapiTTa sonne | Book 31 (ನೆನಪಿಡು, remember) |
+| infinitesimal | ತೀರಚಿಕ್ಕ ಎಣಿಕೆ | tIracikka eNike | Book 31 (ತೀರಚಿಕ್ಕ) |
+| infinite | ಕೊನೆಯಿಲ್ಲದ | koneyillada | Book 31; the noun ಕೊನೆಯಿಲ್ಲದ್ದು is from Sonne |
+| finite | ಎಲ್ಲೆಯುಳ್ಳ | elleyuLLa | Book 31; ಎಲ್ಲೆ (limit) + ಉಳ್ಳ (having) |
+| multiply / product | ಸಲೆಮಾಡು / ಸಲೆ | salemADu / sale | Book 31 (product of multiplication) |
+| divide / divisor | ಪಾಲುಮಾಡು / ಪಾಲುಮಾಡುಕ | pAlumADu / pAlumADuka | Book 31 (ಪಾಲು, division); -ಕ for the divisor, as with ಸಲೆಮಾಡುಕ (multiplier) |
+| cancellation / cancel | ನೀಗಾಣಿಕೆ / ನೀಗು | nIgANike / nIgu | Book 31 |
+| ratio | ಹೊಂದಿಕೆ | hondike | Book 31 |
+| quantity | ಅಳವಿ | aLavi | Book 31 |
+| negligible | ಕಡೆಗಣಿಸಬಲ್ಲ | kaDegaNisaballa | Book 31 |
+| exactly | ಸಸಿನೆ | sasine | Book 31 |
+| formula | ಅಡಕದ ಬರೆಹ | aDakada bareha | Book 31 |
+| contradiction | ಅಡ್ಡನುಡಿ | aDDanuDi | Book 31 |
+| procedure | ಮಾಡುವ ಬಗೆ | mADuva bage | Book 31 |
+| construction | ಕಟ್ಟೋಣ | kaTTONa | Book 31 |
+| convention | ಒಪ್ಪಂದ | oppanda | Book 31 |
+| absorbing (zero) | ಹೀರುವ | hIruva | Book 31 (absorb) |
+| reconstruction | ಮರುಕಟ್ಟಿಕೆ | marukaTTike | from Book 31's ಮತ್ತೆಕಟ್ಟು (reconstruct), with ಮರು- (re-) + -ಇಕೆ |
+| equation | ಸಾಟಿಕೆ | sATike | coined; ಸಾಟಿ (equals, from No Magic) + -ಇಕೆ |
+| solution, root (of an equation), answer | ಬಿಡಿಕೆ | biDike | coined from Book 31's ಬಿಡಿಸು (solve) + -ಇಕೆ |
+| square root | ತನ್ಮಡಿಬೇರು | tanmaDibEru | coined; ತನ್ಮಡಿ (square) + ಬೇರು (root, Book 31) |
+| negative (number) | ಕಳೆಯೆಣಿಕೆ | kaLeyeNike | coined from Book 31's ಕಳೆಯಬೇಕಾದ್ದು; subtract-number |
+| real numbers | ದಿಟದೆಣಿಕೆಗಳು | diTadeNikegaLu | coined; ದಿಟ (true, real) + ಎಣಿಕೆ |
+| surreal numbers | ದಿಟಮೀರಿದ ಎಣಿಕೆಗಳು | diTamIrida eNikegaLu | coined; numbers that go past the real |
+| rational numbers, fractions | ತುಂಡೆಣಿಕೆಗಳು | tunDeNikegaLu | coined from Book 31's ಚಿಕ್ಕತುಂಡು (fraction) |
+| ordinal | ಸಾಲೆಣಿಕೆ | sAleNike | coined; row-number, a place in a sequence |
+| field (algebra) / ordered field | ಎಣಿಕೆಬಯಲು / ಓರಣದ ಎಣಿಕೆಬಯಲು | eNikebayalu / OraNada eNikebayalu | coined from Book 31's ಬಯಲು (field) and ಓರಣ (order) |
+| associativity | ಗುಂಪುಗೂಡಿಕೆ ಕಟ್ಟಲೆ | gumpugUDike kaTTale | coined; grouping rule, after No Magic's ಹಂಚಿಕೆ ಕಟ್ಟಲೆ |
+| monoid | ಒಗ್ಗೂಟ | oggUTa | coined; ಒಗ್ಗು (unite) + ಕೂಟ (gathering) |
+| idempotent | ತಾನುಳಿಯುವ | tAnuLiyuva | coined; that which stays itself (when squared) |
+| birthday (of a surreal) | ಹುಟ್ಟುದಿನ | huTTudina | coined; day of birth (Book 31's ಹುಟ್ಟುಹಬ್ಬ is the celebration) |
+| leading order | ಮೊದಲ ಮಟ್ಟ | modala maTTa | coined; first level |
+| reading (interpretation) | ಓದಿಕೆ | Odike | coined; ಓದು (read) + -ಇಕೆ |
+| anticipate | ಮುಂಗಾಣು | mungANu | coined; ಮುನ್- (fore-) + ಕಾಣು (see) |
+| algebraist / logician | ಗುರುತೆಣಿಕೆಯರಿಗ / ಸರಿಯರಿಗ | guruteNikeyariga / sariyariga | coined from No Magic's ಗುರುತೆಣಿಕೆ and ಸರಿಯರಿಮೆ |
+| gnomon | ನೆರಳುಕೋಲು | neraLukOlu | coined; shadow-stick |
+| century | ನೂರೇಡು | nUrEDu | as in the earlier scripts |
 
 ---
 

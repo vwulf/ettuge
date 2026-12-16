@@ -1,0 +1,143 @@
+Speakers: Farah (voice Leda), Meera (voice Aoede), Raghav (voice Rasalgethi), Vikram (voice Alnilam)
+Style instructions: This is a recorded panel discussion, four people around one table, relaxed but sharp, the kind of argument friends have after a lecture. Farah chairs it: she is a historian of mathematics, warm, quick, amused, and allergic to anyone claiming that an old author "anticipated" a modern idea. Meera is the expert presenting the reading: a mathematician who formalises old texts in the Lean proof assistant, enthusiastic, clear, patient, happy to concede a point when it is fair. Raghav is a Sanskrit scholar trained in the traditional way, who has read Bhāskara with the commentaries since boyhood: courteous, deliberate, fond of quoting, firm when the text is misread. Vikram is an algebraist and logician: dry, blunt, precise, enjoys finding the hole in an argument, but fair. Every voice speaks in a neutral, educated Indian English accent, as on Indian national radio; clear, not exaggerated. Sanskrit words are pronounced naturally, as an Indian scholar would. Pauses written as <short pause> are pauses, never read aloud.
+===== Opening: kept in mind =====
+Farah: Here is a rule from a twelfth century arithmetic book. Take a number. Multiply it by zero. Then divide by zero. <short pause> You get your number back.
+Vikram: Which is wrong.
+Farah: Which, Vikram tells me, is wrong. And yet Bhāskara wrote it down, in the Līlāvatī, and used it to solve problems, and got answers. I'm Farah, I'm a historian of mathematics, and tonight we're arguing about one essay. It's called Read the Verse, Almost: a surreal take on Bhāskara's zero divided by zero. Its author, more or less, is here to defend it. Meera.
+Meera: Hello. Yes, I'll own it. I wrote the Lean code behind it, so blame me for the theorems.
+Farah: Meera works on formalising old mathematical texts in the Lean proof assistant. Then we have two people who have promised to be difficult. Pandit Raghav Shastri reads Sanskrit mathematics the old way, with the commentaries.
+Raghav: Namaskāra. I have read the Līlāvatī since I was twelve. I am not sure it needs a computer.
+Farah: And Vikram Nair, an algebraist and logician.
+Vikram: I'm here because someone claimed division by zero can be made to work. That usually ends badly.
+Farah: So that's the shape of it. Meera presents, the three of us push back. And I'll say my own worry at the start, so nobody thinks I'm hiding it. <short pause> Whenever a modern mathematician reads an old text and finds their favourite structure in it, a historian's alarm goes off. Bhāskara did not know the surreal numbers. Nobody did until Conway, in the nineteen seventies.
+Meera: Agreed. And the essay says so in its first paragraph. It's a reconstruction, not a claim about what Bhāskara meant. That's why the title says almost.
+Farah: We'll see if it stays that modest.
+===== Segment 1: What the verses say =====
+Farah: Raghav, before anyone builds anything, what does the text actually say?
+Raghav: Most of it is ordinary. In the Līlāvatī, verse forty six: yoge khaṃ kṣepasamam. In addition, zero makes the sum equal to what was added. Five plus zero is five. Vargādau khaṃ: in squaring and the rest, zero gives zero. Nothing strange.
+Farah: And then?
+Raghav: Then the second half of the verse. Khabhājito rāśiḥ khaharaḥ syāt. A number divided by zero is a khahara, literally, that which has zero for its divisor. And khaguṇaḥ khaṃ, khaguṇaś cintyaś ca śeṣavidhau. A number multiplied by zero is a khaguṇa. It is zero. <short pause> But it is to be kept in mind for the rest of the operation.
+Meera: That phrase is the whole essay. Cintyaḥ. Kept in mind.
+Raghav: Then verse forty seven. Śūnye guṇake jāte khaṃ hāraś cet punas tadā rāśiḥ, avikṛta eva jñeyaḥ. If zero has become the multiplier, and then zero is the divisor, the number is to be known as unchanged.
+Vikram: Multiply by zero, divide by zero, nothing happened.
+Raghav: Exactly so. And in the Bījagaṇita, his algebra, he adds a beautiful line. The khahara is not changed when quantities enter it or leave it, just as the infinite, unchanging one is not changed when worlds are created and dissolved.
+Farah: That's theology in the middle of arithmetic.
+Raghav: That is Indian mathematics, madam. The commentator Kṛṣṇa gives a homelier picture. The shadow of a gnomon at sunrise is infinite, whatever the height of the stick.
+Farah: And this was new? I want the history straight.
+Raghav: Partly new. Brahmagupta, in six hundred and twenty eight, is the first to give rules for computing with zero. For him, a number times zero is zero, and zero divided by zero is zero. A number divided by zero he leaves as a fraction with zero below, and does nothing more with it. Mahāvīra, in the ninth century, says a number divided by zero stays unchanged.
+Farah: Which is odd.
+Raghav: Which is odd. Bhāskara gives the quotient a name, khahara, calls it infinite, and adds the cancellation. Where Brahmagupta's rules would give zero, Bhāskara gets the number back.
+Farah: Vikram, you said it's wrong. Say why, in one breath.
+Vikram: If a times zero is zero, and b times zero is zero, then a times zero equals b times zero. Divide both sides by zero with Bhāskara's rule, and a equals b. Five equals seven. Every number is every other number.
+Meera: And that's the right place to start. No algebra with a true zero can have that rule. So if the rules make sense at all, the zero that is kept in mind is not really zero.
+===== Segment 2: The reading =====
+Farah: So what is it?
+Meera: Look at Bhāskara's own wording. He uses zero in two ways. Zero added, or subtracted, or squared, is plain zero, and his rules there are the ordinary ones. But zero as a multiplier, or as a divisor, he treats differently. That's the zero he says to keep in mind.
+Raghav: The text does separate them. I grant that.
+Meera: So the reading says: that second zero is a positive infinitesimal. A quantity bigger than nothing, but smaller than every positive fraction. Smaller than a half, a millionth, a billionth. Call it epsilon.
+Vikram: Leibniz's ghost.
+Meera: Leibniz's ghost, made respectable. Now a khaguṇa, a times zero, is a times epsilon. Tiny, but not nothing. It remembers the a. A khahara, a divided by zero, is a divided by epsilon, which is infinite. And the cancellation is just arithmetic. a times epsilon, divided by epsilon, is a. Exactly.
+Farah: And where do these infinitesimals live? I can't buy one at the market.
+Meera: In the surreal numbers. Conway's construction builds every number from nothing, in stages. Every real number, every infinite ordinal, and every infinitesimal. In there, there's a first infinite number, omega, and one over omega is an infinitesimal. So epsilon is one over omega. A khahara, a over zero, is a times omega.
+Vikram: Then all the khaharas are different. Three over zero isn't five over zero.
+Meera: Right, three omega and five omega. That's a feature. On the projective line, or in most textbook treatments, there's a single infinity and everything divided by zero lands on it. Here each khahara keeps its number, the way Bhāskara's khaguṇa keeps its number.
+Farah: Raghav, does Bhāskara think the khaharas differ?
+Raghav: He does not say they are equal. He says they are infinite. I would not claim more.
+===== Segment 3: The rule that has to bend =====
+Vikram: Now the verse about worlds entering and leaving. In your surreals, omega plus one is not omega.
+Meera: No. That's the one rule that has to be relaxed. Read literally, a khahara plus a finite number equals the khahara. In the surreals, a omega plus b is a different number from a omega. Lean proves that: khahara add not equal.
+Vikram: So the reading is false.
+Meera: Read literally. But compare their sizes. The ratio of a omega plus b to a omega is one plus b over a omega, which is one plus an infinitesimal. To leading order, they're the same. The finite part is still there, tracked exactly. It's just negligible beside the khahara. And I'd argue that's what the verse says. Worlds come and go and the infinite doesn't notice.
+Raghav: I can accept "does not notice". Avikāra means without alteration. You are saying, without any alteration that matters.
+Meera: Yes. And with that one relaxation, every rule holds.
+Vikram: Holds where, precisely? You keep saying surreals. I suspect you don't need them.
+Meera: You're right, and the essay says so. The Lean code assumes only an ordered field with a positive infinitesimal in it. Any such field. The theorems hold in all of them. The surreals are one; Mathlib's hyperreals are another; the smallest is the rational functions in one infinitesimal.
+Vikram: So the surreals are decoration.
+Meera: Hold that thought. I'll come back to it at the end, because there's one thing only the surreals give you.
+===== Segment 4: Fourteen =====
+Farah: Let's do an actual problem. Raghav, the Līlāvatī has one.
+Raghav: Verse forty eight. A number is multiplied by zero, its half is added, the result is multiplied by three, and divided by zero. The answer is sixty three. What is the number?
+Farah: I'm already lost.
+Raghav: Bhāskara's working is simple. Keep the zero in mind. x times zero, plus its half, is three halves x times zero. Times three, nine halves x times zero. Divided by zero, the zeros cancel. Nine halves of x is sixty three. x is fourteen.
+Meera: And in the reading, each zero is epsilon. x epsilon plus half of x epsilon, times three, divided by epsilon. The epsilons cancel exactly. Nine halves x equals sixty three, so x is fourteen. Only fourteen, in every ordered field with an infinitesimal. Lean checks it, and it checks the surreal case by name.
+Vikram: That's not hard. The epsilon cancels before it matters.
+Meera: Exactly, and the companion page makes that point in a funny way. It runs the same calculation with ordinary fractions, epsilon set to a tenth, then a thousandth, then a billionth. Sixty three every time.
+Farah: So here Bhāskara and the infinitesimal agree perfectly.
+Meera: Perfectly. Exact, as the essay puts it. If the story ended here it would just be called Read the Verse.
+===== Segment 5: Where it breaks =====
+Farah: But it's called Read the Verse, Almost. Where's the almost?
+Meera: In the Bījagaṇita. Two worked examples. Colebrooke numbers them one thirty five and one thirty six.
+Raghav: Let me read one thirty six. A number, its half added, multiplied by zero, the product squared, twice its root added, divided by zero, gives fifteen. Bhāskara's answer is two.
+Meera: Here's his working, as Sathaye reconstructs it. Three halves x times zero. Square it, and he gets nine quarters x squared times zero. One zero.
+Vikram: One zero. Squaring a zero gives one zero.
+Meera: One zero. Then twice the root, plus three x times zero. Divide by zero, the zeros cancel, and nine quarters x squared plus three x is fifteen. x is two.
+Farah: And with epsilon?
+Meera: With epsilon, the square of three halves x epsilon is nine quarters x squared epsilon squared. Two epsilons. Divide by one epsilon and an epsilon is left behind. Two doesn't solve it. Lean proves that: bija one thirty six two, not equal to fifteen.
+Raghav: So Bhāskara is wrong?
+Meera: No. The reading and Bhāskara part company, at one step. Let me be careful. Solved exactly, the equation has a root just below five. Five minus seventy five quarters epsilon, plus something smaller still. And a second root, negative and infinite, about minus four thirds omega. The positive root is near five, not two.
+Farah: Five. Not two.
+Meera: Five, up to an infinitesimal. And Bhāskara's own equation, nine quarters x squared plus three x equals fifteen, has roots two and minus ten thirds. He keeps two. Lean checks that too. Both are true; they're different equations.
+Raghav: And the other example?
+Meera: One thirty five is worse. Read it, please.
+Raghav: A number divided by zero, the number added, nine taken away, the remainder squared, its root added, multiplied by zero, gives ninety. The answer is nine.
+Meera: Here Bhāskara squares the khahara. x over zero, squared, he writes as x squared over zero. One zero again. Then the zeros cancel and x squared plus x is ninety. x is nine.
+Vikram: And in the reading, x over epsilon squared is x squared over epsilon squared. Multiply by one epsilon and you're still infinite.
+Meera: Right. Nine is not a solution. In fact no rational number is. There are solutions, but they're infinitesimal. About plus or minus the square root of ninety epsilon.
+Farah: The number in the problem is infinitesimal?
+Meera: The number in the problem stops being a finite quantity at all. Whatever it is, it's smaller than every positive fraction. That's a much stronger failure than one thirty six. There, at least, we got a root close to an ordinary number.
+Vikram: There's a nice way to see one thirty five. Call the thing being squared u. x over epsilon, plus x, minus nine.
+Meera: Yes! The essay has that. Then the equation becomes u squared plus u equals ninety omega. It's Bhāskara's own equation, x squared plus x equals ninety, but for u, and with ninety multiplied by the khahara. His working cancels one zero too many.
+Farah: One zero too many. I like that.
+===== Segment 6: Why it has to break =====
+Vikram: Now let me be the difficult one. You've shown your reading fails on two examples. Fine. Maybe a cleverer reading works. Sathaye has one, doesn't he?
+Meera: He does, and this is the part I'm proudest of, because it shows no cleverer reading can do it. Not in any ordinary arithmetic.
+Vikram: Go on.
+Meera: Write k for multiply by zero, and h for divide by zero. The cancellation rule says k then h does nothing. k times h is one. The one thirty six working says squaring a zero gives the same zero. k times k is k. Now: k equals k times, k times h, which is, k times k, times h, which is k times h, which is one.
+Vikram: So multiplying by zero is multiplying by one.
+Meera: Multiplying by zero is multiplying by one. In any associative arithmetic. Lean proves it for every monoid, in two lines. And one thirty five squares the khahara instead, h times h is h, and the mirror argument shows dividing by zero is dividing by one.
+Vikram: That I like. It's not about epsilon at all. Something has to give. The squaring, or the cancellation, or associativity.
+Meera: Exactly. The infinitesimal reading gives up the squaring. Epsilon squared is not epsilon. So it keeps the Līlāvatī and loses the two Bījagaṇita answers.
+Raghav: And Sathaye?
+Meera: Sathaye goes the other way. In his reading zero and the khahara are idempotent: zero squared is zero, infinity squared is infinity. With that, Bhāskara's answers, nine and two, come out. But by the theorem, his reading can't also keep the cancellation as an associative law.
+Raghav: Then how did Bhāskara get his answers without falling into your contradiction?
+Meera: Because his working is a procedure. He applies the rules in the order the problem states them. Square first, divide at the end. He never multiplies out the other way, so the contradiction never comes up.
+Raghav: That is how the texts teach. Kriyā, the procedure. The verse tells you what to do next, not which algebra you are in.
+Farah: That's actually the most historical thing anyone has said tonight. A procedure, not a structure.
+Vikram: It's also why I'd say the rules are inconsistent.
+Raghav: Inconsistent as an algebra, perhaps. Consistent as a method, in the order he uses it. Those are different things.
+Meera: And the essay's last word on it is that we don't know which it is. Is the squaring step a rule, a shortcut, or a slip? That needs the Sanskrit read line by line from a printed edition with Kṛṣṇa's commentary, not from Colebrooke and an OCR copy of Sathaye. The essay lists that as the most important open question.
+Raghav: Good. Then there is work for people like me.
+===== Segment 7: Why the surreals =====
+Vikram: You promised me something only the surreals give.
+Meera: I did. In any ordered field with an infinitesimal, the kept zero is a choice. If epsilon works, two epsilon works just as well. Nothing picks one out.
+Vikram: Right. That's my complaint.
+Meera: In the surreals, every number has a birthday. The stage of Conway's construction at which it's first made. On day zero you get zero. On day one, one and minus one. Then two, and a half, and so on. Every number born on a finite day is a fraction with a power of two below. None of them infinitesimal.
+Farah: And then?
+Meera: On day omega, the first infinite day, the infinitesimals appear. And one over omega is born on that day: it's the simplest number between zero and every one, a half, a quarter, and so on. Lean proves that it's the only positive infinitesimal born that early. Every other one is born later.
+Vikram: Why only one?
+Meera: Because if two different positive infinitesimals were born on day omega, the simplest number between them would be born earlier. And it would be a positive infinitesimal too. Which is impossible.
+Vikram: Huh. That's a real argument.
+Meera: So of all the quantities that could play Bhāskara's kept zero, the construction of the numbers itself picks exactly one. The same proof shows omega is the simplest positive infinite number. That's the sense in which the reading is surreal, and not just a model in some field.
+Farah: I'll still be the historian. Bhāskara did not choose one over omega.
+Meera: No. The surreals chose it. That's all the essay claims.
+===== Segment 8: What Lean checks, and what it doesn't =====
+Farah: Let me press on the computer. Every theorem is checked, you say. What exactly does that buy us?
+Meera: It buys the algebra. Given the definitions, and given the formulas I wrote down for the three examples, every theorem is true. Lean checks that.
+Farah: And who checks the step from the verse to the formula?
+Meera: Nobody but us. That step is interpretation, argued in prose, and the essay says so twice. If Raghav reads the one thirty six working differently from Sathaye, my formula changes and so does the conclusion.
+Raghav: Then the computer is checking your arithmetic, not your Sanskrit.
+Meera: That's exactly right. But it means the argument we just had is about the right thing. We're not arguing over whether I multiplied correctly. We're arguing over what the verse says.
+Vikram: One more objection. Lean has its own answer to division by zero, doesn't it?
+Meera: It does, and it's funny. In Lean, a divided by zero is zero, by convention. So in Lean, a times zero divided by zero is zero, not a. Brahmagupta's answer, not Bhāskara's. The essay proves that too. The kept zero of the reading is not Lean's zero.
+Vikram: And the other algebras that make division total? Meadows, wheels?
+Meera: Meadows set one over zero to zero, like Lean. Common meadows send it to an error value. Wheels have one infinity and a bottom element for zero over zero. Transreals have plus and minus infinity and a nullity. Every one of them keeps zero absorbing. A number times zero forgets the number. So none can have Bhāskara's cancellation. His rule needs a zero that remembers what was multiplied by it.
+Vikram: Which is what an infinitesimal does.
+Meera: Which is what an infinitesimal does.
+===== Closing =====
+Farah: Let's go round the table. Raghav.
+Raghav: I came to defend Bhāskara from a computer. I find the computer mostly agrees with him, and where it disagrees, it tells you exactly where. That is more than many commentators do. But I want the verses read from a proper edition before anyone writes the word wrong.
+Farah: Vikram.
+Vikram: I came to say division by zero doesn't work. It doesn't, not with a real zero. But the monoid argument is clean, and the birthday result is a genuine reason to pick the surreals. I'll stop calling them decoration.
+Farah: And I'll say, as the historian: the essay doesn't claim Bhāskara anticipated anything, and I'll hold it to that. What it shows is that his rules have a precise modern model up to one step, and that step is exactly the one his worked examples use. That's a useful thing to know about a twelfth century text.
+Meera: And I'll just add the summary, for anyone who skipped to the end. The Līlāvatī example comes out exactly: fourteen. The Bījagaṇita examples don't: five instead of two, and infinitesimals instead of nine. And no associative arithmetic could have done all of it. So, read the verse, almost.
+Farah: Kept in mind. Thank you all.
