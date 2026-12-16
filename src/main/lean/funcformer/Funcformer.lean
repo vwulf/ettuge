@@ -2,6 +2,7 @@ import Funcformer.Basic
 import Funcformer.Instances
 import Funcformer.Cheb
 import Funcformer.Tensor
+import Funcformer.TensorSuite
 import Funcformer.Demo
 import Funcformer.Proofs.Vec
 import Funcformer.Proofs.Tree

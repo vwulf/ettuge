@@ -24,4 +24,4 @@ root = "Funcformer.Demo"
 # block, over many random seeds. Exits non-zero on a failure.
 [[lean_exe]]
 name = "funcformer-tensor-suite"
-root = "Funcformer.TensorSuite"
+root = "Funcformer.TensorSuiteMain"
