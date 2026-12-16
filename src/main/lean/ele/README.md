@@ -452,7 +452,8 @@ chunk's speakers. Every speaker keeps one voice, so the joined audio sounds
 like one conversation. `EleTts/radio.txt` (Piṅgala, two speakers) and
 `EleTts/no-magic.txt` (No Magic, a four-way talk show) are examples.
 
-Requests keep to a quota, `ELE_TTS_RPM` per minute (default 10, Gemini's
+`ELE_TTS_MODEL` picks the model (default `gemini-3.8-flash-tts`, or
+`gemini-3.8-flash-lite-tts`); quotas are per model. Requests keep to a quota, `ELE_TTS_RPM` per minute (default 10, Gemini's
 Tier 1 limit for `gemini-3.8-flash-tts`): the chunks are shared among that
 many lanes, and each lane waits a minute between its requests. A rate limit
 (429) is retried after Gemini's `retryDelay` or a minute, whichever is

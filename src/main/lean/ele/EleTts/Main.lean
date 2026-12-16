@@ -18,6 +18,12 @@ most two. Styles come from the script's `Style instructions:` line.
 **Quota.** Requests keep to `ELE_TTS_RPM` per minute (default 10, Gemini's
 Tier 1 limit for `gemini-3.8-flash-tts`; `0` for no limit).
 
+**Model.** `ELE_TTS_MODEL` picks the Gemini TTS model (default
+`gemini-3.8-flash-tts`; `gemini-3.8-flash-lite-tts` is the faster, cheaper
+one). Gemini's quotas are per model, so another model has its own. Chunks are
+saved per model, so switching models part way remakes the whole script in
+one voice quality rather than mixing two.
+
 **Quotas that run out.** When Gemini asks to wait longer than
 `ELE_TTS_MAX_WAIT` seconds (default 300) before the next request, as it does
 once an hourly or daily quota is used up, the run stops instead of waiting,
@@ -95,13 +101,14 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
   let maxWaitMs := ((← IO.getEnv "ELE_TTS_MAX_WAIT").bind String.toNat?).map (· * 1000)
     |>.getD 300000
   let debug := (← IO.getEnv "ELE_DEBUG").any (· != "0")
-  let cfg : GeminiConfig := { apiKey, voices, styles, maxWaitMs }
+  let model := ((← IO.getEnv "ELE_TTS_MODEL").filter (!·.isEmpty)).getD ({ apiKey, voices } : GeminiConfig).model
+  let cfg : GeminiConfig := { apiKey, voices, styles, maxWaitMs, model }
   -- One cache directory per configuration, so changing a voice or a style
   -- does not reuse audio made with the old one.
   let config := toString (hash s!"{cfg.model}|{voices}|{styles}")
   let cacheDir : System.FilePath := s!"{outPath}.chunks" / config
   IO.FS.createDirAll cacheDir
-  IO.println s!"saving chunks in {cacheDir}; at most {rpm} requests a minute"
+  IO.println s!"model {cfg.model}; saving chunks in {cacheDir}; at most {rpm} requests a minute"
   let slots ← IO.mkRef ([] : List (Nat × Except TtsError LaneResult))
   let program := synthesize { requestsPerMinute := rpm } script
     |> Speech.viaGemini cfg
