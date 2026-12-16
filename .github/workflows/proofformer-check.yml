@@ -51,7 +51,7 @@ jobs:
           path: |
             src/main/lean/proofformer/.lake
             !src/main/lean/proofformer/.lake/packages/mathlib/.lake
-          key: proofformer-lake-v1-${{ hashFiles('src/main/lean/proofformer/lake-manifest.json', 'src/main/lean/proofformer/lean-toolchain', 'src/main/lean/proofformer/lakefile.toml') }}
+          key: literate-lake-v1-proofformer-${{ hashFiles('src/main/lean/proofformer/lake-manifest.json', 'src/main/lean/proofformer/lean-toolchain', 'src/main/lean/proofformer/lakefile.toml') }}
 
       - name: Fetch Mathlib's prebuilt cache
         run: lake exe cache get
@@ -68,6 +68,14 @@ jobs:
       - name: Check gradients and train a block on CPU
         run: lake exe proofformer-train
 
+      # The literate tour (ProofFormer.Walkthrough): render with Verso, to catch
+      # problems before they reach the Pages build (which deploys only from master).
+      - name: Render the literate pages
+        run: |
+          out=$(lake query :literateHtml | tail -n 1)
+          echo "Verso output: $out"
+          ls "$out" | head
+
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -75,4 +83,4 @@ jobs:
           path: |
             src/main/lean/proofformer/.lake
             !src/main/lean/proofformer/.lake/packages/mathlib/.lake
-          key: proofformer-lake-v1-${{ hashFiles('src/main/lean/proofformer/lake-manifest.json', 'src/main/lean/proofformer/lean-toolchain', 'src/main/lean/proofformer/lakefile.toml') }}
+          key: literate-lake-v1-proofformer-${{ hashFiles('src/main/lean/proofformer/lake-manifest.json', 'src/main/lean/proofformer/lean-toolchain', 'src/main/lean/proofformer/lakefile.toml') }}

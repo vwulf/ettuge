@@ -5,7 +5,7 @@ The algebraic structures used every day in Scala and Haskell (semigroups, monoid
 ## Articles
 
 - [Monoids and Semigroups](monoids-and-semigroups.md) — associativity explains why joining markdown files with pandoc works one file at a time or all at once.
-- [ProofFormer: Funcformer in Lean](funcformer-paper.pdf) (PDF, draft) — Laakkonen's transformers from applicative functors, ported to Lean 4 and read back out as mathematics for self-study: lawful applicatives for vectors, trees and distributions, permutation-equivariant attention, and an exact Chebyshev dot product, every proof linked to its Lean, with exercises. Code: [`src/main/lean/funcformer`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/funcformer).
+- [ProofFormer: Funcformer in Lean](proofformer-paper.pdf) (PDF, draft) — Laakkonen's transformers from applicative functors, ported to Lean 4 and read back out as mathematics for self-study: lawful applicatives for vectors, trees and distributions, permutation-equivariant attention, and an exact Chebyshev dot product, every proof linked to its Lean, with exercises. Code: [`src/main/lean/funcformer`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/funcformer).
 
 ## Deep-dive gists
 
@@ -151,7 +151,7 @@ References:
 - *∞-categories*: Riehl and Verity's *Elements of ∞-Category Theory* develops the theory model-independently through ∞-cosmoi. The ∞-cosmos Lean blueprint and Carneiro and Riehl's *Formalizing Colimits in Cat* show what changes when that mathematics has to be machine-checked (more in [Proof and Formalization](bucket-proof-formalization.md)).
 
 **Transformers need only applicative structure, which gives them a partial denotational semantics.**
-Funcformer rewrites attention and the MLP using only `pair` (the monoidal laxator) and a `counit` that generalises summation, so any applicative can replace `Vector N`. Using the Reader functor `Float -> a` turns dot products into L² inner products and matrix products into integral operators. That places the construction in neural-operator territory, and the post tests it on Poisson's equation. The companion papers on the anatomy of attention and a pattern language for ML tasks give the diagrammatic calculus. Still open: the semantics covers a single forward pass, not the sampling loop built on top of it. Now ported to Lean with proofs: [Funcformer in Lean](funcformer-paper.pdf).
+Funcformer rewrites attention and the MLP using only `pair` (the monoidal laxator) and a `counit` that generalises summation, so any applicative can replace `Vector N`. Using the Reader functor `Float -> a` turns dot products into L² inner products and matrix products into integral operators. That places the construction in neural-operator territory, and the post tests it on Poisson's equation. The companion papers on the anatomy of attention and a pattern language for ML tasks give the diagrammatic calculus. Still open: the semantics covers a single forward pass, not the sampling loop built on top of it. Now ported to Lean with proofs as ProofFormer: [ProofFormer: Funcformer in Lean](proofformer-paper.pdf), with the block running on libtorch in [torchproof](torchproof-paper.pdf).
 [Papers › Deep Learning](../Books/Papers#deep-learning) · [Papers › Functional Programming](../Books/Papers#functional-programming)
 
 **A chat loop has the shape of a category, but the proofs stop where the model starts.**

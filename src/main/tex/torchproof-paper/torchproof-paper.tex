@@ -1,0 +1,397 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the code, pinned to one commit.
+%   \src{path}{line} -> src/main/lean/path#Lline
+%   \nm{name}        -> a Lean or C name, in sans serif
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/fd22a67202cffe76116ef9b9e578d27d9bbf5ffd/src/main/lean/}
+\newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\nm[1]{\textsf{#1}}
+\emergencystretch=4em
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{claim}[definition]{Claim}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\title{torchproof: libtorch from Lean, Checked against Proofs\\[2pt]
+\large An Unverified Tensor Binding Tied to a Proved Reference by Differential Checks}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A proof about a transformer in Lean says something about the Lean definition,
+not about the library that trains it. This paper describes \emph{torchproof},
+a binding from Lean~4 to libtorch, and the way it is tied to proved code. The
+binding is thin and unverified: it calls the C shim of the Rust crate
+\texttt{tch}, a Lean program generates declarations for all 2,666 operations in
+that shim, and a C++ exception becomes an ordinary \texttt{IO} error. On top of
+it sits a tensor backend for ProofFormer, the Lean port of Laakkonen's
+transformers from applicative functors. A chain of steps connects the libtorch
+block to the definition the theorems are about. The first step is a theorem:
+the block written against an abstract backend computes the applicative block
+exactly, on the nested-vector backend. The later steps are checks on random
+inputs. A flat array backend agrees with it bit for bit. The libtorch backend
+agrees to $4.4\times10^{-16}$ over 200 seeds. torch's autograd agrees with a
+Lean reverse-mode tape to a relative $7.7\times10^{-16}$ over 50 seeds, and the
+tape agrees with finite differences. The paper says which links are proved and
+which are tested, and what that buys.
+\end{abstract}
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+ProofFormer \cite{proofformer} writes one transformer block against two pieces
+of structure, an applicative functor and a counit, after Laakkonen
+\cite{laakkonen}. It proves the block's laws over $\mathbb{R}$: the container
+instances are lawful, the block is equivariant under permutations of its
+tokens, and the Chebyshev representation of the continuous version integrates
+exactly. Those proofs are about Lean definitions that run on
+\texttt{Float} in nested arrays. They are slow, and they do not train.
+
+Training needs a tensor library. There are two ways to get one into Lean. The
+first is to verify the library: TorchLean \cite{torchlean} gives shape-indexed
+tensors and autograd with proved gradients, over a curated set of libtorch
+kernels. The second, taken here, is to bind the whole of an existing library
+without proving anything about it, and then to tie a small part of it, the
+part a model uses, to proved code by checks. That is how tch-rs \cite{tch}
+serves Rust: it generates bindings for every ATen operation from PyTorch's own
+declarations, and it leaves correctness to libtorch.
+
+The paper's contributions:
+\begin{enumerate}[nosep]
+\item A binding of libtorch to Lean through \texttt{tch}'s C shim, in which
+  Lean's reference counting owns each tensor and libtorch's errors are values
+  (\cref{sec:binding}).
+\item A generator, written in Lean, that reads the shim's generated C++ and
+  writes a Lean declaration and its glue for each of its 2,666 operations,
+  skipping none (\cref{sec:gen}).
+\item A \nm{Backend} instance that runs ProofFormer's tensor block on libtorch
+  without Mathlib (\cref{sec:backend}).
+\item A chain from libtorch to the proved definition: which links are theorems
+  and which are checks, with the numbers (\cref{sec:chain}).
+\end{enumerate}
+
+%=============================================================================
+\section{The binding}\label{sec:binding}
+%=============================================================================
+
+libtorch's C++ API is large and changes between releases. \texttt{tch} solves
+that once: its \texttt{torch-sys} crate contains \texttt{libtch}, a C shim
+generated from PyTorch's operator declarations. Each ATen operation becomes a
+C function \texttt{atg\_}\emph{name}; a tensor is an opaque pointer; and every
+call is wrapped so that a C++ exception is caught and its message kept in a
+thread-local, to be read with \nm{get\_and\_reset\_last\_err}. torchproof
+compiles that shim, pinned to one \texttt{tch} commit and the libtorch release
+it was generated for (2.15.0), together with its own glue.
+
+\paragraph{Tensors as Lean objects.} A \nm{Tensor} is an opaque Lean type
+(\src{torchproof/TorchProof/FFI.lean}{16}--21). At run time it is a Lean
+\emph{external object} holding the shim's pointer, whose class has a finalizer
+that calls \nm{at\_free} (\src{torchproof/ffi/torchproof.cpp}{16}--24). Lean
+frees an object when its reference count reaches zero, so libtorch memory is
+released as soon as the last Lean value that holds it is dropped, with no
+garbage collector and no explicit \texttt{free}. Arguments are borrowed
+(\texttt{@\&}), so a call does not change reference counts.
+
+\paragraph{Errors.} Every glue function calls the shim, then reads the
+thread-local error. If there is one, it frees any tensors the call produced
+and returns an \texttt{IO} error carrying libtorch's message
+(\src{torchproof/ffi/torchproof.h}{29}--52). A shape mismatch in a matrix
+product is therefore an exception a Lean program can catch, not a crash.
+
+\paragraph{Getting libtorch.} The download host for libtorch archives is not
+reachable from every build machine, but PyPI's torch wheel ships the same
+headers and shared libraries. The build script takes them from the wheel; on
+Linux the wheel is the CUDA build, whose CPU library also loads the CUDA
+runtime and profiler libraries, taken from NVIDIA's wheels. No GPU is needed
+to run on the CPU. A cold build compiles about four minutes of C++.
+
+\paragraph{Checks.} \nm{torchproof-smoke} checks a round trip, shapes, matrix
+products, \nm{linear}, softmax rows, that a shape error arrives as an
+\texttt{IO} error, \nm{backward} on $\sum x^2$, and that 2,000 tensors of
+800\,kB leave resident memory almost unchanged (3\,MB in a local run), so the
+finalizer runs.
+
+%=============================================================================
+\section{Generating every operation}\label{sec:gen}
+%=============================================================================
+
+Twenty hand-written operations cover a transformer block. Everything else is
+generated. \nm{torchproof-gen} (\src{torchproof/Gen.lean}{243}) is a Lean
+program that reads \texttt{torch\_api\_generated.cpp}, the shim's definitions,
+and writes two files: \texttt{TorchProof/Ops.lean}, with one
+\texttt{@[extern]} declaration per operation named as in torch, and
+\texttt{ffi/ops.cpp}, the glue that unpacks Lean values, calls the shim and
+packs the result.
+
+It reads the \texttt{.cpp} rather than the header because the header loses
+information that the bodies keep. A tensor parameter is optional exactly when
+the body tests it (\texttt{x ? \ldots\ : nullopt}). An integer list is
+optional when the body compares its pointer with \texttt{nullptr}. An
+\texttt{int} is a Boolean when the body casts it with \texttt{(bool)}. And the
+number of output tensors is the number of \texttt{out\_\_[}$k$\texttt{] = new}
+assignments.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+C parameters & Lean argument \\
+\midrule
+\texttt{tensor x} & \texttt{@\& Tensor}, or \texttt{@\& Option Tensor} when optional \\
+\texttt{int64\_t *x\_data, int x\_len} & \texttt{@\& Array Int64}, or \texttt{Option (Array Int64)} \\
+\texttt{double *x\_data, int x\_len} & \texttt{@\& FloatArray} \\
+\texttt{tensor *x\_data, int x\_len} & \texttt{@\& Array Tensor}, or \texttt{Array (Option Tensor)} for indexing \\
+\texttt{char *x\_ptr, int x\_len} & \texttt{@\& String} \\
+\texttt{int64\_t x\_v, uint8\_t x\_null} & \texttt{@\& Option Int64} (likewise \texttt{double}) \\
+\texttt{scalar x} & \texttt{Float} \\
+\texttt{int x}, used as \texttt{(bool)x} & \texttt{Bool} \\
+\texttt{int x}, a dtype or device code & \texttt{Int32} \\
+\midrule
+$n$ output tensors & \texttt{IO (Tensor × \ldots\ × Tensor)} \\
+a null-terminated list & \texttt{IO (Array Tensor)} \\
+\bottomrule
+\end{tabular}
+\caption{How the generator maps the shim's C parameters
+(\src{torchproof/Gen.lean}{82}--124).}
+\label{tab:args}
+\end{table}
+
+All 2,666 definitions fit the mapping in \cref{tab:args}; none is skipped.
+Names that are Lean keywords (\texttt{where}, \texttt{meta}, \texttt{repeat})
+or begin with an underscore are quoted with \texttt{«»}. The generated files
+are committed, and CI regenerates them from the pinned shim and fails on any
+difference, so a change to the pin cannot silently leave the binding stale.
+
+\nm{torchproof-ops} checks one operation per row of \cref{tab:args}:
+\nm{split} and \nm{cat} (lists out and in), \nm{sum\_dim\_intlist} with
+\texttt{some}, \texttt{none} and an empty list, \nm{max\_dim} (a pair),
+\nm{div} with each rounding mode (a string), \nm{full} and \nm{clamp}
+(scalars and codes), \nm{max\_pool2d} (integer lists), advanced \nm{index}
+(optional tensors), \nm{scaled\_dot\_product\_attention} with
+\texttt{scale = some 0.5} and \texttt{none} against softmax written out,
+\nm{batch\_norm} with no weights, errors from a missing file and from a shape
+mismatch, in-place \nm{add\_}, and autograd through \nm{pow} and \nm{sum}.
+
+\begin{remark}
+The generated layer is untyped in the way torch is: shapes and dtypes are
+checked by libtorch at run time. Operations whose names end in an underscore
+work in place and change their first argument, which other Lean values may
+share; they are safe only on tensors the caller owns. The typed layer is the
+backend of the next section.
+\end{remark}
+
+%=============================================================================
+\section{A ProofFormer backend on libtorch}\label{sec:backend}
+%=============================================================================
+
+ProofFormer's tensor layer is a class of seven operations over tensors indexed
+by their shape, \nm{Backend}~\texttt{T}~$\alpha$ with
+\texttt{T : List Nat → Type} (\src{proofformer/ProofFormer/Tensor.lean}{61}):
+\nm{linear} ($xW^\top$), \nm{scores} ($qk^\top$), \nm{mix} ($av$),
+\nm{softmaxRows}, \nm{add}, \nm{addBias} and \nm{relu}, plus loading from and
+reading back to the reference representation. The block is written once over
+it (\nm{BlockT.run}, \src{proofformer/ProofFormer/Tensor.lean}{104}).
+
+The libtorch instance (\src{proofformer-torch/ProofFormerTorch/Backend.lean}{63})
+takes \texttt{Torch s} to be a libtorch tensor that has shape \texttt{s}, in
+\texttt{Float64} on the CPU. Each operation is one libtorch call:
+\nm{F.linear}, \nm{matmul} with a transpose, \nm{matmul},
+\nm{softmax} of $x/\text{scale}$ on the last axis, and broadcast addition. The
+shapes in the types rule out the shape errors libtorch would otherwise report.
+
+\paragraph{Purity.} The class's operations are pure functions, while libtorch
+is called in \texttt{IO}. As in tch-rs, each operation makes a new tensor and
+none changes its arguments, so the result depends only on the inputs. The
+instance runs each call with \nm{run}, an \nm{opaque} function whose compiled
+implementation performs the \texttt{IO} action
+(\src{proofformer-torch/ProofFormerTorch/Backend.lean}{30}--39). Because it is
+opaque, Lean's logic cannot unfold it, so nothing can be \emph{proved} about
+the libtorch backend; it can only be checked. If libtorch fails anyway, \nm{run}
+prints the error and exits, since a pure function has no way to return it.
+
+\paragraph{No Mathlib.} ProofFormer's tensor modules are core Lean, but its
+package requires Mathlib for the proofs. The libtorch package therefore does
+not require ProofFormer. It compiles the modules it imports from ProofFormer's
+source directory, as a library that is not a build target, so only those
+modules are built and Mathlib is never fetched.
+
+%=============================================================================
+\section{The chain from libtorch to the theorems}\label{sec:chain}
+%=============================================================================
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=7mm and 4mm, every node/.style={font=\small},
+  box/.style={draw,rounded corners,align=center,minimum width=33mm,minimum height=8mm},
+  pr/.style={-{Latex},thick}, ck/.style={-{Latex},thick,dashed}]
+\node[box] (spec) {\nm{Block.run} over $\mathbb{R}$\\ \footnotesize laws, equivariance};
+\node[box,below=of spec] (app) {\nm{Block.run} on \texttt{Vec}};
+\node[box,below=of app] (dense) {\nm{BlockT.run} on \nm{Dense}};
+\node[box,right=12mm of dense] (flat) {\nm{BlockT.run} on \nm{Flat}};
+\node[box,right=12mm of flat] (torch) {\nm{BlockT.run} on \nm{Torch}};
+\node[box,below=of flat] (tape) {tape gradients};
+\node[box,below=of torch] (auto) {torch autograd};
+\node[box,left=12mm of tape] (fd) {finite differences};
+\draw[pr] (app) -- node[left]{\footnotesize same definition, $\alpha=\mathbb{R}$} (spec);
+\draw[pr] (dense) -- node[left]{\footnotesize \nm{run\_dense} (theorem)} (app);
+\draw[ck] (flat) -- node[above]{\footnotesize $=$} (dense);
+\draw[ck] (torch.north) to[bend right=18] node[above]{\footnotesize $4.4\mathrm{e}{-16}$ (200 seeds)} (dense.north);
+\draw[ck] (auto) -- node[above]{\footnotesize $7.7\mathrm{e}{-16}$} (tape);
+\draw[ck] (tape) -- node[above]{\footnotesize $1.8\mathrm{e}{-7}$} (fd);
+\end{tikzpicture}
+\caption{Solid arrows are theorems; dashed arrows are differential checks on
+random inputs, labelled with the largest difference seen.}
+\label{fig:chain}
+\end{figure}
+
+\paragraph{Proved.} The applicative block, \nm{Block.run}, is one definition,
+generic in the scalar type. Over $\mathbb{R}$ ProofFormer proves its laws: the
+vector applicative is lawful, \nm{dot} and \nm{mulMV} are the dot product and
+matrix--vector product of linear algebra, and the block commutes with any
+permutation of its tokens (\nm{Block.run\_perm},
+\src{proofformer/ProofFormer/Proofs/Vec.lean}{132}). The tensor block on the
+nested-vector backend \emph{is} that definition, for every scalar type:
+
+\begin{theorem}[\nm{BlockT.run\_dense}, \src{proofformer/ProofFormer/Tensor.lean}{176}]
+For every block $b$, scale $s$ and input $x$,
+$\nm{BlockT.run}_{\nm{Dense}}(b, s, x) = \nm{Block.run}(\nm{softmax}\,s,\nm{relu}, x)$.
+\end{theorem}
+
+\noindent So the equivariance theorem transfers to the tensor block on
+\nm{Dense} (\nm{BlockT.run\_dense\_perm},
+\src{proofformer/ProofFormer/Proofs/Tensor.lean}{18}). The proof is in core
+Lean, so it holds on \texttt{Float} as an equation between programs; what it
+says about real numbers holds over $\mathbb{R}$.
+
+\paragraph{Checked.} The remaining links are differential: the same random
+block and input are run on two sides and the outputs compared entrywise.
+\begin{itemize}[nosep]
+\item \nm{Flat}, a row-major \nm{FloatArray} backend, adds in the same order
+  as \nm{Dense}, and agrees with it exactly (a \texttt{\#guard} at build time,
+  and 200 seeds in CI).
+\item \nm{Torch} against \nm{Dense}, over 200 seeds with $d=4$, $k=3$, $h=5$
+  and six tokens: round trip exact, softmax rows sum to one within
+  $3.3\times10^{-16}$, agreement with \nm{Block.run} and permutation
+  equivariance within $4.4\times10^{-16}$. The differences are libtorch's
+  summation order.
+\item Gradients. ProofFormer's tape (\nm{lossAndGrad},
+  \src{proofformer/ProofFormer/Autodiff.lean}{177}) agrees with central
+  finite differences to a relative $1.8\times10^{-7}$. For the mean squared
+  error of one block, torch's autograd and the tape agree on the loss, the
+  output and all seven parameter gradients within a relative
+  $7.7\times10^{-16}$ over 50 seeds
+  (\src{proofformer-torch/Main.lean}{28}).
+\end{itemize}
+
+\paragraph{What this buys.} A checked link is evidence on the inputs tried,
+not a proof. The chain's value is in where it puts the trust. The algebra,
+and the claim that the tensor program is that algebra, are proved. libtorch
+is trusted only to compute matrix products and softmaxes to rounding, and
+that trust is tested on every CI run against code whose meaning is proved. A
+bug in the binding, a wrong transpose in the backend, or a change in a
+libtorch release shows up as a failed check, not as a model that trains on
+the wrong function.
+
+\paragraph{Timing.} On the CPU of a small cloud container, five runs of a block on 64 tokens
+with $d=32$, $k=16$, $h=64$ take 22\,ms on \nm{Flat} and 4\,ms on \nm{Torch}.
+\nm{Dense}, the nested-vector reference, takes about 3\,s.
+
+%=============================================================================
+\section{Limitations and next steps}\label{sec:limits}
+%=============================================================================
+
+\begin{itemize}[nosep]
+\item Nothing about libtorch is proved, and the generated layer is untyped.
+  Only the seven operations of the backend are tied to proved code.
+\item \nm{run} hides \texttt{IO} behind a pure interface. That is sound only
+  because the operations it wraps allocate a fresh result and mutate nothing.
+\item The backend is \texttt{Float64} on the CPU. Apple's GPU (MPS) has no
+  \texttt{Float64}, so the next phase adds a device to \texttt{Torch} and
+  checks \texttt{Float32} against the reference with a looser tolerance. It
+  needs Apple hardware.
+\item The shim's C++ API is unstable; \texttt{tch} and libtorch are pinned
+  together and must be bumped together.
+\end{itemize}
+
+The roadmap continues with a tile language that emits Triton kernels,
+checked against the same reference in Triton's CPU interpreter; Metal kernels
+from the same tile representation; and, as an option, a backend that traces the
+block to StableHLO and runs it through PJRT, which would reach TPUs. A
+separate track reproduces the outcomes of a traditional machine-learning
+course (data loading, linear algebra, optimisation, classic models, a small
+neural network) on this stack, checked against the course's own unit tests.
+
+%=============================================================================
+\section{Related work}
+%=============================================================================
+
+tch-rs \cite{tch} is the model: Rust bindings generated over the same shim.
+Hasktorch binds libtorch from Haskell by a similar route. TorchLean
+\cite{torchlean} is the verified alternative in Lean: shape-indexed tensors
+and autograd with proved gradients over curated libtorch kernels. torchproof
+gives up those proofs for complete coverage and moves the assurance to
+differential checks against a proved model. SciLean \cite{scilean} provides
+automatic differentiation and scientific computing in Lean. Theoric Labs'
+\texttt{t-grad} generates Metal kernels from Lean, a template for the Metal
+phase. Differential testing against a reference implementation is standard in
+compiler testing \cite{csmith}; here the reference is itself the subject of
+proofs.
+
+%=============================================================================
+\section*{Declarations}
+%=============================================================================
+
+\paragraph{Code and checks.} The code is in the ettuge repository, under
+\texttt{src/main/lean/torchproof}, \texttt{src/main/lean/proofformer} and
+\texttt{src/main/lean/proofformer-torch}, with Lean~4.36.0, libtorch 2.15.0
+and \texttt{tch} commit \texttt{b02073c}. CI builds all three and runs every
+check named above. The numbers in this paper are from those runs. Links point
+to one commit.
+
+\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude
+Code, wrote the binding, the generator, the backend, the checks and this
+draft, following a plan agreed with the author. The author chose the
+direction (a tch-style binding rather than a verified one, the names
+torchproof and ProofFormer, and the validation track) and reviewed and merged
+each change. The proofs cited are checked by Lean; the prose is not.
+
+\begin{thebibliography}{9}
+\bibitem{laakkonen} T.~Laakkonen. \emph{Generalized Transformers from
+  Applicative Functors}. Cybercat Institute blog, 2025.
+  \url{https://cybercat.institute/2025/02/12/transformers-applicative-functors/}
+\bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
+  Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
+\bibitem{tch} L.~Mazare. \emph{tch-rs: Rust bindings for the C++ API of
+  PyTorch}. \url{https://github.com/LaurentMazare/tch-rs}
+\bibitem{torchlean} LeanDojo. \emph{TorchLean}.
+  \url{https://github.com/lean-dojo/TorchLean}
+\bibitem{scilean} T.~Skřivan. \emph{SciLean}.
+  \url{https://github.com/lecopivo/SciLean}
+\bibitem{csmith} X.~Yang, Y.~Chen, E.~Eide and J.~Regehr. Finding and
+  understanding bugs in C compilers. \emph{PLDI}, 2011.
+\end{thebibliography}
+
+\end{document}

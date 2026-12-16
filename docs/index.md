@@ -12,6 +12,9 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 ## Recent
 
 - **2026-12-16** · [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ: Piṅgala in Ellara Kannada](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) (podcast) · *Read the Verse*
+- **2026-12-16** · [torchproof: libtorch from Lean, checked against proofs](FP/torchproof-paper.pdf) (PDF) · *The Lean Stack*
+- **2026-12-16** · [torchproof, step by step](FP/torchproof-step-by-step) · *The Lean Stack*
+- **2026-12-16** · [ProofFormer on tensors, compiled](FP/proofformer-literate/) (literate Lean) · *The Lean Stack*
 - **2026-12-16** · [ಲೀನಿನಲ್ಲಿನ ನಂಬಿಕೆ: In Lean we trust, in Ellara Kannada](https://open.spotify.com/episode/5NmM8BqPiTVMAu7A6R27pZ) (podcast) · *No Magic*
 - **2026-12-16** · [ಅಕ್ಷರ: the Akshara seminar in Ellara Kannada](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) (podcast) · *Scripts and Numerals*
 - **2026-12-16** · [ಸೊನ್ನೆಯ ಗುಟ್ಟು: Sonne in Ellara Kannada](https://open.spotify.com/episode/1xBMqelqBqehT1ag7jltac) (podcast) · *Scripts and Numerals*
@@ -20,7 +23,7 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 - **2026-12-15** · [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) (podcast) · *Scripts and Numerals*
 - **2026-12-15** · [The Lean Stack: Effects to Tensors](Essays/lean-stack) · *The Lean Stack*
 - **2026-12-15** · [λ-RLM in Lean, the paper](FP/rlm-paper.pdf) (PDF) · *The Lean Stack*
-- **2026-12-14** · [Funcformer in Lean, the paper](FP/funcformer-paper.pdf) (PDF) · *The Lean Stack*
+- **2026-12-14** · [ProofFormer: Funcformer in Lean, the paper](FP/proofformer-paper.pdf) (PDF) · *The Lean Stack*
 - **2026-12-14** · [Zero Speculation, checked against the stones](kannaDa/eke/zero-speculation-rebuttal) · *Scripts and Numerals*
 - **2026-12-14** · [Other roads to zero: Babylon, Greece, China, and India before the digit](kannaDa/eke/zero-other-origins) · *Scripts and Numerals*
 - **2026-12-14** · [Arithmetic Tensor Geometry Done Right](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right) · *Deep Dives*
@@ -54,7 +57,7 @@ Original writing, grouped into threads that cross each other: the scripts carry 
 - **[No Magic: Lean all the way down](Essays/no-magic)**: 1 + 2 + … + n = n(n+1)/2 from a hand proof to Lean's kernel, then rebuilt in MiniLean, a kernel small enough to read
 - **[Read the Verse: Indian mathematics](Essays/read-the-verse)**: Piṅgala, Virahāṅka and Mādhava read from the verse, turned into algorithms, and proved correct in Lean
 - **[Scripts and Numerals](Essays/scripts-and-numerals)**: from older scripts to Brāhmī to ಕ, and the Dravidian case for zero
-- **[The Lean Stack: Effects to Tensors](Essays/lean-stack)** *(work in progress)*: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer, and next torchproof, a Lean torch
+- **[The Lean Stack: Effects to Tensors](Essays/lean-stack)** *(work in progress)*: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer and torchproof, a libtorch binding checked against its proofs
 
 ---
 
@@ -85,7 +88,7 @@ Close readings of papers and books, written up after the fact. Each entry gives 
 Articles and deep dives on programming-language theory, algebra and categories, algorithms, effects in LLM systems, and formal proof, worked out mostly in Haskell, Scala and Lean.
 
 - **[Foundations: λ-calculus and Types](FP/bucket-foundations)**: reduction strategies, fixed points, parsers that terminate
-- **[Algebra and Categories](FP/bucket-algebra-categories)**: monoids, applicatives vs monads, Poly, Markov and traced categories, Funcformer
+- **[Algebra and Categories](FP/bucket-algebra-categories)**: monoids, applicatives vs monads, Poly, Markov and traced categories, Funcformer (ProofFormer)
 - **[Algorithms, Functionally](FP/bucket-algorithms)**: lazy min-k, Bird–Gibbons vs CLRS, recursion schemes
 - **[Effects and LLM Systems](FP/bucket-effects-llm)**: λ-RLM, RLM and Context LMs, DSPy as effects, decision models
 - **[Proof and Formalization](FP/bucket-proof-formalization)**: Lean, autoformalization, Rocq proofs over compiled binaries
