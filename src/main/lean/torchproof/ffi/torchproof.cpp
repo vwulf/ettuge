@@ -6,53 +6,21 @@
  * calls `at_free`, so Lean's reference counting owns it.
  *
  * Compiled as C++ because the shim's headers are C++; every entry point is
- * `extern "C"` so Lean's generated C calls it by name.
+ * `extern "C"` so Lean's generated C calls it by name. The shared helpers are in
+ * torchproof.h; the generated bindings for every other op are in ops.cpp.
  */
-#include <lean/lean.h>
-#include <stdlib.h>
-#include <string.h>
-#include "torch_api.h"
-#include "torch_api_generated.h"
+#include "torchproof.h"
 
 extern "C" {
-
-/* tch's codes: kinds follow at::ScalarType, devices are -1 CPU, i CUDA i, -2 MPS. */
-#define KIND_DOUBLE 7
 
 static lean_external_class *g_tensor_class = nullptr;
 
 static void lt_finalize(void *p) { at_free((tensor)p); }
 static void lt_foreach(void *p, b_lean_obj_arg f) { (void)p; (void)f; }
 
-static lean_external_class *tensor_class(void) {
+lean_external_class *tensor_class(void) {
   if (g_tensor_class == NULL) g_tensor_class = lean_register_external_class(lt_finalize, lt_foreach);
   return g_tensor_class;
-}
-
-static inline tensor un(b_lean_obj_arg o) { return (tensor)lean_get_external_data(o); }
-
-/* The pending libtorch error as an IO error, or NULL if there is none. */
-static lean_obj_res take_err(void) {
-  char *e = get_and_reset_last_err();
-  if (e == NULL) return NULL;
-  size_t n = strlen(e);
-  while (n > 0 && (e[n - 1] == '\n' || e[n - 1] == ' ')) e[--n] = '\0';
-  lean_object *r = lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(e)));
-  free(e);
-  return r;
-}
-
-/* Wrap `t` as a Lean tensor after a shim call, or report the error. */
-static lean_obj_res ok_tensor(tensor t) {
-  lean_object *err = take_err();
-  if (err != NULL) { if (t != NULL) at_free(t); return err; }
-  if (t == NULL) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("libtorch returned no tensor")));
-  return lean_io_result_mk_ok(lean_alloc_external(tensor_class(), t));
-}
-
-static lean_obj_res ok_unit(void) {
-  lean_object *err = take_err();
-  return err != NULL ? err : lean_io_result_mk_ok(lean_box(0));
 }
 
 /* ---- construction and read-back ---- */

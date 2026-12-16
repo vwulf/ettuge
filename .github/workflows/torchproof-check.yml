@@ -1,7 +1,8 @@
 name: torchproof — build the libtorch binding and run its checks (CPU)
 
 # Builds src/main/lean/torchproof: fetches libtorch 2.15.0 and tch's C shim,
-# compiles the shim, builds the Lean package and runs torchproof-smoke.
+# compiles the shim, checks that the generated bindings match the shim, builds
+# the Lean package and runs torchproof-smoke and torchproof-ops.
 
 on:
   push:
@@ -67,8 +68,16 @@ jobs:
             src/main/lean/torchproof/.lake/shim
           key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
 
+      - name: Check the generated bindings are up to date
+        run: |
+          lake exe torchproof-gen .lake/tch/torch_api_generated.cpp
+          git diff --exit-code -- TorchProof/Ops.lean ffi/ops.cpp
+
       - name: Build
         run: lake build
 
-      - name: Run the checks
+      - name: Run the spike's checks
         run: .lake/build/bin/torchproof-smoke
+
+      - name: Check a sample of the generated ops
+        run: .lake/build/bin/torchproof-ops
