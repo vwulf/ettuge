@@ -15,7 +15,9 @@ on first use. Read the `lean-checkpoints` skill first if you have not.
 
 1. **Collect.** Run
    `lean-checkpoint collect <files> --name "<work name>" --out <tmp>/report.json --html <tmp>/review.html`
-   with a temp directory outside the repository. Default work name: the first file's
+   where `<tmp>` is a scratch directory outside the repository under your home
+   directory (for example `~/.cache/lean-checkpoint/pages/<work>`; some publish tools
+   refuse files under `/tmp`). Default work name: the first file's
    module. Pass `--workspace DIR` when the file's package needs a dependency you
    cannot build here (for example Mathlib) and DIR is a workspace that builds the
    file's imports without it. The summary on stderr lists each checkpoint as
