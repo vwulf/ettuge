@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: [no-magic, minilean, pingala, madhava, bhaskara]
+        pkg: [no-magic, minilean, pingala, madhava, bhaskara, proofformer]
     defaults:
       run:
         working-directory: src/main/lean/${{ matrix.pkg }}
@@ -168,7 +168,11 @@ jobs:
           cp src/main/md/pl/madhava-paper.pdf docs/FP/
           cp src/main/md/pl/bhaskara-paper.pdf docs/FP/
           cp src/main/md/pl/ele-paper.pdf docs/FP/
-          cp src/main/md/pl/funcformer-paper.pdf docs/FP/
+          cp src/main/md/pl/proofformer-paper.pdf docs/FP/
+          # The ProofFormer paper's old address (it was the Funcformer paper until Dec 2026).
+          cp src/main/md/pl/proofformer-paper.pdf docs/FP/funcformer-paper.pdf
+          cp src/main/md/pl/torchproof-paper.pdf docs/FP/
+          cp src/main/md/pl/torchproof-step-by-step.md docs/FP/
           cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
@@ -1035,6 +1039,7 @@ jobs:
               ('scripts-and-numerals.md', 'Scripts and Numerals', 3, [], []),
               ('lean-stack.md', 'The Lean Stack: Effects to Tensors', 4, [], [
                   ('docs/FP/ele-effects.md',              'Effects, Provably: Ele (WIP)', 1),
+                  ('docs/FP/torchproof-step-by-step.md',  'torchproof, Step by Step', 2),
               ]),
           ]
 

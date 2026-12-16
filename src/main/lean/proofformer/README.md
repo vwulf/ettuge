@@ -2,6 +2,10 @@
 
 ProofFormer is the Lean code for Laakkonen's Funcformer construction, renamed to keep it apart from his own `funcformer` repository and other projects of that name.
 
+- Paper: [ProofFormer: Funcformer in Lean](https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf) (source in `src/main/tex/proofformer-paper`).
+- Literate tour of the tensor path: [ProofFormer on tensors, compiled](https://vwulf.github.io/ettuge/FP/proofformer-literate/), rendered by Verso from `ProofFormer/Walkthrough.lean` (`lake query :literateHtml`). Each section ends at a `#guard` checkpoint, so the build fails if a shown value changes.
+- On libtorch: [`../proofformer-torch`](../proofformer-torch) and the [torchproof paper](https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf).
+
 A Lean 4 port of Tuomas Laakkonen's [*Generalized Transformers from Applicative
 Functors*](https://cybercat.institute/2025/02/12/transformers-applicative-functors/)
 (GLAIVe / Cybercat Institute, 2025), with proofs.

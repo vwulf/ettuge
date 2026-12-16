@@ -13,11 +13,10 @@
 
 % ---------------------------------------------------------------------------
 % Links into the Lean, pinned to one commit.
-%   \src{Module}{line}  -> src/main/lean/funcformer/Funcformer/Module.lean#Lline
-%   (the code is now src/main/lean/proofformer/ProofFormer; the pinned commit keeps the old path)
+%   \src{Module}{line}  -> src/main/lean/proofformer/ProofFormer/Module.lean#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/062236f7e8b455b99765226f0b541dc6aebf55be/src/main/lean/funcformer/Funcformer/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/fd22a67202cffe76116ef9b9e578d27d9bbf5ffd/src/main/lean/proofformer/ProofFormer/}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\leanref[1]{\hfill(#1)}
@@ -115,7 +114,7 @@ series) and end with exercises that extend the development.
 \end{abstract}
 
 \paragraph{How to read the links.}
-The small \src{Basic}{47} tags link to the Lean source on GitHub, pinned to
+The small \src{Basic}{50} tags link to the Lean source on GitHub, pinned to
 commit \texttt{062236f}; names in sans serif, such as \nm{zip\_assoc}, are the
 Lean names. The executable part (\texttt{Basic}, \texttt{Instances},
 \texttt{Cheb}, \texttt{Demo}) is core Lean~4.36 \cite{lean4}; the proofs
@@ -204,7 +203,7 @@ $\pure : A \to F\,A$ and $\ap : F\,(A\to B) \to F\,A \to F\,B$. Its
 \emph{pairing} is
 \[
   \pair(a,b) \;=\; (\lambda x\,y.\,(x,y)) \fmap a \ap b \;:\; F\,(A\times B).
-  \leanref{\src{Basic}{37}}
+  \leanref{\src{Basic}{40}}
 \]
 \end{definition}
 
@@ -223,7 +222,7 @@ tuples). The post draws these as the coherence of joining tubes.
 
 \begin{definition}[Counit]\label{def:counit}
 A counit for $F$ at $A$ is a function $\counit : F\,A \to A$.
-\leanref{\src{Basic}{27}}
+\leanref{\src{Basic}{30}}
 \end{definition}
 
 The definition demands nothing: the meaning comes from the instances. For a
@@ -238,8 +237,8 @@ the expectation, for a function on $[-1,1]$ the integral
 Container & $\pair$ & $\counit$ & Lean \\
 \midrule
 $\Vect n\,A = \Fin n \to A$ & index by index & $\sum_i v_i$ & \src{Instances}{25} \\
-$\Tree\,A$ (values at leaves) & common refinement & sum of leaves & \src{Instances}{77} \\
-$\Dist P\,A$ (weighted outcomes) & independent product & expectation & \src{Instances}{123} \\
+$\Tree\,A$ (values at leaves) & common refinement & sum of leaves & \src{Instances}{110} \\
+$\Dist P\,A$ (weighted outcomes) & independent product & expectation & \src{Instances}{156} \\
 $\CVec\,A = \R \to A$ & pointwise & $\int_{-1}^{1}$ & \src{Proofs/Cheb}{33} \\
 \bottomrule
 \end{tabular}
@@ -260,19 +259,19 @@ For $a,b : F\,A$, a ``matrix'' $m : F\,(G\,A)$ (an $F$-container of
 $G$-rows), $v : G\,A$, weights $w : F\,(H\,A)$ and rows $r : H\,(G\,A)$:
 \begin{align*}
   \dotp(a,b) &= \counit\big((\lambda (x,y).\,xy) \fmap \pair(a,b)\big)
-     &&\src{Basic}{47}\\
+     &&\src{Basic}{50}\\
   \mulMV(m,v) &= (\lambda \rho.\,\dotp(\rho,v)) \fmap m
-     &&\src{Basic}{53}\\
+     &&\src{Basic}{56}\\
   \mulMMT(a,b) &= (\lambda q.\,(\lambda k.\,\dotp(q,k)) \fmap b) \fmap a
-     &&\src{Basic}{58}\\
+     &&\src{Basic}{61}\\
   \mulMM(w,r) &= \big(\lambda \omega.\;\counit\big((\lambda(c,\rho).\,c\cdot\rho)
      \fmap \pair(\omega,r)\big)\big) \fmap w
-     &&\src{Basic}{69}
+     &&\src{Basic}{72}
 \end{align*}
 where $c\cdot\rho = (\lambda x.\,cx)\fmap\rho$ scales a row. An affine layer
 with weight rows $W : O\,(I\,A)$ and biases $b : O\,A$ is
 $\lin_{W,b}(x) = (\lambda(\omega,\beta).\,\dotp(\omega,x)+\beta)\fmap\pair(W,b)$.
-\leanref{\src{Basic}{84}}
+\leanref{\src{Basic}{87}}
 \end{definition}
 
 The post writes $\mulMV$ as $\mathsf{uncurry}\;\dotp \fmap \pair(m,\pure\,v)$;
@@ -302,12 +301,12 @@ milliseconds. The proofs see only $\get$, so nothing else changed.
 \end{remark}
 
 \begin{theorem}[$\Vect n$ is a lawful applicative]\label{thm:vec-lawful}
-\leanref{\src{Proofs/Vec}{44}}
+\leanref{\src{Instances}{94}}
 \end{theorem}
 \begin{proof}
 Two vectors are equal when their entries are (\nm{Vec.ext},
 \src{Instances}{41}), and every operation is computed entry by entry
-(\nm{get\_map}, \nm{get\_pure}, \nm{get\_seq}, \src{Proofs/Vec}{24}--30). So
+(\nm{get\_map}, \nm{get\_pure}, \nm{get\_seq}, \src{Instances}{67}--76). So
 each law reduces, at index $i$, to the same law for the identity functor, for
 example $(w\ap(v\ap u))_i = w_i(v_i(u_i)) = (w_i\circ v_i)(u_i) =
 (((\circ)\fmap w\ap v)\ap u)_i$.
@@ -316,7 +315,7 @@ example $(w\ap(v\ap u))_i = w_i(v_i(u_i)) = (w_i\circ v_i)(u_i) =
 \begin{lemma}[The counit is the sum]\label{lem:sum}
 If $A$ is a commutative additive monoid, $\sumv(v) = \sum_{i<n} v_i$; and for
 a vector of rows, $\sumv(w)_j = \sum_i (w_i)_j$.
-\leanref{\src{Proofs/Vec}{57}, \src{Proofs/Vec}{80}}
+\leanref{\src{Proofs/Vec}{26}, \src{Proofs/Vec}{49}}
 \end{lemma}
 \begin{proof}
 By induction on $n$, generalising the accumulator: the fold over $n+1$
@@ -335,7 +334,7 @@ Over a commutative semiring, for $a,b:\Vect n\,A$ and $M : \Vect m(\Vect n\,A)$,
   \mulMV(M,v)_i = \sum_j M_{ij}v_j,
 \]
 that is, Mathlib's \nm{dotProduct} and \nm{Matrix.mulVec}.
-\leanref{\src{Proofs/Vec}{87}, \src{Proofs/Vec}{91}}
+\leanref{\src{Proofs/Vec}{56}, \src{Proofs/Vec}{60}}
 \end{theorem}
 \begin{proof}
 $\pair(a,b)_i = (a_i,b_i)$, so the container summed in $\dotp$ has entries
@@ -351,7 +350,7 @@ identity is the first applied to each row.
 For $\exp : A\to A$, a scale $s$ and $v : F\,A$, let
 $e = (\lambda x.\,\exp(x/s))\fmap v$; then
 $\soft_s(v) = (\lambda y.\,y/\counit(e))\fmap e$.
-\leanref{\src{Basic}{105}}
+\leanref{\src{Basic}{108}}
 \end{definition}
 
 \begin{definition}[Attention]\label{def:attention}
@@ -360,7 +359,7 @@ $k : G\,(K\,A)$ and values $v : G\,(D\,A)$,
 \[
   \att_\sigma(q,k,v) \;=\; \mulMM\big(\sigma\fmap\mulMMT(q,k),\; v\big)
   \;:\; F\,(D\,A).
-  \leanref{\src{Basic}{125}}
+  \leanref{\src{Basic}{128}}
 \]
 \end{definition}
 
@@ -375,9 +374,9 @@ approximated; we do the same, and \cref{def:softmax} is the usual choice.
 
 \begin{definition}[MLP and block]\label{def:block}
 $\mlp(x) = \lin_2(\relu\fmap\lin_1(x))$ with $\relu(x)=\max(x,0)$
-(\src{Basic}{131}). A single-head block has weights
+(\src{Basic}{134}). A single-head block has weights
 $W_Q : K\,(D\,A)$, $W_K : K\,(D\,A)$, $W_V : D\,(D\,A)$ and two affine layers
-(\src{Basic}{137}). On a sequence $xs : F\,(D\,A)$ it computes
+(\src{Basic}{140}). On a sequence $xs : F\,(D\,A)$ it computes
 \begin{align*}
   Q &= \mulMV(W_Q,-)\fmap xs, \quad K = \mulMV(W_K,-)\fmap xs, \quad
   V = \mulMV(W_V,-)\fmap xs,\\
@@ -386,7 +385,7 @@ $W_Q : K\,(D\,A)$, $W_K : K\,(D\,A)$, $W_V : D\,(D\,A)$ and two affine layers
 \end{align*}
 self-attention and an MLP, each with a residual connection. Layer
 normalisation and multiple heads are left out, as in the post.
-\leanref{\src{Basic}{146}}
+\leanref{\src{Basic}{149}}
 \end{definition}
 
 %=============================================================================
@@ -406,14 +405,14 @@ copied across the other's subtree:
 \end{align*}
 The result has the shape of the common refinement of the two trees. Then
 $\pure = \leaf$, $u\ap t = \map\,(\lambda(g,x).\,g\,x)\,(\zip(u,t))$, and the
-counit sums the leaves. \leanref{\src{Instances}{92}, \src{Instances}{97}}
+counit sums the leaves. \leanref{\src{Instances}{125}, \src{Instances}{130}}
 \end{definition}
 
 \begin{example}
 $\dotp\big(\node\,(\leaf\,1)\,(\node\,(\leaf\,2)\,(\leaf\,3)),\;
 \node\,(\leaf\,10)\,(\leaf\,100)\big) = 1\cdot10+2\cdot100+3\cdot100 = 510$:
 the coarser tree's leaf $100$ is copied to both leaves under it. This is a
-\texttt{\#guard} in \src{Demo}{33}.
+\texttt{\#guard} in \src{Demo}{40}.
 \end{example}
 
 Two lemmas move a $\map$ out of a $\zip$; both are by induction on the first
@@ -473,7 +472,7 @@ $\pure\,a = [(a,1)]$, $\map$ acts on outcomes, and
 \]
 the independent product. The counit at $P$ is the expectation
 $\E(d) = \sum_{(y,p)\in d} p\,y$, and at $\Vect n\,P$ it is the expectation
-coordinate by coordinate. \leanref{\src{Instances}{131}, \src{Instances}{137}}
+coordinate by coordinate. \leanref{\src{Instances}{164}, \src{Instances}{170}}
 \end{definition}
 
 Nothing forces the weights to sum to one, and outcomes are not merged. With
@@ -483,7 +482,7 @@ instance, which we have not written.
 \begin{example}
 For independent $X$ uniform on $\{1,3\}$ and $Y$ taking $2,6$ with
 probabilities $\tfrac14,\tfrac34$, $\dotp(X,Y) = \E[XY] = \E[X]\,\E[Y] =
-2\cdot 5$. \leanref{\src{Demo}{37}}
+2\cdot 5$. \leanref{\src{Demo}{44}}
 \end{example}
 
 \begin{theorem}[$\Dist P$ is lawful when $P$ is a monoid]\label{thm:dist-lawful}
@@ -510,7 +509,7 @@ reordering the container reorders the output.
 
 \begin{definition}
 For a permutation $\pi$ of $\Fin n$, $\perm_\pi(v)_i = v_{\pi(i)}$.
-\leanref{\src{Proofs/Vec}{98}}
+\leanref{\src{Proofs/Vec}{67}}
 \end{definition}
 
 Three facts are immediate from the entrywise description:
@@ -519,13 +518,13 @@ Three facts are immediate from the entrywise description:
   \pair(\perm_\pi a,\perm_\pi b) = \perm_\pi\,\pair(a,b),\qquad
   \counit(\perm_\pi v) = \counit(v).
 \]
-The first two hold entry by entry (\src{Proofs/Vec}{103}--106); the third
+The first two hold entry by entry (\src{Proofs/Vec}{72}--75); the third
 because a finite sum can be reindexed along a bijection, and it holds also
-for vectors of rows (\src{Proofs/Vec}{109}--114).
+for vectors of rows (\src{Proofs/Vec}{78}--83).
 
 \begin{lemma}[Softmax commutes with permutations]\label{lem:softmax-perm}
 $\soft_s(\perm_\pi v) = \perm_\pi(\soft_s v)$.
-\leanref{\src{Proofs/Vec}{129}}
+\leanref{\src{Proofs/Vec}{98}}
 \end{lemma}
 \begin{proof}
 The exponentials of $\perm_\pi v$ are $\perm_\pi e$, whose counit is
@@ -536,7 +535,7 @@ $\counit(e)$; so each entry is $e_{\pi(i)}/\counit(e)$.
 If $\sigma$ commutes with permutations, then for any queries $q$,
 \[
   \att_\sigma(q,\perm_\pi k,\perm_\pi v) = \att_\sigma(q,k,v).
-  \leanref{\src{Proofs/Vec}{141}}
+  \leanref{\src{Proofs/Vec}{110}}
 \]
 \end{theorem}
 \begin{proof}
@@ -553,7 +552,7 @@ Under the same hypothesis,
 \[
   \att_\sigma(\perm_\pi q,\perm_\pi k,\perm_\pi v) =
   \perm_\pi\att_\sigma(q,k,v).
-  \leanref{\src{Proofs/Vec}{152}}
+  \leanref{\src{Proofs/Vec}{121}}
 \]
 \end{theorem}
 \begin{proof}
@@ -565,7 +564,7 @@ remains maps over the queries, and maps commute with $\perm_\pi$.
 For any weights and activation, and $\sigma$ commuting with permutations,
 $\run(\perm_\pi xs) = \perm_\pi\run(xs)$. In particular this holds over $\R$
 with $\sigma = \soft_s$ and the real exponential.
-\leanref{\src{Proofs/Vec}{163}, \src{Proofs/Cheb}{210}}
+\leanref{\src{Proofs/Vec}{132}, \src{Proofs/Cheb}{210}}
 \end{theorem}
 \begin{proof}
 Every step of \cref{def:block} is a map (the projections, the residual, the
@@ -714,7 +713,7 @@ itself calls ``a slightly less faithful implementation''
 (\src{Cheb}{143}). Neither step is covered by a theorem; the
 \texttt{\#guard}s check that interpolation reproduces $x^2$ to $10^{-12}$
 and that the dot product reproduces $\int x^2 = \frac23$ and
-$\int x^4 = \frac25$ (\src{Demo}{40}--44).
+$\int x^4 = \frac25$ (\src{Demo}{51}--55).
 
 %=============================================================================
 \section{Running it}\label{sec:running}
@@ -722,7 +721,7 @@ $\int x^4 = \frac25$ (\src{Demo}{40}--44).
 
 \texttt{lake exe proofformer-demo} runs one block with fixed weights (model
 width $2$, key width $2$, hidden width $3$, $\sigma = \soft_{\sqrt2}$) on three
-containers (\src{Demo}{50}--64):
+containers (\src{Demo}{64}--78):
 
 \begin{center}\small
 \begin{tabular}{@{}lll@{}}
@@ -840,13 +839,25 @@ scientific computing and automatic differentiation; this development is
 smaller and only about the algebra of the forward pass. Hasktorch and tch-rs
 \cite{tch} bind libtorch from Haskell and Rust.
 
+\paragraph{Since this draft.} The block now also runs as a tensor program
+(\nm{ProofFormer.Tensor}): a \nm{Backend} class over shape-indexed tensors,
+with the nested-vector backend proved to compute \nm{Block.run}
+(\nm{BlockT.run\_dense}), lowerings of trees and Chebyshev blocks onto dense
+tensors with their counit weights (\nm{ProofFormer.Lower}), and a reverse-mode
+tape for training on the CPU. A backend over libtorch checks the same block and
+its gradients against this code; it is described in the companion paper
+\href{https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf}{\emph{torchproof:
+libtorch from Lean, checked against proofs}}. The Lean package was called
+\texttt{funcformer} until December 2026 and is now ProofFormer, to keep it
+apart from Laakkonen's own code; the construction keeps his name.
+
 %=============================================================================
 \section*{Declarations}
 %=============================================================================
 
 \paragraph{Proof checking.}
 Every theorem and lemma above is a declaration in the Lean~4 development of
-the ettuge repository (\texttt{src/main/lean/\allowbreak proofformer}, called \texttt{funcformer} before December 2026), checked
+the ettuge repository (\texttt{src/main/lean/\allowbreak proofformer}), checked
 by \texttt{lake build} under Lean~4.36.0 \cite{lean4} with Mathlib
 \cite{mathlib20}; the build fails if any proof or \texttt{\#guard} fails, and
 CI runs it. The proofs in this paper are prose renderings of those Lean
@@ -978,16 +989,16 @@ A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N. Gomez,
 \toprule
 Result & Lean name & Source \\
 \midrule
-\Cref{thm:vec-lawful} & \nm{Vec.instLawfulApplicative} & \src{Proofs/Vec}{44}\\
-\Cref{lem:sum} & \nm{foldl\_add\_eq}, \nm{sum\_eq}, \nm{get\_sum} & \src{Proofs/Vec}{57}\\
-\Cref{thm:dot} & \nm{dot\_eq}, \nm{get\_mulMV} & \src{Proofs/Vec}{87}\\
+\Cref{thm:vec-lawful} & \nm{Vec.instLawfulApplicative} & \src{Instances}{94}\\
+\Cref{lem:sum} & \nm{foldl\_add\_eq}, \nm{sum\_eq}, \nm{get\_sum} & \src{Proofs/Vec}{26}\\
+\Cref{thm:dot} & \nm{dot\_eq}, \nm{get\_mulMV} & \src{Proofs/Vec}{56}\\
 \Cref{lem:zip-assoc} & \nm{zip\_assoc} & \src{Proofs/Tree}{59}\\
 \Cref{thm:tree-lawful} & \nm{Tree.instLawfulApplicative} & \src{Proofs/Tree}{73}\\
 \Cref{thm:dist-lawful} & \nm{Dist.instLawfulApplicative} & \src{Proofs/Dist}{28}\\
-\Cref{lem:softmax-perm} & \nm{softmax\_perm} & \src{Proofs/Vec}{129}\\
-\Cref{thm:keys} & \nm{attention\_perm\_keys} & \src{Proofs/Vec}{141}\\
-\Cref{thm:self} & \nm{attention\_perm} & \src{Proofs/Vec}{152}\\
-\Cref{thm:block} & \nm{Block.run\_perm}, \nm{softmax\_attention\_perm} & \src{Proofs/Vec}{163}\\
+\Cref{lem:softmax-perm} & \nm{softmax\_perm} & \src{Proofs/Vec}{98}\\
+\Cref{thm:keys} & \nm{attention\_perm\_keys} & \src{Proofs/Vec}{110}\\
+\Cref{thm:self} & \nm{attention\_perm} & \src{Proofs/Vec}{121}\\
+\Cref{thm:block} & \nm{Block.run\_perm}, \nm{softmax\_attention\_perm} & \src{Proofs/Vec}{132}\\
 \Cref{lem:intU} & \nm{integral\_U}, \nm{integral\_U'} & \src{Proofs/Cheb}{77}\\
 \Cref{thm:intT} & \nm{integral\_T} & \src{Proofs/Cheb}{104}\\
 \Cref{thm:intTT} & \nm{integral\_T\_mul\_T} & \src{Proofs/Cheb}{149}\\

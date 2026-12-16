@@ -1,5 +1,7 @@
 # torchproof: libtorch from Lean
 
+Paper: [torchproof: libtorch from Lean, checked against proofs](https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf). Walkthrough with every check's output: [torchproof, step by step](https://vwulf.github.io/ettuge/FP/torchproof-step-by-step).
+
 A Lean 4 binding to libtorch through the C shim of
 [tch-rs](https://github.com/LaurentMazare/tch-rs) (`torch-sys/libtch`), in the
 style of tch: the shim turns C++ into plain C functions (`atg_*` for the ~2,700

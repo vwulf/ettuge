@@ -31,7 +31,7 @@ Source: [`src/main/md/kannada`](src/main/md/kannada).
 Articles and deep dives on programming-language theory, algebra and categories, algorithms, effects in LLM systems and formal proof, worked out mostly in Haskell, Scala and Lean. Sources: [`src/main/md/pl`](src/main/md/pl) (topic pages in [`pl/buckets`](src/main/md/pl/buckets)), [`haskell`](src/main/md/haskell) and [`kojo`](src/main/md/kojo).
 
 - **[Foundations: λ-calculus and Types](https://vwulf.github.io/ettuge/FP/bucket-foundations)**: ॐλ, reduction strategies, fixed points, parsers that terminate
-- **[Algebra and Categories](https://vwulf.github.io/ettuge/FP/bucket-algebra-categories)**: monoids, applicatives vs monads, representable functors, Yoneda, Kan extensions, adjunctions, Poly, Markov and traced categories, Funcformer
+- **[Algebra and Categories](https://vwulf.github.io/ettuge/FP/bucket-algebra-categories)**: monoids, applicatives vs monads, representable functors, Yoneda, Kan extensions, adjunctions, Poly, Markov and traced categories, Funcformer (ProofFormer)
 - **[Algorithms, Functionally](https://vwulf.github.io/ettuge/FP/bucket-algorithms)**: lazy min-k, the ಕಳ್ಳ pumpkin puzzle, Bird–Gibbons vs CLRS, recursion schemes
 - **[Effects and LLM Systems](https://vwulf.github.io/ettuge/FP/bucket-effects-llm)**: λ-RLM, RLM and Context LMs, DSPy as effects, decision models, languages for agents
 - **[Proof and Formalization](https://vwulf.github.io/ettuge/FP/bucket-proof-formalization)**: Lean, autoformalization, Rocq proofs over compiled binaries

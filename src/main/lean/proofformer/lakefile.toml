@@ -31,3 +31,11 @@ root = "ProofFormer.TensorSuiteMain"
 [[lean_exe]]
 name = "proofformer-train"
 root = "ProofFormer.Train"
+
+# The literate tour of the tensor path (ProofFormer.Walkthrough), rendered by
+# Verso as web pages (`lake query :literateHtml`). Documentation only: no
+# ProofFormer module imports it.
+[[require]]
+name = "verso"
+git = "https://github.com/leanprover/verso"
+rev = "v4.36.0"
