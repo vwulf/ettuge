@@ -21,6 +21,7 @@ import Ele.Meter
 import Ele.Curl
 import Ele.Lines
 import Ele.Http
+import Ele.HttpExplain
 import Ele.Faults
 import Ele.Sse
 import Ele.HttpStream

@@ -1,4 +1,5 @@
 import EleTts.Gemini
+import Std.Time
 
 /-!
 # `ele-tts`: the command-line tool
@@ -16,6 +17,15 @@ most two. Styles come from the script's `Style instructions:` line.
 
 **Quota.** Requests keep to `ELE_TTS_RPM` per minute (default 10, Gemini's
 Tier 1 limit for `gemini-3.8-flash-tts`; `0` for no limit).
+
+**Quotas that run out.** When Gemini asks to wait longer than
+`ELE_TTS_MAX_WAIT` seconds (default 300) before the next request, as it does
+once an hourly or daily quota is used up, the run stops instead of waiting,
+says which quota ran out and the clock time to try again, and keeps every
+finished chunk.
+
+**Errors** are explained in plain words with a hint; `ELE_DEBUG=1` adds the
+raw HTTP response.
 
 **Resuming.** Each finished chunk is saved at once in `out.wav.chunks/`, in a
 subdirectory for the model, voices and styles. A run that stops part way can
@@ -48,6 +58,32 @@ def cacheIO (dir : System.FilePath) : (o : Cache.Op) → IO (Cache.Ret o)
     IO.FS.writeBinFile tmp data
     IO.FS.rename tmp (dir / s!"{key}.pcm")
 
+/-- The local clock time `ms` from now, as `HH:mm`, or `none` if the time
+zone cannot be read. -/
+def clockIn (ms : Nat) : IO (Option String) := do
+  try
+    let now ← Std.Time.PlainDateTime.now
+    let later := now.addSeconds (Std.Time.Second.Offset.ofNat ((ms + 999) / 1000))
+    let day := if later.date == now.date then "" else " tomorrow"
+    return some (later.format "HH:mm" ++ day)
+  catch _ => return none
+
+/-- Tell the person what went wrong, how much is saved, and when to run
+again. -/
+def report (e : TtsError) (debug : Bool) (maxWaitMs saved total : Nat)
+    (cacheDir : System.FilePath) : IO Unit := do
+  IO.eprintln (e.explain debug)
+  IO.eprintln s!"{saved} of {total} chunks are saved in {cacheDir}"
+  match e with
+  | .quota ms _ =>
+    let at_ := match ← clockIn ms with
+      | some t => s!"after {t} (in {Http.Explain.waitText ms})"
+      | none => s!"in {Http.Explain.waitText ms}"
+    IO.eprintln s!"run the same command again {at_}; it will make only the missing chunks"
+    IO.eprintln s!"(rate limits asking for up to {Http.Explain.waitText maxWaitMs} are waited out; ELE_TTS_MAX_WAIT, in seconds, changes that)"
+  | .script _ => pure ()
+  | _ => IO.eprintln "once that is fixed, run the same command again; saved chunks are not made again"
+
 def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := do
   let some apiKey ← IO.getEnv "GEMINI_API_KEY"
     | IO.eprintln "GEMINI_API_KEY is not set"; return 2
@@ -56,7 +92,10 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
   let voices := chooseVoices (speakers (parse script)) chosen
   let styles := headerStyles script
   let rpm := ((← IO.getEnv "ELE_TTS_RPM").bind String.toNat?).getD 10
-  let cfg : GeminiConfig := { apiKey, voices, styles }
+  let maxWaitMs := ((← IO.getEnv "ELE_TTS_MAX_WAIT").bind String.toNat?).map (· * 1000)
+    |>.getD 300000
+  let debug := (← IO.getEnv "ELE_DEBUG").any (· != "0")
+  let cfg : GeminiConfig := { apiKey, voices, styles, maxWaitMs }
   -- One cache directory per configuration, so changing a voice or a style
   -- does not reuse audio made with the old one.
   let config := toString (hash s!"{cfg.model}|{voices}|{styles}")
@@ -75,8 +114,9 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
     IO.println s!"wrote {outPath} ({wav.size} bytes)"
     return 0
   | some (.error e) =>
-    IO.eprintln s!"failed: {repr e}"
-    IO.eprintln "finished chunks are saved; run the same command again to resume"
+    let chunks := chunk ({} : Options).maxChunk (parse script)
+    let saved ← chunks.filterM fun c => (cacheDir / s!"{chunkKey c}.pcm").pathExists
+    report e debug maxWaitMs saved.length chunks.length cacheDir
     return 1
   | none            => IO.eprintln "failed: the program ended without a result"; return 1
 

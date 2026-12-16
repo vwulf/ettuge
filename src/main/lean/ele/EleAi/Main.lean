@@ -171,7 +171,7 @@ def ask (provider model : Option String) (stream : Bool) (servers : List ServerC
     | some (.ok answer) =>
       if stream then IO.println "" else IO.println answer
       return 0
-    | some (.error e) => IO.eprintln s!"failed: {repr e}"; return 1
+    | some (.error e) => IO.eprintln s!"failed: {e.explain ((← IO.getEnv "ELE_DEBUG").any (· != "0"))}"; return 1
     | none => IO.eprintln "failed: no result"; return 1
 
 /-! ## `mcp-tools` -/

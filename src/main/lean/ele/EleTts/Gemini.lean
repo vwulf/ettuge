@@ -32,6 +32,11 @@ structure GeminiConfig where
   used when it is longer. A minute keeps a retry inside the quota that the
   program's lanes keep to (`Options.requestsPerMinute`). -/
   rateLimitWaitMs : Nat := 60000
+  /-- The longest wait to sit through. When a rate limit asks for more (an
+  hourly or daily quota is used up, and Gemini says to come back in an
+  hour), the chunk fails with `TtsError.quota` instead, so the run stops
+  with its finished chunks saved rather than hanging. -/
+  maxWaitMs : Nat := 300000
 
 /-! ## Request and response -/
 
@@ -89,10 +94,9 @@ def waitFor (cfg : GeminiConfig) (backoff : Nat) : HttpError → Option Nat
   | .status 429 body _ => some (max cfg.rateLimitWaitMs ((retryDelayMs body).getD 0))
   | e => if transient e then some backoff else none
 
-/-- One line about a failure, for the log (Gemini's error bodies are long). -/
-def brief : HttpError → String
-  | .status code _ _ => s!"HTTP {code}"
-  | .transport m => String.ofList (m.toList.take 100)
+/-- One line about a failure, for the log (Gemini's error bodies are long):
+the status in words and, for a 429, which quota ran out. -/
+def brief (e : HttpError) : String := e.summary
 
 /-! ## The handler -/
 
@@ -101,8 +105,9 @@ variable {es : List Sig} {α : Type}
 
 /-- One Gemini request for a chunk, retrying transient failures: transport
 and server errors with exponential backoff (2 s, 4 s, … up to a minute), rate
-limits after Gemini's `retryDelay` or a minute, whichever is longer. The
-outcome is a value: audio, or a `TtsError`. -/
+limits after Gemini's `retryDelay` or a minute, whichever is longer. A rate
+limit that asks for more than `maxWaitMs` is not waited out: it becomes
+`TtsError.quota` at once. The outcome is a value: audio, or a `TtsError`. -/
 def viaGeminiChunk [Member Http es] [Member Async es] [Member Console es]
     (cfg : GeminiConfig) (turns : List Turn) : Pending es (Except TtsError ByteArray) :=
   let req : Http.Request := {
@@ -118,12 +123,15 @@ def viaGeminiChunk [Member Http es] [Member Async es] [Member Console es]
           | .ok pcm  => .ok pcm
           | .error e => .error (TtsError.badResponse e))
       | .error e =>
-        match retries, waitFor cfg backoff e with
-        | n + 1, some ms => do
+        let wait := waitFor cfg backoff e
+        match retries, wait.filter (· ≤ cfg.maxWaitMs), wait with
+        | n + 1, some ms, _ => do
           Console.println s!"  retrying in {(ms + 999) / 1000} s ({brief e})"
           Async.sleep ms
           go n (min (backoff * 2) cfg.maxBackoffMs)
-        | _, _ => pure (.error (TtsError.http e))
+        -- Asked to wait longer than we will: a quota is used up.
+        | _, none, some ms => pure (.error (TtsError.quota ms e))
+        | _, _, _ => pure (.error (TtsError.http e))
   go cfg.retries cfg.backoffMs
 
 /-- Make speech with Gemini, wherever `Speech` is in the row: each `synth`

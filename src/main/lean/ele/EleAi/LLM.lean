@@ -109,6 +109,18 @@ inductive AiError where
   | circuitOpen (retryAtMs : Nat)
   deriving Repr
 
+/-- What went wrong, for a person: plain words first. With `debug`, the raw
+HTTP response follows. -/
+def AiError.explain (debug : Bool := false) : AiError → String
+  | .http e => e.explain debug
+  | .badResponse m => s!"the provider answered, but not in a form we could read: {m}"
+  | .noResult n last =>
+    s!"the model gave no usable answer in {n} tries; the last problem: {last}"
+  | .tool name m => s!"the tool {name} failed: {m}"
+  | .budget spent limit => s!"the token budget is spent: {spent} of {limit} tokens"
+  | .circuitOpen at_ =>
+    s!"calls are held back after repeated failures, until {at_} ms on the run's clock"
+
 inductive LLMOp where
   | complete : LLM.Request → LLMOp
 

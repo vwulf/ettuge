@@ -139,10 +139,14 @@ def ProviderConfig.schedule (cfg : ProviderConfig) : Schedule :=
 transport errors. -/
 def transient (e : HttpError) : Bool := Http.classify e != .stop
 
-/-- One line about an HTTP failure, for the log. -/
-def briefHttp : HttpError → String
-  | .status code body _ => s!"HTTP {code}: {(body.take 200).toString}"
-  | .transport m => (m.take 200).toString
+/-- One line about an HTTP failure, for the log: the status in words, and
+what the provider said. -/
+def briefHttp (e : HttpError) : String :=
+  match e with
+  | .status _ body _ => match Http.Explain.providerMessage body with
+    | some m => s!"{e.summary}: {Http.Explain.clip 200 m}"
+    | none => s!"{e.summary}: {Http.Explain.clip 200 body}"
+  | .transport m => s!"{e.summary}: {Http.Explain.transportHint m}"
 
 /-- One HTTP attempt, retried as the configuration's schedule says, for
 failures that `Http.classify` calls transient. Each retry is logged with its
@@ -192,7 +196,8 @@ def completeVia [Member Http es] [Member Clock es] [Member Random es] [Member Lo
       ("stop", .str c.stopReason)]
   | .error e =>
     Log.error "llm.failed" [("provider", .str p.name), ("model", .str cfg.model),
-      ("latency_ms", Lean.toJson ms), ("error", .str (reprStr e))]
+      ("latency_ms", Lean.toJson ms),
+      ("error", .str (match e with | .http h => briefHttp h | e => e.explain))]
   pure r
 
 /-- Handle `LLM` with a provider, wherever it is in the row: each completion

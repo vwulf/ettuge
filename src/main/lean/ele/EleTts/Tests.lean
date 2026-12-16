@@ -234,6 +234,14 @@ def tooMany (delay : String) : String :=
 #guard waitFor gemini 4000 (.status 503 "") == some 4000
 #guard waitFor gemini 2000 (.status 400 "") == none
 
+-- A rate limit that asks for longer than `maxWaitMs` (an hourly or daily
+-- quota) is not waited out: the chunk fails at once with `TtsError.quota`,
+-- with no retries, so the run stops with its finished chunks saved.
+def dailyQuota : List String × Except String Nat :=
+  viaFake fun _ => .ok { status := 429, body := tooMany "3641s" }
+#guard failsWith "EleTts.TtsError.quota\n  3641000" dailyQuota.2
+#guard (dailyQuota.1.filter (·.startsWith "  retrying")).isEmpty
+
 -- A response without audio becomes `TtsError.badResponse`.
 #guard failsWith "EleTts.TtsError.badResponse"
   (viaFake fun _ => .ok { status := 200, body := "{}" }).2
