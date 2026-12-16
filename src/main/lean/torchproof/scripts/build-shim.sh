@@ -82,11 +82,12 @@ CXXFLAGS="-std=c++20 -O2 -fPIC -I$T/include -I$T/include/torch/csrc/api/include 
 CXX=${CXX:-c++}
 
 build() { # source object
-  if [ ! -f "$2" ] || [ "$1" -nt "$2" ]; then echo "compiling $(basename "$1")"; $CXX $CXXFLAGS -c "$1" -o "$2"; fi
+  if [ ! -f "$2" ] || [ "$1" -nt "$2" ] || [ ffi/torchproof.h -nt "$2" ]; then echo "compiling $(basename "$1")"; $CXX $CXXFLAGS -c "$1" -o "$2"; fi
 }
 build "$root/tch/torch_api.cpp" "$root/shim/torch_api.o"
 build "$root/tch/torch_api_generated.cpp" "$root/shim/torch_api_generated.o"
 build ffi/torchproof.cpp "$root/shim/torchproof.o"
+build ffi/ops.cpp "$root/shim/ops.o"
 
 if [ "$ext" = so ]; then
   rpath='-Wl,-rpath,$ORIGIN/../libtorch/lib'

@@ -2,13 +2,13 @@
 # The libtorch binding: raw operations
 
 Each operation calls one function of tch's torch-sys C shim (`torch_api.h`)
-through `ffi/torchproof.c`. A `Tensor` is an opaque Lean object that owns one
+through `ffi/torchproof.cpp`. A `Tensor` is an opaque Lean object that owns one
 libtorch tensor; Lean's reference counting frees it. A C++ exception inside
 libtorch comes back as an `IO.userError` carrying its message.
 
-This is the hand-bound spike of roadmap phase T4: enough operations for a
-Funcformer block and its gradients. The full op set will be generated from the
-shim's header.
+These are the hand-bound operations of roadmap phase T4: enough for a
+ProofFormer block and its gradients. Every other op is generated, in
+`TorchProof.Ops`.
 -/
 
 namespace TorchProof

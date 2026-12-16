@@ -19,8 +19,19 @@ def shimLinkArgs : Array String :=
   else
     #[s!"-L{shim}", "-ltorchproof", s!"-Wl,-rpath,{shim}", "-Wl,--allow-shlib-undefined"]
 
+/-- Regenerates `TorchProof/Ops.lean` and `ffi/ops.cpp` from tch's
+`torch_api_generated.cpp`. Needs no libtorch. -/
+lean_exe «torchproof-gen» where
+  root := `Gen
+
 /-- The spike's checks: round trip, ops, C++ errors as IO errors, autograd. -/
 @[default_target]
 lean_exe «torchproof-smoke» where
   root := `Main
+  moreLinkArgs := shimLinkArgs
+
+/-- Checks a sample of the generated bindings, one per kind of argument. -/
+@[default_target]
+lean_exe «torchproof-ops» where
+  root := `OpsCheck
   moreLinkArgs := shimLinkArgs
