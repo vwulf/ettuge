@@ -65,6 +65,9 @@ jobs:
       - name: Run the tensor backend suite
         run: lake exe funcformer-tensor-suite
 
+      - name: Check gradients and train a block on CPU
+        run: lake exe funcformer-train
+
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

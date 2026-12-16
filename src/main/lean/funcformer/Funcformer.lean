@@ -3,6 +3,7 @@ import Funcformer.Instances
 import Funcformer.Cheb
 import Funcformer.Tensor
 import Funcformer.TensorSuite
+import Funcformer.Autodiff
 import Funcformer.Demo
 import Funcformer.Proofs.Vec
 import Funcformer.Proofs.Tree

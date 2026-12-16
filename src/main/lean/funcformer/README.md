@@ -38,6 +38,13 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
 - `Funcformer/TensorSuite.lean`: the checks every backend must pass (round trip,
   softmax rows sum to one, agreement with `Block.run`, permutation equivariance),
   over 200 seeds; `lake exe funcformer-tensor-suite`. Core Lean.
+- `Funcformer/Autodiff.lean`: reverse-mode autodiff (roadmap phase T3). A tape
+  of the backend's ops on flat arrays, each with its vector–Jacobian product, a
+  mean-squared-error loss, and the block on the tape. Core Lean.
+- `Funcformer/Train.lean`: `lake exe funcformer-train` checks the tape's forward
+  value against `BlockT.run` (bit for bit), its gradients against central finite
+  differences, and trains a student block to imitate a random teacher with AdamW
+  (seeded, so the loss curve is reproducible). Core Lean.
 - `Funcformer/Demo.lean`: `#guard` checks, and `lake exe funcformer-demo`, which
   runs one block with the same weights over a vector, a tree and a function.
 - `Funcformer/Proofs/*.lean`: the theorems (Mathlib).
@@ -71,8 +78,8 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
   generic code.
 - How well a truncated series approximates a non-polynomial function, so the
   ReLU and softmax steps of the continuous block are tested, not proved.
-- Training. There is no autodiff here yet; that is the next stage, on a Lean
-  binding to libtorch.
+- The gradients. The tape's VJPs are checked against finite differences (relative
+  error under 1e-6), not proved.
 
 ## Build
 
@@ -81,4 +88,5 @@ lake exe cache get        # Mathlib's prebuilt files
 lake build                # checks every proof and #guard
 lake exe funcformer-demo
 lake exe funcformer-tensor-suite
+lake exe funcformer-train
 ```

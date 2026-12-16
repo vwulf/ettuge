@@ -1,6 +1,6 @@
 name = "funcformer"
 version = "0.1.0"
-defaultTargets = ["Funcformer", "funcformer-demo", "funcformer-tensor-suite"]
+defaultTargets = ["Funcformer", "funcformer-demo", "funcformer-tensor-suite", "funcformer-train"]
 
 [[require]]
 name = "mathlib"
@@ -25,3 +25,9 @@ root = "Funcformer.Demo"
 [[lean_exe]]
 name = "funcformer-tensor-suite"
 root = "Funcformer.TensorSuiteMain"
+
+# Reverse-mode autodiff on the flat backend (Funcformer.Autodiff): forward and
+# gradient checks, then a seeded training run on CPU. Exits non-zero on a failure.
+[[lean_exe]]
+name = "funcformer-train"
+root = "Funcformer.Train"
