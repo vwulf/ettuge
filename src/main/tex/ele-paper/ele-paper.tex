@@ -16,12 +16,16 @@
 % Links into the Lean, pinned to one commit.
 %   \ele{Module}{line}  -> src/main/lean/ele/Ele/Module.lean#Lline
 %   \tts{Module}{line}  -> src/main/lean/ele/EleTts/Module.lean#Lline
+%   \med{Module}{line}  -> src/main/lean/ele/EleMedia/Module.lean#Lline
+%   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/f8bf6b3c356d01adba71167d7006906cee3f827a/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/1bb36e9a7272b044b6f56d43c82cc9ee092fc823/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\tts[2]{\href{\gh EleTts/#1.lean\#L#2}{\texttt{\scriptsize EleTts/#1:#2}}}
 \newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
+\newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
+\newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\leanref[1]{\hfill(#1)}
 
@@ -144,11 +148,15 @@ language model as an effect and the conversation as state: tools run in the
 program's row, typed answers come back through a tool whose schema is
 derived from a Lean type, model loops are bounded by construction, and
 providers are handlers that reinterpret the model in a streaming HTTP
-effect. It serves and uses tools over the Model Context Protocol, in both
+effect, whose real handler binds libcurl in process and cuts lines from
+chunks with a decoder whose model is proved independent of how the body was
+chunked. It serves and uses tools over the Model Context Protocol, in both
 its stateless 2026 revision and the earlier ones, retries and logs every
 model call, caps, rate-limits and budgets them, and records them to
-cassettes that replay in continuous integration without a network. A
-companion paper ports $\lambda$-RLM onto it. The point of the exercise is that this is one
+cassettes that replay in continuous integration without a network; a
+cassette of a live run of Gemini is among them. Clients for YouTube's and
+Spotify's paged APIs stream items across pages and fetch a page only when
+it is wanted. A companion paper ports $\lambda$-RLM onto it. The point of the exercise is that this is one
 artefact: the same Lean code is a practical application stack that runs, and
 the proofs of its laws are checked by the same compiler that builds it, where
 in Scala and Haskell effect laws are documented or sampled by property tests.
@@ -158,11 +166,12 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{f8bf6b3}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{1bb36e9}; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
-Mathlib), about 8{,}400 lines: 4{,}500 for Ele itself, 1{,}000 for the
-text-to-speech tool and 2{,}900 for the model and MCP library, with their
-examples and tests (the $\lambda$-RLM port, another 1{,}200, has its own
+Mathlib), about 9{,}600 lines: 5{,}200 for Ele itself, 1{,}000 for the
+text-to-speech tool, 2{,}900 for the model and MCP library and 500 for the
+YouTube and Spotify clients, with their examples and tests, and $360$ lines
+of C that bind libcurl (the $\lambda$-RLM port, another 1{,}200, has its own
 paper \cite{rlm-paper}). Every
 theorem in it depends on at most Lean's standard axioms (\cref{app:table}).
 In proofs, we elide the type-cast terms that Lean uses to move a value along
@@ -245,7 +254,10 @@ because the effects' laws follow from three laws about handlers.
   (\cref{sec:files}); configuration and layers (\cref{sec:config}); and
   fault injection into $\Http$ with seeded sweeps (\cref{sec:faults}).
 \item Streaming HTTP and Server-Sent Events as an effect with a pure handler
-  for tests (\cref{sec:http}), and on it a library for agents: a model
+  for tests and a native one over libcurl, lines cut from chunks by a
+  decoder whose model is proved chunking-invariant, and paged APIs that
+  fetch on demand, exercised on YouTube and Spotify
+  (\cref{sec:http,sec:media}); and on it a library for agents: a model
   effect, tools in the program's row, typed answers from derived schemas,
   provider handlers with retries and logs, meters on model calls, cassettes,
   and a client and server for the Model Context Protocol in two eras
@@ -1395,7 +1407,7 @@ passed to the continuation. $\kw{runFiber}$ is
 structurally recursive like a handler. A fiber's task ends only after the
 fibers it forked, so here too no fiber outlives the run. Each child task is
 started on a dedicated thread \ele{Runtime}{163}, so a fiber that blocks in
-a system call, a \texttt{curl} or a file read, cannot starve the others of
+a system call, an HTTP transfer or a file read, cannot starve the others of
 the thread pool: the simple form of a separate pool for blocking calls.
 
 \paragraph{Interruption.}
@@ -1411,18 +1423,20 @@ joined, counts no further \ele{RuntimeExamples}{118}, and a $4 \times 4$
 nested $\kw{collectAll}$ on real threads gives $[6, 46, 86, 126]$, as on the
 scheduler.
 
-The model has no \texttt{partial} definition; the shells have five: the loop
-that waits for a set of tasks that may grow while it waits
+The model has no \texttt{partial} definition; the shells have seven: the
+loop that waits for a set of tasks that may grow while it waits
 \ele{Runtime}{106}, one that resolves the existing part of a path through
-symbolic links (\cref{sec:files}), and three that read lines from a process
-until it says something (the head of an HTTP response, and an MCP server or
-client over standard input and output, \cref{sec:http,sec:ai}).
+symbolic links (\cref{sec:files}), three in $\Http$'s executor that read
+until the network says something (the next line of a stream, the rest of a
+body, and the head of a response from the \texttt{curl} command,
+\cref{sec:http}), and two that read an MCP server or client over standard
+input and output (\cref{sec:ai}).
 
 \paragraph{One program, several interpretations.}
 A program written against a row runs unchanged on the pure scheduler, with
 pure handlers for the other effects, or on the runtime, with executors: $\Var$
 on a shared reference, $\Chan$ on Lean's \texttt{Std.Channel} (a
-$\kw{recv}$ blocks its fiber's task), $\Http$ over \texttt{curl} (\cref{sec:http}), and so on.
+$\kw{recv}$ blocks its fiber's task), $\Http$ over libcurl (\cref{sec:http}), and so on.
 $\kw{collectAll}$ gives the same results in both.
 
 \paragraph{Errors and defects.}
@@ -1454,64 +1468,138 @@ future work (\cref{sec:future}).
 
 Language models stream their answers as Server-Sent Events, and a remote MCP
 server may answer a request with a stream, so $\Http$ has to deliver a body
-as it arrives and not only whole. It has four operations
-\ele{Http}{78}, \ele{Http}{87}:
+as it arrives and not only whole. It has five operations
+\ele{Http}{82}, \ele{Http}{92}:
 \[
 \Http = \left(\begin{array}{l@{\ \mapsto\ }l}
 \kw{send}(q) & \Except\,\kw{HttpError}\,\kw{Response}\\
 \kw{openStream}(q) & \Except\,\kw{HttpError}\,\kw{Opened}\\
 \kw{next}(s) & \Except\,\kw{HttpError}\,(\kw{Option}\,\kw{String})\\
+\kw{read}(s) & \Except\,\kw{HttpError}\,(\kw{Option}\,\kw{Bytes})\\
 \kw{close}(s) & \Unit
 \end{array}\right)
 \]
 where $\kw{Opened}$ carries a stream $s$, the status and the response
-headers, $\kw{next}(s)$ is the next line of the body or $\none$ at its end,
-and $\kw{HttpError}$ is a transport failure or a status outside $200$--$299$
-\ele{Http}{70}. A stream is a resource in the sense of
+headers, $\kw{next}(s)$ is the next line of the body and $\kw{read}(s)$ the
+next chunk of its bytes, as the network delivered it, each $\none$ at the
+end, and $\kw{HttpError}$ is a transport failure or a status outside
+$200$--$299$ \ele{Http}{74}. A stream is a resource in the sense of
 \cref{sec:resources}, but it is closed by the folds that read it rather than
-by a scope: $\kw{foldOpen}(s, a, f, n)$ \ele{Http}{169} reads at most $n$
+by a scope: $\kw{foldOpen}(s, a, f, n)$ \ele{Http}{182} reads at most $n$
 lines, folding each into $a$ with $f$, which may stop early, and closes $s$
 on every path out (end of body, early stop, failure, or fuel). Fuel keeps
 the fold structurally recursive, as it does the scheduler; the default is a
-million lines. $\kw{foldLines}$ \ele{Http}{186} opens a request and folds
-its body.
+million lines. $\kw{foldLines}$ \ele{Http}{225} opens a request and folds
+its body; $\kw{foldOpenChunks}$ and $\kw{foldChunks}$ \ele{Http}{199},
+\ele{Http}{216} do the same with $\kw{read}$, for bodies that are not lines.
 
 \paragraph{Two handlers.}
-The pure handler $\kw{runWith}_f$ \ele{Http}{226} answers every request with
+The pure handler $\kw{runWith}_f$ \ele{Http}{280} answers every request with
 a function $f$ from requests to responses, and serves a stream as the lines
-of $f$'s body, split as a stream reads them \ele{Http}{218}; its state is
-the set of open streams, so a test can check that a stream was closed. The
-executor \ele{Http}{363} runs \texttt{curl} with \texttt{-N}, reads the
-status and headers first, skipping informational ($1xx$) responses
-\ele{Http}{307}, and then hands out the body one line at a time;
-$\kw{close}$ stops \texttt{curl} if it is still writing, so an early stop
-does not read the rest of a long answer. A request with a whole body,
-$\kw{send}$, is the same process read to the end. Replacing \texttt{curl}
-by a library binding would change this executor and nothing above it.
-A request may carry a time limit, which the executor passes to
-\texttt{curl} as \texttt{-{}-max-time} \ele{Http}{37}: the cooperative
-timeout of \cref{sec:time} cannot stop a blocked request, but the request
-can stop itself.
+of $f$'s body, one per $\kw{next}$, and one line with its line ending per
+$\kw{read}$, so a test sees a body in several chunks; its state is the set
+of open streams, so a test can check that a stream was closed. The real
+handler \ele{Http}{524} is written over a \emph{transport} \ele{Http}{326},
+a function from a request to a raw response: status, headers, an action
+that gives the next chunk of the body, and one that stops the transfer
+\ele{Http}{316}. $\kw{close}$ stops the transfer if it is still running, so
+an early stop does not read the rest of a long answer, and $\kw{send}$ is a
+stream read to the end. A request may carry a time limit
+\ele{Http}{41}, which the transport enforces: the cooperative timeout of
+\cref{sec:time} cannot stop a blocked request, but the request can stop
+itself.
+
+\paragraph{The native transport.}
+Lean's standard library has an HTTP server but no HTTP client and no TLS.
+The first executor ran the \texttt{curl} command for each request; Ele now
+binds libcurl directly, in about $360$ lines of C over libcurl's multi
+interface \cfile{1}, declared to Lean in \ele{Curl}{1} and used by \ele{Http}{340}. Two choices keep the binding small.
+First, libcurl is loaded at run time with \texttt{dlopen}, so building Ele
+needs no curl headers and no link flags, and the Lean toolchain's linker
+never meets the system's libcurl; the few entry points and option numbers
+used are declared in the C file, from libcurl's stable ABI. Second, a
+transfer is driven only when it is read: $\kw{Curl.read}$ \ele{Curl}{50}
+runs libcurl until a chunk has arrived and hands it over, and nothing runs
+in the background. Backpressure is therefore by pull: a stream that nobody
+reads is not read from the network either, and at most one write
+callback's worth of body is buffered. Headers, and the API keys in them,
+stay in the process's memory, where the \texttt{curl} command needed them
+in a temporary file. The command remains as a second transport
+\ele{Http}{375}, used where libcurl cannot be loaded or when
+\texttt{ELE\_HTTP=cli} asks for it \ele{Http}{427}; both are transports
+under the same executor, so no program changes, and continuous integration
+runs $\lambda$-RLM over each.
+
+\paragraph{Lines from chunks.}
+Chunks fall wherever the network put them: in the middle of a line,
+between the \texttt{\textbackslash r} and \texttt{\textbackslash n} of a
+line ending, or inside a multi-byte UTF-8 character (a Kannada letter is
+three bytes). The executor cuts lines with a decoder \ele{Lines}{113} that
+splits at line-feed bytes and only then decodes UTF-8; since the byte
+$\mathtt{0x0A}$ never occurs inside a multi-byte UTF-8 character, a
+character cut across chunks is whole again by the time its line is
+decoded. The decoder is checked against a byte-at-a-time model
+\ele{Lines}{30}: a state is a pair $(o, p)$ of the lines given back and the
+bytes of the line in progress, and
+\[
+\kw{step}((o, p), b) =
+\begin{cases}
+(o \cdot [p],\ [\,]) & b = \mathtt{lf}\\
+(o,\ p \cdot [b]) & \text{otherwise}
+\end{cases}
+\qquad
+\kw{feed}(st, c) = \kw{foldl}\ \kw{step}\ st\ c .
+\]
+
+\begin{theorem}[Chunking does not matter]\label{thm:lines}
+For every state $st$, chunks $c, c'$ and list of chunks $cs$, writing
+$\kw{unlines}(o)$ for the lines of $o$ each followed by a line feed:
+\begin{enumerate}
+\item $\kw{feed}(st, c \cdot c') = \kw{feed}(\kw{feed}(st, c), c')$
+  \leanref{\nm{feed\_append} \ele{Lines}{47}};
+\item $\kw{foldl}\ \kw{feed}\ st\ cs = \kw{feed}(st, \kw{flatten}\,cs)$: however a
+  body is split, the decoder ends in the same state
+  \leanref{\nm{feed\_chunks} \ele{Lines}{52}};
+\item if $\kw{feed}(st, c) = (o', p')$ and $st = (o, p)$, then
+  $\kw{unlines}(o') \cdot p' = \kw{unlines}(o) \cdot p \cdot c$: nothing is
+  lost or reordered \leanref{\nm{feed\_lossless} \ele{Lines}{62}};
+\item if no line of $st$ contains a line feed, none of $\kw{feed}(st, c)$
+  does \leanref{\nm{feed\_no\_lf} \ele{Lines}{74}}.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) is $\kw{foldl}$ over an append. (2) is by induction on $cs$, using (1).
+(3) and (4) are by induction on $c$, generalizing the state; in the step,
+the case $b = \mathtt{lf}$ moves $p$ into $o$ followed by the line feed,
+which $\kw{unlines}$ writes back, and the other case appends $b$ to $p$.
+\end{proof}
+
+\noindent The decoder itself works on byte arrays and is not proved equal to
+the model; \texttt{\#guard}s check that it gives the model's lines on a body
+with Kannada text, CRLF endings and an empty line, cut into chunks of every
+size from $1$ to $12$ bytes, and on a three-byte character cut after its
+first byte \ele{Lines}{151}. Bytes that are not UTF-8 are read as Latin-1,
+so a bad byte costs one odd character rather than the line.
 
 \paragraph{Streams in scopes.}
 A fold closes its stream on every path out of the fold, but not when the
 whole block around it is abandoned, as a timeout abandons it. So
-$\kw{openScoped}$ \ele{Http}{198} opens a stream and registers its
+$\kw{openScoped}$ \ele{Http}{237} opens a stream and registers its
 $\kw{close}$ with the enclosing scope (\cref{thm:ensureAll}); closing twice
 is harmless, since the second close finds nothing open. At the $\IO$ edge,
-$\kw{withStreams}$ \ele{Http}{277} runs a program with a fresh set of
+$\kw{withStreams}$ \ele{Http}{469} runs a program with a fresh set of
 streams and closes any left open, also when the program throws, and
-$\kw{openCount}$ \ele{Http}{265} counts the open ones. A check in continuous
+$\kw{openCount}$ \ele{Http}{458} counts the open ones. A check in continuous
 integration, \texttt{ele-ai leak-check}, reads an endless event stream under
 a timeout twice: scoped, no stream is open after the run; unscoped, one is,
-until $\kw{withStreams}$ closes it, and no \texttt{curl} is left running.
+until $\kw{withStreams}$ closes it, and no transfer is left running.
 
 \paragraph{What to retry.}
 A status error carries the response headers. $\kw{Http.classify}$
-\ele{Http}{134} is the classifier of \cref{thm:retry} for HTTP: a transport
+\ele{Http}{140} is the classifier of \cref{thm:retry} for HTTP: a transport
 failure is retried; $408$, $429$ and every $5xx$, including Anthropic's
 $529$, are retried, honouring \texttt{retry-after-ms} or
-\texttt{Retry-After} in seconds as the floor of the wait \ele{Http}{123};
+\texttt{Retry-After} in seconds as the floor of the wait \ele{Http}{129};
 any other status stops. Six \texttt{\#guard}s check the cases. An HTTP date
 in \texttt{Retry-After} is not read.
 
@@ -1533,6 +1621,58 @@ text $r$: a comment line, such as a server's keep-alive, changes nothing.
 The line is not empty and starts with a colon, so $\kw{feed}$ takes its
 second branch.
 \end{proof}
+
+\paragraph{Streams of values, and paged APIs.}
+On $\kw{next}$ and $\kw{read}$, a module of extensions \ele{HttpStream}{1}
+builds the shapes real APIs stream in. $\kw{foldNdjson}$
+\ele{HttpStream}{96} folds a body of one JSON value per line, as Ollama and
+many export APIs send, skipping blank lines and stopping with a typed
+$\kw{decode}$ error at a line that is not JSON. $\kw{emitLines}$,
+$\kw{emitChunks}$, $\kw{emitSse}$ and $\kw{emitNdjson}$
+\ele{HttpStream}{117}--\ele{HttpStream}{134} turn a body into an $\Emit$
+stream (\cref{sec:basic}), so that the consumer is a handler,
+$\kw{runForeach}$ to act on each value as it arrives or $\run$ to collect
+them in a test, and the producer does not know which. A paged API is a
+first request and a function from a response to its items and the request
+for the next page, if any \ele{HttpStream}{140}; $\kw{foldPaged}$
+\ele{HttpStream}{148} folds the items page by page, requesting a page only
+when the items before it have all been folded and the fold has not stopped,
+so a consumer that has enough makes no further request. Over three pages of
+$2$, $2$ and $1$ items, $\kw{emitPaged}$ \ele{HttpStream}{175} with no limit
+makes three requests, with a limit of $3$ two, and with a limit of $2$ one
+\ele{HttpStream}{221}. The module also has the small pieces such APIs need:
+query strings with percent-encoding, form bodies and Basic credentials.
+
+%=============================================================================
+\section{Case study: YouTube and Spotify}\label{sec:media}
+%=============================================================================
+
+\texttt{ele-media} exercises the streaming layer on two real paged APIs.
+The YouTube Data API v3 client \med{YouTube}{1} finds a channel
+by its handle and streams its uploads playlist, or a search, $50$ items a
+page with \texttt{nextPageToken}; the key travels in the
+\texttt{X-Goog-Api-Key} header and not in the URL, so it stays out of logs
+that record URLs. The Spotify Web API client
+\med{Spotify}{1} gets a client-credentials token by a form
+\texttt{POST} with Basic credentials, then an episode and its show, and
+streams a show's episodes page by page by the \texttt{next} URLs. Both are
+programs in a row with $\Http$ and $\Emit$, and the tests
+\med{Tests}{1} run them under $\kw{runWith}$ against canned pages,
+recording every request: a channel's uploads come over two pages after the
+channel lookup; every request carries the key in its header and none in its
+URL; when two videos fit on the first page the second page is never
+requested; an unknown channel is a typed decode error and a refused key is
+the API's $403$, typed. In continuous integration, a fake server for both
+APIs, which logs every request, is read by \texttt{ele-media} over the
+native transport: the pages counted in its log match the tests', and an
+event stream written in pieces that cut a Kannada letter and a CRLF in two
+comes out as whole events.
+
+Against the real YouTube API, a search for ten videos returned ten results
+with their Kannada titles intact, which exercises TLS, the header key,
+paging and the decoder of \cref{thm:lines} together. The Spotify client has
+been run only against the fake: since February 2026, an app on Spotify's
+personal tier needs its owner to hold a Premium subscription.
 
 %=============================================================================
 \section{Files in a jail}\label{sec:files}
@@ -1647,10 +1787,10 @@ $\kw{Http.faulty}\,f$ \ele{Faults}{62} is a transformation of programs of row
 $\Http :: \rho$ with $\kw{Random}$ in $\rho$: before each request it draws
 twice from $\kw{Random}$ and either answers the operation itself with an
 injected failure, so the real handler never sees the request, or passes it
-on; before each $\kw{next}$ it may answer with a cut. Under the seeded
+on; before each $\kw{next}$ or $\kw{read}$ it may answer with a cut. Under the seeded
 handler a seed replays one run exactly. With no faults configured a request
 goes through unchanged, after the two draws
-\leanref{\nm{faulty\_none\_send} \ele{Faults}{86}}.
+\leanref{\nm{faulty\_none\_send} \ele{Faults}{91}}.
 
 $\kw{Faults.sweep}$ \ele{Faults}{52} runs a seeded check over many seeds and
 lists those that fail: a small stand-in for property-based testing, with no
@@ -1658,12 +1798,12 @@ dependency. In the model library's tests, $50$ seeded runs at $30\%$
 injected failures with five retries all answer, while with no retries $15$
 of $50$ fail; transport failures are retried too; at $100\%$ the $503$
 surfaces once the retries run out; and a stream cut part way is an error,
-not a hang. At the $\IO$ edge, $\kw{faultyIO}$ \ele{Faults}{95} wraps any
+not a hang. At the $\IO$ edge, $\kw{faultyIO}$ \ele{Faults}{100} wraps any
 real $\Http$ executor the same way, from a seeded generator shared by all
 fibers, and the command-line tools turn it on with \texttt{ELE\_FAULTS}
-\ele{Faults}{126}. Continuous integration runs a soak: ten runs of
+\ele{Faults}{135}. Continuous integration runs a soak: ten runs of
 $\lambda$-RLM at $30\%$ injected failures against a fake model server, each
-of which must find its answer and leave no \texttt{curl} running.
+of which must find its answer and leave no transfer running.
 
 One finding: a stream cut after some of a model's answer has been passed on
 is not retried, since that text has already reached the program; a cut
@@ -1950,7 +2090,7 @@ run by $\kw{LLM.via}$, $\kw{AI.run}$ and $\Abort.\run$, and then the runtime
 with executors for $\Http$, $\kw{McpRpc}$, $\kw{Clock}$, $\kw{Random}$,
 $\kw{Log}$ and $\kw{Console}$, inside $\kw{withStreams}$, and with the MCP
 servers' processes stopped in a \texttt{finally}. The provider and model are
-chosen by a $\kw{Config}$ program \eai{Choose}{38} (\cref{sec:config}): the
+chosen by a $\kw{Config}$ program \eai{Choose}{39} (\cref{sec:config}): the
 flags, then \texttt{ELE\_AI\_PROVIDER}, then the first API key that is set,
 then a local OpenAI-compatible server. The same
 program runs in the tests with $\kw{LLM.replay}$ and $\kw{loopback}$, with
@@ -1970,8 +2110,13 @@ client and server were run against each other over standard input and
 output (this is in continuous integration), the server against the official
 TypeScript SDK's client, and the client against that SDK's reference server
 over standard input and output and over HTTP, where it falls back to the old
-era as it should. The model providers have been run only against a local
-fake server, not yet against the real services. The fake speaks both
+era as it should. Of the model providers, Gemini has been run against the
+real service: $\lambda$-RLM on Gemini 3.5 Flash-Lite found its answer in
+six calls, the tight count of its plan, in $2.1$\,s, and the run's
+cassette is committed and replayed in continuous integration
+\cite{rlm-paper}. Gemini 2.5 Flash is closed to new users, so the default
+Gemini model is now 3.5 Flash-Lite \eai{Choose}{77}. The OpenAI and
+Anthropic handlers have been run only against a local fake server. The fake speaks both
 OpenAI's and Anthropic's formats and can refuse requests with a $429$ every
 $n$th time, or whenever more than $n$ would be in flight, and continuous
 integration runs gates against it: $\lambda$-RLM through both providers with
@@ -2062,9 +2207,10 @@ the specification and checks itself against the official SDK.
 \item \textbf{Adequacy of the runtime.} The runtime should agree with the
   model for programs without races on shared state. This is the main gap:
   the proofs are about the pure handlers, and nothing yet ties them to
-  threads, \texttt{curl} processes and the real clock.
+  threads, network transfers and the real clock. The C binding to libcurl
+  is trusted code, as the runtime is.
 \item \textbf{Timeouts and cancellation.} Timeouts are cooperative. A true
-  race, which cancels a blocked fiber and so stops a \texttt{curl} part way,
+  race, which cancels a blocked fiber and so stops a transfer part way,
   needs a $\kw{joinAny}$ and streams registered with their fiber; the same
   race would give hedged requests. Interruption has no uninterruptible
   regions for release code yet.
@@ -2088,10 +2234,11 @@ the specification and checks itself against the official SDK.
 \item \textbf{MCP, HTTP and models.} Not yet implemented: the 2026
   revision's routing of tool parameters into HTTP headers, requests that
   pause for the user's input, resources and prompts, and server-to-client
-  requests other than \texttt{ping}. The models have been run only against a
-  local fake server, and no cassette from a live model is committed yet.
-  $\Http$'s executor runs \texttt{curl}; a binding to \texttt{libcurl} would
-  replace it without changing the effect. A stream cut before its first
+  requests other than \texttt{ping}. Only Gemini has been run live, and
+  one cassette from a live model is committed; Anthropic, OpenAI and a local
+  model are next. The Spotify client has not yet been run against the real
+  API. The line decoder is checked against its proved model, not proved
+  equal to it. A stream cut before its first
   piece of text is not yet retried, and limiters and breakers are one per
   run, not one per provider.
 \item \textbf{Testing.} Seeded sweeps stand in for property-based tests;
@@ -2142,7 +2289,8 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:normalize} & \nm{normalize\_safe} & pcq & \S\ref{sec:files} & \nm{runMemory\_write\_read} & pcq\\
 \S\ref{sec:files} & \nm{step\_write\_outside} & pcq & \S\ref{sec:config} & \nm{runWith\_get\_bind} & pcq\\
 \S\ref{sec:config} & \nm{provide\_succeed} & -- & \S\ref{sec:config} & \nm{provide\_fail} & q\\
-\S\ref{sec:faults} & \nm{faulty\_none\_send} & pq & & & \\
+\S\ref{sec:faults} & \nm{faulty\_none\_send} & pq & \ref{thm:lines}(1,2) & \nm{feed\_append}, \nm{feed\_chunks} & pq\\
+\ref{thm:lines}(3) & \nm{feed\_lossless} & p & \ref{thm:lines}(4) & \nm{feed\_no\_lf} & pq\\
 \bottomrule
 \end{tabular}
 \end{center}
