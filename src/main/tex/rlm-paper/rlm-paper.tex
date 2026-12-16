@@ -19,7 +19,7 @@
 %   \ele{Module}{line}  -> src/main/lean/ele/Ele/Module.lean#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/f8bf6b3c356d01adba71167d7006906cee3f827a/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/1bb36e9a7272b044b6f56d43c82cc9ee092fc823/src/main/lean/ele/}
 \newcommand\rlm[2]{\href{\gh EleRlm/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize Ele/#1:#2}}}
@@ -101,13 +101,16 @@ recorded to a cassette and replayed in continuous integration without a
 network, matched by request and not by order, and each run checks its count
 of model calls against the proved bound. Calls are retried with backoff,
 logged, capped in flight and rate-limited, and a soak with injected faults
-runs in continuous integration. Every theorem below is extracted from the
+runs in continuous integration. Against a real model, Gemini 3.5
+Flash-Lite, the demo finds its answer in six calls, the tight count, in
+$2.1$\,s, and that run's cassette is replayed in continuous integration.
+Every theorem below is extracted from the
 Lean development and links to its source line.
 \end{abstract}
 
 \paragraph{How to read the links.}
 The small \rlm{Plan}{263} tags link to the Lean source on GitHub, pinned to
-commit \texttt{f8bf6b3}; names in sans serif, such as \nm{leaves\_le}, are the
+commit \texttt{1bb36e9}; names in sans serif, such as \nm{leaves\_le}, are the
 Lean names of the results. The development, \texttt{EleRlm}, is about 1{,}200
 lines of core Lean~4.36 (no Mathlib), of which 270 are the proved plan and 330
 the tests. Every theorem in it depends on at most Lean's standard axioms
@@ -171,7 +174,9 @@ terminates.
   the calls (\cref{sec:tests}).
 \item Runs that can be trusted without a key: cassettes replayed by request,
   the call bound checked on every run's trace, and retries, rate limits and
-  injected faults exercised in continuous integration (\cref{sec:running}).
+  injected faults exercised in continuous integration; and a live run on
+  Gemini, at the tight count, whose cassette is one of them
+  (\cref{sec:running}).
 \end{itemize}
 
 \paragraph{Notation.}
@@ -624,12 +629,26 @@ a stale answer.
 for EleAi's command-line tool (an API key, or a local OpenAI-compatible
 server), or against Liquid's LFM2.5 on a local \texttt{llama-server}. The
 program runs on Ele's runtime, where fibers are Lean tasks, each on its own
-thread, and the model calls are HTTP requests. Continuous integration runs
+thread, and the model calls are HTTP requests, made by libcurl in process
+and streamed. Continuous integration runs
 it against a fake OpenAI-compatible server that waits $300$\,ms per answer:
 the four leaf requests are in flight at once, and the run takes about
-$0.9$\,s against $1.9$\,s in sequence. It has not yet been run against a real
-model from this development. What surrounds the calls comes from Ele and
-EleAi \cite{elepaper}.
+$0.9$\,s against $1.9$\,s in sequence. What surrounds the calls comes from
+Ele and EleAi \cite{elepaper}.
+
+\paragraph{A live run.}
+Against Gemini 3.5 Flash-Lite, the demo, with its default settings, found
+the code in six calls, which is the tight count $k^d + 2$ for $k^d = 4$
+leaves, against a checked bound of $48$ (six calls of at most eight
+completions each). The detection call answered \texttt{search}; three
+leaves answered with the found flag false and one with the code, so only
+one finding reached the root, which reported it. The run took $2.1$\,s:
+$0.65$\,s for detection, $0.87$\,s for the slowest of the four leaves in
+flight together, and $0.56$\,s for the root, against $4.5$\,s for the six
+calls in sequence. It read about $24{,}800$ input tokens and wrote $115$.
+This is the first run of the development against a real model; it is one
+run on one model. Gemini 2.5 Flash, which the tool used to default to, is
+closed to new users, so Gemini's default model is now 3.5 Flash-Lite.
 
 \paragraph{The bound, checked on every run.}
 Every call is taped, so every run counts its model calls, live or replayed
@@ -644,7 +663,8 @@ other operators may add synthesis calls. With
 with no key and no network. Continuous integration records a run against
 the fake server, replays it with nothing listening and checks the same
 answer and the same \texttt{calls:} line, and replays every cassette
-committed to the repository; the first, from the fake server, is there.
+committed to the repository: one from the fake server and the live Gemini
+run above, each checked against the bound with no key and no network.
 
 \paragraph{Retries, limits and faults.}
 Model calls are retried on rate limits, overload and server errors with
@@ -663,8 +683,9 @@ continuous integration checks that:
 \item with the server refusing more than two in flight, an uncapped run
   meets two $429$s and retries them, while a run capped at two meets none;
 \item ten runs with $30\%$ of requests failing by injected faults, seeds $1$
-  to $10$, all find the code, and no \texttt{curl} process is left
-  running.
+  to $10$, all find the code, and no transfer is left running;
+\item with \texttt{ELE\_HTTP=cli}, the run still finds the code over the
+  \texttt{curl} command, the fallback transport.
 \end{itemize}
 In a local run with \texttt{RLM\_RATE=4}, the six calls start about
 $250$\,ms apart.
@@ -682,9 +703,10 @@ $250$\,ms apart.
   recursion.
 \item \textbf{Real models.} The accuracy bound (the paper's Theorem~3)
   concerns real models and is not addressed; neither is the cost bound,
-  beyond counting calls. The development has not yet been run against a real
-  model, and no cassette from one is committed; recording one is a single
-  run with a key.
+  beyond counting calls. One real model has been run, Gemini 3.5
+  Flash-Lite, once, on the demo; Anthropic's models and a local LFM2.5 are
+  next, each recorded as a cassette, and a test of accuracy needs many
+  texts and many runs.
 \item \textbf{Detection.} The Scala reproduction can route task detection to
   a decision model with calibrated probabilities (TypeSafe's Jev); here it is
   one typed call to the completion model.
