@@ -13,14 +13,14 @@ Each Kannada script says the technical term in English first, then "ಅಂದರ
 
 **Source** says where each word came from: **Book 31** is Bhat's English→Kannada dictionary ([*ಇಂಗ್ಲಿಶ್ ಪದಗಳಿಗೆ ಕನ್ನಡದ್ದೇ ಪದಗಳು*](../dnsbhat/)), **Bhat** is a word he uses elsewhere, **native** is an everyday Kannada word, and **coined** is new here.
 
-| Podcast | English script | Ellara Kannada script | Listen (English) | Thread |
-|---------|----------------|-----------------------|------------------|--------|
-| Piṅgala | [radio.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/radio.txt) | [radio.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/radio.kn.txt) | — | [Read the Verse](../../Essays/read-the-verse) |
-| No Magic | [no-magic.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.txt) | [no-magic.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.kn.txt) | [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) | [No Magic](../../Essays/no-magic) |
-| Sonne | [zero-mystery.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/zero-mystery.txt) | [zero-mystery.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/zero-mystery.kn.txt) | [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
-| ಅಕ್ಷರ | [akshara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/akshara.txt) | [akshara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/akshara.kn.txt) | [ಅಕ್ಷರ (Akshara)](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
+| Podcast | English script | Ellara Kannada script | Listen (English) | ಕೇಳಿ (ಎಲ್ಲರಕನ್ನಡ) | Thread |
+|---------|----------------|-----------------------|------------------|------------------|--------|
+| Piṅgala | [radio.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/radio.txt) | [radio.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/radio.kn.txt) | — | [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) | [Read the Verse](../../Essays/read-the-verse) |
+| No Magic | [no-magic.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.txt) | [no-magic.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/no-magic.kn.txt) | [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) | [ಲೀನಿನಲ್ಲಿನ ನಂಬಿಕೆ](https://open.spotify.com/episode/5NmM8BqPiTVMAu7A6R27pZ) | [No Magic](../../Essays/no-magic) |
+| Sonne | [zero-mystery.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/zero-mystery.txt) | [zero-mystery.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/zero-mystery.kn.txt) | [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) | [ಸೊನ್ನೆಯ ಗುಟ್ಟು](https://open.spotify.com/episode/1xBMqelqBqehT1ag7jltac) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
+| ಅಕ್ಷರ | [akshara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/akshara.txt) | [akshara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/akshara.kn.txt) | [ಅಕ್ಷರ (Akshara)](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) | [ಅಕ್ಷರ](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
 
-The Kannada scripts are not voiced yet.
+All four Kannada episodes were voiced with EleTts on 2026-12-16. Sonne still has the 605 date and the open Chandravalli question, like the English episode.
 
 ---
 
@@ -44,6 +44,7 @@ The Kannada scripts are not voiced yet.
 | stack | ಬಣವೆ | baNave | Book 31; a haystack |
 | history | ಹಿನ್ನಡವಳಿ | hinnaDavaLi | Book 31 |
 | mathematics | ಎಣಿಕೆಯರಿಮೆ | eNikeyarime | Book 31 |
+| combinatorics | ಸೇರಿಕೆಯರಿಮೆ | sErikeyarime | coined from Book 31's ಸೇರಿಕೆ (combination) + ಅರಿಮೆ; the Kannada episode's title |
 | poet | ಹಾಡುಕಟ್ಟುಗ | hADukaTTuga | Book 31 |
 | chapter / edition | ಪಸುಗೆ / ಅಚ್ಚು | pasuge / accu | Book 31 |
 | rhythm / beat | ನಡೆ / ಬಡಿತ | naDe / baDita | coined; ಬಡಿ (strike) + -ತ |
