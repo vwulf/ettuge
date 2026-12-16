@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs the lean-checkpoint tool, building it on first use (core Lean, a few
+# seconds). The build lives in ~/.cache, keyed on the tool's sources, so the
+# plugin directory stays read-only and an updated plugin rebuilds.
+set -euo pipefail
+src="$(cd "$(dirname "${BASH_SOURCE[0]}")/../tool" && pwd)"
+sum="$(cd "$src" && cat lakefile.toml lean-toolchain Main.lean LeanCheckpoint.lean LeanCheckpoint/*.lean page/review.html | cksum | cut -d' ' -f1)"
+dir="${XDG_CACHE_HOME:-$HOME/.cache}/lean-checkpoint/$sum"
+bin="$dir/.lake/build/bin/lean-checkpoint"
+if [ ! -x "$bin" ]; then
+  command -v lake >/dev/null || { echo "lean-checkpoint: lake is not on PATH (install Lean with elan)" >&2; exit 127; }
+  mkdir -p "$dir"
+  cp -R "$src/lakefile.toml" "$src/lean-toolchain" "$src/Main.lean" "$src/LeanCheckpoint.lean" "$src/LeanCheckpoint" "$src/page" "$dir/"
+  (cd "$dir" && lake build -q lean-checkpoint >&2)
+fi
+exec "$bin" "$@"

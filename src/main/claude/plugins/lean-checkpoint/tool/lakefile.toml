@@ -1,0 +1,12 @@
+name = "lean-checkpoint"
+version = "0.1.0"
+defaultTargets = ["lean-checkpoint"]
+
+# Collects the checkpoints of a Lean file (results, values, errors), keeps the
+# sign-off ledger and renders the review page. Core Lean only.
+[[lean_lib]]
+name = "LeanCheckpoint"
+
+[[lean_exe]]
+name = "lean-checkpoint"
+root = "Main"
