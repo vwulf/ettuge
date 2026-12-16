@@ -21,26 +21,6 @@ open Finset
 namespace Vec
 variable {n m : ℕ} {α β γ : Type}
 
-@[simp] theorem get_map (f : α → β) (v : Vec n α) (i : Fin n) : (f <$> v).get i = f (v.get i) :=
-  get_ofFn _ _
-
-@[simp] theorem get_pure (a : α) (i : Fin n) : (pure a : Vec n α).get i = a :=
-  get_ofFn _ _
-
-@[simp] theorem get_seq (f : Vec n (α → β)) (x : Vec n α) (i : Fin n) :
-    (f <*> x).get i = f.get i (x.get i) :=
-  get_ofFn _ _
-
-@[simp] theorem get_pair (a : Vec n α) (b : Vec n β) (i : Fin n) :
-    (pair a b).get i = (a.get i, b.get i) := by
-  simp [pair]
-
-@[simp] theorem get_add [Add α] (v w : Vec n α) (i : Fin n) : (v + w).get i = v.get i + w.get i :=
-  get_ofFn _ _
-
-@[simp] theorem get_zero [Zero α] (i : Fin n) : (0 : Vec n α).get i = 0 :=
-  get_ofFn _ _
-
 instance : LawfulApplicative (Vec n) where
   map_const := rfl
   id_map v := by ext; simp

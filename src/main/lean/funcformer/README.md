@@ -30,6 +30,14 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
   on `[-1, 1]` is kept as `n` Chebyshev coefficients, `∫ f g` becomes `aᵀ W b`
   with a closed-form `W`, and ReLU and the MLP go through the Chebyshev nodes.
   The softmax is taken on coefficients, as in the post. Core Lean.
+- `Funcformer/Tensor.lean`: the tensor backend interface (roadmap phase T1). A
+  `Backend` class over shape-indexed tensors with the seven operations a block
+  needs (`linear` is torch's `F.linear`), `BlockT.run` written once over it, and
+  two CPU backends: `Dense` (nested `Vec`, i.e. the proved code) and `Flat`
+  (a row-major `FloatArray`, as torch stores a tensor). Core Lean.
+- `Funcformer/TensorSuite.lean`: the checks every backend must pass (round trip,
+  softmax rows sum to one, agreement with `Block.run`, permutation equivariance),
+  over 200 seeds; `lake exe funcformer-tensor-suite`. Core Lean.
 - `Funcformer/Demo.lean`: `#guard` checks, and `lake exe funcformer-demo`, which
   runs one block with the same weights over a vector, a tree and a function.
 - `Funcformer/Proofs/*.lean`: the theorems (Mathlib).
@@ -51,6 +59,12 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
   executable `CFun.dot` equals the integral that is the counit of `CVec`
   (`CFun.integral_eval_mul_eval`, `CFun.dot_toCVec`).
 
+- **The tensor block is the proved block.** `BlockT.run_dense` (core Lean, any
+  scalar type): on the `Dense` backend the tensor block equals `Block.run`, so
+  `BlockT.run_dense_perm` gets permutation equivariance for free. `Flat` is not
+  proved; it adds in the same order as `Dense`, and the suite finds the two equal
+  bit for bit on `Float`.
+
 ## What is not proved
 
 - Anything about `Float` rounding: the theorems are over `ℝ`, about the same
@@ -66,4 +80,5 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
 lake exe cache get        # Mathlib's prebuilt files
 lake build                # checks every proof and #guard
 lake exe funcformer-demo
+lake exe funcformer-tensor-suite
 ```

@@ -62,6 +62,9 @@ jobs:
       - name: Run the demo
         run: lake exe funcformer-demo
 
+      - name: Run the tensor backend suite
+        run: lake exe funcformer-tensor-suite
+
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
