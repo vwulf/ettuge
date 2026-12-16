@@ -1,6 +1,6 @@
 name = "funcformer"
 version = "0.1.0"
-defaultTargets = ["Funcformer", "funcformer-demo"]
+defaultTargets = ["Funcformer", "funcformer-demo", "funcformer-tensor-suite"]
 
 [[require]]
 name = "mathlib"
@@ -19,3 +19,9 @@ globs = ["Funcformer.*"]
 [[lean_exe]]
 name = "funcformer-demo"
 root = "Funcformer.Demo"
+
+# The tensor backend suite (Funcformer.Tensor): every backend against the proved
+# block, over many random seeds. Exits non-zero on a failure.
+[[lean_exe]]
+name = "funcformer-tensor-suite"
+root = "Funcformer.TensorSuiteMain"

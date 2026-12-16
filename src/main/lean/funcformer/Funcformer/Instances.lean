@@ -62,6 +62,28 @@ instance [Add α] [Zero α] : Counit (Vec n) α := ⟨sum⟩
 instance [Add α] : Add (Vec n α) := ⟨fun v w => ofFn fun i => v.get i + w.get i⟩
 instance [Zero α] : Zero (Vec n α) := ⟨ofFn fun _ => 0⟩
 
+/-! Reading entries back out (core Lean, so the tensor backends can use them). -/
+
+@[simp] theorem get_map (f : α → β) (v : Vec n α) (i : Fin n) : (f <$> v).get i = f (v.get i) :=
+  get_ofFn _ _
+
+@[simp] theorem get_pure (a : α) (i : Fin n) : (pure a : Vec n α).get i = a :=
+  get_ofFn _ _
+
+@[simp] theorem get_seq (f : Vec n (α → β)) (x : Vec n α) (i : Fin n) :
+    (f <*> x).get i = f.get i (x.get i) :=
+  get_ofFn _ _
+
+@[simp] theorem get_pair (a : Vec n α) (b : Vec n β) (i : Fin n) :
+    (pair a b).get i = (a.get i, b.get i) := by
+  simp [pair]
+
+@[simp] theorem get_add [Add α] (v w : Vec n α) (i : Fin n) : (v + w).get i = v.get i + w.get i :=
+  get_ofFn _ _
+
+@[simp] theorem get_zero [Zero α] (i : Fin n) : (0 : Vec n α).get i = 0 :=
+  get_ofFn _ _
+
 /-- From a list, padding with `d` if it is too short. -/
 def ofList (d : α) (xs : List α) : Vec n α := ofFn fun i => xs.getD i.val d
 
