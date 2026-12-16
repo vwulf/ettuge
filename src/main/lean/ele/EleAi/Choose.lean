@@ -10,7 +10,8 @@ provider is the flag, else `ELE_AI_PROVIDER`, else the first of
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` that is set, else a
 local OpenAI-compatible server at `ELE_AI_BASE_URL` (default
 `http://localhost:8080/v1`, llama-server's). The model is the flag, else
-`ELE_AI_MODEL`, else the provider's default.
+`ELE_AI_MODEL`, else the provider's default (Anthropic `claude-sonnet-5-5`,
+Gemini `gemini-3.5-flash-lite`; OpenAI has none).
 -/
 
 namespace EleAi.Main
@@ -71,7 +72,9 @@ def chooseFrom [Member Config es] (provider model : Option String) :
       pure (OpenAI.provider, OpenAI.config k (← needModel))
   | "gemini" => do
       let k ← key "GEMINI_API_KEY" geminiKey
-      pure (Gemini.provider, Gemini.config k (← needModel))
+      -- gemini-2.5-flash is closed to new users (404, Dec 2026); Google
+      -- names gemini-3.5-flash-lite as its replacement.
+      pure (Gemini.provider, Gemini.config k (model.getD "gemini-3.5-flash-lite"))
   | "local" => .ok (OpenAI.provider, OpenAI.localServer (model.getD "local") localBase)
   | p => .error s!"unknown provider {p} (anthropic, openai, gemini, local)"
 
@@ -93,6 +96,8 @@ def chooseWith (kvs : List (String × String)) (provider model : Option String :
 #guard chooseWith [("OPENAI_API_KEY", "k")] == "error: give a model with --model or ELE_AI_MODEL for openai"
 #guard chooseWith [("OPENAI_API_KEY", "k"), ("ELE_AI_MODEL", "m")] == "openai https://api.openai.com/v1 m"
 #guard chooseWith [("ELE_AI_PROVIDER", "gemini")] (model := some "g") == "error: GEMINI_API_KEY is not set"
+#guard (chooseWith [("GEMINI_API_KEY", "k")]).endsWith " gemini-3.5-flash-lite"
+#guard (chooseWith [("GEMINI_API_KEY", "k"), ("ELE_AI_MODEL", "m")]).endsWith " m"
 #guard chooseWith [("ANTHROPIC_API_KEY", "k"), ("ANTHROPIC_BASE_URL", "http://127.0.0.1:3913")]
     (provider := some "anthropic") == "anthropic http://127.0.0.1:3913 claude-sonnet-5-5"
 -- An empty key counts as unset, so it does not pick its provider.
