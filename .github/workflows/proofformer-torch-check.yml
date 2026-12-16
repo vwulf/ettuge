@@ -1,0 +1,71 @@
+name: proofformer-torch — the ProofFormer block on libtorch, against the proved code (CPU)
+
+# Builds torchproof's shim, then src/main/lean/proofformer-torch, and runs
+# proofformer-torch-check: the backend suite over 200 seeds and torch's
+# gradients against ProofFormer's tape. No Mathlib: the package compiles
+# ProofFormer's core modules from source.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/proofformer-torch/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/torchproof/**"
+      - ".github/workflows/proofformer-torch-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/proofformer-torch/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/torchproof/**"
+      - ".github/workflows/proofformer-torch-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: src/main/lean/proofformer-torch
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/proofformer-torch
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Restore libtorch and the compiled shim
+        id: shim
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            src/main/lean/torchproof/.lake/libtorch
+            src/main/lean/torchproof/.lake/tch
+            src/main/lean/torchproof/.lake/shim
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
+          restore-keys: torchproof-shim-v1-
+
+      - name: Fetch libtorch and build the shim
+        working-directory: src/main/lean/torchproof
+        run: ./scripts/build-shim.sh
+
+      - name: Build
+        run: lake build
+
+      - name: Check the torch backend against the proved code
+        run: .lake/build/bin/proofformer-torch-check

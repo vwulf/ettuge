@@ -37,6 +37,9 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
   needs (`linear` is torch's `F.linear`), `BlockT.run` written once over it, and
   two CPU backends: `Dense` (nested `Vec`, i.e. the proved code) and `Flat`
   (a row-major `FloatArray`, as torch stores a tensor). Core Lean.
+- The libtorch backend lives in its own package,
+  [`../proofformer-torch`](../proofformer-torch) (roadmap phase T5). It is
+  checked against `Block.run` and the tape there, without Mathlib.
 - `ProofFormer/TensorSuite.lean`: the checks every backend must pass (round trip,
   softmax rows sum to one, agreement with `Block.run`, permutation equivariance),
   over 200 seeds; `lake exe proofformer-tensor-suite`. Core Lean.
