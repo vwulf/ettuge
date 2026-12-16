@@ -11,6 +11,7 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-16** · [A Lean model of libtorch, step by step](FP/aten-model-step-by-step) · *The Lean Stack*
 - **2026-12-16** · [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ: Piṅgala in Ellara Kannada](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) (podcast) · *Read the Verse*
 - **2026-12-16** · [torchproof: libtorch from Lean, checked against proofs](FP/torchproof-paper.pdf) (PDF) · *The Lean Stack*
 - **2026-12-16** · [torchproof, step by step](FP/torchproof-step-by-step) · *The Lean Stack*
