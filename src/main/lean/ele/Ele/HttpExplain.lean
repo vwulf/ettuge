@@ -142,6 +142,8 @@ def hint (code : Nat) (body : String) : String :=
   | 401 =>
     if says "api keys are not supported" then
       "this endpoint does not take an API key; it needs OAuth credentials, or a different endpoint"
+    else if says "oauth 2 access token" || says "invalid authentication credentials" then
+      "the sign-in token is missing or expired: for Google Cloud, run `gcloud auth login` and try again"
     else "the API key is missing, wrong or expired: check it in your environment"
   | 403 =>
     if why == some "SERVICE_DISABLED" || says "has not been used" || says "is disabled" then

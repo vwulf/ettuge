@@ -1,4 +1,5 @@
 import EleTts.Gemini
+import EleTts.Check
 import Std.Time
 
 /-!
@@ -17,6 +18,11 @@ most two. Styles come from the script's `Style instructions:` line.
 
 **Quota.** Requests keep to `ELE_TTS_RPM` per minute (default 10, Gemini's
 Tier 1 limit for `gemini-3.8-flash-tts`; `0` for no limit).
+
+**Checking the real quota.** `lake exe ele-tts --check` asks Google Cloud,
+through your `gcloud` login, for the model's quotas (Cloud Quotas API) and
+today's usage since midnight Pacific (Cloud Monitoring). It needs the API
+key's Cloud project in `ELE_GCP_PROJECT` (or `gcloud config set project`).
 
 **Model.** `ELE_TTS_MODEL` picks the Gemini TTS model (default
 `gemini-3.8-flash-tts`; `gemini-3.8-flash-lite-tts` is the faster, cheaper
@@ -43,7 +49,7 @@ namespace EleTts.Main
 open Ele EleTts
 
 def usage : String :=
-  "usage: GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Speaker=Voice,Speaker=Voice]"
+  "usage: GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Speaker=Voice,Speaker=Voice]\n       lake exe ele-tts --check   (quotas and usage, through gcloud)"
 
 /-- `Host=Kore,Guest=Puck` → `[("Host", "Kore"), ("Guest", "Puck")]`. -/
 def parseVoices (s : String) : List (String × String) :=
@@ -131,6 +137,10 @@ end EleTts.Main
 
 def main (args : List String) : IO UInt32 :=
   match args with
+  | ["--check"] => do
+    let model := ((← IO.getEnv "ELE_TTS_MODEL").filter (!·.isEmpty)).getD
+      ({ apiKey := "", voices := [] } : EleTts.GeminiConfig).model
+    EleTts.Check.run model ((← IO.getEnv "ELE_DEBUG").any (· != "0"))
   | [script, out]         => EleTts.Main.run script out none
   | [script, out, voices] => EleTts.Main.run script out (some voices)
   | _ => do IO.eprintln EleTts.Main.usage; return 2
