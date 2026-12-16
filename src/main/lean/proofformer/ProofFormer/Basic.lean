@@ -1,5 +1,8 @@
 /-!
-# Funcformer: transformers from applicative functors
+# ProofFormer: transformers from applicative functors
+
+ProofFormer is this repository's name for the Lean port of Laakkonen's
+Funcformer.
 
 A Lean port of Tuomas Laakkonen's *Generalized Transformers from Applicative
 Functors* (GLAIVe / Cybercat Institute, 2025). The post's observation is that
@@ -10,15 +13,15 @@ attention and the MLP only use two pieces of structure on `Vector n`:
 
 Every definition below is written against those two, so `Vector n` can be
 replaced by trees, finite distributions, or functions `ℝ → α` (see
-`Funcformer.Instances` and `Funcformer.Cheb`).
+`ProofFormer.Instances` and `ProofFormer.Cheb`).
 
 Scalars only need `+`, `*` and `0`, so the same code runs on `Float` and is
-stated and proved about over `ℝ` in `Funcformer.Proofs.*`.
+stated and proved about over `ℝ` in `ProofFormer.Proofs.*`.
 
 Core Lean only: this file imports nothing from Mathlib.
 -/
 
-namespace Funcformer
+namespace ProofFormer
 
 
 /-- The counit of the post: a way to collapse an `f`-shaped container of `α`s into
@@ -155,4 +158,4 @@ def Block.run [Applicative f] [Applicative d] [Applicative k] [Applicative h]
 
 end Transformer
 
-end Funcformer
+end ProofFormer

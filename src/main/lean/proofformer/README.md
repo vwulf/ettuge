@@ -1,4 +1,6 @@
-# Funcformer in Lean
+# ProofFormer
+
+ProofFormer is the Lean code for Laakkonen's Funcformer construction, renamed to keep it apart from his own `funcformer` repository and other projects of that name.
 
 A Lean 4 port of Tuomas Laakkonen's [*Generalized Transformers from Applicative
 Functors*](https://cybercat.institute/2025/02/12/transformers-applicative-functors/)
@@ -23,39 +25,39 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
 
 ## Layout
 
-- `Funcformer/Basic.lean`: `pair`, `Counit`, `dot`, `mulMV`, `mulMMT`, `mulMM`,
+- `ProofFormer/Basic.lean`: `pair`, `Counit`, `dot`, `mulMV`, `mulMMT`, `mulMM`,
   `softmax`, `attention`, the MLP and a single-head block (`Block.run`). Core Lean.
-- `Funcformer/Instances.lean`: the `Vec`, `Tree` and `Dist` instances. Core Lean.
-- `Funcformer/Cheb.lean`: the continuous version as the post runs it. A function
+- `ProofFormer/Instances.lean`: the `Vec`, `Tree` and `Dist` instances. Core Lean.
+- `ProofFormer/Cheb.lean`: the continuous version as the post runs it. A function
   on `[-1, 1]` is kept as `n` Chebyshev coefficients, `∫ f g` becomes `aᵀ W b`
   with a closed-form `W`, and ReLU and the MLP go through the Chebyshev nodes.
   The softmax is taken on coefficients, as in the post. Core Lean.
-- `Funcformer/Tensor.lean`: the tensor backend interface (roadmap phase T1). A
+- `ProofFormer/Tensor.lean`: the tensor backend interface (roadmap phase T1). A
   `Backend` class over shape-indexed tensors with the seven operations a block
   needs (`linear` is torch's `F.linear`), `BlockT.run` written once over it, and
   two CPU backends: `Dense` (nested `Vec`, i.e. the proved code) and `Flat`
   (a row-major `FloatArray`, as torch stores a tensor). Core Lean.
-- `Funcformer/TensorSuite.lean`: the checks every backend must pass (round trip,
+- `ProofFormer/TensorSuite.lean`: the checks every backend must pass (round trip,
   softmax rows sum to one, agreement with `Block.run`, permutation equivariance),
-  over 200 seeds; `lake exe funcformer-tensor-suite`. Core Lean.
-- `Funcformer/Lower.lean`: lowering containers to tensors (roadmap phase T2).
+  over 200 seeds; `lake exe proofformer-tensor-suite`. Core Lean.
+- `ProofFormer/Lower.lean`: lowering containers to tensors (roadmap phase T2).
   A `Lowering f g` commutes with `map` and `pair`; `Lowering.block_run` says that
   if it also carries the counit across, it carries `Block.run` across. Trees of a
   fixed shape (`Shaped s`) lower to `Tree` and to the vector of their leaves.
   Core Lean.
-- `Funcformer/ChebT.lean`: the continuous block as a tensor program over any
+- `ProofFormer/ChebT.lean`: the continuous block as a tensor program over any
   backend, with three constant `n × n` matrices (the weights `∫ T_j T_k`,
   evaluation at the nodes, interpolation). Core Lean.
-- `Funcformer/Autodiff.lean`: reverse-mode autodiff (roadmap phase T3). A tape
+- `ProofFormer/Autodiff.lean`: reverse-mode autodiff (roadmap phase T3). A tape
   of the backend's ops on flat arrays, each with its vector–Jacobian product, a
   mean-squared-error loss, and the block on the tape. Core Lean.
-- `Funcformer/Train.lean`: `lake exe funcformer-train` checks the tape's forward
+- `ProofFormer/Train.lean`: `lake exe proofformer-train` checks the tape's forward
   value against `BlockT.run` (bit for bit), its gradients against central finite
   differences, and trains a student block to imitate a random teacher with AdamW
   (seeded, so the loss curve is reproducible). Core Lean.
-- `Funcformer/Demo.lean`: `#guard` checks, and `lake exe funcformer-demo`, which
+- `ProofFormer/Demo.lean`: `#guard` checks, and `lake exe proofformer-demo`, which
   runs one block with the same weights over a vector, a tree and a function.
-- `Funcformer/Proofs/*.lean`: the theorems (Mathlib).
+- `ProofFormer/Proofs/*.lean`: the theorems (Mathlib).
 
 ## What is proved
 
@@ -104,7 +106,7 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
 ```bash
 lake exe cache get        # Mathlib's prebuilt files
 lake build                # checks every proof and #guard
-lake exe funcformer-demo
-lake exe funcformer-tensor-suite
-lake exe funcformer-train
+lake exe proofformer-demo
+lake exe proofformer-tensor-suite
+lake exe proofformer-train
 ```

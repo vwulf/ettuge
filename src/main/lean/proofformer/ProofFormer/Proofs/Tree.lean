@@ -1,4 +1,4 @@
-import Funcformer.Instances
+import ProofFormer.Instances
 
 /-!
 # Trees form a lawful applicative
@@ -10,7 +10,7 @@ key fact is that refining three trees does not depend on the bracketing
 Core Lean only.
 -/
 
-namespace Funcformer.Tree
+namespace ProofFormer.Tree
 
 variable {α β γ δ : Type}
 
@@ -88,4 +88,4 @@ instance : LawfulApplicative Tree where
     simp only [zip_map_left, zip_map_right, map_map, zip_assoc]
     rfl
 
-end Funcformer.Tree
+end ProofFormer.Tree

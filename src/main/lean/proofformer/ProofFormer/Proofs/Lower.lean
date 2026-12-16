@@ -1,5 +1,5 @@
-import Funcformer.Lower
-import Funcformer.Proofs.Vec
+import ProofFormer.Lower
+import ProofFormer.Proofs.Vec
 
 /-!
 # Trees on tensors
@@ -10,7 +10,7 @@ fact `Lowering.block_run` still needs. So a block on a tree is the block on the
 vector of its leaves, and, by `BlockT.run_dense`, the tensor block on `Dense`.
 -/
 
-namespace Funcformer
+namespace ProofFormer
 
 open Finset
 
@@ -79,4 +79,4 @@ theorem Tree.block_run_leaves {α : Type} [CommSemiring α] [Div α] [Exp α] {d
   rw [← Shaped.block_run_toVec, Shaped.toList_leavesVec, Shaped.block_run_val]
   rfl
 
-end Funcformer
+end ProofFormer

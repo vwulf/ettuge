@@ -1,16 +1,16 @@
-import Funcformer.Instances
+import ProofFormer.Instances
 
 /-!
 # The continuous Funcformer: `CVector` as Chebyshev series
 
 The post's `CVector a = Float -> a` is the Reader applicative read over a real
-interval, with integration over `[-1, 1]` as its counit. `Funcformer.Proofs.Cheb`
+interval, with integration over `[-1, 1]` as its counit. `ProofFormer.Proofs.Cheb`
 states that version over `ℝ`; this file is the executable one the post runs:
 
 * a function on `[-1, 1]` is kept as its first `n` Chebyshev coefficients
   (`CFun n α`, meaning `∑ k, c k * T_k x`);
 * a dot product `∫ f g` becomes `aᵀ W b`, with `W j k = ∫ T_j T_k` in closed form
-  (`chebWeight`; proved exact in `Funcformer.Proofs.Cheb`);
+  (`chebWeight`; proved exact in `ProofFormer.Proofs.Cheb`);
 * a matrix is a two-argument function, kept as an `n × n` coefficient matrix, and
   matrix multiplication becomes integration over the shared argument;
 * pointwise nonlinearities (ReLU, the MLP) go through the values at the Chebyshev
@@ -23,7 +23,7 @@ are generic in the scalar, so the theorems over `ℝ` are about the same code th
 runs on `Float`.
 -/
 
-namespace Funcformer
+namespace ProofFormer
 
 /-- `Float` has no `IntCast` in core; the closed-form weights need one. -/
 instance : IntCast Float := ⟨Float.ofInt⟩
@@ -157,4 +157,4 @@ def block (blk : Block (Vec d) (Vec k) (Vec h) Float) (scale : Float) (u : CSeq 
 
 end CSeq
 
-end Funcformer
+end ProofFormer

@@ -1,4 +1,4 @@
-import Funcformer.Tensor
+import ProofFormer.Tensor
 
 /-!
 # Reverse-mode autodiff on the flat backend (roadmap phase T3)
@@ -10,7 +10,7 @@ tape from the end, adding each node's contribution into its inputs' gradients.
 The operations are the seven of `Backend`, on row-major `FloatArray`s, plus a
 mean-squared-error loss. `BlockT.runTape` is the block on the tape; its forward
 value is checked against `BlockT.run` on `Flat` bit for bit
-(`Funcformer.Train`), and its gradients against central finite differences.
+(`ProofFormer.Train`), and its gradients against central finite differences.
 
 This is the oracle the libtorch backend (phase T5) is compared with: torch's
 autograd must produce the same gradients, and a training run the same loss
@@ -19,9 +19,9 @@ curve, without either side trusting PyTorch.
 Core Lean only.
 -/
 
-namespace Funcformer.AD
+namespace ProofFormer.AD
 
-open Funcformer Funcformer.Flat
+open ProofFormer ProofFormer.Flat
 
 /-! ## Dense linear algebra on flat arrays -/
 
@@ -116,7 +116,7 @@ def addBias {n o : Nat} (x : Var [n, o]) (b : Var [o]) : Tape (Var [n, o]) := do
 
 def relu {s : List Nat} (x : Var s) : Tape (Var s) := do
   let X ← val x
-  record (map Funcformer.relu X) #[x.id] fun dy => #[zipWith (fun g v => if v > 0 then g else 0) dy X]
+  record (map ProofFormer.relu X) #[x.id] fun dy => #[zipWith (fun g v => if v > 0 then g else 0) dy X]
 
 /-- Mean squared error against a fixed target: `Σ (y - t)² / numel`. -/
 def mse {s : List Nat} (y : Var s) (target : FloatArray) : Tape (Var []) := do
@@ -189,4 +189,4 @@ def lossAndGrad {d k h n : Nat} (blk : BlockT Flat d k h) (scale : Float) (xs : 
    { wq := gr p.wq, wk := gr p.wk, wv := gr p.wv, w₁ := gr p.w₁, b₁ := gr p.b₁,
      w₂ := gr p.w₂, b₂ := gr p.b₂ })
 
-end Funcformer.AD
+end ProofFormer.AD

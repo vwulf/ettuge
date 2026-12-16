@@ -1,5 +1,5 @@
 import Mathlib.Algebra.Group.Defs
-import Funcformer.Instances
+import ProofFormer.Instances
 
 /-!
 # Finite distributions form a lawful applicative
@@ -10,7 +10,7 @@ laws hold on the nose, as lists, not just up to reordering or merging equal
 outcomes.
 -/
 
-namespace Funcformer.Dist
+namespace ProofFormer.Dist
 
 variable {p α β γ : Type}
 
@@ -43,4 +43,4 @@ instance [Monoid p] : LawfulApplicative (Dist p) where
     apply ext
     simp [List.flatMap_assoc, List.flatMap_map, List.map_flatMap, mul_assoc, Function.comp_def]
 
-end Funcformer.Dist
+end ProofFormer.Dist
