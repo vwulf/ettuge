@@ -453,9 +453,16 @@ like one conversation. `EleTts/radio.txt` (Piṅgala, two speakers) and
 `EleTts/no-magic.txt` (No Magic, a four-way talk show) are examples.
 
 `ELE_TTS_MODEL` picks the model (default `gemini-3.8-flash-tts`, or
-`gemini-3.8-flash-lite-tts`); quotas are per model. Requests keep to a quota, `ELE_TTS_RPM` per minute (default 10, Gemini's
-Tier 1 limit for `gemini-3.8-flash-tts`): the chunks are shared among that
-many lanes, and each lane waits a minute between its requests. A rate limit
+`gemini-3.8-flash-lite-tts`); quotas are per model. The chunks are shared among `ELE_TTS_RPM` lanes, and
+every request, retries included, is first counted by the `Usage` effect
+(`EleTts/Usage.lean`) against the model's limits: per minute (`ELE_TTS_RPM`,
+default 10, Gemini's Tier 1 limit for `gemini-3.8-flash-tts`), per hour
+(`ELE_TTS_RPH`) and per Pacific day (`ELE_TTS_RPD`, or the size Google
+states in a daily 429, remembered). Minutes and hours are sliding windows,
+checked by simulation to never hold more than the limit. The counts live in
+`~/.cache/ele-tts/<model>.requests` (`ELE_TTS_STATE`), so they carry over
+between runs and scripts; a run prints how many requests are left, and stops
+before sending when the day's count is used up. A rate limit
 (429) is retried after Gemini's `retryDelay` or a minute, whichever is
 longer; transport errors (DNS, say) and server errors back off from 2 s up to
 a minute. A rate limit that asks for longer than `ELE_TTS_MAX_WAIT` seconds

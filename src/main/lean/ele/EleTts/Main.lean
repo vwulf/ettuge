@@ -1,5 +1,6 @@
 import EleTts.Gemini
 import EleTts.Check
+import EleTts.UsageIO
 import Std.Time
 
 /-!
@@ -16,8 +17,9 @@ default to `Kore`, `Puck`, `Charon`, `Gacrux`, … in order of first
 appearance. A script may have any number of speakers; each request carries at
 most two. Styles come from the script's `Style instructions:` line.
 
-**Quota.** Requests keep to `ELE_TTS_RPM` per minute (default 10, Gemini's
-Tier 1 limit for `gemini-3.8-flash-tts`; `0` for no limit).
+**Quota.** `ELE_TTS_RPM` requests may be in flight, and at most that many
+start in any minute (default 10, Gemini's Tier 1 limit for
+`gemini-3.8-flash-tts`; `0` for no limit).
 
 **Checking the real quota.** `lake exe ele-tts --check` asks Google Cloud,
 through your `gcloud` login, for the model's quotas (Cloud Quotas API) and
@@ -29,6 +31,16 @@ key's Cloud project in `ELE_GCP_PROJECT` (or `gcloud config set project`).
 one). Gemini's quotas are per model, so another model has its own. Chunks are
 saved per model, so switching models part way remakes the whole script in
 one voice quality rather than mixing two.
+
+**Counting requests.** Every request, retries included, is first counted
+against the model's limits: per minute (`ELE_TTS_RPM`, default 10), per hour
+(`ELE_TTS_RPH`, none by default) and per Pacific day (`ELE_TTS_RPD`, or the
+size Google states in its first daily 429, remembered). The minute and hour
+are sliding windows, so no window ever holds more than the limit. Counts are
+kept per model in `~/.cache/ele-tts/` (`ELE_TTS_STATE`), so they carry over
+between runs and scripts; they count only this machine's requests. A run
+waits for a slot of up to `ELE_TTS_MAX_WAIT`; a longer wait (the daily
+count is used up) stops it before sending, as below.
 
 **Quotas that run out.** When Gemini asks to wait longer than
 `ELE_TTS_MAX_WAIT` seconds (default 300) before the next request, as it does
@@ -87,7 +99,7 @@ def report (e : TtsError) (debug : Bool) (maxWaitMs saved total : Nat)
   IO.eprintln (e.explain debug)
   IO.eprintln s!"{saved} of {total} chunks are saved in {cacheDir}"
   match e with
-  | .quota ms _ =>
+  | .quota ms _ | .limit ms _ _ =>
     let at_ := match ← clockIn ms with
       | some t => s!"after {t} (in {Http.Explain.waitText ms})"
       | none => s!"in {Http.Explain.waitText ms}"
@@ -114,14 +126,23 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
   let config := toString (hash s!"{cfg.model}|{voices}|{styles}")
   let cacheDir : System.FilePath := s!"{outPath}.chunks" / config
   IO.FS.createDirAll cacheDir
-  IO.println s!"model {cfg.model}; saving chunks in {cacheDir}; at most {rpm} requests a minute"
+  IO.println s!"model {cfg.model}; saving chunks in {cacheDir}"
+  -- Request counts per model, shared by every run on this machine.
+  let rph := (← IO.getEnv "ELE_TTS_RPH").bind String.toNat?
+  let rpd := (← IO.getEnv "ELE_TTS_RPD").bind String.toNat?
+  let env := (if rpm == 0 then [] else [("per-minute", rpm)]) ++
+    (rph.map (("hourly", ·))).toList ++ (rpd.map (("daily", ·))).toList
+  let home := (← IO.getEnv "HOME").getD "."
+  let stateDir : System.FilePath := (← IO.getEnv "ELE_TTS_STATE").getD (home ++ "/.cache/ele-tts")
+  let usage ← UsageIO.load stateDir cfg.model env
+  IO.println (← UsageIO.status usage)
   let slots ← IO.mkRef ([] : List (Nat × Except TtsError LaneResult))
   let program := synthesize { requestsPerMinute := rpm } script
     |> Speech.viaGemini cfg
     |> Abort.run TtsError
   let streams ← Http.Streams.new
-  match ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons (cacheIO cacheDir)
-      (Exec.cons (Var.io slots) (Exec.cons Console.io Exec.nil)))) program with
+  match ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons (UsageIO.handler usage) (Exec.cons (cacheIO cacheDir)
+      (Exec.cons (Var.io slots) (Exec.cons Console.io Exec.nil))))) program with
   | some (.ok wav) =>
     IO.FS.writeBinFile outPath wav
     IO.println s!"wrote {outPath} ({wav.size} bytes)"
@@ -130,6 +151,7 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
     let chunks := chunk ({} : Options).maxChunk (parse script)
     let saved ← chunks.filterM fun c => (cacheDir / s!"{chunkKey c}.pcm").pathExists
     report e debug maxWaitMs saved.length chunks.length cacheDir
+    IO.eprintln (← UsageIO.status usage)
     return 1
   | none            => IO.eprintln "failed: the program ended without a result"; return 1
 

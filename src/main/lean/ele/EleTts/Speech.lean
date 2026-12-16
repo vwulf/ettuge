@@ -28,6 +28,9 @@ inductive TtsError where
   /-- The provider asked to wait `waitMs` before the next request, longer
   than the run is willing to wait: a quota (hourly, daily) is used up. -/
   | quota (waitMs : Nat) (error : HttpError)
+  /-- Our own count says a limit (`per-minute`, `hourly`, `daily`) of `max`
+  requests is used up for the next `waitMs`; nothing was sent. -/
+  | limit (waitMs : Nat) (name : String) (max : Nat)
   deriving Repr
 
 /-- What went wrong, for a person: plain words first, the details after.
@@ -39,6 +42,9 @@ def TtsError.explain (debug : Bool := false) : TtsError → String
   | .quota ms e =>
     s!"stopped: the provider's quota is used up and it asks to wait {Http.Explain.waitText ms}\n" ++
     e.explain debug
+  | .limit ms name max =>
+    s!"stopped before sending: this machine has sent the {max} {name} requests the model allows, " ++
+    s!"so the next one may go in {Http.Explain.waitText ms}"
 
 inductive SpeechOp where
   | synth : List Turn → SpeechOp
@@ -104,11 +110,11 @@ structure Options where
   maxChunk : Nat := 1500
   /-- Silence between chunks, in milliseconds. -/
   gapMs : Nat := 300
-  /-- The provider's request quota per minute (Gemini's Tier 1 for
-  `gemini-3.8-flash-tts` is 10). The chunks are shared among this many
-  lanes, and each lane waits a minute between its requests, so no more than
-  this many requests start in any minute. `0` means no limit: every chunk at
-  once. -/
+  /-- How many requests may be in flight at once: the chunks are shared
+  among this many lanes. Usually the per-minute quota (Gemini's Tier 1 for
+  `gemini-3.8-flash-tts` is 10). The quota itself is kept by the speech
+  handler's `Usage` count, which every request (retries too) goes through.
+  `0` means every chunk at once. -/
   requestsPerMinute : Nat := 10
 
 /-- One lane's results: each chunk's index and its audio. -/
@@ -121,16 +127,15 @@ abbrev Row := [Async, Speech, Cache, Slots (Except TtsError LaneResult), Abort T
 /-- A chunk still to make: its turns, its index in the script, its cache key. -/
 abbrev Job := List Turn × Nat × String
 
-/-- A lane: synthesize its chunks one after another, waiting `paceMs`
-between requests, and store each finished chunk in the cache at once. -/
-def lane (total paceMs : Nat) (first : Bool) : List Job → Pending Row LaneResult
+/-- A lane: synthesize its chunks one after another, and store each finished
+chunk in the cache at once. -/
+def lane (total : Nat) : List Job → Pending Row LaneResult
   | [] => pure []
   | (c, i, key) :: rest => do
-    if !first then Async.sleep paceMs
     let pcm ← Speech.synth c
     Cache.put key pcm
     Console.println s!"  chunk {i + 1}/{total}: {pcm.size} bytes"
-    let more ← lane total paceMs false rest
+    let more ← lane total rest
     pure ((i, pcm) :: more)
 
 /-- Share items among `n` lanes, round robin: lane `w` gets items `w`,
@@ -155,14 +160,10 @@ def synthesize (opts : Options) (script : String) : Pending Row ByteArray := do
     | some pcm => done := done ++ [(i, pcm)]
     | none => todo := todo ++ [(c, i, key)]
   let n := if opts.requestsPerMinute == 0 then todo.length else opts.requestsPerMinute
-  let paceMs := if opts.requestsPerMinute == 0 then 0 else 60000
   Console.println s!"{turns.length} turns in {chunks.length} chunks: {done.length} already done, {todo.length} to make, {min n todo.length} at a time"
-  -- Lane `w` starts `w / n` of a minute in, so the first requests are spread
-  -- over the first minute instead of arriving together.
+  -- The handler's `Usage` count spaces the requests to the quota.
   let results ← Async.collectAll TtsError <|
-    ((lanes n todo).filter (!·.isEmpty)).zipIdx.map fun (l, w) => do
-      if w > 0 then Async.sleep (w * paceMs / n)
-      lane chunks.length paceMs true l
+    ((lanes n todo).filter (!·.isEmpty)).map (lane chunks.length)
   let pcms := ((done ++ results.flatten).mergeSort (fun a b => a.1 ≤ b.1)).map (·.2)
   let gap := opts.gapMs * Wav.sampleRate / 1000 * Wav.bytesPerFrame
   pure (Wav.wav (Wav.join gap pcms))

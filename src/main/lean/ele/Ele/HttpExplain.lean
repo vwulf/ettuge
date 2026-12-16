@@ -78,24 +78,37 @@ def quotaPeriod (id : String) : String :=
   else if has "PerSecond" || has "per_second" then "per-second"
   else "a"
 
-/-- The quotas that a Google 429 says ran out, each as a phrase such as
-`the daily request quota (100) for gemini-3.8-flash-tts`. -/
-def quotaLimits (body : String) : List String :=
+/-- One quota that a Google 429 says ran out. -/
+structure Quota where
+  /-- `daily`, `hourly`, `per-minute`, `per-second`, or `a` if unknown. -/
+  period : String
+  /-- `request` or `token`. -/
+  kind   : String
+  limit  : Option Nat
+  model  : Option String
+  deriving Repr, BEq
+
+/-- The quotas that a Google 429 says ran out (`QuotaFailure` violations). -/
+def quotas (body : String) : List Quota :=
   (details body).flatMap fun d =>
     match (d.getObjValD "violations").getArr? with
     | .error _ => []
     | .ok vs => vs.toList.map fun v =>
       let id := (v.getObjValAs? String "quotaId").toOption.getD
         ((v.getObjValAs? String "quotaMetric").toOption.getD "")
-      let kind := if (id.splitOn "Token").length > 1 || (id.splitOn "token").length > 1
-        then "token" else "request"
-      let value := match v.getObjValAs? String "quotaValue" with
-        | .ok n => s!" ({n})"
-        | .error _ => ""
-      let model := match (v.getObjValD "quotaDimensions").getObjValAs? String "model" with
-        | .ok m => s!" for {m}"
-        | .error _ => ""
-      s!"the {quotaPeriod id} {kind} quota{value}{model}"
+      { period := quotaPeriod id
+        kind := if (id.splitOn "Token").length > 1 || (id.splitOn "token").length > 1
+          then "token" else "request"
+        limit := (v.getObjValAs? String "quotaValue").toOption.bind String.toNat?
+        model := ((v.getObjValD "quotaDimensions").getObjValAs? String "model").toOption }
+
+/-- The quotas that a Google 429 says ran out, each as a phrase such as
+`the daily request quota (100) for gemini-3.8-flash-tts`. -/
+def quotaLimits (body : String) : List String :=
+  (quotas body).map fun q =>
+    let value := match q.limit with | some n => s!" ({n})" | none => ""
+    let model := match q.model with | some m => s!" for {m}" | none => ""
+    s!"the {q.period} {q.kind} quota{value}{model}"
 
 /-- What a status code means, in a few words. -/
 def statusName : Nat → String
