@@ -785,6 +785,21 @@ that the four leaves were in flight at once.
    paper's bound on the leaves proved.
 8. **Performance**, behind `@[implemented_by]`, only once the above works.
 
+### TBD
+
+- **Live YouTube run of `ele-media`.** Not yet tried with a real key. A
+  Gemini API key does not work here: YouTube answers `HTTP 401: API keys are
+  not supported by this API ... Login Required`. It needs a key created in a
+  Google Cloud project with **YouTube Data API v3** enabled (ideally
+  restricted to that API). `ele-media` already sends the key the supported
+  way, in the `X-Goog-Api-Key` header. If a real YouTube key still gets 401,
+  check the request; OAuth is only needed for private data (own playlists).
+- **Live Spotify run of `ele-media`.** Needs `SPOTIFY_CLIENT_ID` and
+  `SPOTIFY_CLIENT_SECRET`; a Personal-tier app needs its owner on Premium.
+- **Retest kyo-lambda-rlm on `EleRlm` against real models** (Gemini,
+  Anthropic, a local LFM2.5), record each run as a cassette under
+  `EleRlm/cassettes/`, and check the call counts against λ-RLM's bound.
+
 ## Acknowledgements and licenses
 
 Ele is original Lean code under ettuge's MIT license. It borrows
