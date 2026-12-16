@@ -1,0 +1,176 @@
+Speakers: Devika (voice Despina), Lokesh (voice Fenrir), Eleanor (voice Sulafat), Sharada (voice Kore)
+Style instructions: This is a recorded panel discussion in a radio studio in Thrissur, in the evening, unhurried and friendly, with real disagreement. Devika is Dr. Devika Nair, a historian of mathematics from Thrissur who reads Sanskrit and Malayalam and has worked through every line of the Lean proof; she presents the case: warm, confident, clear, quick to concede a fair point and firm when she should be, with a light Malayali Indian English accent. Lokesh hosts: a Kannadiga engineer from Mysuru and a mathematics enthusiast, excited, fast, a little theatrical, who arrives with the popular version of the story and is generous when he loses a point; Indian English with a light Kannada lilt. Eleanor is a historian of mathematics from England, sceptical of priority claims in every direction: crisp, dry, amused, precise about dates and sources, with a received-pronunciation British accent. Sharada is a senior pen-and-paper analyst: dry wit, sceptical of hand-waving and of computers alike, but fair, with the authority of someone who has graded many proofs; educated Indian English. Sanskrit verses and words are recited naturally, as an Indian scholar would. Pauses written as <short pause> are pauses, never read aloud.
+===== Cold open =====
+Lokesh: Here is a sentence I have said at many dinner parties. Two hundred and fifty years before Newton and Leibniz, a mathematician in Kerala invented calculus. <short pause> Every time, someone at the table looks it up on their phone, and every time, it more or less checks out. Tonight I have brought three people who are going to make me earn it.
+Lokesh: I'm Lokesh. Engineer, enthusiast, and tonight the man with the dinner-party version. With me is Dr. Devika Nair, a historian of mathematics here in Thrissur. She has read the verses in Sanskrit, the proof in Malayalam, and, she tells me, the same proof in a computer language called Lean.
+Devika: All three, and the third was the slowest. Hello, Lokesh.
+Lokesh: Dr. Eleanor Hale, a historian of mathematics from England, who has taken several of my theories apart before.
+Eleanor: Only the ones with dates in them.
+Lokesh: And Professor Sharada Menon, an analyst, who does her mathematics with a pencil and has never trusted a computer.
+Sharada: Nor a dinner party.
+Lokesh: Our text is an essay on the ettuge site called Read the Verse: Mādhava's Series for pi, by Mādhava's Route, in Lean. Devika is going to present it. Eleanor and Sharada are going to take it apart. And I am going to find out how much of my sentence survives. <short pause> Devika, the series first. What did Mādhava find?
+Devika: Pi over four equals one, minus a third, plus a fifth, minus a seventh, plus a ninth, and so on forever. Every odd number, signs alternating. Europe knows it as the Leibniz series, or the Gregory and Leibniz series, from the sixteen seventies. Mādhava of Saṅgamagrāma lived from about thirteen forty to fourteen twenty-five.
+Lokesh: Two hundred and fifty years. See?
+Eleanor: The dates of the man, yes. The dates of the text are another matter. Shall we begin there?
+Devika: We should. It's where the essay begins.
+===== Segment 1: What survives =====
+Devika: Here is the uncomfortable fact first. Mādhava's own statement of the series does not survive. Not one leaf of it.
+Lokesh: None at all?
+Devika: None. Most of what he wrote is lost. We know his series from his successors in what's called the Kerala school. Nīlakaṇṭha. Jyeṣṭhadeva, whose Yuktibhāṣā, in Malayalam, from the sixteenth century, gives the proofs. And Śaṅkara Vāriyar, whose commentary, the Kriyākramakarī, quotes the verses and says they are Mādhava's.
+Eleanor: Which is to say, the attribution is the commentator's, roughly a century after Mādhava died. I'm not saying it's wrong. I'm saying that is the evidence, and it should be said out loud.
+Devika: And the essay does say it out loud, almost in your words. The attribution to Mādhava is the commentator's, a century after Mādhava.
+Eleanor: Good. Then I'm half disarmed already.
+Lokesh: But some of his own work has turned up, hasn't it? I read something about palm leaves from an antique dealer.
+Devika: That's a real story. A scholar named Litty Chacko, at St. Joseph's College in Irinjalakuda, found a miscatalogued copy of his Lagnaprakaraṇa, the first six chapters. Then, in twenty eighteen, a bundle of palm leaves bought from an antique dealer turned out to be its later chapters. Together they complete the text. She also argues that Saṅgamagrāma, his home, is Irinjalakuda itself, not Kudallur in Palakkad.
+Lokesh: So we have his handwriting, more or less, and it's about pi!
+Devika: It's about astronomy. The ascendant, the true position of the moon. His great work, the Golavāda, which his successors cite, is still missing. If the series and their proofs were ever in his own words, that's where they would be.
+Sharada: So we have a theorem whose author is attributed, whose original is lost, and whose proof is in a book written by someone else a century later.
+Devika: Yes.
+Sharada: That's more than we have for Euclid, to be fair.
+Eleanor: Considerably more. I'll grant that.
+Lokesh: Then let's read what we do have.
+===== Segment 2: The verse =====
+Devika: The edition the essay reads from is K. V. Sarma's, published at Hoshiarpur in nineteen seventy-five: the Līlāvatī of Bhāskara, with the Kriyākramakarī. The verses are on pages three seventy-seven to three ninety. Here is the series. <short pause> Vyāse vāridhi-nihate rūpa-hṛte vyāsa-sāgarābhihate, tri-śarādi-viṣama-saṅkhyā-bhaktam ṛṇaṃ svaṃ pṛthak kramāt kuryāt.
+Lokesh: Beautiful. I understood the word vyāsa.
+Devika: Diameter. Vyāse vāridhi-nihate: the diameter, multiplied by the ocean.
+Lokesh: By the ocean?
+Devika: Vāridhi, the ocean, is a word-numeral. There are four oceans, so ocean means four. Rūpa-hṛte, divided by rūpa, form, which means one. Then the diameter times the sea, sāgara, four again, divided by three, then śara, the arrow, which is five, because the god of love has five arrows, and so on through the odd numbers. Ṛṇaṃ svaṃ, negative and positive, in turn.
+Eleanor: So the circumference is four times the diameter, minus four times the diameter over three, plus four times the diameter over five.
+Devika: Exactly. Divide by the diameter, divide by four, and you have pi over four equals one minus a third plus a fifth. The whole rule in one verse.
+Sharada: That's a rule. I don't see a proof in it.
+Devika: There isn't one. A verse states a rule so you can remember it. The proof is in the Yuktibhāṣā, in Malayalam prose. That's the next thing we'll read. <short pause> But first, the verse goes on, and the next part is my favourite. Yat-saṅkhyayā 'tra haraṇe kṛte nivṛttā hṛtis tu jāmitayā.
+Lokesh: Which means?
+Devika: The number at which you stop dividing, out of weariness.
+Lokesh: Out of weariness! He knew nobody was going to add up forever.
+Devika: He knew this series is terribly slow. Stop after ten terms, and you're wrong in the first decimal place. So the next three verses tell you what to add at the end, when you stop. We'll come back to that, because it may be the best mathematics in the whole story.
+Eleanor: Before you move on, there's something about the edition I want to hear.
+Devika: You've read the essay.
+Eleanor: I read the footnotes. They're the best part of any essay.
+Devika: Then you mean the sign. The verse says that if the last term you kept was negative, the correction is added. For the other case, Sarma's printed text says kṣepa eva, it is to be added, which is the wrong sign. His own footnote gives the Yuktibhāṣā's reading, śodhanaṃ ca, and it is subtracted. The mathematics needs the footnote.
+Eleanor: So the printed text is wrong and the variant is right, and the way you know is that one of them gives pi.
+Devika: That's one test a historian doesn't usually get.
+Sharada: It's the only test I trust.
+===== Segment 3: The proof by the arc =====
+Lokesh: Now the proof. Devika, I'm told it does not use calculus. Which is a problem for my sentence.
+Devika: It's a problem for the sentence and a gift for the story. This is the Yuktibhāṣā's argument, as a recent paper by Harikrishna, Rao and Bhat restates it. Take a circle of radius one, and draw the square around it. Along one side of the square, from where it touches the circle to the corner, there's a segment of length one. The line from the centre to the corner cuts off an eighth of the circle. So the arc underneath that segment has length pi over four.
+Lokesh: I can see it. A circle in a box, and one eighth of the rim.
+Devika: Step one. Divide the side of the square, the tangent, into n equal little pieces. Join each division point to the centre. Those lines cut the arc into n little bits. Now each bit of arc is compared with a half-chord, which you can work out with similar triangles. It comes to one over n, divided by the product of the distances from the centre to the two ends of that piece.
+Sharada: And the arc is not the half-chord. It's a little longer.
+Devika: Right, and the text knows that. Replace that product by the square of the near distance, or of the far one, and you get one sum that's a little too big and one that's a little too small, with the arc in between. The two sums differ by exactly one over two n. So as n grows, they squeeze the arc.
+Sharada: Fine. That's honest. Go on.
+Devika: Step two. Each piece is one over n, times one over one plus x squared, where x is i over n. And one over one plus x squared is a geometric series. One minus x squared plus x to the fourth minus x to the sixth, and so on.
+Lokesh: And that's where the odd numbers come from?
+Devika: Almost. Step three is the clever one. Add up the pieces, and you need sums of powers. Zero squared plus one squared plus two squared, up to n minus one squared. Then the fourth powers, then the sixth. And for large n, the sum of the k-th powers is about n to the k plus one, over k plus one.
+Sharada: Which is the integral of x to the k. Let's not pretend otherwise.
+Devika: It's the fact behind the integral, yes. But the Kerala texts don't get it from an integral. They get it by what they call saṅkalita, repeated summation. Add up the running totals of the k-th powers, count how many times each number appears, and you get a formula that turns the case k into the case k plus one. So each power gives a third, a fifth, a seventh, and the arc becomes one minus a third plus a fifth.
+Lokesh: There it is. That's calculus. Tiny pieces, add them up, a limit. Two hundred and fifty years early.
+Eleanor: Lokesh, may I?
+Lokesh: You're going to take it away from me.
+Eleanor: Only part of it. What Devika has described is a brilliant argument about one curve. Calculus, in the sense people mean when they credit Newton and Leibniz, is a general method: the derivative, the integral, and the theorem that says one undoes the other, for any function you like. Nothing in this argument is general in that way. It's a tool made for one job, and made beautifully.
+Devika: I agree with that, and so does the essay. It has a table comparing the two routes. Mādhava works with the length of the arc. Gregory and Leibniz work with the area under a curve, one over one plus t squared, and they need the fundamental theorem of calculus to turn that area into an angle. Mādhava divides the arc directly. Stillwell, in The Story of Proof, calls the European argument distantly related to the Kerala one.
+Lokesh: Distantly related. That's what people say about cousins they don't invite.
+Devika: The essay's own phrase is kinder. It calls Mādhava's proof calculus done by hand, without the general theory.
+Lokesh: I'll take calculus done by hand. I'm writing that down.
+Sharada: Before anybody writes anything down. I have a problem with step two.
+Devika: I hoped you would.
+Sharada: You expanded every piece as an infinite series, and then you added up infinitely many infinite series, and then you let n go to infinity, and then you swapped the order of all of that. Each of those is where an undergraduate loses marks. I'd want to know why the infinitely many terms you threw away don't add up to something.
+Devika: That's exactly the gap the essay says the text passes over quickly. The Yuktibhāṣā keeps the leading term and argues that the rest vanishes. And this is where the Lean proof earns its keep.
+===== Segment 4: The same proof in Lean =====
+Sharada: I was waiting for the computer.
+Devika: You'll like what it does, I think, because it does what you'd do. It doesn't use an infinite expansion at all. It stops the geometric series after N terms and proves an inequality for what's left. The leftover is at most x to the power two N. Nothing is thrown away. It's bounded.
+Sharada: That's how I'd do it.
+Devika: And the power sums aren't approximate either. There's a theorem called S bounds, proved by induction, that says how close the sum of k-th powers is to n to the k plus one over k plus one. Exactly the saṅkalita argument, made into an inequality. The bound for k gives the bound for k plus one.
+Sharada: So the repeated summation becomes the induction step.
+Devika: Yes. And the same power-sum bound controls the leftover from the geometric series. Then the arc. Lean bounds each bit of arc by its half-chord, as the text does, and by its tangent, using sine of theta is at most theta, which is at most tangent of theta. No derivative anywhere. An earlier version used the mean value theorem, and it was taken out so that Lean follows the text.
+Eleanor: You're telling me someone deliberately made a proof less modern in order to be more faithful.
+Devika: Yes. That's the whole series, really. Read the verse, then prove what it says, the way it says it.
+Lokesh: And what comes out at the end?
+Devika: Two theorems. The first one is my favourite. Stop after N terms, and pi over four is within one over two N plus one of your partial sum. The error is at most the next term.
+Sharada: That's the alternating series bound. Any first-year knows it.
+Devika: Any first-year knows it for alternating series in general. Here it falls out of Mādhava's own proof, from the arc, the geometric series and the power sums, without the general theorem. And it's exactly the error Mādhava's corrections were designed to shrink. The second theorem is the limit itself: the partial sums tend to pi over four. And that statement is word for word the one in Mathlib, Lean's big library. But it's proved without Mathlib's proof of it.
+Sharada: What does Mathlib's proof use?
+Devika: An integral, and Abel's limit theorem. The European route. This one uses the real numbers, finite sums, arctangent of one is pi over four, the subtraction formulas, sine of theta at most theta at most tangent, and limits of c over n. That's the list.
+Sharada: That's a short list. <short pause> All right. I'll give the machine this much. It wrote down the bound I would have asked for.
+Lokesh: Write that down. Sharada was pleased by a computer.
+Sharada: Not pleased. Not displeased.
+===== Segment 5: Stopping out of weariness =====
+Lokesh: Devika, you promised we'd come back to weariness.
+Devika: Here's the problem. The error after N terms is about one over two N. To get ten correct decimal places with the plain series, you'd need billions of terms. Mādhava's answer is the end correction, antya-saṃskāra. Stop after n terms, and instead of the infinite rest, add one cleverly chosen fraction.
+Lokesh: A fudge factor.
+Devika: A very good fudge factor. The verse we read said: take the even number above the last odd divisor. Half of it is the multiplier. Its square, plus one, is the divisor. So if you stopped at n terms, you add n over four n squared plus one, with the sign opposite to the last term. That's the one in the verse. A finer one comes a page later: n squared plus one, over four n cubed plus five n. And there's a plainer one, one over four n, that the modern accounts start with.
+Eleanor: Where on earth do those come from?
+Devika: Here's why they work, which is a different question from where they came from. Imagine a correction F that hands over perfectly. When you add the next term, the correction at n and the correction at n plus one together cancel it exactly. Then the corrected sum would never change, and it would be pi over four at every step. No simple F does that. But you can make the mismatch tiny. For the plain correction, the mismatch is about one over k cubed. For the verse's correction, one over k to the fifth. For the finer one, one over k to the seventh.
+Sharada: Each one gains two orders.
+Devika: Each one gains two orders. And the mismatches have a constant numerator: four, four, and nine. Lean proves the whole principle once, for any correction, and then each correction becomes one inequality between rational functions. Write k as m plus one, and it turns into this polynomial in m is never negative. For the finest correction the polynomial has degree twelve, with coefficients from forty-eight up to about two and a half million, every one of them positive.
+Sharada: So positivity is just reading the coefficients.
+Devika: Lean's ring checks the identity, and a tactic called positivity checks the signs.
+Lokesh: And what does it buy?
+Devika: With the finest correction, the proved bound says that sixty-one terms give pi to eleven decimal places. Without a correction, the same bound would need some four hundred billion terms.
+Lokesh: Sixty-one against four hundred billion. That's not a fudge factor, that's a miracle.
+Eleanor: You still haven't told me where they came from.
+Devika: Because nobody knows. The texts don't say. One modern reading is that they're the successive steps of a continued fraction for the tail of the series. Another suggestion, from a Mathologer video, is that they were found by comparing partial sums with a good value of pi, such as three fifty-five over one thirteen. That's a reconstruction. But the essay notices something: on the very page before Mādhava's value, the commentary quotes a variant reading of the Līlāvatī, vyāse śareṣv-agni-hate: the diameter times arrow, arrow, fire, read from the right, three fifty-five, divided by Rāma, moon, form, one thirteen.
+Eleanor: So the value was on the desk.
+Devika: The value was on the desk. How it was used, we don't know.
+Eleanor: Then I'm content. It's the not knowing said plainly that I want.
+===== Segment 6: The faster series =====
+Devika: There's a sequel on page three ninety, and it's my favourite discovery in the essay. The commentary gives three more series that converge much faster than Mādhava's from the very start. The first: sixteen over one to the fifth plus four, minus sixteen over three to the fifth plus twelve, plus sixteen over five to the fifth plus twenty, and so on. Fifth powers of the odd numbers, plus four times the number.
+Lokesh: Where does a thing like that come from? It looks like it fell from the sky.
+Devika: It looks like it. Here's the trick. Take an odd number p, two n plus one. Then p to the fifth plus four p factors. It's p, times four n squared plus one, times four times n plus one squared, plus one.
+Sharada: Those are the divisors of the verse's correction. At n and at n plus one.
+Devika: Exactly. So each term of the fast series is the change in the corrected sum when you go from n terms to n plus one. Add them up and the steps collapse. After N terms the fast series is the corrected sum. It inherits the same error bound for free. Ten terms are guaranteed to two and a half in a hundred thousand, and the actual error is about ten times smaller.
+Sharada: It telescopes.
+Devika: It telescopes. And the second series, three plus four over three cubed minus three, minus four over five cubed minus five, which is usually credited to Nīlakaṇṭha, is the same trick with the plainest correction. It starts at three because the corrected sum after one term is four times one minus a quarter.
+Eleanor: So the faster series aren't separate discoveries.
+Devika: They're the end corrections, telescoped. The essay says so, and it says the Yuktibhāṣā derives them the same way. In Lean each one is a one-step induction.
+Lokesh: I'm going to stop saying invented calculus, and start saying invented a correction so good it became three new series.
+Eleanor: That one is too long for a dinner party.
+===== Segment 7: Powell's paradox =====
+Lokesh: Now I have a story for you. Somebody adds up a million terms of this series.
+Devika: Martin Powell, in nineteen eighty-three.
+Lokesh: Multiplies by four. And the answer is wrong in the sixth decimal place, as you'd expect. But then it's right again for a long stretch. Then wrong for a couple of digits. Then right again. Like a radio that keeps catching the station.
+Sharada: That's not possible for a random error.
+Devika: Which tells you it isn't random. The error has an expansion in powers of one over n, and the coefficients are the Euler numbers: one, one, five, sixty-one, thirteen eighty-five. For a million terms, the first piece is ten to the minus six, the next is about ten to the minus nineteen, the next ten to the minus thirty-one. Each piece only touches the few digits where it lands.
+Lokesh: And the connection to Mādhava?
+Devika: The first term of that expansion, read as pi over four, is exactly the plain correction, one over four n. His other corrections agree with the expansion to two and three terms. So Mādhava's corrections are the start of the very expansion that explains Powell's paradox, five hundred years earlier.
+Eleanor: Careful. They agree with it. That's not the same as knowing it.
+Devika: Agreed, and I'll say it your way. They agree with it. <short pause> And then Lean does something I find remarkable. It turns the four-term expansion into an end correction of its own, and the same general theorem proves that the million-term sum is pi, minus ten to the minus six, plus two and a half times ten to the minus nineteen, minus a little over three times ten to the minus thirty-one, plus about nine and a half times ten to the minus forty-three, to within two times ten to the minus forty-eight.
+Sharada: Without adding up the million terms.
+Devika: Without adding them up. Every agreement and every disagreement up to the forty-seventh decimal place follows from that one line.
+Sharada: <short pause> That, I admit, I could not have done with a pencil this evening.
+===== Segment 8: Eleven decimal places =====
+Lokesh: You mentioned Mādhava's value of pi. The one that was finer than three fifty-five over one thirteen.
+Devika: It's a verse, and the number is hidden in words. Vibudha-netra-gajāhi-hutāśana-tri-guṇa-veda-bha-vāraṇa-bāhavaḥ, nava-nikharva-mite vṛti-vistare paridhi-mānam idaṃ jagadur budhāḥ.
+Lokesh: It sounds like a list of gods and animals.
+Devika: It is. Each word is a number by a familiar count. Vibudha, the gods, thirty-three. Netra, eyes, two. Gaja, the elephants of the quarters, eight. Ahi, serpents, eight. Hutāśana, fire, three. Tri, three. Guṇa, the qualities, three. Veda, four. Bha, the lunar mansions, twenty-seven. Vāraṇa, elephant again, eight. Bāhu, arms, two.
+Eleanor: And you read them backwards.
+Devika: Numerals go to the left, as the old rule says, so you start with the units. Two, eight, twenty-seven, four, three, three, three, eight, eight, two, thirty-three. Two trillion, eight hundred and twenty-seven billion, four hundred and thirty-three million, three hundred and eighty-eight thousand, two hundred and thirty-three. And the second line says: when the diameter is nine nikharva, nine times ten to the eleven, this is the circumference.
+Sharada: So pi is about three point one four one five nine two six five three five nine.
+Devika: Correct to eleven decimal places, and not to twelve. Lean proves both halves, with Mathlib's twenty-digit bounds on pi. It also decodes the word-numerals and checks that they give that value.
+Lokesh: Lean can read Sanskrit?
+Devika: Lean can read the numbers, once someone tells it gods are thirty-three. And here's the little twist the essay points out. The same page gives three values. Three fifty-five over one thirteen. A value quoted from others, one oh four three four eight over three three two one five, which the commentary calls sūkṣmatamam, the finest. And Mādhava's.
+Eleanor: And Mādhava's is finer than the finest.
+Devika: About a hundred times more accurate. The commentator's ranking was wrong, and the arithmetic says so.
+Sharada: How would he have computed it? Sixty-one terms with your correction?
+Devika: That's one route. There's another a few pages on: the arctangent series, which gives a rule for any arc, and at one over root three it gives pi equals the square root of twelve, times one minus one over three times three, plus one over five times three squared, and so on. Each term is about a third of the last. Lean shows that twenty-three terms are enough to confirm Mādhava's value from the series alone. Whether he used that, or the corrected series, the texts don't say. Both are within reach of a patient person with a stylus.
+Eleanor: With weariness.
+Devika: With a great deal of weariness.
+===== Segment 9: Sine, and the question of travel =====
+Lokesh: Quickly, because I know we're running long. Mādhava also had the series for sine and cosine?
+Devika: He's credited with them, yes. Sine x equals x minus x cubed over three factorial plus x to the fifth over five factorial. The essay proves them twice. Once by Stillwell's argument: divide the angle into n equal parts, use the multiple-angle formula, and let n grow. Stillwell himself says that shows why the series is right, not exactly how Mādhava did it. And the step where you pass the limit through a sum whose length keeps growing needs Tannery's theorem, which Lean has.
+Sharada: Dominated convergence for series. Yes, you'd need that.
+Devika: And a second time by the Yuktibhāṣā's own route, which divides the arc, not the angle. The second differences of the sines are proportional to the sines themselves. Sum twice, substitute into itself again and again, and the coefficients turn out to be binomial coefficients. Lean keeps them exactly, where the text kept only the leading terms.
+Lokesh: Last question, and it's the dinner-party one. Did this reach Europe? The Jesuits were in Kerala in the sixteenth century. Did Leibniz copy Mādhava?
+Eleanor: I've been waiting all evening for that.
+Devika: Then you answer it, and I'll tell you if I disagree.
+Eleanor: There is a hypothesis that the Kerala results travelled to Europe through Jesuit missionaries. It's been argued seriously, by serious people. But no one has produced a document: no letter, no manuscript in a European library, no translation. Gregory and Leibniz came at the series by a different road, through integrals. Without a document, it's a possibility, not a finding.
+Devika: I don't disagree. And the essay doesn't make the claim. It doesn't need to. The Kerala proof is worth reading because of what it is, not because of who might have read it.
+Lokesh: You see what you've all done. You've taken away my dinner-party sentence, and you've given me something much harder to say at a dinner party.
+===== Closing =====
+Lokesh: Let's do verdicts. Sharada, you came in sceptical of hand-waving and of computers.
+Sharada: The hand-waving was real, and the text admits it: it keeps the leading term and lets the rest vanish. The computer wrote down the bounds I would have demanded, and they hold. And the argument underneath is a genuine proof of the series, by a route I'd never seen. I'll put it on an exam.
+Lokesh: Eleanor.
+Eleanor: I came to object to two things: the attribution and the priority. The attribution is a commentator's, a century later, and the essay says so. The priority is real, but it is priority for a series and a proof, not for calculus as a general method. Said that way, I have nothing to object to. And the end corrections are a lovely piece of mathematics that I'd never seriously looked at.
+Lokesh: Devika.
+Devika: I'd say this. We were told for a long time that the Kerala school was a footnote, and then we were told it invented calculus. Both stories skip the same thing: the actual mathematics. Read the verse, and you find an arc divided into pieces, a geometric series, repeated sums, a person stopping out of weariness and fixing the error, and three faster series hiding inside the fix. And now every step of it is checked. That's better than either story.
+Lokesh: Then here's my new sentence. In Kerala, in the fourteen hundreds, someone proved the series for pi by cutting up an arc, and knew exactly what to add when he got tired. <short pause> It's longer. I'll practise.
+Lokesh: The essay, its Lean companion, and the paper are all linked in the episode notes. Thank you for listening.
