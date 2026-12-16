@@ -27,6 +27,7 @@ These sessions work through English, Sanskrit-loan, and borrowed terms — repla
 | [Naṟṟiṇai Invocation](natrinai-invocation) | Naṟṟiṇai kaṭavuḷ vāḻttu (Tamil original) | uṭukkai → ಉಡುಗೆ, tikiri → ತಿಗರಿ, vēta → ಓದು, ticai → ಕಡೆ, cēvaṭi → ಕೆಂಪಡಿ |
 | [Glossary: words from this chat](chat-glossary) | All words from the Rudram, physics/grammar and everyday sessions | each word tagged Bhat-attested / existing / coined / unverified; Bhat's ತಮ್ಮಡಿ, ಹೊಂದಾಣಿಕೆ, ರೇವು, ಹರವು, ಒಸಗೆ take precedence |
 | [Everyday Words](everyday) | Single-word requests and short copy | awesome → ಬೆರಗಿನ, floss → ಹಲ್ಲುನೂಲು, port → ರೇವು, Rajyotsava wishes → ಕನ್ನಡ ನಾಡಸುಗ್ಗಿಯ ಹಾರೈಕೆಗಳು |
+| [Podcast Scripts](podcasts) | Ellara Kannada versions of the Piṅgala, No Magic, Sonne and ಅಕ್ಷರ podcast scripts | recursion → ತನ್ನಕರೆತ, type theory → ಬಗೆಯರಿಮೆ, inscription → ಕಲ್ಬರಹ, abugida → ಉಲಿಕಂತೆಬರಹ |
 
 For the reasoning behind the bigger threads, see [Ellara Kannada Deep Dives](../../Reflection/ellara-kannada-deep-dives.html).
 
