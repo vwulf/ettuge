@@ -141,7 +141,7 @@ The Kannada scripts are not voiced yet.
 | retroflex | ಮಡಚುಲಿ | maDaculi | coined; folded sound |
 | palatalise | ಅಂಗುಳಿಸು | anguLisu | coined; ಅಂಗುಳ (palate) + -ಇಸು |
 | letter | ಬರಿಗೆ | barige | Bhat |
-| conjunct | ಒತ್ತಕ್ಕರ | ottakkara | native |
+| conjunct | ಒತ್ತಕ್ಶರ | ottakSara | native; ಒತ್ತು (pressed) + ಅಕ್ಶರ |
 | circle | ದುಂಡು | dunDu | native |
 | calendar / era | ದಿನಪಟ್ಟಿ / ವರುಶವೆಣಿಕೆ | dinapaTTi / varuSaveNike | coined |
 | placeholder | ಎಡೆಹಿಡಿಕ | eDehiDika | coined; place-holder + -ಕ |
