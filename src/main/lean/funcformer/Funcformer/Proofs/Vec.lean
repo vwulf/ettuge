@@ -21,17 +21,6 @@ open Finset
 namespace Vec
 variable {n m : ℕ} {α β γ : Type}
 
-instance : LawfulApplicative (Vec n) where
-  map_const := rfl
-  id_map v := by ext; simp
-  comp_map f g v := by ext; simp
-  seqLeft_eq _ _ := rfl
-  seqRight_eq _ _ := rfl
-  pure_seq g x := by ext; simp
-  map_pure g x := by ext; simp
-  seq_pure g x := by ext; simp
-  seq_assoc x g h := by ext; simp
-
 /-! ## The counit is the sum -/
 
 theorem foldl_add_eq [AddCommMonoid α] (f : Fin n → α) (a : α) :

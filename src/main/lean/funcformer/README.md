@@ -38,6 +38,14 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
 - `Funcformer/TensorSuite.lean`: the checks every backend must pass (round trip,
   softmax rows sum to one, agreement with `Block.run`, permutation equivariance),
   over 200 seeds; `lake exe funcformer-tensor-suite`. Core Lean.
+- `Funcformer/Lower.lean`: lowering containers to tensors (roadmap phase T2).
+  A `Lowering f g` commutes with `map` and `pair`; `Lowering.block_run` says that
+  if it also carries the counit across, it carries `Block.run` across. Trees of a
+  fixed shape (`Shaped s`) lower to `Tree` and to the vector of their leaves.
+  Core Lean.
+- `Funcformer/ChebT.lean`: the continuous block as a tensor program over any
+  backend, with three constant `n × n` matrices (the weights `∫ T_j T_k`,
+  evaluation at the nodes, interpolation). Core Lean.
 - `Funcformer/Autodiff.lean`: reverse-mode autodiff (roadmap phase T3). A tape
   of the backend's ops on flat arrays, each with its vector–Jacobian product, a
   mean-squared-error loss, and the block on the tape. Core Lean.
@@ -72,12 +80,22 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
   proved; it adds in the same order as `Dense`, and the suite finds the two equal
   bit for bit on `Float`.
 
+- **Trees run on tensors.** `Lowering.block_run` (core Lean) needs only that a
+  map between containers commutes with `map`, `pair` and the counit.
+  `Tree.block_run_leaves` (Mathlib, any commutative semiring): the leaves of a
+  block run on a tree are the block run on the vector of leaves, so, with
+  `BlockT.run_dense`, a tree block is a tensor block. Distributions do not lower
+  this way, since their `pair` is the independent product.
+
 ## What is not proved
 
 - Anything about `Float` rounding: the theorems are over `ℝ`, about the same
   generic code.
 - How well a truncated series approximates a non-polynomial function, so the
   ReLU and softmax steps of the continuous block are tested, not proved.
+- The tensor form of the continuous block, `CSeq.blockT`. It agrees with
+  `CSeq.block` to 5.6e-16 on 100 random inputs; the two only group sums
+  differently.
 - The gradients. The tape's VJPs are checked against finite differences (relative
   error under 1e-6), not proved.
 
