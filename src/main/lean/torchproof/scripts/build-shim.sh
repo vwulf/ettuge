@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fetch libtorch and tch's C shim, then build .lake/shim/libleantorch.so (Linux)
-# or .lake/shim/libleantorch.dylib (macOS). Run from the package directory, once,
+# Fetch libtorch and tch's C shim, then build .lake/shim/libtorchproof.so (Linux)
+# or .lake/shim/libtorchproof.dylib (macOS). Run from the package directory, once,
 # before `lake build`. Re-running skips what is already there.
 #
 #   libtorch: the torch 2.15.0 wheel from PyPI, which ships headers and shared
@@ -86,12 +86,12 @@ build() { # source object
 }
 build "$root/tch/torch_api.cpp" "$root/shim/torch_api.o"
 build "$root/tch/torch_api_generated.cpp" "$root/shim/torch_api_generated.o"
-build ffi/leantorch.cpp "$root/shim/leantorch.o"
+build ffi/torchproof.cpp "$root/shim/torchproof.o"
 
 if [ "$ext" = so ]; then
   rpath='-Wl,-rpath,$ORIGIN/../libtorch/lib'
 else
   rpath='-Wl,-rpath,@loader_path/../libtorch/lib'
 fi
-$CXX -shared -o "$root/shim/libleantorch.$ext" "$root"/shim/*.o -L"$T/lib" -ltorch_cpu -lc10 "$rpath"
-echo "built $root/shim/libleantorch.$ext"
+$CXX -shared -o "$root/shim/libtorchproof.$ext" "$root"/shim/*.o -L"$T/lib" -ltorch_cpu -lc10 "$rpath"
+echo "built $root/shim/libtorchproof.$ext"

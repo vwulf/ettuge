@@ -1,0 +1,74 @@
+name: torchproof — build the libtorch binding and run its checks (CPU)
+
+# Builds src/main/lean/torchproof: fetches libtorch 2.15.0 and tch's C shim,
+# compiles the shim, builds the Lean package and runs torchproof-smoke.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/torchproof/**"
+      - ".github/workflows/torchproof-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/torchproof/**"
+      - ".github/workflows/torchproof-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: src/main/lean/torchproof
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/torchproof
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Restore libtorch and the compiled shim
+        id: shim
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            src/main/lean/torchproof/.lake/libtorch
+            src/main/lean/torchproof/.lake/tch
+            src/main/lean/torchproof/.lake/shim
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
+          restore-keys: torchproof-shim-v1-
+
+      - name: Fetch libtorch and build the shim
+        run: ./scripts/build-shim.sh
+
+      - name: Save libtorch and the compiled shim
+        if: steps.shim.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            src/main/lean/torchproof/.lake/libtorch
+            src/main/lean/torchproof/.lake/tch
+            src/main/lean/torchproof/.lake/shim
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
+
+      - name: Build
+        run: lake build
+
+      - name: Run the checks
+        run: .lake/build/bin/torchproof-smoke
