@@ -165,7 +165,7 @@ def okResponse : Http.Response :=
 
 /-- The whole tool, with every request answered by `fake`. -/
 def viaFake (fake : Http.Request → Except HttpError Http.Response) : List String × Except String Nat :=
-  finish (synthesize opts script |> Speech.viaGemini gemini |> Cache.none |> Http.runWith fake)
+  finish (synthesize opts script |> Speech.viaGemini gemini |> Cache.none |> Http.runWith fake |> Usage.unlimited)
 
 #guard viaFake (fun _ => .ok okResponse) matches
   (["4 turns in 4 chunks: 0 already done, 4 to make, 4 at a time", _, _, _, _], .ok 43260)
@@ -241,6 +241,14 @@ def dailyQuota : List String × Except String Nat :=
   viaFake fun _ => .ok { status := 429, body := tooMany "3641s" }
 #guard failsWith "EleTts.TtsError.quota\n  3641000" dailyQuota.2
 #guard (dailyQuota.1.filter (·.startsWith "  retrying")).isEmpty
+
+-- When our own count says the daily limit is used up for the next hour,
+-- nothing is sent: the chunk fails with `TtsError.limit` (a request would
+-- have failed with HTTP 400 here).
+#guard failsWith "EleTts.TtsError.limit 3600000 \"daily\" 100"
+  (finish (synthesize opts script |> Speech.viaGemini gemini |> Cache.none
+    |> Http.runWith (fun _ => .ok { status := 400, body := "sent" })
+    |> Usage.runWith (some (3600000, { name := "daily", max := 100, window := .day })))).2
 
 -- A response without audio becomes `TtsError.badResponse`.
 #guard failsWith "EleTts.TtsError.badResponse"
