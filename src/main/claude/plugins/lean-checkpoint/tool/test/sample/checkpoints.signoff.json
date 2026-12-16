@@ -1,0 +1,14 @@
+{"signoffs":
+ {"Sample#triangle-numbers":
+  {"status": "approved",
+   "reviewer": "Vishwas",
+   "note": "values look right",
+   "hash": "4e3e4fd9cc551405",
+   "date": "2026-12-16"},
+  "Sample#gausss-formula":
+  {"status": "approved",
+   "reviewer": "Vishwas",
+   "note": "signed off before the proof changed",
+   "hash": "0000000000000000",
+   "date": "2026-12-16"}},
+ "artifacts": {}}

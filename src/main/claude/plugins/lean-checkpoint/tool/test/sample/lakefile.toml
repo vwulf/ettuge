@@ -1,0 +1,6 @@
+name = "checkpoint-sample"
+defaultTargets = ["Sample"]
+
+# Fixture for lean-checkpoint's own test (test/run.sh): one checkpoint of each kind.
+[[lean_lib]]
+name = "Sample"

@@ -1,0 +1,54 @@
+name: lean-checkpoint — build and test
+
+# Builds the lean-checkpoint tool (core Lean) behind the Claude Code plugin in
+# src/main/claude/plugins/lean-checkpoint, runs it on its sample page and checks
+# the summary (one checkpoint of each kind), and runs the edit hook on the sample.
+
+on:
+  pull_request:
+    paths:
+      - "src/main/claude/plugins/lean-checkpoint/**"
+      - ".github/workflows/lean-checkpoint-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/main/claude/plugins/lean-checkpoint
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/claude/plugins/lean-checkpoint/tool
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Collect the sample's checkpoints
+        run: tool/test/run.sh
+
+      - name: The wrapper builds the tool and runs it
+        run: bin/lean-checkpoint 2>&1 | grep -q usage
+
+      - name: The edit hook reports the sample's failing check
+        run: |
+          set +e
+          printf '{"tool_input":{"file_path":"%s"}}' "$PWD/tool/test/sample/Sample.lean" | hooks/lean-check.sh 2> hook.err
+          code=$?
+          cat hook.err
+          [ "$code" = 2 ] && grep -q 'line 31: Expression decide (triangle 4 = 11)' hook.err

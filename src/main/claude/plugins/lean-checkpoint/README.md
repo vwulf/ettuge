@@ -1,0 +1,72 @@
+# lean-checkpoint
+
+A Claude Code plugin for a workflow where agents write Lean and a person drops in at
+checkpoints to validate it. It is not a notebook: the code lives in ordinary Lean
+files (Verso literate pages render them as usual), Lean does all the checking, and
+the person reviews a page that shows each checkpoint's code next to what Lean
+printed, then signs it off or flags it.
+
+## Install
+
+In this repository it is already on: `.claude/settings.json` registers the `ettuge`
+marketplace and enables the plugin. Elsewhere:
+
+```
+/plugin marketplace add vwulf/ettuge --sparse .claude-plugin src/main/claude/plugins
+/plugin install lean-checkpoint@ettuge
+```
+
+Needs Lean (`lake` on PATH, via elan) and, for the Lean language-server tools,
+[uv](https://docs.astral.sh/uv/) (the plugin starts `uvx lean-lsp-mcp`).
+
+## What is in it
+
+| Piece | What it does |
+| --- | --- |
+| `skills/lean-checkpoints` | How to write a checkpoint, what makes one worth reviewing, and the review loop |
+| `commands/checkpoint.md` | `/lean-checkpoint:checkpoint <file.lean>...` checks the checkpoints and publishes the review page; `... sync` pulls sign-offs back |
+| `hooks/` | After each edit to a `.lean` file, elaborates it (building imports first) and hands errors and failed `#guard`s back to Claude. `LEAN_CHECKPOINT_HOOK=off` silences it |
+| `.mcp.json` | [lean-lsp-mcp](https://github.com/project-numina/lean-lsp-mcp): goals, hovers, diagnostics and snippets for the agent |
+| `bin/lean-checkpoint` | The tool, built from `tool/` (core Lean) on first use into `~/.cache/lean-checkpoint` |
+| `tool/page/review.html` | The review page template |
+
+## Checkpoints
+
+```lean
+/-! ## Checkpoint: Softmax rows sum to one
+What to look at: the `#eval` prints one row; it should sum to one. -/
+
+#eval (softmax 1 (v [1, 2, 3] : V 3)).toList
+#guard Float.abs (counit (softmax 1 (v [1, 2, 3] : V 3)) - 1) < 1e-12
+```
+
+A checkpoint is a module doc whose first line is a heading starting `Checkpoint:`. It
+runs to the next heading at its level or above, the next checkpoint, or the end of
+the file. Its result is `fail` on any error (a failed `#guard` is one), `warn` on a
+warning such as `sorry`, else `pass`.
+
+## Sign-off
+
+Each checkpoint has a hash of its code and Lean's output. A sign-off is recorded
+against that hash in `checkpoints.signoff.json` beside the package's lakefile, so a
+later change to the code or its output shows as "changed since sign-off".
+
+The review page (a claude.ai artifact) saves each Sign off or Flag, with a note, to
+its own database; `/lean-checkpoint:checkpoint sync` copies them into the ledger and
+treats flags as review comments. Opened as a local file, the page shows the
+`lean-checkpoint signoff` command for each checkpoint instead of buttons.
+
+## The tool
+
+```
+lean-checkpoint collect <file.lean>... [--name N] [--out report.json] [--html review.html]
+                        [--no-build] [--workspace DIR]
+lean-checkpoint render <report.json> <review.html>
+lean-checkpoint status <report.json>
+lean-checkpoint signoff <file.lean> <id> <hash> <approved|flagged> <reviewer> [--note T] [--date D]
+lean-checkpoint set-artifact <file.lean> <name> <slug>
+```
+
+`collect` runs `lake lean <file> -- --json` in the file's package (or in `--workspace`,
+for a package whose imports you build elsewhere, such as ProofFormer's core modules
+without Mathlib) and exits 1 if anything fails. `tool/test/run.sh` is its test.

@@ -18,8 +18,11 @@ abbrev V (n : Nat) := Vec n Float
 def v {n : Nat} (xs : List Float) : V n := Vec.ofList 0 xs
 def m {r c : Nat} (rows : List (List Float)) : Vec r (V c) := Vec.ofList 0 (rows.map v)
 
-/-! ## Small checks of the generic linear algebra on `Vec` -/
+/-! ## Checkpoint: Linear algebra on vectors
+The generic `dot`, `mulMV`, `mulMMT` and `mulMM`, written once against `pair` and
+`counit`, on `Vec`. The `#eval` shows a softmax row; it should sum to one. -/
 
+#eval (softmax 1 (v [1, 2, 3] : V 3)).toList
 #guard dot (v [1, 2, 3] : V 3) (v [4, 5, 6]) == 32
 #guard (mulMV (m [[1, 0], [0, 2], [1, 1]] : Vec 3 (V 2)) (v [3, 4])).toList == [3, 8, 7]
 #guard ((mulMMT (m [[1, 0], [0, 1]] : Vec 2 (V 2)) (m [[1, 2], [3, 4], [5, 6]] : Vec 3 (V 2))).get 1).toList
@@ -29,12 +32,20 @@ def m {r c : Nat} (rows : List (List Float)) : Vec r (V c) := Vec.ofList 0 (rows
 -- Softmax sums to one.
 #guard (Float.abs (counit (softmax 1 (v [1, 2, 3] : V 3)) - 1) < 1e-12)
 
+/-! ## Checkpoint: The same code on trees and distributions
+On a tree the counit sums the leaves; on two independent distributions the dot
+product is E[X] E[Y] = 2 × 5. -/
+
 -- Trees: pairing refines the coarser tree, and the counit sums the leaves.
 #guard dot (Tree.node (.leaf 1) (.node (.leaf 2) (.leaf 3)) : Tree Float) (Tree.node (.leaf 10) (.leaf 100))
   == 1 * 10 + 2 * 100 + 3 * 100
 
 -- Distributions: the dot product of two independent variables is E[X] E[Y].
 #guard dot (Dist.mk [(1.0, 0.5), (3.0, 0.5)] : Dist Float Float) (Dist.mk [(2.0, 0.25), (6.0, 0.75)]) == 2 * 5
+
+/-! ## Checkpoint: Integrals on Chebyshev coefficients
+On functions of position, `dot` is an integral over [-1, 1], computed from
+Chebyshev coefficients with a closed-form weight matrix. -/
 
 -- Chebyshev: `∫_{-1}^{1} x² dx = 2/3`, with `x² = (T₀ + T₂)/2`.
 #guard Float.abs (CFun.dot (⟨v [0.5, 0, 0.5]⟩ : CFun 3 Float) ⟨v [1, 0, 0]⟩ - 2 / 3) < 1e-12
@@ -44,7 +55,10 @@ def m {r c : Nat} (rows : List (List Float)) : Vec r (V c) := Vec.ofList 0 (rows
 #guard ((CFun.ofFn (fun x => x * x) : CFun 6 Float).coeff.toList.zip [0.5, 0, 0.5, 0, 0, 0]).all
   fun p => Float.abs (p.1 - p.2) < 1e-12
 
-/-! ## One block, three containers -/
+/-! ## Checkpoint: One block, three containers
+The same weights run over a row of three tokens and over a tree with the same three
+tokens at its leaves. Attention and the MLP see the same tokens, so the two outputs
+should match row for row. -/
 
 /-- Fixed weights for a block with model width 2, key width 2 and hidden width 3. -/
 def blk : Block (Vec 2) (Vec 2) (Vec 3) Float where
@@ -67,6 +81,10 @@ def fmt (x : Float) : String :=
   toString r
 
 def showV {n : Nat} (u : V n) : String := "[" ++ ", ".intercalate (u.toList.map fmt) ++ "]"
+
+#eval runVec.toList.map showV
+#eval runTree.leaves.map showV
+#guard runVec.toList.map showV == runTree.leaves.map showV
 
 end ProofFormer.Demo
 

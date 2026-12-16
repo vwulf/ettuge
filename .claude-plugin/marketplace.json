@@ -1,0 +1,14 @@
+{
+  "name": "ettuge",
+  "owner": { "name": "Vishwas" },
+  "description": "Claude Code plugins from the ettuge repository.",
+  "plugins": [
+    {
+      "name": "lean-checkpoint",
+      "source": "./src/main/claude/plugins/lean-checkpoint",
+      "description": "Agents write Lean with checkpoints; Lean checks them; a person reviews each one on a page and signs it off.",
+      "category": "lean",
+      "tags": ["lean", "lean4", "review"]
+    }
+  ]
+}

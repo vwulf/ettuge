@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "ettuge": {
+      "source": {
+        "source": "github",
+        "repo": "vwulf/ettuge",
+        "sparsePaths": [".claude-plugin", "src/main/claude/plugins"]
+      }
+    }
+  },
+  "enabledPlugins": {
+    "lean-checkpoint@ettuge": true
+  }
+}

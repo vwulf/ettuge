@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkpoint review</title>
+<meta name="claude:search" content="A review page for Lean code written by an agent. Each checkpoint shows its code with Lean's own output, values and errors inline, a pass or fail result, and buttons to sign it off or flag it with a note. It works like a code review checklist or a notebook's checked cells.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#eee9e2);--soft:light-dark(#5d5850,#a9a197);--panel:light-dark(#fff,#221f1c);--rule:light-dark(#cfcac2,#3a3530);--acc:#c8371e;--warn:light-dark(#9a6200,#e0a43a);--ok:light-dark(#1d5b57,#7cc7bf);--code:light-dark(#f6f4f0,#1b1917)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code,pre{font-family:"JetBrains Mono",ui-monospace,monospace}code{overflow-wrap:anywhere}html{scroll-padding-top:16px}
+a{color:inherit}
+main{max-width:1240px;margin:0 auto;padding:28px 16px 64px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 10px;font-weight:700}
+h2{font-size:24px;line-height:1.15;margin:40px 0 6px}
+h3{font-size:19px;margin:0;line-height:1.25}
+.meta{color:var(--soft);font-size:14px}
+.tally{display:flex;flex-wrap:wrap;gap:28px;margin:22px 0 18px}
+.tally div{font-size:14px;color:var(--soft)}.tally b{display:block;font-size:40px;line-height:1;color:var(--ink);font-weight:700}
+.tally .bad b{color:var(--acc)}
+table{width:100%;border-collapse:collapse;background:var(--panel)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13px;font-weight:600;color:var(--soft);border-bottom:2px solid var(--ink)}
+td a{text-decoration:none;font-weight:600}td a:hover{text-decoration:underline}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:3px;white-space:nowrap}
+.r-pass{color:var(--ok)}.r-warn{color:var(--warn)}.r-fail{background:var(--acc);color:#fff}
+.v-signed-off{color:var(--ok)}.v-flagged{color:var(--acc)}.v-changed{color:var(--warn)}.v-open{color:var(--soft)}
+.intro{max-width:70ch;color:var(--soft)}.intro p,.note p{margin:0 0 8px}
+.cp{background:var(--panel);border-top:3px solid var(--ink);margin:22px 0;padding:18px 18px 16px}
+.cp.fail{border-top-color:var(--acc)}
+.cp header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline}
+.cp .note{margin:8px 0 0;max-width:75ch}
+.links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:8px 0 12px}
+.src{background:var(--code);border:1px solid var(--rule);font-size:13.5px;line-height:1.5;padding:8px 0;margin:0}
+.ln{display:block;padding:0 12px 0 0;white-space:pre}
+.ln i{display:inline-block;width:4.2em;padding-right:12px;text-align:right;color:var(--soft);font-style:normal;user-select:none}
+.msg{display:block;margin:4px 12px 6px 4.2em;padding:6px 10px;white-space:pre-wrap;border-left:3px solid var(--ok);background:var(--panel)}
+.msg.warning{border-left-color:var(--warn)}.msg.error{border-left-color:var(--acc)}
+.msg small{display:block;font-family:"Schibsted Grotesk",sans-serif;color:var(--soft);font-size:12px}
+.review{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:14px;align-items:start}
+textarea{font:16px/1.4 inherit;font-family:inherit;width:100%;min-height:44px;padding:9px 10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:3px;resize:vertical}
+.btns{display:flex;gap:8px}
+button{font:600 15px "Schibsted Grotesk",sans-serif;min-height:44px;padding:0 16px;border-radius:3px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.flag{background:transparent;color:var(--acc);border-color:var(--acc)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.state{grid-column:1/-1;font-size:14px;color:var(--soft)}
+.banner{background:var(--acc);color:#fff;padding:10px 14px;margin:16px 0;white-space:pre-wrap;font-size:14px}
+.quiet{background:var(--panel);padding:10px 14px;margin:14px 0;font-size:14px;color:var(--soft)}
+@media(max-width:600px){.review{grid-template-columns:1fr}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main id="app"><h1>Checkpoint review</h1><p class="meta">Loading the report…</p></main>
+<script type="application/json" id="report">/*REPORT*/null</script>
+<script>
+{
+const R = JSON.parse(document.getElementById('report').textContent);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Doc text: paragraphs at blank lines, `code` spans; everything else is text.
+const md = s => String(s ?? '').trim().split(/\n\s*\n/).map(p => '<p>' + esc(p.replace(/\s*\n\s*/g, ' ')).replace(/`([^`]+)`/g, '<code>$1</code>') + '</p>').join('');
+const key = (f, c) => (f.module + '--' + c.id).replace(/[^A-Za-z0-9_-]/g, '_');
+const RES = {pass:'pass', warn:'warning', fail:'fails'};
+const REV = {'signed-off':'signed off', flagged:'flagged', changed:'changed since sign-off', open:'awaiting review'};
+let reviews = {}, db = null, dbState = 'connecting';
+const hot = window.claude?.hot;
+const drafts = Object.assign({}, hot?.data?.drafts || {});
+hot?.snapshot?.(() => ({drafts}));
+
+function reviewState(f, c) {
+  const r = reviews[key(f, c)];
+  if (r && r.hash === c.hash) return r.status === 'approved' ? 'signed-off' : 'flagged';
+  if (r) return 'changed';
+  return c.review;
+}
+function ghLink(f, a, b) {
+  if (!R.repo || !R.rev) return '';
+  return `https://github.com/${R.repo}/blob/${R.rev}/${f.path}#L${a}-L${b}`;
+}
+function liveLink(f, c) {
+  if (!f.standalone) return '';
+  const upTo = f.source.split('\n').slice(0, c.codeEnd).join('\n');
+  return 'https://live.lean-lang.org/#code=' + encodeURIComponent(upTo);
+}
+function codeHtml(f, c) {
+  const lines = f.source.split('\n');
+  let out = '';
+  for (let n = c.codeStart; n <= c.codeEnd; n++) {
+    out += `<span class="ln"><i>${n}</i>${esc(lines[n - 1])}</span>`;
+    for (const m of c.messages.filter(m => Math.max(c.codeStart, Math.min(Math.max(m.endLine, m.line), c.codeEnd)) === n))
+      out += `<span class="msg ${esc(m.severity)}"><small>${esc(m.severity === 'information' ? 'output' : m.severity)}, line ${m.line}</small>${esc(m.text)}</span>`;
+  }
+  return out || '<span class="ln"><i></i>(no code)</span>';
+}
+function stateLine(f, c) {
+  const r = reviews[key(f, c)], s = reviewState(f, c);
+  if (r) {
+    const when = r.at ? new Date(r.at).toLocaleString() : '';
+    const stale = r.hash !== c.hash ? ' The code or its output has changed since.' : '';
+    return `${r.status === 'approved' ? 'Signed off' : 'Flagged'} here ${esc(when)}${r.note ? ': “' + esc(r.note) + '”' : ''}.${stale}`;
+  }
+  if (c.signoff) return `Ledger: ${esc(c.signoff.status)} by ${esc(c.signoff.reviewer)} on ${esc(c.signoff.date.slice(0,10))}${c.signoff.note ? ': “' + esc(c.signoff.note) + '”' : ''}${s === 'changed' ? '. Changed since.' : '.'}`;
+  if (dbState === 'none') return 'Sign-off is saved when this page is open on claude.ai. Copy the command below to sign off from a terminal instead.';
+  return 'Not reviewed yet.';
+}
+function render() {
+  const all = R.files.flatMap(f => f.checkpoints.map(c => ({f, c})));
+  const cnt = p => all.filter(p).length;
+  const failing = cnt(x => x.c.result === 'fail') + R.files.filter(f => f.buildError).length;
+  const short = (R.rev || '').slice(0, 7);
+  let h = `<h1>${esc(R.name)}</h1>
+  <p class="meta">${R.repo ? esc(R.repo) + ' at ' : ''}<code>${esc(short)}</code> · checked by Lean ${esc((R.generated || '').replace('T', ' ').replace('Z', ' UTC'))}</p>
+  <div class="tally">
+    <div><b>${all.length}</b>checkpoints</div>
+    <div class="${failing ? 'bad' : ''}"><b>${failing}</b>failing</div>
+    <div><b>${cnt(x => x.c.result === 'warn')}</b>with warnings</div>
+    <div><b>${cnt(x => reviewState(x.f, x.c) === 'signed-off')}</b>signed off</div>
+    <div class="${cnt(x => reviewState(x.f, x.c) === 'flagged') ? 'bad' : ''}"><b>${cnt(x => reviewState(x.f, x.c) === 'flagged')}</b>flagged</div>
+  </div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Checkpoint</th><th>File</th><th>Lean</th><th>Review</th></tr></thead><tbody>
+  ${all.map(({f, c}) => `<tr><td><a href="#${esc(key(f, c))}">${esc(c.title)}</a></td><td><code>${esc(f.module)}</code></td>
+    <td><span class="pill r-${esc(c.result)}">${RES[c.result]}</span></td>
+    <td><span class="v-${reviewState(f, c)}">${REV[reviewState(f, c)]}</span></td></tr>`).join('')}
+  </tbody></table></div>`;
+  for (const f of R.files) {
+    h += `<h2>${esc(f.title)}</h2><p class="meta"><code>${esc(f.path)}</code></p>`;
+    if (f.intro) h += `<div class="intro">${md(f.intro)}</div>`;
+    if (f.buildError) h += `<div class="banner">This file did not build, so nothing below was checked:\n${esc(f.buildError.slice(0, 2000))}</div>`;
+    if (!f.checkpoints.length) h += `<p class="quiet">No checkpoints in this file. Mark one with a module doc that starts <code>## Checkpoint: Title</code>.</p>`;
+    for (const c of f.checkpoints) {
+      const k = key(f, c), gh = ghLink(f, c.docLine, c.codeEnd), live = liveLink(f, c);
+      h += `<section class="cp ${esc(c.result)}" id="${esc(k)}">
+        <header><h3>${esc(c.title)}</h3><span class="pill r-${esc(c.result)}">${RES[c.result]}</span>
+        <span class="v-${reviewState(f, c)}" id="st-${esc(k)}">${REV[reviewState(f, c)]}</span></header>
+        ${c.note ? `<div class="note">${md(c.note)}</div>` : ''}
+        <div class="links">${gh ? `<a href="${esc(gh)}">Source on GitHub</a>` : ''}${live ? `<a href="${esc(live)}">Open in the Lean live editor</a>` : `<span class="meta">Edit and re-run in VS Code: lines ${c.codeStart}–${c.codeEnd}</span>`}<span class="meta">hash <code>${esc(c.hash)}</code></span></div>
+        <pre class="src">${codeHtml(f, c)}</pre>
+        <div class="review">
+          <textarea id="note-${esc(k)}" data-k="${esc(k)}" placeholder="Note for the agent (needed to flag)" aria-label="Review note">${esc(drafts[k] || '')}</textarea>
+          <div class="btns"><button data-act="approved" data-k="${esc(k)}" ${dbState !== 'ready' ? 'disabled' : ''}>Sign off</button>
+          <button class="flag" data-act="flagged" data-k="${esc(k)}" ${dbState !== 'ready' ? 'disabled' : ''}>Flag</button></div>
+          <div class="state" id="sl-${esc(k)}">${stateLine(f, c)}</div>
+          ${dbState === 'none' ? `<pre class="src" style="grid-column:1/-1;padding:8px 12px">lean-checkpoint signoff ${esc(f.path)} ${esc(c.id)} ${esc(c.hash)} approved "$USER"</pre>` : ''}
+        </div></section>`;
+    }
+    if (f.outside.some(m => m.severity !== 'information'))
+      h += `<div class="quiet"><b>Outside the checkpoints:</b>\n${f.outside.filter(m => m.severity !== 'information').map(m => `line ${m.line} ${esc(m.severity)}: ${esc(m.text)}`).join('\n')}</div>`;
+  }
+  const app = document.getElementById('app');
+  const y = scrollY;
+  app.innerHTML = h;
+  scrollTo(0, y);
+}
+let pending = false;
+function rerender() {
+  if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') { pending = true; return; }
+  pending = false; render();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (pending) rerender(); }, 0));
+function find(k) {
+  for (const f of R.files) for (const c of f.checkpoints) if (key(f, c) === k) return {f, c};
+}
+async function save(k, status) {
+  const {c} = find(k);
+  const ta = document.getElementById('note-' + k);
+  const note = ta.value.trim();
+  if (status === 'flagged' && !note) { ta.focus(); ta.placeholder = 'Say what is wrong, then press Flag'; return; }
+  const sl = document.getElementById('sl-' + k);
+  sl.textContent = 'Saving…';
+  try {
+    await db.doc('reviews/' + k).set({hash: c.hash, status, note, at: new Date().toISOString(), module: find(k).f.module, id: c.id});
+    delete drafts[k];
+  } catch (e) { sl.textContent = 'Could not save: ' + (e && e.message || e); }
+}
+if (!R) { document.getElementById('app').innerHTML = '<h1>Checkpoint review</h1><p class="meta">No report in this page.</p>'; }
+else {
+  render();
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]');
+    if (b) save(b.dataset.k, b.dataset.act);
+  });
+  document.addEventListener('input', e => { if (e.target.dataset.k) drafts[e.target.dataset.k] = e.target.value; });
+  const t = setTimeout(() => { if (dbState === 'connecting') { dbState = 'none'; rerender(); } }, 10000);
+  (async () => {
+    try { db = window.claude?.use ? await window.claude.use('db') : null; } catch { db = null; }
+    if (!db) { clearTimeout(t); dbState = 'none'; rerender(); return; }
+    db.collection('reviews').onSnapshot(snap => {
+      clearTimeout(t);
+      reviews = {};
+      for (const d of snap.docs) reviews[d.id] = d.data();
+      dbState = 'ready'; rerender();
+    }, () => { clearTimeout(t); dbState = 'none'; rerender(); });
+  })();
+}
+}
+</script>
+</body>
+</html>
