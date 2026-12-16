@@ -1,8 +1,8 @@
-import LeanTorch.FFI
+import TorchProof.FFI
 
-/-! `leantorch-smoke`: the spike's checks. Each line prints `ok` or the reason it failed. -/
+/-! `torchproof-smoke`: the spike's checks. Each line prints `ok` or the reason it failed. -/
 
-open LeanTorch
+open TorchProof
 
 def close (a b : FloatArray) (tol : Float := 1e-12) : Bool :=
   a.size == b.size && (List.range a.size).all fun i => Float.abs (a[i]! - b[i]!) ≤ tol

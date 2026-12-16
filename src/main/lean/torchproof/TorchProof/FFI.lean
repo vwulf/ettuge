@@ -2,7 +2,7 @@
 # The libtorch binding: raw operations
 
 Each operation calls one function of tch's torch-sys C shim (`torch_api.h`)
-through `ffi/leantorch.c`. A `Tensor` is an opaque Lean object that owns one
+through `ffi/torchproof.c`. A `Tensor` is an opaque Lean object that owns one
 libtorch tensor; Lean's reference counting frees it. A C++ exception inside
 libtorch comes back as an `IO.userError` carrying its message.
 
@@ -11,7 +11,7 @@ Funcformer block and its gradients. The full op set will be generated from the
 shim's header.
 -/
 
-namespace LeanTorch
+namespace TorchProof
 
 private opaque TensorImpl : NonemptyType
 
@@ -86,4 +86,4 @@ def linear (x w : Tensor) (b : Option Tensor := none) : IO Tensor :=
 
 end Tensor
 
-end LeanTorch
+end TorchProof
