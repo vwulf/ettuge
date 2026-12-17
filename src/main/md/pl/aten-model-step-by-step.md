@@ -1,4 +1,4 @@
-# A Lean Model of libtorch, Step by Step: Core ATen, Tier M1
+# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 and M2
 
 *Started Dec 16, 2026 · Vishwas · work in progress*
 
@@ -14,6 +14,7 @@
 - [4. Checkpoint: 142 operations against libtorch](#s4)
 - [5. What writing the model turned up](#s5)
 - [6. What is proved and what is checked](#s6)
+- [7. Tier M2: reductions, indexing and views](#s7)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
 <!-- section-index:end -->
@@ -22,7 +23,7 @@
 
 ProofFormer re-implemented Funcformer in Lean and then checked libtorch against it. This track does the same for libtorch's own operations. Each operation is written in Lean, following ATen's CPU kernel, and the model is checked against libtorch on random inputs. libtorch stays the implementation and keeps responsibility for float correctness and speed. The model says what each operation means, and the check says libtorch computes that.
 
-libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. All 142 agree with libtorch over 1,000 random cases each, and 103 of them agree bit for bit.
+libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. All 200 agree with libtorch over 1,000 random cases each, and 146 of them agree bit for bit. M2 is in [section 7](#s7).
 
 ## 1. A tensor is an index function {#s1}
 
@@ -122,3 +123,49 @@ The next tiers follow the roadmap:
 - **M3:** convolution, pooling, norms and softmax.
 - **M4:** linear algebra, proving the defining property (for example, QR multiplies back to A).
 - **M5:** checking PyTorch's decomposition table against the model.
+
+## 7. Tier M2: reductions, indexing and views {#s7}
+
+M2 adds 58 operations in two files.
+
+**Reductions, scans and sorting** are in `Reduce.lean`. A reduction folds each output entry's *group*: the entries that differ from it only along the reduced axes, taken in row-major order. `get_reduceWith` states that. The `dim` argument works as in torch: none or `[]` means every axis, negative values count from the end, and listing an axis twice is an error.
+
+On top of that, the model fixes which entry each operation picks:
+
+- `argmax`, `max(dim)` and `median` take the first NaN if there is one, otherwise the first extreme value.
+- `cummax` and `cummin` let a later entry win a tie.
+- `sort` puts NaN last.
+
+**Indexing** is in `Index.lean`:
+
+- Reading operations are index rules: `gather`, `index_select`, `take`, and advanced indexing `x[i, :, j]`. When the index axes aren't adjacent, advanced indexing moves them to the front.
+- Writing operations start from a copy of `self` and apply one update per index entry: `scatter` in all its variants, `index_add`, `index_put` and the rest.
+- `as_strided` is the general view: entry `i` is storage entry `offset + Σ iₖ·strideₖ`.
+
+```
+$ .lake/build/bin/aten-model-check 1000
+…
+reduction: 38 of 38 operations agree with libtorch
+indexing: 17 of 17 operations agree with libtorch
+view: 3 of 3 operations agree with libtorch
+all operations agree
+```
+
+libtorch adds in a different order from the model. It vectorises and uses several accumulators, so sums agree to rounding, not bit for bit. The checks allow `1e-13·Σ|x|`, and the worst seen is 1.1e-14 relative. 43 of the 58 operations agree bit for bit.
+
+This tier's first run, and a later run with 3,000 seeds per operation, found these behaviours:
+
+- **Infinite norms.** The ±∞ norms refuse an empty axis, because they have no identity.
+- **Empty `self`.** On an empty `self`, `index_add` and `index_fill` skip checking the index values, but not in every case. `index_add` checks them when `self` has rank 1. `index_fill` fails when it views the index with `self`'s shape and that view isn't empty.
+- **Advanced indexing** checks every index, even when the result is empty.
+- **`logsumexp(x, dim=[])`** with `keepdim=False` fails in libtorch 2.15. It reduces every axis, then tries to add a `[1, …, 1]`-shaped max in place into a 0-dimensional result.
+- **`diff` with `n = 0`** returns its input before checking `dim`.
+- **`masked_fill`** broadcasts `self` up to the mask's shape.
+- **tch's `scatter_reduce`** is the older `scatter(…, reduce="add"|"multiply")`. The newer two-argument op is bound as `_scatter_reduce`.
+
+Where libtorch itself is nondeterministic, the checks avoid it:
+
+- **Ties in sorting.** `sort`, `topk`, `kthvalue` and `median` draw distinct values, so the positions they return are unique.
+- **Colliding writes.** `scatter`, `index_copy` and `put` without accumulation write to distinct targets.
+
+The next tier, M3, builds convolution, pooling, normalisation and softmax on these reductions.
