@@ -18,7 +18,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean or C name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/fd22a67202cffe76116ef9b9e578d27d9bbf5ffd/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/eafd5467ff4b278e50ecfeb65abb44f23603a9f0/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
@@ -54,8 +54,15 @@ exactly, on the nested-vector backend. The later steps are checks on random
 inputs. A flat array backend agrees with it bit for bit. The libtorch backend
 agrees to $4.4\times10^{-16}$ over 200 seeds. torch's autograd agrees with a
 Lean reverse-mode tape to a relative $7.7\times10^{-16}$ over 50 seeds, and the
-tape agrees with finite differences. The paper says which links are proved and
-which are tested, and what that buys.
+tape agrees with finite differences. The same method then extends from one
+block to libtorch's own operations: \emph{aten-model} writes 304 Core ATen
+operations in Lean as index rules, with the formulas ATen's CPU kernels use,
+and checks every one against libtorch on random inputs; all agree, 174 of
+them bit for bit. Writing them turned up behaviours the documentation does
+not state. It also rewrites 58 of PyTorch's decompositions over the model and
+finds ten input domains where what a compiler runs differs from eager
+libtorch. The paper says which links are proved and which are tested, and
+what that buys.
 \end{abstract}
 
 %=============================================================================
@@ -91,6 +98,9 @@ The paper's contributions:
   without Mathlib (\cref{sec:backend}).
 \item A chain from libtorch to the proved definition: which links are theorems
   and which are checks, with the numbers (\cref{sec:chain}).
+\item A Lean model of 304 of libtorch's Core ATen operations and 58 of its
+  decompositions, checked against libtorch, with what the checks found
+  (\cref{sec:model}).
 \end{enumerate}
 
 %=============================================================================
@@ -320,12 +330,193 @@ with $d=32$, $k=16$, $h=64$ take 22\,ms on \nm{Flat} and 4\,ms on \nm{Torch}.
 \nm{Dense}, the nested-vector reference, takes about 3\,s.
 
 %=============================================================================
+\section{A model of libtorch's operations}\label{sec:model}
+%=============================================================================
+
+The chain of \cref{sec:chain} ties seven operations to proved code. The
+binding exposes 2,666. Most of them reduce to PyTorch's Core ATen set of
+about 180 operations \cite{coreaten}, and the rest are defined by
+decompositions into it. The \emph{aten-model} package
+(\texttt{src/main/lean/aten-model}) does for that set what ProofFormer did for
+the block: it writes each operation in Lean and checks libtorch against it. It
+is a model in the sense of a specification that runs. libtorch stays the
+implementation; the model states what its floats compute, which entries each
+operation reads, which arguments it rejects, and what NaN, $\pm0$ and
+$\pm\infty$ do. It is core Lean, with no Mathlib, and it depends on torchproof
+only for its check program.
+
+\subsection{Operations as index rules}
+
+A tensor is a shape and its entries in row-major order. Every operation is
+built with \nm{tabulate}~$s$~$f$, the tensor of shape $s$ whose entry at index
+$i$ is $f\,i$ (\src{aten-model/AtenModel/Tensor.lean}{93}). Its defining
+property, \nm{get\_tabulate} (\src{aten-model/AtenModel/Tensor.lean}{102}),
+is proved from $\nm{unravel}(\nm{ravel}\,i) = i$, so an operation's
+specification is the index rule it is written as. Broadcasting is one
+function, \nm{broadcastShapes} (\src{aten-model/AtenModel/Pointwise.lean}{23}),
+which fails exactly where torch raises. A reduction folds each output entry's
+group of inputs in row-major order (\nm{reduceWith},
+\src{aten-model/AtenModel/Reduce.lean}{54}, with its theorem
+\nm{get\_reduceWith}). Shape operations check their arguments as ATen does,
+then give the index each output entry reads; \nm{data\_reshape}
+(\src{aten-model/AtenModel/Shape.lean}{434}) proves that regrouping axes moves
+no data. Scalar functions are written the way ATen computes them: \nm{fmod}
+exactly, by Sterbenz subtraction (\src{aten-model/AtenModel/Scalar.lean}{53}),
+\nm{expm1} and \nm{log1p} with Kahan's trick, and \nm{round} to even.
+
+The operations came in five tiers, each one PR:
+\begin{itemize}[nosep]
+\item[M1] elementwise functions, 32 shape operations and 9 factories;
+\item[M2] reductions, scans, sorting, gather and scatter, advanced indexing,
+  and strided views (\nm{as\_strided}, \nm{unfold});
+\item[M3] softmax, normalisation, convolution and transposed convolution,
+  pooling, resampling and losses;
+\item[M4] linear algebra: products as index rules, the textbook LAPACK
+  factorisations (LU with partial pivoting, Cholesky, Householder QR), the
+  solvers built on them, and Jacobi methods for \nm{eigh} and the SVD;
+\item[M5] 58 decompositions from \texttt{torch.\_decomp} and
+  \texttt{torch.\_refs} \cite{decomp}, rewritten line by line over the
+  model's operations.
+\end{itemize}
+
+\subsection{The check}
+
+\nm{aten-model-check} draws inputs for each operation and seed and runs them
+on both sides. Values mix ordinary numbers with those where libraries
+disagree: $\pm0$, $\pm\infty$, NaN, halves, $10^{300}$, subnormals, and 710
+and $-745$, where \texttt{exp} overflows and underflows. Shapes have rank 0
+to 4, with size-1 axes for broadcasting and, rarely, empty axes. Arguments
+are sometimes wrong on purpose: dimensions out of range, permutations that
+repeat an axis, sizes that do not add up, shapes that do not broadcast. If one
+side raises an error, the other must too. Otherwise the shapes must be equal
+and each entry NaN on both sides, equal, or within
+$10^{-14} + 10^{-12}\,|t|$ of libtorch's $t$. Sums, convolutions and
+factorisations scale the tolerance by $\sum|x|$ or by the problem's condition,
+since libtorch adds in a different order.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Tier & Operations & Agree & Bit for bit \\
+\midrule
+M1 elementwise & 101 & 101 & 64 \\
+M1 shape & 32 & 32 & 32 \\
+M1 factories & 9 & 9 & 7 \\
+M2 reductions, scans, sorting & 38 & 38 & 24 \\
+M2 indexing & 17 & 17 & 16 \\
+M2 views & 3 & 3 & 3 \\
+M3 softmax, norms, convolution, pooling, resampling & 47 & 47 & 20 \\
+M3 losses & 9 & 9 & 0 \\
+M4 linear algebra & 48 & 48 & 8 \\
+\midrule
+M5 decompositions against libtorch & 58 & 58$^\ast$ & 23 \\
+M5 decompositions against the model & 48 & 48 & 43 \\
+\bottomrule
+\end{tabular}
+\caption{aten-model against libtorch 2.15.0 on the CPU, 1,000 seeds per
+operation; a 3,000-seed run also agrees everywhere, and CI runs 500.
+$^\ast$Outside ten documented input domains (\cref{sec:decomp}).}
+\label{tab:model}
+\end{table}
+
+All 304 operations agree (\cref{tab:model}). Where they are not bit for bit
+equal, the difference is usually one or two units in the last place, SLEEF's
+vectorised functions against glibc's. The larger ones have a named cause:
+\texttt{erfc} at large $x$ ($1.3\times10^{-13}$, from rounding $x^2$),
+\texttt{gelu} where $1+\mathrm{erf}$ cancels ($1.5\times10^{-11}$),
+\texttt{lerp} and \texttt{addcmul} (libtorch fuses the multiply--add), and
+the eigen- and singular vectors, whose differences scale with the inverse
+gap between eigenvalues.
+
+\subsection{What writing the model found}
+
+An operation has to be specified completely before it can be run, so the
+model's edge cases had to be decided, and the check decided them against
+libtorch. Some of the behaviours it turned up:
+\begin{itemize}[nosep]
+\item \texttt{torch.sign(NaN)} is 0; \texttt{clamp} gives NaN when either
+  bound is NaN; \texttt{argmax}, \texttt{max(dim)} and \texttt{median} take
+  the first NaN, while \texttt{cummax} lets a later entry win a tie.
+\item \texttt{logsumexp(x, dim=[])} without \texttt{keepdim} raises in
+  libtorch 2.15: it adds a $[1,\ldots,1]$-shaped maximum in place into a
+  0-dimensional result.
+\item \texttt{binary\_cross\_entropy\_with\_logits} must be written with
+  ATen's \texttt{log\_sigmoid}, $\min(x,0)-\mathrm{log1p}(e^{-|x|})$; the
+  textbook stable form gives NaN at $x=-\infty$ where libtorch gives
+  $-\infty$.
+\item Some checks live in Python, not ATen: ATen's \texttt{batch\_norm}
+  normalises a single value that \texttt{F.batch\_norm} refuses.
+\item \texttt{addmv} with an $m\times0$ matrix returns $\beta\cdot$\texttt{self}
+  without broadcasting it; \texttt{linalg.cond} of an empty matrix is 0
+  whatever its shape; \texttt{lu\_factor}, but not \texttt{lu}, raises on an
+  exactly zero pivot.
+\item For a subnormal divisor, libtorch's vectorised \texttt{fmod} returns NaN
+  while its scalar tail returns the exact remainder, so the answer depends on
+  where the entry sits in the tensor. The model is C's \texttt{fmod}, and the
+  check skips those divisors.
+\end{itemize}
+Some things cannot be compared: libtorch does not promise an order for ties
+in \texttt{sort} or for colliding writes in \texttt{scatter}, so those checks
+draw distinct values; and Lean's \nm{Float.toBits} canonicalises NaN, so the
+sign of a NaN cannot be stated.
+
+\subsection{Decompositions}\label{sec:decomp}
+
+\texttt{torch.compile} and \texttt{torch.export} do not run most operations
+as eager libtorch does; they run their decompositions, Python functions over
+a smaller operator set. M5 rewrites 58 of them over the model, each citing the
+Python line it follows (silu, for instance, is
+\src{aten-model/AtenModel/Decomp.lean}{107}), and runs each two ways.
+Against the model, 43 of 48 are bit for bit: the model was written from
+ATen's kernels, and most kernels compute their decomposition's formula in the
+same order. The five that are not differ in an association or in dividing
+where the decomposition multiplies by a reciprocal. Against eager libtorch,
+all 58 agree within rounding outside ten input domains where the
+decomposition computes something else. Among them: \texttt{var\_mean}'s
+eager Welford update makes the \emph{mean} NaN when a group holds an
+infinity, where the decomposition's \texttt{sum/n} is $\pm\infty$;
+\texttt{binary\_cross\_entropy}'s decomposition returns NaN for inputs outside
+$[0,1]$ that eager refuses; \texttt{embedding} with a 2-D index wraps negative
+indices that eager rejects; and \texttt{hardsigmoid} has two decompositions,
+one bit for bit eager and one within $7.3\times10^{-13}$. The check knows these
+domains, counts what falls in them as a known divergence, and fails on any
+other disagreement. A compiled model whose inputs reach one of them computes a
+different function from the eager one.
+
+\subsection{What is proved}
+
+The proofs are about indices: an operation reads the entries its rule says, a
+reduction folds exactly its group, regrouping axes moves no data. For M5 they
+cover views, where a decomposition is most likely to read the wrong entry. A
+contiguous tensor's own strides put every index at its row-major offset
+(\nm{offsetOf\_strides}, \src{aten-model/AtenModel/Decomp.lean}{551}), so
+\texttt{as\_strided(shape, stride(), 0)} is the identity view; and the
+decomposition of \texttt{narrow} into \texttt{as\_strided} reads, at every
+output index, the entry the model's \texttt{narrow} reads
+(\nm{narrow\_reads\_same}, \src{aten-model/AtenModel/Decomp.lean}{589}).
+Whether two orders of floating-point operations round alike cannot be proved
+in core Lean, where \texttt{Float} arithmetic is opaque; the check runs them.
+For linear algebra, the same LU code runs on exact rationals, and
+\texttt{\#guard}s check on every build that $PLU=A$, $AA^{-1}=I$, $AX=B$ and
+$\det(AB)=\det A\det B$ hold exactly on fixed matrices
+(\src{aten-model/AtenModel/Exact.lean}{41}--70). That pins the algorithm down
+as the textbook one; proving the properties for every matrix needs Mathlib.
+
+%=============================================================================
 \section{Limitations and next steps}\label{sec:limits}
 %=============================================================================
 
 \begin{itemize}[nosep]
 \item Nothing about libtorch is proved, and the generated layer is untyped.
-  Only the seven operations of the backend are tied to proved code.
+  Only the seven operations of the backend are tied to proved code; the 304
+  operations of aten-model are tied to a model whose index rules are proved
+  but whose arithmetic is only checked.
+\item aten-model covers 58 of about 700 registered decompositions. Backward
+  formulas (\texttt{*\_backward}), checked against libtorch's autograd, are
+  the next tier and are in review. Convolution, pooling and upsampling
+  backwards follow, then Mathlib proofs of the linear-algebra properties over
+  $\mathbb{Q}$ or $\mathbb{R}$.
 \item \nm{run} hides \texttt{IO} behind a pure interface. That is sound only
   because the operations it wraps allocate a fresh result and mutate nothing.
 \item The backend is \texttt{Float64} on the CPU. Apple's GPU (MPS) has no
@@ -365,20 +556,22 @@ proofs.
 %=============================================================================
 
 \paragraph{Code and checks.} The code is in the ettuge repository, under
-\texttt{src/main/lean/torchproof}, \texttt{src/main/lean/proofformer} and
-\texttt{src/main/lean/proofformer-torch}, with Lean~4.36.0, libtorch 2.15.0
-and \texttt{tch} commit \texttt{b02073c}. CI builds all three and runs every
+\texttt{src/main/lean/torchproof}, \texttt{src/main/lean/proofformer},
+\texttt{src/main/lean/proofformer-torch} and \texttt{src/main/lean/aten-model},
+with Lean~4.36.0, libtorch 2.15.0
+and \texttt{tch} commit \texttt{b02073c}. CI builds all four and runs every
 check named above. The numbers in this paper are from those runs. Links point
 to one commit.
 
 \paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude
-Code, wrote the binding, the generator, the backend, the checks and this
-draft, following a plan agreed with the author. The author chose the
+Code, wrote the binding, the generator, the backend, the model of Core ATen,
+the checks and this draft, following a plan agreed with the author. The author chose the
 direction (a tch-style binding rather than a verified one, the names
-torchproof and ProofFormer, and the validation track) and reviewed and merged
+torchproof and ProofFormer, the validation track, and a Lean model of
+libtorch that leaves correctness and speed to the library) and reviewed and merged
 each change. The proofs cited are checked by Lean; the prose is not.
 
-\begin{thebibliography}{9}
+\begin{thebibliography}{99}
 \bibitem{laakkonen} T.~Laakkonen. \emph{Generalized Transformers from
   Applicative Functors}. Cybercat Institute blog, 2025.
   \url{https://cybercat.institute/2025/02/12/transformers-applicative-functors/}
@@ -390,6 +583,10 @@ each change. The proofs cited are checked by Lean; the prose is not.
   \url{https://github.com/lean-dojo/TorchLean}
 \bibitem{scilean} T.~Skřivan. \emph{SciLean}.
   \url{https://github.com/lecopivo/SciLean}
+\bibitem{coreaten} PyTorch. \emph{IRs: Core Aten IR}.
+  \url{https://docs.pytorch.org/docs/stable/torch.compiler_ir.html}
+\bibitem{decomp} PyTorch. \texttt{torch/\_decomp/decompositions.py} and
+  \texttt{torch/\_refs}, v2.15. \url{https://github.com/pytorch/pytorch}
 \bibitem{csmith} X.~Yang, Y.~Chen, E.~Eide and J.~Regehr. Finding and
   understanding bugs in C compilers. \emph{PLDI}, 2011.
 \end{thebibliography}
