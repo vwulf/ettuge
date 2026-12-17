@@ -1,0 +1,69 @@
+name: aten-model — a Lean model of Core ATen, checked against libtorch (CPU)
+
+# Builds torchproof's shim, then src/main/lean/aten-model, and runs
+# aten-model-check: every modelled Core ATen operation against libtorch on
+# random inputs (500 seeds each). The model's proofs are core Lean and are
+# checked by the same build. No Mathlib.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/aten-model/**"
+      - "src/main/lean/torchproof/**"
+      - ".github/workflows/aten-model-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/aten-model/**"
+      - "src/main/lean/torchproof/**"
+      - ".github/workflows/aten-model-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: src/main/lean/aten-model
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/aten-model
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Restore libtorch and the compiled shim
+        id: shim
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            src/main/lean/torchproof/.lake/libtorch
+            src/main/lean/torchproof/.lake/tch
+            src/main/lean/torchproof/.lake/shim
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
+          restore-keys: torchproof-shim-v1-
+
+      - name: Fetch libtorch and build the shim
+        working-directory: src/main/lean/torchproof
+        run: ./scripts/build-shim.sh
+
+      - name: Build
+        run: lake build
+
+      - name: Check the model against libtorch
+        run: .lake/build/bin/aten-model-check 500

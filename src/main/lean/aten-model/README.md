@@ -1,0 +1,125 @@
+# aten-model: a Lean model of libtorch's Core ATen
+
+Roadmap track **M**, tier **M1**. ProofFormer re-implemented Laakkonen's
+Funcformer in Lean, proved things about it, and then checked libtorch against it
+through torchproof. This package does the same for libtorch's own operations. It
+writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
+and checks it against libtorch on random inputs.
+
+The result is a model of what each operation means: which entries it reads, how
+it broadcasts, which arguments it rejects, how it rounds, and what NaN, ±0 and ±∞
+do. libtorch stays the implementation. The model doesn't replace libtorch's floats
+or its speed; it states what they compute.
+
+- `AtenModel/Tensor.lean`: a tensor is a shape and its entries in row-major order.
+  Every operation is built with `tabulate s f`, whose entry at index `i` is `f i`.
+  That fact, `get_tabulate`, is proved (from `unravel (ravel i) = i`), along with
+  `ext_get` (a tensor is its shape and its entries). So each operation's spec is
+  the index rule it is written as.
+- `AtenModel/Scalar.lean`: the scalar functions, as ATen computes them.
+  - `fmod` is computed exactly, by Sterbenz subtraction.
+  - `erf` is a positive-term series and `erfc` a continued fraction.
+  - `expm1` and `log1p` use Kahan's trick.
+  - `round` rounds halves to even, unlike `Float.round`.
+  - `remainder` and floor division follow Python, built on `fmod` the way ATen does.
+  - `pow` replaces some exponents with cheaper exact operations, as ATen does.
+  - `lerp` uses two formulas so both ends are exact.
+- `AtenModel/Pointwise.lean`: `map`, and `zipWith` and `zipWith3` with torch's
+  broadcasting. `broadcastShapes` fails exactly where torch raises an error.
+  Proofs: `get_map`, `get_zipWithCore`, `map_map`, `broadcastShapes_self`.
+- `AtenModel/Shape.lean`: 32 shape operations and 9 factories. Each checks its
+  arguments the way ATen does, then gives the index each output entry reads.
+  - Regrouping axes: reshape, view, flatten, unflatten, squeeze, unsqueeze.
+  - Permuting axes: permute, transpose, t, movedim.
+  - Broadcasting: expand, broadcast_to.
+  - Joining and splitting: cat, stack, split, chunk, unbind.
+  - Selecting: narrow, select, slice.
+  - Rearranging: flip, roll, repeat, tile, constant_pad_nd, tril, triu, diagonal.
+  - Factories: full, zeros, ones, eye, arange, linspace.
+  - Proofs: `data_reshape` (regrouping keeps the row-major data) and
+    `get_permuteCore`.
+- `Check.lean`: `aten-model-check [seeds]` runs all 142 operations against
+  libtorch through torchproof.
+
+## What the check does
+
+For each operation and seed, the check draws inputs:
+
+- **Values.** Ordinary values are mixed with the ones where libraries differ:
+  ±0, ±∞, NaN, halves, 1e300, subnormals, and 710 and −745 (where `exp`
+  overflows and underflows).
+- **Shapes.** Shapes have rank 0 to 4. They include axes of size 1, for
+  broadcasting, and, rarely, empty axes.
+- **Arguments.** Dimensions are sometimes out of range, permutations repeat an
+  axis, sizes don't add up, and shapes don't broadcast.
+
+Then it compares the model with libtorch:
+
+- If one side raises an error, the other must raise one too.
+- Otherwise the shapes must be equal, and every entry must be NaN on both sides,
+  equal, or within `1e-14 + 1e-12·|torch|`.
+
+## Results
+
+These results are for 1,000 seeds per operation on the cloud container's CPU,
+with torch 2.15.0. The run takes about a minute; CI runs 500 seeds.
+
+| | Operations | Agree with libtorch | Bit for bit |
+| --- | --- | --- | --- |
+| Elementwise | 101 | 101 | 64 |
+| Shape | 32 | 32 | 32 |
+| Factories | 9 | 9 | 7 |
+
+Where the model and libtorch aren't bit for bit equal, the difference is one or
+two units in the last place: SLEEF's vectorised libm against glibc's. A few are
+larger:
+
+- `erfc` at large x: 1.3e-13, from rounding x².
+- `gelu` where `1 + erf` cancels: 1.5e-11.
+- `lerp` and `addcmul`: 1e-13, because libtorch fuses the multiply-add.
+- `arange` and `linspace` near zero: the absolute difference is under 1e-14.
+
+Writing the model against libtorch turned up these behaviours:
+
+- **Rounding.** `torch.round` rounds halves to even.
+- **NaN and signs.** `torch.sign(NaN)` is 0. `clamp` gives NaN when the input
+  or either bound is NaN. `log1p(-∞)` is NaN.
+- **`roll`.** On an empty tensor, `roll` skips its dimension checks.
+- **0-dimensional tensors.** `transpose` and `flatten` check dimensions against
+  rank 1. `squeeze` rejects a repeated dimension.
+- **`constant_pad_nd`.** It removes negative padding first, one side at a time,
+  so `[1, -2]` on an axis of size 1 is an error even though the final size is 0.
+
+Two things the model doesn't cover:
+
+- **libtorch's vectorised `fmod`.** For a divisor below 2⁻¹⁰²², libtorch's
+  vectorised `fmod` (SLEEF) returns NaN, while its scalar loop returns the exact
+  remainder. So libtorch's answer depends on where the entry sits in the tensor.
+  The model is C's `fmod`, and the checks skip subnormal divisors for `fmod`,
+  `remainder` and floor division.
+- **The sign of a NaN.** Lean's `Float.toBits` canonicalises NaNs, so `signbit`
+  and `copysign` at NaN can't be stated, and their checks skip NaN.
+
+## What is proved and what is checked
+
+The proofs are in core Lean, with no Mathlib, and every build checks them. They
+are about indices: each operation reads the entries its rule says, and
+regrouping axes moves no data. Whether a scalar function is right, for example
+whether `erf` approximates the error function, is checked against libtorch, not
+proved. A proof over the reals would need Mathlib, and that is for a later tier.
+
+## Build
+
+```bash
+(cd ../torchproof && ./scripts/build-shim.sh)   # libtorch and the shim, once
+lake build
+.lake/build/bin/aten-model-check 1000
+```
+
+## Next
+
+- **M2.** Reductions (sum, mean, max, argmax, var, cumsum), indexing (index_select,
+  gather, scatter, index_put) and strided views.
+- **M3.** conv, pooling, norms and softmax.
+
+Each new operation gets an index rule here and a case in `Check.lean`.

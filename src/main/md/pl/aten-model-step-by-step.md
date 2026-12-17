@@ -1,0 +1,124 @@
+# A Lean Model of libtorch, Step by Step: Core ATen, Tier M1
+
+*Started Dec 16, 2026 · Vishwas · work in progress*
+
+> The code is in [`src/main/lean/aten-model`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/aten-model). Every result on this page comes from `aten-model-check`, which CI runs on each change. The check fails the build if any operation disagrees with libtorch. The model builds on [torchproof](torchproof-step-by-step), the Lean binding to libtorch.
+
+<!-- section-index:begin -->
+## Contents {#contents}
+
+- [Summary](#summary)
+- [1. A tensor is an index function](#s1)
+- [2. Scalars, the way ATen computes them](#s2)
+- [3. Broadcasting and the shape operations](#s3)
+- [4. Checkpoint: 142 operations against libtorch](#s4)
+- [5. What writing the model turned up](#s5)
+- [6. What is proved and what is checked](#s6)
+
+*Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
+<!-- section-index:end -->
+
+## Summary {#summary}
+
+ProofFormer re-implemented Funcformer in Lean and then checked libtorch against it. This track does the same for libtorch's own operations. Each operation is written in Lean, following ATen's CPU kernel, and the model is checked against libtorch on random inputs. libtorch stays the implementation and keeps responsibility for float correctness and speed. The model says what each operation means, and the check says libtorch computes that.
+
+libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. All 142 agree with libtorch over 1,000 random cases each, and 103 of them agree bit for bit.
+
+## 1. A tensor is an index function {#s1}
+
+A tensor in the model is a shape and its entries in row-major order. Every operation is written as an index rule: for each output index, the input entries it reads. `tabulate s f` turns such a rule into the array.
+
+One theorem makes that sound. Reading index `i` of `tabulate s f` gives `f i`:
+
+```lean
+theorem get_tabulate [Inhabited α] {s i : List Nat} (f : List Nat → α) (h : Valid s i) :
+    (tabulate s f).get i = f i
+```
+
+Its proof rests on `unravel s (ravel s i) = i`: turning an index into a row-major offset and back returns the index. With `ext_get`, a tensor is determined by its shape and its entries. Each operation's spec is then the rule it was written with. The proofs are in core Lean, with no Mathlib, and every build checks them.
+
+## 2. Scalars, the way ATen computes them {#s2}
+
+Most elementwise operations are one libm call, and Lean's `Float` already has those. The rest are written out from ATen's kernels, because the point of the model is to say *which* formula libtorch uses:
+
+- **`fmod`** is not in Lean, so it is computed exactly. Each step subtracts the largest `y·2ᵏ` that fits. By Sterbenz's lemma that subtraction is exact, and the remainder at least halves each step.
+- **`erf` and `erfc`.** `erf` is a series whose terms are all positive, so nothing cancels. `erfc` is a continued fraction past 2, where `1 - erf` would cancel.
+- **`expm1` and `log1p`** use Kahan's trick: the rounding error of `exp` or `log` cancels between the two halves.
+- **`round`** rounds halves to even, which is C's `nearbyint`. Lean's `Float.round` rounds them away from zero instead.
+- **`remainder` and floor division** follow Python's `%` and `//`. They are built on `fmod` exactly as ATen's `div_floor_floating` builds them.
+- **`pow` with a scalar exponent** first checks for 2, 3, 0.5, −0.5, −1 and −2 and uses multiplication, `sqrt` or division for those, as ATen does. Only other exponents go to `pow`.
+- **`lerp`** uses two formulas, chosen by the weight, so that both ends come out exact.
+
+## 3. Broadcasting and the shape operations {#s3}
+
+`broadcastShapes` is torch's rule. Shapes are aligned at their last axis. A missing leading axis counts as size 1, and an axis of size 1 stretches to match. The rule fails exactly where torch raises its error. `zipWith` reads each argument at its broadcast index, and `get_zipWithCore` states that.
+
+The 32 shape operations first check their arguments the way ATen does, and return torch's error where torch raises one. Then each gives the input index that every output entry reads. The operations that only regroup axes (reshape, view, flatten, unflatten, squeeze and unsqueeze) keep the row-major data unchanged, and `data_reshape` proves it for reshape. That is exactly what torch does for a contiguous tensor.
+
+## 4. Checkpoint: 142 operations against libtorch {#s4}
+
+`aten-model-check` draws random inputs for each operation and runs the model and libtorch on them:
+
+- **Values.** Ordinary values are mixed with the ones where libraries differ: ±0, ±∞, NaN, halves, 1e300, subnormals, and the points where `exp` overflows and underflows.
+- **Shapes.** Shapes have rank 0 to 4. Some axes have size 1, and a few are empty.
+- **Arguments.** Some arguments are invalid on purpose: dimensions out of range, repeated axes in a permutation, sizes that don't add up, and shapes that don't broadcast.
+- **Errors.** If one side raises an error, the other must raise one too.
+- **Values.** Otherwise the shapes must match, and every entry must be NaN on both sides, equal, or within `1e-14 + 1e-12·|torch|`.
+
+```
+$ .lake/build/bin/aten-model-check 1000
+aten-model-check: 142 operations, 1000 seeds each, rtol 1.0e-12, atol 1.0e-14
+ok   elementwise  sign                       agree 1000, both raise 0, max rel err 0
+ok   elementwise  erf                        agree 1000, both raise 0, max rel err 1.6e-15
+ok   elementwise  erfc                       agree 1000, both raise 0, max rel err 1.3e-13
+ok   elementwise  round                      agree 1000, both raise 0, max rel err 0
+ok   elementwise  clamp                      agree 1000, both raise 0, max rel err 0
+ok   elementwise  remainder                  agree 973, both raise 27, max rel err 0
+ok   elementwise  fmod                       agree 971, both raise 29, max rel err 0
+ok   shape        reshape                    agree 976, both raise 24, max rel err 0
+ok   shape        cat                        agree 735, both raise 265, max rel err 0
+ok   shape        roll                       agree 817, both raise 183, max rel err 0
+ok   shape        constant_pad_nd            agree 898, both raise 102, max rel err 0
+…
+elementwise: 101 of 101 operations agree with libtorch
+shape: 32 of 32 operations agree with libtorch
+factory: 9 of 9 operations agree with libtorch
+all operations agree
+```
+
+(Rows are excerpted. The full run prints one row per operation.)
+
+103 operations agree bit for bit, including all 32 shape operations. The rest differ by one or two units in the last place, because libtorch uses SLEEF's vectorised libm and the model uses glibc. A few differ by more:
+
+- `erfc` at large x: 1.3e-13, from rounding x².
+- `gelu` where `1 + erf` cancels: 1.5e-11.
+- `lerp` and `addcmul`: 1e-13, because libtorch fuses the multiply-add.
+
+## 5. What writing the model turned up {#s5}
+
+The first run agreed on 133 of the 142 operations. Each disagreement was a fact about libtorch that the first draft of the model got wrong:
+
+- **NaN.** `clamp` gives NaN when a *bound* is NaN, not only when the input is. `log1p(-∞)` is NaN, not −∞.
+- **`roll`.** On an empty tensor, `roll` returns at once and never checks its dimensions.
+- **0-dimensional tensors.** `transpose` and `flatten` still check their dimensions, against rank 1. `squeeze` still rejects a dimension listed twice.
+- **`constant_pad_nd`.** It removes negative padding first, one side at a time. So padding `[1, -2]` on an axis of size 1 is an error, even though the final size would be 0.
+
+Two behaviours stay outside the model on purpose:
+
+- **libtorch's vectorised `fmod`.** For a divisor below 2⁻¹⁰²², SLEEF's `fmod` returns NaN, while libtorch's scalar loop returns the exact remainder. So for the same inputs, libtorch's answer depends on where the entry falls in the tensor. The model is C's `fmod`, and the checks skip those divisors.
+- **The sign of a NaN.** Lean canonicalises NaNs in `Float.toBits`, so the model can't state `signbit` or `copysign` at NaN.
+
+## 6. What is proved and what is checked {#s6}
+
+**Proved:** the index facts. Each operation reads the entries its rule names, broadcasting reads the broadcast index, and regrouping axes moves no data. These proofs are in core Lean and are checked on every build.
+
+**Checked against libtorch:** everything about values. That covers the scalar formulas, the argument checks and the edge cases.
+
+**Not yet proved:** that a scalar function is right over the reals, for example that `erf` approximates the error function. That needs Mathlib, and it comes in a later tier for the operations where it matters.
+
+The next tiers follow the roadmap:
+
+- **M2:** reductions, indexing, gather and scatter, and strided views.
+- **M3:** convolution, pooling, norms and softmax.
+- **M4:** linear algebra, proving the defining property (for example, QR multiplies back to A).
+- **M5:** checking PyTorch's decomposition table against the model.

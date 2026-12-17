@@ -173,6 +173,7 @@ jobs:
           cp src/main/md/pl/proofformer-paper.pdf docs/FP/funcformer-paper.pdf
           cp src/main/md/pl/torchproof-paper.pdf docs/FP/
           cp src/main/md/pl/torchproof-step-by-step.md docs/FP/
+          cp src/main/md/pl/aten-model-step-by-step.md docs/FP/
           cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
@@ -1040,6 +1041,7 @@ jobs:
               ('lean-stack.md', 'The Lean Stack: Effects to Tensors', 4, [], [
                   ('docs/FP/ele-effects.md',              'Effects, Provably: Ele (WIP)', 1),
                   ('docs/FP/torchproof-step-by-step.md',  'torchproof, Step by Step', 2),
+                  ('docs/FP/aten-model-step-by-step.md',  'A Lean Model of libtorch (WIP)', 3),
               ]),
           ]
 
