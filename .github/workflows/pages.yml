@@ -228,6 +228,16 @@ jobs:
           mkdir -p docs/Essays
           cp src/main/md/essays/*.md docs/Essays/
 
+      - name: Copy Podcasts into docs/Podcasts/
+        run: |
+          rm -rf docs/Podcasts || true
+          mkdir -p docs/Podcasts
+          cp src/main/podcasts/README.md docs/Podcasts/index.md
+          for d in src/main/podcasts/*/; do
+            slug=$(basename "$d")
+            cp "$d/README.md" "docs/Podcasts/$slug.md"
+          done
+
       - name: Copy Tinkering posts into docs/Tinkering/
         run: |
           rm -rf docs/Tinkering || true
@@ -1061,6 +1071,53 @@ jobs:
                           write_fm(apath, title=atitle, parent=htitle, grand_parent=ESS_TITLE,
                                    nav_order=aorder)
 
+          # ── Pass 6a2: Podcasts sidebar ────────────────────────────────────────────
+          # Pages come from src/main/podcasts/*/README.md (copied above). Links to the
+          # scripts and other repo files become GitHub links; folder links become pages.
+          PODDIR    = 'docs/Podcasts'
+          POD_TITLE = 'Podcasts'
+          POD_GH    = 'https://github.com/vwulf/ettuge/blob/master/src/main/podcasts'
+          POD_TREE  = 'https://github.com/vwulf/ettuge/tree/master/src/main'
+          # (slug, sidebar title, nav_order)
+          PODCASTS = [
+              ('pingala',      'Piṅgala',         1),
+              ('no-magic',     'No Magic',        2),
+              ('zero-mystery', 'Sonne',           3),
+              ('akshara',      'ಅಕ್ಷರ (Akshara)', 4),
+              ('madhava',      "Mādhava's Pi",    5),
+              ('bhaskara',     "Bhāskara's 0/0",  6),
+          ]
+
+          def pod_links(body, slug=None):
+              # ../lean/ele/ and other parent-relative repo paths
+              body = re.sub(r'\]\(\.\./(lean/[^)]*)\)', lambda m: f']({POD_TREE}/{m.group(1)})', body)
+              # sibling podcast folders: ../zero-mystery/ or zero-mystery/
+              body = re.sub(r'\]\((?:\.\./)?([a-z-]+)/\)', r'](\1)', body)
+              # files in the podcasts tree: scripts, episodes.json
+              prefix = f'{POD_GH}/{slug}/' if slug else f'{POD_GH}/'
+              body = re.sub(r'\]\(([\w.-]+\.(?:txt|json))\)', lambda m: f']({prefix}{m.group(1)})', body)
+              return body
+
+          if os.path.isdir(PODDIR):
+              idx_path = os.path.join(PODDIR, 'index.md')
+              if os.path.exists(idx_path):
+                  with open(idx_path, encoding='utf-8') as f:
+                      body = pod_links(strip_fm(f.read()))
+                  with open(idx_path, 'w', encoding='utf-8') as f:
+                      f.write(fm(title=POD_TITLE, nav_order=1.7, has_children=True))
+                      f.write(body)
+                  sidebar_files.add(idx_path)
+              for slug, title, order in PODCASTS:
+                  fpath = os.path.join(PODDIR, f'{slug}.md')
+                  if not os.path.exists(fpath):
+                      continue
+                  with open(fpath, encoding='utf-8') as f:
+                      body = pod_links(strip_fm(f.read()), slug)
+                  with open(fpath, 'w', encoding='utf-8') as f:
+                      f.write(fm(title=title, parent=POD_TITLE, nav_order=order))
+                      f.write(body)
+                  sidebar_files.add(fpath)
+
           # ── Pass 6b: Tinkering sidebar ────────────────────────────────────────────
           TINKDIR   = 'docs/Tinkering'
           TINK_TITLE = 'Tinkering'
@@ -1330,7 +1387,7 @@ jobs:
                                   **({'redirect_from': [f'/Deep-Dives/{stem}', f'/Deep-Dives/{stem}.html']} if moved else {})})
 
           # ── Pass 8: nav_exclude all remaining .md files in all docs/ sections ─────
-          for scan_root in [KANNADADIR, FPDIR, ESSDIR, TINKDIR, REFLDIR, DEEPDIR]:
+          for scan_root in [KANNADADIR, FPDIR, ESSDIR, PODDIR, TINKDIR, REFLDIR, DEEPDIR]:
               if not os.path.isdir(scan_root):
                   continue
               for walk_root, dirs, files in os.walk(scan_root):
