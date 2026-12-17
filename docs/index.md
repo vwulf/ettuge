@@ -7,6 +7,8 @@ nav_order: 1
 
 ettuge is a personal knowledge garden at the intersection of language, computation and close reading, held together by curiosity about how structure gives rise to meaning.
 
+**Sections:** [Recent](#recent) · [Essays](#essays) · [Podcasts](#podcasts) · [Deep Dives](#deep-dives) · [ಕನ್ನಡ](#ಕನ್ನಡ--language-and-dns-bhat) · [CS & AI](#cs--ai) · [Books](#books) · [Karate](#karate) · [Reflection](#reflection) · [Tinkering](#tinkering) · [日本語](#日本語)
+
 ---
 
 ## Recent
