@@ -39,7 +39,7 @@ lean_lib EleTts where
 lean_exe «ele-tts» where
   root := `EleTts.Main
 
--- LLMs, tools and MCP, built on Ele: the base for a Lean kyo-lambda.
+-- LLMs, tools and MCP, built on Ele: the base for ele-λ.
 @[default_target]
 lean_lib EleAi where
   globs := #[.andSubmodules `EleAi]
