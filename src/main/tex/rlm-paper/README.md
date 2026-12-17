@@ -1,6 +1,6 @@
 # λ-RLM in Lean — LaTeX source
 
-The paper on [`EleRlm`](../../lean/ele/EleRlm), the port of kyo-lambda-rlm to Lean on Ele: the planner's laws (SPLIT, the recursion tree, termination, the leaf bound of the λ-RLM paper's Theorem 1) with each proof read from its Lean declaration and linked to its line, then the executor and the tests that carry over what the Scala reproduction learned from real models.
+The paper on [`EleRlm`](../../lean/ele/EleRlm), ele-λ, the port of kyo-lambda-rlm to Lean on Ele: the planner's laws (SPLIT, the recursion tree, termination, the leaf bound of the λ-RLM paper's Theorem 1) with each proof read from its Lean declaration and linked to its line, then the executor and the tests that carry over what the Scala reproduction learned from real models.
 
 - Published PDF: [`src/main/md/pl/rlm-paper.pdf`](../../md/pl/rlm-paper.pdf), served at <https://vwulf.github.io/ettuge/FP/rlm-paper.pdf>
 - Hub entry: [The Lean Stack](../../md/essays/lean-stack.md)

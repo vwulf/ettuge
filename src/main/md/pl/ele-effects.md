@@ -113,7 +113,7 @@ The paper above, told as a story: from containers and trees, through handlers an
 
 ### 3. Vertical: agents
 
-Interoperating with language models and tools as Kyo's `kyo-ai` does, as typed effects with structured outputs. How [kyo-lambda-rlm](https://github.com/vwulf/kyo-lambda-rlm) carries category theory end to end, from combinators to the recursive executor, and why it is better expressed in Ele: the executor's termination is checked by the compiler, and a bound on model calls can be proved by a handler that counts them.
+Interoperating with language models and tools as Kyo's `kyo-ai` does, as typed effects with structured outputs. How [kyo-lambda-rlm](https://github.com/vwulf/kyo-lambda-rlm) carries category theory end to end, from combinators to the recursive executor, and why it is better expressed in Ele, as [ele-λ](../Essays/lean-stack): the executor's termination is checked by the compiler, and a bound on model calls can be proved by a handler that counts them.
 
 ### 4. Vertical: radio talk-show scripts
 
