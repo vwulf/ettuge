@@ -1,4 +1,4 @@
-# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 and M2
+# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M3
 
 *Started Dec 16, 2026 · Vishwas · work in progress*
 
@@ -15,6 +15,7 @@
 - [5. What writing the model turned up](#s5)
 - [6. What is proved and what is checked](#s6)
 - [7. Tier M2: reductions, indexing and views](#s7)
+- [8. Tier M3: the neural-network layer](#s8)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
 <!-- section-index:end -->
@@ -23,7 +24,7 @@
 
 ProofFormer re-implemented Funcformer in Lean and then checked libtorch against it. This track does the same for libtorch's own operations. Each operation is written in Lean, following ATen's CPU kernel, and the model is checked against libtorch on random inputs. libtorch stays the implementation and keeps responsibility for float correctness and speed. The model says what each operation means, and the check says libtorch computes that.
 
-libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. All 200 agree with libtorch over 1,000 random cases each, and 146 of them agree bit for bit. M2 is in [section 7](#s7).
+libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. All 256 agree with libtorch over 1,000 random cases each, and 166 of them agree bit for bit. M2 is in [section 7](#s7) and M3 in [section 8](#s8).
 
 ## 1. A tensor is an index function {#s1}
 
@@ -119,8 +120,8 @@ Two behaviours stay outside the model on purpose:
 
 The next tiers follow the roadmap:
 
-- **M2:** reductions, indexing, gather and scatter, and strided views.
-- **M3:** convolution, pooling, norms and softmax.
+- **M2:** reductions, indexing, gather and scatter, and strided views ([section 7](#s7)).
+- **M3:** convolution, pooling, norms and softmax ([section 8](#s8)).
 - **M4:** linear algebra, proving the defining property (for example, QR multiplies back to A).
 - **M5:** checking PyTorch's decomposition table against the model.
 
@@ -169,3 +170,37 @@ Where libtorch itself is nondeterministic, the checks avoid it:
 - **Colliding writes.** `scatter`, `index_copy` and `put` without accumulation write to distinct targets.
 
 The next tier, M3, builds convolution, pooling, normalisation and softmax on these reductions.
+
+## 8. Tier M3: the neural-network layer {#s8}
+
+M3 adds 56 operations in one file, `NN.lean`. Each is again an index rule, now over torch's `(N, C, *spatial)` layout. Most also accept an unbatched `(C, *spatial)` input, which the model handles by adding a batch axis of 1 and removing it afterwards.
+
+- **Softmax** and **log_softmax** are a reduction along one axis followed by an elementwise map: subtract the max, exponentiate, divide by the sum.
+- **Normalisation** reduces over a group and maps each entry by `(x − mean)·rstd·γ + β`. The operations differ only in the group: the trailing axes (layer_norm, rms_norm), one channel across the batch (batch_norm), a block of channels in one sample (group_norm), or one channel in one sample (instance_norm).
+- **Convolution** is one rule for all of conv1d/2d/3d and their transposes. Output entry `(n, o, p)` sums `x[n, c, p·s − pad + k·d]·w[o, c, k]` over the input channels `c` in its group and the kernel offsets `k` that land inside the input. The transposed form runs the same arithmetic backwards: an output position collects the input positions `i` with `i·s − pad + k·d = p`.
+- **Pooling** uses the same window arithmetic, including ceil mode, which drops a last window that would start in the right padding. Adaptive pooling uses the windows `[⌊oS/O⌋, ⌈(o+1)S/O⌉)`.
+- **Resampling**: reflection and replication padding, nearest and linear upsampling, pixel_shuffle and its inverse, and im2col.
+- **Losses** are elementwise terms followed by a `none`, `mean` or `sum` reduction. nll_loss and cross_entropy add class weights, `ignore_index` and label smoothing.
+
+```
+$ .lake/build/bin/aten-model-check 1000
+…
+nn: 47 of 47 operations agree with libtorch
+loss: 9 of 9 operations agree with libtorch
+all operations agree
+```
+
+libtorch computes convolutions through a matrix multiply and sums normalisation statistics in blocks, so these agree to rounding. The checks scale their tolerance by the size of the terms, as for M2's sums. Normalisation also allows an absolute 1e-10 after scaling, because in a group of nearly equal entries `x − mean` cancels. 20 of the 56 agree bit for bit.
+
+Writing M3 against libtorch turned up these behaviours:
+
+- **`binary_cross_entropy_with_logits`** is `(1 − y)·x − lw·log_sigmoid(x)`, where log_sigmoid's kernel is `min(x, 0) − log1p(e^(−|x|))`. The textbook stable form gives NaN at `x = −∞` in cases where libtorch gives −∞.
+- **Empty groups.** layer_norm over an empty group gives mean 0 and a NaN reciprocal standard deviation. rms_norm refuses an empty `normalized_shape`, and its default `eps` is the dtype's machine epsilon.
+- **Checks that live in Python.** "Expected more than 1 value per channel" is raised by `F.batch_norm` and `F.instance_norm`, not by ATen.
+- **Unbatched input.** conv1d/2d/3d accept it, but the underlying `convolution` op does not.
+- **Pooling.** Max pooling lets NaN win and keeps the first of equal maxima. A window that lies wholly in the padding still reports an index: its first position, stepped past the padding by the dilation. Of the pooling operations, only avg_pool3d checks that the unpadded input is at least the kernel size.
+- **Nearest upsampling** computes its scale in single precision.
+- **On an empty input,** pixel_shuffle still reshapes, while pixel_unshuffle returns the input unchanged.
+- **nll_loss** on an unbatched input with no reduction gives a 0-dimensional result.
+
+The next tier, M4, is linear algebra. There the model will prove each operation's defining property, for example that QR multiplies back to A.

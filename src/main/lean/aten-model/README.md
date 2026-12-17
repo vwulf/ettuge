@@ -1,6 +1,6 @@
 # aten-model: a Lean model of libtorch's Core ATen
 
-Roadmap track **M**, tiers **M1** and **M2**. ProofFormer re-implemented Laakkonen's
+Roadmap track **M**, tiers **M1**, **M2** and **M3**. ProofFormer re-implemented Laakkonen's
 Funcformer in Lean, proved things about it, and then checked libtorch against it
 through torchproof. This package does the same for libtorch's own operations. It
 writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
@@ -59,7 +59,24 @@ or its speed; it states what they compute.
     `self` and apply one update per index entry, in order.
   - Views: as_strided, where entry `i` is storage entry
     `offset + Σ iₖ·strideₖ`; unfold; narrow_copy.
-- `Check.lean`: `aten-model-check [seeds]` runs all 200 operations against
+- `AtenModel/NN.lean` (M3): the neural-network layer, built on the M2 machinery.
+  Layouts are torch's `(N, C, *spatial)`, and most operations also take an
+  unbatched `(C, *spatial)` input.
+  - Softmax: softmax, log_softmax and their `_` forms.
+  - Normalisation: layer_norm (and native_layer_norm, with its mean and
+    reciprocal standard deviation), rms_norm, batch_norm (training and
+    evaluation), group_norm and instance_norm.
+  - Convolution: conv1d/2d/3d, conv_transpose1d/2d/3d and `convolution`, with
+    stride, padding, dilation, output padding and groups, as one index rule
+    over the kernel window.
+  - Pooling: max_pool1d/2d/3d (with indices), avg_pool1d/2d/3d (ceil mode,
+    `count_include_pad`, `divisor_override`), adaptive average and max pooling.
+  - Resampling: reflection and replication padding, nearest and linear
+    upsampling, pixel_shuffle and pixel_unshuffle, im2col.
+  - Others: glu, cosine_similarity, pdist, cdist, embedding, one_hot.
+  - Losses: mse, l1, smooth_l1, huber, binary_cross_entropy (with and without
+    logits), kl_div, nll_loss and cross_entropy (with label smoothing).
+- `Check.lean`: `aten-model-check [seeds]` runs all 256 operations against
   libtorch through torchproof.
 
 ## What the check does
@@ -83,7 +100,8 @@ Then it compares the model with libtorch:
 ## Results
 
 These results are for 1,000 seeds per operation on the cloud container's CPU,
-with torch 2.15.0. The run takes about a minute and a half, and CI runs 500 seeds.
+with torch 2.15.0. A 3,000-seed run (about five and a half minutes) also agrees
+everywhere. CI runs 500 seeds.
 
 | | Operations | Agree with libtorch | Bit for bit |
 | --- | --- | --- | --- |
@@ -93,6 +111,8 @@ with torch 2.15.0. The run takes about a minute and a half, and CI runs 500 seed
 | M2 reductions, scans, sorting | 38 | 38 | 24 |
 | M2 indexing | 17 | 17 | 16 |
 | M2 views | 3 | 3 | 3 |
+| M3 softmax, norms, conv, pooling, resampling | 47 | 47 | 20 |
+| M3 losses | 9 | 9 | 0 |
 
 Where the model and libtorch aren't bit for bit equal, the difference is one or
 two units in the last place: SLEEF's vectorised libm against glibc's. A few are
@@ -106,6 +126,13 @@ larger:
   several accumulators, while the model folds left to right. These checks allow
   `1e-13·Σ|x|`, and variances and norms allow `1e-12·Σx²`. The worst seen is
   1.1e-14 relative.
+- Convolutions, normalisation and losses: libtorch sums through a matrix
+  multiply or in blocks, so their checks scale the tolerance the same way.
+  Normalisation also allows an absolute 1e-10 after scaling by the reciprocal
+  standard deviation: where a group's entries are nearly equal, `x − mean`
+  cancels and the relative difference of a near-zero entry can reach 1.
+  Elsewhere the worst M3 differences are 3.3e-10 relative in
+  native_layer_norm and 1.7e-11 in linear upsampling.
 
 Writing the model against libtorch turned up these behaviours:
 
@@ -138,7 +165,31 @@ M2 turned up more:
   The two-argument `scatter_reduce` is bound as `_scatter_reduce`. Both are
   modelled.
 
-Two things the model doesn't cover:
+M3 turned up these:
+
+- **`binary_cross_entropy_with_logits`** is `(1 − y)·x − lw·log_sigmoid(x)`,
+  with log_sigmoid's kernel `min(x, 0) − log1p(e^(−|x|))`. The textbook stable
+  form `(1 − y)·x + m + log(e^(−m) + e^(−x−m))` gives NaN at `x = −∞` in
+  cases where libtorch gives −∞.
+- **Empty normalisation groups.** layer_norm over an empty group gives mean 0
+  and reciprocal standard deviation NaN. rms_norm refuses an empty
+  `normalized_shape`, and its default `eps` is the dtype's machine epsilon.
+- **Checks that live in Python.** "Expected more than 1 value per channel"
+  comes from `F.batch_norm` and `F.instance_norm`, not ATen, so ATen's
+  batch_norm happily normalises a single value.
+- **Unbatched input.** conv1d/2d/3d accept `(C, *spatial)`, but the underlying
+  `convolution` op does not.
+- **Pooling.** max pooling lets NaN win and keeps the first of equal maxima.
+  A window that lies wholly in the padding still reports an index: its first
+  position stepped past the padding by the dilation. avg_pool3d alone checks
+  that the unpadded input is at least the kernel size.
+- **Nearest upsampling** computes its scale in single precision.
+- **pixel_shuffle on an empty input** still reshapes it, while pixel_unshuffle
+  returns it unchanged.
+- **nll_loss** on an unbatched input with no reduction gives a 0-dimensional
+  result.
+
+Things the model doesn't cover:
 
 - **libtorch's vectorised `fmod`.** For a divisor below 2⁻¹⁰²², libtorch's
   vectorised `fmod` (SLEEF) returns NaN, while its scalar loop returns the exact
@@ -171,7 +222,6 @@ lake build
 
 ## Next
 
-- **M3.** conv, pooling, norms and softmax, built on the M2 reductions.
 - **M4.** linear algebra, proving the defining property (for example, QR
   multiplies back to A).
 

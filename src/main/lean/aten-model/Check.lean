@@ -16,8 +16,8 @@ halves (rounding), huge and subnormal numbers. Shapes include size-1 axes (for
 broadcasting), 0-dimensional tensors and, rarely, empty axes. Arguments are
 sometimes invalid on purpose, to check that both sides refuse them.
 
-Tier M1 (elementwise, shape, factories) and tier M2 (reductions, indexing, views)
-are both here. `aten-model-check [seeds]` runs each case for `seeds` seeds (default 40) and exits
+Tier M1 (elementwise, shape, factories), tier M2 (reductions, indexing, views)
+and tier M3 (softmax, norms, convolution, pooling, resampling, losses) are all here. `aten-model-check [seeds]` runs each case for `seeds` seeds (default 40) and exits
 non-zero on any disagreement.
 -/
 
@@ -939,7 +939,364 @@ def m2Indexing : List Case := [
     return (x.narrow d st len, (Ops.narrow_copy · d.toInt64 st.toInt64 len.toInt64), s!"dim {d}, start {st}, length {len}")
 ]
 
-def allCases : List Case := elementwise ++ shapeOps ++ factories ++ m2Reductions ++ m2Indexing
+/-! ## Tier M3: softmax, normalisation, convolution, pooling, resampling, losses -/
+
+section M3
+open NN
+
+def contTensor (s : List Nat) : M (T Float) := distinctTensor s
+
+def maxAbs (x : T Float) : Float := x.data.foldl (fun a v => if v.isFinite then max a v.abs else a) 0.0
+
+/-- Tolerance for a sum of products of `x`'s and `w`'s entries. -/
+def prodScale (x w : T Float) : Float := 1e-13 * (sumScale x 1.0) * (maxAbs w + 1.0)
+
+def optT (o : Option (T Float)) : IO (Option Tensor) := o.mapM toTorch
+
+def maybe (p : Float) (m : M α) : M (Option α) := do if ← coin p then some <$> m else pure none
+
+/-- An `(N, C, *S)` or (one time in five) `(C, *S)` input with `k` spatial axes. -/
+def spatialInput (k : Nat) (maxS := 6) (c : Option Nat := none) : M (T Float) := do
+  let n ← nat 1 2
+  let c ← match c with | some c => pure c | none => nat 1 3
+  let S ← (List.range k).mapM fun _ => nat 1 maxS
+  contTensor (if ← coin 0.2 then c :: S else n :: c :: S)
+
+def ks (k : Nat) (lo hi : Nat) : M (List Int) := (List.range k).mapM fun _ => do return Int.ofNat (← nat lo hi)
+
+def m3Cases : List Case := [
+  ⟨"softmax", "nn", do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    compare (softmax x d) (do Ops.softmax (← toTorch x) d.toInt64 noDtype) s!"x = {showT x}, dim {d}" (extra := 1e-15)⟩,
+  ⟨"log_softmax", "nn", do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    compare (logSoftmax x d) (do Ops.log_softmax (← toTorch x) d.toInt64 noDtype) s!"x = {showT x}, dim {d}" (extra := 1e-14)⟩,
+  ⟨"_softmax", "nn", do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    compare (softmax x d) (do Ops._softmax (← toTorch x) d.toInt64 false) s!"x = {showT x}, dim {d}" (extra := 1e-15)⟩,
+  ⟨"_log_softmax", "nn", do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    compare (logSoftmax x d) (do Ops._log_softmax (← toTorch x) d.toInt64 false) s!"x = {showT x}, dim {d}" (extra := 1e-14)⟩,
+  ⟨"layer_norm", "nn", do
+    let x ← contTensor (← shape)
+    let r := x.shape.length
+    let k ← nat 1 (max r 1)
+    let ns : List Int := toInts (x.shape.drop (r - k))
+    let ns ← if ← coin 0.05 then pure (ns.map (· + 1)) else pure ns
+    let w ← maybe 0.6 (contTensor (ns.map Int.toNat))
+    let b ← maybe 0.6 (contTensor (ns.map Int.toNat))
+    let eps ← pick [1e-5, 0.1]
+    compare (layerNorm x ns w b eps) (do Ops.layer_norm (← toTorch x) (ints ns) (← optT w) (← optT b) eps false)
+      s!"x : {x.shape}, normalized_shape {ns}, eps {eps}" (extra := 1e-11)⟩,
+  ⟨"native_layer_norm", "nn", do
+    let x ← contTensor (← shape)
+    let r := x.shape.length
+    let k ← nat 1 (max r 1)
+    let ns : List Int := toInts (x.shape.drop (r - k))
+    let w ← maybe 0.5 (contTensor (ns.map Int.toNat))
+    compareList ((layerNormAll x ns w none 1e-5).map fun (a, b, c) => [a, b, c])
+      (do let (a, b, c) ← Ops.native_layer_norm (← toTorch x) (ints ns) (← optT w) none 1e-5; return #[a, b, c])
+      s!"x : {x.shape}, normalized_shape {ns}" (extra := 1e-11)⟩,
+  ⟨"rms_norm", "nn", do
+    let x ← contTensor (← shape)
+    let r := x.shape.length
+    let k ← nat 1 (max r 1)
+    let ns : List Int := toInts (x.shape.drop (r - k))
+    let w ← maybe 0.6 (contTensor (ns.map Int.toNat))
+    let eps ← pick [none, some 1e-6]
+    compare (rmsNorm x ns w eps) (do Ops.rms_norm (← toTorch x) (ints ns) (← optT w) eps)
+      s!"x : {x.shape}, normalized_shape {ns}, eps {eps}" (extra := 1e-12)⟩,
+  ⟨"batch_norm(training)", "nn", do
+    let x ← spatialInput (← nat 0 2)
+    let x := if x.shape.length < 2 then x.withShape (1 :: x.shape) else x
+    let c := x.shape.getD 1 0
+    let w ← maybe 0.6 (contTensor [c])
+    let b ← maybe 0.6 (contTensor [c])
+    compare (batchNorm x w b none none true 1e-5)
+      (do Ops.batch_norm (← toTorch x) (← optT w) (← optT b) none none true 0.1 1e-5 false)
+      s!"x : {x.shape}" (extra := 1e-10)⟩,
+  ⟨"batch_norm(eval)", "nn", do
+    let x ← spatialInput (← nat 0 2)
+    let c := x.shape.getD 1 0
+    let w ← maybe 0.6 (contTensor [c])
+    let b ← maybe 0.6 (contTensor [c])
+    let rm ← contTensor [c]
+    let rv := (← contTensor [c]).map fun v => v.abs + 0.1
+    compare (batchNorm x w b (some rm) (some rv) false 1e-5)
+      (do Ops.batch_norm (← toTorch x) (← optT w) (← optT b) (some (← toTorch rm)) (some (← toTorch rv)) false 0.1 1e-5 false)
+      s!"x : {x.shape}" (extra := 1e-12)⟩,
+  ⟨"group_norm", "nn", do
+    let g ← nat 1 3
+    let x ← spatialInput (← nat 0 2) (c := some (g * (← nat 1 2)))
+    let x := if x.shape.length < 2 then x.withShape (1 :: x.shape) else x
+    let g' : Int ← if ← coin 0.05 then pure (g + 1 : Nat) else pure (g : Nat)
+    let c := x.shape.getD 1 0
+    let w ← maybe 0.6 (contTensor [c])
+    let b ← maybe 0.6 (contTensor [c])
+    compare (groupNorm x g' w b 1e-5) (do Ops.group_norm (← toTorch x) g'.toInt64 (← optT w) (← optT b) 1e-5 false)
+      s!"x : {x.shape}, groups {g'}" (extra := 1e-10)⟩,
+  ⟨"instance_norm", "nn", do
+    let x ← spatialInput (← nat 1 2)
+    let x := if x.shape.length < 3 then x.withShape (1 :: x.shape) else x
+    let c := x.shape.getD 1 0
+    let w ← maybe 0.6 (contTensor [c])
+    let b ← maybe 0.6 (contTensor [c])
+    compare (instanceNorm x w b 1e-5) (do Ops.instance_norm (← toTorch x) (← optT w) (← optT b) none none true 0.1 1e-5 false)
+      s!"x : {x.shape}" (extra := 1e-10)⟩
+]
+
+/-- A convolution case with `k` spatial axes. -/
+def convCase (name : String) (k : Nat) (transposed : Bool)
+    (op : Tensor → Tensor → Option Tensor → Array Int64 → Array Int64 → Array Int64 → Array Int64 → Int64 → IO Tensor)
+    (batchedOnly := false) : Case :=
+  ⟨name, "nn", do
+    let g ← nat 1 2
+    let cin := g * (← nat 1 2)
+    let coutG ← nat 1 2
+    let x ← spatialInput k (maxS := 5) (c := some cin)
+    let K ← (List.range k).mapM fun _ => nat 1 3
+    let w ← contTensor (if transposed then cin :: coutG :: K else (g * coutG) :: (cin / g) :: K)
+    let cout := g * coutG
+    let b ← maybe 0.5 (contTensor [cout])
+    let st ← ks k 1 2
+    let pd ← ks k 0 2
+    let dl ← ks k 1 2
+    let op' ← if transposed then (List.range k).mapM fun a => do
+        let s := st.getD a 1; let d := dl.getD a 1
+        if ← coin 0.05 then pure (max s d) else int 0 (max s d - 1)
+      else pure (List.replicate k 0)
+    compare (convolution x w b st pd dl transposed op' g (allowUnbatched := !batchedOnly))
+      (do op (← toTorch x) (← toTorch w) (← optT b) (ints st) (ints pd) (ints dl) (ints op') (Int.ofNat g).toInt64)
+      s!"x : {x.shape}, w : {w.shape}, stride {st}, pad {pd}, dilation {dl}, out_pad {op'}, groups {g}"
+      (extra := prodScale x w)⟩
+
+def poolGeom (k : Nat) : M (List Int × List Int × List Int × List Int × Bool) := do
+  let kk ← ks k 1 3
+  let st : List Int ← if ← coin 0.2 then pure [] else ks k 1 3
+  let pd ← (List.range k).mapM fun a => do
+    if ← coin 0.05 then pure (kk.getD a 1) else int 0 (kk.getD a 1 / 2)
+  let dl ← ks k 1 2
+  return (kk, st, pd, dl, ← coin 0.4)
+
+def maxPoolCase (k : Nat) (op : Tensor → Array Int64 → Array Int64 → Array Int64 → Array Int64 → Bool → IO Tensor) : Case :=
+  ⟨s!"max_pool{k}d", "nn", do
+    let x ← spatialInput k
+    let x ← pure ({ x with data := ← x.data.mapM fun v => do if ← coin 0.03 then pick [nan, inf, -inf] else pure v })
+    let (kk, st, pd, dl, ceil) ← poolGeom k
+    compare ((maxPool x k kk st pd dl ceil).map (·.1)) (do op (← toTorch x) (ints kk) (ints st) (ints pd) (ints dl) ceil)
+      s!"x : {x.shape}, kernel {kk}, stride {st}, pad {pd}, dilation {dl}, ceil {ceil}"⟩
+
+def avgPoolCase (k : Nat) (op : Tensor → Array Int64 → Array Int64 → Array Int64 → Bool → Bool → Option Int64 → IO Tensor) : Case :=
+  ⟨s!"avg_pool{k}d", "nn", do
+    let x ← spatialInput k
+    let (kk, st, pd, _, ceil) ← poolGeom k
+    let cp ← coin 0.5
+    let dv : Option Int ← if k == 1 then pure none else maybe 0.2 (int 1 4)
+    compare (avgPool x k kk st pd ceil cp dv) (do op (← toTorch x) (ints kk) (ints st) (ints pd) ceil cp (dv.map Int.toInt64))
+      s!"x : {x.shape}, kernel {kk}, stride {st}, pad {pd}, ceil {ceil}, count_include_pad {cp}, divisor {dv}"
+      (extra := sumScale x)⟩
+
+def m3Conv : List Case := [
+  convCase "conv1d" 1 false fun x w b s p d _ g => Ops.conv1d x w b s p d g,
+  convCase "conv2d" 2 false fun x w b s p d _ g => Ops.conv2d x w b s p d g,
+  convCase "conv3d" 3 false fun x w b s p d _ g => Ops.conv3d x w b s p d g,
+  convCase "conv_transpose1d" 1 true fun x w b s p d o g => Ops.conv_transpose1d x w b s p o g d,
+  convCase "conv_transpose2d" 2 true fun x w b s p d o g => Ops.conv_transpose2d x w b s p o g d,
+  convCase "conv_transpose3d" 3 true fun x w b s p d o g => Ops.conv_transpose3d x w b s p o g d,
+  convCase "convolution" 2 false (fun x w b s p d o g => Ops.convolution x w b s p d false o g) (batchedOnly := true),
+  convCase "convolution(transposed)" 1 true (fun x w b s p d o g => Ops.convolution x w b s p d true o g) (batchedOnly := true),
+  maxPoolCase 1 Ops.max_pool1d,
+  maxPoolCase 2 Ops.max_pool2d,
+  maxPoolCase 3 Ops.max_pool3d,
+  ⟨"max_pool2d_with_indices", "nn", do
+    let x ← spatialInput 2
+    let (kk, st, pd, dl, ceil) ← poolGeom 2
+    compareList ((maxPool x 2 kk st pd dl ceil).map fun (a, b) => [a, b])
+      (do let (a, b) ← Ops.max_pool2d_with_indices (← toTorch x) (ints kk) (ints st) (ints pd) (ints dl) ceil; return #[a, b])
+      s!"x : {x.shape}, kernel {kk}, stride {st}, pad {pd}, dilation {dl}, ceil {ceil}"⟩,
+  avgPoolCase 1 fun x k s p c cp _ => Ops.avg_pool1d x k s p c cp,
+  avgPoolCase 2 Ops.avg_pool2d,
+  avgPoolCase 3 Ops.avg_pool3d,
+  ⟨"adaptive_avg_pool1d", "nn", do
+    let x ← spatialInput 1
+    let o ← ks 1 1 5
+    compare ((adaptivePool false x 1 o).map (·.1)) (do Ops.adaptive_avg_pool1d (← toTorch x) (ints o))
+      s!"x : {x.shape}, out {o}" (extra := sumScale x)⟩,
+  ⟨"adaptive_avg_pool2d", "nn", do
+    let x ← spatialInput 2
+    let o ← ks 2 1 5
+    compare ((adaptivePool false x 2 o).map (·.1)) (do Ops.adaptive_avg_pool2d (← toTorch x) (ints o))
+      s!"x : {x.shape}, out {o}" (extra := sumScale x)⟩,
+  ⟨"adaptive_max_pool1d", "nn", do
+    let x ← spatialInput 1
+    let o ← ks 1 1 5
+    compareList ((adaptivePool true x 1 o).map fun (a, b) => [a, b])
+      (do let (a, b) ← Ops.adaptive_max_pool1d (← toTorch x) (ints o); return #[a, b]) s!"x : {x.shape}, out {o}"⟩,
+  ⟨"adaptive_max_pool2d", "nn", do
+    let x ← spatialInput 2
+    let o ← ks 2 1 5
+    compareList ((adaptivePool true x 2 o).map fun (a, b) => [a, b])
+      (do let (a, b) ← Ops.adaptive_max_pool2d (← toTorch x) (ints o); return #[a, b]) s!"x : {x.shape}, out {o}"⟩
+]
+
+def padCase (name : String) (reflect : Bool) (k : Nat) (op : Tensor → Array Int64 → IO Tensor) : Case :=
+  ⟨name, "nn", do
+    let x ← spatialInput k
+    let pad ← (List.range (2 * k)).mapM fun _ => int (-1) 4
+    compare (padMode reflect x k pad) (do op (← toTorch x) (ints pad)) s!"x : {x.shape}, pad {pad}"⟩
+
+def m3Resample : List Case := [
+  padCase "reflection_pad1d" true 1 Ops.reflection_pad1d,
+  padCase "reflection_pad2d" true 2 Ops.reflection_pad2d,
+  padCase "replication_pad1d" false 1 Ops.replication_pad1d,
+  padCase "replication_pad2d" false 2 Ops.replication_pad2d,
+  ⟨"upsample_nearest1d", "nn", do
+    let x ← spatialInput 1
+    let x := if x.shape.length == 2 then x.withShape (1 :: x.shape) else x
+    let o ← ks 1 1 13
+    compare (upsampleNearest x 1 o) (do Ops.upsample_nearest1d (← toTorch x) (ints o) none) s!"x : {x.shape}, out {o}"⟩,
+  ⟨"upsample_nearest2d", "nn", do
+    let x ← spatialInput 2
+    let x := if x.shape.length == 3 then x.withShape (1 :: x.shape) else x
+    let o ← ks 2 1 13
+    compare (upsampleNearest x 2 o) (do Ops.upsample_nearest2d (← toTorch x) (ints o) none none) s!"x : {x.shape}, out {o}"⟩,
+  ⟨"upsample_linear1d", "nn", do
+    let x ← spatialInput 1
+    let x := if x.shape.length == 2 then x.withShape (1 :: x.shape) else x
+    let o ← ks 1 1 13
+    let ac ← coin 0.5
+    compare (upsampleLinear x 1 o ac) (do Ops.upsample_linear1d (← toTorch x) (ints o) ac none)
+      s!"x : {x.shape}, out {o}, align_corners {ac}" (extra := 1e-14)⟩,
+  ⟨"upsample_bilinear2d", "nn", do
+    let x ← spatialInput 2
+    let x := if x.shape.length == 3 then x.withShape (1 :: x.shape) else x
+    let o ← ks 2 1 13
+    let ac ← coin 0.5
+    compare (upsampleLinear x 2 o ac) (do Ops.upsample_bilinear2d (← toTorch x) (ints o) ac none none)
+      s!"x : {x.shape}, out {o}, align_corners {ac}" (extra := 1e-14)⟩,
+  ⟨"pixel_shuffle", "nn", do
+    let r ← nat 1 3
+    let c ← pick [r * r, 2 * r * r, r * r + 1]
+    let x ← contTensor ((← shape 1) ++ [c, ← nat 1 3, ← nat 1 3])
+    compare (pixelShuffle x r) (do Ops.pixel_shuffle (← toTorch x) (Int.ofNat r).toInt64) s!"x : {x.shape}, r {r}"⟩,
+  ⟨"pixel_unshuffle", "nn", do
+    let r ← nat 1 3
+    let x ← contTensor ((← shape 1) ++ [← nat 1 2, r * (← nat 1 2), r * (← nat 1 2) + (if ← coin 0.05 then 1 else 0)])
+    compare (pixelUnshuffle x r) (do Ops.pixel_unshuffle (← toTorch x) (Int.ofNat r).toInt64) s!"x : {x.shape}, r {r}"⟩,
+  ⟨"im2col", "nn", do
+    let x ← spatialInput 2
+    let (kk, st, pd, dl, _) ← poolGeom 2
+    let st := if st.isEmpty then [1, 1] else st
+    compare (im2col x kk dl pd st) (do Ops.im2col (← toTorch x) (ints kk) (ints dl) (ints pd) (ints st))
+      s!"x : {x.shape}, kernel {kk}, dilation {dl}, pad {pd}, stride {st}"⟩,
+  ⟨"glu", "nn", do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    compare (glu x d) (do Ops.glu (← toTorch x) d.toInt64) s!"x = {showT x}, dim {d}" (extra := 1e-15)⟩,
+  ⟨"cosine_similarity", "nn", do
+    let o ← shape 3
+    let a ← contTensor (← subShape o)
+    let b ← contTensor (← subShape o)
+    let d ← dim (max a.shape.length b.shape.length)
+    compare (cosineSimilarity a b d 1e-8) (do Ops.cosine_similarity (← toTorch a) (← toTorch b) d.toInt64 1e-8)
+      s!"a : {a.shape}, b : {b.shape}, dim {d}" (extra := 1e-14)⟩,
+  ⟨"pdist", "nn", do
+    let x ← contTensor [← nat 1 5, ← nat 1 4]
+    let p ← pick [1.0, 2.0, 3.0, 0.5, 0.0, inf]
+    compare (pdist x p) (do Ops.pdist (← toTorch x) p) s!"x : {x.shape}, p {p}" (extra := 1e-13)⟩,
+  ⟨"cdist", "nn", do
+    let m ← nat 1 4
+    let a ← contTensor [← nat 1 4, m]
+    let b ← contTensor [← nat 1 4, if ← coin 0.05 then m + 1 else m]
+    let p ← pick [1.0, 2.0, 3.0, 0.0, inf]
+    compare (cdist a b p) (do Ops.cdist (← toTorch a) (← toTorch b) p none) s!"a : {a.shape}, b : {b.shape}, p {p}"
+      (extra := 1e-12)⟩,
+  ⟨"embedding", "nn", do
+    let w ← contTensor [← nat 1 5, ← nat 1 3]
+    let idx ← indexTensor (← shape 2) (w.shape.getD 0 1)
+    compare (embedding w idx) (do Ops.embedding (← toTorch w) (← toTorchInt idx) (-1) false false)
+      s!"w : {w.shape}, idx {idx.shape} {idx.data}"⟩,
+  ⟨"one_hot", "nn", do
+    let idx ← indexTensor (← shape 2) 4
+    let c ← pick [-1, 4, 5, 3]
+    compare (oneHot idx c) (do Ops.one_hot (← toTorchInt idx) c.toInt64) s!"idx {idx.shape} {idx.data}, classes {c}"⟩
+]
+
+def lossCase (name : String) (model : T Float → T Float → Int → Except String (T Float))
+    (op : Tensor → Tensor → Int64 → IO Tensor) : Case :=
+  ⟨name, "loss", do
+    let s ← shape 3
+    let x ← tameTensor s
+    let y ← tameTensor (if ← coin 0.05 then s ++ [2] else s)
+    let red ← int 0 2
+    compare (model x y red) (do op (← toTorch x) (← toTorch y) red.toInt64) s!"x = {showT x}, y = {showT y}, reduction {red}"
+      (extra := sumScale x + sumScale y)⟩
+
+def m3Losses : List Case := [
+  lossCase "mse_loss" mse Ops.mse_loss,
+  lossCase "l1_loss" l1 Ops.l1_loss,
+  lossCase "smooth_l1_loss" (smoothL1 1.0) (Ops.smooth_l1_loss · · · 1.0),
+  lossCase "huber_loss" (huber 1.5) (Ops.huber_loss · · · 1.5),
+  ⟨"binary_cross_entropy", "loss", do
+    let s ← shape 3
+    let x := (← contTensor s).map fun v => if v < -3.9 then 1.5 else (v + 4.0) / 8.0
+    let y := (← contTensor s).map fun v => (v + 4.0) / 8.0
+    let w ← maybe 0.4 (contTensor (← subShape s))
+    let red ← int 0 2
+    compare (bce x y w red) (do Ops.binary_cross_entropy (← toTorch x) (← toTorch y) (← optT w) red.toInt64)
+      s!"x = {showT x}, reduction {red}" (extra := 1e-12 * (numel s).toFloat)⟩,
+  ⟨"binary_cross_entropy_with_logits", "loss", do
+    let s ← shape 3
+    let x ← tameTensor s
+    let y := (← contTensor s).map fun v => (v + 4.0) / 8.0
+    let w ← maybe 0.4 (contTensor (← subShape s))
+    let pw ← maybe 0.4 (contTensor (← subShape s))
+    let red ← int 0 2
+    compare (bceLogits x y w pw red)
+      (do Ops.binary_cross_entropy_with_logits (← toTorch x) (← toTorch y) (← optT w) (← optT pw) red.toInt64)
+      s!"x = {showT x}, reduction {red}" (inputsAt [x, y]) (extra := 1e-12 * (numel s).toFloat * 10.0)⟩,
+  ⟨"kl_div", "loss", do
+    let s ← shape 3
+    let x ← contTensor s
+    let lt ← coin 0.5
+    let y ← if lt then contTensor s else (·.map Float.abs) <$> tameTensor s
+    let red ← int 0 2
+    compare (klDiv x y red lt) (do Ops.kl_div (← toTorch x) (← toTorch y) red.toInt64 lt)
+      s!"x = {showT x}, y = {showT y}, reduction {red}, log_target {lt}" (extra := sumScale x * 10.0 + sumScale y * 10.0)⟩,
+  ⟨"nll_loss", "loss", do
+    let c ← nat 1 4
+    let n ← nat 1 4
+    let unb ← coin 0.2
+    let x ← contTensor (if unb then [c] else [n, c])
+    let ign ← pick [-100, 0, 1]
+    let t ← indexTensor (if unb then [] else [n]) c
+    let w ← maybe 0.5 ((·.map Float.abs) <$> contTensor [c])
+    let red ← int 0 2
+    compare (nllLoss x t w red ign) (do Ops.nll_loss (← toTorch x) (← toTorchInt t) (← optT w) red.toInt64 ign.toInt64)
+      s!"x : {x.shape}, t {t.data}, ignore {ign}, reduction {red}" (extra := 1e-13)⟩,
+  ⟨"cross_entropy_loss", "loss", do
+    let c ← nat 1 4
+    let n ← nat 1 4
+    let unb ← coin 0.2
+    let x ← contTensor (if unb then [c] else [n, c])
+    let ign ← pick [-100, 0, 1]
+    let t ← indexTensor (if unb then [] else [n]) c
+    let w ← maybe 0.5 ((·.map Float.abs) <$> contTensor [c])
+    let red ← int 0 2
+    let ls ← pick [0.0, 0.1, 0.5]
+    compare (crossEntropy x t w red ign ls)
+      (do Ops.cross_entropy_loss (← toTorch x) (← toTorchInt t) (← optT w) red.toInt64 ign.toInt64 ls)
+      s!"x : {x.shape}, t {t.data}, ignore {ign}, reduction {red}, smoothing {ls}" (extra := 1e-12)⟩
+]
+
+end M3
+
+def allCases : List Case := elementwise ++ shapeOps ++ factories ++ m2Reductions ++ m2Indexing ++
+  m3Cases ++ m3Conv ++ m3Resample ++ m3Losses
 
 def main (args : List String) : IO UInt32 := do
   let seeds := (args.head? >>= String.toNat?).getD 40
@@ -964,7 +1321,7 @@ def main (args : List String) : IO UInt32 := do
     if let some m := firstFail then failures := failures.push (c.name, m)
     groupStats := groupStats ++ [(c.group, if failed == 0 then 1 else 0, 1)]
   IO.println ""
-  for g in ["elementwise", "shape", "factory", "reduction", "indexing", "view"] do
+  for g in ["elementwise", "shape", "factory", "reduction", "indexing", "view", "nn", "loss"] do
     let rows := groupStats.filter (·.1 == g)
     IO.println s!"{g}: {(rows.map (·.2.1)).foldl (· + ·) 0} of {rows.length} operations agree with libtorch"
   if failures.isEmpty then
