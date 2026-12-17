@@ -5,3 +5,5 @@ import AtenModel.Shape
 import AtenModel.Reduce
 import AtenModel.Index
 import AtenModel.NN
+import AtenModel.Linalg
+import AtenModel.Exact

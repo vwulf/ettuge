@@ -1,4 +1,4 @@
-# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M3
+# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M4
 
 *Started Dec 16, 2026 · Vishwas · work in progress*
 
@@ -16,6 +16,7 @@
 - [6. What is proved and what is checked](#s6)
 - [7. Tier M2: reductions, indexing and views](#s7)
 - [8. Tier M3: the neural-network layer](#s8)
+- [9. Tier M4: linear algebra](#s9)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
 <!-- section-index:end -->
@@ -24,7 +25,7 @@
 
 ProofFormer re-implemented Funcformer in Lean and then checked libtorch against it. This track does the same for libtorch's own operations. Each operation is written in Lean, following ATen's CPU kernel, and the model is checked against libtorch on random inputs. libtorch stays the implementation and keeps responsibility for float correctness and speed. The model says what each operation means, and the check says libtorch computes that.
 
-libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. All 256 agree with libtorch over 1,000 random cases each, and 166 of them agree bit for bit. M2 is in [section 7](#s7) and M3 in [section 8](#s8).
+libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. M2 is in [section 7](#s7), M3 in [section 8](#s8) and M4 in [section 9](#s9).
 
 ## 1. A tensor is an index function {#s1}
 
@@ -203,4 +204,45 @@ Writing M3 against libtorch turned up these behaviours:
 - **On an empty input,** pixel_shuffle still reshapes, while pixel_unshuffle returns the input unchanged.
 - **nll_loss** on an unbatched input with no reduction gives a 0-dimensional result.
 
-The next tier, M4, is linear algebra. There the model will prove each operation's defining property, for example that QR multiplies back to A.
+The next tier, M4, is linear algebra.
+
+## 9. Tier M4: linear algebra {#s9}
+
+M4 adds 48 operations in `Linalg.lean`. A tensor of shape `(*, m, n)` is a batch of `m × n` matrices, and the batch axes broadcast between arguments where torch broadcasts them.
+
+**Products** are index rules, like everything before them: entry `(i, j)` of `A·B` is `Σₖ A[i, k]·B[k, j]`. `matmul` adds torch's rules for 1-D arguments (a row vector on the left, a column vector on the right, and that axis dropped again) and for batched ones. `tensordot`, `einsum`, `kron`, `multi_dot`, `matrix_power` and the `add*` family follow.
+
+**Factorisations** are algorithms, so the model runs the textbook LAPACK one:
+
+- LU is `getrf`, Gaussian elimination with partial pivoting. The pivot is the first entry of largest absolute value, and a zero pivot is recorded rather than divided by.
+- Cholesky is `potrf`, column by column, reading only one triangle.
+- QR is `geqrf`, Householder reflectors in LAPACK's sign convention, so `R`'s diagonal can be negative. `Q` is accumulated from the reflectors as `orgqr` does.
+- `solve`, `inv`, `det`, `slogdet`, `lu_solve` and the triangular and Cholesky solves are built on these.
+
+For the **spectral** operations the model uses Jacobi's method: cyclic Jacobi rotations for `eigh`, and one-sided Jacobi for the SVD. `pinv`, `matrix_rank`, the matrix norms, `cond` and `lstsq` follow from the SVD. LAPACK uses other algorithms here, but the eigenvalues and singular values are unique, so they're compared directly. The vectors are unique only up to the sign of each column, so the check turns the model's columns to point the same way as libtorch's before comparing.
+
+```
+$ .lake/build/bin/aten-model-check 3000
+…
+linalg: 48 of 48 operations agree with libtorch
+all operations agree
+```
+
+LAPACK blocks its factorisations and BLAS blocks its products, so most of these agree to rounding, not bit for bit; 8 of the 48 agree exactly. How far rounding can move an answer depends on the matrix, so the checks scale their tolerance by its condition: `n·max|A|·max|A⁻¹|` for solves and inverses, and `‖A‖/gap` for eigenvectors, where `gap` is the smallest distance between eigenvalues.
+
+**Exact checks.** LU, the solves, `inv` and `det` are written over any scalar with field operations, so the same code also runs on exact rationals. There nothing rounds, and `Exact.lean` checks on every build that `P·L·U = A`, `A·A⁻¹ = I`, `A·X = B` and `det(A·B) = det A·det B` hold exactly, on square, wide, tall and singular matrices. These are checks on fixed matrices, not proofs for every matrix. Proving the defining properties in general needs matrix algebra, so Mathlib; it is the natural next step for this tier.
+
+Writing M4 against libtorch turned up these behaviours:
+
+- **`addmv` with an empty matrix** returns `β·self` without expanding it, so the result has `self`'s shape. libtorch warns that it resized its output.
+- **Matrix norms on empty axes.** For a positive order the final max over an empty axis gives 0. A negative order raises.
+- **Vector norms on empty tensors.** The +∞ norm and every negative norm refuse an empty axis. M2's model only refused ±∞; it now follows ATen's rule.
+- **`linalg.cond`** of an empty matrix is 0, whatever its shape and order. For orders ±1 and ±∞, a singular matrix gives +∞.
+- **`linalg.vecdot`** on two 1-D tensors calls `vdot` and ignores `dim`.
+- **`linalg.vander`** reads a 0-dim `x` as `[x]`.
+- **LU.** `pivot=False` is refused on the CPU, but only for a non-empty input, and `lu_factor` (unlike `lu`) raises on an exactly zero pivot.
+- **`lstsq` with `gelsy`** returns empty residuals even for a tall full-rank `A`, and rank 0 when any dimension is 0.
+- **Triangles.** `cholesky`, `eigh`, `solve_triangular`, `cholesky_solve` and `cholesky_inverse` read only one triangle; the checks put random values in the other to confirm it.
+- **The binding.** tch binds an optional string argument as a plain string, so torchproof's `linalg_svd` always passes a `driver`, which the CPU refuses. The checks use the older `torch.svd`.
+
+The next tier, M5, checks PyTorch's decomposition table against the model.
