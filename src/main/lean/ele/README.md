@@ -589,7 +589,7 @@ stream, and `ele-media` runs against it over the native transport.
 
 ## AI, tools and MCP (`EleAi`)
 
-`EleAi` is the base for λ-RLM on Ele: the parts of kyo-ai that agents need,
+`EleAi` is the base for ele-λ, λ-RLM on Ele: the parts of kyo-ai that agents need,
 with Kyo's traditional interop (databases, filesystems, protobufs) left for
 when a production stack is the goal.
 
@@ -689,9 +689,10 @@ tools (Piṅgala's count of metres, a word count, addition); to use them from
 Claude Code, run `claude mcp add ele -- lake exe ele-ai mcp-serve` in this
 directory.
 
-## λ-RLM (`EleRlm`)
+## ele-λ: λ-RLM (`EleRlm`)
 
-A port of [kyo-lambda-rlm](https://github.com/vwulf/kyo-lambda-rlm), the Kyo
+ele-λ is a rewrite of λ-RLM in Lean on Ele, seeded from
+[kyo-lambda-rlm](https://github.com/vwulf/kyo-lambda-rlm), the Kyo
 reproduction of λ-RLM (Roy et al., *The Y-Combinator for LLMs*,
 [arXiv:2603.20105](https://arxiv.org/abs/2603.20105)): answer a question
 about a text longer than the model's window by a fixed recursion, splitting
@@ -790,8 +791,8 @@ that the four leaves were in flight at once.
    WAV invariants proved. Done: `Ele.Http` and `EleTts`.
 6. **Run the TTS tool against Gemini with a real key**, and adjust the model
    name or audio format if the API asks.
-7. **End target: [kyo-lambda-rlm](https://github.com/vwulf/kyo-lambda-rlm) on
-   Ele.** The λ-RLM reproduction is about 920 lines of Scala on Kyo: pure
+7. **End target: ele-λ, [kyo-lambda-rlm](https://github.com/vwulf/kyo-lambda-rlm)
+   rewritten on Ele.** The λ-RLM reproduction is about 920 lines of Scala on Kyo: pure
    combinators (`Split`, `Map`, `Filter`, `Reduce`), a planner, a recursive
    executor, and LLM calls as the only neural leaf. Done: `Async`,
    `Console`, typed errors, and `EleAi`: the `LLM` effect over `Http`
