@@ -16,8 +16,10 @@ halves (rounding), huge and subnormal numbers. Shapes include size-1 axes (for
 broadcasting), 0-dimensional tensors and, rarely, empty axes. Arguments are
 sometimes invalid on purpose, to check that both sides refuse them.
 
-Tier M1 (elementwise, shape, factories), tier M2 (reductions, indexing, views)
-and tier M3 (softmax, norms, convolution, pooling, resampling, losses) are all here. `aten-model-check [seeds]` runs each case for `seeds` seeds (default 40) and exits
+Tier M1 (elementwise, shape, factories), tier M2 (reductions, indexing, views),
+tier M3 (softmax, norms, convolution, pooling, resampling, losses), tier M4
+(linear algebra) and tier M5 (PyTorch's decompositions, against eager libtorch
+and against the model) are all here. `aten-model-check [seeds]` runs each case for `seeds` seeds (default 40) and exits
 non-zero on any disagreement.
 -/
 
@@ -76,10 +78,13 @@ inductive Outcome where
   | agree (maxErr : Float)
   | bothRaise
   | fail (msg : String)
+  /-- A disagreement on inputs where it is documented and expected (tier M5's
+  findings about PyTorch's decompositions). -/
+  | known (what : String)
 
 /-- `w` in scientific notation, two significant digits. -/
 def sci (w : Float) : String :=
-  if w == 0.0 then "0"
+  if w == 0.0 then "0" else if w.isInf then "inf"
   else
     let e := w.log10.floor
     let m := ((w / (10.0 : Float) ^ e) * 10.0).round / 10.0
@@ -1295,19 +1300,952 @@ def m3Losses : List Case := [
 
 end M3
 
+/-! ## Tier M4: linear algebra -/
+
+section M4
+open Linalg
+
+def dimN (lo := 1) : M Nat := do if ← coin 0.04 then pure 0 else nat lo 4
+
+/-- Batch axes for a batch of matrices: up to two, small, rarely empty. -/
+def batchS : M (List Nat) := do
+  let r ← nat 0 2
+  (List.range r).mapM fun _ => do if ← coin 0.03 then pure 0 else nat 1 3
+
+def matT (s : List Nat) : M (T Float) := distinctTensor s
+
+/-- Tolerance for sums of `k` products of `a`'s and `b`'s entries. -/
+def prodTol (a b : T Float) (k : Nat) : Float := 1e-14 * (k.toFloat + 1.0) * (maxAbs a + 1.0) * (maxAbs b + 1.0)
+
+def matMax (a : Mat Float) : Float := a.foldl (fun s r => r.foldl (fun t v => if v.isFinite then max t v.abs else t) s) 0.0
+
+/-- A condition number for the batch: `n·max|A|·max|A⁻¹|`, over the invertible matrices. -/
+def kappa (a : T Float) : Float :=
+  let n := colsOf a.shape
+  (batchIdx (batchOf a.shape)).foldl (fun acc b =>
+    let am := matAt a b
+    match invMat am n with
+    | some ai => max acc (n.toFloat * (matMax am + 1e-300) * matMax ai)
+    | none => acc) 1.0
+
+/-- A matrix with one column zeroed (so a pivot is exactly zero) a time in `p`. -/
+def maybeSingular (a : T Float) (p : Float) : M (T Float) := do
+  let n := colsOf a.shape
+  if n == 0 || !(← coin p) then return a
+  let j ← nat 0 (n - 1)
+  return T.tabulate a.shape fun i => if i.getLast! == j then 0.0 else a.get i
+
+/-- `B·Bᵀ + I` per batch: symmetric positive definite, exactly symmetric. -/
+def spd (batch : List Nat) (n : Nat) : M (T Float) := do
+  let b ← matT (batch ++ [n, n])
+  return ofMats batch n n fun bi =>
+    let bm := matAt b bi
+    let p := bm.mul (bm.transpose n n) n n n
+    Mat.build n n fun i j => p.get i j + (if i == j then 1.0 else 0.0)
+
+/-- Overwrite the strict upper (or lower) triangle with junk the operation must ignore. -/
+def junkTriangle (a : T Float) (upper : Bool) : M (T Float) := do
+  let j ← matT a.shape
+  return T.tabulate a.shape fun i =>
+    let (r, c) := (i.getD (i.length - 2) 0, i.getLast!)
+    if (if upper then r < c else c < r) then j.get i else a.get i
+
+def toTorchI32 (x : T Float) : IO Tensor := do (← toTorch x).toKind 3
+
+/-- Flip each column of the model's `m` to point the same way as torch's `t`. -/
+def colSigns (m t : T Float) : T Float :=
+  let (r, c) := (rowsOf m.shape, colsOf m.shape)
+  ofVecs (batchOf m.shape) c fun b => (List.range c).toArray.map fun j =>
+    let d := (List.range r).foldl (fun acc i => acc + m.get (b ++ [i, j]) * t.get (b ++ [i, j])) 0.0
+    if d < 0.0 then -1.0 else 1.0
+
+def applySigns (x sg : T Float) : T Float :=
+  T.tabulate x.shape fun i => x.get i * sg.get (i.take (i.length - 2) ++ [i.getLast!])
+
+/-- Compare after `align` (which sees torch's outputs) has fixed the model's free signs. -/
+def compareAligned (model : Except String (List (T Float))) (torch : IO (Array Tensor)) (inputs : String)
+    (align : List (T Float) → List (T Float) → List (T Float)) (extra : Float := 0.0) : IO Outcome := do
+  let tr ← torch.toBaseIO
+  match model, tr with
+  | .error _, .error _ => return .bothRaise
+  | .error e, .ok _ => return .fail s!"model raises \"{e}\", torch returns; {inputs}"
+  | .ok _, .error e => return .fail s!"torch raises \"{firstLine e}\", model returns; {inputs}"
+  | .ok ms, .ok ts =>
+    let ts ← ts.toList.mapM ofTorch
+    if ms.length != ts.length then return .fail s!"model gives {ms.length} tensors, torch {ts.length}; {inputs}"
+    let ms := align ms ts
+    let mut worst := 0.0
+    for (m, t) in ms.zip ts do
+      match compareT m t (extra := extra) with
+      | .error e => return .fail s!"{e}; {inputs}"
+      | .ok w => if w > worst then worst := w
+    return .agree worst
+
+/-- The smallest gap between neighbouring values along the last axis (for eigen- and singular vectors). -/
+def minGap (v : T Float) : Float :=
+  let k := v.shape.getLast?.getD 0
+  (batchIdx (v.shape.dropLast)).foldl (fun acc b =>
+    (List.range (k - 1)).foldl (fun a i => min a (v.get (b ++ [i + 1]) - v.get (b ++ [i])).abs) acc) inf
+
+/-- `(σ_max/σ_min)²`, from the model's singular values: how far a least-squares solution can move. -/
+def pinvScale (a : T Float) : Float :=
+  match svdvals a with
+  | .error _ => 1.0
+  | .ok s =>
+    let k := s.shape.getLast?.getD 0
+    if k == 0 then 1.0 else
+    (batchIdx (s.shape.dropLast)).foldl (fun acc b =>
+      let r := s.get (b ++ [0]) / (s.get (b ++ [k - 1]) + 1e-300); max acc (r * r)) 1.0
+
+def vecTol (a : T Float) (vals : T Float) : Float :=
+  let s := maxAbs a + 1.0
+  1e-13 * s * (1.0 + s / (minGap vals + 1e-300))
+
+def m4Products : List Case := [
+  ⟨"mm", "linalg", do
+    let (m, k, n) := (← dimN, ← dimN, ← dimN)
+    let k2 ← if ← coin 0.1 then dimN else pure k
+    let a ← tameTensor (← if ← coin 0.05 then shape 3 else pure [m, k])
+    let b ← tameTensor [k2, n]
+    compare (mm a b) (do Ops.mm (← toTorch a) (← toTorch b)) s!"a {showT a}, b {showT b}" (extra := prodTol a b k)⟩,
+  ⟨"bmm", "linalg", do
+    let (bs, m, k, n) := (← dimN, ← dimN, ← dimN, ← dimN)
+    let k2 ← if ← coin 0.1 then dimN else pure k
+    let b2 ← if ← coin 0.1 then dimN else pure bs
+    let a ← tameTensor [bs, m, k]
+    let b ← tameTensor [b2, k2, n]
+    compare (bmm a b) (do Ops.bmm (← toTorch a) (← toTorch b)) s!"a {a.shape}, b {b.shape}" (extra := prodTol a b k)⟩,
+  ⟨"matmul", "linalg", do
+    let (m, k, n) := (← dimN, ← dimN, ← dimN)
+    let k2 ← if ← coin 0.05 then dimN else pure k
+    let bo ← shape 2
+    let dx ← nat 0 4
+    let dy ← nat 0 4
+    let side (d : Nat) (core : List Nat) (vec : List Nat) : M (List Nat) := do
+      if d == 0 then return [] else if d == 1 then return vec
+      else return (← subShape bo).take (d - 2) ++ core
+    let a ← tameTensor (← side dx [m, k] [k])
+    let b ← tameTensor (← side dy [k2, n] [k2])
+    compare (matmul a b) (do Ops.matmul (← toTorch a) (← toTorch b)) s!"a {a.shape}, b {b.shape}" (extra := prodTol a b k)⟩,
+  ⟨"mv", "linalg", do
+    let (m, k) := (← dimN, ← dimN)
+    let k2 ← if ← coin 0.1 then dimN else pure k
+    let a ← tameTensor [m, k]
+    let v ← tameTensor (← if ← coin 0.05 then pure [k2, 1] else pure [k2])
+    compare (mv a v) (do Ops.mv (← toTorch a) (← toTorch v)) s!"a {a.shape}, v {v.shape}" (extra := prodTol a v k)⟩,
+  ⟨"dot", "linalg", do
+    let k ← dimN 0
+    let a ← tameTensor (← if ← coin 0.05 then shape 2 else pure [k])
+    let b ← tameTensor (← if ← coin 0.1 then pure [← dimN 0] else pure [k])
+    compare (dot a b) (do Ops.dot (← toTorch a) (← toTorch b)) s!"a {showT a}, b {showT b}" (extra := prodTol a b k)⟩,
+  ⟨"vdot", "linalg", do
+    let k ← dimN 0
+    let a ← tameTensor [k]
+    let b ← tameTensor (← if ← coin 0.1 then pure [← dimN 0] else pure [k])
+    compare (dot a b) (do Ops.vdot (← toTorch a) (← toTorch b)) s!"a {showT a}, b {showT b}" (extra := prodTol a b k)⟩,
+  ⟨"inner", "linalg", do
+    let k ← dimN 0
+    let ra ← nat 0 3
+    let rb ← nat 0 3
+    let mk (r : Nat) : M (List Nat) := do
+      if r == 0 then return [] else return (← (List.range (r - 1)).mapM fun _ => nat 1 3) ++ [k]
+    let a ← tameTensor (← mk ra)
+    let b ← tameTensor (← if ← coin 0.05 then shape 2 else mk rb)
+    compare (inner a b) (do Ops.inner (← toTorch a) (← toTorch b)) s!"a {a.shape}, b {b.shape}" (extra := prodTol a b k)⟩,
+  ⟨"outer", "linalg", do
+    let a ← tameTensor (← if ← coin 0.05 then shape 2 else pure [← dimN 0])
+    let b ← tameTensor [← dimN 0]
+    compare (outer a b) (do Ops.outer (← toTorch a) (← toTorch b)) s!"a {a.shape}, b {b.shape}"⟩,
+  ⟨"addmm", "linalg", do
+    let (m, k, n) := (← dimN, ← dimN, ← dimN)
+    let s ← tameTensor (← if ← coin 0.05 then shape 2 else subShape [m, n])
+    let a ← tameTensor [m, k]
+    let b ← tameTensor [k, n]
+    compare (addmm s a b) (do Ops.addmm (← toTorch s) (← toTorch a) (← toTorch b))
+      s!"self {s.shape}, a {a.shape}, b {b.shape}" (extra := prodTol a b k + 1e-14 * maxAbs s)⟩,
+  ⟨"addmv", "linalg", do
+    let (m, k) := (← dimN, ← dimN)
+    let s ← tameTensor (← if ← coin 0.05 then shape 2 else subShape [m])
+    let a ← tameTensor [m, k]
+    let v ← tameTensor [k]
+    compare (addmv s a v) (do Ops.addmv (← toTorch s) (← toTorch a) (← toTorch v))
+      s!"self {s.shape}, a {a.shape}, v {v.shape}" (extra := prodTol a v k + 1e-14 * maxAbs s)⟩,
+  ⟨"addr", "linalg", do
+    let (m, n) := (← dimN 0, ← dimN 0)
+    let s ← tameTensor (← if ← coin 0.05 then shape 2 else subShape [m, n])
+    let a ← tameTensor [m]
+    let b ← tameTensor [n]
+    compare (addr s a b) (do Ops.addr (← toTorch s) (← toTorch a) (← toTorch b))
+      s!"self {s.shape}, a {a.shape}, b {b.shape}"⟩,
+  ⟨"addbmm", "linalg", do
+    let (bs, m, k, n) := (← dimN, ← dimN, ← dimN, ← dimN)
+    let s ← tameTensor (← if ← coin 0.05 then shape 2 else subShape [m, n])
+    let a ← tameTensor [bs, m, k]
+    let b ← tameTensor [bs, k, n]
+    compare (addbmm s a b) (do Ops.addbmm (← toTorch s) (← toTorch a) (← toTorch b))
+      s!"self {s.shape}, a {a.shape}, b {b.shape}" (extra := prodTol a b (k * bs) + 1e-14 * maxAbs s)⟩,
+  ⟨"baddbmm", "linalg", do
+    let (bs, m, k, n) := (← dimN, ← dimN, ← dimN, ← dimN)
+    let s ← tameTensor (← if ← coin 0.05 then shape 2 else subShape [bs, m, n])
+    let a ← tameTensor [bs, m, k]
+    let b ← tameTensor [bs, k, n]
+    let beta ← pick [0.0, 1.0, 0.5]
+    let alpha ← pick [1.0, -2.0]
+    compare (baddbmm s a b beta alpha) (do Ops.baddbmm (← toTorch s) (← toTorch a) (← toTorch b) beta alpha)
+      s!"self {s.shape}, a {a.shape}, b {b.shape}, beta {beta}, alpha {alpha}"
+      (extra := 2.0 * prodTol a b k + 1e-14 * maxAbs s)⟩,
+  ⟨"kron", "linalg", do
+    let a ← tameTensor (← shape 3)
+    let b ← tameTensor (← shape 3)
+    compare (kron a b) (do Ops.kron (← toTorch a) (← toTorch b)) s!"a {a.shape}, b {b.shape}"⟩,
+  ⟨"trace", "linalg", do
+    let x ← tameTensor (← if ← coin 0.1 then shape 3 else pure [← dimN 0, ← dimN 0])
+    compare (trace x) (do Ops.trace (← toTorch x)) s!"x {showT x}" (extra := sumScale x)⟩,
+  ⟨"tensordot", "linalg", do
+    let a ← tameTensor (← shape 3)
+    let ra := a.shape.length
+    let k ← nat 0 ra
+    let da := ((← perm ra).take k)
+    let rb ← nat k (k + 2)
+    let db := (← perm rb).take k
+    let mut bs : List Nat := ← (List.range rb).mapM fun _ => nat 1 3
+    for (d1, d2) in da.zip db do
+      let s := a.shape.getD d1 0
+      let s' ← if ← coin 0.1 then pure 1 else if ← coin 0.05 then nat 0 4 else pure s
+      bs := bs.set d2 s'
+    let b ← tameTensor bs
+    let da' := da.map Int.ofNat
+    let db' := db.map Int.ofNat
+    compare (tensordot a b da' db') (do Ops.tensordot (← toTorch a) (← toTorch b) (ints da') (ints db'))
+      s!"a {a.shape}, b {b.shape}, dims {da} {db}" (extra := prodTol a b (numel a.shape))⟩,
+  ⟨"einsum", "linalg", do
+    let eq ← pick ["ij,jk->ik", "ij,jk", "bij,bjk->bik", "ii->i", "ii", "ij->ji", "i,i->", "i,j->ij",
+      "ijk,ik->j", "ij,ij->ij", "ab,cd->abcd", "ij->", "ijk->kji", "i,i,i->i", "bn,anm,bm->ba"]
+    let letters := (eq.toList.filter Char.isAlpha).eraseDups
+    let mut sz : List (Char × Nat) := []
+    for c in letters do sz := sz ++ [(c, ← nat 1 3)]
+    let lhs := ((eq.splitOn "->").headD eq).splitOn ","
+    let mut ops : List (T Float) := []
+    for t in lhs do
+      let s ← t.toList.mapM fun c => do
+        if ← coin 0.05 then nat 1 4 else pure ((sz.lookup c).getD 1)
+      ops := ops ++ [← distinctTensor s]
+    let n := sz.foldl (fun p (_, d) => p * d) 1
+    let tol := 1e-14 * n.toFloat * ops.foldl (fun p x => p * (maxAbs x + 1.0)) 1.0
+    compare (einsum eq ops) (do Ops.einsum eq (← ops.toArray.mapM toTorch) none)
+      s!"{eq} on {ops.map (·.shape)}" (extra := tol)⟩,
+  ⟨"linalg_vecdot", "linalg", do
+    let o ← shape 3
+    let x ← tameTensor (← subShape o)
+    let y ← tameTensor (← subShape o)
+    let d ← dim (max x.shape.length y.shape.length)
+    compare (vecdot x y d) (do Ops.linalg_vecdot (← toTorch x) (← toTorch y) d.toInt64)
+      s!"x {x.shape}, y {y.shape}, dim {d}" (extra := prodTol x y 4)⟩,
+  ⟨"linalg_cross", "linalg", do
+    let r ← nat 1 3
+    let d ← nat 0 (r - 1)
+    let o ← (List.range r).mapM fun i => if i == d then pure 3 else nat 1 3
+    let sx ← (List.range r).mapM fun i => do if i != d && (← coin 0.3) then pure 1 else pure (o.getD i 1)
+    let sy ← (List.range r).mapM fun i => do if i != d && (← coin 0.3) then pure 1 else pure (o.getD i 1)
+    let sy ← if ← coin 0.05 then pure (sy.set d 2) else pure sy
+    let x ← tameTensor sx
+    let y ← tameTensor (← if ← coin 0.05 then pure (sy.drop 1) else pure sy)
+    let di : Int := if ← coin 0.5 then Int.ofNat d else Int.ofNat d - r
+    compare (cross x y di) (do Ops.linalg_cross (← toTorch x) (← toTorch y) di.toInt64)
+      s!"x {x.shape}, y {y.shape}, dim {di}" (extra := prodTol x y 2)⟩,
+  ⟨"linalg_multi_dot", "linalg", do
+    let cnt ← nat 1 4
+    let sizes ← (List.range (cnt + 1)).mapM fun _ => dimN
+    let mut ts : List (T Float) := []
+    for i in [0:cnt] do
+      let (r, c) := (sizes.getD i 1, sizes.getD (i + 1) 1)
+      let c1 ← coin 0.3
+      let c2 ← coin 0.3
+      let s := if i == 0 && c1 then [c]
+        else if i == cnt - 1 && i > 0 && c2 then [r] else [r, c]
+      ts := ts ++ [← distinctTensor s]
+    let tol := 1e-13 * ts.foldl (fun p x => p * (maxAbs x + 1.0) * 4.0) 1.0
+    compare (multiDot ts) (do Ops.linalg_multi_dot (← ts.toArray.mapM toTorch))
+      s!"{ts.map (·.shape)}" (extra := tol)⟩,
+  ⟨"chain_matmul", "linalg", do
+    let cnt ← nat 1 3
+    let sizes ← (List.range (cnt + 1)).mapM fun _ => dimN
+    let ts ← (List.range cnt).mapM fun i => distinctTensor [sizes.getD i 1, sizes.getD (i + 1) 1]
+    let tol := 1e-13 * ts.foldl (fun p x => p * (maxAbs x + 1.0) * 4.0) 1.0
+    compare (chainMatmul ts) (do Ops.chain_matmul (← ts.toArray.mapM toTorch))
+      s!"{ts.map (·.shape)}" (extra := tol)⟩,
+  ⟨"linalg_matrix_power", "linalg", do
+    let n ← dimN
+    let a0 ← matT ((← batchS) ++ [n, if ← coin 0.05 then n + 1 else n])
+    let a := a0.map (· / 4.0)
+    let k ← int (-3) 6
+    let r := matrixPower a k
+    let big := match r with | .ok r => maxAbs r | .error _ => 0.0
+    let tol := 1e-13 * (k.natAbs.toFloat + 1.0) * (big + 1.0) * (if k < 0 then kappa a else 1.0)
+    compare r (do Ops.linalg_matrix_power (← toTorch a) k.toInt64) s!"A {a.shape}, n {k}" (extra := tol)⟩,
+  ⟨"linalg_vander", "linalg", do
+    let x ← distinctTensor (← if ← coin 0.05 then pure [] else pure ((← subShape [3]) ++ [← dimN]))
+    let n ← maybe 0.6 (int 0 5)
+    let r := vander x n
+    let big := match r with | .ok r => maxAbs r | .error _ => 0.0
+    compare r (do Ops.linalg_vander (← toTorch x) (n.map Int.toInt64)) s!"x {x.shape}, N {n}" (extra := 1e-14 * big)⟩
+]
+
+def m4Factor : List Case := [
+  ⟨"linalg_lu_factor", "linalg", do
+    let a ← maybeSingular (← matT ((← batchS) ++ [← dimN, ← dimN])) 0.15
+    let piv ← coin 0.95
+    compareList ((fun (l, p) => [l, p]) <$> luFactorT a piv true)
+      (do let (l, p) ← Ops.linalg_lu_factor (← toTorch a) piv; return #[l, p])
+      s!"A {showT a}, pivot {piv}" (extra := 1e-14 * kappa a * (maxAbs a + 1.0))⟩,
+  ⟨"linalg_lu", "linalg", do
+    let a ← maybeSingular (← matT ((← batchS) ++ [← dimN, ← dimN])) 0.15
+    compareList ((fun (p, l, u) => [p, l, u]) <$> lu a true)
+      (do let (p, l, u) ← Ops.linalg_lu (← toTorch a) true; return #[p, l, u])
+      s!"A {showT a}" (extra := 1e-14 * kappa a * (maxAbs a + 1.0))⟩,
+  ⟨"linalg_lu_solve", "linalg", do
+    let n ← dimN
+    let batch ← batchS
+    let a ← matT (batch ++ [n, n])
+    let (left, adj) := (← coin 0.6, ← coin 0.5)
+    let k ← dimN
+    let b ← matT ((← subShape batch) ++ (if left then [n, k] else [k, n]))
+    match luFactorT a true false with
+    | .error _ => return .bothRaise
+    | .ok (luT, piv) =>
+      let r := luSolveT' luT piv b left adj
+      let tol := 1e-13 * kappa a * ((match r with | .ok r => maxAbs r | .error _ => 0.0) + 1.0)
+      compare r (do Ops.linalg_lu_solve (← toTorch luT) (← toTorchI32 piv) (← toTorch b) left adj)
+        s!"A {a.shape}, B {b.shape}, left {left}, adjoint {adj}" (extra := tol)⟩,
+  ⟨"linalg_det", "linalg", do
+    let n ← dimN
+    let a ← maybeSingular (← matT ((← batchS) ++ [n, if ← coin 0.05 then n + 1 else n])) 0.15
+    compare (det a) (do Ops.linalg_det (← toTorch a)) s!"A {showT a}"
+      (extra := 1e-13 * (maxAbs a + 1.0) ^ n.toFloat * (n.toFloat + 1.0) ^ n.toFloat)⟩,
+  ⟨"linalg_slogdet", "linalg", do
+    let n ← dimN
+    let a ← maybeSingular (← matT ((← batchS) ++ [n, n])) 0.15
+    compareList ((fun (s, l) => [s, l]) <$> slogdet a)
+      (do let (s, l) ← Ops.linalg_slogdet (← toTorch a); return #[s, l])
+      s!"A {showT a}" (extra := 1e-13 * kappa a)⟩,
+  ⟨"linalg_inv", "linalg", do
+    let n ← dimN
+    let a ← maybeSingular (← matT ((← batchS) ++ [n, if ← coin 0.05 then n + 1 else n])) 0.1
+    let r := inv a
+    let tol := 1e-14 * kappa a * ((match r with | .ok r => maxAbs r | .error _ => 0.0) + 1.0)
+    compare r (do Ops.linalg_inv (← toTorch a)) s!"A {showT a}" (extra := tol)⟩,
+  ⟨"linalg_solve", "linalg", do
+    let n ← dimN
+    let batch ← batchS
+    let a ← maybeSingular (← matT (batch ++ [n, n])) 0.1
+    let left ← coin 0.7
+    let k ← dimN
+    let bs ← pick [0, 1, 2, 2, 2]
+    let b ← matT (← match bs with
+      | 0 => pure [n]
+      | 1 => pure (batch ++ [n])
+      | _ => do pure ((← subShape batch) ++ (if left then [n, k] else [k, n])))
+    let r := solve a b left
+    let tol := 1e-13 * kappa a * ((match r with | .ok r => maxAbs r | .error _ => 0.0) + 1.0)
+    compare r (do Ops.linalg_solve (← toTorch a) (← toTorch b) left)
+      s!"A {a.shape}, B {b.shape}, left {left}" (extra := tol)⟩,
+  ⟨"linalg_solve_triangular", "linalg", do
+    let n ← dimN
+    let batch ← batchS
+    let a0 ← matT (batch ++ [n, n])
+    let a := T.tabulate a0.shape fun i => let v := a0.get i; if i.getLast! == i.getD (i.length - 2) 0 then v.abs + 1.0 else v
+    let (upper, left, unit) := (← coin 0.5, ← coin 0.6, ← coin 0.2)
+    let k ← dimN
+    let b ← matT ((← subShape batch) ++ (if left then [n, k] else [k, n]))
+    let r := solveTriangular a b upper left unit
+    let tol := 1e-13 * ((match r with | .ok r => maxAbs r | .error _ => 0.0) + 1.0) * (maxAbs a + 1.0) ^ n.toFloat
+    compare r (do Ops.linalg_solve_triangular (← toTorch a) (← toTorch b) upper left unit)
+      s!"A {a.shape}, B {b.shape}, upper {upper}, left {left}, unit {unit}" (extra := tol)⟩,
+  ⟨"triangular_solve", "linalg", do
+    let n ← dimN
+    let batch ← batchS
+    let a0 ← matT (batch ++ [n, n])
+    let a := T.tabulate a0.shape fun i => let v := a0.get i; if i.getLast! == i.getD (i.length - 2) 0 then v.abs + 1.0 else v
+    let (upper, tr, unit) := (← coin 0.5, ← coin 0.4, ← coin 0.2)
+    let b ← matT ((← subShape batch) ++ [n, ← dimN])
+    let r := triangularSolve b a upper tr unit
+    let tol := 1e-13 * ((match r with | .ok r => maxAbs r.1 | .error _ => 0.0) + 1.0) * (maxAbs a + 1.0) ^ n.toFloat
+    compareList ((fun (x, y) => [x, y]) <$> r)
+      (do let (x, y) ← Ops.triangular_solve (← toTorch b) (← toTorch a) upper tr unit; return #[x, y])
+      s!"b {b.shape}, A {a.shape}, upper {upper}, transpose {tr}, unit {unit}" (extra := tol)⟩,
+  ⟨"linalg_cholesky", "linalg", do
+    let n ← dimN
+    let batch ← batchS
+    let upper ← coin 0.5
+    let a ← if ← coin 0.8 then spd batch n else matT (batch ++ [n, n])
+    let a ← if ← coin 0.3 then junkTriangle a (!upper) else pure a
+    compare (cholesky a upper) (do Ops.linalg_cholesky (← toTorch a) upper)
+      s!"A {showT a}, upper {upper}" (extra := 1e-13 * (maxAbs a + 1.0))⟩,
+  ⟨"cholesky_solve", "linalg", do
+    let n ← dimN
+    let batch ← batchS
+    let l0 ← matT (batch ++ [n, n])
+    let l := T.tabulate l0.shape fun i => let v := l0.get i; if i.getLast! == i.getD (i.length - 2) 0 then v.abs + 1.0 else v
+    let upper ← coin 0.5
+    let b ← matT ((← subShape batch) ++ [n, ← dimN])
+    let r := choleskySolve b l upper
+    let tol := 1e-13 * ((match r with | .ok r => maxAbs r | .error _ => 0.0) + 1.0) * (maxAbs l + 1.0) ^ (2 * n).toFloat
+    compare r (do Ops.cholesky_solve (← toTorch b) (← toTorch l) upper)
+      s!"B {b.shape}, L {l.shape}, upper {upper}" (extra := tol)⟩,
+  ⟨"cholesky_inverse", "linalg", do
+    let n ← dimN
+    let l0 ← matT ((← batchS) ++ [n, n])
+    let l := T.tabulate l0.shape fun i =>
+      let v := l0.get i; if i.getLast! == i.getD (i.length - 2) 0 then v.abs + 1.0 else v
+    let upper ← coin 0.5
+    let r := choleskyInverse l upper
+    let tol := 1e-13 * ((match r with | .ok r => maxAbs r | .error _ => 0.0) + 1.0) * (maxAbs l + 1.0) ^ (2 * n).toFloat
+    compare r (do Ops.cholesky_inverse (← toTorch l) upper) s!"L {l.shape}, upper {upper}" (extra := tol)⟩,
+  ⟨"linalg_qr", "linalg", do
+    let a ← matT ((← batchS) ++ [← dimN, ← dimN])
+    let mode ← pick ["reduced", "complete", "r", "reduced", "bogus"]
+    compareList ((fun (q, r) => [q, r]) <$> qr a mode)
+      (do let (q, r) ← Ops.linalg_qr (← toTorch a) mode; return #[q, r])
+      s!"A {showT a}, mode {mode}" (extra := 1e-13 * (maxAbs a + 1.0) * 4.0)⟩,
+  ⟨"linalg_householder_product", "linalg", do
+    let batch ← batchS
+    let n ← dimN
+    let m ← if ← coin 0.05 then pure (n - 1) else nat n 5
+    let k ← if ← coin 0.05 then pure (n + 1) else nat 0 n
+    let a ← matT (batch ++ [m, n])
+    let tau := (← distinctTensor (batch ++ [k])).map fun v => (v + 4.0) / 4.0
+    compare (householderProduct a tau) (do Ops.linalg_householder_product (← toTorch a) (← toTorch tau))
+      s!"A {a.shape}, tau {showT tau}" (extra := 1e-13 * ((maxAbs a + 1.0) * 2.0) ^ (2 * k).toFloat)⟩,
+  ⟨"linalg_eigh", "linalg", do
+    let n ← dimN
+    let a ← matT ((← batchS) ++ [n, if ← coin 0.03 then n + 1 else n])
+    let uplo ← pick ["L", "U", "L", "U", "X"]
+    let r := eigh a uplo
+    let tol := match r with | .ok (w, _) => vecTol a w | .error _ => 0.0
+    compareAligned ((fun (w, v) => [w, v]) <$> r)
+      (do let (w, v) ← Ops.linalg_eigh (← toTorch a) uplo; return #[w, v])
+      s!"A {showT a}, UPLO {uplo}"
+      (fun ms ts => match ms, ts with
+        | [w, v], [_, tv] => [w, applySigns v (colSigns v tv)]
+        | _, _ => ms) (extra := tol)⟩,
+  ⟨"linalg_eigvalsh", "linalg", do
+    let n ← dimN
+    let a ← matT ((← batchS) ++ [n, n])
+    let uplo ← pick ["L", "U"]
+    compare ((·.1) <$> eigh a uplo) (do Ops.linalg_eigvalsh (← toTorch a) uplo) s!"A {showT a}, UPLO {uplo}"
+      (extra := 1e-13 * (maxAbs a + 1.0) * 4.0)⟩,
+  ⟨"svd", "linalg", do
+    let a ← matT ((← batchS) ++ [← dimN, ← dimN])
+    let r := svd a
+    let tol := match r with | .ok (_, s, _) => vecTol a (s.map (- ·)) | .error _ => 0.0
+    compareAligned ((fun (u, s, v) => [u, s, v]) <$> r)
+      (do let (u, s, v) ← Ops.svd (← toTorch a) true true; return #[u, s, v])
+      s!"A {showT a}"
+      (fun ms ts => match ms, ts with
+        | [u, s, v], [_, _, tv] => let sg := colSigns v tv; [applySigns u sg, s, applySigns v sg]
+        | _, _ => ms) (extra := tol)⟩,
+  ⟨"svd(compute_uv=False)", "linalg", do
+    let a ← matT ((← batchS) ++ [← dimN, ← dimN])
+    compare (svdvals a) (do let (_, s, _) ← Ops.svd (← toTorch a) true false; return s) s!"A {showT a}"
+      (extra := 1e-13 * (maxAbs a + 1.0) * 4.0)⟩,
+  ⟨"linalg_pinv", "linalg", do
+    let batch ← batchS
+    let herm ← coin 0.3
+    let (m, n) := (← dimN, ← dimN)
+    let a ← matT (batch ++ (if herm then [n, n] else [m, n]))
+    let rc ← pick [1e-15, 1e-15, 0.1, 0.5]
+    let r := pinv a rc herm
+    let big := match r with | .ok r => maxAbs r | .error _ => 0.0
+    let tol := 1e-12 * (big + 1.0) * (big + 1.0) * (maxAbs a + 1.0)
+    compare r (do Ops.linalg_pinv (← toTorch a) rc herm) s!"A {showT a}, rcond {rc}, hermitian {herm}" (extra := tol)⟩,
+  ⟨"linalg_matrix_rank", "linalg", do
+    let batch ← batchS
+    let herm ← coin 0.3
+    let (m, n) := (← dimN, ← dimN)
+    let r ← nat 0 (min m n)
+    let (m, n) := if herm then (n, n) else (m, n)
+    let b ← matT (batch ++ [m, r])
+    let c ← matT (batch ++ [r, n])
+    let a := ofMats batch m n fun bi => (matAt b bi).mul (matAt c bi) m r n
+    let a := if herm then ofMats batch n n fun bi =>
+        let am := matAt a bi; Mat.build n n fun i j => am.get i j + am.get j i else a
+    let tol ← pick [1e-8, 0.5, 3.0]
+    compare (matrixRank a tol herm) (do (← Ops.linalg_matrix_rank (← toTorch a) tol herm).toKind f64)
+      s!"A {showT a}, tol {tol}, hermitian {herm}"⟩,
+  ⟨"linalg_norm", "linalg", do
+    let x ← distinctTensor (← if ← coin 0.7 then pure [← dimN 0, ← dimN 0] else shape 3)
+    let ord ← pick [1.0, -1.0, 2.0, -2.0, inf, -inf, 3.0, 0.5]
+    let r := x.shape.length
+    let d ← if ← coin 0.4 then pure none else do
+      if ← coin 0.4 then pure (some [← dim r]) else pure (some [← dim r, ← dim r])
+    let keep ← coin 0.3
+    compare (linalgNorm x ord d keep) (do Ops.linalg_norm (← toTorch x) ord (d.map ints) keep noDtype)
+      s!"x {showT x}, ord {ord}, dim {d}, keepdim {keep}" (extra := 1e-13 * (sumScale x 1.0))⟩,
+  ⟨"linalg_norm(str)", "linalg", do
+    let x ← distinctTensor (← if ← coin 0.7 then pure [← dimN 0, ← dimN 0] else shape 3)
+    let ord ← pick ["fro", "nuc", "fro", "nuc", "bad"]
+    let r := x.shape.length
+    let d ← if ← coin 0.4 then pure none else pure (some [← dim r, ← dim r])
+    let keep ← coin 0.3
+    compare (linalgNormStr x ord d keep) (do Ops.linalg_norm_ord_str (← toTorch x) ord (d.map ints) keep noDtype)
+      s!"x {showT x}, ord {ord}, dim {d}, keepdim {keep}" (extra := 1e-13 * (sumScale x 1.0))⟩,
+  ⟨"linalg_cond", "linalg", do
+    let n ← dimN
+    let sq ← coin 0.7
+    let n2 ← dimN
+    let p ← pick [2.0, -2.0, 1.0, -1.0, inf, -inf, 3.0]
+    -- A singular matrix's σ_min is 0 in exact arithmetic but rounding noise in
+    -- LAPACK, so the 2-norm condition of one is not comparable; the others give +∞.
+    let a ← maybeSingular (← matT ((← batchS) ++ [n, if sq then n else n2])) (if p.abs == 2.0 then 0.0 else 0.1)
+    let r := cond a p
+    let big := match r with | .ok r => maxAbs r | .error _ => 0.0
+    compare r (do Ops.linalg_cond (← toTorch a) p) s!"A {showT a}, p {p}" (extra := 1e-12 * big * (big + 1.0))⟩,
+  ⟨"linalg_lstsq", "linalg", do
+    let batch ← batchS
+    let (m, n) := (← dimN, ← dimN)
+    let a ← matT (batch ++ [m, n])
+    let vector ← coin 0.3
+    let k ← dimN
+    let b ← matT (batch ++ (if vector then [m] else [m, k]))
+    let rc ← maybe 0.2 (pick [1e-10, 1e-3])
+    let r := lstsq a b rc
+    let big := match r with | .ok r => maxAbs r.1 | .error _ => 0.0
+    let tol := 1e-12 * (big + 1.0) * (pinvScale a)
+    compareList ((fun (x, res, rk, sv) => [x, res, rk, sv]) <$> r)
+      (do let (x, res, rk, sv) ← Ops.linalg_lstsq (← toTorch a) (← toTorch b) rc "gelsy"
+          return #[x, res, ← rk.toKind f64, sv])
+      s!"A {showT a}, B {b.shape}, rcond {rc}" (extra := tol)⟩,
+  ⟨"linalg_matrix_exp", "linalg", do
+    let n ← dimN
+    let a0 ← matT ((← batchS) ++ [n, if ← coin 0.03 then n + 1 else n])
+    let sc ← pick [0.05, 0.25, 0.5]
+    let a := a0.map (· * sc)
+    let r := matrixExp a
+    let big := match r with | .ok r => maxAbs r | .error _ => 0.0
+    compare r (do Ops.linalg_matrix_exp (← toTorch a)) s!"A {showT a}" (extra := 1e-13 * (big + 1.0) * 8.0)⟩
+]
+
+end M4
+
+/-! ## Tier M5: PyTorch's decompositions
+
+Each decomposition from `AtenModel/Decomp.lean` runs twice: against libtorch's
+eager kernel (group `decomp`), and against the model's own operation from tiers
+M1 to M4 where there is one (group `decomp≡model`). A maximum relative error of
+0 means bit for bit. -/
+
+section M5
+
+/-- One draw of a decomposition case: the decomposition's outputs, eager
+libtorch's, the model's own (if it has the operation), the inputs, and any
+extra tolerance for sums. -/
+structure Draw where
+  decomp : Except String (List (T Float))
+  torch : IO (Array Tensor)
+  model : Option (Except String (List (T Float)))
+  inputs : String
+  extra : Float := 0.0
+  /-- Set when the inputs fall where the decomposition is known to differ from
+  eager libtorch (and so from the model, which follows eager). -/
+  known : Option String := none
+
+/-- The decomposition against the model: both raise, or the same shapes and
+close entries. Only the outputs the model has are compared. -/
+def compareModel (d m : Except String (List (T Float))) (inputs : String) : Outcome :=
+  match d, m with
+  | .error _, .error _ => .bothRaise
+  | .error e, .ok _ => .fail s!"decomposition raises \"{e}\", model returns; {inputs}"
+  | .ok _, .error e => .fail s!"model raises \"{e}\", decomposition returns; {inputs}"
+  | .ok ds, .ok ms => Id.run do
+    let mut worst := 0.0
+    for (a, b) in ds.zip ms do
+      match compareT a b with
+      | .error e => return .fail s!"{e}; {inputs}"
+      | .ok w => if w > worst then worst := w
+    return .agree worst
+
+def asKnown (k : Option String) : Outcome → Outcome
+  | .fail m => match k with | some w => .known w | none => .fail m
+  | o => o
+
+def decompCases (name : String) (draw : M Draw) : List Case :=
+  [⟨name, "decomp", do
+      let r ← draw
+      return asKnown r.known (← compareList r.decomp r.torch r.inputs (extra := r.extra))⟩,
+   ⟨name ++ " ≡ model", "decomp≡model", do
+      let r ← draw
+      match r.model with
+      | some m => return asKnown r.known (compareModel r.decomp m r.inputs)
+      | none => return .agree 0.0⟩]
+
+/-- A decomposition with no model counterpart: only the eager comparison. -/
+def decompOnly (name : String) (draw : M Draw) : List Case := (decompCases name draw).take 1
+
+def one (r : Except String (T Float)) : Except String (List (T Float)) := r.map ([·])
+def two (r : Except String (T Float × T Float)) : Except String (List (T Float)) := r.map fun (a, b) => [a, b]
+def three (r : Except String (T Float × T Float × T Float)) : Except String (List (T Float)) :=
+  r.map fun (a, b, c) => [a, b, c]
+def t1 (t : IO Tensor) : IO (Array Tensor) := do return #[← t]
+def t2 (t : IO (Tensor × Tensor)) : IO (Array Tensor) := do let (a, b) ← t; return #[a, b]
+def t3 (t : IO (Tensor × Tensor × Tensor)) : IO (Array Tensor) := do let (a, b, c) ← t; return #[a, b, c]
+
+/-- An activation: one input with every special value. -/
+def act (name : String) (d : T Float → Except String (T Float)) (op : Tensor → IO Tensor)
+    (model : Option (Float → Float)) (lo := -4.0) (hi := 4.0) : List Case :=
+  let draw : M Draw := do
+    let x ← tensor (← shape) lo hi
+    return { decomp := one (d x), torch := t1 (do op (← toTorch x)),
+             model := model.map fun f => one (pure (x.map f)), inputs := s!"x = {showT x}" }
+  if model.isSome then decompCases name draw else decompOnly name draw
+
+def m5Activations : List Case :=
+  act "silu" Decomp.silu Ops.silu (some silu) ++
+  act "hardsigmoid" (pure ∘ Decomp.hardsigmoid) Ops.hardsigmoid (some hardsigmoid) ++
+  act "hardsigmoid (refs)" (pure ∘ Decomp.hardsigmoidRef) Ops.hardsigmoid (some hardsigmoid) ++
+  act "hardswish" Decomp.hardswish Ops.hardswish (some hardswish) ++
+  act "gelu" (Decomp.gelu · "none") (Ops.gelu · "none") (some geluErf) ++
+  act "gelu(tanh)" (Decomp.gelu · "tanh") (Ops.gelu · "tanh") (some geluTanh) ++
+  act "elu" (Decomp.elu · 1.0 1.0 1.0) Ops.elu (some (elu 1.0)) ++
+  act "celu" (Decomp.celu · 1.0) Ops.celu none ++
+  act "selu" Decomp.selu Ops.selu none ++
+  act "softplus" (Decomp.softplus · 1.0 20.0) Ops.softplus (some (softplus 1.0 20.0)) (lo := -30.0) (hi := 30.0) ++
+  act "mish" Decomp.mish Ops.mish (some mish) ++
+  act "leaky_relu" (Decomp.leakyRelu · 0.01) Ops.leaky_relu (some (leakyRelu 0.01)) ++
+  act "hardshrink" (Decomp.hardshrink · 0.5) Ops.hardshrink none ++
+  act "softshrink" (Decomp.softshrink · 0.5) Ops.softshrink none ++
+  act "threshold" (Decomp.threshold · 0.5 (-2.0)) (Ops.threshold · 0.5 (-2.0)) none ++
+  act "relu6" (pure ∘ Decomp.relu6) Ops.relu6 (some (hardtanh 0.0 6.0)) ++
+  act "log_sigmoid" Decomp.logSigmoid Ops.log_sigmoid none ++
+  decompCases "glu" (do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    return { decomp := one (Decomp.glu x d), torch := t1 (do Ops.glu (← toTorch x) d.toInt64),
+             model := some (one (NN.glu x d)), inputs := s!"x = {showT x}, dim {d}" })
+
+def m5Pointwise : List Case :=
+  decompCases "xlogy" (do
+    let (x, y) ← operands (-4.0) 4.0
+    return { decomp := one (Decomp.xlogy x y), torch := t1 (do Ops.xlogy (← toTorch x) (← toTorch y)),
+             model := some (one (x.zipWith xlogy y)), inputs := s!"x = {showT x}, y = {showT y}" }) ++
+  decompCases "lerp.Tensor" (do
+    let o ← shape
+    let a ← tensor (← subShape o)
+    let b ← tensor (← subShape o)
+    let w ← tensor (← subShape o)
+    return { decomp := one (Decomp.lerp a b w),
+             torch := t1 (do Ops.lerp_tensor (← toTorch a) (← toTorch b) (← toTorch w)),
+             model := some (one (T.zipWith3 lerp a b w)), inputs := s!"a = {showT a}, b = {showT b}, w = {showT w}" }) ++
+  decompCases "lerp.Scalar" (do
+    let o ← shape
+    let a ← tensor (← subShape o)
+    let b ← tensor (← subShape o)
+    let w ← pick [0.0, 0.25, 0.5, 0.75, 1.0, -0.5, 2.0]
+    return { decomp := one (Decomp.lerp a b (Decomp.Core.sc w)),
+             torch := t1 (do Ops.lerp (← toTorch a) (← toTorch b) w),
+             model := some (one (a.zipWith (fun x y => lerp x y w) b)), inputs := s!"a = {showT a}, b = {showT b}, w = {w}" }) ++
+  decompCases "addcmul" (do
+    let o ← shape
+    let (x, y, z) := (← tensor (← subShape o), ← tensor (← subShape o), ← tensor (← subShape o))
+    return { decomp := one (Decomp.addcmul x y z 1.0), torch := t1 (do Ops.addcmul (← toTorch x) (← toTorch y) (← toTorch z)),
+             model := some (one (T.zipWith3 (fun a b c => a + b * c) x y z)), inputs := s!"{showT x}, {showT y}, {showT z}" }) ++
+  decompCases "addcdiv" (do
+    let o ← shape
+    let (x, y, z) := (← tensor (← subShape o), ← tensor (← subShape o), ← tensor (← subShape o))
+    return { decomp := one (Decomp.addcdiv x y z 1.0), torch := t1 (do Ops.addcdiv (← toTorch x) (← toTorch y) (← toTorch z)),
+             model := some (one (T.zipWith3 (fun a b c => a + b / c) x y z)), inputs := s!"{showT x}, {showT y}, {showT z}" }) ++
+  decompCases "nan_to_num" (do
+    let x ← tensor (← shape)
+    let n ← pick [none, some 7.0]
+    let p ← pick [none, some 1e10]
+    let q ← pick [none, some (-3.0)]
+    return { decomp := one (Decomp.nanToNum x n p q), torch := t1 (do Ops.nan_to_num (← toTorch x) n p q),
+             model := some (one (pure (x.map (nanToNum (n.getD 0.0) (p.getD maxFinite) (q.getD (-maxFinite)))))),
+             inputs := s!"x = {showT x}, {n} {p} {q}" }) ++
+  decompCases "floor_divide" (do
+    let (x, y) ← operands (-4.0) 4.0
+    return { decomp := one (Decomp.floorDivide x y), torch := t1 (do Ops.floor_divide (← toTorch x) (← toTorch y)),
+             model := some (one (x.zipWith divFloor y)), inputs := s!"x = {showT x}, y = {showT y}" })
+
+def m5Reductions : List Case :=
+  decompCases "_softmax" (do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    return { decomp := one (Decomp.softmax x d), torch := t1 (do Ops._softmax (← toTorch x) d.toInt64 false),
+             model := some (one (NN.softmax x d)), inputs := s!"x = {showT x}, dim {d}", extra := 1e-15 }) ++
+  decompCases "_log_softmax" (do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    return { decomp := one (Decomp.logSoftmax x d), torch := t1 (do Ops._log_softmax (← toTorch x) d.toInt64 false),
+             model := some (one (NN.logSoftmax x d)), inputs := s!"x = {showT x}, dim {d}", extra := 1e-14 }) ++
+  decompCases "logsumexp" (do
+    let x ← tameTensor (← shape)
+    let ds := (← dimsArg x.shape.length).getD []
+    let kd ← coin 0.5
+    return { decomp := one (Decomp.logsumexp x ds kd), torch := t1 (do Ops.logsumexp (← toTorch x) (ints ds) kd),
+             model := some (one (x.logsumexp ds kd)), inputs := s!"x = {showT x}, dims {ds}, keepdim {kd}", extra := sumScale x,
+             known := if ds.isEmpty && !kd && !x.shape.isEmpty && numel x.shape != 0 then
+               some "dim=[] without keepdim: eager raises (its output is 0-dim, the max it adds back is not); the decomposition returns a [1, …, 1] tensor"
+               else none }) ++
+  decompCases "mean.dim" (do
+    let x ← tameTensor (← shape)
+    let ds ← dimsArg x.shape.length
+    let kd ← coin 0.5
+    return { decomp := one (Decomp.mean x ds kd), torch := t1 (do Ops.mean_dim (← toTorch x) (optInts ds) kd noDtype),
+             model := some (one (x.mean ds kd)), inputs := s!"x = {showT x}, dims {ds}, keepdim {kd}", extra := sumScale x }) ++
+  decompCases "var_mean" (do
+    let x ← tameTensor (← shape)
+    let ds ← dimsArg x.shape.length
+    let c ← pick [0.0, 1.0]
+    let kd ← coin 0.5
+    return { decomp := two (Decomp.varMean x ds c kd), torch := t2 (do Ops.var_mean_correction (← toTorch x) (optInts ds) c kd),
+             model := some (two (do return (← x.varC ds c kd, ← x.mean ds kd))),
+             inputs := s!"x = {showT x}, dims {ds}, correction {c}", extra := sqScale x,
+             known := if x.data.any (·.isInf) then
+               some "±inf in a reduced group: eager var_mean's Welford update makes the mean NaN; the decomposition's mean is sum/n = ±inf, as eager mean gives"
+               else none }) ++
+  decompCases "nansum" (do
+    let x ← tameTensor (← shape)
+    let ds ← dimsArg x.shape.length
+    let kd ← coin 0.5
+    return { decomp := one (Decomp.nansum x ds kd), torch := t1 (do Ops.nansum (← toTorch x) (optInts ds) kd noDtype),
+             model := some (one (x.nansum ds kd)), inputs := s!"x = {showT x}, dims {ds}, keepdim {kd}", extra := sumScale x }) ++
+  decompOnly "aminmax" (do
+    let x ← tameTensor (← shape)
+    let d : Option Int ← if ← coin 0.3 then pure none else some <$> dim x.shape.length
+    let kd ← coin 0.5
+    return { decomp := two (Decomp.aminmax x d kd), torch := t2 (do Ops.aminmax (← toTorch x) (d.map Int.toInt64) kd),
+             model := none, inputs := s!"x = {showT x}, dim {d}, keepdim {kd}" }) ++
+  decompOnly "dist" (do
+    let o ← shape
+    let (s1, s2) ← if ← coin 0.1 then pure (← shape, ← shape) else pure (← subShape o, ← subShape o)
+    let x ← tameTensor s1
+    let y ← tameTensor s2
+    return { decomp := one (Decomp.dist x y 2.0), torch := t1 (do Ops.dist (← toTorch x) (← toTorch y)),
+             model := none, inputs := s!"x = {showT x}, y = {showT y}", extra := sqScale x + sqScale y }) ++
+  decompCases "count_nonzero" (do
+    let x ← tameTensor (← shape)
+    let d : Option Int ← if ← coin 0.3 then pure none else some <$> dim x.shape.length
+    return { decomp := one (Decomp.countNonzero x d), torch := t1 (do Ops.count_nonzero (← toTorch x) (d.map Int.toInt64)),
+             model := some (one (x.countNonzero d)), inputs := s!"x = {showT x}, dim {d}" })
+
+def m5Products : List Case :=
+  decompCases "trace" (do
+    let x ← tameTensor (← if ← coin 0.1 then shape 3 else pure [← dimN 0, ← dimN 0])
+    return { decomp := one (Decomp.trace x), torch := t1 (do Ops.trace (← toTorch x)),
+             model := some (one (Linalg.trace x)), inputs := s!"x {showT x}", extra := sumScale x }) ++
+  decompCases "dot" (do
+    let k ← dimN 0
+    let a ← tameTensor (← if ← coin 0.05 then shape 2 else pure [k])
+    let b ← tameTensor (← if ← coin 0.1 then pure [← dimN 0] else pure [k])
+    return { decomp := one (Decomp.dot a b), torch := t1 (do Ops.dot (← toTorch a) (← toTorch b)),
+             model := some (one (Linalg.dot a b)), inputs := s!"a {showT a}, b {showT b}", extra := prodTol a b k }) ++
+  decompCases "mv" (do
+    let (m, k) := (← dimN, ← dimN)
+    let k2 ← if ← coin 0.1 then dimN else pure k
+    let a ← tameTensor [m, k]
+    let v ← tameTensor (← if ← coin 0.05 then pure [k2, 1] else pure [k2])
+    return { decomp := one (Decomp.mv a v), torch := t1 (do Ops.mv (← toTorch a) (← toTorch v)),
+             model := some (one (Linalg.mv a v)), inputs := s!"a {a.shape}, v {v.shape}", extra := prodTol a v k }) ++
+  decompCases "addmm" (do
+    let (m, k, n) := (← dimN, ← dimN, ← dimN)
+    let s ← tameTensor (← if ← coin 0.05 then shape 2 else subShape [m, n])
+    let a ← tameTensor [m, k]
+    let b ← tameTensor [k, n]
+    return { decomp := one (Decomp.addmm s a b 1.0 1.0), torch := t1 (do Ops.addmm (← toTorch s) (← toTorch a) (← toTorch b)),
+             model := some (one (Linalg.addmm s a b)), inputs := s!"self {s.shape}, a {a.shape}, b {b.shape}",
+             extra := prodTol a b k + 1e-14 * maxAbs s }) ++
+  decompCases "addmv" (do
+    let (m, k) := (← dimN, ← dimN)
+    let s ← tameTensor (← if ← coin 0.05 then shape 2 else subShape [m])
+    let a ← tameTensor [m, k]
+    let v ← tameTensor [k]
+    return { decomp := one (Decomp.addmv s a v 1.0 1.0), torch := t1 (do Ops.addmv (← toTorch s) (← toTorch a) (← toTorch v)),
+             model := some (one (Linalg.addmv s a v)), inputs := s!"self {s.shape}, a {a.shape}, v {v.shape}",
+             extra := prodTol a v k + 1e-14 * maxAbs s,
+             known :=
+               if m == 0 && (match broadcastShapes s.shape [0] with | .ok o => o != [0] | .error _ => true) then
+                 some "an empty result (mat is 0×k) and a self that is not a vector of 0 or 1: eager raises; the decomposition returns beta·self"
+               else if k == 0 && m > 0 && s.shape != [m] then
+                 some "an empty inner dimension (mat is m×0): eager returns self as it is; the decomposition broadcasts it to [m]"
+               else none }) ++
+  decompCases "baddbmm" (do
+    let (bs, m, k, n) := (← dimN, ← dimN, ← dimN, ← dimN)
+    let s ← tameTensor (← if ← coin 0.05 then shape 2 else subShape [bs, m, n])
+    let a ← tameTensor [bs, m, k]
+    let b ← tameTensor [bs, k, n]
+    let beta ← pick [0.0, 1.0, 0.5]
+    let alpha ← pick [1.0, -2.0]
+    return { decomp := one (Decomp.baddbmm s a b beta alpha),
+             torch := t1 (do Ops.baddbmm (← toTorch s) (← toTorch a) (← toTorch b) beta alpha),
+             model := some (one (Linalg.baddbmm s a b beta alpha)),
+             inputs := s!"self {s.shape}, a {a.shape}, b {b.shape}, beta {beta}, alpha {alpha}",
+             extra := 2.0 * prodTol a b k + 1e-14 * maxAbs s,
+             known := if (match broadcastShapes s.shape [bs, m, n] with | .ok o => o != [bs, m, n] | .error _ => true) then
+               some "self that does not expand to bmm's shape: eager raises; the decomposition broadcasts self against it, or drops it when beta = 0"
+               else none }) ++
+  decompCases "addr" (do
+    let (m, n) := (← dimN 0, ← dimN 0)
+    let s ← tameTensor (← if ← coin 0.05 then shape 2 else subShape [m, n])
+    let a ← tameTensor [m]
+    let b ← tameTensor [n]
+    return { decomp := one (Decomp.addr s a b 1.0 1.0), torch := t1 (do Ops.addr (← toTorch s) (← toTorch a) (← toTorch b)),
+             model := some (one (Linalg.addr s a b)), inputs := s!"self {s.shape}, a {a.shape}, b {b.shape}" })
+
+def lossDraw (d : T Float → T Float → Int → Except String (T Float)) (op : Tensor → Tensor → Int64 → IO Tensor)
+    (model : Option (T Float → T Float → Int → Except String (T Float))) : M Draw := do
+  let s ← shape 3
+  let x ← tameTensor s
+  let y ← tameTensor (if ← coin 0.05 then s ++ [2] else s)
+  let red ← int 0 2
+  return { decomp := one (d x y red), torch := t1 (do op (← toTorch x) (← toTorch y) red.toInt64),
+           model := model.map fun f => one (f x y red),
+           inputs := s!"x = {showT x}, y = {showT y}, reduction {red}", extra := sumScale x + sumScale y }
+
+def m5Losses : List Case :=
+  decompCases "mse_loss" (lossDraw Decomp.mseLoss Ops.mse_loss (some NN.mse)) ++
+  decompCases "l1_loss" (lossDraw Decomp.l1Loss Ops.l1_loss (some NN.l1)) ++
+  decompCases "smooth_l1_loss" (lossDraw (Decomp.smoothL1Loss · · · 1.0) (Ops.smooth_l1_loss · · · 1.0) (some (NN.smoothL1 1.0))) ++
+  decompCases "huber_loss" (lossDraw (Decomp.huberLoss · · · 1.5) (Ops.huber_loss · · · 1.5) (some (NN.huber 1.5))) ++
+  decompCases "binary_cross_entropy" (do
+    let s ← shape 3
+    let x := (← contTensor s).map fun v => if v < -3.9 then 1.5 else (v + 4.0) / 8.0
+    let y := (← contTensor s).map fun v => (v + 4.0) / 8.0
+    let w ← maybe 0.4 (contTensor (← subShape s))
+    let red ← int 0 2
+    return { decomp := one (Decomp.binaryCrossEntropy x y w red),
+             torch := t1 (do Ops.binary_cross_entropy (← toTorch x) (← toTorch y) (← optT w) red.toInt64),
+             model := some (one (NN.bce x y w red)), inputs := s!"x = {showT x}, reduction {red}",
+             extra := 1e-12 * (numel s).toFloat,
+             known := if x.data.any (fun v => v < 0.0 || v > 1.0) then
+               some "input outside [0, 1]: eager raises; the decomposition has no check and returns NaN"
+               else none }) ++
+  decompOnly "margin_ranking_loss" (do
+    let s ← shape 3
+    let a ← tameTensor s
+    let b ← tameTensor s
+    let y ← tameTensor (← if ← coin 0.05 then pure (s ++ [1]) else if ← coin 0.2 then subShape s else pure s)
+    let y := y.map fun v => if v < 0.0 then -1.0 else 1.0
+    let red ← int 0 2
+    return { decomp := one (Decomp.marginRankingLoss a b y 0.5 red),
+             torch := t1 (do Ops.margin_ranking_loss (← toTorch a) (← toTorch b) (← toTorch y) 0.5 red.toInt64),
+             model := none, inputs := s!"a = {showT a}, b = {showT b}, y = {showT y}, reduction {red}",
+             extra := sumScale a + sumScale b,
+             known := if y.shape.length != a.shape.length then
+               some "target of a different rank: the reference raises, as Python's F.margin_ranking_loss does; aten broadcasts"
+               else none }) ++
+  decompOnly "hinge_embedding_loss" (do
+    let s ← shape 3
+    let x ← tameTensor s
+    let y ← tameTensor (← subShape s)
+    let y := y.map fun v => if v < -1.0 then -1.0 else if v > 1.0 then 1.0 else v
+    let red ← int 0 2
+    return { decomp := one (Decomp.hingeEmbeddingLoss x y 1.0 red),
+             torch := t1 (do Ops.hinge_embedding_loss (← toTorch x) (← toTorch y) 1.0 red.toInt64),
+             model := none, inputs := s!"x = {showT x}, y = {showT y}, reduction {red}", extra := sumScale x })
+
+def m5Norms : List Case :=
+  decompCases "_fused_rms_norm" (do
+    let x ← contTensor (← shape)
+    let r := x.shape.length
+    let k ← nat 1 (max r 1)
+    let ns : List Int := toInts (x.shape.drop (r - k))
+    let w ← maybe 0.6 (contTensor (ns.map Int.toNat))
+    let eps ← pick [none, some 1e-6]
+    return { decomp := one (Decomp.rmsNorm x ns w eps), torch := t1 (do Ops.rms_norm (← toTorch x) (ints ns) (← optT w) eps),
+             model := some (one (NN.rmsNorm x ns w eps)), inputs := s!"x : {x.shape}, normalized_shape {ns}, eps {eps}",
+             extra := 1e-12 }) ++
+  decompCases "native_layer_norm" (do
+    let x ← contTensor (← shape)
+    let r := x.shape.length
+    let k ← nat 1 (max r 1)
+    let ns : List Int := toInts (x.shape.drop (r - k))
+    let ns ← if ← coin 0.05 then pure (ns.map (· + 1)) else pure ns
+    let w ← maybe 0.5 (contTensor (ns.map Int.toNat))
+    let b ← maybe 0.5 (contTensor (ns.map Int.toNat))
+    return { decomp := three (Decomp.layerNorm x ns w b 1e-5),
+             torch := t3 (do Ops.native_layer_norm (← toTorch x) (ints ns) (← optT w) (← optT b) 1e-5),
+             model := some (three (NN.layerNormAll x ns w b 1e-5)), inputs := s!"x : {x.shape}, normalized_shape {ns}",
+             extra := 1e-11,
+             known := if numel (ns.map Int.toNat) == 0 then
+               some "an empty normalized shape: eager's saved mean is 0; the decomposition's is 0/0 = NaN"
+               else none }) ++
+  decompCases "native_batch_norm(training)" (do
+    let x ← spatialInput (← nat 0 2)
+    let x := if x.shape.length < 2 then x.withShape (1 :: x.shape) else x
+    let c := x.shape.getD 1 0
+    let w ← maybe 0.6 (contTensor [c])
+    let b ← maybe 0.6 (contTensor [c])
+    return { decomp := three (Decomp.batchNorm x w b 1e-5),
+             torch := t3 (do Ops.native_batch_norm (← toTorch x) (← optT w) (← optT b) none none true 0.1 1e-5),
+             model := some (one (NN.batchNorm x w b none none true 1e-5)), inputs := s!"x : {x.shape}", extra := 1e-10 })
+
+def m5Shape : List Case :=
+  decompCases "roll" (do
+    let x ← tensor (← shape)
+    let (shs, ds) ← if ← coin 0.3 then pure ([← int (-7) 7], []) else do
+      let k ← nat 1 2
+      pure (← (List.range k).mapM fun _ => int (-7) 7, ← (List.range k).mapM fun _ => dim x.shape.length)
+    return { decomp := one (Decomp.roll x shs ds), torch := t1 (do Ops.roll (← toTorch x) (ints shs) (ints ds)),
+             model := some (one (x.roll shs ds)), inputs := s!"x : {x.shape}, shifts {shs}, dims {ds}",
+             known := if numel x.shape == 0 && (match wrapDims ds x.shape.length with | .ok _ => false | .error _ => true) then
+               some "an empty tensor with an out-of-range dim: eager returns it; the decomposition checks dims first and raises"
+               else none }) ++
+  decompCases "tril" (do
+    let x ← tensor (← shape)
+    let k ← int (-3) 3
+    return { decomp := one (Decomp.triangle true x k), torch := t1 (do Ops.tril (← toTorch x) k.toInt64),
+             model := some (one (x.triangle true k 0.0)), inputs := s!"x : {x.shape}, diagonal {k}" }) ++
+  decompCases "triu" (do
+    let x ← tensor (← shape)
+    let k ← int (-3) 3
+    return { decomp := one (Decomp.triangle false x k), torch := t1 (do Ops.triu (← toTorch x) k.toInt64),
+             model := some (one (x.triangle false k 0.0)), inputs := s!"x : {x.shape}, diagonal {k}" }) ++
+  decompCases "take" (do
+    let x ← mtensor (← shape)
+    let n := numel x.shape
+    let s ← shape 2
+    let vs ← (List.range (numel s)).mapM fun _ => int (-(n : Int) - 1) n
+    let idx : T Int := ⟨s, vs.toArray⟩
+    return { decomp := one (Decomp.take x idx), torch := t1 (do Ops.take (← toTorch x) (← toTorchInt idx)),
+             model := some (one (x.take idx)), inputs := s!"x : {x.shape}, index {idx.shape} {idx.data}" }) ++
+  decompCases "embedding" (do
+    let w ← contTensor [← nat 1 5, ← nat 1 3]
+    let idx ← indexTensor (← shape 2) (w.shape.getD 0 1)
+    return { decomp := one (Decomp.embedding w idx), torch := t1 (do Ops.embedding (← toTorch w) (← toTorchInt idx) (-1) false false),
+             model := some (one (NN.embedding w idx)), inputs := s!"w : {w.shape}, idx {idx.shape} {idx.data}",
+             known := if idx.shape.length ≥ 2 && idx.data.any (· < 0) then
+               some "negative indices in a 2-D or larger index: the decomposition's weight[indices] wraps them; eager raises"
+               else none }) ++
+  decompCases "narrow" (do
+    let x ← tensor (← shape)
+    let d ← dim x.shape.length
+    let st ← int (-3) 2
+    let len ← if ← coin 0.05 then pure (-1) else int 0 2
+    return { decomp := one (Decomp.narrow x d st len), torch := t1 (do Ops.narrow (← toTorch x) d.toInt64 st.toInt64 len.toInt64),
+             model := some (one (x.narrow d st len)), inputs := s!"x : {x.shape}, dim {d}, start {st}, length {len}" }) ++
+  decompCases "t" (do
+    let x ← tensor (← shape 3)
+    return { decomp := one (Decomp.t x), torch := t1 (do Ops.t (← toTorch x)), model := some (one x.t), inputs := s!"x : {x.shape}" })
+
+end M5
+
 def allCases : List Case := elementwise ++ shapeOps ++ factories ++ m2Reductions ++ m2Indexing ++
-  m3Cases ++ m3Conv ++ m3Resample ++ m3Losses
+  m3Cases ++ m3Conv ++ m3Resample ++ m3Losses ++ m4Products ++ m4Factor ++
+  m5Activations ++ m5Pointwise ++ m5Reductions ++ m5Products ++ m5Losses ++ m5Norms ++ m5Shape
 
 def main (args : List String) : IO UInt32 := do
   let seeds := (args.head? >>= String.toNat?).getD 40
   IO.println s!"aten-model-check: {allCases.length} operations, {seeds} seeds each, rtol {sci rtol}, atol {sci atol}"
   let mut failures : Array (String × String) := #[]
+  let mut knowns : Array (String × String) := #[]
   let mut groupStats : List (String × Nat × Nat) := []
   for c in allCases do
     let mut agreed := 0
     let mut raised := 0
     let mut worst := 0.0
     let mut firstFail : Option String := none
+    let mut known := 0
+    let mut knownWhat : Option String := none
     for s in [0:seeds] do
       let g := mkStdGen (s * 7919 + c.name.hash.toNat % 100000)
       let (o, _) ← c.run.run g
@@ -1315,15 +2253,20 @@ def main (args : List String) : IO UInt32 := do
       | .agree w => agreed := agreed + 1; if w > worst then worst := w
       | .bothRaise => raised := raised + 1
       | .fail m => if firstFail.isNone then firstFail := some s!"seed {s}: {m}"
-    let failed := seeds - agreed - raised
+      | .known w => known := known + 1; if knownWhat.isNone then knownWhat := some w
+    let failed := seeds - agreed - raised - known
     let status := if failed == 0 then "ok  " else "FAIL"
-    IO.println s!"{status} {c.group.pushn ' ' (12 - c.group.length)} {c.name.pushn ' ' (26 - min 26 c.name.length)} agree {agreed}, both raise {raised}, max rel err {sci worst}"
+    IO.println s!"{status} {c.group.pushn ' ' (12 - c.group.length)} {c.name.pushn ' ' (26 - min 26 c.name.length)} agree {agreed}, both raise {raised}{if known > 0 then s!", known divergence {known}" else ""}, max rel err {sci worst}"
+    if let some w := knownWhat then if c.group == "decomp" then knowns := knowns.push (c.name, w)
     if let some m := firstFail then failures := failures.push (c.name, m)
     groupStats := groupStats ++ [(c.group, if failed == 0 then 1 else 0, 1)]
   IO.println ""
-  for g in ["elementwise", "shape", "factory", "reduction", "indexing", "view", "nn", "loss"] do
+  for g in ["elementwise", "shape", "factory", "reduction", "indexing", "view", "nn", "loss", "linalg", "decomp", "decomp≡model"] do
     let rows := groupStats.filter (·.1 == g)
     IO.println s!"{g}: {(rows.map (·.2.1)).foldl (· + ·) 0} of {rows.length} operations agree with libtorch"
+  if !knowns.isEmpty then
+    IO.println s!"\nKnown divergences of PyTorch's decompositions (seen in this run):"
+    for (n, w) in knowns do IO.println s!"  {n}: {w}"
   if failures.isEmpty then
     IO.println "all operations agree"
     return 0

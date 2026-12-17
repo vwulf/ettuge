@@ -156,9 +156,12 @@ def logsumexp (x : T Float) (dims : List Int) (keepdim : Bool) : Except String (
   if dims.isEmpty && !keepdim && !x.shape.isEmpty && numel x.shape != 0 then
     throw s!"output with shape [] doesn't match the broadcast shape {x.shape.map fun _ => 1}"
   x.reduceF (some dims) keepdim logsumexpL
-/-- The ±∞ norms have no identity, so an empty reduced axis is an error. -/
+/-- The +∞ norm and the negative norms (−∞ included) have no identity, so on an
+empty tensor they refuse to reduce every axis, or an empty one. -/
 def norm (x : T Float) (p : Float) (dims : List Int) (keepdim : Bool) : Except String (T Float) := do
-  if p.isInf then
+  if numel x.shape == 0 && (p < 0.0 || p == inf) then
+    if dims.isEmpty then
+      throw s!"linalg.vector_norm cannot compute the {p} norm on an empty tensor because the operation does not have an identity"
     let (red, _) ← reduceAxes x.shape (some dims) keepdim
     for a in red do
       if x.shape.getD a 1 == 0 then
