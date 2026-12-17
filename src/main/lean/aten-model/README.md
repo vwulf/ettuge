@@ -1,6 +1,6 @@
 # aten-model: a Lean model of libtorch's Core ATen
 
-Roadmap track **M**, tiers **M1** to **M4**. ProofFormer re-implemented Laakkonen's
+Roadmap track **M**, tiers **M1** to **M5**. ProofFormer re-implemented Laakkonen's
 Funcformer in Lean, proved things about it, and then checked libtorch against it
 through torchproof. This package does the same for libtorch's own operations. It
 writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
@@ -93,8 +93,31 @@ or its speed; it states what they compute.
 - `AtenModel/Exact.lean` (M4): the LU code runs on exact rationals too, and
   `#guard`s check on every build that `P·L·U = A`, `A·A⁻¹ = I`, `A·X = B`
   and `det(A·B) = det A·det B` hold exactly on fixed matrices.
+- `AtenModel/Decomp.lean` (M5): 58 of PyTorch's decompositions (from
+  `torch/_decomp/decompositions.py` and `torch/_refs`, v2.15), rewritten line by
+  line over the model's Core ATen operations, each citing the Python it follows.
+  - Activations: silu, hardsigmoid (both of PyTorch's decompositions),
+    hardswish, gelu (erf and tanh), elu, celu, selu, softplus, mish,
+    leaky_relu, hardshrink, softshrink, threshold, relu6, log_sigmoid, glu.
+  - Pointwise: xlogy, lerp (tensor and scalar weight), addcmul, addcdiv,
+    nan_to_num, floor_divide.
+  - Reductions: _softmax, _log_softmax, logsumexp, mean, var_mean, nansum,
+    aminmax, dist, count_nonzero.
+  - Products: trace, dot, mv, addmm, addmv, baddbmm, addr.
+  - Losses: mse, l1, smooth_l1, huber, binary_cross_entropy,
+    margin_ranking, hinge_embedding.
+  - Normalisation: _fused_rms_norm, native_layer_norm, native_batch_norm
+    (training).
+  - Shapes and indexing: roll, tril, triu, take, embedding, narrow (as an
+    `as_strided` view), t.
+  - Proofs: `offsetOf_strides` (a contiguous tensor's own strides put index
+    `i` at its row-major offset, so `as_strided(shape, stride(), 0)` is the
+    identity view), `ravel_shift`, `narrow_reads_same` (the `as_strided`
+    decomposition of `narrow` reads, for every output index, the entry the
+    model's `narrow` reads) and `t_eq`.
 - `Check.lean`: `aten-model-check [seeds]` runs all 304 operations against
-  libtorch through torchproof.
+  libtorch through torchproof, then each decomposition against libtorch and
+  against the model.
 
 ## What the check does
 
@@ -117,8 +140,8 @@ Then it compares the model with libtorch:
 ## Results
 
 These results are for 1,000 seeds per operation on the cloud container's CPU,
-with torch 2.15.0. A 3,000-seed run (about six and a half minutes) also agrees
-everywhere. CI runs 500 seeds.
+with torch 2.15.0 (M5's for 3,000). A 3,000-seed run (about seven and a half
+minutes) also agrees everywhere. CI runs 500 seeds.
 
 | | Operations | Agree with libtorch | Bit for bit |
 | --- | --- | --- | --- |
@@ -131,6 +154,8 @@ everywhere. CI runs 500 seeds.
 | M3 softmax, norms, conv, pooling, resampling | 47 | 47 | 20 |
 | M3 losses | 9 | 9 | 0 |
 | M4 linear algebra | 48 | 48 | 8 |
+| M5 decompositions against libtorch | 58 | 58, outside 10 documented divergences | 23 |
+| M5 decompositions against the model | 48 | 48 | 43 |
 
 Where the model and libtorch aren't bit for bit equal, the difference is one or
 two units in the last place: SLEEF's vectorised libm against glibc's. A few are
@@ -248,6 +273,57 @@ M4 turned up these:
   so `linalg_svd` and `linalg_svdvals` from torchproof always pass a
   `driver`, which the CPU refuses. The checks use the older `torch.svd`.
 
+M5 runs each decomposition two ways. Against eager libtorch, it asks whether
+what a compiler runs (`torch.compile` and `torch.export` run the decomposed
+graph) computes what eager computes. Against the model, it asks whether the
+model of the operation already is its decomposition.
+
+- **Against the model, 43 of 48 are bit for bit.** The model was written
+  from ATen's kernels, and most kernels compute exactly the formula of the
+  decomposition, in the same order. The five that are not: silu (the model
+  divides, `x / (1 + e^(−x))`, as the kernel does; the decomposition
+  multiplies by `sigmoid`), hardsigmoid's second decomposition, gelu's tanh
+  form (the decomposition computes `√2·(2/√π)·0.5` where the model has
+  `√(2/π)`, and associates `a³` differently), rms_norm (the decomposition
+  lists its axes last first, and the model's mean sums in the order the axes
+  are listed) and batch_norm (the model divides by `√(var + eps)`, the
+  decomposition multiplies by `rsqrt`).
+- **Against libtorch, 23 of 58 are bit for bit,** and the rest are within
+  rounding: SLEEF against glibc, libtorch's fused multiply-adds (addcmul
+  1.5e-12, addmm 1.4e-12), and gelu's `1 + erf` cancellation (1.5e-11).
+- **Two decompositions of one operator.** `hardsigmoid` has one in
+  `_decomp` (`clamp(clamp(x + 3, min=0), max=6) / 6`), which is bit for bit
+  eager, and one in `_refs` (`clamp(x / 6 + 0.5, 0, 1)`), which differs by up
+  to 7.3e-13.
+
+Outside rounding, M5 found ten places where a decomposition computes something
+eager libtorch does not. The check knows these input domains, counts the cases
+that fall in them as known divergences, and still fails on any other
+disagreement:
+
+- **`logsumexp(x, dim=[])` without keepdim.** Eager raises (see M2); the
+  decomposition returns the value in a `[1, …, 1]` tensor.
+- **`var_mean` with ±∞.** Eager var_mean's Welford update makes the *mean*
+  NaN when a group holds an infinity; the decomposition's mean is `sum / n`,
+  ±∞, which is what eager `mean` gives.
+- **`addmv` with empty operands.** When the matrix is `m × 0`, eager returns
+  `self` without broadcasting it to `[m]` (M4's finding); the decomposition
+  broadcasts. When it is `0 × k`, the decomposition returns `β·self` whatever
+  `self`'s shape, where eager raises.
+- **`baddbmm`** adds `self` with broadcasting, so a `self` that eager refuses
+  (it must expand to the product's shape) gives a larger result instead; with
+  `β = 0` the decomposition never looks at `self`.
+- **`binary_cross_entropy`** has no check that the input is in `[0, 1]`;
+  eager raises, the decomposition returns NaN.
+- **`margin_ranking_loss`'s reference** raises when the target's rank
+  differs, as Python's `F.margin_ranking_loss` does; aten broadcasts.
+- **`native_layer_norm` over an empty shape** saves mean NaN (`0/0`); eager
+  saves 0 (M3's finding).
+- **`roll`** checks its dims before returning an empty tensor; eager returns
+  first (M1's finding).
+- **`embedding`** with a 2-D or larger index uses `weight[indices]`, which
+  wraps negative indices; eager raises "index out of range".
+
 Unique only up to sign:
 
 - **Eigenvectors and singular vectors.** These are determined only up to the
@@ -283,6 +359,14 @@ folds exactly its group, and regrouping axes moves no data. Whether a scalar fun
 whether `erf` approximates the error function, is checked against libtorch, not
 proved. A proof over the reals would need Mathlib, and that is for a later tier.
 
+M5's proofs are about views, the decompositions most likely to read the wrong
+entry. A contiguous tensor's own strides put every index at its row-major
+offset, so `as_strided(shape, stride(), 0)` is the identity view
+(`offsetOf_strides`), and the decomposition of `narrow` into `as_strided` reads
+exactly the entries the model's `narrow` reads (`narrow_reads_same`). That two
+orders of floating-point operations round the same way can't be proved in core
+Lean, where `Float` arithmetic is opaque; the check runs them instead.
+
 For linear algebra the defining properties (`P·L·U = A`, `A·A⁻¹ = I`,
 `det(A·B) = det A·det B`) are not proved for every matrix. Instead, the
 same LU code runs on exact rationals, where nothing rounds, and `Exact.lean`
@@ -301,9 +385,9 @@ lake build
 
 ## Next
 
-- **M5.** check PyTorch's decomposition table against the model: each
-  composite operation, written in the primitives it decomposes to, should
-  agree with the model of the operation itself.
+- **More of the decomposition table.** M5 covers 58 of about 700
+  registered decompositions; backward formulas (`*_backward`) are next, checked
+  against libtorch's autograd.
 - **Proofs over ℚ or ℝ** of the linear algebra defining properties, with
   Mathlib.
 

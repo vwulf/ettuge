@@ -1,4 +1,4 @@
-# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M4
+# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M5
 
 *Started Dec 16, 2026 · Vishwas · work in progress*
 
@@ -17,6 +17,7 @@
 - [7. Tier M2: reductions, indexing and views](#s7)
 - [8. Tier M3: the neural-network layer](#s8)
 - [9. Tier M4: linear algebra](#s9)
+- [10. Tier M5: PyTorch's decompositions](#s10)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
 <!-- section-index:end -->
@@ -25,7 +26,7 @@
 
 ProofFormer re-implemented Funcformer in Lean and then checked libtorch against it. This track does the same for libtorch's own operations. Each operation is written in Lean, following ATen's CPU kernel, and the model is checked against libtorch on random inputs. libtorch stays the implementation and keeps responsibility for float correctness and speed. The model says what each operation means, and the check says libtorch computes that.
 
-libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. M2 is in [section 7](#s7), M3 in [section 8](#s8) and M4 in [section 9](#s9).
+libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. Tier M5 then checks 58 of PyTorch's own decompositions, the Python rules a compiler uses to lower an operator to Core ATen, against libtorch and against the model; it found ten input domains where a decomposition computes something eager libtorch does not. M2 is in [section 7](#s7), M3 in [section 8](#s8), M4 in [section 9](#s9) and M5 in [section 10](#s10).
 
 ## 1. A tensor is an index function {#s1}
 
@@ -246,3 +247,44 @@ Writing M4 against libtorch turned up these behaviours:
 - **The binding.** tch binds an optional string argument as a plain string, so torchproof's `linalg_svd` always passes a `driver`, which the CPU refuses. The checks use the older `torch.svd`.
 
 The next tier, M5, checks PyTorch's decomposition table against the model.
+
+## 10. Tier M5: PyTorch's decompositions {#s10}
+
+PyTorch keeps a table of *decompositions*: Python functions, in `torch/_decomp/decompositions.py` and `torch/_refs`, that rewrite an operator in terms of Core ATen ones. `torch.compile` and `torch.export` run the decomposed graph, not eager's kernel. So if a decomposition computes something else, a compiled model computes something else.
+
+`Decomp.lean` writes 58 of them again, statement by statement, over the model's Core ATen operations, keeping the Python's order of operations. `silu` is `self * sigmoid(self)`; `gelu` is `a * 0.5 * (1 + erf(a * M_SQRT1_2))`, which is `((a·0.5)·(1 + erf(a·k)))` in that order; `narrow` is an `as_strided` view starting `stride(dim)·start` into the storage. Each one cites the Python function and line it follows, at v2.15. The check runs each twice:
+
+- **against eager libtorch**, which asks whether the decomposition computes what eager computes and raises where eager raises;
+- **against the model's own operation** from M1 to M4, which asks whether the model already *is* the decomposition.
+
+```
+$ .lake/build/bin/aten-model-check 3000
+…
+decomp: 58 of 58 operations agree with libtorch
+decomp≡model: 48 of 48 operations agree with libtorch
+```
+
+Against the model, 43 of 48 agree bit for bit: the model was written from ATen's kernels, and most kernels compute the decomposition's formula in the decomposition's order. Against libtorch, 23 of 58 agree bit for bit and the rest agree to rounding. `hardsigmoid` has two decompositions: the one in `_decomp`, `clamp(clamp(x + 3, min=0), max=6) / 6`, is bit for bit eager, and the one in `_refs`, `clamp(x / 6 + 0.5, 0, 1)`, is up to 7.3e-13 away.
+
+The "58 of 58" holds outside ten input domains where a decomposition and eager libtorch really differ. The check knows each domain, counts the cases in it as known divergences, and fails on any other disagreement:
+
+- **`logsumexp(x, dim=[])` without keepdim.** Eager raises; the decomposition returns the value in a `[1, …, 1]` tensor.
+- **`var_mean` with ±∞.** Eager's Welford update makes the mean NaN when a group holds an infinity; the decomposition's mean is `sum / n`, ±∞, which is also what eager `mean` gives.
+- **`addmv` with empty operands.** With an `m × 0` matrix eager returns `self` unbroadcast and the decomposition broadcasts it. With a `0 × k` matrix the decomposition returns `β·self` whatever its shape, where eager raises.
+- **`baddbmm`** adds `self` by broadcasting, so a `self` that eager refuses gives a larger result; with `β = 0` it never looks at `self`.
+- **`binary_cross_entropy`** doesn't check that the input is in `[0, 1]`, so it returns NaN where eager raises.
+- **`margin_ranking_loss`'s reference** refuses a target of another rank, as Python's `F.margin_ranking_loss` does; aten broadcasts it.
+- **`native_layer_norm` over an empty shape** saves mean NaN (`0/0`), where eager saves 0.
+- **`roll`** checks its dims before returning an empty tensor; eager returns first.
+- **`embedding`** with a 2-D or larger index uses `weight[indices]`, which wraps negative indices; eager raises.
+
+**Proofs.** Views are where a decomposition can read the wrong entry, so the proofs are about strides. A contiguous tensor's own strides put every index at its row-major offset:
+
+```lean
+theorem offsetOf_strides : ∀ (s i : List Nat), i.length = s.length →
+    offsetOf i (strides s) = (ravel s i : Int)
+```
+
+so `as_strided(shape, stride(), 0)` is the identity view. From that and `ravel_shift`, `narrow_reads_same` proves that the `as_strided` decomposition of `narrow` reads, for every output index, the entry the model's `narrow` reads. That two orders of floating-point operations round alike can't be proved in core Lean, where `Float` arithmetic is opaque, so for the arithmetic decompositions the check is the evidence.
+
+Next on this track: more of the table (about 700 decompositions are registered, many of them backward formulas, which can be checked against libtorch's autograd), and proofs of the linear-algebra properties with Mathlib.
