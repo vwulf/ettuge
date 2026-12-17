@@ -1,6 +1,6 @@
 # aten-model: a Lean model of libtorch's Core ATen
 
-Roadmap track **M**, tier **M1**. ProofFormer re-implemented Laakkonen's
+Roadmap track **M**, tiers **M1** and **M2**. ProofFormer re-implemented Laakkonen's
 Funcformer in Lean, proved things about it, and then checked libtorch against it
 through torchproof. This package does the same for libtorch's own operations. It
 writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
@@ -38,7 +38,28 @@ or its speed; it states what they compute.
   - Factories: full, zeros, ones, eye, arange, linspace.
   - Proofs: `data_reshape` (regrouping keeps the row-major data) and
     `get_permuteCore`.
-- `Check.lean`: `aten-model-check [seeds]` runs all 142 operations against
+- `AtenModel/Reduce.lean` (M2): reductions, scans, sorting and differences.
+  - `reduceAxes` resolves `dim` the way torch does: none or `[]` means every
+    axis, and a repeated axis is an error.
+  - `reduceWith` folds each output entry's *group* of inputs, in row-major
+    order; `get_reduceWith` states that.
+  - Reductions: sum, mean, nansum, prod, amax and amin, max and min (whole or
+    with positions), argmax and argmin, var and std with any correction,
+    logsumexp, norm for any p, any, all and count_nonzero.
+  - Scans: cumsum, cumprod, logcumsumexp, cummax and cummin.
+  - Sorting: sort, topk, kthvalue, median and median along an axis.
+  - diff.
+- `AtenModel/Index.lean` (M2): indexing and strided views.
+  - Reading: index_select, gather, take, masked_select, and advanced indexing
+    `x[i, :, j]`, which moves the broadcast index axes to the front when they
+    aren't adjacent.
+  - Writing: scatter (src, value and reduce), scatter_add, scatter_reduce (sum,
+    prod, mean, amax and amin, with or without `self`), index_add, index_copy,
+    index_fill, masked_fill, put and index_put. These start from a copy of
+    `self` and apply one update per index entry, in order.
+  - Views: as_strided, where entry `i` is storage entry
+    `offset + Σ iₖ·strideₖ`; unfold; narrow_copy.
+- `Check.lean`: `aten-model-check [seeds]` runs all 200 operations against
   libtorch through torchproof.
 
 ## What the check does
@@ -62,13 +83,16 @@ Then it compares the model with libtorch:
 ## Results
 
 These results are for 1,000 seeds per operation on the cloud container's CPU,
-with torch 2.15.0. The run takes about a minute; CI runs 500 seeds.
+with torch 2.15.0. The run takes about a minute and a half, and CI runs 500 seeds.
 
 | | Operations | Agree with libtorch | Bit for bit |
 | --- | --- | --- | --- |
-| Elementwise | 101 | 101 | 64 |
-| Shape | 32 | 32 | 32 |
-| Factories | 9 | 9 | 7 |
+| M1 elementwise | 101 | 101 | 64 |
+| M1 shape | 32 | 32 | 32 |
+| M1 factories | 9 | 9 | 7 |
+| M2 reductions, scans, sorting | 38 | 38 | 24 |
+| M2 indexing | 17 | 17 | 16 |
+| M2 views | 3 | 3 | 3 |
 
 Where the model and libtorch aren't bit for bit equal, the difference is one or
 two units in the last place: SLEEF's vectorised libm against glibc's. A few are
@@ -78,6 +102,10 @@ larger:
 - `gelu` where `1 + erf` cancels: 1.5e-11.
 - `lerp` and `addcmul`: 1e-13, because libtorch fuses the multiply-add.
 - `arange` and `linspace` near zero: the absolute difference is under 1e-14.
+- Sums, means and scans: libtorch adds in a different order, vectorised with
+  several accumulators, while the model folds left to right. These checks allow
+  `1e-13·Σ|x|`, and variances and norms allow `1e-12·Σx²`. The worst seen is
+  1.1e-14 relative.
 
 Writing the model against libtorch turned up these behaviours:
 
@@ -90,6 +118,26 @@ Writing the model against libtorch turned up these behaviours:
 - **`constant_pad_nd`.** It removes negative padding first, one side at a time,
   so `[1, -2]` on an axis of size 1 is an error even though the final size is 0.
 
+M2 turned up more:
+
+- **NaN and ties in reductions.** `argmax`, `max(dim)` and `median` take the
+  first NaN if there is one, otherwise the first largest entry. `cummax` and
+  `cummin` let a later entry win a tie, and a later NaN takes over the position.
+- **Empty inputs.** Unlike every other norm, the ±∞ norms refuse an empty axis,
+  because they have no identity. On an empty tensor, `index_fill` and
+  `index_add` (rank above 1) skip checking the index values. `index_fill` still
+  fails when it views the index with `self`'s shape and that view isn't empty. Advanced
+  indexing checks every index even when the result is empty.
+- **`logsumexp(x, dim=[])`.** With `keepdim=False`, this fails in libtorch 2.15.
+  It reduces every axis but adds the `[1, …, 1]`-shaped max back in place into a
+  0-dim result. The model raises the same error.
+- **`diff` with `n = 0`** returns the input before checking `dim`.
+- **`masked_fill` broadcasts `self` up to the mask's shape.** The mask is not
+  just broadcast to `self`.
+- **`scatter_reduce` in tch** is the old `scatter(…, reduce="add"|"multiply")`.
+  The two-argument `scatter_reduce` is bound as `_scatter_reduce`. Both are
+  modelled.
+
 Two things the model doesn't cover:
 
 - **libtorch's vectorised `fmod`.** For a divisor below 2⁻¹⁰²², libtorch's
@@ -97,14 +145,19 @@ Two things the model doesn't cover:
   remainder. So libtorch's answer depends on where the entry sits in the tensor.
   The model is C's `fmod`, and the checks skip subnormal divisors for `fmod`,
   `remainder` and floor division.
+- **Ties in sorting.** libtorch doesn't promise which of two equal entries
+  `sort`, `topk`, `kthvalue` and `median` place first. Their checks draw
+  distinct values, so the positions they compare are unique. Likewise, writes
+  that collide without accumulating (`scatter`, `index_copy`, `put`) are
+  nondeterministic in libtorch, so those checks use distinct targets.
 - **The sign of a NaN.** Lean's `Float.toBits` canonicalises NaNs, so `signbit`
   and `copysign` at NaN can't be stated, and their checks skip NaN.
 
 ## What is proved and what is checked
 
 The proofs are in core Lean, with no Mathlib, and every build checks them. They
-are about indices: each operation reads the entries its rule says, and
-regrouping axes moves no data. Whether a scalar function is right, for example
+are about indices: each operation reads the entries its rule says, a reduction
+folds exactly its group, and regrouping axes moves no data. Whether a scalar function is right, for example
 whether `erf` approximates the error function, is checked against libtorch, not
 proved. A proof over the reals would need Mathlib, and that is for a later tier.
 
@@ -118,8 +171,8 @@ lake build
 
 ## Next
 
-- **M2.** Reductions (sum, mean, max, argmax, var, cumsum), indexing (index_select,
-  gather, scatter, index_put) and strided views.
-- **M3.** conv, pooling, norms and softmax.
+- **M3.** conv, pooling, norms and softmax, built on the M2 reductions.
+- **M4.** linear algebra, proving the defining property (for example, QR
+  multiplies back to A).
 
 Each new operation gets an index rule here and a case in `Check.lean`.

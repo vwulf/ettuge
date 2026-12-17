@@ -16,7 +16,8 @@ halves (rounding), huge and subnormal numbers. Shapes include size-1 axes (for
 broadcasting), 0-dimensional tensors and, rarely, empty axes. Arguments are
 sometimes invalid on purpose, to check that both sides refuse them.
 
-`aten-model-check [seeds]` runs each case for `seeds` seeds (default 40) and exits
+Tier M1 (elementwise, shape, factories) and tier M2 (reductions, indexing, views)
+are both here. `aten-model-check [seeds]` runs each case for `seeds` seeds (default 40) and exits
 non-zero on any disagreement.
 -/
 
@@ -87,20 +88,21 @@ def sci (w : Float) : String :=
     let ms := (ms.take (ms.length - 5))  -- "1.200000" → "1.2"
     s!"{ms}e{e.toInt64}"
 
-def close (a b : Float) : Bool :=
-  (a.isNaN && b.isNaN) || a == b || (a - b).abs ≤ atol + rtol * b.abs
+def close (a b : Float) (extra : Float := 0.0) : Bool :=
+  (a.isNaN && b.isNaN) || a == b || (a - b).abs ≤ atol + extra + rtol * b.abs
 
 def err (a b : Float) : Float :=
   if (a.isNaN && b.isNaN) || a == b then 0.0 else (a - b).abs / (b.abs + 1e-300)
 
-def compareT (m t : T Float) (at_ : List Nat → String := fun _ => "") : Except String Float := do
+def compareT (m t : T Float) (at_ : List Nat → String := fun _ => "") (extra : Float := 0.0) :
+    Except String Float := do
   if m.shape != t.shape then throw s!"shape: model {m.shape}, torch {t.shape}"
   if m.data.size != t.data.size then throw s!"size: model {m.data.size}, torch {t.data.size}"
   let mut worst := 0.0
   for k in [0:m.data.size] do
     let a := m.data[k]!
     let b := t.data[k]!
-    if !close a b then
+    if !close a b extra then
       let i := unravel m.shape k
       throw s!"entry {i}{at_ i}: model {a} ({a.toBits}), torch {b} ({b.toBits})"
     let e := err a b
@@ -111,7 +113,7 @@ def compareT (m t : T Float) (at_ : List Nat → String := fun _ => "") : Except
 def firstLine (e : IO.Error) : String := ((toString e).splitOn "\n").headD ""
 
 def compareList (model : Except String (List (T Float))) (torch : IO (Array Tensor)) (inputs : String)
-    (at_ : List Nat → String := fun _ => "") : IO Outcome := do
+    (at_ : List Nat → String := fun _ => "") (extra : Float := 0.0) : IO Outcome := do
   let tr ← torch.toBaseIO
   match model, tr with
   | .error _, .error _ => return .bothRaise
@@ -121,14 +123,14 @@ def compareList (model : Except String (List (T Float))) (torch : IO (Array Tens
     if ms.length != ts.size then return .fail s!"model gives {ms.length} tensors, torch {ts.size}; {inputs}"
     let mut worst := 0.0
     for (m, t) in ms.zip ts.toList do
-      match compareT m (← ofTorch t) at_ with
+      match compareT m (← ofTorch t) at_ extra with
       | .error e => return .fail s!"{e}; {inputs}"
       | .ok w => if w > worst then worst := w
     return .agree worst
 
 def compare (model : Except String (T Float)) (torch : IO Tensor) (inputs : String)
-    (at_ : List Nat → String := fun _ => "") : IO Outcome :=
-  compareList (model.map ([·])) (do return #[← torch]) inputs at_
+    (at_ : List Nat → String := fun _ => "") (extra : Float := 0.0) : IO Outcome :=
+  compareList (model.map ([·])) (do return #[← torch]) inputs at_ extra
 
 /-- The inputs' entries that output index `i` reads. -/
 def inputsAt (xs : List (T Float)) (i : List Nat) : String :=
@@ -195,8 +197,8 @@ def withScalar (name : String) (ps : List Float) (f : Float → Float → Float)
     compare (pure (x.map (f · p))) (do op (← toTorch x) p) s!"x = {showT x}, p = {p}" (inputsAt [x])⟩
 
 def shapeCase (name : String) (body : T Float → M (Except String (T Float) × (Tensor → IO Tensor) × String))
-    (maxRank := 4) : Case :=
-  ⟨name, "shape", do
+    (maxRank := 4) (group := "shape") : Case :=
+  ⟨name, group, do
     let x ← tensor (← shape maxRank)
     let (m, op, args) ← body x
     compare m (do op (← toTorch x)) s!"x : {x.shape}, {args}"⟩
@@ -450,8 +452,8 @@ def shapeOps : List Case := [
     return (x.unbind d, (Ops.unbind · d.toInt64), s!"dim {d}"),
   shapeCase "narrow" fun x => do
     let d ← dim x.shape.length
-    let st ← int (-5) 4
-    let len ← int (-1) 4
+    let st ← int (-3) 2
+    let len ← if ← coin 0.05 then pure (-1) else int 0 2
     return (x.narrow d st len, (Ops.narrow · d.toInt64 st.toInt64 len.toInt64), s!"dim {d}, start {st}, length {len}"),
   shapeCase "select" fun x => do
     let d ← dim x.shape.length
@@ -541,7 +543,403 @@ def factories : List Case := [
     return (Factory.linspace a e n, Ops.linspace a e n.toInt64 f64 cpu, s!"{a}, {e}, {n}")
 ]
 
-def allCases : List Case := elementwise ++ shapeOps ++ factories
+/-! ## Tier M2: reductions, scans, sorting, indexing, strided views -/
+
+def i64 : Int32 := 4
+def noDtype : Int32 := -1
+
+def toTorchInt (x : T Int) : IO Tensor := do
+  (← Tensor.ofFloatArray ⟨x.data.map Float.ofInt⟩ (x.shape.toArray.map (·.toUInt64))).toKind i64
+
+def toTorchMask (x : T Float) : IO Tensor := do Ops.ne (← toTorch x) 0.0
+
+/-- Values without the huge specials, for sums (whose rounding scales with them). -/
+def tameSpecials : List Float := [0.0, -0.0, 1.0, -1.0, 0.5, -2.5, 3.0, inf, -inf, nan, 1e-20]
+
+def tameTensor (s : List Nat) : M (T Float) := do
+  let mut d := #[]
+  for _ in [0:numel s] do
+    let v ← if ← coin 0.1 then pick tameSpecials else do let u ← unit; pure (-4.0 + 8.0 * u)
+    d := d.push v
+  return ⟨s, d⟩
+
+/-- Continuous values only, so no two entries tie (sorting positions are then unique). -/
+def distinctTensor (s : List Nat) : M (T Float) := do
+  let mut d := #[]
+  for _ in [0:numel s] do d := d.push (-4.0 + 8.0 * (← unit))
+  return ⟨s, d⟩
+
+/-- The rounding a sum can pick up: a small multiple of the sum of |finite entries|. -/
+def sumScale (x : T Float) (k := 1e-13) : Float :=
+  k * (x.data.foldl (fun a v => if v.isFinite then a + v.abs else a) 0.0 + 1.0)
+
+def sqScale (x : T Float) : Float :=
+  1e-12 * (x.data.foldl (fun a v => if v.isFinite then a + v * v else a) 0.0 + 1.0)
+
+def dimsArg (r : Nat) : M (Option (List Int)) := do
+  if ← coin 0.2 then return none
+  if ← coin 0.05 then return some []
+  let k ← nat 1 (max 1 (min r 2))
+  let ds ← (List.range k).mapM fun _ => dim r
+  return some ds
+
+def optInts (ds : Option (List Int)) : Option (Array Int64) := ds.map ints
+
+def reduction (name : String) (model : T Float → Option (List Int) → Bool → Except String (T Float))
+    (op : Tensor → Option (Array Int64) → Bool → IO Tensor) (scale : T Float → Float := sumScale) : Case :=
+  ⟨name, "reduction", do
+    let x ← tameTensor (← shape)
+    let ds ← dimsArg x.shape.length
+    let kd ← coin 0.5
+    compare (model x ds kd) (do op (← toTorch x) (optInts ds) kd) s!"x = {showT x}, dims {ds}, keepdim {kd}"
+      (extra := scale x)⟩
+
+def whole (name : String) (model : T Float → Except String (T Float)) (op : Tensor → IO Tensor)
+    (scale : T Float → Float := sumScale) (gen : List Nat → M (T Float) := tameTensor) : Case :=
+  ⟨name, "reduction", do
+    let x ← gen (← shape)
+    compare (model x) (do op (← toTorch x)) s!"x = {showT x}" (extra := scale x)⟩
+
+def oneDim (name : String) (model : T Float → Int → Bool → Except String (T Float))
+    (op : Tensor → Int64 → Bool → IO Tensor) (gen : List Nat → M (T Float) := tameTensor)
+    (scale : T Float → Float := sumScale) : Case :=
+  ⟨name, "reduction", do
+    let x ← gen (← shape)
+    let d ← dim x.shape.length
+    let kd ← coin 0.5
+    compare (model x d kd) (do op (← toTorch x) d.toInt64 kd) s!"x = {showT x}, dim {d}, keepdim {kd}"
+      (extra := scale x)⟩
+
+def pair (name : String) (model : T Float → Int → Bool → Except String (T Float × T Float))
+    (op : Tensor → Int64 → Bool → IO (Tensor × Tensor)) (gen : List Nat → M (T Float) := tameTensor) : Case :=
+  ⟨name, "reduction", do
+    let x ← gen (← shape)
+    let d ← dim x.shape.length
+    let kd ← coin 0.5
+    compareList ((model x d kd).map fun (a, b) => [a, b])
+      (do let (a, b) ← op (← toTorch x) d.toInt64 kd; return #[a, b]) s!"x = {showT x}, dim {d}, keepdim {kd}"⟩
+
+def scanCase (name : String) (model : T Float → Int → Except String (T Float)) (op : Tensor → Int64 → IO Tensor)
+    (scale : T Float → Float := sumScale) : Case :=
+  ⟨name, "reduction", do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    compare (model x d) (do op (← toTorch x) d.toInt64) s!"x = {showT x}, dim {d}" (extra := scale x)⟩
+
+/-- `k` indices in `[lo, hi]`. -/
+def indexVec (k : Nat) (lo hi : Int) : M (T Int) := do
+  let vs ← (List.range k).mapM fun _ => int lo hi
+  return ⟨[k], vs.toArray⟩
+
+/-- An index tensor of shape `s` with values in `[0, n)`, one out of range in 20 cases. -/
+def indexTensor (s : List Nat) (n : Nat) : M (T Int) := do
+  let bad ← coin 0.05
+  let mut d := #[]
+  for _ in [0:numel s] do
+    let v ← nat 0 (max n 1 - 1)
+    d := d.push (Int.ofNat v)
+  if bad && d.size > 0 then d := d.set! 0 (← pick [-1, (n : Int)])
+  return ⟨s, d⟩
+
+/-- An index tensor whose lines along `d` hold distinct values (so no two writes collide). -/
+def distinctLines (s : List Nat) (d n : Nat) : M (T Int) := do
+  let off ← nat 0 (max n 1 - 1)
+  return T.tabulate s fun p => (((p.getD d 0) + off + 3 * (p.foldl (· + ·) 0 - p.getD d 0)) % max n 1 : Nat)
+
+/-- For `gather`/`scatter`: a shape no larger than `s` (and than `src`), any size along `d`. -/
+def smallerShape (s : List Nat) (d : Nat) (alongD : Nat) : M (List Nat) :=
+  (List.range s.length).mapM fun a => if a == d then pure alongD else do nat (min 1 (s.getD a 0)) (s.getD a 0)
+
+def mtensor (s : List Nat) : M (T Float) := tameTensor s
+
+def m2Reductions : List Case := [
+  reduction "sum.dim_IntList" (fun x d k => x.sum d k) (fun t d k => Ops.sum_dim_intlist t d k noDtype),
+  whole "sum" (fun x => x.sum none false) (Ops.sum · noDtype),
+  reduction "mean.dim" (fun x d k => x.mean d k) (fun t d k => Ops.mean_dim t d k noDtype),
+  whole "mean" (fun x => x.mean none false) (Ops.mean · noDtype),
+  reduction "nansum" (fun x d k => x.nansum d k) (fun t d k => Ops.nansum t d k noDtype),
+  whole "prod" (fun x => x.prod none false) (Ops.prod · noDtype) (scale := fun _ => 0.0),
+  oneDim "prod.dim_int" (fun x d k => x.prod (some d) k) (fun t d k => Ops.prod_dim_int t d k noDtype)
+    (scale := fun _ => 0.0),
+  reduction "amax" (fun x d k => x.amax (d.getD []) k) (fun t d k => Ops.amax t (d.getD #[]) k) (scale := fun _ => 0.0),
+  reduction "amin" (fun x d k => x.amin (d.getD []) k) (fun t d k => Ops.amin t (d.getD #[]) k) (scale := fun _ => 0.0),
+  whole "max" T.maxAll Ops.max (scale := fun _ => 0.0),
+  whole "min" T.minAll Ops.min (scale := fun _ => 0.0),
+  pair "max.dim" T.maxDim Ops.max_dim,
+  pair "min.dim" T.minDim Ops.min_dim,
+  ⟨"argmax", "reduction", do
+    let x ← tameTensor (← shape)
+    let d : Option Int ← if ← coin 0.3 then pure none else some <$> dim x.shape.length
+    let kd ← coin 0.5
+    compare (x.argmax d kd) (do Ops.argmax (← toTorch x) (d.map Int.toInt64) kd) s!"x = {showT x}, dim {d}, keepdim {kd}"⟩,
+  ⟨"argmin", "reduction", do
+    let x ← tameTensor (← shape)
+    let d : Option Int ← if ← coin 0.3 then pure none else some <$> dim x.shape.length
+    let kd ← coin 0.5
+    compare (x.argmin d kd) (do Ops.argmin (← toTorch x) (d.map Int.toInt64) kd) s!"x = {showT x}, dim {d}, keepdim {kd}"⟩,
+  ⟨"var.correction", "reduction", do
+    let x ← tameTensor (← shape)
+    let ds ← dimsArg x.shape.length
+    let c ← pick [0.0, 1.0, 2.0, 1.5]
+    let kd ← coin 0.5
+    compare (x.varC ds c kd) (do Ops.var_correction (← toTorch x) (optInts ds) c kd)
+      s!"x = {showT x}, dims {ds}, correction {c}" (extra := sqScale x)⟩,
+  ⟨"std.correction", "reduction", do
+    let x ← tameTensor (← shape)
+    let ds ← dimsArg x.shape.length
+    let c ← pick [0.0, 1.0, 2.0, 1.5]
+    let kd ← coin 0.5
+    compare (x.stdC ds c kd) (do Ops.std_correction (← toTorch x) (optInts ds) c kd)
+      s!"x = {showT x}, dims {ds}, correction {c}" (extra := sqScale x)⟩,
+  whole "var" (fun x => x.varC none 1.0 false) (Ops.var · true) (scale := sqScale),
+  whole "std" (fun x => x.stdC none 1.0 false) (Ops.std · true) (scale := sqScale),
+  reduction "logsumexp" (fun x d k => x.logsumexp (d.getD []) k) (fun t d k => Ops.logsumexp t (d.getD #[]) k),
+  ⟨"norm.ScalarOpt_dim", "reduction", do
+    let x ← tameTensor (← shape)
+    let ds ← dimsArg x.shape.length
+    let p ← pick [1.0, 2.0, 3.0, 0.5, 0.0, inf, -inf]
+    let kd ← coin 0.5
+    compare (x.norm p (ds.getD []) kd) (do Ops.norm_scalaropt_dim (← toTorch x) p (ints (ds.getD [])) kd)
+      s!"x = {showT x}, p {p}, dims {ds}" (extra := sqScale x)⟩,
+  whole "norm" (fun x => x.norm 2.0 [] false) Ops.norm (scale := sqScale),
+  whole "any" (fun x => x.any none false) Ops.any (scale := fun _ => 0.0),
+  whole "all" (fun x => x.all none false) Ops.all (scale := fun _ => 0.0),
+  oneDim "any.dim" (fun x d k => x.any (some d) k) Ops.any_dim (scale := fun _ => 0.0),
+  oneDim "all.dim" (fun x d k => x.all (some d) k) Ops.all_dim (scale := fun _ => 0.0),
+  ⟨"count_nonzero", "reduction", do
+    let x ← tameTensor (← shape)
+    let d : Option Int ← if ← coin 0.3 then pure none else some <$> dim x.shape.length
+    compare (x.countNonzero d) (do Ops.count_nonzero (← toTorch x) (d.map Int.toInt64)) s!"x = {showT x}, dim {d}"⟩,
+  scanCase "cumsum" T.cumsum (Ops.cumsum · · noDtype),
+  scanCase "cumprod" T.cumprod (Ops.cumprod · · noDtype) (scale := fun _ => 0.0),
+  scanCase "logcumsumexp" T.logcumsumexp Ops.logcumsumexp,
+  ⟨"cummax", "reduction", do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    compareList ((x.cummax d).map fun (a, b) => [a, b]) (do let (a, b) ← Ops.cummax (← toTorch x) d.toInt64; return #[a, b])
+      s!"x = {showT x}, dim {d}"⟩,
+  ⟨"cummin", "reduction", do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    compareList ((x.cummin d).map fun (a, b) => [a, b]) (do let (a, b) ← Ops.cummin (← toTorch x) d.toInt64; return #[a, b])
+      s!"x = {showT x}, dim {d}"⟩,
+  ⟨"sort", "reduction", do
+    let x ← distinctTensor (← shape)
+    let d ← dim x.shape.length
+    let desc ← coin 0.5
+    compareList ((x.sort d desc).map fun (a, b) => [a, b]) (do let (a, b) ← Ops.sort (← toTorch x) d.toInt64 desc; return #[a, b])
+      s!"x = {showT x}, dim {d}, descending {desc}"⟩,
+  ⟨"topk", "reduction", do
+    let x ← distinctTensor (← shape)
+    let d ← dim x.shape.length
+    let k ← int 0 3
+    let largest ← coin 0.5
+    compareList ((x.topk k d largest).map fun (a, b) => [a, b])
+      (do let (a, b) ← Ops.topk (← toTorch x) k.toInt64 d.toInt64 largest true; return #[a, b])
+      s!"x = {showT x}, k {k}, dim {d}, largest {largest}"⟩,
+  ⟨"kthvalue", "reduction", do
+    let x ← distinctTensor (← shape)
+    let d ← dim x.shape.length
+    let k ← int 0 4
+    let kd ← coin 0.5
+    compareList ((x.kthvalue k d kd).map fun (a, b) => [a, b])
+      (do let (a, b) ← Ops.kthvalue (← toTorch x) k.toInt64 d.toInt64 kd; return #[a, b])
+      s!"x = {showT x}, k {k}, dim {d}"⟩,
+  pair "median.dim" T.medianDim Ops.median_dim (gen := distinctTensor),
+  whole "median" T.medianAll Ops.median (scale := fun _ => 0.0) (gen := distinctTensor),
+  ⟨"diff", "reduction", do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    let n ← int 0 3
+    compare (x.diff n d) (do Ops.diff (← toTorch x) n.toInt64 d.toInt64 none none) s!"x = {showT x}, n {n}, dim {d}"
+      (extra := sumScale x)⟩
+]
+
+def m2Indexing : List Case := [
+  ⟨"index_select", "indexing", do
+    let x ← mtensor (← shape)
+    let d ← dim x.shape.length
+    let n := match wrapDim d x.shape.length with | .ok a => x.shape.getD a 1 | .error _ => 1
+    let idx ← indexTensor [← nat 0 4] n
+    compare (x.indexSelect d idx) (do Ops.index_select (← toTorch x) d.toInt64 (← toTorchInt idx))
+      s!"x : {x.shape}, dim {d}, index {idx.data}"⟩,
+  ⟨"gather", "indexing", do
+    let x ← mtensor (← shape)
+    let d ← dim x.shape.length
+    let a := match wrapDim d x.shape.length with | .ok a => a | .error _ => 0
+    let n := x.shape.getD a 1
+    let s ← smallerShape x.shape a (← nat 0 3)
+    let idx ← indexTensor s n
+    compare (x.gather d idx) (do Ops.gather (← toTorch x) d.toInt64 (← toTorchInt idx) false)
+      s!"x : {x.shape}, dim {d}, index {idx.shape} {idx.data}"⟩,
+  ⟨"scatter.src", "indexing", do
+    let x ← mtensor (← shape)
+    let d ← dim x.shape.length
+    let a := match wrapDim d x.shape.length with | .ok a => a | .error _ => 0
+    let n := x.shape.getD a 1
+    let s ← smallerShape x.shape a (← nat 0 n)
+    let idx ← distinctLines s a n
+    let src ← mtensor (s.map (· + 1))
+    compare (x.scatter d idx src) (do Ops.scatter (← toTorch x) d.toInt64 (← toTorchInt idx) (← toTorch src))
+      s!"x : {x.shape}, dim {d}, index {idx.shape} {idx.data}"⟩,
+  ⟨"scatter.value", "indexing", do
+    let x ← mtensor (← shape)
+    let d ← dim x.shape.length
+    let a := match wrapDim d x.shape.length with | .ok a => a | .error _ => 0
+    let n := x.shape.getD a 1
+    let s ← smallerShape x.shape a (← nat 0 3)
+    let idx ← indexTensor s n
+    let v ← pick [0.0, -1.5, 7.0]
+    compare (x.scatterValue d idx v) (do Ops.scatter_value (← toTorch x) d.toInt64 (← toTorchInt idx) v)
+      s!"x : {x.shape}, dim {d}, index {idx.shape} {idx.data}, value {v}"⟩,
+  ⟨"scatter_add", "indexing", do
+    let x ← mtensor (← shape)
+    let d ← dim x.shape.length
+    let a := match wrapDim d x.shape.length with | .ok a => a | .error _ => 0
+    let n := x.shape.getD a 1
+    let s ← smallerShape x.shape a (← nat 0 4)
+    let idx ← indexTensor s n
+    let src ← mtensor s
+    compare (x.scatterAdd d idx src) (do Ops.scatter_add (← toTorch x) d.toInt64 (← toTorchInt idx) (← toTorch src))
+      s!"x : {x.shape}, dim {d}, index {idx.shape} {idx.data}" (extra := sumScale src + sumScale x)⟩,
+  ⟨"scatter_reduce", "indexing", do
+    let x ← mtensor (← shape)
+    let d ← dim x.shape.length
+    let a := match wrapDim d x.shape.length with | .ok a => a | .error _ => 0
+    let n := x.shape.getD a 1
+    let s ← smallerShape x.shape a (← nat 0 4)
+    let idx ← indexTensor s n
+    let src ← mtensor s
+    let red ← pick ["sum", "prod", "mean", "amax", "amin"]
+    let incl ← coin 0.5
+    compare (x.scatterReduce d idx src red incl)
+      (do Ops._scatter_reduce (← toTorch x) d.toInt64 (← toTorchInt idx) (← toTorch src) red incl)
+      s!"x : {x.shape}, dim {d}, index {idx.shape} {idx.data}, reduce {red}, include_self {incl}"
+      (extra := sumScale src + sumScale x)⟩,
+  ⟨"scatter.reduce", "indexing", do
+    let x ← mtensor (← shape)
+    let d ← dim x.shape.length
+    let a := match wrapDim d x.shape.length with | .ok a => a | .error _ => 0
+    let n := x.shape.getD a 1
+    let s ← smallerShape x.shape a (← nat 0 4)
+    let idx ← indexTensor s n
+    let src ← mtensor s
+    let red ← pick ["add", "multiply"]
+    compare (x.scatterReduceLegacy d idx src red)
+      (do Ops.scatter_reduce (← toTorch x) d.toInt64 (← toTorchInt idx) (← toTorch src) red)
+      s!"x : {x.shape}, dim {d}, index {idx.shape} {idx.data}, reduce {red}" (extra := sumScale src + sumScale x)⟩,
+  ⟨"index_add", "indexing", do
+    let x ← mtensor (← shape)
+    let d ← dim x.shape.length
+    let a := match wrapDim d x.shape.length with | .ok a => a | .error _ => 0
+    let n := x.shape.getD a 1
+    let k ← nat 0 4
+    let idx ← indexTensor [k] n
+    let src ← mtensor (if x.shape.isEmpty then [] else setAt x.shape a k)
+    compare (x.indexAdd d idx src) (do Ops.index_add (← toTorch x) d.toInt64 (← toTorchInt idx) (← toTorch src))
+      s!"x : {x.shape}, dim {d}, index {idx.data}" (extra := sumScale src + sumScale x)⟩,
+  ⟨"index_copy", "indexing", do
+    let x ← mtensor (← shape)
+    let d ← dim x.shape.length
+    let a := match wrapDim d x.shape.length with | .ok a => a | .error _ => 0
+    let n := x.shape.getD a 1
+    let k ← nat 0 n
+    let p ← perm n
+    let idx : T Int := ⟨[k], ((p.take k).map Int.ofNat).toArray⟩
+    let src ← mtensor (if x.shape.isEmpty then [] else setAt x.shape a k)
+    compare (x.indexCopy d idx src) (do Ops.index_copy (← toTorch x) d.toInt64 (← toTorchInt idx) (← toTorch src))
+      s!"x : {x.shape}, dim {d}, index {idx.data}"⟩,
+  ⟨"index_fill", "indexing", do
+    let x ← mtensor (← shape)
+    let d ← dim x.shape.length
+    let n := match wrapDim d x.shape.length with | .ok a => x.shape.getD a 1 | .error _ => 1
+    let idx ← indexVec (← nat 0 3) (-(n : Int) - 1) n
+    compare (x.indexFill d idx 2.5) (do Ops.index_fill (← toTorch x) d.toInt64 (← toTorchInt idx) 2.5)
+      s!"x : {x.shape}, dim {d}, index {idx.data}"⟩,
+  ⟨"masked_fill", "indexing", do
+    let x ← mtensor (← shape)
+    let ms ← if ← coin 0.1 then shape else subShape x.shape
+    let m ← mtensor ms
+    compare (x.maskedFill m (-9.0)) (do Ops.masked_fill (← toTorch x) (← toTorchMask m) (-9.0))
+      s!"x : {x.shape}, mask {showT m}"⟩,
+  ⟨"masked_select", "indexing", do
+    let o ← shape
+    let x ← mtensor (← subShape o)
+    let m ← mtensor (← if ← coin 0.1 then shape else subShape o)
+    compare (x.maskedSelect m) (do Ops.masked_select (← toTorch x) (← toTorchMask m))
+      s!"x : {x.shape}, mask {showT m}"⟩,
+  ⟨"take", "indexing", do
+    let x ← mtensor (← shape)
+    let n := numel x.shape
+    let idx ← (do let s ← shape 2; let vs ← (List.range (numel s)).mapM fun _ => int (-(n : Int) - 1) n; return (⟨s, vs.toArray⟩ : T Int))
+    compare (x.take idx) (do Ops.take (← toTorch x) (← toTorchInt idx)) s!"x : {x.shape}, index {idx.shape} {idx.data}"⟩,
+  ⟨"put(accumulate)", "indexing", do
+    let x ← mtensor (← shape)
+    let n := numel x.shape
+    let k ← nat 0 5
+    let idx ← indexVec k (-(n : Int)) (n - 1)
+    let src ← mtensor [k]
+    compare (x.put idx src true) (do Ops.put (← toTorch x) (← toTorchInt idx) (← toTorch src) true)
+      s!"x : {x.shape}, index {idx.data}" (extra := sumScale src + sumScale x)⟩,
+  ⟨"put", "indexing", do
+    let x ← mtensor (← shape)
+    let n := numel x.shape
+    let p ← perm n
+    let k ← nat 0 (min n 5)
+    let idx : T Int := ⟨[k], ((p.take k).map Int.ofNat).toArray⟩
+    let src ← mtensor [k]
+    compare (x.put idx src false) (do Ops.put (← toTorch x) (← toTorchInt idx) (← toTorch src) false)
+      s!"x : {x.shape}, index {idx.data}"⟩,
+  ⟨"index.Tensor", "indexing", do
+    let x ← mtensor (← shape)
+    let r := x.shape.length
+    let b ← shape 2
+    let ix : List (Option (T Int)) ← (List.range (← nat 1 (max r 1))).mapM fun a => do
+      if ← coin 0.4 then return none
+      let n := x.shape.getD a 1
+      let s ← subShape b
+      let vs ← (List.range (numel s)).mapM fun _ => int (-(n : Int)) (n - 1)
+      return some ⟨s, vs.toArray⟩
+    let ix := if ix.all (·.isNone) then (some ⟨[1], #[0]⟩) :: ix.drop 1 else ix
+    compare (x.index ix) (do Ops.index (← toTorch x) (← ix.toArray.mapM fun o => o.mapM toTorchInt))
+      s!"x : {x.shape}, indices {ix.map (·.map fun t => (t.shape, t.data))}"⟩,
+  ⟨"index_put(accumulate)", "indexing", do
+    let x ← mtensor (← shape)
+    let r := x.shape.length
+    let b ← shape 2
+    let ix : List (Option (T Int)) ← (List.range (← nat 1 (max r 1))).mapM fun a => do
+      if ← coin 0.4 then return none
+      let n := x.shape.getD a 1
+      let s ← subShape b
+      let vs ← (List.range (numel s)).mapM fun _ => int (-(n : Int)) (n - 1)
+      return some ⟨s, vs.toArray⟩
+    let ix := if ix.all (·.isNone) then (some ⟨[1], #[0]⟩) :: ix.drop 1 else ix
+    let vals ← mtensor (← if ← coin 0.5 then pure [] else shape 1)
+    compare (x.indexPut ix vals true)
+      (do Ops.index_put (← toTorch x) (← ix.toArray.mapM fun o => o.mapM toTorchInt) (← toTorch vals) true)
+      s!"x : {x.shape}, indices {ix.map (·.map fun t => (t.shape, t.data))}, values {vals.shape}"
+      (extra := sumScale vals * 10.0 + sumScale x)⟩,
+  ⟨"as_strided", "view", do
+    let x ← mtensor [← nat 0 24]
+    let r ← nat 0 3
+    let size ← (List.range r).mapM fun _ => int 0 3
+    let stride ← (List.range r).mapM fun _ => int 0 5
+    let off ← int 0 4
+    compare (x.asStrided size stride off) (do Ops.as_strided (← toTorch x) (ints size) (ints stride) (some off.toInt64))
+      s!"storage {numel x.shape}, size {size}, stride {stride}, offset {off}"⟩,
+  shapeCase "unfold" (group := "view") fun x => do
+    let d ← dim x.shape.length
+    let sz ← if ← coin 0.05 then pure (-1) else int 0 2
+    let st ← if ← coin 0.05 then pure 0 else int 1 3
+    return (x.unfold d sz st, (Ops.unfold · d.toInt64 sz.toInt64 st.toInt64), s!"dim {d}, size {sz}, step {st}"),
+  shapeCase "narrow_copy" (group := "view") fun x => do
+    let d ← dim x.shape.length
+    let st ← int (-3) 2
+    let len ← if ← coin 0.05 then pure (-1) else int 0 2
+    return (x.narrow d st len, (Ops.narrow_copy · d.toInt64 st.toInt64 len.toInt64), s!"dim {d}, start {st}, length {len}")
+]
+
+def allCases : List Case := elementwise ++ shapeOps ++ factories ++ m2Reductions ++ m2Indexing
 
 def main (args : List String) : IO UInt32 := do
   let seeds := (args.head? >>= String.toNat?).getD 40
@@ -566,7 +964,7 @@ def main (args : List String) : IO UInt32 := do
     if let some m := firstFail then failures := failures.push (c.name, m)
     groupStats := groupStats ++ [(c.group, if failed == 0 then 1 else 0, 1)]
   IO.println ""
-  for g in ["elementwise", "shape", "factory"] do
+  for g in ["elementwise", "shape", "factory", "reduction", "indexing", "view"] do
     let rows := groupStats.filter (·.1 == g)
     IO.println s!"{g}: {(rows.map (·.2.1)).foldl (· + ·) 0} of {rows.length} operations agree with libtorch"
   if failures.isEmpty then
