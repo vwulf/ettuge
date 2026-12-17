@@ -18,8 +18,9 @@ sometimes invalid on purpose, to check that both sides refuse them.
 
 Tier M1 (elementwise, shape, factories), tier M2 (reductions, indexing, views),
 tier M3 (softmax, norms, convolution, pooling, resampling, losses), tier M4
-(linear algebra) and tier M5 (PyTorch's decompositions, against eager libtorch
-and against the model) are all here. `aten-model-check [seeds]` runs each case for `seeds` seeds (default 40) and exits
+(linear algebra), tier M5 (PyTorch's decompositions, against eager libtorch
+and against the model) and tier M6 (PyTorch's backward decompositions, against
+libtorch's backward kernels) are all here. `aten-model-check [seeds]` runs each case for `seeds` seeds (default 40) and exits
 non-zero on any disagreement.
 -/
 
@@ -1848,6 +1849,8 @@ structure Draw where
   /-- Set when the inputs fall where the decomposition is known to differ from
   eager libtorch (and so from the model, which follows eager). -/
   known : Option String := none
+  /-- What to show about the inputs at a disagreeing output index. -/
+  at_ : List Nat → String := fun _ => ""
 
 /-- The decomposition against the model: both raise, or the same shapes and
 close entries. Only the outputs the model has are compared. -/
@@ -2229,9 +2232,239 @@ def m5Shape : List Case :=
 
 end M5
 
+/-! ## Tier M6: PyTorch's backward decompositions
+
+Each backward decomposition from `AtenModel/Backward.lean` runs against
+libtorch's eager backward: the ATen backward kernel where torchproof binds it,
+otherwise autograd through the forward op. -/
+
+section M6
+open Decomp.Backward
+
+def bwd (name : String) (draw : M Draw) : Case :=
+  ⟨name, "backward", do
+    let r ← draw
+    return asKnown r.known (← compareList r.decomp r.torch r.inputs r.at_ (extra := r.extra))⟩
+
+/-- A pointwise backward `(grad, x) ↦ grad_input`: `x` with every special value. -/
+def pwBwd (name : String) (d : T Float → T Float → Except String (T Float))
+    (op : Tensor → Tensor → IO Tensor) (lo := -4.0) (hi := 4.0) (input : Float → Float := id)
+    (onNaN : Option String := none) (extra : T Float → Float := fun _ => 0.0)
+    (other : T Float → T Float → Option String := fun _ _ => none) : Case :=
+  bwd name do
+    let s ← shape
+    let x := (← tensor s lo hi).map input
+    let g ← tameTensor s
+    return { decomp := one (d g x), torch := t1 (do op (← toTorch g) (← toTorch x)),
+             model := none, inputs := s!"g = {showT g}, x = {showT x}", at_ := inputsAt [g, x],
+             extra := extra g, known := if x.data.any (·.isNaN) then onNaN else other g x }
+
+/-- libtorch's autograd: make the inputs flagged `true` leaves, run `f`, take
+`sum(f(...)·g)` and return the leaves' gradients. -/
+def nth (ts : List Tensor) (k : Nat) : IO Tensor :=
+  match ts[k]? with | some t => pure t | none => throw (IO.userError s!"no input {k}")
+
+def autograd (xs : List (T Float × Bool)) (g : T Float) (f : List Tensor → IO Tensor) : IO (Array Tensor) := do
+  let ts ← xs.mapM fun (x, r) => do
+    let t ← toTorch x
+    if r then t.setRequiresGrad true else pure t
+  let y ← f ts
+  let l ← Ops.sum (← Ops.mul y (← toTorch g)) noDtype
+  l.backward
+  ((xs.zip ts).filter (·.1.2)).toArray.mapM fun (_, t) => t.grad
+
+def m6Activations : List Case := [
+  pwBwd "tanh_backward" tanhBackward Ops.tanh_backward (input := Float.tanh),
+  pwBwd "sigmoid_backward" sigmoidBackward Ops.sigmoid_backward (input := sigmoid),
+  pwBwd "softplus_backward" (softplusBackward · · 1.0 20.0) (Ops.softplus_backward · · 1.0 20.0) (lo := -30.0) (hi := 30.0),
+  pwBwd "softplus_backward(β=2)" (softplusBackward · · 2.0 5.0) (Ops.softplus_backward · · 2.0 5.0),
+  pwBwd "elu_backward" (eluBackward · 1.0 1.0 1.0 false) (Ops.elu_backward · 1.0 1.0 1.0 false)
+    (onNaN := some "NaN input: eager gives NaN; the decomposition's where compares false and returns the other branch, finite"),
+  pwBwd "elu_backward(result)" (eluBackward · 1.5 1.0507 0.5 true) (Ops.elu_backward · 1.5 1.0507 0.5 true)
+    (onNaN := some "NaN input: eager gives NaN; the decomposition's where compares false and returns the other branch, finite"),
+  -- libtorch's kernel multiplies by `1.0f / 6.0f`, a float32 constant, also for
+  -- doubles: 2.98e-8 relative off 1/6. The decomposition uses the double 1/6.
+  pwBwd "hardsigmoid_backward" hardsigmoidBackward Ops.hardsigmoid_backward
+    (extra := fun g => 1e-8 * (maxAbs g + 1.0)),
+  pwBwd "hardtanh_backward" (hardtanhBackward · · (-1.0) 1.0) (Ops.hardtanh_backward · · (-1.0) 1.0)
+    (onNaN := some "NaN input: eager gives 0 (NaN is not inside the bounds); the decomposition's where gives grad (NaN is not outside them either)"),
+  pwBwd "hardswish_backward" hardswishBackward Ops.hardswish_backward
+    (onNaN := some "NaN input: eager gives NaN; the decomposition's where compares false and returns the other branch, finite"),
+  pwBwd "threshold_backward" (thresholdBackward · · 0.5) (Ops.threshold_backward · · 0.5),
+  pwBwd "leaky_relu_backward" (leakyReluBackward · · 0.01) (Ops.leaky_relu_backward · · 0.01 false),
+  pwBwd "gelu_backward" (geluBackward · · "none") (Ops.gelu_backward · · "none"),
+  pwBwd "gelu_backward(tanh)" (geluBackward · · "tanh") (Ops.gelu_backward · · "tanh"),
+  pwBwd "mish_backward" mishBackward Ops.mish_backward
+    (other := fun g x => if g.data.any (·.isInf) && x.data.any (· < -700.0) then
+      some "infinite grad where the derivative underflows (x ≈ -745): eager's derivative rounds to 0, so inf·0 = NaN; the decomposition's stays subnormal, so ±inf"
+      else none),
+  pwBwd "silu_backward" siluBackward Ops.silu_backward,
+  bwd "log_sigmoid_backward" (do
+    let s ← shape
+    let x ← tensor s
+    let g ← tameTensor s
+    let buf := x.map fun v => (-v.abs).exp
+    return { decomp := one (logSigmoidBackward g x buf),
+             torch := t1 (do Ops.log_sigmoid_backward (← toTorch g) (← toTorch x) (← toTorch buf)),
+             model := none, inputs := s!"g = {showT g}, x = {showT x}" }),
+  bwd "logit_backward" (do
+    let s ← shape
+    let x ← tensor s (-0.5) 1.5
+    let g ← tameTensor s
+    let eps ← pick [none, some 0.1]
+    return { decomp := one (logitBackward g x eps),
+             torch := t1 (do Ops.logit_backward (← toTorch g) (← toTorch x) eps),
+             model := none, inputs := s!"g = {showT g}, x = {showT x}, eps {eps}",
+             known := if eps.isSome && x.data.any (·.isNaN) then
+               some "NaN input with eps: eager gives NaN; the decomposition's where gives 0" else none }),
+  bwd "glu_backward" (do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    let gs := match wrapDim d x.shape.length with
+      | .ok k => x.shape.set k (x.shape.getD k 0 / 2) | .error _ => x.shape
+    let g ← tameTensor gs
+    return { decomp := one (gluBackward g x d), torch := t1 (do Ops.glu_backward (← toTorch g) (← toTorch x) d.toInt64),
+             model := none, inputs := s!"x = {showT x}, dim {d}" })
+]
+
+def lossBwd (name : String) (d : T Float → T Float → T Float → Int → Except String (T Float))
+    (op : Tensor → Tensor → Tensor → Int64 → IO Tensor) (onNaN : Option String := none) : Case :=
+  bwd name do
+    let s ← shape 3
+    let x ← tameTensor s
+    let y ← tameTensor s
+    let red ← int 0 2
+    let g ← tameTensor (if red == 0 then s else [])
+    return { decomp := one (d g x y red), torch := t1 (do op (← toTorch g) (← toTorch x) (← toTorch y) red.toInt64),
+             model := none, inputs := s!"x = {showT x}, y = {showT y}, reduction {red}",
+             known := if (match x.zipWith (· - ·) y with | .ok d => d.data.any (·.isNaN) | .error _ => false) then onNaN else none }
+
+def m6Losses : List Case := [
+  lossBwd "mse_loss_backward" mseLossBackward Ops.mse_loss_backward,
+  lossBwd "smooth_l1_loss_backward" (smoothL1LossBackward · · · · 1.0) (Ops.smooth_l1_loss_backward · · · · 1.0)
+    (onNaN := some "x - target NaN: eager gives NaN; the decomposition multiplies by sign(NaN) = 0 and gives 0"),
+  lossBwd "huber_loss_backward" (huberLossBackward · · · · 1.5) (Ops.huber_loss_backward · · · · 1.5),
+  bwd "binary_cross_entropy_backward" (do
+    let s ← shape 3
+    let x := (← contTensor s).map fun v => (v + 4.0) / 8.0
+    let y := (← contTensor s).map fun v => (v + 4.0) / 8.0
+    let w ← maybe 0.4 (contTensor s)
+    let red ← int 0 2
+    let g ← tameTensor (if red == 0 then s else [])
+    return { decomp := one (bceBackward g x y w red),
+             torch := t1 (do Ops.binary_cross_entropy_backward (← toTorch g) (← toTorch x) (← toTorch y) (← optT w) red.toInt64),
+             model := none, inputs := s!"x = {showT x}, reduction {red}" })
+]
+
+def m6Views : List Case := [
+  bwd "slice_backward" (do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    let st ← int (-6) 6
+    let en ← int (-6) 6
+    let step ← int 1 3
+    match x.slice d (some st) (some en) step with
+    | .error _ =>
+      return { decomp := .error "slice", torch := t1 (do Ops.slice_backward (← toTorch x) (ints (toInts x.shape)) d.toInt64 st.toInt64 en.toInt64 step.toInt64),
+               model := none, inputs := s!"x : {x.shape}, dim {d}" }
+    | .ok y =>
+      let g ← tameTensor y.shape
+      return { decomp := one (sliceBackward g x.shape d st en step),
+               torch := t1 (do Ops.slice_backward (← toTorch g) (ints (toInts x.shape)) d.toInt64 st.toInt64 en.toInt64 step.toInt64),
+               model := none, inputs := s!"sizes {x.shape}, dim {d}, {st}:{en}:{step}" }),
+  bwd "select_backward" (do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    let i ← int (-4) 3
+    let gs := match x.select d i with | .ok y => y.shape | .error _ => x.shape
+    let g ← tameTensor gs
+    return { decomp := one (selectBackward g x.shape d i),
+             torch := t1 (do Ops.select_backward (← toTorch g) (ints (toInts x.shape)) d.toInt64 i.toInt64),
+             model := none, inputs := s!"sizes {x.shape}, dim {d}, index {i}" }),
+  bwd "diagonal_backward" (do
+    let x ← tameTensor (← shape)
+    let off ← int (-2) 2
+    let d1 ← dim x.shape.length
+    let d2 ← dim x.shape.length
+    let gs := match x.diagonal off d1 d2 with | .ok y => y.shape | .error _ => x.shape
+    let g ← tameTensor gs
+    return { decomp := one (diagonalBackward g x.shape off d1 d2),
+             torch := t1 (do Ops.diagonal_backward (← toTorch g) (ints (toInts x.shape)) off.toInt64 d1.toInt64 d2.toInt64),
+             model := none, inputs := s!"sizes {x.shape}, offset {off}, dims {d1} {d2}" }),
+  bwd "embedding_dense_backward" (do
+    let nw ← nat 1 5
+    let idx ← indexTensor (← shape 2) nw
+    let idx := { idx with data := idx.data.map fun i => if i < 0 then 0 else i }
+    let g ← tameTensor (idx.shape ++ [← nat 1 3])
+    let pad ← int (-1) (nw - 1)
+    return { decomp := one (embeddingDenseBackward g idx nw pad),
+             torch := t1 (do Ops.embedding_dense_backward (← toTorch g) (← toTorchInt idx) nw.toInt64 pad.toInt64 false),
+             model := none, inputs := s!"idx {idx.shape} {idx.data}, weights {nw}, padding {pad}", extra := sumScale g })
+]
+
+def m6Norms : List Case := [
+  bwd "_softmax_backward_data" (do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    let g ← tameTensor x.shape
+    let y := match NN.softmax x d with | .ok y => y | .error _ => x
+    return { decomp := one (softmaxBackward g y d),
+             torch := autograd [(x, true)] g fun ts => do Ops._softmax (← nth ts 0) d.toInt64 false,
+             model := none, inputs := s!"x = {showT x}, dim {d}", extra := 1e-15 }),
+  bwd "_log_softmax_backward_data" (do
+    let x ← tameTensor (← shape)
+    let d ← dim x.shape.length
+    let g ← tameTensor x.shape
+    let y := match NN.logSoftmax x d with | .ok y => y | .error _ => x
+    return { decomp := one (logSoftmaxBackward g y d),
+             torch := autograd [(x, true)] g fun ts => do Ops._log_softmax (← nth ts 0) d.toInt64 false,
+             model := none, inputs := s!"x = {showT x}, dim {d}", extra := sumScale g }),
+  bwd "native_layer_norm_backward" (do
+    let x ← contTensor (← shape)
+    let r := x.shape.length
+    let k ← nat 1 (max r 1)
+    let ns := x.shape.drop (r - k)
+    let w ← maybe 0.5 (contTensor ns)
+    let b ← maybe 0.5 (contTensor ns)
+    let g ← contTensor x.shape
+    let leaves := [(x, true)] ++ (w.toList.map (·, true)) ++ (b.toList.map (·, true))
+    let dec := do
+      let (_, m, rs) ← NN.layerNormAll x (toInts ns) w b 1e-5
+      let (dx, dw, db) ← layerNormBackward g x ns m rs w b
+      return [dx] ++ dw.toList ++ db.toList
+    return { decomp := dec,
+             torch := autograd leaves g fun ts => do
+               let w' ← if w.isSome then some <$> nth ts 1 else pure none
+               let b' ← if b.isSome then some <$> nth ts (if w.isSome then 2 else 1) else pure none
+               let (y, _, _) ← Ops.native_layer_norm (← nth ts 0) (ints (toInts ns)) w' b' 1e-5
+               return y,
+             model := none, inputs := s!"x : {x.shape}, normalized_shape {ns}", extra := 1e-10 * (numel x.shape).toFloat }),
+  bwd "native_batch_norm_backward" (do
+    let x ← spatialInput (← nat 0 2)
+    let x := if x.shape.length < 2 then x.withShape (1 :: x.shape) else x
+    let c := x.shape.getD 1 0
+    let w ← maybe 0.6 (contTensor [c])
+    let b ← contTensor [c]
+    let g ← contTensor x.shape
+    let leaves := [(x, true)] ++ (w.toList.map (·, true)) ++ [(b, true)]
+    let dec := do
+      let (_, m, rs) ← Decomp.batchNorm x w (some b) 1e-5
+      let (dx, dw, db) ← batchNormBackward g x w m rs
+      return [dx] ++ (if w.isSome then [dw] else []) ++ [db]
+    return { decomp := dec,
+             torch := autograd leaves g fun ts => do
+               let w' ← if w.isSome then some <$> nth ts 1 else pure none
+               let (y, _, _) ← Ops.native_batch_norm (← nth ts 0) w' (some (← nth ts (if w.isSome then 2 else 1))) none none true 0.1 1e-5
+               return y,
+             model := none, inputs := s!"x : {x.shape}", extra := 1e-10 * (numel x.shape).toFloat })
+]
+
+end M6
+
 def allCases : List Case := elementwise ++ shapeOps ++ factories ++ m2Reductions ++ m2Indexing ++
   m3Cases ++ m3Conv ++ m3Resample ++ m3Losses ++ m4Products ++ m4Factor ++
-  m5Activations ++ m5Pointwise ++ m5Reductions ++ m5Products ++ m5Losses ++ m5Norms ++ m5Shape
+  m5Activations ++ m5Pointwise ++ m5Reductions ++ m5Products ++ m5Losses ++ m5Norms ++ m5Shape ++
+  m6Activations ++ m6Losses ++ m6Views ++ m6Norms
 
 def main (args : List String) : IO UInt32 := do
   let seeds := (args.head? >>= String.toNat?).getD 40
@@ -2261,7 +2494,7 @@ def main (args : List String) : IO UInt32 := do
     if let some m := firstFail then failures := failures.push (c.name, m)
     groupStats := groupStats ++ [(c.group, if failed == 0 then 1 else 0, 1)]
   IO.println ""
-  for g in ["elementwise", "shape", "factory", "reduction", "indexing", "view", "nn", "loss", "linalg", "decomp", "decomp≡model"] do
+  for g in ["elementwise", "shape", "factory", "reduction", "indexing", "view", "nn", "loss", "linalg", "decomp", "decomp≡model", "backward"] do
     let rows := groupStats.filter (·.1 == g)
     IO.println s!"{g}: {(rows.map (·.2.1)).foldl (· + ·) 0} of {rows.length} operations agree with libtorch"
   if !knowns.isEmpty then

@@ -1,6 +1,6 @@
 # aten-model: a Lean model of libtorch's Core ATen
 
-Roadmap track **M**, tiers **M1** to **M5**. ProofFormer re-implemented Laakkonen's
+Roadmap track **M**, tiers **M1** to **M6**. ProofFormer re-implemented Laakkonen's
 Funcformer in Lean, proved things about it, and then checked libtorch against it
 through torchproof. This package does the same for libtorch's own operations. It
 writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
@@ -115,9 +115,20 @@ or its speed; it states what they compute.
     identity view), `ravel_shift`, `narrow_reads_same` (the `as_strided`
     decomposition of `narrow` reads, for every output index, the entry the
     model's `narrow` reads) and `t_eq`.
+- `AtenModel/Backward.lean` (M6): 30 of PyTorch's backward decompositions,
+  the formulas a compiler lowers the backward graph with, written the same
+  way: the pointwise activation backwards (tanh, sigmoid, softplus, elu from
+  input and from result, hardsigmoid, hardtanh, hardswish, threshold,
+  leaky_relu, gelu erf and tanh, mish, silu, log_sigmoid, logit, glu), the
+  loss backwards (mse, smooth_l1, huber, binary_cross_entropy), the view
+  backwards through `slice_scatter`, `select_scatter` and
+  `diagonal_scatter`, embedding_dense_backward, the softmax and log_softmax
+  backwards, and native_layer_norm_backward and native_batch_norm_backward
+  with their weight and bias gradients.
 - `Check.lean`: `aten-model-check [seeds]` runs all 304 operations against
   libtorch through torchproof, then each decomposition against libtorch and
-  against the model.
+  against the model, then each backward decomposition against libtorch's
+  backward kernel (or its autograd, where tch doesn't bind the kernel).
 
 ## What the check does
 
@@ -140,7 +151,7 @@ Then it compares the model with libtorch:
 ## Results
 
 These results are for 1,000 seeds per operation on the cloud container's CPU,
-with torch 2.15.0 (M5's for 3,000). A 3,000-seed run (about seven and a half
+with torch 2.15.0 (M5's and M6's for 3,000). A 3,000-seed run (about nine
 minutes) also agrees everywhere. CI runs 500 seeds.
 
 | | Operations | Agree with libtorch | Bit for bit |
@@ -156,6 +167,7 @@ minutes) also agrees everywhere. CI runs 500 seeds.
 | M4 linear algebra | 48 | 48 | 8 |
 | M5 decompositions against libtorch | 58 | 58, outside 10 documented divergences | 23 |
 | M5 decompositions against the model | 48 | 48 | 43 |
+| M6 backward decompositions against libtorch | 30 | 30, outside 7 documented divergences | 12 |
 
 Where the model and libtorch aren't bit for bit equal, the difference is one or
 two units in the last place: SLEEF's vectorised libm against glibc's. A few are
@@ -324,6 +336,36 @@ disagreement:
 - **`embedding`** with a 2-D or larger index uses `weight[indices]`, which
   wraps negative indices; eager raises "index out of range".
 
+M6 checks the backward table the same way, against libtorch's eager backward.
+25 of the 30 call the ATen backward kernel itself through torchproof. tch
+doesn't bind `_softmax_backward_data`, `_log_softmax_backward_data`,
+`native_layer_norm_backward` or `native_batch_norm_backward`, so those go
+through autograd: the forward op, then `sum(y·g)` and `backward()`, which hands
+the op's backward exactly `g`.
+
+- **A float32 constant in a double kernel.** libtorch's
+  `hardsigmoid_backward` multiplies by `1.0f / 6.0f`, a single-precision
+  constant, even for doubles, so its gradients are 2.98e-8 relative off
+  `g/6`. The decomposition uses the double `1/6` and is the more accurate
+  one. The check allows `1e-8·max|g|` there.
+- **NaN inputs.** Six backward decompositions are `where` on a comparison,
+  and a comparison with NaN is false, so they return the other branch where
+  libtorch's kernel propagates the NaN or picks the opposite branch:
+  elu_backward (from the input and from the result) and hardswish_backward
+  give a finite gradient where eager gives NaN; hardtanh_backward gives `g`
+  where eager gives 0; logit_backward with `eps` gives 0 where eager gives
+  NaN; and smooth_l1_loss_backward multiplies by `sign(NaN) = 0` where eager
+  gives NaN. The check counts these as known divergences.
+- **Underflow times infinity.** mish_backward with an infinite gradient at
+  `x ≈ −745`: the decomposition's derivative stays subnormal, so the result
+  is ±∞, while eager's rounds to 0 and gives NaN.
+- **Everything else agrees to rounding.** The worst are
+  native_batch_norm_backward (2.4e-8, where `x − mean` cancels),
+  `_softmax_backward_data` (1.1e-10) and silu_backward (3.7e-12). The
+  hardtanh line reports a huge relative error from an entry where eager gives
+  0 and the decomposition gives a 1e-20 gradient: a NaN-input case that the
+  absolute tolerance already accepts.
+
 Unique only up to sign:
 
 - **Eigenvectors and singular vectors.** These are determined only up to the
@@ -385,9 +427,9 @@ lake build
 
 ## Next
 
-- **More of the decomposition table.** M5 covers 58 of about 700
-  registered decompositions; backward formulas (`*_backward`) are next, checked
-  against libtorch's autograd.
+- **More of the decomposition table.** M5 and M6 cover 88 of about 700
+  registered decompositions. The convolution, pooling and upsampling
+  backwards are next, through autograd.
 - **Proofs over ℚ or ℝ** of the linear algebra defining properties, with
   Mathlib.
 

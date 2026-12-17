@@ -1,4 +1,4 @@
-# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M5
+# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M6
 
 *Started Dec 16, 2026 · Vishwas · work in progress*
 
@@ -18,6 +18,7 @@
 - [8. Tier M3: the neural-network layer](#s8)
 - [9. Tier M4: linear algebra](#s9)
 - [10. Tier M5: PyTorch's decompositions](#s10)
+- [11. Tier M6: the backward decompositions](#s11)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
 <!-- section-index:end -->
@@ -26,7 +27,7 @@
 
 ProofFormer re-implemented Funcformer in Lean and then checked libtorch against it. This track does the same for libtorch's own operations. Each operation is written in Lean, following ATen's CPU kernel, and the model is checked against libtorch on random inputs. libtorch stays the implementation and keeps responsibility for float correctness and speed. The model says what each operation means, and the check says libtorch computes that.
 
-libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. Tier M5 then checks 58 of PyTorch's own decompositions, the Python rules a compiler uses to lower an operator to Core ATen, against libtorch and against the model; it found ten input domains where a decomposition computes something eager libtorch does not. M2 is in [section 7](#s7), M3 in [section 8](#s8), M4 in [section 9](#s9) and M5 in [section 10](#s10).
+libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. Tier M5 then checks 58 of PyTorch's own decompositions, the Python rules a compiler uses to lower an operator to Core ATen, against libtorch and against the model; it found ten input domains where a decomposition computes something eager libtorch does not. Tier M6 does the same for 30 backward decompositions, against libtorch's backward kernels. M2 is in [section 7](#s7), M3 in [section 8](#s8), M4 in [section 9](#s9), M5 in [section 10](#s10) and M6 in [section 11](#s11).
 
 ## 1. A tensor is an index function {#s1}
 
@@ -287,4 +288,24 @@ theorem offsetOf_strides : ∀ (s i : List Nat), i.length = s.length →
 
 so `as_strided(shape, stride(), 0)` is the identity view. From that and `ravel_shift`, `narrow_reads_same` proves that the `as_strided` decomposition of `narrow` reads, for every output index, the entry the model's `narrow` reads. That two orders of floating-point operations round alike can't be proved in core Lean, where `Float` arithmetic is opaque, so for the arithmetic decompositions the check is the evidence.
 
-Next on this track: more of the table (about 700 decompositions are registered, many of them backward formulas, which can be checked against libtorch's autograd), and proofs of the linear-algebra properties with Mathlib.
+## 11. Tier M6: the backward decompositions {#s11}
+
+Training runs a backward graph, and a compiler lowers it with the same table: `tanh_backward`, `gelu_backward`, `native_layer_norm_backward` and the rest are Python functions in `torch/_decomp/decompositions.py`. `Backward.lean` writes 30 of them the way M5 wrote the forward ones: the activation backwards, the loss backwards, the view backwards (through `slice_scatter`, `select_scatter` and `diagonal_scatter`, which it adds to the vocabulary), `embedding_dense_backward`, the softmax backwards, and the layer-norm and batch-norm backwards with their weight and bias gradients.
+
+Each runs against libtorch's eager backward. For 25 of them that is the ATen backward kernel itself, called through torchproof. tch doesn't bind the softmax and normalisation backwards, so those four go through libtorch's autograd: run the forward op on leaves, take `sum(y · g)`, call `backward()`. The derivative of that sum hands the op's backward exactly `g`, so autograd computes the same backward kernel on the same input.
+
+```
+$ .lake/build/bin/aten-model-check 3000
+…
+backward: 30 of 30 operations agree with libtorch
+```
+
+It found these:
+
+- **`hardsigmoid_backward` uses a float32 constant.** libtorch's kernel multiplies by `1.0f / 6.0f`, single precision, even for doubles, so its gradients are off by 2.98e-8 relative. The decomposition multiplies by the double `1/6` and is the more accurate of the two.
+- **NaN inputs.** Six backward decompositions are a `where` on a comparison, and any comparison with NaN is false, so they return the other branch. `elu_backward` (from the input or the result) and `hardswish_backward` give a finite gradient where eager gives NaN; `hardtanh_backward` gives `g` where eager gives 0; `logit_backward` with `eps` gives 0 where eager gives NaN; `smooth_l1_loss_backward` multiplies by `sign(NaN) = 0` where eager gives NaN.
+- **Underflow times infinity.** `mish_backward` with an infinite gradient at `x ≈ −745` keeps a subnormal derivative and returns ±∞, where eager's rounds to 0 and gives NaN.
+
+The check counts these seven as known divergences and fails on anything else. Outside them everything agrees to rounding; the largest is `native_batch_norm_backward` at 2.4e-8, where `x − mean` cancels.
+
+Next on this track: the convolution, pooling and upsampling backwards, and proofs of the linear-algebra properties with Mathlib.
