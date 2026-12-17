@@ -1,0 +1,69 @@
+{
+  "show": {
+    "title": "Shannon speaks",
+    "spotify_id": "6T5ZixK4IqO6KSfdrGF1aJ",
+    "url": "https://open.spotify.com/show/6T5ZixK4IqO6KSfdrGF1aJ"
+  },
+  "checked": "2026-12-17",
+  "podcasts": [
+    {
+      "slug": "pingala",
+      "title": "Piṅgala",
+      "essay": "https://vwulf.github.io/ettuge/Essays/read-the-verse",
+      "scripts": { "en": "pingala/pingala.txt", "kn": "pingala/pingala.kn.txt" },
+      "episodes": [
+        { "lang": "en", "script": "en", "title": "Combinatorics of Pingala's tradition", "spotify_id": "1g2oMHZEQtY8bsD5ld5zMN", "length": "20:06", "released": "2026-12-12" },
+        { "lang": "kn", "script": "kn", "title": "ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ", "spotify_id": "7zE1xyLcmw5Tn44vJ6Cpwx", "length": "25:24", "released": "2026-12-15" }
+      ]
+    },
+    {
+      "slug": "no-magic",
+      "title": "No Magic",
+      "essay": "https://vwulf.github.io/ettuge/Essays/no-magic",
+      "scripts": { "en": "no-magic/no-magic.txt", "kn": "no-magic/no-magic.kn.txt" },
+      "episodes": [
+        { "lang": "en", "script": "en", "title": "In Lean we trust", "spotify_id": "2RK6ealjXxwpuaVa4Mf4gd", "length": "28:22", "released": "2026-12-12" },
+        { "lang": "kn", "script": "kn", "title": "ಲೀನಿನಲ್ಲಿನ ನಂಬಿಕೆ", "spotify_id": "5NmM8BqPiTVMAu7A6R27pZ", "length": "38:29", "released": "2026-12-15" }
+      ]
+    },
+    {
+      "slug": "zero-mystery",
+      "title": "Sonne: the case of the missing nothing",
+      "essay": "https://vwulf.github.io/ettuge/kannaDa/eke/zero-speculation",
+      "scripts": { "en": "zero-mystery/zero-mystery.txt", "kn": "zero-mystery/zero-mystery.kn.txt" },
+      "episodes": [
+        { "lang": "en", "script": "en", "title": "0 mystery", "spotify_id": "0ITwiDF1krrvmOPP1e2Dcr", "length": "24:21", "released": "2026-12-15" },
+        { "lang": "kn", "script": "kn", "title": "ಸೊನ್ನೆಯ ಗುಟ್ಟು", "spotify_id": "1xBMqelqBqehT1ag7jltac", "length": "29:12", "released": "2026-12-16" }
+      ]
+    },
+    {
+      "slug": "akshara",
+      "title": "ಅಕ್ಷರ (Akshara)",
+      "essay": "https://vwulf.github.io/ettuge/kannaDa/eke/script-history",
+      "scripts": { "en": "akshara/akshara.txt", "kn": "akshara/akshara.kn.txt" },
+      "episodes": [
+        { "lang": "en", "script": "en", "title": "ಅಕ್ಷರ", "spotify_id": "6MxL2IN8DnfxqS4AQPEcaI", "length": "36:58", "released": "2026-12-15" },
+        { "lang": "kn", "script": "kn", "title": "ಅಕ್ಷರ", "spotify_id": "7wBneVNXgL9xZst8T6C6Tn", "length": "41:55", "released": "2026-12-16" }
+      ]
+    },
+    {
+      "slug": "madhava",
+      "title": "Mādhava's Pi",
+      "essay": "https://vwulf.github.io/ettuge/FP/madhava-read-the-verse",
+      "scripts": { "en": "madhava/madhava.txt", "kn": "madhava/madhava.kn.txt" },
+      "episodes": [
+        { "lang": "en", "script": "en", "title": "Madhava's Pi (π)", "spotify_id": "02xBt1OTnM7ECAEF1BWlf5", "length": "29:42", "released": "2026-12-09" },
+        { "lang": "kn", "script": "kn", "title": "ಮಾಧವನ ಸುತ್ತುಪಾಲು (π)", "spotify_id": "0834vgK7cRtuU4gA5rY6uY", "length": "25:04", "released": "2026-12-17" }
+      ]
+    },
+    {
+      "slug": "bhaskara",
+      "title": "Bhāskara's 0/0",
+      "essay": "https://vwulf.github.io/ettuge/FP/bhaskara-read-the-verse",
+      "scripts": { "en": "bhaskara/bhaskara.txt", "kn": "bhaskara/bhaskara.kn.txt" },
+      "episodes": [
+        { "lang": "en", "script": null, "title": "A surreal take on Bhaskara's 0/0", "spotify_id": "7a9NGdFSGnKwvaV68JnzlJ", "length": "43:58", "released": "2026-12-09" }
+      ]
+    }
+  ]
+}

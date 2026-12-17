@@ -449,8 +449,10 @@ Voices given on the command line win over the header's. A script may have
 any number of speakers: Gemini takes at most two per request, so a chunk ends
 where a third speaker would join it, and each request configures only its own
 chunk's speakers. Every speaker keeps one voice, so the joined audio sounds
-like one conversation. `EleTts/radio.txt` (Piṅgala, two speakers) and
-`EleTts/no-magic.txt` (No Magic, a four-way talk show) are examples.
+like one conversation. The podcast scripts live in
+[`src/main/podcasts`](../../podcasts/), one folder per podcast:
+`podcasts/pingala/pingala.txt` (Piṅgala, two speakers) and
+`podcasts/no-magic/no-magic.txt` (No Magic, a four-way talk show) are examples.
 
 `ELE_TTS_MODEL` picks the model (default `gemini-3.8-flash-tts`, or
 `gemini-3.8-flash-lite-tts`); quotas are per model. The chunks are shared among `ELE_TTS_RPM` lanes, and

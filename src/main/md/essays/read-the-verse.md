@@ -14,9 +14,12 @@ Indian mathematics read from the source: each entry puts the verse on the page, 
 Audio discussions of the entries, on *Shannon speaks* (Spotify):
 
 - [Combinatorics of Pingala's tradition](https://open.spotify.com/episode/1g2oMHZEQtY8bsD5ld5zMN) (20 min): entries 1 and 2.
-- [Madhava's Pi](https://open.spotify.com/episode/02xBt1OTnM7ECAEF1BWlf5) (41 min): entry 3.
+- [Madhava's Pi](https://open.spotify.com/episode/02xBt1OTnM7ECAEF1BWlf5) (30 min): entry 3, a panel in which a historian presents the case and two critics push back, from [madhava.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/madhava/madhava.txt).
 - [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) (44 min): entry 4.
-- [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) (25 min): entries 1 and 2 in Ellara Kannada, from [radio.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/radio.kn.txt). Its words for metre, recursion and proof are in [Podcast Scripts](../kannaDa/wordcoining/podcasts).
+- [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) (25 min): entries 1 and 2 in Ellara Kannada, from [pingala.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/pingala/pingala.kn.txt). Its words for metre, recursion and proof are in [Podcast Scripts](../kannaDa/wordcoining/podcasts).
+- [ಮಾಧವನ ಸುತ್ತುಪಾಲು (π)](https://open.spotify.com/episode/0834vgK7cRtuU4gA5rY6uY) (25 min): entry 3 in Ellara Kannada, from [madhava.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/madhava/madhava.kn.txt).
+
+All scripts, with English and Ellara Kannada descriptions: [`src/main/podcasts`](https://github.com/vwulf/ettuge/tree/master/src/main/podcasts).
 
 ## Papers
 

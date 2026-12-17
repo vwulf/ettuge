@@ -6,7 +6,7 @@
 >
 > **Listen:** [Combinatorics of Pingala's tradition](https://open.spotify.com/episode/1g2oMHZEQtY8bsD5ld5zMN), an audio discussion of this entry and the previous one (20 min, *Shannon speaks* on Spotify).
 >
-> **ಕನ್ನಡದಲ್ಲಿ:** [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx), a separate Ellara Kannada episode on Piṅgala and Virahāṅka (25 min, voiced with EleTts from [radio.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleTts/radio.kn.txt)). Words coined for it: [Podcast Scripts](../kannaDa/wordcoining/podcasts).
+> **ಕನ್ನಡದಲ್ಲಿ:** [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx), a separate Ellara Kannada episode on Piṅgala and Virahāṅka (25 min, voiced with EleTts from [pingala.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/pingala/pingala.kn.txt)). Words coined for it: [Podcast Scripts](../kannaDa/wordcoining/podcasts).
 
 <!-- section-index:begin -->
 ## Contents {#contents}
