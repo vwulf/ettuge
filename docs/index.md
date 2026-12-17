@@ -11,6 +11,7 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-17** · [ಮಾಧವನ ಸುತ್ತುಪಾಲು (π): Mādhava's Pi in Ellara Kannada](https://open.spotify.com/episode/0834vgK7cRtuU4gA5rY6uY) (podcast) · *Read the Verse*
 - **2026-12-17** · [Arithmetic Tensor Geometry Done Right, updated for version 4](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right) · *Deep Dives*
 - **2026-12-16** · [A Lean model of libtorch, step by step](FP/aten-model-step-by-step) · *The Lean Stack*
 - **2026-12-16** · [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ: Piṅgala in Ellara Kannada](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) (podcast) · *Read the Verse*
@@ -60,6 +61,21 @@ Original writing, grouped into threads that cross each other: the scripts carry 
 - **[Read the Verse: Indian mathematics](Essays/read-the-verse)**: Piṅgala, Virahāṅka and Mādhava read from the verse, turned into algorithms, and proved correct in Lean
 - **[Scripts and Numerals](Essays/scripts-and-numerals)**: from older scripts to Brāhmī to ಕ, and the Dravidian case for zero
 - **[The Lean Stack: Effects to Tensors](Essays/lean-stack)** *(work in progress)*: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer and torchproof, a libtorch binding checked against its proofs
+
+---
+
+## [Podcasts](https://github.com/vwulf/ettuge/tree/master/src/main/podcasts)
+
+Radio episodes on the essays, in English and in Ellara Kannada, on *[Shannon speaks](https://open.spotify.com/show/6T5ZixK4IqO6KSfdrGF1aJ)* (Spotify). The panelists are fictional and the voices are AI-generated with EleTts. Each podcast's scripts and its descriptions in both languages are in [`src/main/podcasts`](https://github.com/vwulf/ettuge/tree/master/src/main/podcasts); the words coined for the Kannada scripts are on [Podcast Scripts](kannaDa/wordcoining/podcasts).
+
+| Podcast | Essay | Listen (English) | ಕೇಳಿ (ಎಲ್ಲರಕನ್ನಡ) | Scripts |
+|---------|-------|------------------|------------------|---------|
+| Piṅgala | [Read the Verse](Essays/read-the-verse) | [Combinatorics of Pingala's tradition](https://open.spotify.com/episode/1g2oMHZEQtY8bsD5ld5zMN) | [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/pingala/pingala.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/pingala/pingala.kn.txt) |
+| No Magic | [No Magic](Essays/no-magic) | [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) | [ಲೀನಿನಲ್ಲಿನ ನಂಬಿಕೆ](https://open.spotify.com/episode/5NmM8BqPiTVMAu7A6R27pZ) | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/no-magic/no-magic.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/no-magic/no-magic.kn.txt) |
+| Sonne | [Zero Speculation](kannaDa/eke/zero-speculation) | [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) | [ಸೊನ್ನೆಯ ಗುಟ್ಟು](https://open.spotify.com/episode/1xBMqelqBqehT1ag7jltac) | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/zero-mystery/zero-mystery.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/zero-mystery/zero-mystery.kn.txt) |
+| ಅಕ್ಷರ (Akshara) | [From Hieroglyphs to ಕ](kannaDa/eke/script-history) | [ಅಕ್ಷರ (Akshara)](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) | [ಅಕ್ಷರ](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/akshara/akshara.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/akshara/akshara.kn.txt) |
+| Mādhava's Pi | [Mādhava's Series for π](FP/madhava-read-the-verse) | [Madhava's Pi (π)](https://open.spotify.com/episode/02xBt1OTnM7ECAEF1BWlf5) | [ಮಾಧವನ ಸುತ್ತುಪಾಲು (π)](https://open.spotify.com/episode/0834vgK7cRtuU4gA5rY6uY) | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/madhava/madhava.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/madhava/madhava.kn.txt) |
+| Bhāskara's 0/0 | [Read the Verse, Almost](FP/bhaskara-read-the-verse) | [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) (an earlier episode; the panel script is not voiced yet) | not voiced yet | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.kn.txt) |
 
 ---
 
