@@ -1,15 +1,94 @@
 {
- "url": "https://drive.google.com/file/d/1o5iuq50oLe_yiseWr7Ym3aZkacmatbRY/view",
+ "url": "https://drive.google.com/file/d/17ezWGGCDak5Qa6vovKzmWSU0nNDQC5Ij/view",
  "chapters": [
   {
-   "title": "1. Tensors and local maps",
+   "title": "0. Why arithmetic has a geometry",
    "start": 7,
-   "end": 11,
+   "end": 13,
+   "sections": [
+    {
+     "title": "Where the number 3/2 comes from",
+     "start": 7,
+     "end": 7,
+     "summary": "Three readers at the corners of a triangle; a bottleneck around each corner forces x + y + z ≥ 3n/2, and on any triangle the weighted wire length is at least half the perimeter Δ(ABC) per shared bit. The detour gain g(C) when the third reader steps off the segment; each placement in the plane is a separate measuring stick",
+     "terms": [
+      "half-perimeter",
+      "corner cut",
+      "bottleneck",
+      "detour gain",
+      "placement"
+     ],
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=7"
+    },
+    {
+     "title": "Why counting cables isn't enough: the trap of superposition",
+     "start": 8,
+     "end": 8,
+     "summary": "The three-way diagonal Y against an impostor U built from three pairwise wires: equal rank across every cut. Four laws for a planar measurement H (monotone, additive on products, Euclidean pricing, near-max on sums) separate them as d grows",
+     "terms": [
+      "superposition",
+      "impostor tensor",
+      "cut rank",
+      "planar measurement",
+      "four laws"
+     ],
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=8"
+    },
+    {
+     "title": "How arithmetic enters: from the integer gap to two simultaneous errors",
+     "start": 9,
+     "end": 11,
+     "summary": "The integer gap (|n| < 1 forces n = 0), conjugates in ℚ(√2) and the field trace; a tensor A + √2B near an expensive target at one embedding and near a cheap, huge-entry tensor at the other gives Y = Z + G + L, and the slogan of the two-error theorem. A 2×2 warning: a rank-one impostor for the identity must spend as many denominator bits as divisibility bits",
+     "terms": [
+      "integer gap",
+      "field trace",
+      "conjugate embedding",
+      "two-error decomposition",
+      "denominator ratio",
+      "rank-one impostor"
+     ],
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=9"
+    },
+    {
+     "title": "From local rigidity to number theory: the engine of Part III",
+     "start": 11,
+     "end": 11,
+     "summary": "The product formula, a tensor's height as a global budget for local drops (adelic comparison), and the four-step contradiction template used in Part III",
+     "terms": [
+      "product formula",
+      "height",
+      "adelic comparison",
+      "contradiction template"
+     ],
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=11"
+    },
+    {
+     "title": "A map of the book",
+     "start": 12,
+     "end": 12,
+     "summary": "A table of the four applications (assumed failure, geometric lower bound, arithmetic upper bound) and a diagram of the three parts, with Chapters 3, 7 and 12 as hands-on chapters",
+     "terms": [
+      "Leopoldt",
+      "abc",
+      "Riemann hypothesis",
+      "Schanuel",
+      "map of the book"
+     ],
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=12"
+    }
+   ],
+   "summary": "A prologue, new in this version, that previews the whole theory with almost no prerequisites. Counting what crosses a loop around each corner shows three readers sharing n bits through pairwise wires need 3n/2 units of wire, half the perimeter on any triangle. A sum of three private wires fools every single cut, which is why the theory needs a planar measurement obeying four laws. The field trace of ℚ(√2) turns two conjugate approximations into one target with two simultaneous errors, a 2×2 rank-one impostor shows why denominators matter, and the product formula previews adelic comparison and the four-step template every application follows.",
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=7"
+  },
+  {
+   "title": "1. Tensors and local maps",
+   "start": 14,
+   "end": 18,
    "sections": [
     {
      "title": "Tensor restrictions",
-     "start": 7,
-     "end": 7,
+     "start": 15,
+     "end": 15,
      "summary": "Tensors in coordinates and the restriction order: X ⪯ Y if local maps at each site turn Y into X; locality means no site sees another's index",
      "terms": [
       "tensor",
@@ -18,46 +97,46 @@
       "local map",
       "contraction"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=7"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=15"
     },
     {
      "title": "Tensor products at the same sites",
-     "start": 8,
-     "end": 8,
+     "start": 16,
+     "end": 16,
      "summary": "Kronecker and tensor products grouped by site; legs; tensor powers as independent copies",
      "terms": [
       "Kronecker product",
       "tensor power",
       "leg"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=8"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=16"
     },
     {
      "title": "Wires and shared labels",
-     "start": 9,
-     "end": 10,
-     "summary": "Wires (labels on two sites) and shared labels D_I(d); a site holding two legs can test equality, so wires on a tree restrict to one common label (Theorem 1.3)",
+     "start": 16,
+     "end": 17,
+     "summary": "Wires (labels on two sites) and shared labels D_I(d); a site holding two legs can test equality, so wires on a tree, or any connected graph, restrict to one common label (Theorem 1.3); disjoint edges cannot be fused",
      "terms": [
       "wire",
       "shared label",
       "tree",
       "Theorem 1.3"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=9"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=16"
     }
    ],
-   "summary": "Tensors as tables with one index per site ('reader'), restriction X ⪯ Y by a separate linear map at each site, contraction, and tensor products grouped by site. A tree of wires can always be collapsed to one label shared at every vertex.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=7"
+   "summary": "Tensors as tables with one index per site ('reader'), built up from a worked example of three people agreeing on a number; simple tensors, restriction X ⪯ Y by a separate linear map at each site, contraction, and tensor products grouped by site. Wires on any connected graph, a tree included, collapse to one label shared at every vertex.",
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=14"
   },
   {
    "title": "2. Flattenings and cut rank",
-   "start": 12,
-   "end": 15,
+   "start": 19,
+   "end": 22,
    "sections": [
     {
      "title": "Cut rank of shared labels",
-     "start": 12,
-     "end": 12,
+     "start": 20,
+     "end": 20,
      "summary": "Cut rank and its monotonicity under restriction; the crossing-label formula (Theorem 2.3)",
      "terms": [
       "cut",
@@ -66,78 +145,80 @@
       "monotonicity",
       "crossing-label formula"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=12"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=20"
     },
     {
      "title": "Tensors with identical cut ranks",
-     "start": 13,
-     "end": 14,
-     "summary": "Two tensors with every nontrivial cut rank equal to d, the common label and a cheaper sum, whose costs differ under the geometric rules to come",
+     "start": 21,
+     "end": 21,
+     "summary": "The three-way diagonal against the little Coppersmith–Winograd tensor (three pairwise wires): every nontrivial cut rank equals d for both, yet the geometric rules to come give them costs 3/2 log d and about log d. Also the block structure of a flattening and its Frobenius norm, used again in Chapter 8",
      "terms": [
+      "little Coppersmith–Winograd tensor",
+      "row support",
       "block matrices",
-      "prediction",
+      "Frobenius norm",
       "limits of cut rank"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=13"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=21"
     }
    ],
    "summary": "Flatten across a cut of the sites and take matrix rank. Local maps never raise cut rank, and for products of shared labels log cut rank is the sum of log sizes of labels crossing the cut. But tensors with identical cut ranks can still differ in cost, which motivates finer measurements.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=12"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=19"
   },
   {
    "title": "3. Constructing tensors",
-   "start": 16,
-   "end": 19,
+   "start": 23,
+   "end": 27,
    "sections": [
     {
      "title": "Addition with and without subtraction",
-     "start": 16,
-     "end": 16,
+     "start": 23,
+     "end": 23,
      "summary": "The cost of adding two bits, with and without subtraction (Theorem 3.1)",
      "terms": [
       "addition table",
       "nonnegative rank",
       "Theorem 3.1"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=16"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=23"
     },
     {
      "title": "Polynomial interpolation",
-     "start": 17,
-     "end": 17,
+     "start": 24,
+     "end": 24,
      "summary": "Polynomial multiplication by sampling and interpolation; the lower bound from the output cut; characteristic-two caveats",
      "terms": [
       "interpolation",
       "Karatsuba",
       "polynomial multiplication"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=17"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=24"
     },
     {
      "title": "Which site can test parity?",
-     "start": 18,
-     "end": 18,
+     "start": 25,
+     "end": 26,
      "summary": "Testing parity: a site with access to both wires can route i ⊕ j to a fourth site",
      "terms": [
       "parity",
       "XOR",
       "local test"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=18"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=25"
     }
    ],
    "summary": "Constructions with matching lower bounds: the addition table of two bits needs a shared label of size 3 over ℝ (4 with nonnegative maps); polynomial interpolation multiplies polynomials with m + n − 1 terms; and which site can compute a parity with an extra wire.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=16"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=23"
   },
   {
    "title": "4. Mean width and perimeter",
-   "start": 20,
-   "end": 23,
+   "start": 28,
+   "end": 32,
    "sections": [
     {
      "title": "The half-perimeter formula",
-     "start": 20,
-     "end": 20,
+     "start": 28,
+     "end": 28,
      "summary": "The half-perimeter formula Δ(I) = ½∫b_I(θ)dθ for convex polygons",
      "terms": [
       "mean width",
@@ -145,44 +226,46 @@
       "convex hull",
       "shadow"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=20"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=28"
     },
     {
      "title": "Integrated cut rank",
-     "start": 21,
-     "end": 21,
-     "summary": "Integrated cut rank: averaging cut ranks over threshold lines gives a monotone, product-additive cost w(Y); the third-reader calculation √(1+h²) − 1",
+     "start": 29,
+     "end": 29,
+     "summary": "Integrated cut rank: averaging cut ranks over threshold lines gives a monotone, product-additive cost w(Y); the third-reader calculation √(1+h²) − 1; a Gaussian formula for the mean width that carries over to any dimension",
      "terms": [
       "integrated cut rank",
       "w(Y)",
-      "third reader"
+      "third reader",
+      "Gaussian width",
+      "higher dimensions"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=21"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=29"
     },
     {
      "title": "Direct sums and the limits of averaging",
-     "start": 22,
-     "end": 22,
+     "start": 30,
+     "end": 31,
      "summary": "Gaussian mean-width form for higher dimensions; why averaging alone fails on direct sums",
      "terms": [
       "Gaussian width",
       "direct sum"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=22"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=30"
     }
    ],
    "summary": "The geometry: average the projected width of a set of points over directions. For a planar point set this normalised mean width Δ is half the perimeter of the convex hull, the cost of a label shared at those points. A third reader slightly off a segment costs only quadratically more.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=20"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=28"
   },
   {
    "title": "5. The asymptotic spectrum of tensors",
-   "start": 24,
-   "end": 27,
+   "start": 33,
+   "end": 37,
    "sections": [
     {
      "title": "The cost of a sum",
-     "start": 24,
-     "end": 24,
+     "start": 34,
+     "end": 34,
      "summary": "Spectral points and the bound H(ΣTᵢ) ≤ max H(Tᵢ) + a log m (Theorem 5.2)",
      "terms": [
       "asymptotic spectrum",
@@ -191,143 +274,158 @@
       "direct sum",
       "tensor product"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=24"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=34"
     },
     {
      "title": "Asymptotic restriction",
-     "start": 25,
-     "end": 25,
-     "summary": "Asymptotic restriction X ≲ Y: a subexponential number of blocks suffices; counting successes instead of strings",
+     "start": 34,
+     "end": 34,
+     "summary": "Asymptotic restriction X ≲ Y: a subexponential number of blocks suffices; counting successes instead of strings. Strict spectral comparison is cited ([AT] Prop. 3.1, Strassen's duality), and a proof turns it into X ≲ Y",
      "terms": [
       "asymptotic restriction",
-      "subexponential"
+      "subexponential",
+      "strict spectral comparison",
+      "Strassen duality"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=25"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=34"
     },
     {
      "title": "Interpolation of tensor powers",
-     "start": 26,
-     "end": 26,
-     "summary": "Interpolating (a + tb)^⊗3 − a^⊗3 to get the W tensor from two products per sample",
+     "start": 35,
+     "end": 36,
+     "summary": "Interpolating (a + tb)^⊗3 − a^⊗3 to get the W tensor at rank 2 per sample; take powers first so one polynomial of degree dn needs only dn + 1 samples (Theorem 5.5, proved)",
      "terms": [
       "W tensor",
       "border rank",
-      "interpolation"
+      "interpolation",
+      "degeneration",
+      "Theorem 5.5"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=26"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=35"
     }
    ],
-   "summary": "Strassen's asymptotic spectrum: functionals that are normalised, additive on direct sums, multiplicative on tensor products and monotone under restriction. Sums cost at most the maximum plus a log m overhead, asymptotic restriction makes overheads vanish per copy, and interpolation of tensor powers extracts cheap coefficients.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=24"
+   "summary": "Strassen's asymptotic spectrum: functionals that are normalised, additive on direct sums, multiplicative on tensor products and monotone under restriction. Sums cost at most the maximum plus a log m overhead; from the cited strict spectral comparison (Strassen 1988) the chapter now proves that a spectral gap gives asymptotic restriction, and it proves that interpolating tensor powers extracts the lowest coefficient of a polynomial family at vanishing cost per copy.",
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=33"
   },
   {
    "title": "6. Moving and copying labels",
-   "start": 28,
-   "end": 32,
+   "start": 38,
+   "end": 45,
    "sections": [
     {
      "title": "The transport inequality",
-     "start": 28,
-     "end": 28,
-     "summary": "Compatible planar measurements (cited, [AT] Thms 1.1, 4.2 and [EG]); the transport inequality (Theorem 6.2) and grid discretisation",
+     "start": 39,
+     "end": 39,
+     "summary": "Compatible planar measurements (cited, [EG] Thm 1.1, [AT] Thm 1.1), joint convexity and its consequences (translation invariance, a reader inside the hull adds nothing); the transport inequality (Theorem 6.2) and grid discretisation",
      "terms": [
       "compatible measurements",
       "placement",
       "Euclidean tensor geometry",
+      "joint convexity",
+      "geometric tensor functional",
       "transport inequality",
       "grid"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=28"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=39"
     },
     {
      "title": "Copying readable labels",
-     "start": 29,
-     "end": 29,
-     "summary": "Copying a readable label to more sites costs at most the increase in mean width",
+     "start": 40,
+     "end": 42,
+     "summary": "Copying a label readable at A to more sites costs at most [δ(A∪B) − δ(A)] log q (Theorem 6.3), proved by interpolation and two degenerations; submodularity of δ. Then why a triangle costs half its perimeter: Behrend's set without 3-term progressions builds the label from three edge wires, and T + (−T) is a hexagon whose sides add their lengths. Y and U separate (9 against under 8.36 at d = 64)",
      "terms": [
       "readable label",
-      "copying"
+      "copying",
+      "Theorem 6.3",
+      "submodularity",
+      "Behrend",
+      "Minkowski sum",
+      "half-perimeter",
+      "δ(I) = Δ(I)"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=29"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=40"
     },
     {
      "title": "Word counts and entropy",
-     "start": 30,
-     "end": 30,
-     "summary": "Word counts and multinomial entropy",
+     "start": 43,
+     "end": 43,
+     "summary": "Counting words with fixed symbol counts: the multinomial coefficient is about 2^{nh(p)}, bounded above and below by an elementary die-roll argument without Stirling",
      "terms": [
       "multinomial",
-      "entropy"
+      "Shannon entropy",
+      "method of types"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=30"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=43"
     },
     {
      "title": "Entropy of a readable label",
-     "start": 30,
-     "end": 31,
+     "start": 44,
+     "end": 44,
      "summary": "The entropy inequality H(T) ≥ Δ(A)h(p) + Σ pⱼH(Tⱼ) (Theorem 6.4)",
      "terms": [
+      "entropy inequality",
+      "mixture of labels",
       "Theorem 6.4"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=30"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=44"
     }
    ],
-   "summary": "Placing sites in the plane: the cited theorem that compatible measurements exist at every placement with a binary wire costing its length (from the Euclidean-tensor paper). Consequences: moving a leg changes cost by at most distance × log dimension, and copying a label readable at a group, or a mixture of labels, obeys an entropy bound.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=28"
+   "summary": "Placing sites in the plane, with the half-perimeter cost now derived rather than assumed. The one cited input is the Euclidean-tensor paper's theorem that compatible measurements exist at every placement, jointly convex in the positions, with a binary wire costing its length. This version then proves the rest: moving a leg costs at most distance × log dimension; copying a readable label costs at most the increase in mean width (now proved, [EG] Prop. 5.2); a shared bit on a triangle costs exactly half the perimeter (Behrend's progression-free sets for the upper bound, a Minkowski hexagon for the lower); the three-way diagonal and the little Coppersmith–Winograd tensor separate; and a readable label obeys an entropy bound, with the word count done without Stirling.",
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=38"
   },
   {
    "title": "7. Choosing a placement",
-   "start": 33,
-   "end": 36,
+   "start": 46,
+   "end": 49,
    "sections": [
     {
      "title": "Minimizing the largest wire cost",
-     "start": 33,
-     "end": 33,
+     "start": 46,
+     "end": 46,
      "summary": "Minimising the largest wire cost; the bound d ≤ 3⁵ for the example",
      "terms": [
       "placement",
       "optimisation",
       "triangle inequality"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=33"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=46"
     },
     {
      "title": "When is a flat triangle optimal?",
-     "start": 34,
-     "end": 34,
+     "start": 47,
+     "end": 47,
      "summary": "When the optimal triangle is flat",
      "terms": [
       "flat triangle",
       "degenerate"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=34"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=47"
     },
     {
      "title": "The cost of a third reader",
-     "start": 34,
-     "end": 35,
+     "start": 48,
+     "end": 48,
      "summary": "The gain g(C) = √(1+h²) − 1 along ellipses with foci A, B, and how n bits make a quadratic gain absorb logarithmic costs (used in Chapter 14)",
      "terms": [
       "ellipse",
       "gain",
       "third reader"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=34"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=48"
     }
    ],
    "summary": "Using the free choice of placement to prove impossibility: to rule out building a label from a few alternatives, choose the triangle that minimises the largest competing cost, then check that the lengths can occur. Flat (degenerate) triangles, ellipses of constant gain and the quadratic cost of a third reader.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=33"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=46"
   },
   {
    "title": "8. Norm and divisibility errors",
-   "start": 37,
-   "end": 40,
+   "start": 50,
+   "end": 54,
    "sections": [
     {
      "title": "A rank-one approximation to the identity",
-     "start": 37,
-     "end": 37,
+     "start": 50,
+     "end": 50,
      "summary": "Two-error decompositions and a rank-one near-identity",
      "terms": [
       "two-error decomposition",
@@ -337,107 +435,107 @@
       "rank one",
       "identity"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=37"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=50"
     },
     {
      "title": "Denominators in the rank-one construction",
-     "start": 37,
-     "end": 37,
+     "start": 51,
+     "end": 51,
      "summary": "Denominator growth b ≈ q(r − 1) in that construction",
      "terms": [
       "denominators"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=37"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=51"
     },
     {
      "title": "Two bounds on a determinant",
-     "start": 38,
-     "end": 38,
+     "start": 51,
+     "end": 51,
      "summary": "A minor is a nonzero dyadic number divisible by a large power of 2 yet bounded by Hadamard's inequality",
      "terms": [
       "determinant",
       "Hadamard inequality"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=38"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=51"
     },
     {
      "title": "The matrix two-error theorem",
-     "start": 39,
-     "end": 39,
+     "start": 52,
+     "end": 53,
      "summary": "The matrix two-error theorem: rank lower bound in terms of b, q, ε",
      "terms": [
       "two-error theorem",
       "matrix rank"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=39"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=52"
     }
    ],
    "summary": "Arithmetic enters: approximate Y = Z + G + L with Z on the grid 2^−b ℤ, G divisible by 2^q, and L small in Frobenius norm. A rank-one approximation of the identity shows such pairs can hide a lot, but only with denominators growing with dimension; a determinant bounded below by divisibility and above by Hadamard gives the matrix two-error theorem.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=37"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=50"
   },
   {
    "title": "9. The two-error theorem",
-   "start": 41,
-   "end": 44,
+   "start": 55,
+   "end": 59,
    "sections": [
     {
      "title": "The planar two-error bound",
-     "start": 41,
-     "end": 41,
+     "start": 55,
+     "end": 55,
      "summary": "The planar supremum P and the planar two-error bound (cited from [AT] Theorem 1.1); the exact modulo-2 special case",
      "terms": [
       "planar supremum",
       "two-error theorem"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=41"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=55"
     },
     {
      "title": "Wire capacity per copy",
-     "start": 42,
-     "end": 42,
+     "start": 56,
+     "end": 56,
      "summary": "Wire capacity per copy (Theorem 9.3)",
      "terms": [
       "wire capacity",
       "tensor power"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=42"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=56"
     },
     {
      "title": "A finite example on the unit triangle",
-     "start": 43,
-     "end": 43,
+     "start": 57,
+     "end": 58,
      "summary": "A finite example with n = 1000: some summand must use at least 1419 unit wires",
      "terms": [
       "finite example",
       "unit triangle"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=43"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=57"
     }
    ],
    "summary": "The tensor version: on a placement, a target of cost w(Y) approximated with both kinds of error still forces the approximant's planar supremum P(Z) close to w(Y), up to losses vanishing with b/q and ε. Applied per copy it shows wire networks cannot be much cheaper than the label they approximate, with a worked finite example.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=41"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=55"
   },
   {
    "title": "10. Modular comparison",
-   "start": 45,
-   "end": 50,
+   "start": 60,
+   "end": 65,
    "sections": [
     {
      "title": "Thresholds for discarding terms",
-     "start": 45,
-     "end": 45,
+     "start": 61,
+     "end": 61,
      "summary": "Modular comparison X ⪯_M Y and the two thresholds α, β with α + β < 1",
      "terms": [
       "modular comparison",
       "thresholds",
       "binomial tail"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=45"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=61"
     },
     {
      "title": "Boundary data in a network of tiles",
-     "start": 46,
-     "end": 46,
+     "start": 61,
+     "end": 61,
      "summary": "Boundary data in a network of tiles: why a box of copies beats a plain product",
      "terms": [
       "tiles",
@@ -445,53 +543,57 @@
       "check",
       "copy"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=46"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=61"
     },
     {
      "title": "The order of contraction",
-     "start": 47,
-     "end": 47,
+     "start": 62,
+     "end": 62,
      "summary": "The order of contraction along a generic direction",
      "terms": [
       "contraction order"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=47"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=62"
     },
     {
      "title": "Random signs and norm estimates",
-     "start": 47,
-     "end": 48,
+     "start": 63,
+     "end": 63,
      "summary": "Random signs and root-mean-square norm estimates for the discarded tail",
      "terms": [
       "random signs",
       "norm estimate"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=47"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=63"
     },
     {
      "title": "The refined two-error bound",
-     "start": 49,
-     "end": 49,
-     "summary": "The refined estimate θ(w − P(Z)) ≤ αK_L + βK_G + Δh (cited, [AT] Theorem 8.1)",
+     "start": 64,
+     "end": 64,
+     "summary": "The refined estimate θ(w − P(Z)) ≤ αK_L + βK_G + Δh (cited, [AT] Theorem 8.1). New: an outline of why a modular spectral plane exists, by geodesic extension, nonpositive (CAT(0)) curvature and an induction on flats where cube exclusion drives a compression argument ([EG] §§3–4, [AT] §§5–15)",
      "terms": [
       "refined two-error bound",
-      "Theorem 8.1"
+      "Theorem 8.1",
+      "modular spectral plane",
+      "geodesic extension",
+      "CAT(0)",
+      "k-flat"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=49"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=64"
     }
    ],
-   "summary": "A guided outline of the manuscripts' proof of the refined two-error bound. Expand many copies, discard terms with too many norm errors (they are tiny) or too many divisible errors (they vanish dyadically), and bound what remains through a box of check-and-copy tiles whose boundary grows slower than its volume.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=45"
+   "summary": "A guided outline of the manuscripts' proof of the refined two-error bound. Expand many copies, discard terms with too many norm errors (they are tiny) or too many divisible errors (they vanish dyadically), and bound what remains through a box of check-and-copy tiles whose boundary grows slower than its volume. It now also outlines how the manuscripts build the modular spectral plane the bound needs.",
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=60"
   },
   {
    "title": "11. Field traces and arithmetic transfer",
-   "start": 51,
-   "end": 54,
+   "start": 66,
+   "end": 70,
    "sections": [
     {
      "title": "Transfer over a quadratic field",
-     "start": 51,
-     "end": 51,
+     "start": 67,
+     "end": 67,
      "summary": "Transfer over ℚ(√2): T⁺ + T⁻ is even, so −V is an approximant with a divisible error",
      "terms": [
       "number field",
@@ -500,150 +602,155 @@
       "conjugate",
       "ℚ(√2)"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=51"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=67"
     },
     {
      "title": "Uniform polynomial certificates",
-     "start": 52,
-     "end": 52,
+     "start": 67,
+     "end": 67,
      "summary": "Uniform polynomial certificates and the accuracy/denominator trade-off",
      "terms": [
       "polynomial certificate",
       "rounding",
       "denominators"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=52"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=67"
     },
     {
      "title": "The transfer theorems",
-     "start": 53,
-     "end": 53,
+     "start": 68,
+     "end": 69,
      "summary": "The transfer theorems (cited, [AT] §16)",
      "terms": [
       "transfer theorem"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=53"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=68"
     }
    ],
    "summary": "Number fields: embeddings and traces. If one conjugate of an algebraic tensor approximates the target and another is close to something cheap, their trace is divisible, so the two-error theorem transfers a lower bound from one embedding to another. Polynomial certificates trade rounding accuracy against denominator bits.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=51"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=66"
   },
   {
    "title": "12. Arithmetic bounds on slice rank",
-   "start": 55,
-   "end": 58,
+   "start": 71,
+   "end": 75,
    "sections": [
     {
      "title": "Who needs the slice number?",
-     "start": 55,
-     "end": 55,
+     "start": 72,
+     "end": 72,
      "summary": "Why slice rank, and the cap-set connection",
      "terms": [
       "slice rank",
       "cap set"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=55"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=72"
     },
     {
      "title": "A quantitative slice rank bound",
-     "start": 56,
-     "end": 56,
+     "start": 72,
+     "end": 72,
      "summary": "A quantitative slice-rank bound from orienting slices on the unit triangle",
      "terms": [
       "slice rank bound",
       "orientation"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=56"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=72"
     },
     {
      "title": "Slice rank at a second embedding",
-     "start": 57,
-     "end": 57,
+     "start": 73,
+     "end": 74,
      "summary": "Slice rank at a second embedding via the trace decomposition",
      "terms": [
       "second embedding",
       "trace decomposition"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=57"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=73"
     }
    ],
    "summary": "Slice rank: the fewest terms each of the form vector ⊗ matrix needed to write a tensor. The planar cost gives an upper bound log d + log r + (3/2) log 3 for slice-rank-r tensors, so a target of cost (3/2) log d needs many slices; trace transfer extends this to a second embedding.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=55"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=71"
   },
   {
    "title": "13. Heights and adelic comparison",
-   "start": 59,
-   "end": 64,
+   "start": 76,
+   "end": 83,
    "sections": [
     {
      "title": "Height and scale invariance",
-     "start": 59,
-     "end": 59,
+     "start": 77,
+     "end": 77,
      "summary": "Height and scale invariance; p-adic absolute values",
      "terms": [
       "height",
       "p-adic absolute value",
       "scale invariance"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=59"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=77"
     },
     {
      "title": "Places of a number field",
-     "start": 60,
-     "end": 60,
+     "start": 77,
+     "end": 77,
      "summary": "Places of a number field and the product formula",
      "terms": [
       "places",
       "number field",
       "product formula"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=60"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=77"
     },
     {
      "title": "The adelic comparison inequality",
-     "start": 61,
-     "end": 61,
-     "summary": "The adelic comparison inequality (cited, [AC] Theorem A.1)",
+     "start": 78,
+     "end": 79,
+     "summary": "The adelic inequality for integer matrices, proved in four lines from the Smith normal form (Theorem 13.3); the general adelic comparison inequality (cited, [AC] Theorem A.1) and the local gaps as a finite global budget",
      "terms": [
       "adelic comparison",
-      "Theorem A.1"
+      "Smith normal form",
+      "Theorem 13.3",
+      "Theorem A.1",
+      "local gap"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=61"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=78"
     },
     {
      "title": "A diagonal matrix at one prime",
-     "start": 62,
-     "end": 62,
+     "start": 80,
+     "end": 80,
      "summary": "A diagonal matrix at one prime; soft maxima",
      "terms": [
       "diagonal matrix",
       "soft maximum"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=62"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=80"
     },
     {
      "title": "Local choices of approximants",
-     "start": 63,
-     "end": 63,
-     "summary": "Placewise choice of approximants (cited result 13.4)",
+     "start": 81,
+     "end": 82,
+     "summary": "Placewise choice of approximants (Theorem 13.5, now proved by expanding tensor powers at each place and splitting at a threshold, as in Chapter 10); the penalty does not depend on the length of the list",
      "terms": [
-      "placewise choice"
+      "placewise choice",
+      "Theorem 13.5",
+      "threshold"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=63"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=81"
     }
    ],
-   "summary": "Heights and the product formula: p-adic absolute values balance the usual one, so the height of an array is a sum of local log norms over all places. The cited adelic comparison inequality bounds the sum of local gaps between a tensor's cost and its local measurements by its height, and lets each place choose its own approximant (the step abc uses).",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=59"
+   "summary": "Heights and the product formula: p-adic absolute values balance the usual one, so the height of an array is a sum of local log norms over all places. The chapter now proves the adelic inequality for integer matrices from the Smith normal form ([SAC] §1), cites the general adelic comparison inequality bounding the sum of local gaps between a tensor's cost and its local measurements by its height, and proves that each place may choose its own approximant (the placewise choice abc uses).",
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=76"
   },
   {
    "title": "14. The Leopoldt and Gross–Kuz'min conjectures",
-   "start": 65,
-   "end": 69,
+   "start": 84,
+   "end": 88,
    "sections": [
     {
      "title": "Local norms and logarithms",
-     "start": 65,
-     "end": 65,
+     "start": 84,
+     "end": 84,
      "summary": "Units, the p-adic logarithm, and the cited weak p-adic Schanuel theorem ([LG] Theorem 1.1)",
      "terms": [
       "units",
@@ -652,54 +759,54 @@
       "regulator",
       "p-adic Schanuel"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=65"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=84"
     },
     {
      "title": "A tensor for bitwise inspection",
-     "start": 66,
-     "end": 66,
+     "start": 85,
+     "end": 85,
      "summary": "A tensor for bitwise inspection with stations along a path",
      "terms": [
       "inspection tensor",
       "stations"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=66"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=85"
     },
     {
      "title": "Amplifying the saving by tensor powers",
-     "start": 67,
-     "end": 67,
+     "start": 86,
+     "end": 86,
      "summary": "Repeated blocks, low-rank corrections, and amplification by tensor powers",
      "terms": [
       "inactive coordinates",
       "amplification"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=67"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=86"
     },
     {
      "title": "Leopoldt's conjecture in a totally real cubic field",
-     "start": 68,
-     "end": 68,
+     "start": 87,
+     "end": 87,
      "summary": "Leopoldt's conjecture for a totally real cubic field as a worked case",
      "terms": [
       "Leopoldt conjecture",
       "totally real cubic"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=68"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=87"
     }
    ],
    "summary": "First application, as a guide: the regulator of p-adic logarithms of units. A cited weak p-adic Schanuel theorem turns a vanishing regulator into a polynomial identity, then an 'inspection' tensor with inactive coordinates gives a strict saving that tensor powers amplify into a contradiction.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=65"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=84"
   },
   {
    "title": "15. The abc conjecture",
-   "start": 70,
-   "end": 73,
+   "start": 89,
+   "end": 93,
    "sections": [
     {
      "title": "Three probes for an abc triple",
-     "start": 70,
-     "end": 70,
+     "start": 90,
+     "end": 90,
      "summary": "Three probes for a triple; radical, height and the cited classical abc statement",
      "terms": [
       "abc conjecture",
@@ -708,45 +815,45 @@
       "probe matrices",
       "height"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=70"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=90"
     },
     {
      "title": "The hidden-position test",
-     "start": 71,
-     "end": 71,
+     "start": 90,
+     "end": 90,
      "summary": "The hidden-position test: interpolation with congruence conditions selects a designated triple",
      "terms": [
       "hidden position",
       "interpolation",
       "congruence"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=71"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=90"
     },
     {
      "title": "Bounds for the position test",
-     "start": 72,
-     "end": 72,
+     "start": 91,
+     "end": 92,
      "summary": "Upper bound by a pigeonhole on the cost increase along the list; lower bound from adelic comparison",
      "terms": [
       "pigeonhole",
       "adelic comparison",
       "decoder"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=72"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=91"
     }
    ],
    "summary": "abc, as a guide to [ABC]: for each triple a + b = c build three integer 'probe' matrices; at each place take the smallest, and repeated prime factors make the total log norm negative, impossible for a single matrix. The proof hides an exceptional triple at an unknown position in a list and bounds the cost of revealing it from both sides.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=70"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=89"
   },
   {
    "title": "16. The Riemann hypothesis",
-   "start": 74,
-   "end": 77,
+   "start": 94,
+   "end": 98,
    "sections": [
     {
      "title": "The rank gain from an extra digit",
-     "start": 74,
-     "end": 74,
+     "start": 95,
+     "end": 95,
      "summary": "Rank gain from an extra digit, with and without auxiliary residue data",
      "terms": [
       "extra digit",
@@ -754,45 +861,45 @@
       "base q",
       "auxiliary data"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=74"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=95"
     },
     {
      "title": "Zeros and the distribution of primes",
-     "start": 75,
-     "end": 75,
+     "start": 96,
+     "end": 96,
      "summary": "Zeros and the distribution of primes: an off-line zero as an excess in prime counts, made simultaneous across directions",
      "terms": [
       "explicit formula",
       "off-line zero",
       "primes in progressions"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=75"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=96"
     },
     {
      "title": "Bounds on the gain from extra digits",
-     "start": 76,
-     "end": 76,
+     "start": 96,
+     "end": 97,
      "summary": "The upper and lower bounds on the gain from extra digits (cited, [RH] Theorems 5.5–5.6)",
      "terms": [
       "Dedekind zeta",
       "ERH",
       "Theorems 5.5 and 5.6"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=76"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=96"
     }
    ],
    "summary": "RH, as a guide to [RH]'s treatment of ℚ: an off-line zero would bias prime counts in progressions enough that revealing extra base-q digits of the relevant integers becomes almost free, while the tensor geometry forces a gain that grows with the number of digits. The two estimates collide.",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=74"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=94"
   },
   {
    "title": "17. Schanuel's conjecture and odd zeta values",
-   "start": 78,
-   "end": 81,
+   "start": 99,
+   "end": 103,
    "sections": [
     {
      "title": "Monodromy and polynomial relations",
-     "start": 78,
-     "end": 78,
+     "start": 100,
+     "end": 100,
      "summary": "Schanuel's statement, e and π, and relations on monodromy orbits (cited, [MO] Theorem 7.3)",
      "terms": [
       "Schanuel conjecture",
@@ -800,50 +907,50 @@
       "orbit",
       "transcendence degree"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=78"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=100"
     },
     {
      "title": "Simultaneous comparison of filtrations",
-     "start": 79,
-     "end": 79,
+     "start": 100,
+     "end": 100,
      "summary": "Why both tests must act on one pair: simultaneous comparison of filtrations and mean order",
      "terms": [
       "filtration",
       "order of vanishing",
       "mean order"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=79"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=100"
     },
     {
      "title": "Logarithms with moving endpoints",
-     "start": 80,
-     "end": 80,
+     "start": 101,
+     "end": 101,
      "summary": "Logarithms with algebraic and moving endpoints; the fixed-line test",
      "terms": [
       "logarithms",
       "paths",
       "fixed-line test"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=80"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=101"
     },
     {
      "title": "Algebraic independence of odd zeta values",
-     "start": 80,
-     "end": 81,
+     "start": 102,
+     "end": 102,
      "summary": "Algebraic independence of ζ(3), ζ(5), …: orbit bound plus identifying the acting group",
      "terms": [
       "odd zeta values",
       "algebraic independence"
      ],
-     "href": "https://perelmanai.github.io/atg/book.pdf#page=80"
+     "href": "https://perelmanai.github.io/atg/book.pdf#page=102"
     }
    ],
    "summary": "Schanuel and odd zeta values, as a guide to [MO], [SC], [OZ]: a polynomial relation at a period matrix persists on its monodromy orbit, so orbit dimension bounds transcendence degree; comparing filtrations by order of vanishing simultaneously, and the fixed-line test for logarithms, complete the argument. Pairs with this site's [Schanuel breakdown](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/openai-schanuel-conjecture).",
-   "href": "https://perelmanai.github.io/atg/book.pdf#page=78"
+   "href": "https://perelmanai.github.io/atg/book.pdf#page=99"
   }
  ],
  "title": "Arithmetic Tensor Geometry Done Right",
- "byline": "@perelman020306 · \"An undergraduate introduction\" · December 2026 · 102 pages, 17 chapters with worked solutions · [online PDF](https://perelmanai.github.io/atg/book.pdf) · [book site](https://perelmanai.github.io/atg/)",
- "note": "PDF page = printed page. **What this book is.** An unofficial, pseudonymous textbook on the machinery behind OpenAI's Nov 24 and Dec 11–12, 2026 manuscripts (*Euclidean geometry in the asymptotic spectrum of tensors*, *Arithmetic tensor geometry*, *Adelic comparison*), written in the style of Axler's *Linear Algebra Done Right*, which it credits. It is not by OpenAI; the site's commits are signed \"Codex\", so it is likely AI-written. It proves the elementary results itself and marks results taken from the manuscripts as cited (green boxes). Its own scope note: Chapter 10 and Part III \"are guides to arguments in the December 2026 preprints. These independent notes do not certify their claims.\" Not peer-reviewed. Problem sets, the hints page and the worked solutions (pp. 82–99) are not broken out. Summaries are in our own words. See [Math ch7](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-map) for how much of OpenAI's release rests on this one theory.",
- "summary": "The book builds, from a first course in linear algebra, the single invariant that OpenAI's manuscripts claim underlies ω = 9/4, abc, ERH and Schanuel: a cost for tensors whose sites sit at points of the plane. Part I sets up tensors as tables shared among 'readers' at sites, restriction by local linear maps, cut rank, Strassen's asymptotic spectrum (monotone, additive on direct sums, multiplicative on products), and then the key geometric fact from the Euclidean-tensor paper: compatible spectral measurements exist for any placement, under which a label shared by a set of sites costs its normalised mean width times log of its size, half the perimeter for three readers. Transport and entropy inequalities make the cost behave like a geometric functional. Part II adds arithmetic. A tensor approximated with two simultaneous errors, one small in norm and one divisible by a large power of 2, still cannot be much cheaper than its target (the two-error theorem), because a determinant is bounded above by the norm error and below by divisibility; Chapter 10 outlines the manuscripts' modular-comparison proof. Field traces transfer such bounds between the embeddings of a number field, giving slice-rank lower bounds; heights and the product formula give an adelic comparison inequality. Part III sketches how this feeds four claimed proofs: Leopoldt and Gross–Kuz'min (a saving from inactive inspected bits), abc (hiding an exceptional triple at an unknown position and measuring the cost of revealing it), RH (an off-line zero would make extra base-q digits of prime data nearly free, against a geometric lower bound growing with the number of digits), and Schanuel and odd zeta values (monodromy orbits and mean order of vanishing). These chapters are guides to the manuscripts, not proofs."
+ "byline": "@perelman020306 · \"An undergraduate introduction\" · December 2026, version 4 (Dec 15) · 125 pages, a prologue and 17 chapters with worked solutions · [online PDF](https://perelmanai.github.io/atg/book.pdf) · [book site](https://perelmanai.github.io/atg/)",
+ "note": "PDF page = printed page. **What this book is.** An unofficial, pseudonymous textbook on the machinery behind OpenAI's Nov 24 and Dec 11–12, 2026 manuscripts (*Euclidean geometry in the asymptotic spectrum of tensors*, *Arithmetic tensor geometry*, *Adelic comparison*), written in the style of Axler's *Linear Algebra Done Right*, which it credits. It is not by OpenAI; most of the site's commits are signed \"Codex\", so it is likely largely AI-written. It proves the elementary results itself and marks results taken from the manuscripts as cited (green boxes). Its own scope note: Chapter 10 and Part III are reading guides to the preprints, and \"these independent notes do not certify their claims.\" Not peer-reviewed. Problem sets, the hints page and the worked solutions (pp. 104–122) are not broken out; source notes are on pp. 123–124. Summaries are in our own words. See [Math ch7](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-map) for how much of OpenAI's release rests on this one theory.\n\n**What changed in version 4.** The book grew from 102 to 125 pages; apart from the prologue, the chapters and sections are the same. New: a prologue, Chapter 0, that previews the whole theory; a goal box, proof-strategy notes and prediction prompts in every chapter, plus reading paths. Several results that were cited are now proved: copying a readable label (Ch. 6), why a shared bit on a triangle costs half the perimeter (Ch. 6), asymptotic restriction from a spectral gap (Ch. 5), the adelic inequality for integer matrices and the placewise choice (Ch. 13). Chapter 10 adds an outline of how the modular spectral plane is built. Page numbers here follow version 4; the earlier version is still in Drive ([earlier version PDF](https://drive.google.com/file/d/1o5iuq50oLe_yiseWr7Ym3aZkacmatbRY/view)).",
+ "summary": "A prologue first shows the whole plan in miniature: three readers sharing bits pay half a triangle's perimeter, a sum of cheap wires can fool every cut, and a field trace turns two conjugate approximations into two simultaneous errors. The book builds, from a first course in linear algebra, the single invariant that OpenAI's manuscripts claim underlies ω = 9/4, abc, ERH and Schanuel: a cost for tensors whose sites sit at points of the plane. Part I sets up tensors as tables shared among 'readers' at sites, restriction by local linear maps, cut rank, Strassen's asymptotic spectrum (monotone, additive on direct sums, multiplicative on products), and then the key geometric fact from the Euclidean-tensor paper: compatible spectral measurements exist for any placement, under which a label shared by a set of sites costs its normalised mean width times log of its size, half the perimeter for three readers. Transport, copying and entropy inequalities, now proved in the book, make the cost behave like a geometric functional, and the half-perimeter value itself is derived. Part II adds arithmetic. A tensor approximated with two simultaneous errors, one small in norm and one divisible by a large power of 2, still cannot be much cheaper than its target (the two-error theorem), because a determinant is bounded above by the norm error and below by divisibility; Chapter 10 outlines the manuscripts' modular-comparison proof. Field traces transfer such bounds between the embeddings of a number field, giving slice-rank lower bounds; heights and the product formula give an adelic comparison inequality. Part III sketches how this feeds four claimed proofs: Leopoldt and Gross–Kuz'min (a saving from inactive inspected bits), abc (hiding an exceptional triple at an unknown position and measuring the cost of revealing it), RH (an off-line zero would make extra base-q digits of prime data nearly free, against a geometric lower bound growing with the number of digits), and Schanuel and odd zeta values (monodromy orbits and mean order of vanishing). These chapters are guides to the manuscripts, not proofs."
 }
