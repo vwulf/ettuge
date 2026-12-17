@@ -11,6 +11,7 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-17** · [Arithmetic Tensor Geometry Done Right, updated for version 4](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right) · *Deep Dives*
 - **2026-12-16** · [A Lean model of libtorch, step by step](FP/aten-model-step-by-step) · *The Lean Stack*
 - **2026-12-16** · [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ: Piṅgala in Ellara Kannada](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) (podcast) · *Read the Verse*
 - **2026-12-16** · [torchproof: libtorch from Lean, checked against proofs](FP/torchproof-paper.pdf) (PDF) · *The Lean Stack*

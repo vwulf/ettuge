@@ -39,7 +39,7 @@ lean_lib EleTts where
 lean_exe «ele-tts» where
   root := `EleTts.Main
 
--- LLMs, tools and MCP, built on Ele: the base for a Lean kyo-lambda.
+-- LLMs, tools and MCP, built on Ele: the base for ele-λ.
 @[default_target]
 lean_lib EleAi where
   globs := #[.andSubmodules `EleAi]
@@ -49,7 +49,7 @@ lean_lib EleAi where
 lean_exe «ele-ai» where
   root := `EleAi.Main
 
--- λ-RLM (recursive long-context reasoning) on EleAi: the port of kyo-lambda-rlm.
+-- ele-λ: λ-RLM (recursive long-context reasoning) on EleAi, seeded from kyo-lambda-rlm.
 @[default_target]
 lean_lib EleRlm where
   globs := #[.andSubmodules `EleRlm]
