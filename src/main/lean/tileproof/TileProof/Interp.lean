@@ -178,6 +178,7 @@ def IExpr.eval (env : Env) : IExpr → Except String Nat
   | .var n => lookup "loop counter" env.counters n
   | .add a b => return (← a.eval env) + (← b.eval env)
   | .mul a b => return (← a.eval env) * (← b.eval env)
+  | .cdiv a b => return TileProof.cdiv (← a.eval env) (← b.eval env)
 
 /-- Load a block: entry `(i, j)` is the matrix's `(r0 + i, c0 + j)`, masked. -/
 def Block.loadFrom (m : Mat) (r0 c0 br bc : Nat) : Tile :=
@@ -248,10 +249,15 @@ inductive Arg where
   | size (n : Nat)
   | scalar (x : Float)
 
-/-- Run every program of a `g₀ × g₁` grid, in order. Checks the arguments
+/-- The launch grid for the given sizes. -/
+def Kernel.gridFor (k : Kernel) (sizes : List (String × Nat)) : Except String (Nat × Nat) := do
+  let env : Env := { pids := [], sizes, scalars := [] }
+  return (← k.grid.1.eval env, ← k.grid.2.eval env)
+
+/-- Run every program of the kernel's grid, in order. Checks the arguments
 against the kernel's parameters and each matrix's shape against the sizes it
 declares. Returns the matrices afterwards, by parameter name. -/
-def Kernel.run (k : Kernel) (grid : Nat × Nat) (args : List Arg) : Except String Mem := do
+def Kernel.run (k : Kernel) (args : List Arg) : Except String Mem := do
   let nm := k.mats.length
   let ns := k.sizes.length
   if args.length != nm + k.sizes.length + k.scalars.length then
@@ -263,6 +269,7 @@ def Kernel.run (k : Kernel) (grid : Nat × Nat) (args : List Arg) : Except Strin
     | (n, .scalar v) => pure (n, v)
     | (n, _) => throw s!"{k.name}: argument {n} should be a float"
   let env0 : Env := { pids := [0, 0], sizes, scalars }
+  let grid ← k.gridFor sizes
   let mut mem : Mem ← (k.mats.zip (args.take nm)).mapM fun
     | (p, .mat m) => do
       let r ← p.rows.eval env0

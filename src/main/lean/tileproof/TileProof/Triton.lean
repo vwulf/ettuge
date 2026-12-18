@@ -49,6 +49,7 @@ def _root_.TileProof.IExpr.py : IExpr → String
   | .var n => n
   | .add a b => s!"({a.py} + {b.py})"
   | .mul a b => s!"({a.py} * {b.py})"
+  | .cdiv a b => s!"tl.cdiv({a.py}, {b.py})"
 
 structure St where
   lines : Array String := #[]
