@@ -621,10 +621,13 @@ class Sqrtish (α : Type) extends Fieldish α where
   sqrt : α → α
   /-- `a > 0`. -/
   pos : α → Bool
+  /-- `a ≥ 0`. -/
+  nonneg : α → Bool
 
 instance : Sqrtish Float where
   sqrt := Float.sqrt
   pos a := a > 0.0
+  nonneg a := a ≥ 0.0
 
 section Chol
 variable {β : Type} [Sqrtish β]
@@ -686,50 +689,52 @@ def choleskyInverse (l : T Float) (upper : Bool) : Except String (T Float) := do
 
 /-! ## Householder QR -/
 
+section QR
+variable {β : Type} [Sqrtish β]
+
 /-- `larfg`: for `x = (α, xs)`, the reflector `I − τ·v·vᵀ` (`v = (1, vs)`) that
 maps `x` to `(β, 0, …)`, with `β = −sign(α)·‖x‖`. -/
-def larfg (alpha : Float) (xs : Array Float) : Float × Float × Array Float :=
-  let xnorm := (xs.foldl (fun s v => s + v * v) 0.0).sqrt
-  if xnorm == 0.0 then (alpha, 0.0, xs)
+def larfg (alpha : β) (xs : Array β) : β × β × Array β :=
+  let xnorm := Sqrtish.sqrt (xs.foldl (fun s v => s + v * v) Fieldish.zero)
+  if Fieldish.isZero xnorm then (alpha, Fieldish.zero, xs)
   else
-    let h := Float.sqrt (alpha * alpha + xnorm * xnorm)
-    let beta := if alpha ≥ 0.0 then -h else h
+    let h := Sqrtish.sqrt (alpha * alpha + xnorm * xnorm)
+    let beta := if Sqrtish.nonneg alpha then -h else h
     let tau := (beta - alpha) / beta
-    let s := 1.0 / (alpha - beta)
+    let s := Fieldish.one / (alpha - beta)
     (beta, tau, xs.map (· * s))
 
-/-- Apply `I − τ·v·vᵀ` (`v` acting on rows `i…`, with `v[i] = 1`) to columns `cs` of `a`. -/
-def applyReflector (a : Mat Float) (i : Nat) (tau : Float) (vs : Array Float) (m : Nat) (cs : List Nat) :
-    Mat Float := Id.run do
-  let mut a := a
-  for j in cs do
-    let w := (List.range vs.size).foldl (fun s r => s + vs[r]! * a.get (i + 1 + r) j) (a.get i j)
-    a := a.set i j (a.get i j - tau * w)
-    for r in [0:vs.size] do
-      a := a.set (i + 1 + r) j (a.get (i + 1 + r) j - tau * vs[r]! * w)
-  let _ := m
-  return a
+/-- Apply `I − τ·v·vᵀ` (`v` acting on rows `i…`, with `v[i] = 1`) to column `j` of `a`. -/
+def reflectCol (i : Nat) (tau : β) (vs : Array β) (a : Mat β) (j : Nat) : Mat β :=
+  let w := (List.range vs.size).foldl (fun s r => s + vs[r]! * a.get (i + 1 + r) j) (a.get i j)
+  let a := a.set i j (a.get i j - tau * w)
+  (List.range vs.size).foldl (fun a r => a.set (i + 1 + r) j (a.get (i + 1 + r) j - tau * vs[r]! * w)) a
+
+/-- Apply `I − τ·v·vᵀ` to columns `cs` of `a`. -/
+def applyReflector (a : Mat β) (i : Nat) (tau : β) (vs : Array β) (cs : List Nat) : Mat β :=
+  cs.foldl (reflectCol i tau vs) a
+
+/-- One column of `geqrf`: the reflector for column `i` below the diagonal, `β`
+on the diagonal, `v` stored below it, and the reflector applied to the columns
+to the right. -/
+def geqrfStep (m n : Nat) (s : Mat β × Array (β × Array β)) (i : Nat) : Mat β × Array (β × Array β) :=
+  let a := s.1
+  let xs := (List.range (m - i - 1)).toArray.map fun r => a.get (i + 1 + r) i
+  let (beta, tau, vs) := larfg (a.get i i) xs
+  let a := a.set i i beta
+  let a := (List.range vs.size).foldl (fun a r => a.set (i + 1 + r) i vs[r]!) a
+  (applyReflector a i tau vs (List.range' (i + 1) (n - (i + 1))), s.2.push (tau, vs))
 
 /-- `geqrf`: `R` in the upper triangle, and the reflectors `(τ, v)`. -/
-def geqrf (a : Mat Float) (m n : Nat) : Mat Float × Array (Float × Array Float) := Id.run do
-  let mut a := a
-  let mut hs := #[]
-  for i in [0:min m n] do
-    let xs := (List.range (m - i - 1)).toArray.map fun r => a.get (i + 1 + r) i
-    let (beta, tau, vs) := larfg (a.get i i) xs
-    a := a.set i i beta
-    for r in [0:vs.size] do a := a.set (i + 1 + r) i vs[r]!
-    a := applyReflector a i tau vs m (List.range' (i + 1) (n - (i + 1)))
-    hs := hs.push (tau, vs)
-  return (a, hs)
+def geqrf (a : Mat β) (m n : Nat) : Mat β × Array (β × Array β) :=
+  (List.range (min m n)).foldl (geqrfStep m n) (a, #[])
 
 /-- `orgqr`: the first `cols` columns of `H₀·H₁·…`, applying the last reflector first. -/
-def orgqr (hs : Array (Float × Array Float)) (m cols : Nat) : Mat Float := Id.run do
-  let mut q : Mat Float := Mat.build m cols fun i j => if i == j then 1.0 else 0.0
-  for i in (List.range hs.size).reverse do
-    let (tau, vs) := hs[i]!
-    q := applyReflector q i tau vs m (List.range cols)
-  return q
+def orgqr (hs : Array (β × Array β)) (m cols : Nat) : Mat β :=
+  (List.range hs.size).reverse.foldl (fun q i => applyReflector q i hs[i]!.1 hs[i]!.2 (List.range cols))
+    (Mat.build m cols fun i j => if i == j then Fieldish.one else Fieldish.zero)
+
+end QR
 
 def qr (a : T Float) (mode : String) : Except String (T Float × T Float) := do
   if !["reduced", "complete", "r"].contains mode then

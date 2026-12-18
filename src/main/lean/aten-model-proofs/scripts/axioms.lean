@@ -23,3 +23,9 @@ open AtenModel.Linalg.Proofs
 #print axioms cholMat_upper
 #print axioms cholMat_posDef
 #print axioms cholMat_isSome_iff
+#print axioms larfg_spec
+#print axioms Hm_mul_self
+#print axioms geqrf_final
+#print axioms orgqr_eq
+#print axioms qr_complete
+#print axioms qr_reduced

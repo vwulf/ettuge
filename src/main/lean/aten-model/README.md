@@ -1,6 +1,6 @@
 # aten-model: a Lean model of libtorch's Core ATen
 
-Roadmap track **M**, tiers **M1** to **M11**. ProofFormer re-implemented Laakkonen's
+Roadmap track **M**, tiers **M1** to **M12**. ProofFormer re-implemented Laakkonen's
 Funcformer in Lean, proved things about it, and then checked libtorch against it
 through torchproof. This package does the same for libtorch's own operations. It
 writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
@@ -500,6 +500,11 @@ that each rests only on Lean's three standard axioms.
   exactly when the symmetric `A` is positive definite. For this, `cholMat` is
   written over a `Sqrtish` scalar (a `Fieldish` with `sqrt` and a positivity
   test); the `Float` instance computes exactly what the old code did.
+- `qr_complete`, `qr_reduced`, `orgqr_eq` (M12): over ℝ, Householder QR gives
+  `Q·R = A` with `Qᵀ·Q = I` and `R` upper triangular, in both modes, and
+  `orgqr` (behind `householder_product`) is the product of the reflectors.
+  `geqrf`/`orgqr` are now written over `Sqrtish` too (with a sign test
+  `nonneg`), with unchanged `Float` results.
 - `rat_*`: the model's own `Fieldish Rat` instance is `ℚ`'s field with
   `|a| > |b|` pivoting, so every law above holds for the code `Exact.lean`
   runs, on every rational matrix, not only the fixed ones it checks.
