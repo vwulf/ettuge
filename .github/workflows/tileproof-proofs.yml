@@ -1,0 +1,59 @@
+name: tileproof proofs — online softmax in Mathlib
+
+# Builds src/main/lean/tileproof-proofs: Mathlib proofs over ℝ that the online
+# softmax used by tileproof's fused attention and looped softmax kernels
+# (src/main/lean/tileproof/TileProof/{Kernels,Examples}.lean) computes softmax,
+# whatever shifts the blocks use, and never exponentiates a positive number
+# when the shift is the running maximum. The build fails if any proof fails.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/tileproof-proofs/**"
+      - ".github/workflows/tileproof-proofs.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/tileproof-proofs/**"
+      - ".github/workflows/tileproof-proofs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src/main/lean/tileproof-proofs
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/tileproof-proofs
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Fetch Mathlib's prebuilt cache
+        run: lake exe cache get
+
+      - name: Build (checks every proof)
+        run: lake build
+
+      - name: No sorry, and only the standard axioms
+        run: |
+          ! grep -rn "sorry" TileProofProofs/
+          lake env lean scripts/axioms.lean | tee axioms.txt
+          ! grep -v "propext, Classical.choice, Quot.sound" axioms.txt | grep "depends on axioms"

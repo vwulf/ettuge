@@ -1,6 +1,7 @@
 import TileProof.IR
 import TileProof.Bounds
 import TileProof.Interp
+import TileProof.Semantics
 import TileProof.Triton
 import TileProof.DSL
 import TileProof.DSLErrors
