@@ -22,6 +22,15 @@ stays core Lean and torchproof isn't pulled in.
   hence `householder_product`, is `H₀·H₁·…·Hₖ₋₁` applied to the identity's
   first columns), and `qr_complete`/`qr_reduced` (`Q·R = A`, `Qᵀ·Q = I`, `R`
   upper triangular, in both modes).
+- `Jacobi.lean` (M13): over ℝ with tolerance 0, every Jacobi step multiplies
+  by a plane rotation `J` with `Jᵀ·J = I`. For `eigh`, `eighSweeps_inv` gives
+  `Vᵀ·S·V = A` with `V` orthogonal after any number of sweeps, for symmetric `S`.
+  When the loop stops because a sweep rotated nothing, `eighSweeps_diag` and
+  `eighSweeps_spectral` give `S = V·D·Vᵀ` with `D` the returned diagonal.
+  For `svd`, `hestenesSweeps_factor` gives `A = G·Vᵀ` with `V` orthogonal, and
+  `hestenesSweeps_orth` says the columns of `G` are orthogonal once it stops.
+  The `Float` wrappers then only sort (a column permutation) and divide `G`'s
+  columns by their norms.
 - `Rat.lean`: the model's `Fieldish Rat` instance is `ℚ`'s field with `ratAbs`
   pivoting, and every law above restated for it.
 
