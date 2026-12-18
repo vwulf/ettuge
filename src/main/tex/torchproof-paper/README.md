@@ -3,7 +3,7 @@
 The paper on [`src/main/lean/torchproof`](../../lean/torchproof) (the libtorch binding and its op generator) and [`src/main/lean/proofformer-torch`](../../lean/proofformer-torch) (the ProofFormer backend on libtorch), how they are tied to the proved ProofFormer block, and [`src/main/lean/aten-model`](../../lean/aten-model) (a Lean model of libtorch's Core ATen operations and decompositions, checked against libtorch).
 
 - Published PDF: [`src/main/md/pl/torchproof-paper.pdf`](../../md/pl/torchproof-paper.pdf), served at <https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf>
-- Companion: [ProofFormer](../proofformer-paper)
+- Companions: [ProofFormer](../proofformer-paper), and [the proofs in mathematical notation](../torchproof-proofs)
 
 ## Build
 

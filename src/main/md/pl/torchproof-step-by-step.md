@@ -188,6 +188,7 @@ Next on the path: the same backend on Apple's GPU (MPS) in `Float32`, then a til
 ## References {#references}
 
 - [torchproof: libtorch from Lean, Checked against Proofs](torchproof-paper.pdf), the paper.
+- [The Proofs behind torchproof, in Mathematical Notation](torchproof-proofs.pdf), its companion: every theorem the paper relies on, stated and proved on paper, with links to the Lean.
 - [ProofFormer: Funcformer in Lean](proofformer-paper.pdf), the proofs.
 - [ProofFormer on tensors, compiled](https://vwulf.github.io/ettuge/FP/proofformer-literate/), the literate tour of the pure-Lean tensor path.
 - [tch-rs](https://github.com/LaurentMazare/tch-rs), whose C shim torchproof binds.
