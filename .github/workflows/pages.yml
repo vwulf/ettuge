@@ -172,6 +172,7 @@ jobs:
           # The ProofFormer paper's old address (it was the Funcformer paper until Dec 2026).
           cp src/main/md/pl/proofformer-paper.pdf docs/FP/funcformer-paper.pdf
           cp src/main/md/pl/torchproof-paper.pdf docs/FP/
+          cp src/main/md/pl/torchproof-proofs.pdf docs/FP/
           cp src/main/md/pl/torchproof-step-by-step.md docs/FP/
           cp src/main/md/pl/aten-model-step-by-step.md docs/FP/
           cp src/main/md/pl/rlm-paper.pdf docs/FP/

@@ -1,0 +1,626 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the code, pinned to one commit.
+%   \src{path}{line} -> src/main/lean/path#Lline
+%   \nm{name}        -> a Lean name, in sans serif
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/f1ee84b6ec2062c9b38e4db3be5f996fcbdfb6cb/src/main/lean/}
+\newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\nm[1]{\textsf{#1}}
+\newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
+\emergencystretch=4em
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{corollary}[definition]{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+% Notation
+\newcommand\N{\mathbb{N}}
+\newcommand\R{\mathbb{R}}
+\newcommand\Fin[1]{[#1]}
+\newcommand\fmap{\mathbin{\langle\$\rangle}}
+\newcommand\numel{\operatorname{numel}}
+\newcommand\ravel{\operatorname{ravel}}
+\newcommand\unravel{\operatorname{unravel}}
+\newcommand\Valid{\operatorname{Valid}}
+\newcommand\tab{\operatorname{tabulate}}
+\newcommand\get{\operatorname{get}}
+\newcommand\counit{\varepsilon}
+\newcommand\pair{\operatorname{pair}}
+\newcommand\dotp{\operatorname{dot}}
+\newcommand\softmax{\operatorname{softmax}}
+\newcommand\attn{\operatorname{att}}
+\newcommand\perm{\operatorname{perm}}
+\newcommand\strides{\operatorname{strides}}
+\newcommand\off{\operatorname{off}}
+
+\title{The Proofs behind torchproof, in Mathematical Notation\\[2pt]
+\large A Companion to ``torchproof: libtorch from Lean, Checked against Proofs''}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The torchproof paper \cite{torchproof} ties libtorch to proved Lean code by
+differential checks. This companion states the theorems it relies on in
+ordinary mathematical notation and gives each proof in prose, so they can be
+read without Lean. There are two groups. The first is the proved end of the
+chain from libtorch to the transformer block: vectors form a lawful
+applicative whose counit is the sum, the generic dot and matrix products are
+the ones of linear algebra, a block is equivariant under permutations of its
+tokens, and the tensor block on the reference backend \emph{is} the
+applicative block. The second is the index arithmetic of aten-model, the Lean
+model of libtorch's Core ATen operations: row-major offsets are a bijection,
+every operation's specification is the index rule it is written as,
+broadcasting, permuting, reshaping and reducing read the entries they should,
+and PyTorch's \texttt{as\_strided} decomposition of \texttt{narrow} reads the
+same storage the model does. Every statement links to the Lean declaration
+that proves it. What is not proved, chiefly anything about floating-point
+rounding, is said at the end.
+\end{abstract}
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+Lean checks the proofs; this paper is for reading them. Each result is
+followed by the name of its Lean declaration and a link to it, pinned to one
+commit. The proofs below follow the Lean proofs step for step, but at the
+level of detail of a mathematics paper: where Lean spends a line on a
+rewriting lemma, the prose says ``by definition''.
+
+\paragraph{Two settings.} The theorems of \cref{part:block} that mention sums
+and permutations are stated over a commutative monoid or semiring and use
+Mathlib; they say nothing about \texttt{Float}, which is neither. The
+remaining theorems, including \nm{BlockT.run\_dense} and all of
+\cref{part:aten}, are in core Lean with no Mathlib. They are equations between
+programs, so they hold for \texttt{Float} too.
+
+\paragraph{Notation.} $\Fin n = \{0,\ldots,n-1\}$. Lists are written
+$(a_0,\ldots,a_{r-1})$ and $a :: as$ is the list with head $a$. For a function
+$f$ and a container $x$, $f \fmap x$ applies $f$ to every element. Indices
+are zero-based throughout, as in Lean and in torch.
+
+%=============================================================================
+\part{The proved block}\label{part:block}
+%=============================================================================
+
+\section{Definitions}
+
+ProofFormer \cite{proofformer} writes a transformer block against an
+applicative functor $f$ and a \emph{counit} $\counit : f\,\alpha \to \alpha$
+that collapses a container, after Laakkonen \cite{laakkonen}. Only the vector
+instance reaches torchproof.
+
+\begin{definition}[Vectors]
+$\mathrm{Vec}_n\,\alpha$ is an array of exactly $n$ elements of $\alpha$, read
+by $v_i = \get(v,i)$ for $i\in\Fin n$
+(\src{proofformer/ProofFormer/Instances.lean}{25}). Its applicative structure is
+the reader functor on $\Fin n$: $(f\fmap v)_i = f(v_i)$, $(\mathrm{pure}\,a)_i
+= a$, $(g \circledast v)_i = g_i(v_i)$. Its counit is the left fold
+\[
+  \counit(v) = \Bigl(\cdots\bigl((0 + v_0) + v_1\bigr) + \cdots\Bigr) + v_{n-1},
+\]
+and vectors add pointwise.
+\end{definition}
+
+\begin{definition}[Generic linear algebra]\label{def:lin}
+For an applicative $f$ with counit
+(\src{proofformer/ProofFormer/Basic.lean}{40}--77):
+\begin{align*}
+  \pair(a,b) &= (a_i,b_i)_i \quad\text{(that is, } \mathrm{Prod.mk}\fmap a \circledast b\text{)},\\
+  \dotp(a,b) &= \counit\bigl((\lambda (x,y).\,xy) \fmap \pair(a,b)\bigr),\\
+  \mathrm{mulMV}(M,v) &= (\lambda\, r.\ \dotp(r,v)) \fmap M,\\
+  \mathrm{mulMMT}(A,B) &= (\lambda\, q.\ (\lambda\, k.\ \dotp(q,k)) \fmap B) \fmap A,\\
+  \mathrm{mulMM}(W,B) &= (\lambda\, w.\ \counit((\lambda(c,r).\ c\cdot r)\fmap\pair(w,B))) \fmap W.
+\end{align*}
+\end{definition}
+
+\begin{definition}[Softmax, attention, block]
+With a scale $s$ (\src{proofformer/ProofFormer/Basic.lean}{108}),
+\[
+  \softmax_s(v) = \Bigl(\frac{e_i}{\counit(e)}\Bigr)_i,\qquad e = \bigl(\exp(v_i/s)\bigr)_i.
+\]
+Attention with a row function $\sigma_{\mathrm{soft}}$ is
+$\attn(\sigma_{\mathrm{soft}},Q,K,V) = \mathrm{mulMM}(\sigma_{\mathrm{soft}}\fmap\mathrm{mulMMT}(Q,K),\,V)$
+(\src{proofformer/ProofFormer/Basic.lean}{128}); for vectors, row $i$ of the
+output is $\sum_j \sigma_{\mathrm{soft}}\bigl((q_i\cdot k_{j'})_{j'}\bigr)_j\, v_j$.
+A block has weights $W_q,W_k$ ($k\times d$), $W_v$ ($d\times d$) and two
+affine layers $\ell_1 = (W_1,b_1)$, $\ell_2=(W_2,b_2)$, where $\ell(x) = Wx+b$.
+On tokens $x_0,\ldots,x_{n-1}$ (\src{proofformer/ProofFormer/Basic.lean}{149}):
+\begin{align*}
+  q_i &= W_q x_i,\quad k_i = W_k x_i,\quad v_i = W_v x_i,\qquad a = \attn(\sigma_{\mathrm{soft}},q,k,v),\\
+  y_i &= x_i + a_i,\qquad \mathrm{Block.run}(x)_i = y_i + \ell_2\bigl(\mathrm{act}\fmap \ell_1(y_i)\bigr).
+\end{align*}
+\end{definition}
+
+\section{Vectors}
+
+\begin{theorem}\label{thm:lawful}
+$\mathrm{Vec}_n$ is a lawful applicative: identity, composition,
+homomorphism, interchange and associativity hold.
+\lean{instance LawfulApplicative (Vec n)}{proofformer/ProofFormer/Instances.lean}{94}
+\end{theorem}
+\begin{proof}
+Two vectors are equal when their entries are (\nm{Vec.ext}). Each side of each
+law has a closed form at index $i$, read off with $\get(\mathrm{ofFn}\,f, i) =
+f(i)$; for instance $((g\circ h)\fmap v)_i = g(h(v_i)) = (g\fmap(h\fmap v))_i$
+and $(u \circledast (w\circledast v))_i = u_i(w_i(v_i))$. Each law is then an
+equation between such closed forms that holds by definition.
+\end{proof}
+
+\begin{lemma}\label{lem:foldl}
+In a commutative monoid, for $f:\Fin n\to\alpha$ and $a\in\alpha$,
+$\bigl(\cdots((a + f_0) + f_1)\cdots\bigr) + f_{n-1} = a + \sum_{i} f_i$.
+Hence $\counit(v) = \sum_{i\in\Fin n} v_i$.
+\lean{Vec.foldl\_add\_eq, Vec.counit\_eq}{proofformer/ProofFormer/Proofs/Vec.lean}{26}
+\end{lemma}
+\begin{proof}
+Induction on $n$. For $n=0$ both sides are $a$. For $n+1$, split off the last
+step of the fold: the fold over $\Fin{n+1}$ is the fold over the first $n$
+indices followed by $+f_n$. By induction that is $(a + \sum_{i<n} f_i) + f_n$,
+and $\sum_{i<n+1} f_i = \sum_{i<n} f_i + f_n$ with associativity gives the
+claim. The counit is the case $a = 0$.
+\end{proof}
+
+\begin{lemma}\label{lem:getsum}
+For $w\in\mathrm{Vec}_n(\mathrm{Vec}_m\,\alpha)$ and $j\in\Fin m$,
+$\counit(w)_j = \sum_i (w_i)_j$: summing vectors is summing coordinates.
+\lean{Vec.get\_sum}{proofformer/ProofFormer/Proofs/Vec.lean}{49}
+\end{lemma}
+\begin{proof}
+Vector addition is pointwise, so by induction on the number of steps,
+coordinate $j$ of a left fold of vector additions is the left fold of the
+$j$-th coordinates (\nm{foldl\_get}). Apply \cref{lem:foldl} to that fold.
+\end{proof}
+
+\begin{theorem}[The generic operations are linear algebra]\label{thm:linalg}
+Over a commutative semiring,
+$\dotp(a,b) = \sum_i a_i b_i$ and
+$\mathrm{mulMV}(M,v)_i = \sum_j M_{ij} v_j$, which are Mathlib's
+\nm{dotProduct} and \nm{Matrix.mulVec}.
+\lean{dot\_eq, get\_mulMV}{proofformer/ProofFormer/Proofs/Vec.lean}{56}
+\end{theorem}
+\begin{proof}
+$\dotp(a,b) = \counit\bigl((a_ib_i)_i\bigr) = \sum_i a_ib_i$ by
+\cref{lem:foldl}. Entry $i$ of $\mathrm{mulMV}(M,v)$ is $\dotp(M_i,v)$, which
+is row $i$ of $Mv$ by the first part.
+\end{proof}
+
+\section{Permutation equivariance}
+
+For a permutation $\pi$ of $\Fin n$ let $\perm_\pi(v) = (v_{\pi(i)})_i$
+(\src{proofformer/ProofFormer/Proofs/Vec.lean}{67}).
+
+\begin{lemma}\label{lem:permbasic}
+$f\fmap\perm_\pi v = \perm_\pi(f\fmap v)$,
+$\pair(\perm_\pi a,\perm_\pi b) = \perm_\pi\pair(a,b)$, and, in a commutative
+monoid, $\counit(\perm_\pi v) = \counit(v)$, for scalars and for vectors of
+vectors.
+\lean{map\_perm, pair\_perm, sum\_perm, sum\_perm\_vec}{proofformer/ProofFormer/Proofs/Vec.lean}{72}
+\end{lemma}
+\begin{proof}
+The first two hold entrywise by definition. For the third,
+$\counit(\perm_\pi v) = \sum_i v_{\pi(i)} = \sum_i v_i$ by
+\cref{lem:foldl} and reindexing a finite sum along the bijection $\pi$. For
+vectors of vectors, apply this to each coordinate using \cref{lem:getsum}.
+\end{proof}
+
+\begin{lemma}\label{lem:softmaxperm}
+$\softmax_s(\perm_\pi v) = \perm_\pi\softmax_s(v)$.
+\lean{softmax\_perm}{proofformer/ProofFormer/Proofs/Vec.lean}{98}
+\end{lemma}
+\begin{proof}
+The exponentials of $\perm_\pi v$ are $\perm_\pi e$ (\cref{lem:permbasic}),
+whose counit is $\counit(e)$. So entry $i$ of the left side is
+$e_{\pi(i)}/\counit(e)$, which is entry $i$ of the right side.
+\end{proof}
+
+\begin{lemma}[Attention ignores the order of keys]\label{lem:keys}
+Let $\sigma_{\mathrm{soft}}$ commute with every $\perm_\pi$. Then
+$\attn(\sigma_{\mathrm{soft}},Q,\perm_\pi K,\perm_\pi V) = \attn(\sigma_{\mathrm{soft}},Q,K,V)$.
+\lean{attention\_perm\_keys}{proofformer/ProofFormer/Proofs/Vec.lean}{110}
+\end{lemma}
+\begin{proof}
+Fix a query row $q$. Its scores against $\perm_\pi K$ are $\perm_\pi$ of its
+scores against $K$; by hypothesis its weights are $\perm_\pi w$ where
+$w = \sigma_{\mathrm{soft}}(\text{scores})$. Pairing with $\perm_\pi V$ gives
+$\perm_\pi\pair(w,V)$, scaling commutes with $\perm_\pi$, and the counit
+forgets $\pi$ (\cref{lem:permbasic}). So the output row is
+$\sum_j w_j v_j$ in both cases.
+\end{proof}
+
+\begin{theorem}[Self-attention is equivariant]\label{thm:attperm}
+Under the same hypothesis,
+\[\attn(\sigma_{\mathrm{soft}},\perm_\pi Q,\perm_\pi K,\perm_\pi V) = \perm_\pi\attn(\sigma_{\mathrm{soft}},Q,K,V).\]
+\lean{attention\_perm}{proofformer/ProofFormer/Proofs/Vec.lean}{121}
+\end{theorem}
+\begin{proof}
+By \cref{lem:keys} the permutation of $K$ and $V$ can be dropped. Attention
+maps over the query rows, each output row depending only on its own query, so
+permuting the queries permutes the output rows.
+\end{proof}
+
+\begin{theorem}[A block is equivariant]\label{thm:blockperm}
+Over a commutative semiring, for any $\sigma_{\mathrm{soft}}$ commuting with
+permutations and any activation,
+$\mathrm{Block.run}(\perm_\pi x) = \perm_\pi\mathrm{Block.run}(x)$.
+In particular this holds for $\sigma_{\mathrm{soft}} = \softmax_s$
+(\cref{lem:softmaxperm}), and over $\R$ with $\exp$ the real exponential.
+\lean{Block.run\_perm}{proofformer/ProofFormer/Proofs/Vec.lean}{132}
+\end{theorem}
+\begin{proof}
+The queries, keys and values are maps over the tokens, so they become
+$\perm_\pi q$, $\perm_\pi k$, $\perm_\pi v$ (\cref{lem:permbasic}).
+\Cref{thm:attperm} gives $\perm_\pi a$. The residual sum is a map over
+$\pair(x,a)$, and $\pair$ commutes with $\perm_\pi$; the MLP is a map over the
+tokens. Each step commutes with $\perm_\pi$, so the composite does.
+The real case is \nm{softmax\_attention\_perm}
+(\src{proofformer/ProofFormer/Proofs/Cheb.lean}{210}).
+\end{proof}
+
+\section{The tensor block on the reference backend}
+
+torchproof's backend interface is a class of seven operations on tensors
+indexed by their shape, $T : \mathrm{List}\,\N\to\mathrm{Type}$
+(\src{proofformer/ProofFormer/Tensor.lean}{61}): $\mathrm{linear}(W,x) = xW^\top$,
+$\mathrm{scores}(q,k) = qk^\top$, $\mathrm{mix}(a,v) = av$,
+$\mathrm{softmaxRows}_s$, $\mathrm{add}$, $\mathrm{addBias}$ and
+$\mathrm{relu}$. The block is written once over it, as whole-tensor
+operations (\nm{BlockT.run}, \src{proofformer/ProofFormer/Tensor.lean}{104}):
+\begin{gather*}
+  a = \mathrm{mix}\bigl(\mathrm{softmaxRows}_s(\mathrm{scores}(xW_q^\top,xW_k^\top)),\,xW_v^\top\bigr),\qquad
+  y = x + a,\\
+  \mathrm{out} = y + \mathrm{addBias}\bigl(\mathrm{relu}(\mathrm{addBias}(yW_1^\top,b_1))W_2^\top,\,b_2\bigr).
+\end{gather*}
+The reference backend $\mathrm{Dense}$ stores a tensor of shape
+$(n_1,\ldots,n_r)$ as nested vectors $\mathrm{Vec}_{n_1}(\cdots\mathrm{Vec}_{n_r}\alpha)$
+and implements each operation with the generic ones of \cref{def:lin}:
+$\mathrm{linear}(W,x) = \mathrm{mulMV}(W,\cdot)\fmap x$, $\mathrm{scores} = \mathrm{mulMMT}$,
+$\mathrm{mix} = \mathrm{mulMM}$, $\mathrm{softmaxRows}_s = \softmax_s\fmap{}$
+(\src{proofformer/ProofFormer/Tensor.lean}{140}).
+
+\begin{lemma}\label{lem:dense}
+For vectors, $(\lambda(p,q).\,p+q)\fmap\pair(a,b) = a + b$, and an affine
+layer as linear-then-bias is $\mathrm{mulMV}(W,x) + b = \ell(x)$.
+\lean{Dense.add\_pair, Dense.linear\_run}{proofformer/ProofFormer/Tensor.lean}{159}
+\end{lemma}
+\begin{proof}
+Both hold entrywise by definition: entry $j$ of each side is $a_j + b_j$,
+respectively $\dotp(W_j,x) + b_j$.
+\end{proof}
+
+\begin{theorem}[The tensor block is the applicative block]\label{thm:rundense}
+For any scalar type $\alpha$ with $+,\times,0,\div,\max,\exp$ (including
+\texttt{Float}), any block weights, scale $s$ and tokens $x$,
+\[
+  \mathrm{BlockT.run}_{\mathrm{Dense}}(\mathrm{blk},s,x) = \mathrm{Block.run}(\mathrm{blk},\softmax_s,\mathrm{relu},x).
+\]
+\lean{BlockT.run\_dense}{proofformer/ProofFormer/Tensor.lean}{176}
+\end{theorem}
+\begin{proof}
+Compare token $i$ of each side. Unfolding the Dense operations, the queries,
+keys and values are $\mathrm{mulMV}(W,\cdot)$ mapped over the tokens, and
+$\mathrm{mix}(\softmax_s\fmap\mathrm{scores}(q,k), v)$ is
+$\attn(\softmax_s,q,k,v)$ by definition. Dense addition of two rank-2
+tensors is the map of row addition over $\pair$, which is vector addition by
+\cref{lem:dense}; likewise for adding a bias to each row. The MLP's two
+linear-then-bias steps are $\ell_1$ and $\ell_2$ by \cref{lem:dense}. After
+these rewrites, entry $i$ of both sides is the same expression.
+\end{proof}
+
+\begin{remark}
+No algebraic law is used, so the theorem holds on \texttt{Float} as an
+equation between programs. It is what lets the differential checks of the
+torchproof paper compare libtorch against code whose meaning is proved: the
+checks run $\mathrm{BlockT.run}$ on both the libtorch and the Dense backends,
+and the Dense side is, by this theorem, the applicative block.
+\end{remark}
+
+\begin{corollary}
+Over a commutative semiring with $\exp$ and $\max$,
+$\mathrm{BlockT.run}_{\mathrm{Dense}}$ is permutation-equivariant.
+\lean{BlockT.run\_dense\_perm}{proofformer/ProofFormer/Proofs/Tensor.lean}{18}
+\end{corollary}
+\begin{proof}
+Rewrite both sides with \cref{thm:rundense} and apply \cref{thm:blockperm}
+with \cref{lem:softmaxperm}.
+\end{proof}
+
+%=============================================================================
+\part{The model of libtorch's operations}\label{part:aten}
+%=============================================================================
+
+aten-model writes libtorch's Core ATen operations in Lean, each as an
+\emph{index rule}: which input entries each output entry reads. All results in
+this part are in core Lean.
+
+\section{Row-major indexing}
+
+\begin{definition}\label{def:ravel}
+For a shape $s = (s_0,\ldots,s_{r-1})$ let $\numel(s) = \prod_a s_a$
+(empty product 1). An index $i$ is \emph{valid} for $s$, $\Valid(s,i)$, when
+it has one coordinate per axis and $i_a < s_a$. Row-major order is
+(\src{aten-model/AtenModel/Tensor.lean}{23}--36)
+\begin{align*}
+  \ravel(d :: ds,\ j :: js) &= j\cdot\numel(ds) + \ravel(ds, js), & \ravel(\_,\_) &= 0 \text{ otherwise},\\
+  \unravel(d :: ds,\ k) &= \bigl(k \operatorname{div} \numel(ds)\bigr) :: \unravel\bigl(ds,\ k \bmod \numel(ds)\bigr), & \unravel((),k) &= ().
+\end{align*}
+So $\ravel(s,i) = \sum_a i_a\,\numel(s_{a+1},\ldots,s_{r-1})$.
+\end{definition}
+
+\begin{theorem}[Row-major order is a bijection]\label{thm:ravel}
+For every shape $s$:
+\begin{enumerate}[nosep]
+\item if $\Valid(s,i)$ then $\ravel(s,i) < \numel(s)$ and $\unravel(s,\ravel(s,i)) = i$;
+\item if $k<\numel(s)$ then $\Valid(s,\unravel(s,k))$ and $\ravel(s,\unravel(s,k)) = k$.
+\end{enumerate}
+So $\ravel(s,\cdot)$ is a bijection from the valid indices of $s$ onto
+$\Fin{\numel(s)}$, with inverse $\unravel(s,\cdot)$.
+\lean{ravel\_lt, unravel\_ravel, valid\_unravel, ravel\_unravel}{aten-model/AtenModel/Tensor.lean}{38}
+\end{theorem}
+\begin{proof}
+All four by induction on $s$; write $N = \numel(ds)$.
+(1) For $s = d::ds$, $i = j::js$: by induction $r := \ravel(ds,js) < N$, and
+$j < d$ gives $(j+1)N \le dN$, so $jN + r < (j+1)N \le dN = \numel(s)$.
+Since $r<N$, $N>0$, $(jN+r)\operatorname{div} N = j$ and $(jN+r)\bmod N = r$,
+and the induction hypothesis gives $\unravel(ds,r) = js$.
+(2) For $s = d::ds$ and $k < dN$, $N>0$, so $k\operatorname{div}N < d$ and
+$k\bmod N < N$, and by induction the tail is valid. Then
+$\ravel(s,\unravel(s,k)) = (k\operatorname{div}N)N + \ravel(ds,\unravel(ds,k\bmod N)) = (k\operatorname{div}N)N + k\bmod N = k$.
+For $s=()$, $\numel = 1$ forces $k = 0$.
+\end{proof}
+
+\section{Tensors and tabulation}
+
+\begin{definition}
+A tensor $x$ is a shape and an array of entries; it is \emph{well formed}
+when the array has $\numel(x.\mathrm{shape})$ entries. Its entry at $i$ is
+$x[i] = x.\mathrm{data}[\ravel(x.\mathrm{shape},i)]$ (a default value past the
+end). For a shape $s$ and a rule $f$ from indices to values,
+$\tab(s,f)$ is the tensor of shape $s$ with data
+$\bigl(f(\unravel(s,k))\bigr)_{k<\numel(s)}$
+(\src{aten-model/AtenModel/Tensor.lean}{87}--94).
+\end{definition}
+
+\begin{theorem}[Every operation's specification is its index rule]\label{thm:tab}
+$\tab(s,f)$ is well formed, and if $\Valid(s,i)$ then $\tab(s,f)[i] = f(i)$.
+\lean{wf\_tabulate, get\_tabulate}{aten-model/AtenModel/Tensor.lean}{98}
+\end{theorem}
+\begin{proof}
+The data has $\numel(s)$ entries by construction. For valid $i$,
+$\ravel(s,i)<\numel(s)$ is in range and the entry there is
+$f(\unravel(s,\ravel(s,i))) = f(i)$ by \cref{thm:ravel}.
+\end{proof}
+
+Every operation of aten-model is built as $\tab(s,f)$, so \cref{thm:tab}
+turns its definition into its specification: entry $i$ of the result is $f(i)$.
+
+\begin{theorem}[Extensionality]\label{thm:ext}
+Two well-formed tensors with the same shape that agree at every valid index
+are equal. Consequently every well-formed tensor is the tabulation of its own
+entries, $\tab(x.\mathrm{shape},\ i\mapsto x[i]) = x$.
+\lean{ext\_get, T.tabulate\_get}{aten-model/AtenModel/Tensor.lean}{108}
+\end{theorem}
+\begin{proof}
+Both arrays have $\numel(s)$ entries. For $k<\numel(s)$ the index
+$\unravel(s,k)$ is valid and $\ravel(s,\unravel(s,k)) = k$
+(\cref{thm:ravel}), so the hypothesis at that index says the two arrays agree
+at position $k$. The second claim follows from the first and \cref{thm:tab}.
+\end{proof}
+
+\section{Pointwise operations and broadcasting}
+
+\begin{definition}[Broadcasting]
+For shapes $a$, $b$, pad the shorter with leading 1s to length
+$n = \max(|a|,|b|)$ and combine axis by axis: equal sizes stay, a 1 takes the
+other size, and any other pair is torch's ``must match the size'' error
+(\src{aten-model/AtenModel/Pointwise.lean}{23}). An argument of shape $s$ is
+read at output index $i$ through
+$\beta_s(i)$: drop the leading coordinates $s$ does not have, and read $0$
+along axes where $s$ has size 1
+(\src{aten-model/AtenModel/Pointwise.lean}{35}).
+$\mathrm{map}(f,x) = \tab(x.\mathrm{shape},\ i\mapsto f(x[i]))$ and
+$\mathrm{zipWith}(f,x,y) = \tab(o,\ i\mapsto f(x[\beta_{x.\mathrm{shape}}(i)],\ y[\beta_{y.\mathrm{shape}}(i)]))$
+where $o$ is the broadcast shape.
+\end{definition}
+
+\begin{theorem}\label{thm:pointwise}
+\begin{enumerate}[nosep]
+\item For valid $i$: $\mathrm{map}(f,x)[i] = f(x[i])$ and
+  $\mathrm{zipWith}_o(f,x,y)[i] = f\bigl(x[\beta(i)],\,y[\beta(i)]\bigr)$.
+\item $\mathrm{map}(g,\mathrm{map}(f,x)) = \mathrm{map}(g\circ f,x)$.
+\item A shape broadcasts with itself to itself.
+\end{enumerate}
+\lean{get\_map, get\_zipWithCore, map\_map, broadcastShapes\_self}{aten-model/AtenModel/Pointwise.lean}{60}
+\end{theorem}
+\begin{proof}
+(1) is \cref{thm:tab}. (2): both sides are well formed with the same shape,
+and at a valid $i$ both equal $g(f(x[i]))$ by (1); apply \cref{thm:ext}.
+(3): no padding is added and every axis pair is equal, so each step keeps the
+size; induction on the shape.
+\end{proof}
+
+\section{Shapes}
+
+\begin{theorem}[Reshaping moves no data]
+If $\mathrm{reshape}(x,s)$ succeeds with result $y$, then $y.\mathrm{data} =
+x.\mathrm{data}$; and $x$ given a shape $s'$ with $\numel(s') =
+\numel(x.\mathrm{shape})$ stays well formed.
+\lean{data\_reshape}{aten-model/AtenModel/Shape.lean}{434}
+\end{theorem}
+\begin{proof}
+$\mathrm{reshape}$ first infers the target shape (resolving a $-1$ and
+checking the count), failing otherwise, and then only replaces the shape. The
+second claim is \nm{wf\_withShape} (\src{aten-model/AtenModel/Shape.lean}{69}):
+the data length is unchanged and equals the new $\numel$.
+\end{proof}
+
+\begin{theorem}[The index rule of \texttt{permute}]
+For a list of axes $p = (p_0,\ldots,p_{r-1})$, the result has shape
+$(s_{p_0},\ldots,s_{p_{r-1}})$ and, at a valid $i$,
+\[
+  \mathrm{permute}(x,p)[i] = x[j],\qquad j_a = i_{p^{-1}(a)},
+\]
+where $p^{-1}(a)$ is the position of $a$ in $p$.
+\lean{get\_permuteCore}{aten-model/AtenModel/Shape.lean}{442}
+\end{theorem}
+\begin{proof}
+\nm{permuteCore} is this tabulation
+(\src{aten-model/AtenModel/Shape.lean}{113}); apply \cref{thm:tab}.
+\end{proof}
+
+\section{Reductions}
+
+\begin{definition}
+Let $R$ be the reduced axes, resolved as torch resolves \texttt{dim}, and
+$o$ an output index. The \emph{group} of $o$ is the list of entries
+$x[m(o,c)]$ for $c$ running in row-major order over the index space
+$(s_a)_{a\in R}$, where $m(o,c)$ takes coordinate $a$ from $c$ if $a\in R$ and
+from $o$ otherwise (with or without \texttt{keepdim})
+(\src{aten-model/AtenModel/Reduce.lean}{39}--52). A reduction with a list
+function $F$ is $\tab(\mathrm{out},\ o\mapsto F(\mathrm{group}(o)))$.
+\end{definition}
+
+\begin{theorem}[A reduction folds exactly its group]
+For a valid output index $o$, $\mathrm{reduceWith}(x,F)[o] = F(\mathrm{group}(x,o))$.
+\lean{get\_reduceWith}{aten-model/AtenModel/Reduce.lean}{57}
+\end{theorem}
+\begin{proof}
+\Cref{thm:tab}.
+\end{proof}
+
+So sum, mean, product, max, argmax, variance, norms and the rest are each
+their list function ($\sum$ as a left fold from $0$, and so on) applied to
+exactly the entries of the group, in row-major order. That order is the
+model's; libtorch adds in another, and the check allows for it.
+
+\section{Strided views and a decomposition}\label{sec:views}
+
+PyTorch's decompositions express many views through
+\texttt{as\_strided}(size, stride, offset), which reads storage entry
+$\mathrm{offset} + \sum_a i_a\,\mathrm{stride}_a$ for output index $i$
+(\src{aten-model/AtenModel/Index.lean}{267}). A contiguous tensor of shape
+$s$ has strides $\strides(s)_a = \numel(s_{a+1},\ldots,s_{r-1})$
+(\src{aten-model/AtenModel/Decomp.lean}{96}). Write
+$\off(i,\mathrm{st}) = \sum_a i_a\,\mathrm{st}_a$, computed as a left fold
+from 0 (\src{aten-model/AtenModel/Decomp.lean}{541}).
+
+\begin{lemma}\label{lem:offsets}
+For a valid-length index $i$ of $s$:
+\begin{enumerate}[nosep]
+\item $\off(i,\strides(s)) = \ravel(s,i)$, so
+  $\texttt{as\_strided}(s,\strides(s),0)$ is the identity view;
+\item $\strides(s)_d = \numel(s_{d+1},\ldots)$ for $d<|s|$;
+\item if $i'$ is $i$ with coordinate $d$ replaced by $t + i_d$, then
+  $\ravel(s,i') = \ravel(s,i) + t\cdot\numel(s_{d+1},\ldots)$.
+\end{enumerate}
+\lean{offsetOf\_strides, strides\_getD, ravel\_shift}{aten-model/AtenModel/Decomp.lean}{551}
+\end{lemma}
+\begin{proof}
+(1) Induction on $s$. A left fold of sums from $a$ is $a$ plus the fold from
+0 (\nm{foldl\_add\_shift}), so $\off(j::js,\ N::\strides(ds)) = jN +
+\off(js,\strides(ds))$, which is $jN + \ravel(ds,js) = \ravel(d::ds,\ j::js)$
+by induction. (2) Induction on $d$, from the definition. (3) Induction on
+$s$: at $d = 0$ the head term changes from $jN$ to $(t+j)N$; at $d+1$ the head
+is unchanged and the tail changes by induction.
+\end{proof}
+
+\begin{theorem}[The \texttt{as\_strided} decomposition of \texttt{narrow}]
+PyTorch decomposes $\texttt{narrow}(x,d,t,\ell)$ on a contiguous $x$ of shape
+$s$ as \texttt{as\_strided} with the narrowed size, the same strides, and
+storage offset $\strides(s)_d\cdot t$. The model's \texttt{narrow} reads
+input index $i'$ ($i$ with coordinate $d$ shifted by $t$) for output index
+$i$ (\src{aten-model/AtenModel/Shape.lean}{223}). For every output index,
+the two read the same storage entry:
+\[
+  \strides(s)_d\cdot t + \off(i,\strides(s)) = \ravel(s,i').
+\]
+\lean{narrow\_reads\_same}{aten-model/AtenModel/Decomp.lean}{589}
+\end{theorem}
+\begin{proof}
+By \cref{lem:offsets}, the left side is $\numel(s_{d+1},\ldots)\cdot t +
+\ravel(s,i)$ and the right side is $\ravel(s,i) + t\cdot\numel(s_{d+1},\ldots)$.
+\end{proof}
+
+\begin{theorem}
+On a rank-2 tensor, the decomposition of \texttt{t}
+(\texttt{transpose(a, 0, 1)}) is the model's \texttt{t}.
+\lean{t\_eq}{aten-model/AtenModel/Decomp.lean}{597}
+\end{theorem}
+\begin{proof}
+Both unfold to $\mathrm{transpose}(x,0,1)$ when the rank is 2.
+\end{proof}
+
+\section{Exact checks of linear algebra}
+
+The LU code of aten-model is generic in its scalar type, so it also runs on
+exact rationals. 21 \texttt{\#guard}s, evaluated on every build, check that
+$PLU = A$, $AA^{-1} = I$, $AX = B$ (and the transposed solve),
+$\det(AB) = \det A\,\det B$, $\det A^\top = \det A$, and that a singular matrix
+has no inverse and reports its zero pivot, on fixed square, wide and tall
+matrices up to $4\times4$ (\src{aten-model/AtenModel/Exact.lean}{41}--70). These are
+computations, not theorems: they pin the algorithm down as textbook LU with
+partial pivoting, but say nothing about other matrices.
+
+%=============================================================================
+\section*{What is not proved}
+%=============================================================================
+
+\begin{itemize}[nosep]
+\item \textbf{Floating-point rounding.} In core Lean, \texttt{Float}
+  arithmetic is opaque, so no theorem compares two orders of rounding. That
+  the libtorch block agrees with the Dense block, that libtorch's kernels agree
+  with aten-model's formulas, and that a decomposition rounds like its eager
+  operator are checked on random inputs, not proved.
+\item \textbf{Scalar functions.} That \texttt{erf}, \texttt{expm1} or
+  \texttt{fmod} compute the mathematical functions is not proved; the model
+  states how ATen computes them, and the check compares.
+\item \textbf{libtorch itself.} The binding is an opaque function to Lean's
+  logic; nothing about it is provable, only testable.
+\item \textbf{Linear algebra in general.} $PLU = A$ for every matrix needs a
+  theory of matrices over a field, so Mathlib; it is listed as future work.
+\item \textbf{Gradients.} The reverse-mode tape is checked against finite
+  differences and against torch's autograd, not proved.
+\end{itemize}
+
+\section*{Declarations}
+
+The Lean sources are in the ettuge repository under
+\texttt{src/main/lean/proofformer} and \texttt{src/main/lean/aten-model},
+built with Lean~4.36.0; every link points to commit \texttt{f1ee84b}. Claude Opus~5.5 (Anthropic), through Claude Code, wrote the Lean proofs and this
+companion, which follows them; the author set the scope (only the proofs
+behind torchproof) and reviews each change. Lean checks the proofs; the prose
+here is not checked.
+
+\begin{thebibliography}{9}
+\bibitem{torchproof} V.~Srinivasan. \emph{torchproof: libtorch from Lean,
+  Checked against Proofs}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf}
+\bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
+  Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
+\bibitem{laakkonen} T.~Laakkonen. \emph{Generalized Transformers from
+  Applicative Functors}. Cybercat Institute blog, 2025.
+  \url{https://cybercat.institute/2025/02/12/transformers-applicative-functors/}
+\end{thebibliography}
+
+\end{document}
