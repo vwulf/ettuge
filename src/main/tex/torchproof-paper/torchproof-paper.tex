@@ -18,7 +18,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean or C name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/81b62a6f746d0f169d2e4c146c384c65ac5f4105/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/d55badaf15dbb1eda965e4cf52bff8dbb257ad75/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
@@ -65,7 +65,10 @@ libtorch, and 44 backward decompositions, where libtorch's own kernels turn
 out to use a single-precision constant in double arithmetic and, in max-pool
 backward, to write outside their result. The ATen kernels with no
 decomposition, convolution's and upsampling's backwards, are checked against
-the derivative of the model's own forward, and agree. The paper says which links are proved and which are tested, and
+the derivative of the model's own forward, and agree. Finally, the model's
+linear algebra is proved correct over every field with Mathlib: $PLU=A$, the
+determinant, $AX=B$ and $AA^{-1}=I$ hold for every matrix, including over the
+rationals with the model's own scalar instance. The paper says which links are proved and which are tested, and
 what that buys.
 \end{abstract}
 
@@ -105,7 +108,9 @@ The paper's contributions:
 \item A Lean model of 306 of libtorch's Core ATen operations, 58 of its
   decompositions, 44 of its backward decompositions and 12 backward kernels
   that have none, checked against libtorch, with what the checks found
-  (\cref{sec:model}).
+  (\cref{sec:model}); and Mathlib proofs that its LU, determinant, solve and
+  inverse satisfy their defining laws for every matrix over any field
+  (\cref{sec:laws}).
 \end{enumerate}
 
 %=============================================================================
@@ -348,7 +353,8 @@ is a model in the sense of a specification that runs. libtorch stays the
 implementation; the model states what its floats compute, which entries each
 operation reads, which arguments it rejects, and what NaN, $\pm0$ and
 $\pm\infty$ do. It is core Lean, with no Mathlib, and it depends on torchproof
-only for its check program.
+only for its check program; the Mathlib proofs of \cref{sec:laws} live in a
+separate package.
 
 \subsection{Operations as index rules}
 
@@ -369,7 +375,7 @@ no data. Scalar functions are written the way ATen computes them: \nm{fmod}
 exactly, by Sterbenz subtraction (\src{aten-model/AtenModel/Scalar.lean}{53}),
 \nm{expm1} and \nm{log1p} with Kahan's trick, and \nm{round} to even.
 
-The operations came in eight tiers, each one PR:
+The work came in nine tiers, each one PR:
 \begin{itemize}[nosep]
 \item[M1] elementwise functions, 32 shape operations and 9 factories;
 \item[M2] reductions, scans, sorting, gather and scatter, advanced indexing,
@@ -386,7 +392,8 @@ The operations came in eight tiers, each one PR:
 \item[M7] the 14 remaining backward decompositions a CPU training step
   reaches (\cref{sec:backward});
 \item[M8] the convolution and upsampling backward kernels, which have no
-  decomposition, against the derivative of the forward (\cref{sec:kernels}).
+  decomposition, against the derivative of the forward (\cref{sec:kernels});
+\item[M9] Mathlib proofs of the linear-algebra laws (\cref{sec:laws}).
 \end{itemize}
 
 \subsection{The check}
@@ -620,7 +627,66 @@ For linear algebra, the same LU code runs on exact rationals, and
 \texttt{\#guard}s check on every build that $PLU=A$, $AA^{-1}=I$, $AX=B$ and
 $\det(AB)=\det A\det B$ hold exactly on fixed matrices
 (\src{aten-model/AtenModel/Exact.lean}{41}--70). That pins the algorithm down
-as the textbook one; proving the properties for every matrix needs Mathlib.
+as the textbook one. M9 proves the properties for every matrix
+(\cref{sec:laws}).
+
+\subsection{The linear-algebra laws, proved}\label{sec:laws}
+
+The model's LU, triangular solves, \nm{inv} and \nm{det} are written over
+any scalar with field operations, a way to compare absolute values for
+pivoting, and a test for zero. A separate package,
+\texttt{aten-model-proofs}, requires Mathlib and compiles the model's
+\texttt{Linalg.lean} unchanged, so the model itself stays core Lean. Its
+theorems hold over any field $K$ whose pivot comparison satisfies two
+conditions (\nm{PivotOK}, \src{aten-model-proofs/AtenModelProofs/Loops.lean}{214}):
+only a nonzero entry can win, and a nonzero entry beats zero.
+
+The code is imperative, \texttt{for} loops over mutable arrays, as LAPACK's
+is. Each loop is first rewritten as a fold of one step function
+(\nm{luFactor\_eq}, \src{aten-model-proofs/AtenModelProofs/Loops.lean}{43}),
+and then the step is described entry by entry. Write $S_k$ for the array after
+$k$ elimination steps and $\pi_k$ for the row permutation of the swaps so
+far. The invariant (\nm{Inv}, \src{aten-model-proofs/AtenModelProofs/LU.lean}{68}) is
+\[
+  \sum_{t<k} L_k[i,t]\,U_k[t,l] \;+\; [\,i\ge k \wedge l\ge k\,]\,S_k[i,l]
+  \;=\; A[\pi_k(i), l],
+\]
+$L_k\,U_k$ plus the Schur complement is the row-permuted $A$. A zero pivot
+leaves its column alone, which the invariant allows because the column below
+the diagonal is then already zero. From it:
+
+\begin{itemize}[nosep]
+\item $P\,L\,U = A$ for every $m\times n$ matrix (\nm{luPLU\_mul},
+  \src{aten-model-proofs/AtenModelProofs/LU.lean}{398}).
+\item \nm{detMat}$\,A = \det A$ (\nm{detMat\_eq\_det},
+  \src{aten-model-proofs/AtenModelProofs/Det.lean}{89}): the swaps form a
+  permutation whose sign is the model's \nm{luSign}, $\det L=1$, and
+  $\det U=\prod_i U_{ii}$. So $\det(AB)=\det A\det B$ and
+  $\det A^\top=\det A$ follow from Mathlib's.
+\item Forward and back substitution solve their triangular systems
+  (\nm{triSolveVec\_lower}, \src{aten-model-proofs/AtenModelProofs/Solve.lean}{111};
+  \nm{triSolveVec\_upper}, line 172): after $k$ columns the first $k$
+  equations hold, and the others have had the first $k$ unknowns moved to the
+  right-hand side.
+\item \texttt{getrs} solves $AX=B$ for every invertible $A$
+  (\nm{luSolve\_mul}, \src{aten-model-proofs/AtenModelProofs/Solve.lean}{361}):
+  $AX = P L (U X) = P (L Y) = P P^\top B = B$.
+\item \nm{inv} returns $X$ with $AX = XA = I$ (\nm{invMat\_mul},
+  \src{aten-model-proofs/AtenModelProofs/Solve.lean}{435}), and returns
+  nothing exactly when $\det A = 0$ (\nm{invMat\_eq\_none\_iff}, line 439).
+  The factorisation's \nm{info} is zero exactly when $U$'s diagonal has no
+  zero (\nm{info\_steps}, line 264), and $\det A = \pm\prod_i U_{ii}$.
+\end{itemize}
+
+The model's own \texttt{Fieldish Rat} instance is $\mathbb{Q}$'s field
+structure with pivoting by $|a|>|b|$ (\nm{fieldish\_rat},
+\src{aten-model-proofs/AtenModelProofs/Rat.lean}{21}), which satisfies both
+conditions, so each law is restated for it (\nm{rat\_luSolve\_mul},
+\nm{rat\_invMat\_mul} and the rest). What the \texttt{\#guard}s check on a
+few matrices holds for all of them. The package's CI fails on any
+\texttt{sorry}, and each of the 17 theorems depends only on Lean's three
+standard axioms. Over \texttt{Float} nothing is proved; there the check
+against libtorch stands.
 
 %=============================================================================
 \section{Limitations and next steps}\label{sec:limits}
@@ -635,8 +701,10 @@ as the textbook one; proving the properties for every matrix needs Mathlib.
   including every backward one a CPU training step on Core ATen reaches.
   The convolution and upsampling backward kernels, which have no
   decomposition, are checked against the derivative of the model's forward,
-  but only for finite gradients. Next are Mathlib proofs of the
-  linear-algebra properties over $\mathbb{Q}$ or $\mathbb{R}$.
+  but only for finite gradients.
+\item The linear-algebra laws are proved over fields, which covers the
+  model's rational instance but not \texttt{Float}. Cholesky, QR, the
+  transposed solve and the spectral routines are not yet proved.
 \item \nm{run} hides \texttt{IO} behind a pure interface. That is sound only
   because the operations it wraps allocate a fresh result and mutate nothing.
 \item The backend is \texttt{Float64} on the CPU. Apple's GPU (MPS) has no
