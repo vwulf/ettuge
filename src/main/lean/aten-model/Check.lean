@@ -2686,11 +2686,158 @@ def m7Layers : List Case := [
 
 end M7
 
+/-! ## Tier M8: backward kernels with no Python decomposition
+
+Convolution's and upsampling's backwards are ATen kernels. Each is checked
+against the derivative of the model's forward (`Kernel.vjp`: the Jacobian's
+columns are the forward at unit tensors), and the model's own backward kernel
+is checked against the same derivative. -/
+
+section M8
+open Kernel
+
+/-- The model's kernel against the derivative: both raise, or close entries. -/
+def compareDeriv (kernel deriv : Except String (List (T Float))) (inputs : String) (extra : Float) : Outcome :=
+  match kernel, deriv with
+  | .error _, .error _ => .bothRaise
+  | .error e, .ok _ => .fail s!"model kernel raises \"{e}\", derivative returns; {inputs}"
+  | .ok _, .error e => .fail s!"derivative raises \"{e}\", model kernel returns; {inputs}"
+  | .ok ks, .ok ds => Id.run do
+    if ks.length != ds.length then return .fail s!"model kernel gives {ks.length} tensors, derivative {ds.length}; {inputs}"
+    let mut worst := 0.0
+    for (a, b) in ks.zip ds do
+      match compareT a b (extra := extra) with
+      | .error e => return .fail s!"model kernel vs derivative: {e}; {inputs}"
+      | .ok w => if w > worst then worst := w
+    return .agree worst
+
+structure KDraw where
+  /-- The derivative of the model's forward, `Kernel.vjp`. -/
+  deriv : Except String (List (T Float))
+  /-- The model's backward kernel. -/
+  kernel : Except String (List (T Float))
+  /-- libtorch's backward kernel. -/
+  torch : IO (Array Tensor)
+  inputs : String
+  extra : Float := 0.0
+
+/-- libtorch's kernel against the derivative, then the model's kernel against it. -/
+def kernelCase (name : String) (draw : M KDraw) : Case :=
+  ⟨name, "kernel", do
+    let r ← draw
+    match ← compareList r.deriv r.torch r.inputs (extra := r.extra) with
+    | .agree w =>
+      match compareDeriv r.kernel r.deriv r.inputs r.extra with
+      | .agree w' => return .agree (max w w')
+      | o => return o
+    | .bothRaise =>
+      return match r.kernel with
+        | .error _ => .bothRaise
+        | .ok _ => .fail s!"model kernel returns where the forward raises; {r.inputs}"
+    | o => return o⟩
+
+/-- A convolution backward with `k` spatial axes: grad_input, grad_weight and
+grad_bias, libtorch's through autograd (which calls `convolution_backward`). -/
+def convBwdCase (name : String) (k : Nat) (transposed : Bool)
+    (op : Tensor → Tensor → Option Tensor → Array Int64 → Array Int64 → Array Int64 → Array Int64 → Int64 → IO Tensor) : Case :=
+  kernelCase name do
+    -- most random geometries have a kernel wider than the padded input; redraw
+    -- up to 8 times for one the forward accepts, keeping one draw in ten as drawn
+    let keepBad ← coin 0.1
+    let mut drawn := none
+    for _ in [0:8] do
+      if drawn.isNone then
+        let g ← nat 1 2
+        let cin := g * (← nat 1 2)
+        let coutG ← nat 1 2
+        let x ← spatialInput k (maxS := if k == 3 then 4 else 6) (c := some cin)
+        let K ← (List.range k).mapM fun _ => nat 1 3
+        let w ← contTensor (if transposed then cin :: coutG :: K else (g * coutG) :: (cin / g) :: K)
+        let b ← contTensor [g * coutG]
+        let st ← ks k 1 2
+        let pd ← ks k 0 2
+        let dl ← ks k 1 2
+        let op' ← if transposed then (List.range k).mapM fun a => do
+            let s := st.getD a 1; let d := dl.getD a 1
+            if ← coin 0.05 then pure (max s d) else int 0 (max s d - 1)
+          else pure (List.replicate k 0)
+        let ok := (NN.convolution x w (some b) st pd dl transposed op' (Int.ofNat g)).toBool
+        if ok || keepBad then drawn := some (g, x, w, b, st, pd, dl, op')
+    let (g, x, w, b, st, pd, dl, op') ← match drawn with
+      | some d => pure d
+      | none => do
+        let x ← spatialInput k (c := some 1)
+        let w ← contTensor (if transposed then [1, 1] ++ List.replicate k 1 else [1, 1] ++ List.replicate k 1)
+        pure (1, x, w, ⟨[1], #[0.5]⟩, List.replicate k 1, List.replicate k 0, List.replicate k 1, List.replicate k 0)
+    let gi := Int.ofNat g
+    let inputs := s!"x : {x.shape}, w : {w.shape}, stride {st}, pad {pd}, dilation {dl}, out_pad {op'}, groups {g}"
+    let torch := fun (go : T Float) => autograd [(x, true), (w, true), (b, true)] go fun ts => do
+      op (← nth ts 0) (← nth ts 1) (some (← nth ts 2)) (ints st) (ints pd) (ints dl) (ints op') gi.toInt64
+    match NN.convolution x w (some b) st pd dl transposed op' gi with
+    | .error e => return { deriv := .error e, kernel := .error e, torch := torch ⟨[1], #[1.0]⟩, inputs }
+    | .ok y =>
+      let go ← contTensor y.shape
+      return { deriv := three (convolutionDerivative go x w st pd dl transposed op' gi),
+               kernel := three (convolutionBackward go x w st pd dl transposed op' gi),
+               torch := torch go, inputs := s!"g : {go.shape}, {inputs}",
+               extra := prodScale go w + prodScale go x + sumScale go }
+
+/-- An upsampling backward: libtorch's kernel called directly. -/
+def upBwdCase (name : String) (k : Nat) (linear : Bool)
+    (op : Tensor → Array Int64 → Array Int64 → Bool → IO Tensor) : Case :=
+  kernelCase name do
+    let x ← spatialInput k (maxS := if k == 3 then 4 else 6)
+    let x := if x.shape.length == k + 1 then x.withShape (1 :: x.shape) else x
+    let o ← ks k 1 (if k == 3 then 7 else 13)
+    let ac ← if linear then coin 0.5 else pure false
+    let inSize := toInts x.shape
+    let fwd := fun (x : T Float) => if linear then NN.upsampleLinear x k o ac else NN.upsampleNearest x k o
+    let inputs := s!"input_size {x.shape}, out {o}{if linear then s!", align_corners {ac}" else ""}"
+    match fwd x with
+    | .error e => return { deriv := .error e, kernel := .error e, torch := t1 (do op (← toTorch x) (ints o) (ints inSize) ac), inputs }
+    | .ok y =>
+      let go ← contTensor y.shape
+      return { deriv := one (upsampleDerivative fwd go inSize),
+               kernel := one (if linear then upsampleLinearBackward go k o inSize ac else upsampleNearestBackward go k o inSize),
+               torch := t1 (do op (← toTorch go) (ints o) (ints inSize) ac), inputs,
+               extra := sumScale go }
+
+def m8Kernels : List Case := [
+  convBwdCase "conv1d backward" 1 false fun x w b s p d _ g => Ops.conv1d x w b s p d g,
+  convBwdCase "conv2d backward" 2 false fun x w b s p d _ g => Ops.conv2d x w b s p d g,
+  convBwdCase "conv3d backward" 3 false fun x w b s p d _ g => Ops.conv3d x w b s p d g,
+  convBwdCase "conv_transpose1d backward" 1 true fun x w b s p d o g => Ops.conv_transpose1d x w b s p o g d,
+  convBwdCase "conv_transpose2d backward" 2 true fun x w b s p d o g => Ops.conv_transpose2d x w b s p o g d,
+  convBwdCase "conv_transpose3d backward" 3 true fun x w b s p d o g => Ops.conv_transpose3d x w b s p o g d,
+  upBwdCase "upsample_nearest1d_backward" 1 false fun g o i _ => Ops.upsample_nearest1d_backward g o i none,
+  upBwdCase "upsample_nearest2d_backward" 2 false fun g o i _ => Ops.upsample_nearest2d_backward g o i none none,
+  upBwdCase "upsample_nearest3d_backward" 3 false fun g o i _ => Ops.upsample_nearest3d_backward g o i none none none,
+  upBwdCase "upsample_linear1d_backward" 1 true fun g o i ac => Ops.upsample_linear1d_backward g o i ac none,
+  upBwdCase "upsample_bilinear2d_backward" 2 true fun g o i ac => Ops.upsample_bilinear2d_backward g o i ac none none,
+  upBwdCase "upsample_trilinear3d_backward" 3 true fun g o i ac => Ops.upsample_trilinear3d_backward g o i ac none none none,
+  -- the 3-d forwards the backwards differentiate
+  ⟨"upsample_nearest3d", "nn", do
+    let x ← spatialInput 3 (maxS := 4)
+    let x := if x.shape.length == 4 then x.withShape (1 :: x.shape) else x
+    let o ← ks 3 1 7
+    compare (NN.upsampleNearest x 3 o) (do Ops.upsample_nearest3d (← toTorch x) (ints o) none none none) s!"x : {x.shape}, out {o}"⟩,
+  ⟨"upsample_trilinear3d", "nn", do
+    let x ← spatialInput 3 (maxS := 4)
+    let x := if x.shape.length == 4 then x.withShape (1 :: x.shape) else x
+    let o ← ks 3 1 7
+    let ac ← coin 0.5
+    compare (NN.upsampleLinear x 3 o ac) (do Ops.upsample_trilinear3d (← toTorch x) (ints o) ac none none none)
+      s!"x : {x.shape}, out {o}, align_corners {ac}" (extra := 1e-14)⟩
+]
+
+end M8
+
 def allCases : List Case := elementwise ++ shapeOps ++ factories ++ m2Reductions ++ m2Indexing ++
   m3Cases ++ m3Conv ++ m3Resample ++ m3Losses ++ m4Products ++ m4Factor ++
   m5Activations ++ m5Pointwise ++ m5Reductions ++ m5Products ++ m5Losses ++ m5Norms ++ m5Shape ++
   m6Activations ++ m6Losses ++ m6Views ++ m6Norms ++
-  m7Activations ++ m7Losses ++ m7Norms ++ m7Layers
+  m7Activations ++ m7Losses ++ m7Norms ++ m7Layers ++
+  m8Kernels
 
 def main (args : List String) : IO UInt32 := do
   let seeds := (args.head? >>= String.toNat?).getD 40
@@ -2724,7 +2871,7 @@ def main (args : List String) : IO UInt32 := do
     if let some m := firstFail then failures := failures.push (c.name, m)
     groupStats := groupStats ++ [(c.group, if failed == 0 then 1 else 0, 1)]
   IO.println ""
-  for g in ["elementwise", "shape", "factory", "reduction", "indexing", "view", "nn", "loss", "linalg", "decomp", "decomp≡model", "backward"] do
+  for g in ["elementwise", "shape", "factory", "reduction", "indexing", "view", "nn", "loss", "linalg", "decomp", "decomp≡model", "backward", "kernel"] do
     let rows := groupStats.filter (·.1 == g)
     IO.println s!"{g}: {(rows.map (·.2.1)).foldl (· + ·) 0} of {rows.length} operations agree with libtorch"
   if !knowns.isEmpty then

@@ -1,4 +1,4 @@
-# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M7
+# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M8
 
 *Started Dec 16, 2026 · Vishwas · work in progress*
 
@@ -20,6 +20,7 @@
 - [10. Tier M5: PyTorch's decompositions](#s10)
 - [11. Tier M6: the backward decompositions](#s11)
 - [12. Tier M7: the rest of the backward table](#s12)
+- [13. Tier M8: backward kernels, against the forward's derivative](#s13)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
 <!-- section-index:end -->
@@ -28,7 +29,7 @@
 
 ProofFormer re-implemented Funcformer in Lean and then checked libtorch against it. This track does the same for libtorch's own operations. Each operation is written in Lean, following ATen's CPU kernel, and the model is checked against libtorch on random inputs. libtorch stays the implementation and keeps responsibility for float correctness and speed. The model says what each operation means, and the check says libtorch computes that.
 
-libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. Tier M5 then checks 58 of PyTorch's own decompositions, the Python rules a compiler uses to lower an operator to Core ATen, against libtorch and against the model; it found ten input domains where a decomposition computes something eager libtorch does not. Tier M6 does the same for 30 backward decompositions, against libtorch's backward kernels, and tier M7 for the 14 remaining ones a CPU training step reaches; it found that libtorch's max-pool backward writes outside its result. M2 is in [section 7](#s7), M3 in [section 8](#s8), M4 in [section 9](#s9), M5 in [section 10](#s10), M6 in [section 11](#s11) and M7, the rest of the backward table, in [section 12](#s12).
+libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. Tier M5 then checks 58 of PyTorch's own decompositions, the Python rules a compiler uses to lower an operator to Core ATen, against libtorch and against the model; it found ten input domains where a decomposition computes something eager libtorch does not. Tier M6 does the same for 30 backward decompositions, against libtorch's backward kernels, and tier M7 for the 14 remaining ones a CPU training step reaches; it found that libtorch's max-pool backward writes outside its result. M2 is in [section 7](#s7), M3 in [section 8](#s8), M4 in [section 9](#s9), M5 in [section 10](#s10), M6 in [section 11](#s11), M7, the rest of the backward table, in [section 12](#s12), and M8, the convolution and upsampling backward kernels checked against the derivative of the model's forward, in [section 13](#s13).
 
 ## 1. A tensor is an index function {#s1}
 
@@ -332,3 +333,43 @@ It found these:
 Outside these five, all 14 agree, nine of them bit for bit.
 
 Next on this track: checking the convolution and upsampling backward kernels against the derivative of the model's forward, and proofs of the linear-algebra properties with Mathlib.
+
+## 13. Tier M8: backward kernels, against the forward's derivative {#s13}
+
+Convolution and upsampling have no backward decomposition. Their backwards are ATen kernels: `convolution_backward`, `upsample_nearest{1,2,3}d_backward`, and `upsample_linear1d_backward`, `upsample_bilinear2d_backward` and `upsample_trilinear3d_backward`. With no Python to follow, the reference has to come from the model itself.
+
+Every one of these forwards is linear in each argument taken alone: convolution in its input (weight fixed), in its weight (input fixed) and in its bias, and upsampling in its input. The derivative of a linear map is the map, so column `k` of the Jacobian is the forward applied to the unit tensor `eₖ`, and the backward of an output gradient `g` is `grad[k] = ⟨g, f(eₖ)⟩`. `Kernel.vjp` computes exactly that from the model's forward and nothing else:
+
+```lean
+def vjp (f : T Float → Except String (T Float)) (s : List Nat) (g : T Float) :
+    Except String (T Float) := do
+  let mut d := Array.mkEmpty (numel s)
+  for k in [0:numel s] do
+    let col ← f (basis s k)
+    d := d.push (dot col.data g.data)
+  return ⟨s, d⟩
+```
+
+The input and weight gradients of convolution differentiate the bias-free convolution (the bias only shifts it), and the bias gradient differentiates `b ↦ convolution(0, 0, b)`. `Kernel.lean` also writes each backward directly, as the transpose of the forward's index rule: walk the outputs in row-major order and add `g[o]` times each coefficient the forward read into the entry it read it from. That is what the ATen kernels do, in their own order, and what a training step on the model would call.
+
+The check holds both to the derivative. libtorch's convolution kernels go through autograd on `conv1d` to `conv3d` and `conv_transpose1d` to `conv_transpose3d`, with all three gradients, since tch doesn't bind `convolution_backward`; the upsampling kernels are called directly. The 3-d upsampling forwards, which M3 hadn't checked, join the forward cases.
+
+```
+$ .lake/build/bin/aten-model-check 1000 kernel
+ok   kernel       conv1d backward            agree 991, both raise 9, max rel err 1.7e-13
+ok   kernel       conv2d backward            agree 981, both raise 19, max rel err 1.3e-12
+ok   kernel       conv3d backward            agree 966, both raise 34, max rel err 2.4e-12
+ok   kernel       conv_transpose1d backward  agree 983, both raise 17, max rel err 3.9e-13
+ok   kernel       conv_transpose2d backward  agree 972, both raise 28, max rel err 7.5e-13
+ok   kernel       conv_transpose3d backward  agree 946, both raise 54, max rel err 1.3e-12
+ok   kernel       upsample_nearest1d_backward agree 1000, both raise 0, max rel err 0
+ok   kernel       upsample_nearest2d_backward agree 1000, both raise 0, max rel err 0
+ok   kernel       upsample_nearest3d_backward agree 1000, both raise 0, max rel err 0
+ok   kernel       upsample_linear1d_backward agree 1000, both raise 0, max rel err 9.7e-14
+ok   kernel       upsample_bilinear2d_backward agree 1000, both raise 0, max rel err 4.1e-13
+ok   kernel       upsample_trilinear3d_backward agree 1000, both raise 0, max rel err 1.2e-12
+```
+
+All twelve agree, and this tier found no bugs. Nearest upsampling is bit for bit: each input gradient is a sum of copies of `g`, added in the same order. Convolution and linear upsampling agree to rounding, since libtorch sums through a matrix multiply; the worst is 2.4e-12 relative, within the tolerance scaled by the size of the terms. The kernels also agree on what they reject: both sides raise on the same geometries (a kernel wider than the padded input, output padding not smaller than stride or dilation).
+
+Two limits. Gradients are drawn finite: with ±∞ in `g`, the Jacobian's structural zeros become `0·∞ = NaN` on one side and not on the other, which says nothing about either kernel. And the check is only as strong as its tolerance, so it was tested against itself: perturbing one linear-interpolation weight by one part in 10⁷, or one term of `vjp`'s dot product, makes all twelve fail.
