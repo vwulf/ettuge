@@ -16,7 +16,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/d55badaf15dbb1eda965e4cf52bff8dbb257ad75/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/0a17761352513364b8859e9b3d8ef4bf16691033/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
@@ -97,7 +97,8 @@ rewriting lemma, the prose says ``by definition''.
 \paragraph{Two settings.} The theorems of \cref{part:block} that mention sums
 and permutations are stated over a commutative monoid or semiring and use
 Mathlib; they say nothing about \texttt{Float}, which is neither. So are the
-theorems of \cref{part:linalg}, which hold over any field. The remaining
+theorems of \cref{part:linalg}, which hold over any field, or over
+$\mathbb{R}$ for the routines that take square roots. The remaining
 theorems, including \nm{BlockT.run\_dense} and all of \cref{part:aten}, are
 in core Lean with no Mathlib. They are equations between programs, so they
 hold for \texttt{Float} too.
@@ -618,7 +619,8 @@ The results of this part are in the package \texttt{aten-model-proofs},
 which requires Mathlib and compiles aten-model's \texttt{Linalg.lean}
 unchanged. They are about the model's own code: the loops of
 \texttt{getrf}, \texttt{trsm} and \texttt{getrs}, run over a field instead of
-\texttt{Float}.
+\texttt{Float}, and of \texttt{potrf}, \texttt{geqrf}/\texttt{orgqr} and
+the Jacobi loops, run over $\mathbb{R}$.
 
 \section{Scalars and pivoting}
 
@@ -936,6 +938,172 @@ $|x|>0 = |y|$. Each corollary rewrites the instance and applies the general
 theorem.
 \end{proof}
 
+\section{The transposed solve}
+
+\begin{theorem}[transposed \texttt{getrs}]\label{thm:solveT}
+Let $A$ be $n\times n$ over $K$ with $\det A\ne0$. Then
+$X = \texttt{luSolveT}(\texttt{luFactor}(A), B)$ satisfies $A^\top X = B$.
+\lean{luSolveT\_mul}{aten-model-proofs/AtenModelProofs/SolveT.lean}{93}
+\end{theorem}
+\begin{proof}
+\texttt{luSolveT} (\src{aten-model/AtenModel/Linalg.lean}{164}) solves
+$U^\top Y = B$ (lower triangular, diagonal nonzero by \cref{lem:info}) and
+$L^\top Z = Y$ (upper triangular, unit diagonal) with the two solves of
+\cref{thm:tri}, then applies the recorded row swaps in reverse order. Undoing
+the swaps back to front applies $P^\top$'s inverse permutation
+(\nm{swapRows\_rev\_eq}, \nm{get\_swapRows\_rev}), so $X = PZ$. Then
+$A^\top X = U^\top L^\top P^\top P Z = U^\top L^\top Z = U^\top Y = B$, using
+$A = PLU$ from \cref{thm:plu}.
+\end{proof}
+
+\section{Square roots, Cholesky}
+
+Cholesky, QR and the Jacobi routines need more than a field. The model writes
+them over a scalar with a square root and sign tests (\nm{Sqrtish},
+\src{aten-model/AtenModel/Linalg.lean}{620}) and, for Jacobi, an absolute
+value, comparisons and two tolerances (\nm{Jacobish}, line 776). The theorems
+below take $\mathbb{R}$ with \texttt{Real.sqrt}, the tests $0<a$ and $0\le a$,
+$|a|$, and both tolerances $0$. On \texttt{Float} the instances give back the
+model's earlier code, which the check confirms: its output is unchanged.
+
+\begin{theorem}[Cholesky]\label{thm:chol}
+Let $A$ be a symmetric real $n\times n$ matrix. If \texttt{cholMat} returns
+$L$, then $L$ is lower triangular with a positive diagonal and $LL^\top = A$
+(and $U^\top U = A$ for the upper form). It returns a factor if and only if
+$A$ is positive definite.
+\lean{cholMat\_lower}{aten-model-proofs/AtenModelProofs/Chol.lean}{199}
+\lean{cholMat\_upper}{aten-model-proofs/AtenModelProofs/Chol.lean}{218}
+\lean{cholMat\_posDef, cholMat\_isSome\_iff}{aten-model-proofs/AtenModelProofs/Chol.lean}{363}
+\end{theorem}
+\begin{proof}
+\texttt{cholMat} (\src{aten-model/AtenModel/Linalg.lean}{650}) folds one
+column at a time. After $j$ columns the invariant (\nm{CholInv},
+\nm{cholFold\_inv}) says that $L$ is zero above the diagonal and in columns
+$\ge j$, that $L_{tt}>0$ for $t<j$, and that
+$\sum_{s\le t} L_{is}L_{ts} = A_{it}$ for $t<j$ and $t\le i$. Column $j$ sets
+$L_{jj} = \sqrt{A_{jj}-\sum_{t<j}L_{jt}^2}$ when that pivot is positive and
+$L_{ij} = (A_{ij}-\sum_{t<j} L_{it}L_{jt})/L_{jj}$ below it, which extends the
+invariant. At $j=n$ it is $LL^\top = A$ by symmetry (\nm{chol\_mul}).
+If $A$ is positive definite every pivot is positive (\nm{chol\_pivot\_pos}):
+let $L_j$ be the leading $j\times j$ block, invertible because its diagonal
+is positive, and $w$ solve $L_j^\top w = -\ell$, where $\ell$ is row $j$ of $L$
+left of the diagonal. For $x = (w,1,0,\ldots,0)$ one computes
+$x^\top A x = A_{jj}-\sum_t L_{jt}^2$, which is positive. Conversely
+$LL^\top$ with $L$ invertible is positive definite.
+\end{proof}
+
+\section{Householder QR}
+
+Write $v = \mathrm{rv}(i,vs)$ for the vector with $0$ above row $i$, $1$ at
+row $i$ and $vs$ below, and $H = I-\tau vv^\top$.
+
+\begin{lemma}[one reflector]\label{lem:larfg}
+Let \texttt{larfg}$(\alpha, x) = (\beta,\tau,vs)$ with $x$ of length $m-i-1$.
+Then $\tau^2\,v^\top v = 2\tau$, so $H$ is symmetric and $H^2=I$. For every
+column $y$ with $y_i=\alpha$ and $y_{i+1+r} = x_r$, $Hy$ keeps $y$'s rows
+above $i$, has $\beta$ at row $i$ and $0$ below.
+\lean{larfg\_spec}{aten-model-proofs/AtenModelProofs/QR.lean}{220}
+\lean{Hm\_mul\_self}{aten-model-proofs/AtenModelProofs/QR.lean}{170}
+\end{lemma}
+\begin{proof}
+Let $S = \sum x_r^2$. If $\sqrt S = 0$, then $x=0$, $\tau=0$ and $\beta=\alpha$:
+$H=I$. Otherwise $\beta = \mp\sqrt{\alpha^2+S}$ with the sign opposite to
+$\alpha$, so $\beta\ne0$, $\alpha-\beta\ne0$ and $\beta^2 = \alpha^2+S$;
+$\tau = (\beta-\alpha)/\beta$ and $vs = x/(\alpha-\beta)$. Then
+$v^\top v = 1 + S/(\alpha-\beta)^2$, and $(\alpha-\beta)^2 + S =
+2\beta(\beta-\alpha)$ gives $\tau v^\top v = 2$. Next
+$v^\top y = \alpha + S/(\alpha-\beta) = -\beta$, so
+$(Hy)_i = \alpha+\tau\beta = \beta$ and
+$(Hy)_{i+1+r} = x_r\bigl(1 + \tau\beta/(\alpha-\beta)\bigr) = 0$.
+$H^2 = I - 2\tau vv^\top + \tau^2 (v^\top v) vv^\top = I$.
+\end{proof}
+
+\begin{theorem}[QR]\label{thm:qr}
+For every real $m\times n$ matrix $A$, with $(T, hs) = \texttt{geqrf}(A)$,
+$k = \min(m,n)$, $R$ the upper triangle of $T$, and $Q = \texttt{orgqr}(hs)$:
+$QR = A$ and $Q^\top Q = I$, both with $Q$ of size $m\times m$ and
+$R$ of size $m\times n$ (\texttt{complete}) and with $Q$ of size $m\times k$
+and $R$ of size $k\times n$ (\texttt{reduced}).
+\lean{qr\_complete}{aten-model-proofs/AtenModelProofs/QR.lean}{488}
+\lean{qr\_reduced}{aten-model-proofs/AtenModelProofs/QR.lean}{500}
+\end{theorem}
+\begin{proof}
+The model applies a reflector to a column in place, reading $w = v^\top a_j$
+first; that is $a_j \mapsto Ha_j$ (\nm{toM\_applyReflector}). Let $T_t$ be
+the working array after $t$ steps, read with the stored reflectors (below the
+diagonal of columns $<t$) as zeros. The invariant
+$H_0\cdots H_{t-1}T_t = A$ (\nm{geqrf\_inv}) holds at $t=0$. Step $t$ fixes
+columns $<t$, which are zero from row $t$ down, so $H_t$ leaves them alone.
+It replaces column $t$ by $H_t$ of it, which is $(\ldots,\beta,0,\ldots)$ by
+\cref{lem:larfg}, and applies $H_t$ to the columns right of it. So
+$T_{t+1} = H_tT_t$, and $H_t^2=I$ extends the invariant. At $t=k$, $T_k$ is
+upper triangular. \texttt{orgqr} applies $H_{k-1}$ first to the identity's
+first columns, so it returns $H_0\cdots H_{k-1}E$ (\nm{orgqr\_eq}). A product
+of symmetric involutions is orthogonal. In the reduced case $E^\top E=I_k$, and
+$E R_k$ is $R$ padded with zero rows, which are zero anyway since $k=m$ or
+$k=n$.
+\end{proof}
+
+\section{Jacobi rotations}
+
+Let $J$ be the rotation in the $(p,q)$ plane with $J_{pp}=J_{qq}=c$,
+$J_{pq}=s$, $J_{qp}=-s$. If $c^2+s^2=1$ then $J^\top J = I$
+(\nm{Jm\_orth}, \src{aten-model-proofs/AtenModelProofs/Jacobi.lean}{94}), and
+the model's column loop multiplies by $J$ (\nm{toM\_rotCols\_fold}, line 155).
+
+\begin{lemma}[the \texttt{eigh} angle]\label{lem:angle}
+For $a_{pq}\ne0$, let $\theta = (a_{qq}-a_{pp})/(2a_{pq})$,
+$t = \operatorname{sign}(\theta)/(|\theta|+\sqrt{\theta^2+1})$,
+$c = 1/\sqrt{t^2+1}$ and $s = tc$. Then $t^2+2\theta t-1 = 0$, and for
+symmetric $A$ the model's in-place update of rows and columns $p$, $q$ is
+$J^\top AJ$, with zero at $(p,q)$.
+\lean{eigh\_t}{aten-model-proofs/AtenModelProofs/Jacobi.lean}{433}
+\lean{eigh\_rot\_facts}{aten-model-proofs/AtenModelProofs/Jacobi.lean}{453}
+\lean{eigh\_rot\_toM}{aten-model-proofs/AtenModelProofs/Jacobi.lean}{382}
+\end{lemma}
+\begin{proof}
+With $u=|\theta|$ and $r = \sqrt{u^2+1}$, $t_0 = 1/(u+r) = r-u$ satisfies
+$t_0^2+2ut_0-1 = r^2-u^2-1 = 0$, and the sign of $t$ matches $\theta$'s. So
+$a_{pq}(t^2-1)+t(a_{qq}-a_{pp}) = 0$. With $c^2(t^2+1) = 1$ this gives the
+entries of $J^\top AJ$: $(J^\top AJ)_{pq} = c^2(t(a_{pp}-a_{qq}) +
+(1-t^2)a_{pq}) = 0$, $(J^\top AJ)_{pp} = a_{pp}-ta_{pq}$ and
+$(J^\top AJ)_{qq} = a_{qq}+ta_{pq}$, which the model writes directly. The model
+updates the other rows with $\tau = s/(1+c)$, and $1-s\tau = c$ turns its
+formula into $c\,a_{rp}-s\,a_{rq}$ and $s\,a_{rp}+c\,a_{rq}$, the entries of
+$AJ$. It writes each one in both triangles, and the reads for row $r$ are not
+disturbed by the writes for other rows.
+\end{proof}
+
+\begin{theorem}[Jacobi invariants]\label{thm:jacobi}
+For a symmetric real $S$, after any number of sweeps of the model's
+\texttt{eigh}, $V^\top SV = A$ and $V^\top V = I$. If the loop stopped
+because a sweep rotated nothing, then $A$ is diagonal and $S = VDV^\top$ with
+$D$ the returned diagonal. For a real $m\times n$ $A$, after any number of
+sweeps of the one-sided SVD, $G = AV$ with $V^\top V = I$, so $A = GV^\top$.
+If that loop stopped, then $G$'s columns are pairwise orthogonal.
+\lean{eighSweeps\_inv}{aten-model-proofs/AtenModelProofs/Jacobi.lean}{563}
+\lean{eighSweeps\_diag, eighSweeps\_spectral}{aten-model-proofs/AtenModelProofs/Jacobi.lean}{630}
+\lean{hestenesSweeps\_inv}{aten-model-proofs/AtenModelProofs/Jacobi.lean}{208}
+\lean{hestenesSweeps\_factor}{aten-model-proofs/AtenModelProofs/Jacobi.lean}{657}
+\lean{hestenesSweeps\_orth}{aten-model-proofs/AtenModelProofs/Jacobi.lean}{264}
+\end{theorem}
+\begin{proof}
+Every step either skips, leaving the state unchanged, or rotates:
+$V\mapsto VJ$, and $A\mapsto J^\top AJ$ by \cref{lem:angle} (respectively
+$G\mapsto GJ$). The rotation for SVD has $c = 1/\sqrt{1+t^2}$ and $s = ct$,
+so $c^2+s^2 = 1$ for every $t$. So
+$(VJ)^\top S (VJ) = J^\top AJ$ and $A(VJ) = GJ$, and $J^\top J = I$ keeps $V$
+orthogonal. With tolerance $0$, \texttt{eigh}'s ``tiny'' branch needs
+$|a_{pq}|\le 0$ but runs only when $a_{pq}\ne0$, so it never runs. A sweep that
+rotates nothing therefore leaves the state unchanged and saw $a_{pq} = 0$ for
+every $p<q$; with $A$ symmetric, $A$ is diagonal, and $S = VAV^\top$ since
+$VV^\top = I$. For SVD the skip condition is $\langle g_p, g_q\rangle = 0$.
+\end{proof}
+
+Neither loop is proved to stop within its 100 sweeps. The \texttt{Float}
+wrappers (\nm{jacobiEigh}, \nm{hestenes}) then sort, a column permutation,
+and divide $G$'s columns by their norms; that part is not proved.
+
 All of the theorems in this part depend only on Lean's three standard axioms
 (propositional extensionality, choice and quotient soundness), which the
 package's CI checks with \texttt{\#print axioms}.
@@ -955,10 +1123,11 @@ package's CI checks with \texttt{\#print axioms}.
   states how ATen computes them, and the check compares.
 \item \textbf{libtorch itself.} The binding is an opaque function to Lean's
   logic; nothing about it is provable, only testable.
-\item \textbf{Linear algebra over floats, and the rest of it.} The laws of
-  \cref{part:linalg} are proved over fields; over \texttt{Float} only the
-  check against libtorch stands. Cholesky, QR, the transposed solve, and the
-  spectral routines (Jacobi \texttt{eigh} and SVD) are not proved.
+\item \textbf{Linear algebra over floats.} The laws of
+  \cref{part:linalg} are proved over fields or over $\mathbb{R}$; over
+  \texttt{Float} only the check against libtorch stands. That the Jacobi
+  loops converge within their sweep limit, and the \texttt{Float}-only
+  sorting of their outputs, are not proved.
 \item \textbf{Linearity of the forwards.} That the convolution and
   upsampling forwards are linear, which makes \nm{vjp} their derivative, is
   checked, not proved.
@@ -1001,7 +1170,15 @@ Every theorem and lemma in the Lean files this companion draws on, with a link t
 
 \paragraph{\texttt{aten-model-proofs/AtenModelProofs/Solve.lean}} \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L23}{\textsf{\textbf{triSolveVec\_eq}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L34}{\textsf{getElem!\_elimVec}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L50}{\textsf{size\_triStep}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L63}{\textsf{mem\_rest}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L67}{\textsf{\textbf{getElem!\_triStep}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L105}{\textsf{tc\_diag}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L111}{\textsf{\textbf{triSolveVec\_lower}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L172}{\textsf{\textbf{triSolveVec\_upper}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L245}{\textsf{\textbf{diag\_step}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L264}{\textsf{\textbf{info\_steps}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L301}{\textsf{\textbf{get\_triSolve}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L308}{\textsf{getElem!\_col}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L311}{\textsf{size\_col}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L313}{\textsf{\textbf{tc\_L}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L316}{\textsf{\textbf{tc\_U}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L324}{\textsf{\textbf{get\_swapRows}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L332}{\textsf{luFactor\_lu}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L335}{\textsf{luFactor\_piv}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L338}{\textsf{luFactor\_info}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L343}{\textsf{\textbf{det\_ne\_zero\_iff}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L361}{\textsf{\textbf{luSolve\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L410}{\textsf{\textbf{invMat\_spec}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L435}{\textsf{\textbf{invMat\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L439}{\textsf{\textbf{invMat\_eq\_none\_iff}}}.
 
-\paragraph{\texttt{aten-model-proofs/AtenModelProofs/Rat.lean}} \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L21}{\textsf{\textbf{fieldish\_rat}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L25}{\textsf{\textbf{ratAbs\_nonneg}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L28}{\textsf{\textbf{ratAbs\_pos}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L33}{\textsf{\textbf{ratAbs\_zero}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L37}{\textsf{\textbf{rat\_pivotOK}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L53}{\textsf{\textbf{rat\_luPLU\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L59}{\textsf{rat\_detMat\_eq\_det}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L63}{\textsf{rat\_detMat\_mul}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L68}{\textsf{rat\_detMat\_transpose}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L73}{\textsf{rat\_luSolve\_mul}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L79}{\textsf{rat\_invMat\_mul}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L84}{\textsf{\textbf{rat\_invMat\_eq\_none\_iff}}}.
+\paragraph{\texttt{aten-model-proofs/AtenModelProofs/SolveT.lean}} \href{\gh aten-model-proofs/AtenModelProofs/SolveT.lean\#L19}{\textsf{getD\_foldl\_swapRow}}, \href{\gh aten-model-proofs/AtenModelProofs/SolveT.lean\#L40}{\textsf{\textbf{swapRows\_rev\_eq}}}, \href{\gh aten-model-proofs/AtenModelProofs/SolveT.lean\#L47}{\textsf{pidxR\_pidx}}, \href{\gh aten-model-proofs/AtenModelProofs/SolveT.lean\#L62}{\textsf{\textbf{get\_swapRows\_rev}}}, \href{\gh aten-model-proofs/AtenModelProofs/SolveT.lean\#L69}{\textsf{size\_triSolve}}, \href{\gh aten-model-proofs/AtenModelProofs/SolveT.lean\#L74}{\textsf{tc\_Ut}}, \href{\gh aten-model-proofs/AtenModelProofs/SolveT.lean\#L86}{\textsf{tc\_Lt}}, \href{\gh aten-model-proofs/AtenModelProofs/SolveT.lean\#L93}{\textsf{\textbf{luSolveT\_mul}}}.
+
+\paragraph{\texttt{aten-model-proofs/AtenModelProofs/Rat.lean}} \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L21}{\textsf{\textbf{fieldish\_rat}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L25}{\textsf{\textbf{ratAbs\_nonneg}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L28}{\textsf{\textbf{ratAbs\_pos}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L33}{\textsf{\textbf{ratAbs\_zero}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L37}{\textsf{\textbf{rat\_pivotOK}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L53}{\textsf{\textbf{rat\_luPLU\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L59}{\textsf{rat\_detMat\_eq\_det}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L63}{\textsf{rat\_detMat\_mul}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L68}{\textsf{rat\_detMat\_transpose}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L73}{\textsf{rat\_luSolve\_mul}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L79}{\textsf{rat\_invMat\_mul}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L84}{\textsf{\textbf{rat\_invMat\_eq\_none\_iff}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L89}{\textsf{rat\_luSolveT\_mul}}.
+
+\paragraph{\texttt{aten-model-proofs/AtenModelProofs/Chol.lean}} \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L29}{\textsf{r\_zero}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L30}{\textsf{r\_one}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L31}{\textsf{r\_sqrt}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L32}{\textsf{r\_pos}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L33}{\textsf{r\_nonneg}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L34}{\textsf{r\_isZero}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L36}{\textsf{r\_foldl\_sum}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L42}{\textsf{r\_get\_build}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L46}{\textsf{r\_wf\_build}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L59}{\textsf{get\_cholInner}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L91}{\textsf{cholCol\_inv}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L161}{\textsf{\textbf{cholFold\_inv}}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L183}{\textsf{\textbf{chol\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L192}{\textsf{r\_toM\_transpose}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L199}{\textsf{\textbf{cholMat\_lower}}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L218}{\textsf{\textbf{cholMat\_upper}}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L240}{\textsf{chol\_block}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L265}{\textsf{\textbf{chol\_pivot\_pos}}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L342}{\textsf{cholFold\_some}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L363}{\textsf{\textbf{cholMat\_posDef}}}, \href{\gh aten-model-proofs/AtenModelProofs/Chol.lean\#L377}{\textsf{\textbf{cholMat\_isSome\_iff}}}.
+
+\paragraph{\texttt{aten-model-proofs/AtenModelProofs/QR.lean}} \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L25}{\textsf{getElem!\_eq\_getD}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L29}{\textsf{reflect\_w}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L48}{\textsf{get\_reflectInner}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L86}{\textsf{get\_reflectCol}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L108}{\textsf{wf\_reflectCol}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L114}{\textsf{get\_applyReflector}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L141}{\textsf{wf\_applyReflector}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L150}{\textsf{\textbf{toM\_applyReflector}}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L166}{\textsf{Hm\_transpose}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L170}{\textsf{\textbf{Hm\_mul\_self}}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L194}{\textsf{rv\_sum}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L207}{\textsf{foldl\_sq\_list}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L213}{\textsf{foldl\_sq}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L220}{\textsf{\textbf{larfg\_spec}}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L300}{\textsf{Hm\_mul\_of}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L324}{\textsf{push\_get\_lt}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L328}{\textsf{push\_get\_size}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L331}{\textsf{Hprod\_push}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L345}{\textsf{get\_foldl\_setcol}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L354}{\textsf{geqrfStep\_inv}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L428}{\textsf{\textbf{geqrf\_inv}}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L444}{\textsf{orgqr\_fold}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L455}{\textsf{\textbf{orgqr\_eq}}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L462}{\textsf{prod\_orth}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L468}{\textsf{Hprod\_orth}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L473}{\textsf{geqrf\_final}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L488}{\textsf{\textbf{qr\_complete}}}, \href{\gh aten-model-proofs/AtenModelProofs/QR.lean\#L500}{\textsf{\textbf{qr\_reduced}}}.
+
+\paragraph{\texttt{aten-model-proofs/AtenModelProofs/Jacobi.lean}} \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L27}{\textsf{j\_abs}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L28}{\textsf{j\_lt}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L29}{\textsf{j\_le}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L30}{\textsf{j\_tolEigh}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L31}{\textsf{j\_tolSvd}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L33}{\textsf{foldl\_inv}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L38}{\textsf{foldl\_inv\_mem}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L44}{\textsf{wf\_eye}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L46}{\textsf{toM\_eye}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L49}{\textsf{mem\_sweepPairs}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L61}{\textsf{mul\_Jm}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L86}{\textsf{Jt\_mul}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L94}{\textsf{\textbf{Jm\_orth}}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L120}{\textsf{get\_rotCols}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L133}{\textsf{wf\_rotCols}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L136}{\textsf{get\_rotCols\_fold}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L155}{\textsf{\textbf{toM\_rotCols\_fold}}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L163}{\textsf{wf\_rotCols\_fold}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L175}{\textsf{rot\_cs}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L184}{\textsf{hestenes\_rot}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L198}{\textsf{hestenesStep\_inv}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L208}{\textsf{\textbf{hestenesSweeps\_inv}}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L220}{\textsf{pair\_mem\_sweepPairs}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L223}{\textsf{colDot\_eq}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L226}{\textsf{hestenesStep\_flag}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L230}{\textsf{hestenes\_fold\_flag}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L235}{\textsf{hestenes\_fold\_still}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L264}{\textsf{\textbf{hestenesSweeps\_orth}}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L290}{\textsf{wf\_eighRotRow}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L296}{\textsf{get\_eighRotRow}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L319}{\textsf{get\_eighRotRow\_fold}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L382}{\textsf{\textbf{eigh\_rot\_toM}}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L433}{\textsf{\textbf{eigh\_t}}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L453}{\textsf{\textbf{eigh\_rot\_facts}}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L487}{\textsf{symm}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L495}{\textsf{eighRotV\_eq}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L502}{\textsf{wf\_eighRotRow\_fold}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L506}{\textsf{eigh\_rot\_inv}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L533}{\textsf{eighStep\_inv}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L563}{\textsf{\textbf{eighSweeps\_inv}}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L577}{\textsf{eighStep\_flag}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L581}{\textsf{eigh\_fold\_flag}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L585}{\textsf{eigh\_fold\_still}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L612}{\textsf{eighSweeps\_still}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L630}{\textsf{\textbf{eighSweeps\_diag}}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L646}{\textsf{\textbf{eighSweeps\_spectral}}}, \href{\gh aten-model-proofs/AtenModelProofs/Jacobi.lean\#L657}{\textsf{\textbf{hestenesSweeps\_factor}}}.
 
 }
 

@@ -18,7 +18,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean or C name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/d55badaf15dbb1eda965e4cf52bff8dbb257ad75/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/0a17761352513364b8859e9b3d8ef4bf16691033/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
@@ -68,7 +68,10 @@ decomposition, convolution's and upsampling's backwards, are checked against
 the derivative of the model's own forward, and agree. Finally, the model's
 linear algebra is proved correct over every field with Mathlib: $PLU=A$, the
 determinant, $AX=B$ and $AA^{-1}=I$ hold for every matrix, including over the
-rationals with the model's own scalar instance. The paper says which links are proved and which are tested, and
+rationals with the model's own scalar instance. Over the reals, Cholesky
+($LL^\top=A$, succeeding exactly on positive definite input), Householder QR
+($QR=A$, $Q^\top Q=I$) and the transposed solve are proved too. For the Jacobi
+eigenvalue and singular value loops, the invariants are proved. The paper says which links are proved and which are tested, and
 what that buys.
 \end{abstract}
 
@@ -110,7 +113,8 @@ The paper's contributions:
   that have none, checked against libtorch, with what the checks found
   (\cref{sec:model}); and Mathlib proofs that its LU, determinant, solve and
   inverse satisfy their defining laws for every matrix over any field
-  (\cref{sec:laws}).
+  (\cref{sec:laws}), and that Cholesky, QR and the transposed solve do over
+  $\mathbb{R}$, with the Jacobi loops' invariants (\cref{sec:laws2}).
 \end{enumerate}
 
 %=============================================================================
@@ -393,7 +397,9 @@ The work came in nine tiers, each one PR:
   reaches (\cref{sec:backward});
 \item[M8] the convolution and upsampling backward kernels, which have no
   decomposition, against the derivative of the forward (\cref{sec:kernels});
-\item[M9] Mathlib proofs of the linear-algebra laws (\cref{sec:laws}).
+\item[M9] Mathlib proofs of the linear-algebra laws (\cref{sec:laws});
+\item[M10--M13] the transposed solve, Cholesky, Householder QR and the Jacobi
+  invariants over $\mathbb{R}$ (\cref{sec:laws2}).
 \end{itemize}
 
 \subsection{The check}
@@ -691,6 +697,59 @@ against libtorch stands. A companion \cite{proofs} states every theorem of
 this section and of the index lemmas of \cref{sec:model} in mathematical
 notation, with its proof in prose, and indexes all of their helper lemmas.
 
+\subsection{Cholesky, QR and the spectral routines, proved}\label{sec:laws2}
+
+Tiers M10 to M13 extend the laws to the rest of the model's linear algebra.
+These routines need a square root, a sign test or an absolute value, so their
+code is now written over a scalar class that has them (\nm{Sqrtish},
+\src{aten-model/AtenModel/Linalg.lean}{620}; \nm{Jacobish}, line 776). Their
+loops are written as folds. On \texttt{Float} the code computes exactly what it
+did before: over 2,000 seeds the whole linear-algebra group of the check gives
+the same output before and after the change. The theorems are over
+$\mathbb{R}$ with \texttt{Real.sqrt}.
+
+\begin{itemize}[nosep]
+\item \textbf{The transposed solve} (M10). The transposed \texttt{getrs}
+  solves $U^\top Y = B$ and $L^\top Z = Y$, then applies the row swaps back to
+  front, and so solves $A^\top X = B$ for every invertible $A$
+  (\nm{luSolveT\_mul}, \src{aten-model-proofs/AtenModelProofs/SolveT.lean}{93}).
+\item \textbf{Cholesky} (M11). Whenever \texttt{potrf} returns $L$ for a
+  symmetric $A$, $L$ is lower triangular with a positive diagonal and
+  $LL^\top = A$ (\nm{cholMat\_lower},
+  \src{aten-model-proofs/AtenModelProofs/Chol.lean}{199}; $U^\top U = A$ for
+  the upper form, line 218). It succeeds exactly when $A$ is positive definite
+  (\nm{cholMat\_isSome\_iff}, line 377). If a pivot
+  $a_{jj}-\sum_k L_{jk}^2$ were not positive, then $x = (w,1,0,\dots)$, with $w$
+  solving $L_j^\top w = -\ell_j$, would give $x^\top A x \le 0$.
+\item \textbf{Householder QR} (M12). Each \texttt{larfg} reflector
+  $H = I-\tau vv^\top$ satisfies $\tau^2\,v^\top v = 2\tau$, so $H$ is
+  symmetric and $H^2=I$. It also sends its column to $(\dots,\beta,0,\dots,0)$
+  (\nm{larfg\_spec}, \src{aten-model-proofs/AtenModelProofs/QR.lean}{220}).
+  \texttt{geqrf} keeps $H_0\cdots H_{t-1}\,T_t = A$, where $T_t$ is the working
+  array with the stored reflectors read as zeros (\nm{geqrf\_inv}, line 428).
+  \texttt{orgqr} multiplies the reflectors out (\nm{orgqr\_eq}, line 455). So
+  $QR = A$ and $Q^\top Q = I$, with $R$ upper triangular, in both modes
+  (\nm{qr\_complete}, \nm{qr\_reduced}, lines 488 and 500).
+\item \textbf{Jacobi \texttt{eigh} and SVD} (M13). With tolerance $0$, each
+  step multiplies by a plane rotation $J$ with $J^\top J=I$
+  (\nm{Jm\_orth}, \src{aten-model-proofs/AtenModelProofs/Jacobi.lean}{94}).
+  For \texttt{eigh}, the step's $t$ solves $t^2+2\theta t-1=0$
+  (\nm{eigh\_t}, line 433), and that equation makes the model's in-place
+  update equal to $J^\top A J$ with a zero at $(p,q)$
+  (\nm{eigh\_rot\_toM}, line 382). So after any number of sweeps
+  $V^\top S V = A$ with $V$ orthogonal (\nm{eighSweeps\_inv}, line 563). If the
+  loop stops because a sweep rotated nothing, $A$ is diagonal and $S = VDV^\top$
+  (\nm{eighSweeps\_spectral}, line 646). For the one-sided SVD, $G = AV$
+  with $V$ orthogonal, so $A = GV^\top$ (\nm{hestenesSweeps\_factor},
+  line 657). Once the loop stops, the columns of $G$ are pairwise orthogonal
+  (\nm{hestenesSweeps\_orth}, line 264). Neither loop is proved to converge
+  within its 100 sweeps. The \texttt{Float} wrappers then sort, which only
+  permutes columns, and divide $G$'s columns by their norms.
+\end{itemize}
+
+The package now states 35 headline theorems, and every one of them depends only on the three
+standard axioms.
+
 %=============================================================================
 \section{Limitations and next steps}\label{sec:limits}
 %=============================================================================
@@ -705,9 +764,11 @@ notation, with its proof in prose, and indexes all of their helper lemmas.
   The convolution and upsampling backward kernels, which have no
   decomposition, are checked against the derivative of the model's forward,
   but only for finite gradients.
-\item The linear-algebra laws are proved over fields, which covers the
-  model's rational instance but not \texttt{Float}. Cholesky, QR, the
-  transposed solve and the spectral routines are not yet proved.
+\item The linear-algebra laws are proved over fields, and Cholesky, QR and
+  the Jacobi routines over $\mathbb{R}$; none of it covers \texttt{Float}.
+  That the Jacobi loops converge within their sweep limit, and the
+  \texttt{Float}-only sorting of eigenvalues and singular values, are not
+  proved.
 \item \nm{run} hides \texttt{IO} behind a pure interface. That is sound only
   because the operations it wraps allocate a fresh result and mutate nothing.
 \item The backend is \texttt{Float64} on the CPU. Apple's GPU (MPS) has no
