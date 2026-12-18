@@ -18,7 +18,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean or C name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/eafd5467ff4b278e50ecfeb65abb44f23603a9f0/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/2b3353e8bce53566d18b59f8dfa849285b35b376/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
@@ -61,7 +61,8 @@ and checks every one against libtorch on random inputs; all agree, 174 of
 them bit for bit. Writing them turned up behaviours the documentation does
 not state. It also rewrites 58 of PyTorch's decompositions over the model and
 finds ten input domains where what a compiler runs differs from eager
-libtorch. The paper says which links are proved and which are tested, and
+libtorch, and 30 backward decompositions, where libtorch's own kernel turns
+out to use a single-precision constant in double arithmetic. The paper says which links are proved and which are tested, and
 what that buys.
 \end{abstract}
 
@@ -98,8 +99,8 @@ The paper's contributions:
   without Mathlib (\cref{sec:backend}).
 \item A chain from libtorch to the proved definition: which links are theorems
   and which are checks, with the numbers (\cref{sec:chain}).
-\item A Lean model of 304 of libtorch's Core ATen operations and 58 of its
-  decompositions, checked against libtorch, with what the checks found
+\item A Lean model of 304 of libtorch's Core ATen operations, 58 of its
+  decompositions and 30 of its backward decompositions, checked against libtorch, with what the checks found
   (\cref{sec:model}).
 \end{enumerate}
 
@@ -364,7 +365,7 @@ no data. Scalar functions are written the way ATen computes them: \nm{fmod}
 exactly, by Sterbenz subtraction (\src{aten-model/AtenModel/Scalar.lean}{53}),
 \nm{expm1} and \nm{log1p} with Kahan's trick, and \nm{round} to even.
 
-The operations came in five tiers, each one PR:
+The operations came in six tiers, each one PR:
 \begin{itemize}[nosep]
 \item[M1] elementwise functions, 32 shape operations and 9 factories;
 \item[M2] reductions, scans, sorting, gather and scatter, advanced indexing,
@@ -376,7 +377,8 @@ The operations came in five tiers, each one PR:
   solvers built on them, and Jacobi methods for \nm{eigh} and the SVD;
 \item[M5] 58 decompositions from \texttt{torch.\_decomp} and
   \texttt{torch.\_refs} \cite{decomp}, rewritten line by line over the
-  model's operations.
+  model's operations;
+\item[M6] 30 backward decompositions (\cref{sec:backward}).
 \end{itemize}
 
 \subsection{The check}
@@ -412,11 +414,13 @@ M4 linear algebra & 48 & 48 & 8 \\
 \midrule
 M5 decompositions against libtorch & 58 & 58$^\ast$ & 23 \\
 M5 decompositions against the model & 48 & 48 & 43 \\
+M6 backward decompositions against libtorch & 30 & 30$^\dagger$ & 12 \\
 \bottomrule
 \end{tabular}
 \caption{aten-model against libtorch 2.15.0 on the CPU, 1,000 seeds per
-operation; a 3,000-seed run also agrees everywhere, and CI runs 500.
-$^\ast$Outside ten documented input domains (\cref{sec:decomp}).}
+operation (3,000 for M5 and M6); a 3,000-seed run also agrees everywhere,
+and CI runs 500. $^\ast$Outside ten documented input domains
+(\cref{sec:decomp}). $^\dagger$Outside seven (\cref{sec:backward}).}
 \label{tab:model}
 \end{table}
 
@@ -484,6 +488,40 @@ domains, counts what falls in them as a known divergence, and fails on any
 other disagreement. A compiled model whose inputs reach one of them computes a
 different function from the eager one.
 
+\subsection{Backward formulas}\label{sec:backward}
+
+A compiled training step also lowers its backward graph through
+decompositions. M6 rewrites 30 of them the same way
+(\texttt{AtenModel/Backward.lean}): the pointwise activation backwards, the
+loss backwards, the view backwards through \texttt{slice\_scatter},
+\texttt{select\_scatter} and \texttt{diagonal\_scatter},
+\texttt{embedding\_dense\_backward}, the softmax and log-softmax backwards
+(\src{aten-model/AtenModel/Backward.lean}{259}), and the layer-norm and
+batch-norm backwards. Each is checked against libtorch's eager backward: 25
+call ATen's backward kernel through torchproof, and the rest, including the
+four kernels \texttt{tch} does not bind, go through autograd, running the forward operation and then
+$\sum(y\cdot g)$\texttt{.backward()}, which hands the operation's backward
+exactly $g$. All 30 agree, 12 bit for bit, outside seven documented
+domains, over 3,000 seeds. The findings:
+\begin{itemize}[nosep]
+\item libtorch's \texttt{hardsigmoid\_backward} multiplies by
+  \texttt{1.0f/6.0f}, a single-precision constant, even for doubles, so its
+  gradients are $2.98\times10^{-8}$ relative off $g/6$. The decomposition
+  (\src{aten-model/AtenModel/Backward.lean}{112}) uses the double $1/6$ and
+  is the more accurate of the two.
+\item Six backward decompositions are a \texttt{where} on a comparison, and a
+  comparison with NaN is false, so at a NaN input they take the other branch:
+  elu and hardswish give a finite gradient where eager gives NaN, hardtanh
+  gives $g$ where eager gives 0, logit with \texttt{eps} gives 0 where eager
+  gives NaN, and smooth-$\ell_1$ multiplies by $\mathrm{sign}(\mathrm{NaN})=0$.
+\item \texttt{mish\_backward} with an infinite gradient at $x\approx-745$:
+  the decomposition's derivative stays subnormal, so the result is $\pm\infty$,
+  while eager's rounds to 0 and gives NaN.
+\end{itemize}
+Elsewhere the worst differences are $2.4\times10^{-8}$ in
+\texttt{native\_batch\_norm\_backward}, where $x-\text{mean}$ cancels, and
+$1.1\times10^{-10}$ in the softmax backward.
+
 \subsection{What is proved}
 
 The proofs are about indices: an operation reads the entries its rule says, a
@@ -512,10 +550,9 @@ as the textbook one; proving the properties for every matrix needs Mathlib.
   Only the seven operations of the backend are tied to proved code; the 304
   operations of aten-model are tied to a model whose index rules are proved
   but whose arithmetic is only checked.
-\item aten-model covers 58 of about 700 registered decompositions. Backward
-  formulas (\texttt{*\_backward}), checked against libtorch's autograd, are
-  the next tier and are in review. Convolution, pooling and upsampling
-  backwards follow, then Mathlib proofs of the linear-algebra properties over
+\item aten-model covers 88 of about 700 registered decompositions.
+  Convolution, pooling and upsampling backwards are next, checked through
+  libtorch's autograd, then Mathlib proofs of the linear-algebra properties over
   $\mathbb{Q}$ or $\mathbb{R}$.
 \item \nm{run} hides \texttt{IO} behind a pure interface. That is sound only
   because the operations it wraps allocate a fresh result and mutate nothing.
