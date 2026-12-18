@@ -32,7 +32,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: [no-magic, minilean, pingala, madhava, bhaskara, proofformer]
+        pkg: [no-magic, minilean, pingala, madhava, bhaskara, proofformer, proofformer-torch]
+        include:
+          # Pages that call libtorch while they elaborate: their sources include
+          # ProofFormer's core and torchproof, which live outside the package.
+          - pkg: proofformer-torch
+            extra: "src/main/lean/proofformer/ProofFormer/**"
+            extra2: "src/main/lean/torchproof/**"
     defaults:
       run:
         working-directory: src/main/lean/${{ matrix.pkg }}
@@ -47,8 +53,8 @@ jobs:
         run: |
           # The shared LeanTeX package is part of every page that uses #math, so a
           # change to it must re-render those pages too.
-          echo "src=${{ hashFiles(format('src/main/lean/{0}/**', matrix.pkg), 'src/main/lean/leantex/**') }}" >> "$GITHUB_OUTPUT"
-          echo "deps=${{ hashFiles(format('src/main/lean/{0}/lake-manifest.json', matrix.pkg), format('src/main/lean/{0}/lean-toolchain', matrix.pkg), format('src/main/lean/{0}/lakefile.toml', matrix.pkg)) }}" >> "$GITHUB_OUTPUT"
+          echo "src=${{ hashFiles(format('src/main/lean/{0}/**', matrix.pkg), 'src/main/lean/leantex/**', matrix.extra || 'src/main/lean/leantex/**', matrix.extra2 || 'src/main/lean/leantex/**') }}" >> "$GITHUB_OUTPUT"
+          echo "deps=${{ hashFiles(format('src/main/lean/{0}/lake-manifest.json', matrix.pkg), format('src/main/lean/{0}/lean-toolchain', matrix.pkg), format('src/main/lean/{0}/lakefile.toml', matrix.pkg), format('src/main/lean/{0}/lakefile.lean', matrix.pkg)) }}" >> "$GITHUB_OUTPUT"
 
       - name: Restore rendered pages
         id: html
@@ -79,13 +85,33 @@ jobs:
             !${{ env.PKG_DIR }}/.lake/packages/mathlib/.lake
           key: literate-lake-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
 
+      # Packages whose pages call libtorch (they require torchproof) need its shim.
+      - name: Restore libtorch and the torchproof shim
+        if: steps.html.outputs.cache-hit != 'true' && hashFiles(format('src/main/lean/{0}/scripts/literate.sh', matrix.pkg)) != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            src/main/lean/torchproof/.lake/libtorch
+            src/main/lean/torchproof/.lake/tch
+            src/main/lean/torchproof/.lake/shim
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
+          restore-keys: torchproof-shim-v1-
+
+      - name: Build the torchproof shim
+        if: steps.html.outputs.cache-hit != 'true' && hashFiles(format('src/main/lean/{0}/scripts/literate.sh', matrix.pkg)) != ''
+        working-directory: src/main/lean/torchproof
+        run: ./scripts/build-shim.sh
+
       - name: Render
         if: steps.html.outputs.cache-hit != 'true'
         run: |
           if grep -q '"name": *"mathlib"' lake-manifest.json; then lake exe cache get; fi
           # Projects with a math index: build, then write math-index.js for the module pages.
           if [ -f scripts/math_index.lean ]; then lake build && lake build +LeanTeX.Index && lake env lean scripts/math_index.lean; fi
-          out=$(lake query :literateHtml | tail -n 1)
+          # Packages whose pages need native libraries at elaboration time render
+          # through their own script (it prints the output directory last).
+          if [ -x scripts/literate.sh ]; then out=$(scripts/literate.sh | tail -n 1); else
+          out=$(lake query :literateHtml | tail -n 1); fi
           echo "Verso output: $out"
           mkdir -p "$OUT_DIR"
           cp -R "$out"/. "$OUT_DIR"/

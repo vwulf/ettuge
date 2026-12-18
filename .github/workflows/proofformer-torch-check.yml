@@ -64,7 +64,7 @@ jobs:
         working-directory: src/main/lean/torchproof
         run: ./scripts/build-shim.sh
 
-      - name: Build
+      - name: Build (also elaborates the literate pages, whose checkpoints call libtorch)
         run: lake build
 
       - name: Check the torch backend against the proved code
