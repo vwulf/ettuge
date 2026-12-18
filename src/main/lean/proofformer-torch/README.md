@@ -29,6 +29,47 @@ Results on the cloud container's CPU:
 | gradients vs the tape (relative) | 7.7e-16 |
 | one block of 64 tokens, d = 32 | Flat 22 ms, Torch 4 ms (5 runs) |
 
+## Literate pages: ProofFormer on libtorch, end to end
+
+Rendered at [ProofFormer on libtorch](https://vwulf.github.io/ettuge/FP/proofformer-torch-literate/)
+by Verso from `ProofFormerTorchPages/`. Every number on them is computed by
+libtorch while Lean elaborates the page, and each section ends at a
+`## Checkpoint:` with `#guard`s, so `lake build` fails if a claim stops holding.
+
+- `EndToEnd`: every lowering on torch. The vector block against `Block.run`, a
+  block on a tree as a block on its leaves (`Shaped.toVec`), the continuous block
+  on Chebyshev coefficients (`CSeq.blockT`), and the teacher–student AdamW run of
+  `ProofFormer.Train` with torch's autograd, which matches the tape's loss curve
+  to `1e-15`.
+- `FaithfulSoftmax`: the paper's exercise 8. The softmax of the continuous block
+  taken on the node grid with Fejér quadrature weights, against the post's
+  coefficient-wise softmax and a 400-node reference. The coefficient-wise kernel's
+  rows integrate to up to 2.2 instead of 1 and its output stays 0.41 off at every
+  `n`; the faithful one converges spectrally, to `3e-15` at `n = 32`.
+- `InnerProductError`: the paper's exercise 9. `⟨a, b⟩_W` in double precision
+  (ProofFormer's loop and torch's BLAS) against its exact rational value, with
+  the `γ_{2n+2}` bound. Worst observed errors are 2–12 units against bounds of
+  10–130.
+
+The code the pages run is in `ProofFormerTorch/` (`Lowered`, `Faithful`,
+`DotError`, `Fmt`).
+
+### How the pages call libtorch at build time
+
+`lean` can only run an `@[extern]` function while elaborating if the compiled
+code is loaded. torchproof's library (and this package's, and ProofFormer's
+core) are therefore `precompileModules := true`: Lake builds each as a shared
+library linked to the shim and hands it to `lean` through the module setup.
+Verso's `verso-literate` re-elaborates each page but ignores those libraries, so
+`scripts/literate.sh` renders once, reruns it per page with the libraries in
+`LD_PRELOAD`, and renders again. The Pages workflow uses that script for this
+package.
+
+One thing to know when writing pages: the backend's operations are pure, and
+Lean computes a closed pure value once and shares it. A libtorch leaf
+accumulates gradients in place, so leaves for training must be made in `IO`
+(`BlockT.leavesOfFlat`), or a second run inherits the first one's gradients.
+
 ## No Mathlib
 
 ProofFormer's tensor modules are core Lean, but its package requires Mathlib
@@ -40,8 +81,9 @@ lakefile compiles the modules it imports straight from `../proofformer`
 
 ```bash
 (cd ../torchproof && ./scripts/build-shim.sh)   # libtorch and the shim, once
-lake build
+lake build                                      # also elaborates the pages
 .lake/build/bin/proofformer-torch-check
+scripts/literate.sh                             # the HTML site (Linux)
 ```
 
 ## Next

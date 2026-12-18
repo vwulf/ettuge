@@ -7,9 +7,6 @@ builds `.lake/shim/libtorchproof`, which every executable links against. -/
 
 package torchproof
 
-@[default_target]
-lean_lib TorchProof
-
 /-- Link flags for the shim, and an rpath so executables find it (and, through
 it, libtorch) without `LD_LIBRARY_PATH`. -/
 def shimLinkArgs : Array String :=
@@ -18,6 +15,11 @@ def shimLinkArgs : Array String :=
     #[s!"-L{shim}", "-ltorchproof", s!"-Wl,-rpath,{shim}"]
   else
     #[s!"-L{shim}", "-ltorchproof", s!"-Wl,-rpath,{shim}", "-Wl,--allow-shlib-undefined"]
+
+@[default_target]
+lean_lib TorchProof where
+  precompileModules := true
+  moreLinkArgs := shimLinkArgs
 
 /-- Regenerates `TorchProof/Ops.lean` and `ffi/ops.cpp` from tch's
 `torch_api_generated.cpp`. Needs no libtorch. -/

@@ -1,0 +1,21 @@
+# Verso literate-site configuration (`lake query :literateHtml`).
+landing_page = "ProofFormerTorchPages.EndToEnd"
+hide_commands = ["import"]
+show_output = ["#eval", "#check", "#print"]
+docstrings_as_text = true
+
+[[targets]]
+library = "ProofFormerTorchPages"
+
+[order_children]
+"ProofFormerTorchPages" = [
+  "ProofFormerTorchPages.EndToEnd",
+  "ProofFormerTorchPages.FaithfulSoftmax",
+  "ProofFormerTorchPages.InnerProductError",
+]
+
+[metadata]
+title = "ProofFormer on libtorch"
+description = "ProofFormer lowered onto libtorch through torchproof, end to end, with the paper's exercises 8 (a faithful softmax) and 9 (rounding error of the Chebyshev inner product), as literate Lean whose numbers libtorch computed at build time"
+name = "proofformer-torch"
+version = "0.1.0"
