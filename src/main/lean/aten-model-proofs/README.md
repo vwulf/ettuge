@@ -13,6 +13,10 @@ stays core Lean and torchproof isn't pulled in.
   (`none` exactly when `det A = 0`).
 - `SolveT.lean`: `luSolveT_mul` (`Aᵀ·X = B` for invertible `A`: the transposed
   `getrs`, which undoes the row swaps back to front).
+- `Chol.lean` (M11): over ℝ (`Real.sqrt`, `0 < a`), `cholMat_lower`/`_upper`
+  (`L·Lᵀ = A`, `L` lower triangular with a positive diagonal, for symmetric `A`),
+  `cholMat_posDef` (never fails on a positive definite matrix) and
+  `cholMat_isSome_iff` (succeeds exactly when `A` is positive definite).
 - `Rat.lean`: the model's `Fieldish Rat` instance is `ℚ`'s field with `ratAbs`
   pivoting, and every law above restated for it.
 

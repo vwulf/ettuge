@@ -19,3 +19,7 @@ open AtenModel.Linalg.Proofs
 #print axioms rat_invMat_mul
 #print axioms rat_invMat_eq_none_iff
 #print axioms rat_luSolveT_mul
+#print axioms cholMat_lower
+#print axioms cholMat_upper
+#print axioms cholMat_posDef
+#print axioms cholMat_isSome_iff

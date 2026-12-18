@@ -616,20 +616,40 @@ def triangularSolve (b a : T Float) (upper transpose unit : Bool) : Except Strin
 
 /-! ## Cholesky -/
 
+/-- A scalar with a square root and a positivity test, for Cholesky. -/
+class Sqrtish (α : Type) extends Fieldish α where
+  sqrt : α → α
+  /-- `a > 0`. -/
+  pos : α → Bool
+
+instance : Sqrtish Float where
+  sqrt := Float.sqrt
+  pos a := a > 0.0
+
+section Chol
+variable {β : Type} [Sqrtish β]
+
+/-- Column `j` of `potrf`, given the columns before it: `none` if the pivot
+`aⱼⱼ − Σₖ Lⱼₖ²` is not positive. -/
+def cholCol (src : Nat → Nat → β) (n : Nat) (l : Mat β) (j : Nat) : Option (Mat β) :=
+  let ajj := src j j - (List.range j).foldl (fun s k => s + l.get j k * l.get j k) Fieldish.zero
+  if !Sqrtish.pos ajj then none
+  else
+    let d := Sqrtish.sqrt ajj
+    let l := l.set j j d
+    let r := Fieldish.one / d
+    some <| (List.range' (j + 1) (n - (j + 1))).foldl
+      (fun l i => l.set i j ((src i j - (List.range j).foldl (fun s k => s + l.get i k * l.get j k) Fieldish.zero) * r)) l
+
 /-- `potrf` on the lower triangle of `a` (the upper triangle, transposed, when
-`upper`): `none` if a pivot `aⱼⱼ − Σ Lⱼₖ²` is not positive. -/
-def cholMat (a : Mat Float) (n : Nat) (upper : Bool) : Option (Mat Float) := Id.run do
+`upper`): column by column, stopping with `none` at the first pivot that is
+not positive. -/
+def cholMat (a : Mat β) (n : Nat) (upper : Bool) : Option (Mat β) :=
   let src (i j : Nat) := if upper then a.get j i else a.get i j
-  let mut l : Mat Float := Mat.build n n fun _ _ => 0.0
-  for j in [0:n] do
-    let ajj := src j j - (List.range j).foldl (fun s k => s + l.get j k * l.get j k) 0.0
-    if !(ajj > 0.0) then return none
-    let d := ajj.sqrt
-    l := l.set j j d
-    let r := 1.0 / d
-    for i in [j + 1:n] do
-      l := l.set i j ((src i j - (List.range j).foldl (fun s k => s + l.get i k * l.get j k) 0.0) * r)
-  return some (if upper then l.transpose n n else l)
+  ((List.range n).foldl (fun l j => l.bind (cholCol src n · j)) (some (Mat.build n n fun _ _ => Fieldish.zero))).map
+    fun l => if upper then l.transpose n n else l
+
+end Chol
 
 def cholesky (a : T Float) (upper : Bool) : Except String (T Float) := do
   let n ← square "linalg.cholesky" a
