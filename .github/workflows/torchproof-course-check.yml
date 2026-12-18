@@ -1,0 +1,65 @@
+name: torchproof-course — Coursera coursework on libtorch, against the graders (CPU)
+
+# Builds torchproof's shim, then src/main/lean/torchproof-course, whose literate
+# pages check every assignment against its grader's values (fixtures/*.json)
+# with #guard while Lean elaborates them. No Python runs here.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/torchproof-course/**"
+      - "src/main/lean/torchproof/**"
+      - ".github/workflows/torchproof-course-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/torchproof-course/**"
+      - "src/main/lean/torchproof/**"
+      - ".github/workflows/torchproof-course-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: src/main/lean/torchproof-course
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/torchproof-course
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Restore libtorch and the compiled shim
+        id: shim
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            src/main/lean/torchproof/.lake/libtorch
+            src/main/lean/torchproof/.lake/tch
+            src/main/lean/torchproof/.lake/shim
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
+          restore-keys: torchproof-shim-v1-
+
+      - name: Fetch libtorch and build the shim
+        working-directory: src/main/lean/torchproof
+        run: ./scripts/build-shim.sh
+
+      - name: Build (elaborates the pages; each checkpoint calls libtorch and checks a grader value)
+        run: lake build
