@@ -16,7 +16,7 @@
 %   \src{Module}{line}  -> src/main/lean/proofformer/ProofFormer/Module.lean#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/fd22a67202cffe76116ef9b9e578d27d9bbf5ffd/src/main/lean/proofformer/ProofFormer/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/7493310325915cea1b77397b68098b3fc57c7743/src/main/lean/proofformer/ProofFormer/}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\leanref[1]{\hfill(#1)}
@@ -108,14 +108,16 @@ bracketing); the generic dot product and matrix--vector product are the
 usual ones; attention ignores the order of its keys and values, and a whole
 transformer block is permutation-equivariant; and in the continuous case the
 closed-form Chebyshev weight matrix that the implementation uses computes the
-$L^2$ inner product on $[-1,1]$ exactly. We say precisely what is not proved
+$L^2$ inner product on $[-1,1]$ exactly; and a block on any tree, read at its
+leaves, is the same block on the vector of leaves, and so the block written
+against a tensor interface. We say precisely what is not proved
 (floating point, and the approximation of ReLU and softmax by truncated
 series) and end with exercises that extend the development.
 \end{abstract}
 
 \paragraph{How to read the links.}
 The small \src{Basic}{50} tags link to the Lean source on GitHub, pinned to
-commit \texttt{062236f}; names in sans serif, such as \nm{zip\_assoc}, are the
+commit \texttt{7493310}; names in sans serif, such as \nm{zip\_assoc}, are the
 Lean names. The executable part (\texttt{Basic}, \texttt{Instances},
 \texttt{Cheb}, \texttt{Demo}) is core Lean~4.36 \cite{lean4}; the proofs
 (\texttt{Proofs/*}) use Mathlib \cite{mathlib20}, except those about trees,
@@ -716,6 +718,164 @@ and that the dot product reproduces $\int x^2 = \frac23$ and
 $\int x^4 = \frac25$ (\src{Demo}{51}--55).
 
 %=============================================================================
+\section{Lowering to tensors}\label{sec:lowering}
+%=============================================================================
+
+A tensor library knows only dense arrays. To run a block over trees on it, the
+block has to reach the library as a block over vectors. This section says when
+that is exact. Then it connects the vector block to a block written against a
+tensor interface. The torchproof paper \cite{torchproof} implements that
+interface with libtorch.
+
+\subsection{Lowerings}
+
+\begin{definition}[Lowering]\label{def:lowering}
+For applicatives $F$ and $G$, a \emph{lowering} is a family of maps
+$\varphi : F\,A\to G\,A$ that commutes with $\map$ and $\pair$:
+$\varphi(h\fmap x) = h\fmap\varphi(x)$ and
+$\varphi(\pair(a,b)) = \pair(\varphi\,a,\varphi\,b)$.
+\leanref{\src{Lower}{37}}
+\end{definition}
+
+\begin{lemma}[softmax]\label{lem:lower-softmax}
+If $\counit_F(x) = \counit_G(\varphi\,x)$ for scalar containers $x$, then
+$\varphi(\soft_s(x)) = \soft_s(\varphi\,x)$.
+\leanref{\src{Lower}{46}}
+\end{lemma}
+\begin{proof}
+$\soft_s$ is two $\map$s around one counit (\cref{def:softmax}). The maps
+commute with $\varphi$, and the counit is preserved by hypothesis.
+\end{proof}
+
+\begin{theorem}[Lowering a block]\label{thm:lower-block}
+Let $\varphi$ be a lowering that preserves the counit on model vectors,
+$\counit_F(x) = \counit_G(\varphi\,x)$ for $x : F\,(D\,A)$. Let the two
+softmaxes correspond, $\varphi\circ\sigma_F = \sigma_G\circ\varphi$. Then for
+every block and every $xs : F\,(D\,A)$,
+\[
+  \varphi(\run_{\sigma_F}(xs)) = \run_{\sigma_G}(\varphi\,xs).
+\]
+\leanref{\src{Lower}{54}}
+\end{theorem}
+\begin{proof}
+Unfold \cref{def:block,def:attention}. The block touches its sequence
+container only through $\map$, $\pair$, the counit inside $\mulMM$, and the
+softmax. Each commutes with $\varphi$: the first two by definition, the
+counit by hypothesis, and the softmax by assumption. Push $\varphi$ inward
+through every one of them, using $\map\,f\circ\map\,g = \map\,(f\circ g)$ in
+$G$.
+\end{proof}
+
+No other property of $F$ or $G$ is used. In particular, $\varphi$ need not
+be injective, and neither container needs to be lawful.
+
+\subsection{Trees of a fixed shape}
+
+The shape of a tree is the tree with its leaves erased,
+$\mathsf{shape}(t) = \map\,(\lambda\_.\,())\,t$ (\src{Lower}{73}). If $a$ and
+$b$ have the same shape, no refinement happens: $\zip(a,b)$ has that shape,
+and its leaves are the leaves of $a$ and $b$ zipped as lists
+(\nm{shape\_zip}, \nm{leaves\_zip}, \src{Lower}{93}, \src{Lower}{107}).
+Both follow by induction on $a$. A shape mismatch at a leaf is impossible, and
+at a node the leaf counts of the left children agree, which is what list
+$\zip$ over a concatenation needs.
+
+\begin{definition}[Shaped trees]
+For a shape $s$, $\mathsf{Shaped}_s\,A$ is the type of trees of shape $s$.
+$\map$ and $\zip$ keep the shape (the latter by the lemma above), and
+$\pure\,a$ is $s$ with every leaf $a$. So $\mathsf{Shaped}_s$ is an
+applicative, and its counit sums the leaves like $\Tree$'s.
+\leanref{\src{Lower}{135}, \src{Lower}{145}}
+\end{definition}
+
+A block run on any tree $t$ stays inside $\mathsf{Shaped}_{\mathsf{shape}(t)}$,
+because every container it builds comes from $t$ by $\map$ and self-$\pair$.
+Two lowerings leave $\mathsf{Shaped}_s$. The first, $\mathsf{val}$, forgets
+the shape and lands in $\Tree$ (\src{Lower}{159}). Both operations are the
+tree's own, so it is a lowering by definition, and it preserves the counit by
+definition. The second, $\mathsf{toVec}$, reads the leaves left to right into
+$\Vect{\ell}$, where $\ell$ is the number of leaves of $s$
+(\src{Lower}{185}). It commutes with $\map$ because
+$\mathsf{leaves}(\map\,f\,t) = \map\,f\,(\mathsf{leaves}\,t)$. It commutes
+with $\pair$ because the leaves of a pair are the pairs of leaves
+(\nm{leaves\_pair}, \src{Lower}{176}).
+
+\begin{lemma}[The counits agree]\label{lem:lower-counit}
+In a commutative monoid, for $x : \mathsf{Shaped}_s\,A$, the tree counit
+equals the vector counit of its leaves. The same holds for
+$x : \mathsf{Shaped}_s\,(\Vect d\,A)$, coordinate by coordinate.
+\leanref{\src{Proofs/Lower}{43}, \src{Proofs/Lower}{48}}
+\end{lemma}
+\begin{proof}
+The tree counit adds bottom-up, $\sumv(\node\,l\,r) = \sumv\,l + \sumv\,r$.
+By induction it is the sum of the list of leaves (\nm{Tree.sum\_eq\_sum\_leaves},
+\src{Proofs/Lower}{17}). The vector counit adds the same entries left to
+right from $0$, which is the same list sum (\nm{sum\_leavesVec},
+\src{Proofs/Lower}{37}). For vectors, coordinate $j$ of a sum of vectors is
+the sum of the coordinates $j$ (\nm{Tree.get\_sum}, \src{Proofs/Lower}{22}),
+and $\mathsf{toVec}$ commutes with the map that takes coordinate $j$. That
+reduces it to the scalar case.
+\end{proof}
+
+Associativity and a unit are needed here: the tree adds
+$(a+b)+(c+d)$, and the vector adds $((0+a)+b)+c)+d$. That is why this lemma
+uses Mathlib and the lowering itself does not.
+
+\begin{theorem}[Trees on vectors]\label{thm:tree-vec}
+Over a commutative semiring, for every block, scale $s$ and tree
+$t : \Tree\,(\Vect d\,A)$,
+\[
+  \mathsf{leaves}\big(\run_{\soft_s}(t)\big)
+  = \run_{\soft_s}\big(\mathsf{leaves}(t)\big),
+\]
+where the right side runs the block on the vector of leaves.
+\leanref{\src{Proofs/Lower}{75}}
+\end{theorem}
+\begin{proof}
+View $t$ as an element of $\mathsf{Shaped}_{\mathsf{shape}(t)}$. By
+\cref{thm:lower-block} with $\mathsf{val}$, the block on the shaped tree is
+the block on $t$ (\nm{block\_run\_val}, \src{Lower}{205}). By
+\cref{thm:lower-block} with $\mathsf{toVec}$, whose counit hypotheses are
+\cref{lem:lower-counit} and whose softmaxes correspond by
+\cref{lem:lower-softmax}, its leaves are the block on the vector of leaves
+(\nm{block\_run\_toVec}, \src{Proofs/Lower}{64}).
+\end{proof}
+
+This answers the first part of \cref{ex:tree-vec}. Distributions do not lower
+this way: their $\pair$ is the independent product, so two distributions on
+$n$ points pair to one on $n^2$.
+
+\subsection{The block on a tensor interface}
+
+A tensor library has whole-array operations and no $\pair$. The interface
+$\mathsf{Backend}\,T\,A$ (\src{Tensor}{61}) has tensors $T\,s$ indexed by
+their shape $s$. Its seven operations are: an affine layer ($xW^\top$, as in
+\texttt{F.linear}), adding a bias, adding tensors, ReLU, the scores $qk^\top$,
+a softmax along rows, and the mix $av$. The block is written once against it
+(\nm{BlockT.run}, \src{Tensor}{104}). The reference instance
+$\mathsf{Dense}\,A$ represents a tensor of shape $[n,d]$ as a
+$\Vect n\,(\Vect d\,A)$, and uses the generic operations of this paper as its
+operations.
+
+\begin{theorem}[The tensor block on $\mathsf{Dense}$]\label{thm:run-dense}
+For every scalar type $A$ (no algebraic laws assumed), every block, scale $s$
+and $xs : \Vect n\,(\Vect d\,A)$, the tensor block on $\mathsf{Dense}\,A$
+computes $\run_{\soft_s}(xs)$, with $\relu$ as the activation. So it is
+permutation-equivariant, by \cref{thm:block}.
+\leanref{\src{Tensor}{176}, \src{Proofs/Tensor}{18}}
+\end{theorem}
+\begin{proof}
+Unfold both blocks entry by entry. The affine layer and bias add up to
+$\lin$'s run, and adding tensors is the $\pair$-then-add of the residual
+connection (\nm{Dense.linear\_run}, \nm{Dense.add\_pair}). The remaining
+operations are the same generic $\mulMV$, $\soft$ and $\mulMM$.
+\end{proof}
+
+\Cref{thm:run-dense,thm:tree-vec} together say that a block on any tree,
+read at its leaves, is the tensor block on the reference backend. The
+torchproof paper checks the libtorch backend against that reference.
+
+%=============================================================================
 \section{Running it}\label{sec:running}
 %=============================================================================
 
@@ -737,8 +897,7 @@ $\CVec$, $n=8$ & $x\mapsto(\sin 3x,\ x^2)$ & at $x=-0.5$: $(-0.961,0.116)$; at $
 
 That the tree gives the same answer as the vector is not a coincidence:
 self-attention pairs a tree with itself, so no refinement happens, and the
-counit sums the same leaves. It is, however, only observed, not proved
-(\cref{ex:tree-vec}).
+counit sums the same leaves. \Cref{thm:tree-vec} proves it.
 
 %=============================================================================
 \section{Limitations}\label{sec:limits}
@@ -750,11 +909,11 @@ counit sums the same leaves. It is, however, only observed, not proved
   is proved.
 \item \emph{Approximation.} The ReLU, MLP and softmax steps of the
   continuous block are approximations whose error is not bounded here.
-\item \emph{Training.} There is no automatic differentiation, so the
-  Poisson experiment of the post is not reproduced. The intended next stage
-  is a Lean binding to libtorch in the style of tch-rs \cite{tch}, with the
-  definitions here as the specification it is tested against. TorchLean
-  \cite{torchlean} and SciLean \cite{scilean} are the existing Lean
+\item \emph{Training.} The repository now has a reverse-mode tape and a Lean
+  binding to libtorch built on the C shim of tch-rs \cite{tch}. Both are
+  checked against the definitions here \cite{torchproof}, but no theorem
+  covers gradients, and the Poisson experiment of the post is not reproduced.
+  TorchLean \cite{torchlean} and SciLean \cite{scilean} are the existing Lean
   alternatives.
 \item \emph{Scope.} A single head, no layer normalisation, no positional
   encoding, no masking, as in the post. Directed acyclic graphs, mentioned in
@@ -787,10 +946,10 @@ State and prove \cref{thm:dot} for $\mulMM$: on vectors it is
 \end{exercise}
 
 \begin{exercise}\label{ex:tree-vec}
-Let $\mathsf{leaves}(t)$ be the list of leaves of a tree. Prove that for
-self-attention on a tree $t$, the leaves of the output are the output of
-self-attention on $\mathsf{leaves}(t)$ as a vector (\cref{sec:running}). Is
-the same true when queries and keys come from trees of different shapes?
+\Cref{thm:tree-vec} shows that for self-attention on a tree $t$, the leaves
+of the output are the output of self-attention on $\mathsf{leaves}(t)$ as a
+vector. Is the same true when queries and keys come from trees of different
+shapes?
 \end{exercise}
 
 \begin{exercise}
@@ -944,6 +1103,11 @@ The mathlib Community.
 \newblock The Lean mathematical library.
 \newblock In \emph{CPP 2020}, pages 367--381. ACM, 2020.
 
+\bibitem{torchproof}
+V.~Srinivasan.
+\newblock torchproof: libtorch from Lean, checked against proofs.
+\newblock Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf}.
+
 \bibitem{tch}
 L.~Mazare.
 \newblock tch-rs: Rust bindings for the C++ API of PyTorch.
@@ -1003,8 +1167,39 @@ Result & Lean name & Source \\
 \Cref{thm:intT} & \nm{integral\_T} & \src{Proofs/Cheb}{104}\\
 \Cref{thm:intTT} & \nm{integral\_T\_mul\_T} & \src{Proofs/Cheb}{149}\\
 \Cref{thm:exact} & \nm{CFun.integral\_eval\_mul\_eval}, \nm{CFun.dot\_toCVec} & \src{Proofs/Cheb}{176}\\
+\Cref{lem:lower-softmax} & \nm{Lowering.softmax\_eq} & \src{Lower}{46}\\
+\Cref{thm:lower-block} & \nm{Lowering.block\_run} & \src{Lower}{54}\\
+\Cref{lem:lower-counit} & \nm{counit\_scalar}, \nm{counit\_vec} & \src{Proofs/Lower}{43}\\
+\Cref{thm:tree-vec} & \nm{Tree.block\_run\_leaves} & \src{Proofs/Lower}{75}\\
+\Cref{thm:run-dense} & \nm{BlockT.run\_dense}, \nm{BlockT.run\_dense\_perm} & \src{Tensor}{176}\\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\paragraph{Index of every theorem.} The table lists the results stated above.
+Below is every theorem and lemma in the Lean sources (84 in all), with a link;
+names in bold appear in the text, the others are helper lemmas. A name with a
+namespace prefix in Lean is listed by its last component.
+
+{\footnotesize\raggedright
+\paragraph{\texttt{Instances}} \href{\gh Instances.lean\#L38}{\textsf{get\_ofFn}}, \href{\gh Instances.lean\#L41}{\textsf{\textbf{ext}}}, \href{\gh Instances.lean\#L47}{\textsf{ofFn\_get}}, \href{\gh Instances.lean\#L67}{\textsf{\textbf{get\_map}}}, \href{\gh Instances.lean\#L70}{\textsf{\textbf{get\_pure}}}, \href{\gh Instances.lean\#L73}{\textsf{\textbf{get\_seq}}}, \href{\gh Instances.lean\#L77}{\textsf{get\_pair}}, \href{\gh Instances.lean\#L81}{\textsf{get\_add}}, \href{\gh Instances.lean\#L84}{\textsf{get\_zero}}.
+
+\paragraph{\texttt{Tensor}} \href{\gh Tensor.lean\#L159}{\textsf{\textbf{add\_pair}}}, \href{\gh Tensor.lean\#L163}{\textsf{\textbf{linear\_run}}}, \href{\gh Tensor.lean\#L176}{\textsf{\textbf{run\_dense}}}.
+
+\paragraph{\texttt{Lower}} \href{\gh Lower.lean\#L46}{\textsf{\textbf{softmax\_eq}}}, \href{\gh Lower.lean\#L54}{\textsf{\textbf{block\_run}}}, \href{\gh Lower.lean\#L75}{\textsf{shape\_leaf}}, \href{\gh Lower.lean\#L76}{\textsf{shape\_node}}, \href{\gh Lower.lean\#L78}{\textsf{shape\_map}}, \href{\gh Lower.lean\#L82}{\textsf{shape\_shape}}, \href{\gh Lower.lean\#L87}{\textsf{leaves\_map}}, \href{\gh Lower.lean\#L93}{\textsf{\textbf{shape\_zip}}}, \href{\gh Lower.lean\#L107}{\textsf{\textbf{leaves\_zip}}}, \href{\gh Lower.lean\#L126}{\textsf{length\_leaves\_eq}}, \href{\gh Lower.lean\#L142}{\textsf{\textbf{ext}}}, \href{\gh Lower.lean\#L151}{\textsf{tree\_map}}, \href{\gh Lower.lean\#L154}{\textsf{tree\_pair}}, \href{\gh Lower.lean\#L164}{\textsf{length\_leaves}}, \href{\gh Lower.lean\#L171}{\textsf{get\_leavesVec}}, \href{\gh Lower.lean\#L176}{\textsf{\textbf{leaves\_pair}}}, \href{\gh Lower.lean\#L197}{\textsf{toList\_leavesVec}}, \href{\gh Lower.lean\#L205}{\textsf{\textbf{block\_run\_val}}}.
+
+\paragraph{\texttt{Proofs/Vec}} \href{\gh Proofs/Vec.lean\#L26}{\textsf{\textbf{foldl\_add\_eq}}}, \href{\gh Proofs/Vec.lean\#L33}{\textsf{sumFn\_eq}}, \href{\gh Proofs/Vec.lean\#L36}{\textsf{\textbf{sum\_eq}}}, \href{\gh Proofs/Vec.lean\#L38}{\textsf{counit\_eq}}, \href{\gh Proofs/Vec.lean\#L40}{\textsf{\textbf{foldl\_get}}}, \href{\gh Proofs/Vec.lean\#L49}{\textsf{\textbf{get\_sum}}}, \href{\gh Proofs/Vec.lean\#L56}{\textsf{\textbf{dot\_eq}}}, \href{\gh Proofs/Vec.lean\#L60}{\textsf{\textbf{get\_mulMV}}}, \href{\gh Proofs/Vec.lean\#L69}{\textsf{get\_perm}}, \href{\gh Proofs/Vec.lean\#L72}{\textsf{map\_perm}}, \href{\gh Proofs/Vec.lean\#L75}{\textsf{pair\_perm}}, \href{\gh Proofs/Vec.lean\#L78}{\textsf{sum\_perm}}, \href{\gh Proofs/Vec.lean\#L83}{\textsf{sum\_perm\_vec}}, \href{\gh Proofs/Vec.lean\#L98}{\textsf{\textbf{softmax\_perm}}}, \href{\gh Proofs/Vec.lean\#L110}{\textsf{\textbf{attention\_perm\_keys}}}, \href{\gh Proofs/Vec.lean\#L121}{\textsf{\textbf{attention\_perm}}}, \href{\gh Proofs/Vec.lean\#L132}{\textsf{\textbf{run\_perm}}}.
+
+\paragraph{\texttt{Proofs/Tree}} \href{\gh Proofs/Tree.lean\#L17}{\textsf{map\_leaf}}, \href{\gh Proofs/Tree.lean\#L18}{\textsf{map\_node}}, \href{\gh Proofs/Tree.lean\#L21}{\textsf{map\_id'}}, \href{\gh Proofs/Tree.lean\#L26}{\textsf{map\_map}}, \href{\gh Proofs/Tree.lean\#L31}{\textsf{zip\_leaf\_left}}, \href{\gh Proofs/Tree.lean\#L34}{\textsf{zip\_leaf\_right}}, \href{\gh Proofs/Tree.lean\#L37}{\textsf{zip\_node\_node}}, \href{\gh Proofs/Tree.lean\#L40}{\textsf{zip\_map\_left}}, \href{\gh Proofs/Tree.lean\#L49}{\textsf{zip\_map\_right}}, \href{\gh Proofs/Tree.lean\#L59}{\textsf{\textbf{zip\_assoc}}}.
+
+\paragraph{\texttt{Proofs/Dist}} \href{\gh Proofs/Dist.lean\#L17}{\textsf{\textbf{ext}}}, \href{\gh Proofs/Dist.lean\#L20}{\textsf{items\_pure}}, \href{\gh Proofs/Dist.lean\#L22}{\textsf{items\_map}}, \href{\gh Proofs/Dist.lean\#L25}{\textsf{items\_seq}}.
+
+\paragraph{\texttt{Proofs/Cheb}} \href{\gh Proofs/Cheb.lean\#L45}{\textsf{\textbf{dot\_eq}}}, \href{\gh Proofs/Cheb.lean\#L49}{\textsf{chebTPair\_eq}}, \href{\gh Proofs/Cheb.lean\#L62}{\textsf{\textbf{chebT\_eq}}}, \href{\gh Proofs/Cheb.lean\#L67}{\textsf{integral\_eval\_derivative}}, \href{\gh Proofs/Cheb.lean\#L72}{\textsf{intervalIntegrable\_eval}}, \href{\gh Proofs/Cheb.lean\#L77}{\textsf{\textbf{integral\_U}}}, \href{\gh Proofs/Cheb.lean\#L86}{\textsf{T\_eval\_neg\_one\_nat}}, \href{\gh Proofs/Cheb.lean\#L92}{\textsf{\textbf{integral\_U'}}}, \href{\gh Proofs/Cheb.lean\#L104}{\textsf{\textbf{integral\_T}}}, \href{\gh Proofs/Cheb.lean\#L149}{\textsf{\textbf{integral\_T\_mul\_T}}}, \href{\gh Proofs/Cheb.lean\#L170}{\textsf{eval\_eq}}, \href{\gh Proofs/Cheb.lean\#L176}{\textsf{\textbf{integral\_eval\_mul\_eval}}}, \href{\gh Proofs/Cheb.lean\#L197}{\textsf{\textbf{dot\_toCVec}}}, \href{\gh Proofs/Cheb.lean\#L210}{\textsf{\textbf{softmax\_attention\_perm}}}.
+
+\paragraph{\texttt{Proofs/Lower}} \href{\gh Proofs/Lower.lean\#L17}{\textsf{\textbf{sum\_eq\_sum\_leaves}}}, \href{\gh Proofs/Lower.lean\#L22}{\textsf{\textbf{get\_sum}}}, \href{\gh Proofs/Lower.lean\#L29}{\textsf{sum\_fin\_getElem}}, \href{\gh Proofs/Lower.lean\#L37}{\textsf{\textbf{sum\_leavesVec}}}, \href{\gh Proofs/Lower.lean\#L43}{\textsf{\textbf{counit\_scalar}}}, \href{\gh Proofs/Lower.lean\#L48}{\textsf{\textbf{counit\_vec}}}, \href{\gh Proofs/Lower.lean\#L64}{\textsf{\textbf{block\_run\_toVec}}}, \href{\gh Proofs/Lower.lean\#L75}{\textsf{\textbf{block\_run\_leaves}}}.
+
+\paragraph{\texttt{Proofs/Tensor}} \href{\gh Proofs/Tensor.lean\#L18}{\textsf{\textbf{run\_dense\_perm}}}.
+
+}
 
 \end{document}
