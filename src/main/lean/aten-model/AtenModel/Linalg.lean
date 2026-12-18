@@ -770,42 +770,125 @@ def householderProduct (a tau : T Float) : Except String (T Float) := do
 
 /-! ## Symmetric eigenvalues and singular values (Jacobi) -/
 
+/-- A scalar for the Jacobi routines: an absolute value, comparisons, and the
+relative tolerances below which an off-diagonal entry or a column product
+counts as zero. -/
+class Jacobish (α : Type) extends Sqrtish α where
+  abs : α → α
+  /-- `a < b`. -/
+  lt : α → α → Bool
+  /-- `a ≤ b`. -/
+  le : α → α → Bool
+  /-- `eigh`'s tolerance (`1e-18` on `Float`). -/
+  tolEigh : α
+  /-- `svd`'s tolerance (`1e-16` on `Float`). -/
+  tolSvd : α
+
+instance : Jacobish Float where
+  abs := Float.abs
+  lt a b := a < b
+  le a b := a ≤ b
+  tolEigh := 1e-18
+  tolSvd := 1e-16
+
+section Jacobi
+variable {β : Type} [Jacobish β]
+open Fieldish Sqrtish Jacobish
+
+/-- The `(p, q)` pairs of one cyclic sweep, `p < q`, row by row. -/
+def sweepPairs (n : Nat) : List (Nat × Nat) :=
+  (List.range n).flatMap fun p => (List.range' (p + 1) (n - (p + 1))).map fun q => (p, q)
+
+/-- `eigh`'s update of row and column `r` for a rotation in the `(p, q)` plane. -/
+def eighRotRow (p q : Nat) (sn tau : β) (a : Mat β) (r : Nat) : Mat β :=
+  if r != p && r != q then
+    let g := a.get r p
+    let h := a.get r q
+    let gp := g - sn * (h + g * tau)
+    let hq := h + sn * (g - h * tau)
+    (((a.set r p gp).set p r gp).set r q hq).set q r hq
+  else a
+
+/-- `eigh`'s update of row `r` of the eigenvector matrix. -/
+def eighRotV (p q : Nat) (sn tau : β) (v : Mat β) (r : Nat) : Mat β :=
+  let g := v.get r p
+  let h := v.get r q
+  (v.set r p (g - sn * (h + g * tau))).set r q (h + sn * (g - h * tau))
+
+/-- One Jacobi rotation of `eigh`, zeroing `a[p][q]`; the flag records whether
+anything was rotated in this sweep. -/
+def eighStep (n : Nat) (st : Mat β × Mat β × Bool) (pq : Nat × Nat) : Mat β × Mat β × Bool :=
+  let a := st.1
+  let p := pq.1
+  let q := pq.2
+  let apq := a.get p q
+  if isZero apq then st
+  else if le (abs apq) (tolEigh * abs (a.get p p)) && le (abs apq) (tolEigh * abs (a.get q q)) then
+    ((a.set p q zero).set q p zero, st.2.1, st.2.2)
+  else
+    let theta := (a.get q q - a.get p p) / ((one + one) * apq)
+    let t0 := one / (abs theta + sqrt (theta * theta + one))
+    let t := if lt theta zero then -t0 else t0
+    let c := one / sqrt (t * t + one)
+    let sn := t * c
+    let tau := sn / (one + c)
+    let a := a.set p p (a.get p p - t * apq)
+    let a := a.set q q (a.get q q + t * apq)
+    let a := (a.set p q zero).set q p zero
+    ((List.range n).foldl (eighRotRow p q sn tau) a,
+      (List.range n).foldl (eighRotV p q sn tau) st.2.1, true)
+
+/-- Up to 100 cyclic sweeps, stopping after one that rotates nothing. The flag
+is "stopped". -/
+def eighSweeps (s : Mat β) (n : Nat) : Mat β × Mat β × Bool :=
+  (List.range 100).foldl (fun st _ =>
+    if st.2.2 then st
+    else
+      let r := (sweepPairs n).foldl (eighStep n) (st.1, st.2.1, false)
+      (r.1, r.2.1, !r.2.2)) (s, Mat.eye n, false)
+
+/-- `hestenes`' column products. -/
+def colDot (g : Mat β) (m p q : Nat) : β := (List.range m).foldl (fun s r => s + g.get r p * g.get r q) zero
+
+/-- Rotate columns `p`, `q` of `x` (rows `0…k−1`) by `(c, s)`. -/
+def rotCols (p q : Nat) (c s : β) (x : Mat β) (r : Nat) : Mat β :=
+  let a := x.get r p
+  let b := x.get r q
+  (x.set r p (c * a - s * b)).set r q (s * a + c * b)
+
+/-- One rotation of `hestenes`, making columns `p` and `q` of `g` orthogonal. -/
+def hestenesStep (m n : Nat) (st : Mat β × Mat β × Bool) (pq : Nat × Nat) : Mat β × Mat β × Bool :=
+  let g := st.1
+  let p := pq.1
+  let q := pq.2
+  let al := colDot g m p p
+  let be := colDot g m q q
+  let ga := colDot g m p q
+  if isZero ga || le (abs ga) (tolSvd * sqrt (al * be)) then st
+  else
+    let zeta := (be - al) / ((one + one) * ga)
+    let t0 := one / (abs zeta + sqrt (one + zeta * zeta))
+    let t := if lt zeta zero then -t0 else t0
+    let c := one / sqrt (one + t * t)
+    let s := c * t
+    ((List.range m).foldl (rotCols p q c s) g, (List.range n).foldl (rotCols p q c s) st.2.1, true)
+
+/-- Up to 100 sweeps of `hestenes`, stopping after one that rotates nothing. -/
+def hestenesSweeps (a : Mat β) (m n : Nat) : Mat β × Mat β × Bool :=
+  (List.range 100).foldl (fun st _ =>
+    if st.2.2 then st
+    else
+      let r := (sweepPairs n).foldl (hestenesStep m n) (st.1, st.2.1, false)
+      (r.1, r.2.1, !r.2.2)) (a, Mat.eye n, false)
+
+end Jacobi
+
 /-- Cyclic Jacobi on a symmetric matrix: eigenvalues ascending, and the
 eigenvectors as columns. -/
-def jacobiEigh (s : Mat Float) (n : Nat) : Array Float × Mat Float := Id.run do
-  let mut a := s
-  let mut v : Mat Float := Mat.eye n
-  for _ in [0:100] do
-    let mut rotated := false
-    for p in [0:n] do
-      for q in [p + 1:n] do
-        let apq := a.get p q
-        if apq == 0.0 then continue
-        if apq.abs ≤ 1e-18 * (a.get p p).abs && apq.abs ≤ 1e-18 * (a.get q q).abs then
-          a := (a.set p q 0.0).set q p 0.0
-          continue
-        rotated := true
-        let theta := (a.get q q - a.get p p) / (2.0 * apq)
-        let t0 := 1.0 / (theta.abs + (theta * theta + 1.0).sqrt)
-        let t := if theta < 0.0 then -t0 else t0
-        let c := 1.0 / (t * t + 1.0).sqrt
-        let sn := t * c
-        let tau := sn / (1.0 + c)
-        a := a.set p p (a.get p p - t * apq)
-        a := a.set q q (a.get q q + t * apq)
-        a := (a.set p q 0.0).set q p 0.0
-        for r in [0:n] do
-          if r != p && r != q then
-            let (g, h) := (a.get r p, a.get r q)
-            let gp := g - sn * (h + g * tau)
-            let hq := h + sn * (g - h * tau)
-            a := ((a.set r p gp).set p r gp).set r q hq |>.set q r hq
-        for r in [0:n] do
-          let (g, h) := (v.get r p, v.get r q)
-          v := (v.set r p (g - sn * (h + g * tau))).set r q (h + sn * (g - h * tau))
-    if !rotated then break
+def jacobiEigh (s : Mat Float) (n : Nat) : Array Float × Mat Float :=
+  let (a, v, _) := eighSweeps s n
   let order := argsortL ((List.range n).map fun i => a.get i i) false
-  return (order.toArray.map fun i => a.get i i, Mat.build n n fun r c => v.get r (order.getD c 0))
+  (order.toArray.map fun i => a.get i i, Mat.build n n fun r c => v.get r (order.getD c 0))
 
 def eigh (a : T Float) (uplo : String) : Except String (T Float × T Float) := do
   if uplo != "L" && uplo != "U" then throw s!"Expected UPLO argument to be 'L' or 'U', but got {uplo}"
@@ -820,35 +903,13 @@ def eigh (a : T Float) (uplo : String) : Except String (T Float × T Float) := d
 
 /-- One-sided (Hestenes) Jacobi on `a : m × n`, `m ≥ n`: orthogonalise the
 columns. Singular values descending, with `U : m × n` and `V : n × n`. -/
-def hestenes (a : Mat Float) (m n : Nat) : Mat Float × Array Float × Mat Float := Id.run do
-  let mut g := a
-  let mut v : Mat Float := Mat.eye n
-  for _ in [0:100] do
-    let mut rotated := false
-    for p in [0:n] do
-      for q in [p + 1:n] do
-        let al := (List.range m).foldl (fun s r => s + g.get r p * g.get r p) 0.0
-        let be := (List.range m).foldl (fun s r => s + g.get r q * g.get r q) 0.0
-        let ga := (List.range m).foldl (fun s r => s + g.get r p * g.get r q) 0.0
-        if ga == 0.0 || ga.abs ≤ 1e-16 * (al * be).sqrt then continue
-        rotated := true
-        let zeta := (be - al) / (2.0 * ga)
-        let t0 := 1.0 / (zeta.abs + (1.0 + zeta * zeta).sqrt)
-        let t := if zeta < 0.0 then -t0 else t0
-        let c := 1.0 / (1.0 + t * t).sqrt
-        let s := c * t
-        for r in [0:m] do
-          let (x, y) := (g.get r p, g.get r q)
-          g := (g.set r p (c * x - s * y)).set r q (s * x + c * y)
-        for r in [0:n] do
-          let (x, y) := (v.get r p, v.get r q)
-          v := (v.set r p (c * x - s * y)).set r q (s * x + c * y)
-    if !rotated then break
-  let sig := (List.range n).map fun j => ((List.range m).foldl (fun s r => s + g.get r j * g.get r j) 0.0).sqrt
+def hestenes (a : Mat Float) (m n : Nat) : Mat Float × Array Float × Mat Float :=
+  let (g, v, _) := hestenesSweeps a m n
+  let sig := (List.range n).map fun j => (colDot g m j j).sqrt
   let order := argsortL sig true
   let sv := order.toArray.map fun j => sig.getD j 0.0
   let u := Mat.build m n fun r c => let j := order.getD c 0; g.get r j / sig.getD j 0.0
-  return (u, sv, Mat.build n n fun r c => v.get r (order.getD c 0))
+  (u, sv, Mat.build n n fun r c => v.get r (order.getD c 0))
 
 /-- Thin SVD of `a : m × n`: `U : m × k`, `S : k`, `V : n × k`, `k = min m n`. -/
 def svdMat (a : Mat Float) (m n : Nat) : Mat Float × Array Float × Mat Float :=

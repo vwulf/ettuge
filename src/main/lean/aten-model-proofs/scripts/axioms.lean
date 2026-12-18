@@ -29,3 +29,9 @@ open AtenModel.Linalg.Proofs
 #print axioms orgqr_eq
 #print axioms qr_complete
 #print axioms qr_reduced
+#print axioms hestenesSweeps_inv
+#print axioms hestenesSweeps_factor
+#print axioms hestenesSweeps_orth
+#print axioms eighSweeps_inv
+#print axioms eighSweeps_diag
+#print axioms eighSweeps_spectral

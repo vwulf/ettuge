@@ -5,4 +5,5 @@ import AtenModelProofs.Solve
 import AtenModelProofs.SolveT
 import AtenModelProofs.Chol
 import AtenModelProofs.QR
+import AtenModelProofs.Jacobi
 import AtenModelProofs.Rat

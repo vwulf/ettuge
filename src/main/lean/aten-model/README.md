@@ -1,6 +1,6 @@
 # aten-model: a Lean model of libtorch's Core ATen
 
-Roadmap track **M**, tiers **M1** to **M12**. ProofFormer re-implemented Laakkonen's
+Roadmap track **M**, tiers **M1** to **M13**. ProofFormer re-implemented Laakkonen's
 Funcformer in Lean, proved things about it, and then checked libtorch against it
 through torchproof. This package does the same for libtorch's own operations. It
 writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
@@ -505,6 +505,11 @@ that each rests only on Lean's three standard axioms.
   `orgqr` (behind `householder_product`) is the product of the reflectors.
   `geqrf`/`orgqr` are now written over `Sqrtish` too (with a sign test
   `nonneg`), with unchanged `Float` results.
+- `eighSweeps_inv`/`_spectral`, `hestenesSweeps_factor`/`_orth` (M13): over ℝ
+  the Jacobi loops keep `Vᵀ·S·V = A` (resp. `A = G·Vᵀ`) with `V` orthogonal;
+  when they stop, `S = V·D·Vᵀ` (resp. `G` has orthogonal columns). The loops are
+  written over a `Jacobish` scalar (abs, comparisons, tolerances) as folds of
+  `eighStep`/`hestenesStep`; `Float` results are unchanged.
 - `rat_*`: the model's own `Fieldish Rat` instance is `ℚ`'s field with
   `|a| > |b|` pivoting, so every law above holds for the code `Exact.lean`
   runs, on every rational matrix, not only the fixed ones it checks.
