@@ -112,15 +112,21 @@ def main():
                 diff = float(np.max(np.abs(got - floats(st[what])), initial=0.0))
                 if not np.isfinite(diff) or np.isnan(got).any():
                     diff = float("inf")
-                key = f"{name} vs {'Lean interpreter' if what == 'interp' else 'Flat'}"
+                suite = case.get("suite", "")
+                key = (suite, name, what)
                 worst[key] = max(worst.get(key, 0.0), diff)
                 if diff > tol:
-                    print(f"{case['label']}: {key} off by {diff:.3e}")
+                    against = "Lean interpreter" if what == "interp" else "reference"
+                    print(f"{suite}, {case['label']}: {name} vs {against} off by {diff:.3e}")
                     failed += 1
 
     print(f"triton-check: {len(cases)} cases under TRITON_INTERPRET=1")
-    for key, diff in worst.items():
-        print(f"  {key}: worst {diff:.3e}")
+    print("| Suite | Output | vs Lean interpreter | vs reference |")
+    print("| --- | --- | --- | --- |")
+    for (suite, name, what), diff in worst.items():
+        if what == "interp":
+            ref = worst.get((suite, name, "ref"), float("nan"))
+            print(f"| {suite} | {name} | {diff:.1e} | {ref:.1e} |")
     if failed:
         print(f"{failed} comparisons over {tol:g}")
         sys.exit(1)

@@ -3,8 +3,10 @@ name: tileproof — the tile kernels against the proved code, in Lean and under 
 # Builds src/main/lean/tileproof (core Lean; its bounds and coverage theorems
 # and build-time #guards are checked by the build), runs tileproof-check (the
 # ProofFormer block through the tile kernels in the Lean interpreter, against
-# ProofFormer's Flat backend, 500 seeds), then runs the printed Triton kernels
-# under TRITON_INTERPRET=1 on the first 100 cases. No GPU, no torch, no Mathlib.
+# ProofFormer's Flat backend, and the example farm against plain Lean references,
+# 500 seeds each), checks GALLERY.md is current, then runs the printed Triton
+# kernels under TRITON_INTERPRET=1 on the first 24 cases of every suite.
+# No GPU, no torch, no Mathlib.
 
 on:
   push:
@@ -51,8 +53,11 @@ jobs:
       - name: Build (checks the theorems and the build-time #guards)
         run: lake build
 
-      - name: Kernels in the Lean interpreter against Flat; print the Triton
-        run: .lake/build/bin/tileproof-check 500 out 100
+      - name: Every suite in the Lean interpreter against its reference; print the Triton
+        run: .lake/build/bin/tileproof-check 500 out 24
+
+      - name: The gallery is current
+        run: diff -u GALLERY.md out/GALLERY.md
 
       - uses: actions/setup-python@v6
         with:
@@ -71,4 +76,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: tileproof-kernels
-          path: src/main/lean/tileproof/out/kernels.py
+          path: |
+            src/main/lean/tileproof/out/kernels.py
+            src/main/lean/tileproof/out/GALLERY.md

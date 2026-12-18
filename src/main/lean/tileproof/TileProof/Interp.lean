@@ -142,10 +142,12 @@ end Tile
 def BinOp.eval : BinOp → Float → Float → Float
   | .add => (· + ·) | .sub => (· - ·) | .mul => (· * ·) | .div => (· / ·)
   | .max => fun a b => if a < b then b else a
+  | .min => fun a b => if b < a then b else a
 
 def UnOp.eval : UnOp → Float → Float
   | .exp => Float.exp
   | .relu => fun x => if x < 0 then 0 else x
+  | .sqrt => Float.sqrt
 
 /-! ## Running a kernel -/
 
@@ -203,6 +205,9 @@ def FExpr.eval (env : Env) (mem : Mem) : FExpr → Except String Tile
   | .un op a => return Tile.map op.eval (← a.eval env mem)
   | .dot a b => do Tile.dot (← a.eval env mem) (← b.eval env mem)
   | .dotT a b => do Tile.dotT (← a.eval env mem) (← b.eval env mem)
+  | .trans a => do
+    let t ← a.eval env mem
+    return Tile.ofFn t.cols t.rows fun i j => t.get j i
   | .rowMax a => return Tile.rowFold BinOp.max.eval (-Float.inf) (← a.eval env mem)
   | .rowSum a => return Tile.rowFold (· + ·) 0 (← a.eval env mem)
   | .maskCols c0 lim fill a => do

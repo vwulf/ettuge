@@ -52,12 +52,21 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
     the online softmax (running row maximum and denominator, the output
     rescaled when the maximum grows), so the score matrix is never stored. Keys
     past the end are masked to `-∞`.
+- `TileProof/Examples.lean`, `TileProof/Farm.lean`: the example farm, fifteen
+  small kernels, one idea each (vector add, a 2-D grid, broadcasting, transpose,
+  shifted loads, matmul, row reductions, softmax in one block and across blocks,
+  layer norm, …), each with a reference written as plain Lean loops and a
+  generator of random shapes. [GALLERY.md](GALLERY.md) shows each kernel's
+  source, the Triton it prints to and its results; it is generated, and CI
+  checks it is current.
 - `TileProof/Block.lean`: ProofFormer's tensor block (`BlockT.run`) as six
   launches: three `linear`s for `q`, `k`, `v`; `attentionRes`;
   `linearBiasRelu`; `linearBiasRes`. A launch binds the kernel's matrices and
   floats by name, and the sizes are read off the matrices' shapes
   (`Launch.resolve`), so no argument list is written by hand.
-- `TileProof/Check.lean`, `Main.lean`: `tileproof-check`.
+- `TileProof/Case.lean`: a test case (matrices, launches, outputs next to their
+  references) and its JSON for the Triton harness.
+- `TileProof/Check.lean`, `Main.lean`: `tileproof-check`, every suite.
 - `scripts/triton-check.py`: replays the cases on the printed kernels.
 
 ## Writing a kernel
@@ -79,10 +88,12 @@ the Triton function `linear_16x16x16`.
   size arguments. `(scale : Float)` is a float argument.
 - `m[r +: br, c +: bc]` is the `br × bc` block of `m` at `(r, c)`, masked by
   `m`'s shape: a load in an expression, a store left of `:=`.
-- `let t := e` binds a tile; `t := e` updates it.
-- Tile operations: `+ - * /` (broadcasting), `max`, `exp`, `relu`, `dot`,
-  `dotT` (`a bᵀ`), `rowMax`, `rowSum`, `zeros [r, c]`, `full [r, c] v`,
-  `maskCols c0 lim fill a`. Floats: numbers, `∞`, `-∞`.
+- `let t := e` binds a tile; `t := e` updates it. `let r : index := pid 0 * BM`
+  names an index expression.
+- Tile operations: `+ - * /` (broadcasting), `max`, `min`, `exp`, `relu`,
+  `sqrt`, `trans`, `dot`, `dotT` (`a bᵀ`), `rowMax`, `rowSum`, `zeros [r, c]`,
+  `full [r, c] v`, `maskCols c0 lim fill a`. Floats: numbers, `∞`, `-∞`.
+- It also defines `name.source`, the kernel's text, which the gallery prints.
 
 The elaborator checks, at build time and at the offending syntax:
 
@@ -104,38 +115,50 @@ matrices, so the order can't be wrong.
 
 ```
 lake build                                   # theorems and build-time #guards
-.lake/build/bin/tileproof-check 500 out 100  # interpreter vs Flat; writes out/
+.lake/build/bin/tileproof-check 500 out 24   # every suite; writes out/
 pip install triton==3.9.0 numpy
 TRITON_INTERPRET=1 python scripts/triton-check.py out
 ```
 
-`tileproof-check SEEDS DIR N` runs seeds `0 … SEEDS - 1`. Seed 0 is the block
-of ProofFormer's own suite (`d = 4`, `k = 3`, `h = 5`, `n = 6`); the others draw
-`d, k ≤ 40` and `h, n ≤ 48`, so there are several blocks per axis and several
-loop steps, and partial blocks everywhere. It compares three stages with
-ProofFormer's `Flat` backend (`qs`, `ys = x + attention`, the block's output),
-and writes the printed kernels and the first `N` cases, every float as its 64
-bits.
+`tileproof-check SEEDS DIR N` runs seeds `0 … SEEDS - 1` of every suite: the
+ProofFormer block and the fifteen examples. For the block, seed 0 is the block
+of ProofFormer's own suite (`d = 4`, `k = 3`, `h = 5`, `n = 6`) and the others
+draw `d, k ≤ 40` and `h, n ≤ 48`; it compares three stages with ProofFormer's
+`Flat` backend (`qs`, `ys = x + attention`, the block's output). For the
+examples, seed 0 is the 1 × 1 case and the others draw sizes up to 70 (300 for
+vectors, 150 for the looped softmax), so blocks are partial in both directions
+and loops take several steps. It writes the printed kernels, the first `N`
+cases of every suite (every float as its 64 bits) and `GALLERY.md`.
 
 The harness needs no torch: Triton's interpreter reads arguments through
 `data_ptr()` and a few storage methods, which `Buffer` in the script provides
 over a numpy array.
 
-Results on the cloud container's CPU:
+Results on the cloud container's CPU: every suite over 500 seeds in the Lean
+interpreter, and the first 24 cases of each (384 in all) under Triton's CPU
+interpreter.
 
-| Check | Cases | Worst difference |
-| --- | --- | --- |
-| Lean interpreter vs Flat, `qs` | 500 | 1.8e-15 |
-| Lean interpreter vs Flat, `ys` (attention) | 500 | 2.4e-15 |
-| Lean interpreter vs Flat, block output | 500 | 6.2e-15 |
-| Triton (interpreted) vs Lean interpreter, block output | 100 | 3.6e-15 |
-| Triton (interpreted) vs Flat, block output | 100 | 5.3e-15 |
+| Suite | Lean interpreter vs reference | Triton vs Lean interpreter | Triton vs reference |
+| --- | --- | --- | --- |
+| ProofFormer block (output) | 6.2e-15 | 2.7e-15 | 2.7e-15 |
+| vadd, axpy, relu2d, clamp, outer, transpose, diff | 0 | 0 | 0 |
+| matmul | 8.0e-15 | 3.6e-15 | 5.3e-15 |
+| rowStats (sums; maxima exact) | 1.1e-13 | 5.7e-14 | 8.5e-14 |
+| rowSoftmax | 2.2e-16 | 1.1e-16 | 1.7e-16 |
+| softmaxLoop | 2.2e-16 | 1.1e-16 | 2.2e-16 |
+| layerNorm | 2.7e-15 | 8.9e-16 | 1.6e-15 |
+| sqErr | 5.7e-14 | 1.4e-14 | 5.7e-14 |
+| linearBiasRelu | 7.1e-15 | 2.7e-15 | 5.3e-15 |
+| attentionRes | 4.4e-16 | 4.4e-16 | 4.4e-16 |
 
-The differences are rounding: `Flat`'s softmax is `exp(x / scale) / Σ`, while
-the fused kernel subtracts a running maximum and rescales.
+The elementwise kernels are exact. The rest differ by rounding: blocked sums
+add in a different order from the references' plain loops, and the fused
+kernels subtract a running maximum where the references don't.
 
-A mutation check: letting the attention kernel's key mask through 16 more
-columns makes 372 of the comparisons fail, up to 3.9 off.
+Mutation checks: letting the attention kernel's key mask through 16 more
+columns makes 372 of the comparisons fail, up to 3.9 off. Dropping `maskCols`
+from `rowStats` (so zero padding can win the maximum of a negative row) fails
+the build, at the farm's build-time `#guard`.
 
 ## Not yet
 

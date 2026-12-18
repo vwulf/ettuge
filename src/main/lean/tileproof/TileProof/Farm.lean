@@ -1,0 +1,329 @@
+import TileProof.Case
+import TileProof.Examples
+import TileProof.Triton
+
+/-!
+# The example farm
+
+Every kernel of `TileProof.Examples`, with a reference written directly in Lean
+(plain loops over the matrices, sharing nothing with the kernel) and a generator
+of random cases. Sizes are drawn so that blocks are partial in both directions
+and loops take several steps; seed 0 is the smallest case, a single entry.
+
+`tileproof-check` runs every example over the seeds in the interpreter and
+writes the first cases of each for Triton, and `GALLERY.md`: each kernel's
+source, the Triton it prints to and its results.
+
+Core Lean only.
+-/
+
+namespace TileProof.Farm
+
+open ProofFormer.TensorSuite TileProof Examples Kernels
+
+/-- One example: the kernel at the block sizes used, what it shows, and a case
+per seed. -/
+structure Example where
+  name : String
+  kernel : Kernel
+  source : String
+  shows : String
+  gen : Nat → Except String Case
+
+def rng (s : Nat) : Rng := ⟨s.toUInt64 * 2862933555777941757 + 3037000493⟩
+
+/-- Draw a size in `[1, hi]`; seed 0 always gets `1`. -/
+def size (s : Nat) (g : Rng) (hi : Nat) : Nat × Rng :=
+  if s == 0 then (1, g) else natIn g 1 hi
+
+/-- `Σ j < m.cols, f j`, from `j = 0` upwards. -/
+def sumCols (m : Mat) (f : Nat → Float) : Float := Id.run do
+  let mut acc : Float := 0
+  for j in [0:m.cols] do acc := acc + f j
+  return acc
+
+/-- One launch binding the kernel's parameters to matrices of the same names. -/
+def launch1 (k : Kernel) (scalars : List (String × Float) := []) : List Launch :=
+  [{ kernel := k, mats := k.mats.map fun p => (p.name, p.name), scalars }]
+
+def label (s : Nat) (dims : List (String × Nat)) : String :=
+  s!"seed {s}: " ++ " ".intercalate (dims.map fun (n, v) => s!"{n}={v}")
+
+/-! ## The examples -/
+
+def exVadd : Example :=
+  let k := vadd 32
+  { name := "vadd", kernel := k, source := vadd.source
+    shows := "a 1-D grid over a vector stored as `1 × N`; the last block is partial"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 300
+      let (x, g) := randMat g 1 n
+      let (y, _) := randMat g 1 n
+      let ref := Mat.ofFn 1 n fun i j => x.read i j + y.read i j
+      Case.build "vadd" (label s [("N", n)]) [("x", x), ("y", y), ("out", Mat.zeros 1 n)]
+        (launch1 k) [("out", ref.data)] }
+
+def exAxpy : Example :=
+  let k := axpy 32
+  { name := "axpy", kernel := k, source := axpy.source
+    shows := "a float argument broadcast over a tile"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 300
+      let (a, g) := g.next
+      let (x, g) := randMat g 1 n
+      let (y, _) := randMat g 1 n
+      let ref := Mat.ofFn 1 n fun i j => a * x.read i j + y.read i j
+      Case.build "axpy" (label s [("N", n)]) [("x", x), ("y", y), ("out", Mat.zeros 1 n)]
+        (launch1 k [("a", a)]) [("out", ref.data)] }
+
+def exRelu2d : Example :=
+  let k := relu2d 16 16
+  { name := "relu2d", kernel := k, source := relu2d.source
+    shows := "a 2-D grid, `let … : index` for the block corner"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      let (x, _) := randMat g n m
+      let ref := Mat.ofFn n m fun i j => let v := x.read i j; if v < 0 then 0 else v
+      Case.build "relu2d" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n m)]
+        (launch1 k) [("out", ref.data)] }
+
+def exClamp : Example :=
+  let k := clamp 16 16
+  { name := "clamp", kernel := k, source := clamp.source
+    shows := "`min` and `max` against scalars"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      let (x, _) := randMat g n m
+      let lo := -0.25
+      let hi := 0.5
+      let ref := Mat.ofFn n m fun i j =>
+        let v := x.read i j
+        if v < lo then lo else if hi < v then hi else v
+      Case.build "clamp" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n m)]
+        (launch1 k [("lo", lo), ("hi", hi)]) [("out", ref.data)] }
+
+def exOuter : Example :=
+  let k := outer 16 16
+  { name := "outer", kernel := k, source := outer.source
+    shows := "broadcasting a column against a row"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      let (u, g) := randMat g n 1
+      let (v, _) := randMat g 1 m
+      let ref := Mat.ofFn n m fun i j => u.read i 0 * v.read 0 j
+      Case.build "outer" (label s [("N", n), ("M", m)])
+        [("u", u), ("v", v), ("out", Mat.zeros n m)] (launch1 k) [("out", ref.data)] }
+
+def exTranspose : Example :=
+  let k := transpose 16
+  { name := "transpose", kernel := k, source := transpose.source
+    shows := "`trans`, and a store whose block is the load's, swapped"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      let (x, _) := randMat g n m
+      let ref := Mat.ofFn m n fun i j => x.read j i
+      Case.build "transpose" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros m n)]
+        (launch1 k) [("out", ref.data)] }
+
+def exDiff : Example :=
+  let k := diff 16 16
+  { name := "diff", kernel := k, source := diff.source
+    shows := "two loads of one matrix at shifted corners; masks from two shapes"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      let m := m + 1
+      let (x, _) := randMat g n m
+      let ref := Mat.ofFn n (m - 1) fun i j => x.read i (j + 1) - x.read i j
+      Case.build "diff" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n (m - 1))]
+        (launch1 k) [("out", ref.data)] }
+
+def exMatmul : Example :=
+  let k := matmul 16 16 16
+  { name := "matmul", kernel := k, source := matmul.source
+    shows := "`dot` with a loop over the inner dimension"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (kk, g) := size s g 70
+      let (m, g) := size s g 70
+      let (a, g) := randMat g n kk
+      let (b, _) := randMat g kk m
+      let ref := Mat.ofFn n m fun i j => sumCols a fun l => a.read i l * b.read l j
+      Case.build "matmul" (label s [("N", n), ("K", kk), ("M", m)])
+        [("a", a), ("b", b), ("out", Mat.zeros n m)] (launch1 k) [("out", ref.data)] }
+
+def exRowStats : Example :=
+  let k := rowStats 16 16
+  { name := "rowStats", kernel := k, source := rowStats.source
+    shows := "two reductions in one loop; `maskCols` so padding can't win a max"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      -- Entries all negative, so a maximum that let the zero padding in would be wrong.
+      let (x, _) := randMat g n m
+      let x := Mat.ofFn n m fun i j => x.read i j - 2
+      let sums := Mat.ofFn n 1 fun i _ => sumCols x fun j => x.read i j
+      let maxs := Mat.ofFn n 1 fun i _ => Id.run do
+        let mut mx := -Float.inf
+        for j in [0:m] do mx := if mx < x.read i j then x.read i j else mx
+        return mx
+      Case.build "rowStats" (label s [("N", n), ("M", m)])
+        [("x", x), ("sums", Mat.zeros n 1), ("maxs", Mat.zeros n 1)] (launch1 k)
+        [("sums", sums.data), ("maxs", maxs.data)] }
+
+/-- The softmax of each row, from its definition: `exp xᵢⱼ / Σₖ exp xᵢₖ`. -/
+def softmaxRef (x : Mat) : Mat :=
+  Mat.ofFn x.rows x.cols fun i j => Float.exp (x.read i j) / sumCols x fun k => Float.exp (x.read i k)
+
+def exRowSoftmax : Example :=
+  let k := rowSoftmax 16 64
+  { name := "rowSoftmax", kernel := k, source := rowSoftmax.source
+    shows := "a whole row in one block (`M ≤ BN`)"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 64
+      let (x, _) := randMat g n m
+      Case.build "rowSoftmax" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n m)]
+        (launch1 k) [("out", (softmaxRef x).data)] }
+
+def exSoftmaxLoop : Example :=
+  let k := softmaxLoop 16 16
+  { name := "softmaxLoop", kernel := k, source := softmaxLoop.source
+    shows := "rows wider than a block: online statistics, then a second pass that stores in the loop"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 40
+      let (m, g) := size s g 150
+      let (x, _) := randMat g n m
+      Case.build "softmaxLoop" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n m)]
+        (launch1 k) [("out", (softmaxRef x).data)] }
+
+def exLayerNorm : Example :=
+  let k := layerNorm 16 64
+  { name := "layerNorm", kernel := k, source := layerNorm.source
+    shows := "mean and variance with masked padding, `sqrt`, a scale and a shift"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (d, g) := size s g 64
+      let (x, g) := randMat g n d
+      let (gm, g) := randMat g 1 d
+      let (b, _) := randMat g 1 d
+      let eps := 1e-5
+      let df := d.toFloat
+      let ref := Mat.ofFn n d fun i j =>
+        let mean := (sumCols x fun l => x.read i l) / df
+        let var := (sumCols x fun l => (x.read i l - mean) * (x.read i l - mean)) / df
+        (x.read i j - mean) / Float.sqrt (var + eps) * gm.read 0 j + b.read 0 j
+      Case.build "layerNorm" (label s [("N", n), ("D", d)])
+        [("x", x), ("g", gm), ("b", b), ("out", Mat.zeros n d)]
+        (launch1 k [("invD", 1 / df), ("eps", eps)]) [("out", ref.data)] }
+
+def exSqErr : Example :=
+  let k := sqErr 16 16
+  { name := "sqErr", kernel := k, source := sqErr.source
+    shows := "a reduction of a difference to one number per row"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      let (p, g) := randMat g n m
+      let (t, _) := randMat g n m
+      let ref := Mat.ofFn n 1 fun i _ => sumCols p fun j =>
+        (p.read i j - t.read i j) * (p.read i j - t.read i j)
+      Case.build "sqErr" (label s [("N", n), ("M", m)])
+        [("p", p), ("t", t), ("out", Mat.zeros n 1)] (launch1 k) [("out", ref.data)] }
+
+/-- The ProofFormer kernels on their own, against the same plain references. -/
+def exLinearBiasRelu : Example :=
+  let k := linearBiasRelu 16 16 16
+  { name := "linearBiasRelu", kernel := k, source := linearBiasRelu.source
+    shows := "`x wᵀ + b` and `relu` fused before one store (ProofFormer's MLP)"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (i, g) := size s g 70
+      let (o, g) := size s g 70
+      let (x, g) := randMat g n i
+      let (w, g) := randMat g o i
+      let (b, _) := randMat g 1 o
+      let ref := Mat.ofFn n o fun r c =>
+        let v := (sumCols x fun l => x.read r l * w.read c l) + b.read 0 c
+        if v < 0 then 0 else v
+      Case.build "linearBiasRelu" (label s [("N", n), ("I", i), ("O", o)])
+        [("x", x), ("w", w), ("b", b), ("out", Mat.zeros n o)] (launch1 k) [("out", ref.data)] }
+
+def exAttention : Example :=
+  let k := attentionRes 16 16 32 32
+  { name := "attentionRes", kernel := k, source := attentionRes.source
+    shows := "fused attention with the online softmax; the score matrix is never stored"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 60
+      let (m, g) := size s g 60
+      let (kk, g) := size s g 32
+      let (d, g) := size s g 32
+      let (q, g) := randMat g n kk
+      let (km, g) := randMat g m kk
+      let (v, g) := randMat g m d
+      let (res, _) := randMat g n d
+      let scale := Float.sqrt kk.toFloat
+      let sc := Mat.ofFn n m fun i j => (sumCols q fun l => q.read i l * km.read j l) / scale
+      let p := softmaxRef sc
+      let ref := Mat.ofFn n d fun i j => res.read i j + sumCols p fun l => p.read i l * v.read l j
+      Case.build "attentionRes" (label s [("N", n), ("M", m), ("K", kk), ("D", d)])
+        [("q", q), ("k", km), ("v", v), ("res", res), ("out", Mat.zeros n d)]
+        (launch1 k [("scale", scale)]) [("out", ref.data)] }
+
+def examples : List Example :=
+  [exVadd, exAxpy, exRelu2d, exClamp, exOuter, exTranspose, exDiff, exMatmul, exRowStats,
+   exRowSoftmax, exSoftmaxLoop, exLayerNorm, exSqErr, exLinearBiasRelu, exAttention]
+
+-- At build time: one non-trivial seed of every example agrees with its reference.
+#guard examples.all fun e => match e.gen 5 with
+  | .ok c => c.worst ≤ 1e-12
+  | .error _ => false
+
+/-! ## The gallery -/
+
+/-- `x` as `d.de±n`, two significant digits, or `0`. -/
+def sci (x : Float) : String :=
+  if x == 0 then "0" else if x.isNaN || x.isInf then toString x else
+  let e := (Float.floor (Float.log10 (Float.abs x))).toInt64.toInt
+  let k := (Float.round (Float.abs x / Float.pow 10 (Float.ofInt e) * 10)).toUInt64.toNat
+  let (k, e) := if k ≥ 100 then (k / 10, e + 1) else (k, e)
+  s!"{k / 10}.{k % 10}e{e}"
+
+/-- `GALLERY.md`: for each example, what it shows, its source, its results in
+the interpreter over `seeds` seeds, and the Triton it prints to. -/
+def gallery (seeds : Nat) (results : List (String × Float)) : Except String String := do
+  let mut out := "# tileproof example gallery\n\n" ++
+    "Generated by `tileproof-check` (`TileProof/Farm.lean`); do not edit.\n\n" ++
+    "Each kernel is written with `tile_kernel`, run in the Lean interpreter on random\n" ++
+    s!"shapes over {seeds} seeds against a reference written directly in Lean, and\n" ++
+    "printed as Triton, which CI runs under `TRITON_INTERPRET=1` on the same cases.\n\n" ++
+    "| Kernel | Shows | Worst vs reference |\n| --- | --- | --- |\n"
+  for e in examples do
+    let w := (results.lookup e.name).getD Float.inf
+    out := out ++ s!"| [`{e.name}`](#{e.name.toLower}) | {e.shows} | {sci w} |\n"
+  for e in examples do
+    let py ← e.kernel.py
+    out := out ++ s!"\n## {e.name}\n\n{e.shows.capitalize}.\n\n```lean\n{e.source}\n```\n\n" ++
+      s!"As `{e.kernel.name}`, it prints to:\n\n```python\n{py}```\n"
+  return out
+
+end TileProof.Farm
