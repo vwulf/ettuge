@@ -24,11 +24,14 @@ noncomputable instance sqrtishReal : Sqrtish ℝ where
   toFieldish := fieldishOfField
   sqrt := Real.sqrt
   pos a := decide (0 < a)
+  nonneg a := decide (0 ≤ a)
 
 @[simp] theorem r_zero : (Fieldish.zero : ℝ) = 0 := rfl
 @[simp] theorem r_one : (Fieldish.one : ℝ) = 1 := rfl
 @[simp] theorem r_sqrt (a : ℝ) : Sqrtish.sqrt a = Real.sqrt a := rfl
 @[simp] theorem r_pos (a : ℝ) : Sqrtish.pos a = decide (0 < a) := rfl
+@[simp] theorem r_nonneg (a : ℝ) : Sqrtish.nonneg a = decide (0 ≤ a) := rfl
+@[simp] theorem r_isZero (a : ℝ) : Fieldish.isZero a = decide (a = 0) := rfl
 
 theorem r_foldl_sum (k : Nat) (f : Nat → ℝ) :
     (List.range k).foldl (fun s l => s + f l) Fieldish.zero = ∑ l ∈ range k, f l := by

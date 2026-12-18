@@ -1,4 +1,4 @@
-# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M11
+# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M12
 
 *Started Dec 16, 2026 · Vishwas · work in progress*
 
@@ -387,6 +387,7 @@ The code is imperative: `luFactor` and the triangular solves are `for` loops ove
 - **`getrs` solves `A·X = B`** (`luSolve_mul`) for every invertible `A`: `A·X = P·L·(U·X) = P·(L·Y) = P·Pᵀ·B = B`.
 - **The transposed `getrs` solves `Aᵀ·X = B`** (`luSolveT_mul`, tier M10). It solves `Uᵀ·Y = B` and `Lᵀ·Z = Y`, then applies the row swaps back to front, which undoes `P`: `Aᵀ·X = Uᵀ·Lᵀ·Pᵀ·P·Z = B`.
 - **Cholesky** (`cholMat_lower`, `cholMat_isSome_iff`, tier M11). `potrf` needs a square root, so its code is now written over a scalar with one; on `Float` it computes exactly what it did, and the check against libtorch gives the same results. Over the reals, whenever it returns a factor `L` of a symmetric `A`, `L` is lower triangular with a positive diagonal and `L·Lᵀ = A` (and `Uᵀ·U = A` for the upper variant). It returns one exactly when `A` is positive definite. If a pivot `aⱼⱼ − Σ Lⱼₖ²` were not positive, the vector `x = (w, 1, 0, …)` with `Lⱼᵀ·w = −(row j of L)` would give `xᵀ·A·x = aⱼⱼ ≤ 0`.
+- **Householder QR** (`qr_complete`, `qr_reduced`, tier M12). `geqrf` and `orgqr` are now written over the same scalar class, and on `Float` they compute exactly what they did. Over the reals, each `larfg` reflector `H = I − τ·v·vᵀ` satisfies `τ²·vᵀv = 2τ`, so `H` is symmetric with `H·H = I`, and it sends its column to `(…, β, 0, …, 0)` with `β = ∓‖x‖`. `geqrf` keeps `H₀⋯Hₜ₋₁·Tₜ = A`, where `Tₜ` is the working array with the stored reflectors read as zeros, and `orgqr` multiplies the reflectors out. So in both modes `Q·R = A`, `Qᵀ·Q = I` and `R` is upper triangular.
 - **`inv` is the inverse** (`invMat_mul`, `invMat_eq_none_iff`). `info` records a zero on `U`'s diagonal, and `det A` is ± the diagonal's product, so `inv` returns `none` exactly when `det A = 0`, and otherwise an `X` with `A·X = X·A = I`.
 
 The theorems hold for any field whose pivot comparison satisfies two conditions: only a nonzero entry can win, and a nonzero entry beats zero. The model's own `Fieldish Rat` instance is `ℚ`'s field structure with pivoting by `|a| > |b|`, which meets both, so each law is restated for it (`rat_luPLU_mul`, `rat_luSolve_mul`, `rat_invMat_mul` and the rest). What `Exact.lean` checks on a handful of matrices now holds for all of them. Over `Float` nothing is proved: there the check against libtorch stands.

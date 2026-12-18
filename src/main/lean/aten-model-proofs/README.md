@@ -17,6 +17,11 @@ stays core Lean and torchproof isn't pulled in.
   (`L·Lᵀ = A`, `L` lower triangular with a positive diagonal, for symmetric `A`),
   `cholMat_posDef` (never fails on a positive definite matrix) and
   `cholMat_isSome_iff` (succeeds exactly when `A` is positive definite).
+- `QR.lean` (M12): over ℝ, `larfg_spec` (each reflector `H = I − τ·v·vᵀ` has
+  `H·H = I` and sends its column to `(…, β, 0, …, 0)`), `orgqr_eq` (`orgqr`,
+  hence `householder_product`, is `H₀·H₁·…·Hₖ₋₁` applied to the identity's
+  first columns), and `qr_complete`/`qr_reduced` (`Q·R = A`, `Qᵀ·Q = I`, `R`
+  upper triangular, in both modes).
 - `Rat.lean`: the model's `Fieldish Rat` instance is `ℚ`'s field with `ratAbs`
   pivoting, and every law above restated for it.
 
