@@ -1,0 +1,23 @@
+# aten-model-proofs: the linear algebra laws, proved (tier M9)
+
+Mathlib proofs about [`aten-model`](../aten-model)'s `Linalg.lean`, which this
+package compiles unchanged (`srcDir = "../aten-model"`), so aten-model itself
+stays core Lean and torchproof isn't pulled in.
+
+- `Loops.lean` (core Lean): `luFactor` as a fold of `step`, what each step does
+  to each entry, and the row-swap bookkeeping (`pidx`).
+- `LU.lean`: the elimination invariant and `luPLU_mul` (`P·L·U = A`, any `m × n`).
+- `Det.lean`: `detMat_eq_det`, `detMat_mul`, `detMat_transpose`.
+- `Solve.lean`: `triSolveVec_lower`/`_upper`, `luSolve_mul` (`A·X = B` for
+  invertible `A`), `invMat_mul` (`A·X = X·A = I`), `invMat_eq_none_iff`
+  (`none` exactly when `det A = 0`).
+- `Rat.lean`: the model's `Fieldish Rat` instance is `ℚ`'s field with `ratAbs`
+  pivoting, and every law above restated for it.
+
+The laws hold over any field with a `PivotOrder` satisfying `PivotOK`.
+
+```bash
+lake exe cache get   # Mathlib's prebuilt cache
+lake build
+lake env lean scripts/axioms.lean
+```

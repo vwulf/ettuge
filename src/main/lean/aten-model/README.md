@@ -1,6 +1,6 @@
 # aten-model: a Lean model of libtorch's Core ATen
 
-Roadmap track **M**, tiers **M1** to **M8**. ProofFormer re-implemented Laakkonen's
+Roadmap track **M**, tiers **M1** to **M9**. ProofFormer re-implemented Laakkonen's
 Funcformer in Lean, proved things about it, and then checked libtorch against it
 through torchproof. This package does the same for libtorch's own operations. It
 writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
@@ -480,13 +480,27 @@ exactly the entries the model's `narrow` reads (`narrow_reads_same`). That two
 orders of floating-point operations round the same way can't be proved in core
 Lean, where `Float` arithmetic is opaque; the check runs them instead.
 
-For linear algebra the defining properties (`P·L·U = A`, `A·A⁻¹ = I`,
-`det(A·B) = det A·det B`) are not proved for every matrix. Instead, the
-same LU code runs on exact rationals, where nothing rounds, and `Exact.lean`
-checks the properties hold *exactly* on fixed matrices at build time. That
-pins the algorithm down as the textbook one. Proving them in general is the
-natural next step for this tier and needs a theory of matrix algebra, so
-Mathlib.
+For linear algebra the defining properties are proved for every matrix, over
+any field (M9). The proofs need matrix algebra, so they live in a separate
+package, [`../aten-model-proofs`](../aten-model-proofs), which requires Mathlib
+and compiles this package's `Linalg.lean` as it is; this package stays core
+Lean. Its own workflow builds it and checks that no proof uses `sorry` and
+that each rests only on Lean's three standard axioms.
+
+- `luPLU_mul`: `P·L·U = A` for every `m × n` matrix, with `P` a permutation,
+  `L` unit lower triangular and `U` upper triangular.
+- `detMat_eq_det`: `detMat` is `Matrix.det`; so `detMat_mul`
+  (`det(A·B) = det A·det B`) and `detMat_transpose` follow from Mathlib.
+- `luSolve_mul`: `getrs` solves `A·X = B` for every invertible `A`.
+- `invMat_mul`, `invMat_eq_none_iff`: `inv` returns the two-sided inverse,
+  and returns `none` exactly when `det A = 0`.
+- `rat_*`: the model's own `Fieldish Rat` instance is `ℚ`'s field with
+  `|a| > |b|` pivoting, so every law above holds for the code `Exact.lean`
+  runs, on every rational matrix, not only the fixed ones it checks.
+
+The theorems need two things of the pivot comparison (`PivotOK`): only a
+nonzero entry can beat another, and any nonzero entry beats zero. Over
+`Float` nothing is proved; rounding is checked against libtorch instead.
 
 ## Build
 
@@ -502,7 +516,8 @@ lake build
   700 registered decompositions, and every backward one a CPU training step
   on Core ATen reaches. Most of the rest are forward rules for operations
   outside Core ATen.
-- **Proofs over ℚ or ℝ** of the linear algebra defining properties, with
-  Mathlib.
+- **More linear algebra proofs**: Cholesky (`potrf`), QR (`geqrf`), the
+  transposed solve `luSolveT`, and the spectral routines' defining
+  properties, in `aten-model-proofs`.
 
 Each new operation gets an index rule here and a case in `Check.lean`.

@@ -1,4 +1,4 @@
-import AtenModelProofs.Det
+import AtenModelProofs.Solve
 
 /-!
 # The laws for the model's own `Rat` instance
@@ -68,5 +68,21 @@ theorem rat_detMat_mul {a b : Mat ℚ} {n : Nat} (ha : WF a n n) (hb : WF b n n)
 theorem rat_detMat_transpose {a : Mat ℚ} {n : Nat} (ha : WF a n n) :
     detMat (a.transpose n n) n = detMat a n := by
   rw [fieldish_rat]; exact detMat_transpose rat_pivotOK ha
+
+/-- `getrs` over `Rat` solves `A·X = B` for every invertible `A`. -/
+theorem rat_luSolve_mul {A B : Mat ℚ} {n k : Nat} (hA : WF A n n) (hB : B.size = n)
+    (hdet : (toM A n n).det ≠ 0) :
+    toM A n n * toM (luSolve (luFactor A n n) n B k) n k = toM B n k := by
+  rw [fieldish_rat]; exact luSolve_mul rat_pivotOK hA hB hdet
+
+/-- `inv` over `Rat` is the two-sided inverse when it returns one. -/
+theorem rat_invMat_mul {A X : Mat ℚ} {n : Nat} (hA : WF A n n) (hX : invMat A n = some X) :
+    toM A n n * toM X n n = 1 ∧ toM X n n * toM A n n = 1 := by
+  rw [fieldish_rat] at hX; exact invMat_mul rat_pivotOK hA hX
+
+/-- `inv` over `Rat` returns `none` exactly for the singular matrices. -/
+theorem rat_invMat_eq_none_iff {A : Mat ℚ} {n : Nat} (hA : WF A n n) :
+    invMat A n = none ↔ (toM A n n).det = 0 := by
+  rw [fieldish_rat]; exact invMat_eq_none_iff rat_pivotOK hA
 
 end AtenModel.Linalg.Proofs
