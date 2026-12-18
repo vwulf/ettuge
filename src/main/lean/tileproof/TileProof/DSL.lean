@@ -26,7 +26,8 @@ tile_kernel linear [BM BN BK] (x : [N, I]) (w : [O, I]) (out : [N, O]) where
 * `m[r +: br, c +: bc]` is the `br × bc` block of `m` at `(r, c)`, masked by
   `m`'s shape: a load in an expression, a store on the left of `:=`.
 * `let t := e` binds a tile and `t := e` updates one (inside a loop, a
-  loop-carried value).
+  loop-carried value). `let r : index := e` names an index expression.
+* It also defines `name.source`, the kernel's text as written.
 
 What is checked, with the error at the offending piece of syntax:
 
@@ -78,6 +79,9 @@ syntax:70 tile_expr:70 " / " tile_expr:71 : tile_expr
 syntax:75 &"max" tile_expr:max tile_expr:max : tile_expr
 syntax:75 &"exp" tile_expr:max : tile_expr
 syntax:75 &"relu" tile_expr:max : tile_expr
+syntax:75 &"sqrt" tile_expr:max : tile_expr
+syntax:75 &"min" tile_expr:max tile_expr:max : tile_expr
+syntax:75 &"trans" tile_expr:max : tile_expr
 syntax:75 &"dot" tile_expr:max tile_expr:max : tile_expr
 syntax:75 &"dotT" tile_expr:max tile_expr:max : tile_expr
 syntax:75 &"rowMax" tile_expr:max : tile_expr
@@ -89,6 +93,8 @@ syntax:max "(" tile_expr ")" : tile_expr
 declare_syntax_cat tile_stmt
 syntax tileStmtSeq := sepByIndentSemicolon(tile_stmt)
 syntax "let " ident " := " tile_expr : tile_stmt
+/-- `let r : index := e` names an index expression; uses of `r` expand to `e`. -/
+syntax "let " ident " : " &"index" " := " tile_idx : tile_stmt
 syntax ident " := " tile_expr : tile_stmt
 syntax tileBlock " := " tile_expr : tile_stmt
 syntax "for " ident " in " &"range" "(" tile_idx ", " tile_idx ", " tile_idx ")" " do" tileStmtSeq :
@@ -124,6 +130,8 @@ structure Scope where
   mats : List String := []
   scalars : List String := []
   counters : List String := []
+  /-- Index names bound by `let r : index := …`, with their expansions. -/
+  indices : List (String × Term) := []
   tiles : List (String × Shape) := []
 
 abbrev M := StateT Scope CommandElabM
@@ -138,7 +146,8 @@ partial def idx (allowPid : Bool) (stx : TSyntax `tile_idx) : M Term := do
   | `(tile_idx| $n:num) => `(IExpr.lit $n)
   | `(tile_idx| $x:ident) =>
     let n := x.getId.toString
-    if s.blocks.contains n then `(IExpr.lit $x)
+    if let some t := s.indices.lookup n then pure t
+    else if s.blocks.contains n then `(IExpr.lit $x)
     else if s.counters.contains n then `(IExpr.var $(strLit n))
     else if s.sizes.contains n then `(IExpr.size $(strLit n))
     else if s.mats.contains n then throwErrorAt x "{n} is a matrix; an index needs a size"
@@ -233,6 +242,13 @@ partial def expr (stx : TSyntax `tile_expr) : M (Term × Shape) := do
   | `(tile_expr| $a * $b) => bin (← `(BinOp.mul)) a b
   | `(tile_expr| $a / $b) => bin (← `(BinOp.div)) a b
   | `(tile_expr| max $a $b) => bin (← `(BinOp.max)) a b
+  | `(tile_expr| min $a $b) => bin (← `(BinOp.min)) a b
+  | `(tile_expr| sqrt $a) => do
+    let (x, sh) ← expr a
+    return (← `(FExpr.un UnOp.sqrt $x), sh)
+  | `(tile_expr| trans $a) => do
+    let (x, (m, n)) ← expr a
+    return (← `(FExpr.trans $x), (n, m))
   | `(tile_expr| exp $a) => do
     let (x, sh) ← expr a
     return (← `(FExpr.un UnOp.exp $x), sh)
@@ -262,8 +278,17 @@ partial def expr (stx : TSyntax `tile_expr) : M (Term × Shape) := do
   | _ => throwErrorAt stx "unsupported tile expression"
 
 mutual
-partial def stmt (stx : TSyntax `tile_stmt) : M Term := do
+partial def stmt (stx : TSyntax `tile_stmt) : M (Option Term) := do
   match stx with
+  | `(tile_stmt| let $x:ident : index := $e) => do
+    let n := x.getId.toString
+    let s ← get
+    if (s.indices.lookup n).isSome || s.counters.contains n || s.sizes.contains n ||
+        s.blocks.contains n || (s.tiles.lookup n).isSome then
+      throwErrorAt x "{n} is already a name in this kernel"
+    let t ← idx true e
+    modify fun s => { s with indices := (n, t) :: s.indices }
+    return none
   | `(tile_stmt| let $x:ident := $e) => do
     let n := x.getId.toString
     if ((← get).tiles.lookup n).isSome then
@@ -272,19 +297,19 @@ partial def stmt (stx : TSyntax `tile_stmt) : M Term := do
       throwErrorAt x "{n} is a kernel argument"
     let (e, sh) ← expr e
     modify fun s => { s with tiles := (n, sh) :: s.tiles }
-    `(Stmt.set $(strLit n) $e)
+    some <$> `(Stmt.set $(strLit n) $e)
   | `(tile_stmt| $x:ident := $e) => do
     let n := x.getId.toString
     let some sh := (← get).tiles.lookup n
       | throwErrorAt x "{n} isn't bound; write let {n} := … first"
     let (e', sh') ← expr e
     needShape e s!"updating {n}" sh sh'
-    `(Stmt.set $(strLit n) $e')
+    some <$> `(Stmt.set $(strLit n) $e')
   | `(tile_stmt| $b:tileBlock := $e) => do
     let (b', sh) ← block b
     let (e', sh') ← expr e
     needShape e "store into the block" sh sh'
-    `(Stmt.store $b' $e')
+    some <$> `(Stmt.store $b' $e')
   | `(tile_stmt| for $i:ident in range($lo, $hi, $step) do $body:tileStmtSeq) => do
     let n := i.getId.toString
     let lo ← idx true lo
@@ -299,12 +324,12 @@ partial def stmt (stx : TSyntax `tile_stmt) : M Term := do
     modify fun s => { s with counters := n :: s.counters }
     let body ← stmts body
     -- Tiles bound inside the loop go out of scope; updates to outer ones stay.
-    modify fun s => { s with counters := outer.counters, tiles := outer.tiles }
-    `(Stmt.loop $(strLit n) $lo $hi $step $body)
+    modify fun s => { s with counters := outer.counters, tiles := outer.tiles, indices := outer.indices }
+    some <$> `(Stmt.loop $(strLit n) $lo $hi $step $body)
   | _ => throwErrorAt stx "unsupported statement"
 
 partial def stmts (seq : TSyntax ``tileStmtSeq) : M Term := do
-  let ss ← seq.raw[0]!.getSepArgs.toList.mapM fun s => stmt ⟨s⟩
+  let ss ← seq.raw[0]!.getSepArgs.toList.filterMapM fun s => stmt ⟨s⟩
   `([$(ss.toArray),*])
 end
 
@@ -346,6 +371,13 @@ def param (p : TSyntax `tile_param) : M (Option Term) := do
       | none => `(def $name $[($blocks : Nat)]* : Kernel := $k)
     let (cmd, _) ← run.run {}
     elabCommand cmd
+    -- The kernel's own text, for galleries: `name.source`.
+    let text := (stx.reprint.getD "").trimAsciiEnd.toString
+    let text := match text.splitOn "tile_kernel " with
+      | _ :: rest@(_ :: _) => "tile_kernel " ++ "tile_kernel ".intercalate rest
+      | _ => text
+    let srcName := mkIdent (name.getId ++ `source)
+    elabCommand (← `(/-- The source of the kernel, as written. -/ def $srcName : String := $(strLit text)))
   | _ => throwUnsupportedSyntax
 
 end TileProof.DSL

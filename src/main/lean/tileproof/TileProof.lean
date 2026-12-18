@@ -5,5 +5,8 @@ import TileProof.Triton
 import TileProof.DSL
 import TileProof.DSLErrors
 import TileProof.Kernels
+import TileProof.Examples
 import TileProof.Block
+import TileProof.Case
 import TileProof.Check
+import TileProof.Farm

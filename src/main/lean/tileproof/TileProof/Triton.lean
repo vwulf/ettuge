@@ -91,6 +91,7 @@ def binPy (op : BinOp) (a b : String) : String :=
   match op with
   | .add => s!"{a} + {b}" | .sub => s!"{a} - {b}" | .mul => s!"{a} * {b}"
   | .div => s!"{a} / {b}" | .max => s!"tl.maximum({a}, {b})"
+  | .min => s!"tl.minimum({a}, {b})"
 
 /-- Print an expression's operations; returns the name holding its value and its
 shape. -/
@@ -114,6 +115,7 @@ def _root_.TileProof.FExpr.py (mats : List MatArg) : FExpr → M (String × (Nat
     match op with
     | .exp => bind s!"tl.exp({x})" sh
     | .relu => bind s!"tl.maximum({x}, 0.0)" sh
+    | .sqrt => bind s!"tl.sqrt({x})" sh
   | .dot a b => do
     let (x, (m, k)) ← a.py mats
     let (y, (k', n)) ← b.py mats
@@ -124,6 +126,9 @@ def _root_.TileProof.FExpr.py (mats : List MatArg) : FExpr → M (String × (Nat
     let (y, (n, k')) ← b.py mats
     if k != k' then throw s!"dotT of {m}×{k} and {n}×{k'}"
     bind s!"tl.dot({x}, tl.trans({y}))" (m, n)
+  | .trans a => do
+    let (x, (m, n)) ← a.py mats
+    bind s!"tl.trans({x})" (n, m)
   | .rowMax a => do
     let (x, (m, _)) ← a.py mats
     bind s!"tl.max({x}, axis=1)[:, None]" (m, 1)

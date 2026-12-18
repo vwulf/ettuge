@@ -8,7 +8,7 @@ small, the operations a transformer block's kernels need:
 * integer expressions for program ids, sizes passed at launch and loop counters
   (`IExpr`);
 * tile expressions (`FExpr`): masked block loads, elementwise arithmetic with
-  numpy broadcasting, `exp`, `relu`, matrix products (`dot`, and `dotT` for
+  numpy broadcasting, `exp`, `relu`, `sqrt`, transposes, matrix products (`dot`, and `dotT` for
   `a bᵀ`), row reductions and column masks;
 * statements (`Stmt`): assignment, masked block stores and `for` loops over a
   range with a step.
@@ -68,11 +68,11 @@ structure Block where
   deriving Repr, Inhabited
 
 inductive BinOp where
-  | add | sub | mul | div | max
+  | add | sub | mul | div | max | min
   deriving Repr, Inhabited, BEq
 
 inductive UnOp where
-  | exp | relu
+  | exp | relu | sqrt
   deriving Repr, Inhabited, BEq
 
 /-- Tile expressions. Every tile is two-dimensional; a column of `m` values is
@@ -93,6 +93,8 @@ inductive FExpr where
   | dot (a b : FExpr)
   /-- `a bᵀ` for `a : m × k`, `b : n × k`. -/
   | dotT (a b : FExpr)
+  /-- The transpose: `m × n` to `n × m`. -/
+  | trans (a : FExpr)
   /-- The maximum, or the sum, of each row: `m × n` to `m × 1`. -/
   | rowMax (a : FExpr)
   | rowSum (a : FExpr)
