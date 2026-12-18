@@ -1,0 +1,20 @@
+name = "aten-model-proofs"
+version = "0.1.0"
+defaultTargets = ["AtenModelProofs"]
+
+# The same Mathlib as ../bhaskara.
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "285667a9eefb81177d7fce8d1991dae7a2d3be88"
+
+# The model itself, compiled from ../aten-model's sources (not required as a
+# package, which would pull in torchproof and libtorch for its check program).
+[[lean_lib]]
+name = "AtenModel"
+srcDir = "../aten-model"
+globs = ["AtenModel.+"]
+
+[[lean_lib]]
+name = "AtenModelProofs"
+roots = ["AtenModelProofs"]

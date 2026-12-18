@@ -1,4 +1,4 @@
-# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M8
+# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M9
 
 *Started Dec 16, 2026 · Vishwas · work in progress*
 
@@ -21,6 +21,7 @@
 - [11. Tier M6: the backward decompositions](#s11)
 - [12. Tier M7: the rest of the backward table](#s12)
 - [13. Tier M8: backward kernels, against the forward's derivative](#s13)
+- [14. Tier M9: the linear algebra laws, proved](#s14)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
 <!-- section-index:end -->
@@ -29,7 +30,7 @@
 
 ProofFormer re-implemented Funcformer in Lean and then checked libtorch against it. This track does the same for libtorch's own operations. Each operation is written in Lean, following ATen's CPU kernel, and the model is checked against libtorch on random inputs. libtorch stays the implementation and keeps responsibility for float correctness and speed. The model says what each operation means, and the check says libtorch computes that.
 
-libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. Tier M5 then checks 58 of PyTorch's own decompositions, the Python rules a compiler uses to lower an operator to Core ATen, against libtorch and against the model; it found ten input domains where a decomposition computes something eager libtorch does not. Tier M6 does the same for 30 backward decompositions, against libtorch's backward kernels, and tier M7 for the 14 remaining ones a CPU training step reaches; it found that libtorch's max-pool backward writes outside its result. M2 is in [section 7](#s7), M3 in [section 8](#s8), M4 in [section 9](#s9), M5 in [section 10](#s10), M6 in [section 11](#s11), M7, the rest of the backward table, in [section 12](#s12), and M8, the convolution and upsampling backward kernels checked against the derivative of the model's forward, in [section 13](#s13).
+libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. Tier M5 then checks 58 of PyTorch's own decompositions, the Python rules a compiler uses to lower an operator to Core ATen, against libtorch and against the model; it found ten input domains where a decomposition computes something eager libtorch does not. Tier M6 does the same for 30 backward decompositions, against libtorch's backward kernels, and tier M7 for the 14 remaining ones a CPU training step reaches; it found that libtorch's max-pool backward writes outside its result. M2 is in [section 7](#s7), M3 in [section 8](#s8), M4 in [section 9](#s9), M5 in [section 10](#s10), M6 in [section 11](#s11), M7, the rest of the backward table, in [section 12](#s12), and M8, the convolution and upsampling backward kernels checked against the derivative of the model's forward, in [section 13](#s13). M9 proves the linear algebra laws (`P·L·U = A`, `A·X = B`, `A·A⁻¹ = I`, and the determinant's) for every matrix over any field, with Mathlib, in [section 14](#s14).
 
 ## 1. A tensor is an index function {#s1}
 
@@ -234,7 +235,7 @@ all operations agree
 
 LAPACK blocks its factorisations and BLAS blocks its products, so most of these agree to rounding, not bit for bit; 8 of the 48 agree exactly. How far rounding can move an answer depends on the matrix, so the checks scale their tolerance by its condition: `n·max|A|·max|A⁻¹|` for solves and inverses, and `‖A‖/gap` for eigenvectors, where `gap` is the smallest distance between eigenvalues.
 
-**Exact checks.** LU, the solves, `inv` and `det` are written over any scalar with field operations, so the same code also runs on exact rationals. There nothing rounds, and `Exact.lean` checks on every build that `P·L·U = A`, `A·A⁻¹ = I`, `A·X = B` and `det(A·B) = det A·det B` hold exactly, on square, wide, tall and singular matrices. These are checks on fixed matrices, not proofs for every matrix. Proving the defining properties in general needs matrix algebra, so Mathlib; it is the natural next step for this tier.
+**Exact checks.** LU, the solves, `inv` and `det` are written over any scalar with field operations, so the same code also runs on exact rationals. There nothing rounds, and `Exact.lean` checks on every build that `P·L·U = A`, `A·A⁻¹ = I`, `A·X = B` and `det(A·B) = det A·det B` hold exactly, on square, wide, tall and singular matrices. These are checks on fixed matrices. Tier M9 ([section 14](#s14)) proves the same properties for every matrix.
 
 Writing M4 against libtorch turned up these behaviours:
 
@@ -332,7 +333,7 @@ It found these:
 
 Outside these five, all 14 agree, nine of them bit for bit.
 
-Next on this track: checking the convolution and upsampling backward kernels against the derivative of the model's forward, and proofs of the linear-algebra properties with Mathlib.
+The convolution and upsampling backward kernels are checked in [section 13](#s13).
 
 ## 13. Tier M8: backward kernels, against the forward's derivative {#s13}
 
@@ -373,3 +374,20 @@ ok   kernel       upsample_trilinear3d_backward agree 1000, both raise 0, max re
 All twelve agree, and this tier found no bugs. Nearest upsampling is bit for bit: each input gradient is a sum of copies of `g`, added in the same order. Convolution and linear upsampling agree to rounding, since libtorch sums through a matrix multiply; the worst is 2.4e-12 relative, within the tolerance scaled by the size of the terms. The kernels also agree on what they reject: both sides raise on the same geometries (a kernel wider than the padded input, output padding not smaller than stride or dilation).
 
 Two limits. Gradients are drawn finite: with ±∞ in `g`, the Jacobian's structural zeros become `0·∞ = NaN` on one side and not on the other, which says nothing about either kernel. And the check is only as strong as its tolerance, so it was tested against itself: perturbing one linear-interpolation weight by one part in 10⁷, or one term of `vjp`'s dot product, makes all twelve fail.
+
+## 14. Tier M9: the linear algebra laws, proved {#s14}
+
+M4's linear algebra is written over any scalar with field operations, and `Exact.lean` checks its laws exactly on fixed rational matrices. M9 proves them for every matrix. The proofs need matrix algebra, so they live in their own package, [`aten-model-proofs`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/aten-model-proofs), which requires Mathlib and compiles the model's `Linalg.lean` unchanged. The model itself stays core Lean.
+
+The code is imperative: `luFactor` and the triangular solves are `for` loops over mutable arrays, as LAPACK's are. The first step is to turn each loop into a fold of one step function (`luFactor_eq`, `triSolveVec_eq`), and to say what one step does to each entry. Then:
+
+- **`P·L·U = A`** (`luPLU_mul`), for every `m × n` matrix. The invariant after `k` steps: `L`'s first `k` columns times `U`'s first `k` rows, plus the untouched lower-right block, is `A` with its rows permuted by the swaps so far. A zero pivot leaves its column alone, which the invariant allows because the column below the diagonal is already zero.
+- **`detMat` is the determinant** (`detMat_eq_det`). The swaps form a permutation whose sign is `luSign`, `L` has determinant 1, and `U`'s is the product of its diagonal. So `det(A·B) = det A·det B` and `det Aᵀ = det A` follow from Mathlib's.
+- **The triangular solves solve** (`triSolveVec_lower`, `triSolveVec_upper`). Forward substitution: after `k` columns the first `k` equations hold, and the rest have had the first `k` unknowns moved to the right. Back substitution is the same from the bottom up.
+- **`getrs` solves `A·X = B`** (`luSolve_mul`) for every invertible `A`: `A·X = P·L·(U·X) = P·(L·Y) = P·Pᵀ·B = B`.
+- **`inv` is the inverse** (`invMat_mul`, `invMat_eq_none_iff`). `info` records a zero on `U`'s diagonal, and `det A` is ± the diagonal's product, so `inv` returns `none` exactly when `det A = 0`, and otherwise an `X` with `A·X = X·A = I`.
+
+The theorems hold for any field whose pivot comparison satisfies two conditions: only a nonzero entry can win, and a nonzero entry beats zero. The model's own `Fieldish Rat` instance is `ℚ`'s field structure with pivoting by `|a| > |b|`, which meets both, so each law is restated for it (`rat_luPLU_mul`, `rat_luSolve_mul`, `rat_invMat_mul` and the rest). What `Exact.lean` checks on a handful of matrices now holds for all of them. Over `Float` nothing is proved: there the check against libtorch stands.
+
+The package's workflow builds it, fails if any proof uses `sorry`, and prints each theorem's axioms; all rest on Lean's three standard ones (`propext`, `Classical.choice`, `Quot.sound`).
+
