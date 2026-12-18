@@ -2461,13 +2461,243 @@ def m6Norms : List Case := [
 
 end M6
 
+/-! ## Tier M7: the rest of the backward table -/
+
+section M7
+open Decomp.Backward
+
+def tInt (x : T Float) : T Int := ⟨x.shape, x.data.map fun v => v.toInt64.toInt⟩
+
+/-- A forward that failed: the decomposition can't be built, and the eager
+backward is asked for the same thing, so both should raise. -/
+def failed (e : String) (torch : IO (Array Tensor)) (inputs : String) : Draw :=
+  { decomp := .error e, torch, model := none, inputs }
+
+def m7Activations : List Case := [
+  bwd "_prelu_kernel_backward" (do
+    let s ← shape
+    let x ← tameTensor s
+    let w ← tameTensor (if ← coin 0.5 then s else s.map fun _ => 1)
+    let g ← tameTensor s
+    return { decomp := (preluKernelBackward g x w).map fun (a, b) => [a, b],
+             torch := do let (a, b) ← Ops.«_prelu_kernel_backward» (← toTorch g) (← toTorch x) (← toTorch w); return #[a, b],
+             model := none, inputs := s!"x = {showT x}, w = {showT w}" }),
+  bwd "rrelu_with_noise_backward" (do
+    let s ← shape
+    let x ← tameTensor s
+    let g ← tameTensor s
+    let (lo, hi) ← pick [(0.125, 1.0 / 3.0), (0.1, 0.3), (0.25, 0.25)]
+    let training ← coin 0.6
+    -- the noise the training forward draws: 1 where x > 0, a slope in [lo, hi] elsewhere
+    let noise : T Float := ⟨s, ← x.data.mapM fun v => do
+      if v > 0.0 then pure 1.0 else do let u ← unit; pure (lo + (hi - lo) * u)⟩
+    return { decomp := one (rreluWithNoiseBackward g x noise lo hi training),
+             torch := t1 (do Ops.rrelu_with_noise_backward (← toTorch g) (← toTorch x) (← toTorch noise) lo hi training false),
+             model := none, inputs := s!"x = {showT x}, lower {lo}, upper {hi}, training {training}" }),
+  bwd "native_dropout_backward" (do
+    let s ← shape
+    let g ← tameTensor s
+    let mask : T Float := ⟨s, ← (List.range (numel s)).toArray.mapM fun _ => do pure (if ← coin 0.7 then 1.0 else 0.0)⟩
+    let scale ← pick [1.0, 2.0, 1.0 / 0.7]
+    return { decomp := one (nativeDropoutBackward g mask scale),
+             torch := t1 (do Ops.native_dropout_backward (← toTorch g) (← toTorchMask mask) scale),
+             model := none, inputs := s!"g = {showT g}, mask {mask.data}, scale {scale}" })
+]
+
+/-- The total weight `nll_loss`'s forward hands its backward. -/
+def nllTotalWeight (t : T Int) (w : Option (T Float)) (ignore : Int) : Float :=
+  t.data.foldl (fun acc k => if k == ignore then acc else
+    acc + match w with | some w => w.data.getD k.toNat 0.0 | none => 1.0) 0.0
+
+/-- Class indices in range. The forward rejects any other target, so its
+backward never sees one; eager `nll_loss_backward` doesn't check them again
+and writes outside its result (in our runs the process aborted). -/
+def validTargets (s : List Nat) (c : Nat) : M (T Int) := do
+  return ⟨s, ← (List.range (numel s)).toArray.mapM fun _ => do return Int.ofNat (← nat 0 (c - 1))⟩
+
+def m7Losses : List Case := [
+  bwd "soft_margin_loss_backward" (do
+    let s ← shape 3
+    let x ← tameTensor s
+    let t ← if ← coin 0.7 then (·.map fun v => if v > 0.0 then 1.0 else -1.0) <$> contTensor s else tameTensor s
+    let red ← int 0 2
+    let g ← tameTensor (if red == 0 then s else [])
+    return { decomp := one (softMarginLossBackward g x t red),
+             torch := t1 (do Ops.soft_margin_loss_backward (← toTorch g) (← toTorch x) (← toTorch t) red.toInt64),
+             model := none, inputs := s!"x = {showT x}, t = {showT t}, reduction {red}, g = {showT g}", at_ := inputsAt [x, t],
+             known := if (x.data.zip t.data).any (fun (a, b) => a * b < -709.0) then
+               some "t·x below −709: eager computes z/(1+z) with z = exp(−t·x) = ∞, giving NaN; the decomposition's sigmoid(t·x) − 1 gives the limit −1"
+               else none }),
+  bwd "nll_loss_backward" (do
+    let c ← nat 1 4
+    let n ← nat 1 4
+    let unb ← coin 0.2
+    let x ← contTensor (if unb then [c] else [n, c])
+    let ign ← pick [-100, 0, 1]
+    let t ← validTargets (if unb then [] else [n]) c
+    let w ← maybe 0.5 ((·.map Float.abs) <$> contTensor [c])
+    let red ← int 0 2
+    let tw := nllTotalWeight t w ign
+    let g ← tameTensor (if red == 0 && !unb then [n] else [])
+    return { decomp := one (nllLossBackward g x t w red ign tw),
+             torch := t1 (do Ops.nll_loss_backward (← toTorch g) (← toTorch x) (← toTorchInt t) (← optT w) red.toInt64 ign.toInt64 (← toTorch (Decomp.Core.sc tw))),
+             model := none, inputs := s!"x : {x.shape}, t {t.data}, ignore {ign}, reduction {red}, total weight {tw}" ,
+             known := if g.data.any (!·.isFinite) then
+               some "non-finite grad_output: the decomposition multiplies the whole scattered -1/0 tensor by it, so 0·∞ = NaN off the targets; eager writes only at the targets and leaves 0" else none }),
+  bwd "nll_loss2d_backward" (do
+    let c ← nat 1 3
+    let (n, h, w') := (← nat 1 2, ← nat 1 3, ← nat 1 3)
+    let x ← contTensor [n, c, h, w']
+    let ign ← pick [-100, 0, 1]
+    let t ← validTargets [n, h, w'] c
+    let w ← maybe 0.5 ((·.map Float.abs) <$> contTensor [c])
+    let red ← int 0 2
+    let tw := nllTotalWeight t w ign
+    let g ← tameTensor (if red == 0 then [n, h, w'] else [])
+    return { decomp := one (nllLoss2dBackward g x t w red ign tw),
+             torch := t1 (do Ops.nll_loss2d_backward (← toTorch g) (← toTorch x) (← toTorchInt t) (← optT w) red.toInt64 ign.toInt64 (← toTorch (Decomp.Core.sc tw))),
+             model := none, inputs := s!"x : {x.shape}, t {t.data}, ignore {ign}, reduction {red}",
+             known := if g.data.any (!·.isFinite) then
+               some "non-finite grad_output: the decomposition multiplies the whole scattered -1/0 tensor by it, so 0·∞ = NaN off the targets; eager writes only at the targets and leaves 0" else none })
+]
+
+def m7Norms : List Case := [
+  bwd "native_group_norm_backward" (do
+    let grp ← nat 1 3
+    let x ← spatialInput (← nat 0 2) (c := some (grp * (← nat 1 2)))
+    let x := if x.shape.length < 2 then x.withShape (1 :: x.shape) else x
+    let (n, c) := (x.shape.getD 0 0, x.shape.getD 1 0)
+    let hw := numel (x.shape.drop 2)
+    let w ← maybe 0.6 (contTensor [c])
+    let b ← maybe 0.6 (contTensor [c])
+    let g ← contTensor x.shape
+    let leaves := [(x, true)] ++ (w.toList.map (·, true)) ++ (b.toList.map (·, true))
+    let i := Int.ofNat
+    let dec := do
+      let xr ← x.reshape [i n, i grp, -1]
+      let m ← Decomp.mean xr (some [2]) false
+      let v ← Decomp.Core.var xr (some [2]) 0.0 false
+      let rs := Decomp.Core.rsqrt (Decomp.Core.addS v 1e-5)
+      let (dx, dg, db) ← groupNormBackward g x m rs w n c hw grp
+      return [dx] ++ (if w.isSome then [dg] else []) ++ (if b.isSome then [db] else [])
+    return { decomp := dec,
+             torch := autograd leaves g fun ts => do
+               let w' ← if w.isSome then some <$> nth ts 1 else pure none
+               let b' ← if b.isSome then some <$> nth ts (if w.isSome then 2 else 1) else pure none
+               let (y, _, _) ← Ops.native_group_norm (← nth ts 0) w' b' n.toInt64 c.toInt64 hw.toInt64 grp.toInt64 1e-5
+               return y,
+             model := none, inputs := s!"x : {x.shape}, groups {grp}", extra := 1e-10 * (numel x.shape).toFloat }),
+  bwd "_fused_rms_norm_backward" (do
+    let x ← contTensor (← shape)
+    let r := x.shape.length
+    let k ← nat 1 (max r 1)
+    let ns := x.shape.drop (r - k)
+    let w ← maybe 0.5 (contTensor ns)
+    let eps ← pick [none, some 1e-6]
+    let g ← contTensor x.shape
+    let leaves := [(x, true)] ++ (w.toList.map (·, true))
+    let inner : List Int := (List.range r).filter (· ≥ r - k) |>.map Int.ofNat
+    let dec := do
+      let ms ← Decomp.mean (← Decomp.Core.mul x x) (some inner) true
+      let rs := Decomp.Core.rsqrt (Decomp.Core.addS ms (eps.getD 2.220446049250313e-16))
+      let (dx, dw) ← fusedRmsNormBackward g x ns rs w
+      return [dx] ++ dw.toList
+    return { decomp := dec,
+             torch := autograd leaves g fun ts => do
+               let w' ← if w.isSome then some <$> nth ts 1 else pure none
+               let (y, _) ← Ops.«_fused_rms_norm» (← nth ts 0) (ints (toInts ns)) w' eps
+               return y,
+             model := none, inputs := s!"x : {x.shape}, normalized_shape {ns}, eps {eps}",
+             extra := 1e-10 * (numel x.shape).toFloat })
+]
+
+def reflBwdCase (k : Nat) (fwd : Tensor → Array Int64 → IO Tensor) (op : Tensor → Tensor → Array Int64 → IO Tensor) : Case :=
+  bwd s!"reflection_pad{k}d_backward" do
+    let x ← spatialInput k (maxS := if k == 3 then 4 else 6)
+    let sp := x.shape.drop (x.shape.length - k)
+    -- each pad below the size it reflects across, as the forward requires
+    let pad ← (List.range (2 * k)).mapM fun j => do
+      let n : Int := sp.getD (k - 1 - j / 2) 1
+      int (-1) (n - 1)
+    let torchOf := fun (g : T Float) => t1 (do op (← toTorch g) (← toTorch x) (ints pad))
+    match NN.padMode true x k pad with
+    | .error e => return failed e (t1 (do fwd (← toTorch x) (ints pad))) s!"x : {x.shape}, pad {pad}"
+    | .ok y =>
+      let g ← tameTensor y.shape
+      return { decomp := one (reflectionPadBackward g x k pad), torch := torchOf g, model := none,
+               inputs := s!"x : {x.shape}, pad {pad}", extra := sumScale g }
+
+def m7Layers : List Case := [
+  bwd "max_pool2d_with_indices_backward" (do
+    let x ← spatialInput 2
+    let (kk, st, pd, dl, ceil) ← poolGeom 2
+    let torchOf := fun (g : T Float) (idx : T Int) => t1 (do
+      Ops.max_pool2d_with_indices_backward (← toTorch g) (← toTorch x) (ints kk) (ints st) (ints pd) (ints dl) ceil (← toTorchInt idx))
+    let inputs := s!"x : {x.shape}, kernel {kk}, stride {st}, pad {pd}, dilation {dl}, ceil {ceil}"
+    match NN.maxPool x 2 kk st pd dl ceil with
+    | .error e => return failed e (do let (_, i) ← Ops.max_pool2d_with_indices (← toTorch x) (ints kk) (ints st) (ints pd) (ints dl) ceil; return #[i]) inputs
+    | .ok (y, idx) =>
+      let g ← tameTensor y.shape
+      let plane := numel (x.shape.drop (x.shape.length - 2))
+      -- A window wholly inside the padding (possible with dilation > 1) reports
+      -- an index past the plane. The decomposition's scatter_add refuses it;
+      -- eager max_pool2d_with_indices_backward writes there, outside its
+      -- result, and corrupts the heap (the process then aborts), so eager is
+      -- not run on these inputs.
+      if idx.data.any (fun v => v < 0.0 || v ≥ plane.toFloat) then
+        return { decomp := one (maxPool2dWithIndicesBackward g x (tInt idx)), torch := pure #[], model := none, inputs,
+                 known := some "a window wholly in the padding reports an index past the plane: the decomposition's scatter_add raises; eager writes outside its result (heap corruption), so it is not run" }
+      return { decomp := one (maxPool2dWithIndicesBackward g x (tInt idx)), torch := torchOf g (tInt idx),
+               model := none, inputs, extra := sumScale g }),
+  reflBwdCase 1 Ops.reflection_pad1d Ops.reflection_pad1d_backward,
+  reflBwdCase 2 Ops.reflection_pad2d Ops.reflection_pad2d_backward,
+  reflBwdCase 3 Ops.reflection_pad3d Ops.reflection_pad3d_backward,
+  bwd "unfold_backward" (do
+    let x ← tameTensor (← shape 3)
+    let d ← dim x.shape.length
+    let sz ← int 0 3
+    let st ← int 1 3
+    let torchOf := fun (g : T Float) => t1 (do Ops.unfold_backward (← toTorch g) (ints (toInts x.shape)) d.toInt64 sz.toInt64 st.toInt64)
+    match x.unfold d sz st with
+    | .error e => return failed e (t1 (do Ops.unfold (← toTorch x) d.toInt64 sz.toInt64 st.toInt64)) s!"sizes {x.shape}, dim {d}, size {sz}, step {st}"
+    | .ok y =>
+      let g ← tameTensor y.shape
+      return { decomp := one (unfoldBackward g x.shape d sz.toNat st.toNat), torch := torchOf g, model := none,
+               inputs := s!"sizes {x.shape}, dim {d}, size {sz}, step {st}", extra := sumScale g,
+               known := if x.shape.isEmpty && sz == 0 then
+                 some "0-dim input, size 0: the gradient has shape [0], and squeeze_copy(grad, 0) keeps a size-0 axis, so the decomposition returns shape [0], not the input's 0-dim shape; eager returns a 0-dim 0"
+                 else none }),
+  bwd "col2im" (do
+    let x ← spatialInput 2
+    let (kk, st, pd, dl, _) ← poolGeom 2
+    let st := if st.isEmpty then [1, 1] else st
+    let out : List Int := (x.shape.drop (x.shape.length - 2)).map Int.ofNat
+    let out ← if ← coin 0.05 then pure (out.map (· + 1)) else pure out
+    match NN.im2col x kk dl pd st with
+    | .error e => return failed e (t1 (do Ops.im2col (← toTorch x) (ints kk) (ints dl) (ints pd) (ints st))) s!"x : {x.shape}"
+    | .ok cols =>
+      let inp ← tameTensor cols.shape
+      return { decomp := one (col2im inp out kk dl pd st),
+               torch := t1 (do Ops.col2im (← toTorch inp) (ints out) (ints kk) (ints dl) (ints pd) (ints st)),
+               model := none, inputs := s!"columns : {inp.shape}, output {out}, kernel {kk}, dilation {dl}, pad {pd}, stride {st}",
+               extra := sumScale inp })
+]
+
+
+end M7
+
 def allCases : List Case := elementwise ++ shapeOps ++ factories ++ m2Reductions ++ m2Indexing ++
   m3Cases ++ m3Conv ++ m3Resample ++ m3Losses ++ m4Products ++ m4Factor ++
   m5Activations ++ m5Pointwise ++ m5Reductions ++ m5Products ++ m5Losses ++ m5Norms ++ m5Shape ++
-  m6Activations ++ m6Losses ++ m6Views ++ m6Norms
+  m6Activations ++ m6Losses ++ m6Views ++ m6Norms ++
+  m7Activations ++ m7Losses ++ m7Norms ++ m7Layers
 
 def main (args : List String) : IO UInt32 := do
   let seeds := (args.head? >>= String.toNat?).getD 40
+  -- an optional second argument keeps only the cases of that group
+  let allCases := match args[1]? with
+    | some grp => allCases.filter fun (c : Case) => c.group == grp || c.name == grp
+    | none => allCases
   IO.println s!"aten-model-check: {allCases.length} operations, {seeds} seeds each, rtol {sci rtol}, atol {sci atol}"
   let mut failures : Array (String × String) := #[]
   let mut knowns : Array (String × String) := #[]
@@ -2490,7 +2720,7 @@ def main (args : List String) : IO UInt32 := do
     let failed := seeds - agreed - raised - known
     let status := if failed == 0 then "ok  " else "FAIL"
     IO.println s!"{status} {c.group.pushn ' ' (12 - c.group.length)} {c.name.pushn ' ' (26 - min 26 c.name.length)} agree {agreed}, both raise {raised}{if known > 0 then s!", known divergence {known}" else ""}, max rel err {sci worst}"
-    if let some w := knownWhat then if c.group == "decomp" then knowns := knowns.push (c.name, w)
+    if let some w := knownWhat then if c.group == "decomp" || c.group == "backward" then knowns := knowns.push (c.name, w)
     if let some m := firstFail then failures := failures.push (c.name, m)
     groupStats := groupStats ++ [(c.group, if failed == 0 then 1 else 0, 1)]
   IO.println ""
