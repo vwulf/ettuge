@@ -32,12 +32,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: [no-magic, minilean, pingala, madhava, bhaskara, proofformer, proofformer-torch]
+        pkg: [no-magic, minilean, pingala, madhava, bhaskara, proofformer, proofformer-torch, torchproof-course]
         include:
           # Pages that call libtorch while they elaborate: their sources include
           # ProofFormer's core and torchproof, which live outside the package.
           - pkg: proofformer-torch
             extra: "src/main/lean/proofformer/ProofFormer/**"
+            extra2: "src/main/lean/torchproof/**"
+          - pkg: torchproof-course
             extra2: "src/main/lean/torchproof/**"
     defaults:
       run:

@@ -192,6 +192,7 @@ Next on the path: the same backend on Apple's GPU (MPS) in `Float32`, then a til
 - [ProofFormer: Funcformer in Lean](proofformer-paper.pdf), the proofs.
 - [ProofFormer on tensors, compiled](https://vwulf.github.io/ettuge/FP/proofformer-literate/), the literate tour of the pure-Lean tensor path.
 - [ProofFormer on libtorch](https://vwulf.github.io/ettuge/FP/proofformer-torch-literate/), literate pages whose numbers libtorch computes at build time: every lowering run on torch, training with torch's autograd, and the ProofFormer paper's exercises 8 (a faithful softmax) and 9 (rounding error of the Chebyshev inner product).
+- [Coursework on libtorch](https://vwulf.github.io/ettuge/FP/torchproof-course-literate/), Coursera's Mathematics for Machine Learning and NLP assignments redone with torchproof tensors: linear systems, eigenvectors, autodiff, regression, a two-layer network, logistic regression with cross-validation and CBOW word vectors, each checked against the course grader's own values.
 - [tch-rs](https://github.com/LaurentMazare/tch-rs), whose C shim torchproof binds.
 - [TorchLean](https://github.com/lean-dojo/TorchLean), the verified alternative: shape-indexed tensors and autograd with proved gradients.
 - Laakkonen, [Generalized Transformers from Applicative Functors](https://cybercat.institute/2025/02/12/transformers-applicative-functors/) (2025).
