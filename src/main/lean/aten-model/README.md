@@ -392,7 +392,9 @@ already accepts the difference.
   `max_pool2d_with_indices_backward` writes there, outside its result, and
   corrupts the heap: the process later aborts with "Cannot increase refcount
   after it reached zero" or segfaults. The check counts this as a known
-  divergence and doesn't call eager on such inputs.
+  divergence and doesn't call eager on such inputs. A standalone C++ test
+  that shows the out-of-bounds write directly, with guard values after the
+  result, is in [`repro/`](repro/README.md); it fails while the bug is there.
 - **`nll_loss_backward` doesn't check targets.** The forward raises for a
   target out of range; the eager backward doesn't check again, and an
   out-of-range target aborted the process. The check draws only valid
