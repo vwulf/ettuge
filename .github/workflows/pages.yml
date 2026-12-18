@@ -203,6 +203,8 @@ jobs:
           cp src/main/md/pl/torchproof-proofs.pdf docs/FP/
           cp src/main/md/pl/torchproof-step-by-step.md docs/FP/
           cp src/main/md/pl/aten-model-step-by-step.md docs/FP/
+          cp src/main/md/pl/torchproof-use-proofformer.md docs/FP/
+          cp src/main/md/pl/torchproof-use-coursework.md docs/FP/
           cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
@@ -1081,6 +1083,8 @@ jobs:
                   ('docs/FP/ele-effects.md',              'Effects, Provably: Ele (WIP)', 1),
                   ('docs/FP/torchproof-step-by-step.md',  'torchproof, Step by Step', 2),
                   ('docs/FP/aten-model-step-by-step.md',  'A Lean Model of libtorch (WIP)', 3),
+                  ('docs/FP/torchproof-use-proofformer.md', 'Use Case: ProofFormer on libtorch', 4),
+                  ('docs/FP/torchproof-use-coursework.md',  'Use Case: Coursework on libtorch', 5),
               ]),
           ]
 
