@@ -16,7 +16,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/f1ee84b6ec2062c9b38e4db3be5f996fcbdfb6cb/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/d55badaf15dbb1eda965e4cf52bff8dbb257ad75/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
@@ -63,7 +63,7 @@
 The torchproof paper \cite{torchproof} ties libtorch to proved Lean code by
 differential checks. This companion states the theorems it relies on in
 ordinary mathematical notation and gives each proof in prose, so they can be
-read without Lean. There are two groups. The first is the proved end of the
+read without Lean. There are three groups. The first is the proved end of the
 chain from libtorch to the transformer block: vectors form a lawful
 applicative whose counit is the sum, the generic dot and matrix products are
 the ones of linear algebra, a block is equivariant under permutations of its
@@ -73,7 +73,13 @@ model of libtorch's Core ATen operations: row-major offsets are a bijection,
 every operation's specification is the index rule it is written as,
 broadcasting, permuting, reshaping and reducing read the entries they should,
 and PyTorch's \texttt{as\_strided} decomposition of \texttt{narrow} reads the
-same storage the model does. Every statement links to the Lean declaration
+same storage the model does. The third is the model's linear algebra, proved
+with Mathlib over any field: its LU factorisation satisfies $PLU=A$, its
+determinant is the determinant, its triangular solves and \texttt{getrs}
+solve $AX = B$, and its \texttt{inv} is the two-sided inverse, returning
+nothing exactly for singular matrices; all of it holds for the model's own
+rational code. An index at the end lists every theorem in the code these
+results draw on. Every statement links to the Lean declaration
 that proves it. What is not proved, chiefly anything about floating-point
 rounding, is said at the end.
 \end{abstract}
@@ -90,10 +96,11 @@ rewriting lemma, the prose says ``by definition''.
 
 \paragraph{Two settings.} The theorems of \cref{part:block} that mention sums
 and permutations are stated over a commutative monoid or semiring and use
-Mathlib; they say nothing about \texttt{Float}, which is neither. The
-remaining theorems, including \nm{BlockT.run\_dense} and all of
-\cref{part:aten}, are in core Lean with no Mathlib. They are equations between
-programs, so they hold for \texttt{Float} too.
+Mathlib; they say nothing about \texttt{Float}, which is neither. So are the
+theorems of \cref{part:linalg}, which hold over any field. The remaining
+theorems, including \nm{BlockT.run\_dense} and all of \cref{part:aten}, are
+in core Lean with no Mathlib. They are equations between programs, so they
+hold for \texttt{Float} too.
 
 \paragraph{Notation.} $\Fin n = \{0,\ldots,n-1\}$. Lists are written
 $(a_0,\ldots,a_{r-1})$ and $a :: as$ is the list with head $a$. For a function
@@ -571,6 +578,27 @@ On a rank-2 tensor, the decomposition of \texttt{t}
 Both unfold to $\mathrm{transpose}(x,0,1)$ when the rank is 2.
 \end{proof}
 
+\section{Unit tensors for the backward kernels}
+
+aten-model checks libtorch's convolution and upsampling backward kernels
+against a reference built from the forward alone. For a forward $f$ that is
+linear in one argument of shape $s$, the vector--Jacobian product at an
+output gradient $g$ has entry $k$ equal to $\langle g, f(e_k)\rangle$, where
+$e_k$ is the unit tensor of shape $s$ with a 1 at row-major offset $k$ and 0
+elsewhere (\nm{vjp}, \src{aten-model/AtenModel/Kernel.lean}{52}). That $f$ is
+linear, and so that this is its derivative, is a fact about the forward's
+formula that is checked, not proved. What is proved is only that the
+reference feeds $f$ inputs of the right form.
+
+\begin{lemma}
+For every shape $s$ and offset $k$, $e_k$ has shape $s$ and is well formed.
+\lean{basis\_shape, basis\_wf}{aten-model/AtenModel/Kernel.lean}{61}
+\end{lemma}
+\begin{proof}
+$e_k$ is built from an array of $\numel(s)$ zeros by setting one entry, and
+setting an entry does not change an array's size.
+\end{proof}
+
 \section{Exact checks of linear algebra}
 
 The LU code of aten-model is generic in its scalar type, so it also runs on
@@ -578,9 +606,339 @@ exact rationals. 21 \texttt{\#guard}s, evaluated on every build, check that
 $PLU = A$, $AA^{-1} = I$, $AX = B$ (and the transposed solve),
 $\det(AB) = \det A\,\det B$, $\det A^\top = \det A$, and that a singular matrix
 has no inverse and reports its zero pivot, on fixed square, wide and tall
-matrices up to $4\times4$ (\src{aten-model/AtenModel/Exact.lean}{41}--70). These are
-computations, not theorems: they pin the algorithm down as textbook LU with
-partial pivoting, but say nothing about other matrices.
+matrices up to $4\times4$ (\src{aten-model/AtenModel/Exact.lean}{41}--70).
+These are computations on particular matrices. \Cref{part:linalg} proves the
+same laws, except the transposed solve, for every matrix.
+
+%=============================================================================
+\part{The linear-algebra laws}\label{part:linalg}
+%=============================================================================
+
+The results of this part are in the package \texttt{aten-model-proofs},
+which requires Mathlib and compiles aten-model's \texttt{Linalg.lean}
+unchanged. They are about the model's own code: the loops of
+\texttt{getrf}, \texttt{trsm} and \texttt{getrs}, run over a field instead of
+\texttt{Float}.
+
+\section{Scalars and pivoting}
+
+The model's linear algebra is written over any type with field operations, a
+comparison $\mathrm{absGt}(a,b)$, meant as $|a|>|b|$, that chooses pivots, and
+a test for zero (\nm{Fieldish}, \src{aten-model/AtenModel/Linalg.lean}{47}).
+Any field $K$ with decidable equality and a comparison gives such a structure
+(\nm{fieldishOfField}, \src{aten-model-proofs/AtenModelProofs/LU.lean}{37}).
+Nothing is assumed of the comparison except:
+
+\begin{definition}[Sound pivoting]\label{def:pivotok}
+The comparison is \emph{sound} (\nm{PivotOK},
+\src{aten-model-proofs/AtenModelProofs/Loops.lean}{214}) when
+(i)~$\mathrm{absGt}(x,y)$ implies $x\ne0$, and
+(ii)~if $y = 0$ and $x\ne 0$ then $\mathrm{absGt}(x,y)$.
+\end{definition}
+
+So only a nonzero entry can displace the current pivot candidate, and any
+nonzero entry displaces a zero one. Every theorem below holds for every field
+with a sound comparison.
+
+\section{Loops as folds}
+
+The model's \texttt{getrf} on an $m\times n$ array $A$
+(\nm{luFactor}, \src{aten-model/AtenModel/Linalg.lean}{124}) carries a state
+$(S, \mathit{piv}, \mathit{info})$ through $\min(m,n)$ steps, starting from
+$(A, (), 0)$. Step $j$ (\nm{step}, \src{aten-model-proofs/AtenModelProofs/Loops.lean}{27}):
+\begin{enumerate}[nosep]
+\item $p$ is the pivot row: scanning $i = j+1,\ldots,m-1$ from $p = j$,
+  replace $p$ by $i$ when $\mathrm{absGt}(S_{ij}, S_{pj})$. Append $p$ to $\mathit{piv}$.
+\item If $S_{pj} = 0$: set $\mathit{info} = j+1$ if it is still 0.
+  Otherwise swap rows $p$ and $j$ (if $p\ne j$), and multiply
+  $S_{ij}$ by $1/S_{jj}$ for every $i>j$.
+\item For every $i>j$ and $l>j$: $S_{il} \leftarrow S_{il} - S_{ij}S_{jl}$.
+\end{enumerate}
+
+\begin{lemma}[The loop is a fold]\label{lem:fold}
+\texttt{luFactor} returns the state after folding \nm{step} over
+$j = 0,\ldots,\min(m,n)-1$. The triangular solve \texttt{triSolveVec} is the
+fold over $k$ (in increasing order for a lower triangle, decreasing for an
+upper one) of: if the diagonal is not unit, $x_k \leftarrow x_k/t_{kk}$; then
+$x_i \leftarrow x_i - x_k t_{ik}$ for each later row $i$ (below $k$ for a
+lower triangle, above it for an upper one).
+\lean{luFactor\_eq}{aten-model-proofs/AtenModelProofs/Loops.lean}{43}
+\lean{triSolveVec\_eq}{aten-model-proofs/AtenModelProofs/Solve.lean}{23}
+\end{lemma}
+\begin{proof}
+A \texttt{for} loop over a range in the identity monad whose every branch
+continues is a left fold of its body. In the body, a conditional between two
+continuations is the continuation of the conditional
+(\nm{ite\_yield}); after that both sides are the same fold.
+\end{proof}
+
+\begin{lemma}[One step, entry by entry]\label{lem:step}
+Let $S$ be $m\times n$, $j<m$, $l<n$, $p,j<m$.
+\begin{enumerate}[nosep]
+\item After the elimination of step $j$, entry $(i,l)$ is
+  $S_{il} - S_{ij}S_{jl}$ if $i>j$ and $l>j$, and $S_{il}$ otherwise.
+\item After scaling column $j$ by $r$, entry $(i,l)$ is $S_{il}r$ if $i>j$
+  and $l = j$, and $S_{il}$ otherwise.
+\item After swapping rows $p$ and $j$, entry $(i,l)$ is $S_{\tau(i),l}$,
+  where $\tau = \tau_{p,j}$ exchanges $p$ and $j$ and fixes the rest.
+\end{enumerate}
+All three preserve the shape. The pivot satisfies $j\le p<m$, and under sound
+pivoting, if $S_{pj} = 0$ then $p = j$ and $S_{ij} = 0$ for every $i\ge j$.
+\lean{get\_elim, get\_scaleCol, get\_swapR, pivot\_bounds, pivot\_zero}{aten-model-proofs/AtenModelProofs/Loops.lean}{124}
+\end{lemma}
+\begin{proof}
+(1)--(3) by induction over the inner loops, using that writing entry $(i,l)$
+changes only that entry (\nm{get\_set}) and that the row-$j$ and column-$j$
+entries an update reads are not written by the same loop. For the pivot,
+the scan only ever moves to an index in $(j,m)$. If the final candidate is 0,
+then by (i) no comparison ever succeeded, so $p = j$; and if some
+$S_{ij}\ne 0$ with $i>j$, then by (ii) the comparison at $i$ would have
+succeeded against the zero candidate.
+\end{proof}
+
+\section{The elimination invariant and $PLU = A$}
+
+\begin{definition}\label{def:recon}
+For an array $S$ and $k\in\N$ (\src{aten-model-proofs/AtenModelProofs/LU.lean}{56}--65):
+\begin{gather*}
+  L_S(i,t) = \begin{cases} S_{it} & t<i\\ 1 & t = i\\ 0 & t>i\end{cases},\qquad
+  U_S(t,l) = \begin{cases} S_{tl} & t\le l\\ 0 & t>l\end{cases},\qquad
+  R_S(k,i,l) = [\,k\le i \wedge k\le l\,]\,S_{il},\\
+  \mathrm{recon}_S(k,i,l) = \sum_{t<k} L_S(i,t)\,U_S(t,l) + R_S(k,i,l).
+\end{gather*}
+For pivots $\mathit{piv} = (p_0,\ldots,p_{k-1})$ let
+$\pi(c) = \tau_{p_0,0}(\tau_{p_1,1}(\cdots\tau_{p_{k-1},k-1}(c)))$
+(\nm{pidx}, \src{aten-model-proofs/AtenModelProofs/Loops.lean}{331}): the row
+of the original array that row $c$ holds after the swaps.
+\end{definition}
+
+So $\mathrm{recon}_S(k)$ is $L_k U_k$, the first $k$ columns of $L$ times the
+first $k$ rows of $U$, plus the lower-right block still to be eliminated.
+
+\begin{theorem}[The invariant]\label{thm:inv}
+Let $A$ be $m\times n$ and $(S_k,\mathit{piv}_k,\mathit{info}_k)$ the state after
+$k\le\min(m,n)$ steps. Then $S_k$ is $m\times n$, $|\mathit{piv}_k| = k$,
+$t\le p_t<m$ for $t<k$, and for all $i<m$, $l<n$:
+\[
+  \mathrm{recon}_{S_k}(k,i,l) = A_{\pi_k(i),\,l}.
+\]
+\lean{Inv, inv\_steps}{aten-model-proofs/AtenModelProofs/LU.lean}{68}
+\end{theorem}
+\begin{proof}
+At $k = 0$, $\mathrm{recon} = R = S_0 = A$ and $\pi_0$ is the identity.
+Assume the invariant at $k$ and write $S = S_k$, $S' = S_{k+1}$, $p$ the pivot. Then
+$\mathrm{recon}_{S'}(k+1,i,l) = \sum_{t<k} L_{S'}(i,t)U_{S'}(t,l) +
+\bigl(L_{S'}(i,k)U_{S'}(k,l) + R_{S'}(k+1,i,l)\bigr)$ (\nm{recon\_succ}).
+
+\emph{Zero pivot} (\nm{inv\_step\_zero}). By \cref{lem:step}, $p = k$, nothing
+is swapped and $\pi_{k+1} = \pi_k$, and column $k$ is zero from row $k$ down.
+So the elimination subtracts $0\cdot S_{kl}$, $S' = S$, and the entries the
+first sum reads are unchanged (\nm{recon\_congr}). For the bracket:
+if $i<k$ or $l<k$ both it and $R_S(k,i,l)$ vanish; if $i = k\le l$ it is
+$U_S(k,l) = S_{kl} = R_S(k,k,l)$; if $i>k$ it is
+$S_{ik}U_S(k,l) + [l>k]S_{il} = [l\ge k]\,S_{il}$ because $S_{ik} = 0$.
+In every case it equals $R_S(k,i,l)$.
+
+\emph{Nonzero pivot} (\nm{inv\_step\_pivot}). Let $\hat S$ be $S$ with rows
+$p$ and $k$ swapped. Since $p\ge k$, $\tau_{p,k}$ fixes every row $t<k$, so
+rows $t<k$ of $L$ and $U$ are unchanged and, for $i<m$, the first sum at row
+$i$ of $\hat S$ is the first sum at row $\tau(i)$ of $S$; and
+$\pi_{k+1} = \pi_k\circ\tau_{p,k}$ (\nm{pidx\_push}). After scaling and
+elimination, for $i>k$: $L_{S'}(i,k) = \hat S_{ik}/\hat S_{kk}$,
+$U_{S'}(k,l) = \hat S_{kl}$ for $l\ge k$, and for $l>k$,
+$S'_{il} = \hat S_{il} - L_{S'}(i,k)\hat S_{kl}$. So the bracket is
+$\hat S_{ik}$ at $l = k$ and $\hat S_{il}$ at $l>k$; at $i = k$ it is
+$U_{S'}(k,l) = \hat S_{kl}$; and it vanishes where $R_{\hat S}(k,i,l)$ does.
+In every case it equals $R_{\hat S}(k,i,l) = R_S(k,\tau(i),l)$, and the
+invariant at $k$, read at row $\tau(i)$, gives
+$A_{\pi_k(\tau(i)),l} = A_{\pi_{k+1}(i),l}$.
+
+The bounds on $\mathit{piv}$ follow from \cref{lem:step}, and the shape is
+preserved by each part of the step (\nm{wf\_step}).
+\end{proof}
+
+\begin{theorem}[$PLU = A$]\label{thm:plu}
+For every $m\times n$ matrix $A$ over $K$, with $k = \min(m,n)$, the
+$m\times m$, $m\times k$ and $k\times n$ matrices $P$, $L$, $U$ that
+\texttt{linalg\_lu} returns (\nm{luPLU}, \src{aten-model/AtenModel/Linalg.lean}{187})
+satisfy
+\[
+  P\,L\,U = A,
+\]
+with $P_{rc} = [\pi(c) = r]$ a permutation matrix, $L = (L_{S}(i,t))$ unit
+lower triangular, and $U = (U_S(t,l))$ upper triangular.
+\lean{luPLU\_mul}{aten-model-proofs/AtenModelProofs/LU.lean}{398}
+\end{theorem}
+\begin{proof}
+At $k = \min(m,n)$ the complement $R_S(k,i,l)$ is zero for every $i<m$,
+$l<n$, since $k\le i<m$ and $k\le l<n$ cannot both hold. So
+\cref{thm:inv} reads $(LU)_{il} = A_{\pi(i),l}$. The entries of $P$, $L$ and
+$U$ as \texttt{luPLU} builds them are those of the statement
+(\nm{luPLU\_P}, \nm{luPLU\_L}, \nm{luPLU\_U}; the permutation is read off by
+applying the same swaps to the row indices, \nm{perm\_getD}). Then
+$(PLU)_{rl} = \sum_c [\pi(c) = r]\,(LU)_{cl} = \sum_c[\pi(c) = r]\,A_{\pi(c),l} = A_{rl}$,
+because each $\tau_{p,t}$ is an involution, so $\pi$ is injective
+(\nm{pidx\_injective}), and maps $\Fin m$ into itself (\nm{pidx\_lt}), so
+exactly one $c$ has $\pi(c) = r$. Matrix products of the model's arrays are
+Mathlib's (\nm{toM\_mul}).
+\end{proof}
+
+\section{The determinant}
+
+The model's \texttt{linalg\_det} (\nm{detMat},
+\src{aten-model/AtenModel/Linalg.lean}{176}) runs \texttt{getrf} and returns
+$\bigl(\prod_{i<n} S_{ii}\bigr)\cdot\mathrm{luSign}$, where luSign starts at 1
+and flips sign once for each step with $p_j\ne j$.
+
+\begin{theorem}[\texttt{linalg\_det} is the determinant]\label{thm:det}
+For every $n\times n$ matrix $A$ over $K$, $\mathrm{detMat}(A) = \det A$. Hence
+$\mathrm{detMat}(AB) = \mathrm{detMat}(A)\,\mathrm{detMat}(B)$ and
+$\mathrm{detMat}(A^\top) = \mathrm{detMat}(A)$.
+\lean{detMat\_eq\_det}{aten-model-proofs/AtenModelProofs/Det.lean}{89}
+\lean{detMat\_mul, detMat\_transpose}{aten-model-proofs/AtenModelProofs/Det.lean}{143}
+\end{theorem}
+\begin{proof}
+Let $\sigma = \tau_{p_0,0}\circ\cdots\circ\tau_{p_{n-1},n-1}$ as a permutation of
+$\Fin n$ (\nm{swapPerm}); then $\sigma(c) = \pi(c)$ (\nm{swapPerm\_apply}) and
+its sign is $\prod_j(\text{$1$ if $p_j = j$, else $-1$})$, since each
+$\tau_{p,j}$ with $p\ne j$ is a transposition (\nm{sign\_swapPerm}); that
+product is luSign (\nm{luSign\_eq}). $P$ is the transpose of $\sigma$'s
+permutation matrix, so $\det P = \operatorname{sign}\sigma$. $L$ is unit lower
+triangular, so $\det L = 1$; $U$ is upper triangular, so
+$\det U = \prod_i S_{ii}$ (\nm{foldl\_prod} matches the model's left fold). By
+\cref{thm:plu} and multiplicativity of $\det$,
+$\det A = \operatorname{sign}\sigma\cdot 1\cdot\prod_i S_{ii} = \mathrm{detMat}(A)$.
+The corollaries are Mathlib's $\det(AB) = \det A\det B$ and
+$\det A^\top = \det A$, after checking that the model's product and transpose
+are Mathlib's (\nm{toM\_mul}, \nm{toM\_transpose}) and produce well-formed
+arrays (\nm{wf\_build}).
+\end{proof}
+
+\section{Triangular solves}
+
+For an array $t$ and flags $\mathit{lower}$, $\mathit{unit}$, the
+coefficient the solve reads is
+(\nm{Tc}, \src{aten-model-proofs/AtenModelProofs/Solve.lean}{102})
+\[
+  T(i,j) = \begin{cases}
+    t_{ij} & \text{$j<i$ (lower) or $i<j$ (upper)},\\
+    1 \text{ if \textit{unit}, else } t_{ii} & i = j,\\
+    0 & \text{otherwise.}
+  \end{cases}
+\]
+
+\begin{theorem}[Forward and back substitution]\label{thm:tri}
+Let $b$ have $n$ entries and, unless the diagonal is unit, let
+$t_{kk}\ne0$ for all $k<n$. Then $x = \texttt{triSolveVec}(t,b)$ has $n$
+entries and $\sum_{j<n} T(i,j)\,x_j = b_i$ for every $i<n$, for a lower and
+for an upper triangle.
+\lean{triSolveVec\_lower}{aten-model-proofs/AtenModelProofs/Solve.lean}{111}
+\lean{triSolveVec\_upper}{aten-model-proofs/AtenModelProofs/Solve.lean}{172}
+\end{theorem}
+\begin{proof}
+By \cref{lem:fold}, one step at $k$ sets $x_k$ to $x_k$ or $x_k/t_{kk}$,
+call it $\xi_k$, and subtracts $\xi_k t_{ik}$ from each later row $i$, leaving
+the earlier rows alone (\nm{getElem!\_triStep}); by choice of $\xi_k$,
+$T(k,k)\,\xi_k$ is the old $x_k$.
+
+\emph{Lower.} After $K$ steps, with $x^{(K)}$ the array: (a) for $i<K$,
+$\sum_j T(i,j)x^{(K)}_j = b_i$; (b) for $K\le i<n$,
+$x^{(K)}_i + \sum_{j<K} T(i,j)x^{(K)}_j = b_i$. Both hold trivially at $K = 0$.
+Step $K$ leaves entries $j<K$ fixed. A lower row $i$ reads only $j\le i$, so
+(a) is preserved for $i<K$; for $i = K$ the sum is
+$\sum_{j<K}T(K,j)x_j + T(K,K)\xi_K$, which is (b) at $K$. For $i>K$, the new
+$x_i$ is $x_i - \xi_K t_{iK}$ and the sum gains $T(i,K)\xi_K = t_{iK}\xi_K$,
+so (b) carries over. At $K = n$, (a) is the claim.
+
+\emph{Upper.} The order is $k = n-1,\ldots,0$; write the fold as a right fold
+and let $x^{(s)}$ be the array once rows $s,\ldots,n-1$ are done. (a) for
+$s\le i<n$, $\sum_j T(i,j)x^{(s)}_j = b_i$; (b) for $i<s$,
+$x^{(s)}_i + \sum_{s\le j<n}T(i,j)x^{(s)}_j = b_i$. An upper row $i$ reads only
+$j\ge i$, and the argument is the mirror image of the lower one.
+\end{proof}
+
+\section{Solving and inverting}
+
+\begin{lemma}[\textit{info} records a zero on $U$'s diagonal]\label{lem:info}
+For a square $n\times n$ matrix and $k\le n$, after $k$ steps,
+$\mathit{info}_k = 0$ if and only if $(S_k)_{tt}\ne 0$ for every $t<k$.
+Consequently $\det A\ne 0$ if and only if $\mathit{info} = 0$ at the end, if
+and only if $U$'s diagonal has no zero.
+\lean{diag\_step, info\_steps}{aten-model-proofs/AtenModelProofs/Solve.lean}{245}
+\lean{det\_ne\_zero\_iff}{aten-model-proofs/AtenModelProofs/Solve.lean}{343}
+\end{lemma}
+\begin{proof}
+Step $k$ leaves $S_{tt}$ for $t<k$ unchanged (only rows $\ge k$ are swapped,
+and only rows $>k$ are scaled or eliminated), and sets $S_{kk}$ to the pivot
+value $S_{pk}$ (in the zero case $p = k$ by \cref{lem:step}). If the pivot is
+nonzero, \textit{info} is unchanged and the new diagonal entry is nonzero; if
+it is zero, \textit{info} becomes nonzero and stays so, and the new diagonal
+entry is zero. Induction on $k$ gives the equivalence. For the determinant,
+$\det A = \prod_i S_{ii}\cdot\pm1$ by \cref{thm:det}, and $\pm1\ne0$.
+\end{proof}
+
+\begin{theorem}[\texttt{getrs} solves $AX = B$]\label{thm:solve}
+Let $A$ be $n\times n$ over $K$ with $\det A\ne 0$, and $B$ an array of $n$
+rows. Then $X = \texttt{luSolve}(\texttt{luFactor}(A), B)$ (with $k$ columns)
+satisfies
+\[
+  A\,X = B.
+\]
+\lean{luSolve\_mul}{aten-model-proofs/AtenModelProofs/Solve.lean}{361}
+\end{theorem}
+\begin{proof}
+\texttt{luSolve} (\src{aten-model/AtenModel/Linalg.lean}{158}) permutes $B$'s
+rows by the pivots, $B'_{ic} = B_{\pi(i),c}$ (\nm{get\_swapRows}), solves
+$L$ unit lower triangular column by column, $Y$, then $U$ upper triangular,
+$X$ (\nm{get\_triSolve}). The coefficients the two solves read are exactly
+$L_S$ and $U_S$ (\nm{tc\_L}, \nm{tc\_U}), and $U$'s diagonal has no zero by
+\cref{lem:info}, so \cref{thm:tri} gives $UX = Y$ and $LY = B'$. Then
+$AX = PLUX = PLY = PB'$ by \cref{thm:plu}, and
+$(PB')_{rc} = \sum_{c'}[\sigma(c') = r]\,B_{\sigma(c'),c} = B_{rc}$,
+reindexing the sum by the permutation $\sigma$ of \cref{thm:det}.
+\end{proof}
+
+\begin{theorem}[\texttt{inv} is the inverse]\label{thm:inv-mat}
+For every $n\times n$ matrix $A$ over $K$: if $\texttt{invMat}(A)$ returns $X$
+then $AX = XA = I$, and it returns nothing exactly when $\det A = 0$.
+\lean{invMat\_spec, invMat\_mul, invMat\_eq\_none\_iff}{aten-model-proofs/AtenModelProofs/Solve.lean}{410}
+\end{theorem}
+\begin{proof}
+\texttt{invMat} (\src{aten-model/AtenModel/Linalg.lean}{181}) returns nothing
+when $\mathit{info}\ne0$ and otherwise solves $AX = I$. If
+$\mathit{info} = 0$, then $\det A\ne0$ by \cref{lem:info} and $AX = I$ by
+\cref{thm:solve}; for square matrices over a field a right inverse is a left
+inverse, so $XA = I$. If $\mathit{info}\ne0$, then $\det A = 0$ by
+\cref{lem:info}. Conversely, if $X$ is returned and $\det A = 0$, then
+$0 = \det A\det X = \det I = 1$, which is absurd.
+\end{proof}
+
+\section{The model's rational instance}
+
+The \texttt{\#guard}s of aten-model run the code over \texttt{Rat} with the
+model's own instance (\src{aten-model/AtenModel/Linalg.lean}{62}), which
+pivots by $\mathrm{absGt}(a,b) = |a|>|b|$ with
+$|a| = \mathrm{ratAbs}(a)$, $-a$ if $a<0$ and $a$ otherwise.
+
+\begin{theorem}\label{thm:rat}
+The model's \texttt{Fieldish Rat} instance is the field structure of $\mathbb{Q}$
+with pivoting by ratAbs, and that pivoting is sound. So
+\cref{thm:plu,thm:det,thm:solve,thm:inv-mat} hold for the model's own
+rational code, for every matrix.
+\lean{fieldish\_rat, rat\_pivotOK}{aten-model-proofs/AtenModelProofs/Rat.lean}{21}
+\lean{rat\_luPLU\_mul, \ldots, rat\_invMat\_eq\_none\_iff}{aten-model-proofs/AtenModelProofs/Rat.lean}{53}
+\end{theorem}
+\begin{proof}
+The two instances agree field by field, by unfolding. $|a|\ge0$, $|a|>0$
+for $a\ne0$, and $|0| = 0$ (\nm{ratAbs\_nonneg}, \nm{ratAbs\_pos},
+\nm{ratAbs\_zero}). For (i), $|x|>|y|\ge 0$ forces $x\ne0$; for (ii),
+$|x|>0 = |y|$. Each corollary rewrites the instance and applies the general
+theorem.
+\end{proof}
+
+All of the theorems in this part depend only on Lean's three standard axioms
+(propositional extensionality, choice and quotient soundness), which the
+package's CI checks with \texttt{\#print axioms}.
 
 %=============================================================================
 \section*{What is not proved}
@@ -597,17 +955,63 @@ partial pivoting, but say nothing about other matrices.
   states how ATen computes them, and the check compares.
 \item \textbf{libtorch itself.} The binding is an opaque function to Lean's
   logic; nothing about it is provable, only testable.
-\item \textbf{Linear algebra in general.} $PLU = A$ for every matrix needs a
-  theory of matrices over a field, so Mathlib; it is listed as future work.
+\item \textbf{Linear algebra over floats, and the rest of it.} The laws of
+  \cref{part:linalg} are proved over fields; over \texttt{Float} only the
+  check against libtorch stands. Cholesky, QR, the transposed solve, and the
+  spectral routines (Jacobi \texttt{eigh} and SVD) are not proved.
+\item \textbf{Linearity of the forwards.} That the convolution and
+  upsampling forwards are linear, which makes \nm{vjp} their derivative, is
+  checked, not proved.
 \item \textbf{Gradients.} The reverse-mode tape is checked against finite
   differences and against torch's autograd, not proved.
 \end{itemize}
 
+%=============================================================================
+\section*{Index of theorems}\label{sec:index}
+%=============================================================================
+
+Every theorem and lemma in the Lean files this companion draws on, with a link to it. Names in bold are stated in the text above; the others are the helper lemmas their proofs use. A name prefixed with a namespace in Lean is listed by its last component.
+
+{\footnotesize\raggedright
+\paragraph{\texttt{proofformer/ProofFormer/Instances.lean}} \href{\gh proofformer/ProofFormer/Instances.lean\#L38}{\textsf{get\_ofFn}}, \href{\gh proofformer/ProofFormer/Instances.lean\#L41}{\textsf{\textbf{ext}}}, \href{\gh proofformer/ProofFormer/Instances.lean\#L47}{\textsf{ofFn\_get}}, \href{\gh proofformer/ProofFormer/Instances.lean\#L67}{\textsf{\textbf{get\_map}}}, \href{\gh proofformer/ProofFormer/Instances.lean\#L70}{\textsf{get\_pure}}, \href{\gh proofformer/ProofFormer/Instances.lean\#L73}{\textsf{get\_seq}}, \href{\gh proofformer/ProofFormer/Instances.lean\#L77}{\textsf{get\_pair}}, \href{\gh proofformer/ProofFormer/Instances.lean\#L81}{\textsf{get\_add}}, \href{\gh proofformer/ProofFormer/Instances.lean\#L84}{\textsf{get\_zero}}.
+
+\paragraph{\texttt{proofformer/ProofFormer/Proofs/Vec.lean}} \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L26}{\textsf{\textbf{foldl\_add\_eq}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L33}{\textsf{sumFn\_eq}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L36}{\textsf{sum\_eq}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L38}{\textsf{\textbf{counit\_eq}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L40}{\textsf{\textbf{foldl\_get}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L49}{\textsf{\textbf{get\_sum}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L56}{\textsf{\textbf{dot\_eq}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L60}{\textsf{\textbf{get\_mulMV}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L69}{\textsf{get\_perm}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L72}{\textsf{\textbf{map\_perm}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L75}{\textsf{\textbf{pair\_perm}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L78}{\textsf{\textbf{sum\_perm}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L83}{\textsf{\textbf{sum\_perm\_vec}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L98}{\textsf{\textbf{softmax\_perm}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L110}{\textsf{\textbf{attention\_perm\_keys}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L121}{\textsf{\textbf{attention\_perm}}}, \href{\gh proofformer/ProofFormer/Proofs/Vec.lean\#L132}{\textsf{\textbf{run\_perm}}}.
+
+\paragraph{\texttt{proofformer/ProofFormer/Tensor.lean}} \href{\gh proofformer/ProofFormer/Tensor.lean\#L159}{\textsf{\textbf{add\_pair}}}, \href{\gh proofformer/ProofFormer/Tensor.lean\#L163}{\textsf{\textbf{linear\_run}}}, \href{\gh proofformer/ProofFormer/Tensor.lean\#L176}{\textsf{\textbf{run\_dense}}}.
+
+\paragraph{\texttt{proofformer/ProofFormer/Proofs/Tensor.lean}} \href{\gh proofformer/ProofFormer/Proofs/Tensor.lean\#L18}{\textsf{\textbf{run\_dense\_perm}}}.
+
+\paragraph{\texttt{aten-model/AtenModel/Tensor.lean}} \href{\gh aten-model/AtenModel/Tensor.lean\#L19}{\textsf{numel\_nil}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L20}{\textsf{numel\_cons}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L38}{\textsf{\textbf{ravel\_lt}}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L47}{\textsf{\textbf{unravel\_ravel}}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L56}{\textsf{\textbf{valid\_unravel}}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L64}{\textsf{\textbf{ravel\_unravel}}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L72}{\textsf{\textbf{length}}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L96}{\textsf{shape\_tabulate}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L98}{\textsf{\textbf{wf\_tabulate}}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L102}{\textsf{\textbf{get\_tabulate}}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L108}{\textsf{\textbf{ext\_get}}}, \href{\gh aten-model/AtenModel/Tensor.lean\#L124}{\textsf{\textbf{tabulate\_get}}}.
+
+\paragraph{\texttt{aten-model/AtenModel/Pointwise.lean}} \href{\gh aten-model/AtenModel/Pointwise.lean\#L60}{\textsf{\textbf{get\_map}}}, \href{\gh aten-model/AtenModel/Pointwise.lean\#L63}{\textsf{\textbf{get\_zipWithCore}}}, \href{\gh aten-model/AtenModel/Pointwise.lean\#L69}{\textsf{\textbf{map\_map}}}, \href{\gh aten-model/AtenModel/Pointwise.lean\#L78}{\textsf{\textbf{broadcastShapes\_self}}}.
+
+\paragraph{\texttt{aten-model/AtenModel/Shape.lean}} \href{\gh aten-model/AtenModel/Shape.lean\#L66}{\textsf{data\_withShape}}, \href{\gh aten-model/AtenModel/Shape.lean\#L69}{\textsf{\textbf{wf\_withShape}}}, \href{\gh aten-model/AtenModel/Shape.lean\#L434}{\textsf{\textbf{data\_reshape}}}, \href{\gh aten-model/AtenModel/Shape.lean\#L442}{\textsf{\textbf{get\_permuteCore}}}.
+
+\paragraph{\texttt{aten-model/AtenModel/Reduce.lean}} \href{\gh aten-model/AtenModel/Reduce.lean\#L57}{\textsf{\textbf{get\_reduceWith}}}.
+
+\paragraph{\texttt{aten-model/AtenModel/Decomp.lean}} \href{\gh aten-model/AtenModel/Decomp.lean\#L544}{\textsf{\textbf{foldl\_add\_shift}}}, \href{\gh aten-model/AtenModel/Decomp.lean\#L551}{\textsf{\textbf{offsetOf\_strides}}}, \href{\gh aten-model/AtenModel/Decomp.lean\#L562}{\textsf{\textbf{strides\_getD}}}, \href{\gh aten-model/AtenModel/Decomp.lean\#L572}{\textsf{\textbf{ravel\_shift}}}, \href{\gh aten-model/AtenModel/Decomp.lean\#L589}{\textsf{\textbf{narrow\_reads\_same}}}, \href{\gh aten-model/AtenModel/Decomp.lean\#L597}{\textsf{\textbf{t\_eq}}}.
+
+\paragraph{\texttt{aten-model/AtenModel/Kernel.lean}} \href{\gh aten-model/AtenModel/Kernel.lean\#L61}{\textsf{\textbf{basis\_shape}}}, \href{\gh aten-model/AtenModel/Kernel.lean\#L63}{\textsf{\textbf{basis\_wf}}}.
+
+\paragraph{\texttt{aten-model-proofs/AtenModelProofs/Loops.lean}} \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L39}{\textsf{\textbf{ite\_yield}}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L43}{\textsf{\textbf{luFactor\_eq}}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L61}{\textsf{get\_eq}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L63}{\textsf{\textbf{get\_set}}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L76}{\textsf{wf\_set}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L84}{\textsf{wf\_foldl}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L89}{\textsf{get\_scale}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L106}{\textsf{get\_inner}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L124}{\textsf{\textbf{get\_elim}}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L166}{\textsf{\textbf{get\_swapR}}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L179}{\textsf{wf\_swapR}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L195}{\textsf{\textbf{pivot\_bounds}}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L220}{\textsf{\textbf{pivot\_zero}}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L257}{\textsf{swapIdx\_self}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L259}{\textsf{wf\_scaleCol}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L262}{\textsf{wf\_elim}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L266}{\textsf{get\_pivoted}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L272}{\textsf{wf\_pivoted}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L278}{\textsf{\textbf{get\_scaleCol}}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L288}{\textsf{step\_piv}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L292}{\textsf{\textbf{wf\_step}}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L308}{\textsf{getD\_swapRow}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L318}{\textsf{size\_swapRow}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L325}{\textsf{swapRows\_eq}}, \href{\gh aten-model-proofs/AtenModelProofs/Loops.lean\#L333}{\textsf{getD\_swapRowsF}}.
+
+\paragraph{\texttt{aten-model-proofs/AtenModelProofs/LU.lean}} \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L49}{\textsf{f\_zero}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L50}{\textsf{f\_one}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L51}{\textsf{f\_isZero}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L74}{\textsf{swapIdx\_lt}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L77}{\textsf{\textbf{pidx\_push}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L97}{\textsf{\textbf{recon\_congr}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L117}{\textsf{\textbf{recon\_succ}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L123}{\textsf{\textbf{inv\_step\_zero}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L169}{\textsf{swapIdx\_low}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L172}{\textsf{swapIdx\_ge}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L177}{\textsf{\textbf{inv\_step\_pivot}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L266}{\textsf{inv\_step}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L272}{\textsf{steps\_succ}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L276}{\textsf{\textbf{inv\_steps}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L294}{\textsf{get\_build}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L298}{\textsf{foldl\_sum}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L305}{\textsf{\textbf{toM\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L313}{\textsf{swapIdx\_swapIdx}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L316}{\textsf{\textbf{pidx\_injective}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L329}{\textsf{\textbf{pidx\_lt}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L345}{\textsf{pivs\_ok}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L352}{\textsf{\textbf{perm\_getD}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L374}{\textsf{\textbf{luPLU\_P}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L380}{\textsf{\textbf{luPLU\_L}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L389}{\textsf{\textbf{luPLU\_U}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L398}{\textsf{\textbf{luPLU\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/LU.lean\#L431}{\textsf{plu\_of}}.
+
+\paragraph{\texttt{aten-model-proofs/AtenModelProofs/Det.lean}} \href{\gh aten-model-proofs/AtenModelProofs/Det.lean\#L31}{\textsf{\textbf{swapPerm\_apply}}}, \href{\gh aten-model-proofs/AtenModelProofs/Det.lean\#L48}{\textsf{\textbf{sign\_swapPerm}}}, \href{\gh aten-model-proofs/AtenModelProofs/Det.lean\#L63}{\textsf{\textbf{luSign\_eq}}}, \href{\gh aten-model-proofs/AtenModelProofs/Det.lean\#L81}{\textsf{\textbf{foldl\_prod}}}, \href{\gh aten-model-proofs/AtenModelProofs/Det.lean\#L89}{\textsf{\textbf{detMat\_eq\_det}}}, \href{\gh aten-model-proofs/AtenModelProofs/Det.lean\#L133}{\textsf{\textbf{wf\_build}}}, \href{\gh aten-model-proofs/AtenModelProofs/Det.lean\#L137}{\textsf{\textbf{toM\_transpose}}}, \href{\gh aten-model-proofs/AtenModelProofs/Det.lean\#L143}{\textsf{\textbf{detMat\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/Det.lean\#L148}{\textsf{\textbf{detMat\_transpose}}}.
+
+\paragraph{\texttt{aten-model-proofs/AtenModelProofs/Solve.lean}} \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L23}{\textsf{\textbf{triSolveVec\_eq}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L34}{\textsf{getElem!\_elimVec}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L50}{\textsf{size\_triStep}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L63}{\textsf{mem\_rest}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L67}{\textsf{\textbf{getElem!\_triStep}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L105}{\textsf{tc\_diag}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L111}{\textsf{\textbf{triSolveVec\_lower}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L172}{\textsf{\textbf{triSolveVec\_upper}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L245}{\textsf{\textbf{diag\_step}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L264}{\textsf{\textbf{info\_steps}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L301}{\textsf{\textbf{get\_triSolve}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L308}{\textsf{getElem!\_col}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L311}{\textsf{size\_col}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L313}{\textsf{\textbf{tc\_L}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L316}{\textsf{\textbf{tc\_U}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L324}{\textsf{\textbf{get\_swapRows}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L332}{\textsf{luFactor\_lu}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L335}{\textsf{luFactor\_piv}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L338}{\textsf{luFactor\_info}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L343}{\textsf{\textbf{det\_ne\_zero\_iff}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L361}{\textsf{\textbf{luSolve\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L410}{\textsf{\textbf{invMat\_spec}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L435}{\textsf{\textbf{invMat\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/Solve.lean\#L439}{\textsf{\textbf{invMat\_eq\_none\_iff}}}.
+
+\paragraph{\texttt{aten-model-proofs/AtenModelProofs/Rat.lean}} \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L21}{\textsf{\textbf{fieldish\_rat}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L25}{\textsf{\textbf{ratAbs\_nonneg}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L28}{\textsf{\textbf{ratAbs\_pos}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L33}{\textsf{\textbf{ratAbs\_zero}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L37}{\textsf{\textbf{rat\_pivotOK}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L53}{\textsf{\textbf{rat\_luPLU\_mul}}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L59}{\textsf{rat\_detMat\_eq\_det}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L63}{\textsf{rat\_detMat\_mul}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L68}{\textsf{rat\_detMat\_transpose}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L73}{\textsf{rat\_luSolve\_mul}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L79}{\textsf{rat\_invMat\_mul}}, \href{\gh aten-model-proofs/AtenModelProofs/Rat.lean\#L84}{\textsf{\textbf{rat\_invMat\_eq\_none\_iff}}}.
+
+}
+
 \section*{Declarations}
 
 The Lean sources are in the ettuge repository under
-\texttt{src/main/lean/proofformer} and \texttt{src/main/lean/aten-model},
-built with Lean~4.36.0; every link points to commit \texttt{f1ee84b}. Claude Opus~5.5 (Anthropic), through Claude Code, wrote the Lean proofs and this
+\texttt{src/main/lean/proofformer}, \texttt{src/main/lean/aten-model} and
+\texttt{src/main/lean/aten-model-proofs} (Mathlib at commit
+\texttt{285667a}), built with Lean~4.36.0; every link points to commit
+\texttt{d55bada}. Claude Opus~5.5 (Anthropic), through Claude Code, wrote the Lean proofs and this
 companion, which follows them; the author set the scope (only the proofs
 behind torchproof) and reviews each change. Lean checks the proofs; the prose
 here is not checked.
