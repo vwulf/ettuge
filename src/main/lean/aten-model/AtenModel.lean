@@ -10,3 +10,4 @@ import AtenModel.Exact
 import AtenModel.Decomp
 import AtenModel.Backward
 import AtenModel.BackwardNN
+import AtenModel.Kernel

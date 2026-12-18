@@ -1,6 +1,6 @@
 # aten-model: a Lean model of libtorch's Core ATen
 
-Roadmap track **M**, tiers **M1** to **M7**. ProofFormer re-implemented Laakkonen's
+Roadmap track **M**, tiers **M1** to **M8**. ProofFormer re-implemented Laakkonen's
 Funcformer in Lean, proved things about it, and then checked libtorch against it
 through torchproof. This package does the same for libtorch's own operations. It
 writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
@@ -135,10 +135,20 @@ or its speed; it states what they compute.
   does); `unfold_backward`; and `col2im`. Convolution and upsampling have no
   Python entry in the table (their backwards are ATen kernels), so they aren't
   here.
-- `Check.lean`: `aten-model-check [seeds] [group-or-name]` runs all 304 operations against
+- `AtenModel/Kernel.lean` (M8): the backward kernels with no Python
+  decomposition, convolution's and upsampling's. The reference is the
+  derivative of the model's own forward: each forward is linear in each of its
+  arguments, so column `k` of its Jacobian is the forward at the unit tensor
+  `eₖ`, and `vjp f s g` returns `⟨g, f(eₖ)⟩` for every `k`. The file also writes
+  each backward directly, as the transpose of the forward's index rule
+  (`convolutionBackward` with all three gradients, `upsampleNearestBackward`,
+  `upsampleLinearBackward`).
+- `Check.lean`: `aten-model-check [seeds] [group-or-name]` runs all 306 operations against
   libtorch through torchproof, then each decomposition against libtorch and
   against the model, then each backward decomposition against libtorch's
-  backward kernel (or its autograd, where tch doesn't bind the kernel).
+  backward kernel (or its autograd, where tch doesn't bind the kernel), then
+  (M8) libtorch's convolution and upsampling backward kernels and the model's
+  own against the derivative of the model's forward.
 
 ## What the check does
 
@@ -172,13 +182,14 @@ minutes) also agrees everywhere. CI runs 500 seeds.
 | M2 reductions, scans, sorting | 38 | 38 | 24 |
 | M2 indexing | 17 | 17 | 16 |
 | M2 views | 3 | 3 | 3 |
-| M3 softmax, norms, conv, pooling, resampling | 47 | 47 | 20 |
+| M3 softmax, norms, conv, pooling, resampling (+ 3-d upsampling, M8) | 49 | 49 | 21 |
 | M3 losses | 9 | 9 | 0 |
 | M4 linear algebra | 48 | 48 | 8 |
 | M5 decompositions against libtorch | 58 | 58, outside 10 documented divergences | 23 |
 | M5 decompositions against the model | 48 | 48 | 43 |
 | M6 backward decompositions against libtorch | 30 | 30, outside 7 documented divergences | 12 |
 | M7 backward decompositions against libtorch | 14 | 14, outside 5 documented divergences | 9 |
+| M8 backward kernels against the forward's derivative | 12 | 12 | 3 |
 
 Where the model and libtorch aren't bit for bit equal, the difference is one or
 two units in the last place: SLEEF's vectorised libm against glibc's. A few are
@@ -437,6 +448,22 @@ Things the model doesn't cover:
 - **The sign of a NaN.** Lean's `Float.toBits` canonicalises NaNs, so `signbit`
   and `copysign` at NaN can't be stated, and their checks skip NaN.
 
+M8 checks the backward kernels that have no decomposition to port:
+`convolution_backward` (through autograd on `conv{1,2,3}d` and
+`conv_transpose{1,2,3}d`, with input, weight and bias gradients),
+`upsample_nearest{1,2,3}d_backward` and
+`upsample_{linear1d,bilinear2d,trilinear3d}_backward` (called directly). Each
+libtorch kernel, and the model's own kernel, is compared with `Kernel.vjp` of
+the model's forward. The forwards for 3-d upsampling join M3's cases, since
+the backward differentiates them. Over 1,000 seeds all 12 agree. Nearest
+upsampling is bit for bit (each input gradient is a sum of copies of `g`, in
+the same order); convolution and linear upsampling agree to rounding, the
+worst 2.4e-12 relative in conv3d, within the sum-scaled tolerance.
+Gradients are drawn finite: with ±∞ in `g`, the Jacobian's structural zeros
+turn into `0·∞ = NaN` on one side and not the other, which says nothing about
+either kernel. The check is not vacuous: perturbing one linear-interpolation
+weight by 1e-7, or one term of `vjp`'s dot product, fails all 12.
+
 ## What is proved and what is checked
 
 The proofs are in core Lean, with no Mathlib, and every build checks them. They
@@ -475,9 +502,6 @@ lake build
   700 registered decompositions, and every backward one a CPU training step
   on Core ATen reaches. Most of the rest are forward rules for operations
   outside Core ATen.
-- **Convolution and upsampling backwards.** They have no Python
-  decomposition; checking them means checking ATen's kernels against the
-  derivative of the model's forward, through autograd.
 - **Proofs over ℚ or ℝ** of the linear algebra defining properties, with
   Mathlib.
 
