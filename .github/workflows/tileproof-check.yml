@@ -1,0 +1,74 @@
+name: tileproof — the tile kernels against the proved code, in Lean and under Triton's CPU interpreter
+
+# Builds src/main/lean/tileproof (core Lean; its bounds and coverage theorems
+# and build-time #guards are checked by the build), runs tileproof-check (the
+# ProofFormer block through the tile kernels in the Lean interpreter, against
+# ProofFormer's Flat backend, 500 seeds), then runs the printed Triton kernels
+# under TRITON_INTERPRET=1 on the first 100 cases. No GPU, no torch, no Mathlib.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/tileproof/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - ".github/workflows/tileproof-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/tileproof/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - ".github/workflows/tileproof-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean/tileproof
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/tileproof
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Build (checks the theorems and the build-time #guards)
+        run: lake build
+
+      - name: Kernels in the Lean interpreter against Flat; print the Triton
+        run: .lake/build/bin/tileproof-check 500 out 100
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Triton
+        run: pip install triton==3.9.0 numpy
+
+      - name: Printed kernels under Triton's CPU interpreter
+        env:
+          TRITON_INTERPRET: "1"
+        run: python scripts/triton-check.py out
+
+      - name: Keep the printed kernels
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tileproof-kernels
+          path: src/main/lean/tileproof/out/kernels.py
