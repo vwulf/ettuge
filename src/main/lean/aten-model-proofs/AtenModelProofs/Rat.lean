@@ -1,4 +1,4 @@
-import AtenModelProofs.Solve
+import AtenModelProofs.SolveT
 
 /-!
 # The laws for the model's own `Rat` instance
@@ -84,5 +84,10 @@ theorem rat_invMat_mul {A X : Mat ℚ} {n : Nat} (hA : WF A n n) (hX : invMat A 
 theorem rat_invMat_eq_none_iff {A : Mat ℚ} {n : Nat} (hA : WF A n n) :
     invMat A n = none ↔ (toM A n n).det = 0 := by
   rw [fieldish_rat]; exact invMat_eq_none_iff rat_pivotOK hA
+
+/-- Transposed `getrs` over `Rat` solves `Aᵀ·X = B` for every invertible `A`. -/
+theorem rat_luSolveT_mul {A B : Mat ℚ} {n k : Nat} (hA : WF A n n) (hdet : (toM A n n).det ≠ 0) :
+    (toM A n n)ᵀ * toM (luSolveT (luFactor A n n) n B k) n k = toM B n k := by
+  rw [fieldish_rat]; exact luSolveT_mul rat_pivotOK hA hdet
 
 end AtenModel.Linalg.Proofs

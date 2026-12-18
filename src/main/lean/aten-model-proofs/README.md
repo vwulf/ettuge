@@ -11,6 +11,8 @@ stays core Lean and torchproof isn't pulled in.
 - `Solve.lean`: `triSolveVec_lower`/`_upper`, `luSolve_mul` (`A·X = B` for
   invertible `A`), `invMat_mul` (`A·X = X·A = I`), `invMat_eq_none_iff`
   (`none` exactly when `det A = 0`).
+- `SolveT.lean`: `luSolveT_mul` (`Aᵀ·X = B` for invertible `A`: the transposed
+  `getrs`, which undoes the row swaps back to front).
 - `Rat.lean`: the model's `Fieldish Rat` instance is `ℚ`'s field with `ratAbs`
   pivoting, and every law above restated for it.
 

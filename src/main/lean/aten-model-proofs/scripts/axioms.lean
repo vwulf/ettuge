@@ -7,6 +7,7 @@ open AtenModel.Linalg.Proofs
 #print axioms triSolveVec_lower
 #print axioms triSolveVec_upper
 #print axioms luSolve_mul
+#print axioms luSolveT_mul
 #print axioms invMat_spec
 #print axioms invMat_mul
 #print axioms invMat_eq_none_iff
@@ -17,3 +18,4 @@ open AtenModel.Linalg.Proofs
 #print axioms rat_luSolve_mul
 #print axioms rat_invMat_mul
 #print axioms rat_invMat_eq_none_iff
+#print axioms rat_luSolveT_mul

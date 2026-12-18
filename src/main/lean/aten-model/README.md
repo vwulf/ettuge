@@ -1,6 +1,6 @@
 # aten-model: a Lean model of libtorch's Core ATen
 
-Roadmap track **M**, tiers **M1** to **M9**. ProofFormer re-implemented Laakkonen's
+Roadmap track **M**, tiers **M1** to **M10**. ProofFormer re-implemented Laakkonen's
 Funcformer in Lean, proved things about it, and then checked libtorch against it
 through torchproof. This package does the same for libtorch's own operations. It
 writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
@@ -491,7 +491,8 @@ that each rests only on Lean's three standard axioms.
   `L` unit lower triangular and `U` upper triangular.
 - `detMat_eq_det`: `detMat` is `Matrix.det`; so `detMat_mul`
   (`det(A·B) = det A·det B`) and `detMat_transpose` follow from Mathlib.
-- `luSolve_mul`: `getrs` solves `A·X = B` for every invertible `A`.
+- `luSolve_mul`: `getrs` solves `A·X = B` for every invertible `A`, and
+  `luSolveT_mul` (M10): the transposed `getrs` solves `Aᵀ·X = B`.
 - `invMat_mul`, `invMat_eq_none_iff`: `inv` returns the two-sided inverse,
   and returns `none` exactly when `det A = 0`.
 - `rat_*`: the model's own `Fieldish Rat` instance is `ℚ`'s field with
@@ -516,8 +517,7 @@ lake build
   700 registered decompositions, and every backward one a CPU training step
   on Core ATen reaches. Most of the rest are forward rules for operations
   outside Core ATen.
-- **More linear algebra proofs**: Cholesky (`potrf`), QR (`geqrf`), the
-  transposed solve `luSolveT`, and the spectral routines' defining
-  properties, in `aten-model-proofs`.
+- **More linear algebra proofs**: Cholesky (`potrf`), QR (`geqrf`), and
+  the spectral routines' defining properties, in `aten-model-proofs`.
 
 Each new operation gets an index rule here and a case in `Check.lean`.
