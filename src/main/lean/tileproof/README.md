@@ -38,20 +38,67 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
 - `TileProof/Triton.lean`: the emitter. A block access prints the same address
   and mask as `Mat.read`; every other operation goes to its own line. Tiles are
   `tl.float64` and float scalars are annotated `tl.float64`.
-- `TileProof/Kernels.lean`:
-  - `linear`: `x Wᵀ`, optionally `+ b`, `relu`, `+ res`, fused before the one
-    store. Output tiled `bm × bn`, a loop over the inner dimension in steps of
-    `bk`.
-  - `attention`: fused attention, `softmax(q kᵀ / scale) v`, optionally
-    `+ res`. One program per `bm` queries streams the keys and values in blocks
-    of `bn` with the online softmax (running row maximum and denominator, the
-    output rescaled when the maximum grows), so the score matrix is never
-    stored. Keys past the end are masked to `-inf`.
+- `TileProof/DSL.lean`: `tile_kernel`, a command in the spirit of MiniLean's
+  `mini_def` (see below). Lean's parser reads the kernel, the elaborator checks
+  every name and shape, and it defines the `Kernel`.
+- `TileProof/DSLErrors.lean`: eleven kernels with one mistake each, and the
+  error `tile_kernel` must report for each, pinned with `#guard_msgs`.
+- `TileProof/Kernels.lean`, all written with `tile_kernel`:
+  - `linear`, `linearBiasRelu`, `linearBiasRes`: `x Wᵀ`, then optionally
+    `+ b`, `relu`, `+ res`, fused before the one store. Output tiled `BM × BN`,
+    a loop over the inner dimension in steps of `BK`.
+  - `attentionRes`: fused attention, `res + softmax(q kᵀ / scale) v`. One
+    program per `BM` queries streams the keys and values in blocks of `BN` with
+    the online softmax (running row maximum and denominator, the output
+    rescaled when the maximum grows), so the score matrix is never stored. Keys
+    past the end are masked to `-∞`.
 - `TileProof/Block.lean`: ProofFormer's tensor block (`BlockT.run`) as six
-  launches: three `linear`s for `q`, `k`, `v`; `attention` with the residual;
-  `linear` with bias and `relu`; `linear` with bias and the residual.
+  launches: three `linear`s for `q`, `k`, `v`; `attentionRes`;
+  `linearBiasRelu`; `linearBiasRes`. A launch binds the kernel's matrices and
+  floats by name, and the sizes are read off the matrices' shapes
+  (`Launch.resolve`), so no argument list is written by hand.
 - `TileProof/Check.lean`, `Main.lean`: `tileproof-check`.
 - `scripts/triton-check.py`: replays the cases on the printed kernels.
+
+## Writing a kernel
+
+```lean
+/-- `out = x wᵀ` for `x : N × I`, `w : O × I`. -/
+tile_kernel linear [BM BN BK] (x : [N, I]) (w : [O, I]) (out : [N, O]) where
+  grid (cdiv N BM, cdiv O BN)
+  let acc := zeros [BM, BN]
+  for k in range(0, I, BK) do
+    acc := acc + dotT x[pid 0 * BM +: BM, k +: BK] w[pid 1 * BN +: BN, k +: BK]
+  out[pid 0 * BM +: BM, pid 1 * BN +: BN] := acc
+```
+
+This defines `linear : Nat → Nat → Nat → Kernel`; `linear 16 16 16` prints as
+the Triton function `linear_16x16x16`.
+
+- `[BM BN BK]` are block sizes. `(x : [N, I])` is a matrix; `N` and `I` become
+  size arguments. `(scale : Float)` is a float argument.
+- `m[r +: br, c +: bc]` is the `br × bc` block of `m` at `(r, c)`, masked by
+  `m`'s shape: a load in an expression, a store left of `:=`.
+- `let t := e` binds a tile; `t := e` updates it.
+- Tile operations: `+ - * /` (broadcasting), `max`, `exp`, `relu`, `dot`,
+  `dotT` (`a bᵀ`), `rowMax`, `rowSum`, `zeros [r, c]`, `full [r, c] v`,
+  `maskCols c0 lim fill a`. Floats: numbers, `∞`, `-∞`.
+
+The elaborator checks, at build time and at the offending syntax:
+
+- every name is in scope and used as what it is (a matrix only through a block,
+  a block size only where a size is expected, no program ids in the grid);
+- every shape, symbolically in the block sizes: broadcasting, `dot`/`dotT`
+  inner widths, a store's tile against its block, and an update against the
+  shape the tile was bound with, so loop-carried values keep their shapes;
+- `t := e` needs a `let t` first, and `let` doesn't rebind; tiles bound in a
+  loop body don't escape it.
+
+Launches used to pass sizes by position. Moving the kernels to `tile_kernel`
+changed the size order to the order of first appearance (`N, I, O` for
+`linear`), and the launches still passed `N, O, I`. The interpreter's shape check
+caught it at once, and launches now bind by name and read the sizes off the
+matrices, so the order can't be wrong.
 
 ## Running it
 

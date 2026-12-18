@@ -1,120 +1,79 @@
-import TileProof.IR
+import TileProof.DSL
 
 /-!
 # The kernels
 
-Two kernels, in variants chosen by flags, are enough for a whole ProofFormer
+Written with `tile_kernel` (`TileProof.DSL`), which checks every name and every
+shape when this file is built. Four kernels are enough for a whole ProofFormer
 block (`TileProof.Block`):
 
-* `linear`: `x Wᵀ` (torch's `F.linear`), optionally `+ b`, then `relu`, then
-  `+ res`, all before the one store. The grid tiles the output in `bm × bn`
-  blocks and each program loops over the inner dimension in steps of `bk`.
-* `attention`: fused attention for a block, `softmax(q kᵀ / scale) v`, optionally
-  `+ res`. One program per `bm` queries; it streams the keys and values in blocks
-  of `bn` with the online softmax (a running row maximum `m`, a running
-  denominator `l`, and the output rescaled by `exp(m_old - m_new)` whenever the
-  maximum grows), so the `n × m` score matrix is never stored. The head widths
-  must fit one block (`K ≤ bk`, `D ≤ bd`).
+* `linear`, `linearBiasRelu` and `linearBiasRes`: `x Wᵀ` (torch's `F.linear`),
+  then optionally `+ b`, `relu`, `+ res`, all before the one store. The grid
+  tiles the output in `BM × BN` blocks and each program loops over the inner
+  dimension in steps of `BK`.
+* `attentionRes`: fused attention, `res + softmax(q kᵀ / scale) v`. One program
+  per `BM` queries streams the keys and values in blocks of `BN` with the online
+  softmax (a running row maximum `m_i`, a running denominator `l_i`, and the
+  output rescaled by `exp(m_old - m_new)` whenever the maximum grows), so the
+  `N × M` score matrix is never stored. The head widths must fit one block
+  (`K ≤ BK`, `D ≤ BD`).
 
-Block sizes are literals; Triton wants powers of two, and `tl.dot` at least 16.
-
-Core Lean only.
+Block sizes are arguments; Triton wants powers of two, and `tl.dot` at least 16.
 -/
 
 namespace TileProof.Kernels
 
 open TileProof
 
-private def pid0 : IExpr := .pid 0
-private def pid1 : IExpr := .pid 1
-private def v (x : String) : FExpr := .var x
+/-- `out = x wᵀ` for `x : N × I`, `w : O × I`. -/
+tile_kernel linear [BM BN BK] (x : [N, I]) (w : [O, I]) (out : [N, O]) where
+  grid (cdiv N BM, cdiv O BN)
+  let acc := zeros [BM, BN]
+  for k in range(0, I, BK) do
+    acc := acc + dotT x[pid 0 * BM +: BM, k +: BK] w[pid 1 * BN +: BN, k +: BK]
+  out[pid 0 * BM +: BM, pid 1 * BN +: BN] := acc
 
-/-- Block sizes for `linear`. -/
-structure LinearCfg where
-  bm : Nat := 16
-  bn : Nat := 16
-  bk : Nat := 16
-  bias : Bool := false
-  relu : Bool := false
-  residual : Bool := false
-  deriving Repr, BEq
+/-- `out = relu(x wᵀ + b)` for `x : N × I`, `w : O × I`, `b : 1 × O`. -/
+tile_kernel linearBiasRelu [BM BN BK] (x : [N, I]) (w : [O, I]) (b : [1, O]) (out : [N, O]) where
+  grid (cdiv N BM, cdiv O BN)
+  let acc := zeros [BM, BN]
+  for k in range(0, I, BK) do
+    acc := acc + dotT x[pid 0 * BM +: BM, k +: BK] w[pid 1 * BN +: BN, k +: BK]
+  acc := relu (acc + b[0 +: 1, pid 1 * BN +: BN])
+  out[pid 0 * BM +: BM, pid 1 * BN +: BN] := acc
 
-def LinearCfg.name (c : LinearCfg) : String :=
-  s!"linear{if c.bias then "_bias" else ""}{if c.relu then "_relu" else ""}" ++
-  s!"{if c.residual then "_res" else ""}_{c.bm}x{c.bn}x{c.bk}"
+/-- `out = res + (x wᵀ + b)` for `x : N × I`, `w : O × I`, `b : 1 × O`,
+`res : N × O`. -/
+tile_kernel linearBiasRes [BM BN BK] (x : [N, I]) (w : [O, I]) (b : [1, O]) (res : [N, O])
+    (out : [N, O]) where
+  grid (cdiv N BM, cdiv O BN)
+  let acc := zeros [BM, BN]
+  for k in range(0, I, BK) do
+    acc := acc + dotT x[pid 0 * BM +: BM, k +: BK] w[pid 1 * BN +: BN, k +: BK]
+  acc := acc + b[0 +: 1, pid 1 * BN +: BN]
+  acc := acc + res[pid 0 * BM +: BM, pid 1 * BN +: BN]
+  out[pid 0 * BM +: BM, pid 1 * BN +: BN] := acc
 
-/-- `out = [res +] relu?(x Wᵀ [+ b])` for `x : N × I`, `W : O × I`, `b : 1 × O`,
-`res, out : N × O`. Grid: `(cdiv N bm, cdiv O bn)`. -/
-def linear (c : LinearCfg) : Kernel :=
-  let N := IExpr.size "N"
-  let O := IExpr.size "O"
-  let I := IExpr.size "I"
-  let r0 := pid0 * .lit c.bm
-  let c0 := pid1 * .lit c.bn
-  let mats := [{ name := "x", rows := N, cols := I : MatArg }, { name := "w", rows := O, cols := I }] ++
-    (if c.bias then [{ name := "b", rows := 1, cols := O }] else []) ++
-    (if c.residual then [{ name := "res", rows := N, cols := O }] else []) ++
-    [{ name := "out", rows := N, cols := O }]
-  let body : List Stmt :=
-    [.set "acc" (.full c.bm c.bn 0),
-     .loop "k" 0 I c.bk
-       [.set "acc" (v "acc" + .dotT (.load ⟨"x", r0, .var "k", c.bm, c.bk⟩)
-                                     (.load ⟨"w", c0, .var "k", c.bn, c.bk⟩))]] ++
-    (if c.bias then [.set "acc" (v "acc" + .load ⟨"b", 0, c0, 1, c.bn⟩)] else []) ++
-    (if c.relu then [.set "acc" (.un .relu (v "acc"))] else []) ++
-    (if c.residual then [.set "acc" (v "acc" + .load ⟨"res", r0, c0, c.bm, c.bn⟩)] else []) ++
-    [.store ⟨"out", r0, c0, c.bm, c.bn⟩ (v "acc")]
-  { name := c.name, mats, sizes := ["N", "O", "I"], scalars := [], body }
-
-def LinearCfg.grid (c : LinearCfg) (n o : Nat) : Nat × Nat := (cdiv n c.bm, cdiv o c.bn)
-
-/-- Block sizes for `attention`. -/
-structure AttnCfg where
-  bm : Nat := 16
-  bn : Nat := 16
-  bk : Nat := 16
-  bd : Nat := 16
-  residual : Bool := false
-  deriving Repr, BEq
-
-def AttnCfg.name (c : AttnCfg) : String :=
-  s!"attention{if c.residual then "_res" else ""}_{c.bm}x{c.bn}x{c.bk}x{c.bd}"
-
-/-- `out = [res +] softmax(q kᵀ / scale) v` for `q : N × K`, `k : M × K`,
-`v : M × D`, `res, out : N × D`. Grid: `(cdiv N bm, 1)`. Needs `K ≤ bk` and
-`D ≤ bd`. -/
-def attention (c : AttnCfg) : Kernel :=
-  let N := IExpr.size "N"
-  let Mk := IExpr.size "M"
-  let K := IExpr.size "K"
-  let D := IExpr.size "D"
-  let r0 := pid0 * .lit c.bm
-  let j := IExpr.var "j"
-  let mats := [{ name := "q", rows := N, cols := K : MatArg }, { name := "k", rows := Mk, cols := K },
-    { name := "v", rows := Mk, cols := D }] ++
-    (if c.residual then [{ name := "res", rows := N, cols := D }] else []) ++
-    [{ name := "out", rows := N, cols := D }]
-  let body : List Stmt :=
-    [.set "qb" (.load ⟨"q", r0, 0, c.bm, c.bk⟩),
-     .set "m_i" (.full c.bm 1 (-Float.inf)),
-     .set "l_i" (.full c.bm 1 0),
-     .set "acc" (.full c.bm c.bd 0),
-     .loop "j" 0 Mk c.bn
-       [-- Scores for this block of keys; keys past `M` must not count.
-        .set "s" (.maskCols j Mk (-Float.inf)
-          (.dotT (v "qb") (.load ⟨"k", j, 0, c.bn, c.bk⟩) / .scalar "scale")),
-        .set "m_new" (max (v "m_i") (.rowMax (v "s"))),
-        .set "p" (.un .exp (v "s" - v "m_new")),
-        .set "alpha" (.un .exp (v "m_i" - v "m_new")),
-        .set "l_i" (v "l_i" * v "alpha" + .rowSum (v "p")),
-        .set "acc" (v "acc" * v "alpha" + .dot (v "p") (.load ⟨"v", j, 0, c.bn, c.bd⟩)),
-        .set "m_i" (v "m_new")],
-     .set "o" (v "acc" / v "l_i")] ++
-    (if c.residual then [.set "o" (v "o" + .load ⟨"res", r0, 0, c.bm, c.bd⟩)] else []) ++
-    [.store ⟨"out", r0, 0, c.bm, c.bd⟩ (v "o")]
-  { name := c.name, mats, sizes := ["N", "M", "K", "D"], scalars := ["scale"], body }
-
-def AttnCfg.grid (c : AttnCfg) (n : Nat) : Nat × Nat := (cdiv n c.bm, 1)
+/-- `out = res + softmax(q kᵀ / scale) v` for `q : N × K`, `k : M × K`,
+`v : M × D`, `res : N × D`. Needs `K ≤ BK` and `D ≤ BD`. -/
+tile_kernel attentionRes [BM BN BK BD] (q : [N, K]) (k : [M, K]) (v : [M, D]) (res : [N, D])
+    (out : [N, D]) (scale : Float) where
+  grid (cdiv N BM, 1)
+  let qb := q[pid 0 * BM +: BM, 0 +: BK]
+  let m_i := full [BM, 1] -∞
+  let l_i := zeros [BM, 1]
+  let acc := zeros [BM, BD]
+  for j in range(0, M, BN) do
+    -- Scores for this block of keys; keys past `M` must not count.
+    let s := maskCols j M -∞ (dotT qb k[j +: BN, 0 +: BK] / scale)
+    let m_new := max m_i (rowMax s)
+    let p := exp (s - m_new)
+    let alpha := exp (m_i - m_new)
+    l_i := l_i * alpha + rowSum p
+    acc := acc * alpha + dot p v[j +: BN, 0 +: BD]
+    m_i := m_new
+  let o := acc / l_i + res[pid 0 * BM +: BM, 0 +: BD]
+  out[pid 0 * BM +: BM, 0 +: BD] := o
 
 /-- The smallest power of two that is at least `n` and at least 16. -/
 def blockFor (n : Nat) : Nat := Id.run do

@@ -40,6 +40,8 @@ inductive IExpr where
   | var (name : String)
   | add (a b : IExpr)
   | mul (a b : IExpr)
+  /-- `⌈a / b⌉`, for launch grids. -/
+  | cdiv (a b : IExpr)
   deriving Repr, Inhabited, BEq
 
 instance : Add IExpr := ⟨IExpr.add⟩
@@ -115,12 +117,13 @@ inductive Stmt where
   deriving Repr, Inhabited
 
 /-- A kernel. Its parameters, in order: the matrices, then the sizes, then the
-float scalars. -/
+float scalars. `grid` is the launch grid, in terms of the sizes. -/
 structure Kernel where
   name : String
   mats : List MatArg
   sizes : List String
   scalars : List String
+  grid : IExpr × IExpr := (1, 1)
   body : List Stmt
   deriving Repr, Inhabited
 

@@ -38,6 +38,8 @@ structure Case where
   label : String
   mem : Mem
   launches : List Launch
+  /-- Each launch as Triton is called: kernel name, grid, arguments. -/
+  calls : List (String × (Nat × Nat) × List PArg)
   stages : List (String × FloatArray × FloatArray)
 
 /-- The worst difference from the reference over the stages. -/
@@ -55,12 +57,15 @@ def caseOf (g : Rng) (d k h n : Nat) (label : String) : Except String Case := do
   let x : Flat [n, d] := ofDense (s := [n, d]) xs
   let scale := Float.sqrt k.toFloat
   let mem ← blockMem t x
-  let launches := blockProgram d k h n scale
+  let launches := blockProgram d k scale
   let after ← runProgram mem launches
   let stages ← (blockReference t scale x).mapM fun (name, ref) => do
     let m ← lookup "matrix" after name
     return (name, m.data, ref)
-  return { label := s!"{label}: d={d} k={k} h={h} n={n}", mem, launches, stages }
+  let calls ← launches.mapM fun l => do
+    let (args, grid) ← l.resolve mem
+    return (l.kernel.name, grid, args)
+  return { label := s!"{label}: d={d} k={k} h={h} n={n}", mem, launches, calls, stages }
 
 /-- Seed `s`: random widths up to 40 (so blocks of 16 and loops of several
 steps are both exercised), except seed 0, which is the block of ProofFormer's
@@ -89,9 +94,9 @@ def Case.json (c : Case) : String :=
     | .mat n => s!"\{\"mat\": {jsonStr n}}"
     | .size n => s!"\{\"size\": {n}}"
     | .scalar x => s!"\{\"scalar\": {x.toBits}}"
-  let launches := c.launches.map fun l =>
-    s!"\{\"kernel\": {jsonStr l.kernel.name}, \"grid\": [{l.grid.1}, {l.grid.2}], " ++
-    s!"\"args\": [{", ".intercalate (l.args.map arg)}]}"
+  let launches := c.calls.map fun (name, g, args) =>
+    s!"\{\"kernel\": {jsonStr name}, \"grid\": [{g.1}, {g.2}], " ++
+    s!"\"args\": [{", ".intercalate (args.map arg)}]}"
   let stages := c.stages.map fun (n, i, r) =>
     s!"{jsonStr n}: \{\"interp\": {bitsJson i}, \"ref\": {bitsJson r}}"
   s!"\{\"label\": {jsonStr c.label},\n \"mats\": \{{",\n  ".intercalate mats}},\n" ++
@@ -114,7 +119,7 @@ def kernelsOf (cs : List Case) : List Kernel :=
   | .error _ => false
 
 -- The kernels print.
-#guard match Triton.moduleOf [Kernels.linear {}, Kernels.attention {}] with
+#guard match Triton.moduleOf [Kernels.linear 16 16 16, Kernels.attentionRes 16 16 16 16] with
   | .ok s => s.length > 0
   | .error _ => false
 

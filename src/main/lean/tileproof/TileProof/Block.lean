@@ -9,9 +9,12 @@ import ProofFormer.Tensor
 named matrices:
 
 1. `qs = x Wqᵀ`, `ks = x Wkᵀ`, `vs = x Wvᵀ` (three `linear`s);
-2. `ys = x + softmax(qs ksᵀ / scale) vs` (fused `attention` with the residual);
-3. `hid = relu(ys W₁ᵀ + b₁)` (`linear` with bias and relu);
-4. `out = ys + (hid W₂ᵀ + b₂)` (`linear` with bias and the residual).
+2. `ys = x + softmax(qs ksᵀ / scale) vs` (`attentionRes`);
+3. `hid = relu(ys W₁ᵀ + b₁)` (`linearBiasRelu`);
+4. `out = ys + (hid W₂ᵀ + b₂)` (`linearBiasRes`).
+
+A launch names its matrices and floats; the sizes are read off the matrices'
+shapes (`Launch.resolve`).
 
 `TileProof.Check` runs it in the interpreter and compares every stage with
 ProofFormer's `Flat` backend; the same launches are written out for Triton.
@@ -23,54 +26,83 @@ namespace TileProof
 
 open ProofFormer ProofFormer.Backend Kernels
 
-/-- An argument of a launch in a program: a matrix by its name in the program,
-or a value. -/
+/-- An argument of a launch, in the kernel's order: a matrix by its name in the
+program, or a value. -/
 inductive PArg where
   | mat (name : String)
   | size (n : Nat)
   | scalar (x : Float)
 
+/-- A launch binds the kernel's matrix parameters to the program's matrices,
+and its float parameters to values, **by name**. The sizes are not given: they
+are read off the matrices' shapes, so they can't be passed in the wrong order. -/
 structure Launch where
   kernel : Kernel
-  grid : Nat × Nat
-  args : List PArg
+  mats : List (String × String)
+  scalars : List (String × Float) := []
 
-/-- Run the launches in order over the program's matrices. A launch's matrix
-parameters are bound to the program's matrices by position and written back
-afterwards. -/
+/-- Bind a size read from a matrix, or check it against an earlier binding. -/
+def bindSize (k : Kernel) (p : MatArg) (sizes : List (String × Nat)) (e : IExpr) (v : Nat) :
+    Except String (List (String × Nat)) :=
+  match e with
+  | .size n => match sizes.lookup n with
+    | none => .ok (sizes ++ [(n, v)])
+    | some w => if w == v then .ok sizes else
+      .error s!"{k.name}: {p.name} has {n} = {v}, but an earlier matrix has {n} = {w}"
+  | _ => .ok sizes
+
+/-- The launch's arguments in the kernel's order, and its grid. Every matrix
+and float parameter must be bound exactly once. -/
+def Launch.resolve (l : Launch) (mem : Mem) : Except String (List PArg × (Nat × Nat)) := do
+  let k := l.kernel
+  for (p, _) in l.mats do
+    unless k.mats.any (·.name == p) do throw s!"{k.name} has no matrix parameter {p}"
+  for (p, _) in l.scalars do
+    unless k.scalars.contains p do throw s!"{k.name} has no float parameter {p}"
+  let mut sizes : List (String × Nat) := []
+  let mut mats : List PArg := []
+  for p in k.mats do
+    let some g := l.mats.lookup p.name | throw s!"{k.name}: matrix {p.name} isn't bound"
+    let m ← lookup "matrix" mem g
+    sizes ← bindSize k p sizes p.rows m.rows
+    sizes ← bindSize k p sizes p.cols m.cols
+    mats := mats ++ [.mat g]
+  let sizeArgs ← k.sizes.mapM fun n => match sizes.lookup n with
+    | some v => pure (PArg.size v)
+    | none => throw s!"{k.name}: size {n} appears in no matrix"
+  let scalarArgs ← k.scalars.mapM fun n => match l.scalars.lookup n with
+    | some v => pure (PArg.scalar v)
+    | none => throw s!"{k.name}: float {n} isn't bound"
+  return (mats ++ sizeArgs ++ scalarArgs, ← k.gridFor sizes)
+
+/-- Run the launches in order over the program's matrices; each kernel's
+matrices are written back to the program's afterwards. -/
 def runProgram (mem : Mem) (ls : List Launch) : Except String Mem :=
   ls.foldlM (init := mem) fun mem l => do
-    let args ← l.args.mapM fun
+    let (pargs, _) ← l.resolve mem
+    let args ← pargs.mapM fun
       | .mat n => return Arg.mat (← lookup "matrix" mem n)
       | .size n => pure (Arg.size n)
       | .scalar x => pure (Arg.scalar x)
-    let out ← l.kernel.run l.grid args
-    let names := l.args.filterMap fun | .mat n => some n | _ => none
-    return (names.zip l.kernel.mats).foldl (init := mem) fun mem (g, p) =>
-      match out.lookup p.name with
+    let out ← l.kernel.run args
+    return l.mats.foldl (init := mem) fun mem (p, g) =>
+      match out.lookup p with
       | some m => mem.set g m
       | none => mem
 
-/-- `linear` as a launch: `out = [res +] relu?(x wᵀ [+ b])`. -/
-def linearLaunch (c : LinearCfg) (x w : String) (b res : Option String) (out : String)
-    (n o i : Nat) : Launch :=
-  { kernel := linear c, grid := c.grid n o
-    args := [.mat x, .mat w] ++ (b.map PArg.mat).toList ++ (res.map PArg.mat).toList ++
-      [.mat out, .size n, .size o, .size i] }
-
-/-- The block's launches for `n` tokens of width `d`, key width `k`, hidden
-width `h`. -/
-def blockProgram (d k h n : Nat) (scale : Float) : List Launch :=
-  let plain : LinearCfg := {}
-  let attn : AttnCfg := { bk := blockFor k, bd := blockFor d, residual := true }
-  [linearLaunch plain "x" "wq" none none "qs" n k d,
-   linearLaunch plain "x" "wk" none none "ks" n k d,
-   linearLaunch plain "x" "wv" none none "vs" n d d,
-   { kernel := attention attn, grid := attn.grid n
-     args := [.mat "qs", .mat "ks", .mat "vs", .mat "x", .mat "ys",
-       .size n, .size n, .size k, .size d, .scalar scale] },
-   linearLaunch { bias := true, relu := true } "ys" "w1" (some "b1") none "hid" n h d,
-   linearLaunch { bias := true, residual := true } "hid" "w2" (some "b2") (some "ys") "out" n d h]
+/-- The block's launches for `n` tokens of width `d` and key width `k` (the
+hidden width is read off the weights). -/
+def blockProgram (d k : Nat) (scale : Float) : List Launch :=
+  [{ kernel := linear 16 16 16, mats := [("x", "x"), ("w", "wq"), ("out", "qs")] },
+   { kernel := linear 16 16 16, mats := [("x", "x"), ("w", "wk"), ("out", "ks")] },
+   { kernel := linear 16 16 16, mats := [("x", "x"), ("w", "wv"), ("out", "vs")] },
+   { kernel := attentionRes 16 16 (blockFor k) (blockFor d)
+     mats := [("q", "qs"), ("k", "ks"), ("v", "vs"), ("res", "x"), ("out", "ys")]
+     scalars := [("scale", scale)] },
+   { kernel := linearBiasRelu 16 16 16,
+     mats := [("x", "ys"), ("w", "w1"), ("b", "b1"), ("out", "hid")] },
+   { kernel := linearBiasRes 16 16 16,
+     mats := [("x", "hid"), ("w", "w2"), ("b", "b2"), ("res", "ys"), ("out", "out")] }]
 
 def matOf (rows cols : Nat) (a : FloatArray) : Except String Mat :=
   match Mat.ofArray? rows cols a with
