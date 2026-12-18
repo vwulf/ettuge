@@ -662,7 +662,8 @@ the diagonal is then already zero. From it:
   \src{aten-model-proofs/AtenModelProofs/Det.lean}{89}): the swaps form a
   permutation whose sign is the model's \nm{luSign}, $\det L=1$, and
   $\det U=\prod_i U_{ii}$. So $\det(AB)=\det A\det B$ and
-  $\det A^\top=\det A$ follow from Mathlib's.
+  $\det A^\top=\det A$ follow from Mathlib's (\nm{detMat\_mul},
+  \nm{detMat\_transpose}).
 \item Forward and back substitution solve their triangular systems
   (\nm{triSolveVec\_lower}, \src{aten-model-proofs/AtenModelProofs/Solve.lean}{111};
   \nm{triSolveVec\_upper}, line 172): after $k$ columns the first $k$
@@ -686,7 +687,9 @@ conditions, so each law is restated for it (\nm{rat\_luSolve\_mul},
 few matrices holds for all of them. The package's CI fails on any
 \texttt{sorry}, and each of the 17 theorems depends only on Lean's three
 standard axioms. Over \texttt{Float} nothing is proved; there the check
-against libtorch stands.
+against libtorch stands. A companion \cite{proofs} states every theorem of
+this section and of the index lemmas of \cref{sec:model} in mathematical
+notation, with its proof in prose, and indexes all of their helper lemmas.
 
 %=============================================================================
 \section{Limitations and next steps}\label{sec:limits}
@@ -763,6 +766,9 @@ each change. The proofs cited are checked by Lean; the prose is not.
 \bibitem{laakkonen} T.~Laakkonen. \emph{Generalized Transformers from
   Applicative Functors}. Cybercat Institute blog, 2025.
   \url{https://cybercat.institute/2025/02/12/transformers-applicative-functors/}
+\bibitem{proofs} V.~Srinivasan. \emph{The Proofs behind torchproof, in
+  Mathematical Notation}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/torchproof-proofs.pdf}
 \bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
   Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
 \bibitem{tch} L.~Mazare. \emph{tch-rs: Rust bindings for the C++ API of
