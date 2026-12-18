@@ -3,7 +3,7 @@ import TileProof.Kernels
 import ProofFormer.Tensor
 
 /-!
-# A ProofFormer block as five kernel launches
+# A ProofFormer block as six kernel launches
 
 `Backend.BlockT.run` (ProofFormer's tensor block) as a program of launches over
 named matrices:
