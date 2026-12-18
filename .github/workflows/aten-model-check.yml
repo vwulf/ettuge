@@ -67,3 +67,11 @@ jobs:
 
       - name: Check the model against libtorch
         run: .lake/build/bin/aten-model-check 500
+
+      # A known libtorch bug the M7 check found: max_pool2d_with_indices_backward
+      # writes past its result for windows wholly in the padding. This test
+      # fails while the bug is there; it doesn't fail the job, so that the
+      # result stays visible here until libtorch is fixed.
+      - name: "Known libtorch bug: max-pool backward writes out of bounds (expected to fail)"
+        continue-on-error: true
+        run: ./repro/run.sh
