@@ -1,4 +1,4 @@
-# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M6
+# A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M7
 
 *Started Dec 16, 2026 · Vishwas · work in progress*
 
@@ -19,6 +19,7 @@
 - [9. Tier M4: linear algebra](#s9)
 - [10. Tier M5: PyTorch's decompositions](#s10)
 - [11. Tier M6: the backward decompositions](#s11)
+- [12. Tier M7: the rest of the backward table](#s12)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
 <!-- section-index:end -->
@@ -27,7 +28,7 @@
 
 ProofFormer re-implemented Funcformer in Lean and then checked libtorch against it. This track does the same for libtorch's own operations. Each operation is written in Lean, following ATen's CPU kernel, and the model is checked against libtorch on random inputs. libtorch stays the implementation and keeps responsibility for float correctness and speed. The model says what each operation means, and the check says libtorch computes that.
 
-libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. Tier M5 then checks 58 of PyTorch's own decompositions, the Python rules a compiler uses to lower an operator to Core ATen, against libtorch and against the model; it found ten input domains where a decomposition computes something eager libtorch does not. Tier M6 does the same for 30 backward decompositions, against libtorch's backward kernels. M2 is in [section 7](#s7), M3 in [section 8](#s8), M4 in [section 9](#s9), M5 in [section 10](#s10) and M6 in [section 11](#s11).
+libtorch's 2,666 bound operations reduce to about 180 *Core ATen* operations, and those reduce to about 50 primitives. Tier M1 covers elementwise operations, shape operations and factories: 142 in all. Tier M2 adds reductions, scans, sorting, indexing and strided views: 58 more. Tier M3 adds the neural-network layer: softmax, normalisation, convolution, pooling, resampling and losses, 56 more. Tier M4 adds linear algebra: products, factorisations, solvers and spectral operations, 48 more. All 304 agree with libtorch over 3,000 random cases each, and 174 of them agree bit for bit. Tier M5 then checks 58 of PyTorch's own decompositions, the Python rules a compiler uses to lower an operator to Core ATen, against libtorch and against the model; it found ten input domains where a decomposition computes something eager libtorch does not. Tier M6 does the same for 30 backward decompositions, against libtorch's backward kernels, and tier M7 for the 14 remaining ones a CPU training step reaches; it found that libtorch's max-pool backward writes outside its result. M2 is in [section 7](#s7), M3 in [section 8](#s8), M4 in [section 9](#s9), M5 in [section 10](#s10), M6 in [section 11](#s11) and M7, the rest of the backward table, in [section 12](#s12).
 
 ## 1. A tensor is an index function {#s1}
 
@@ -308,4 +309,26 @@ It found these:
 
 The check counts these seven as known divergences and fails on anything else. Outside them everything agrees to rounding; the largest is `native_batch_norm_backward` at 2.4e-8, where `x − mean` cancels.
 
-Next on this track: the convolution, pooling and upsampling backwards, and proofs of the linear-algebra properties with Mathlib.
+## 12. Tier M7: the rest of the backward table {#s12}
+
+`BackwardNN.lean` writes the backward decompositions M6 left out that a CPU training step on Core ATen can reach, 14 of them: the activations that carry state (`_prelu_kernel`, `rrelu_with_noise`, `native_dropout`), the losses (`soft_margin_loss`, `nll_loss`, `nll_loss2d`), group and RMS normalisation, `max_pool2d_with_indices_backward`, the reflection-pad backwards in one, two and three dimensions, `unfold_backward` and `col2im`. Each follows the Python statement by statement. The reflection-pad backward, for instance, adds the gradient's centre into the input and then walks every border region with `itertools.product`, as the Python does, rather than using a shortcut that would be easier to write and harder to compare.
+
+Convolution and upsampling aren't here because there is nothing to port: their backwards have no Python decomposition. They are ATen kernels, and a compiler either calls them or differentiates the forward.
+
+```
+$ .lake/build/bin/aten-model-check 3000 backward
+…
+max_pool2d_with_indices_backward agree 2028, both raise 921, known divergence 51
+```
+
+It found these:
+
+- **libtorch's max-pool backward writes outside its result.** With dilation, a pooling window can lie entirely in the padding. libtorch's forward then returns −∞ and an index past the end of the input plane: a 1×6 input with a 2×2 kernel, stride 2×1, padding 1 and dilation 2 gives indices 7, 6, 7, 8, 9, 10. The model's forward agrees bit for bit. Given those indices, the decomposition's `scatter_add` raises "index out of bounds". Eager `max_pool2d_with_indices_backward` doesn't check: it writes past its result and corrupts the heap, and the process later aborts or segfaults. The check counts this as a known divergence and never sends those indices to eager.
+- **`nll_loss_backward` trusts its targets.** The forward rejects a target out of range, but the eager backward doesn't check again, and an out-of-range target aborted the process. The check draws valid targets only.
+- **An infinite gradient in `nll_loss` and `nll_loss2d`.** The decomposition scatters −1 at each target and multiplies the whole tensor by `g`, so every other entry becomes `0·∞ = NaN`. Eager writes only at the targets.
+- **`soft_margin_loss_backward` at `x·t < −709`.** Eager computes `z/(1+z)` with `z = ∞` and gets NaN. The decomposition gives the limit.
+- **`unfold_backward` of an empty 0-dim input.** The decomposition's `squeeze` keeps the size-0 axis, so it returns shape `[0]` where eager returns a 0-dim tensor.
+
+Outside these five, all 14 agree, nine of them bit for bit.
+
+Next on this track: checking the convolution and upsampling backward kernels against the derivative of the model's forward, and proofs of the linear-algebra properties with Mathlib.

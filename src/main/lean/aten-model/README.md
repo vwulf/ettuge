@@ -1,6 +1,6 @@
 # aten-model: a Lean model of libtorch's Core ATen
 
-Roadmap track **M**, tiers **M1** to **M6**. ProofFormer re-implemented Laakkonen's
+Roadmap track **M**, tiers **M1** to **M7**. ProofFormer re-implemented Laakkonen's
 Funcformer in Lean, proved things about it, and then checked libtorch against it
 through torchproof. This package does the same for libtorch's own operations. It
 writes each one in Lean, as an index rule, with the formula ATen's CPU kernel uses,
@@ -125,7 +125,17 @@ or its speed; it states what they compute.
   `diagonal_scatter`, embedding_dense_backward, the softmax and log_softmax
   backwards, and native_layer_norm_backward and native_batch_norm_backward
   with their weight and bias gradients.
-- `Check.lean`: `aten-model-check [seeds]` runs all 304 operations against
+- `AtenModel/BackwardNN.lean` (M7): the rest of the backward table that a
+  CPU training step on Core ATen reaches, 14 operations: `_prelu_kernel`,
+  `rrelu_with_noise` and `native_dropout` backwards; the `soft_margin_loss`,
+  `nll_loss` and `nll_loss2d` backwards; `native_group_norm_backward` and
+  `_fused_rms_norm_backward`; `max_pool2d_with_indices_backward` (a
+  `scatter_add` into each plane); the reflection-pad backwards in 1, 2 and 3
+  dimensions (the centre plus the reflected border regions, as the Python
+  does); `unfold_backward`; and `col2im`. Convolution and upsampling have no
+  Python entry in the table (their backwards are ATen kernels), so they aren't
+  here.
+- `Check.lean`: `aten-model-check [seeds] [group-or-name]` runs all 304 operations against
   libtorch through torchproof, then each decomposition against libtorch and
   against the model, then each backward decomposition against libtorch's
   backward kernel (or its autograd, where tch doesn't bind the kernel).
@@ -151,7 +161,7 @@ Then it compares the model with libtorch:
 ## Results
 
 These results are for 1,000 seeds per operation on the cloud container's CPU,
-with torch 2.15.0 (M5's and M6's for 3,000). A 3,000-seed run (about nine
+with torch 2.15.0 (M5's to M7's for 3,000). A 3,000-seed run (about nine
 minutes) also agrees everywhere. CI runs 500 seeds.
 
 | | Operations | Agree with libtorch | Bit for bit |
@@ -168,6 +178,7 @@ minutes) also agrees everywhere. CI runs 500 seeds.
 | M5 decompositions against libtorch | 58 | 58, outside 10 documented divergences | 23 |
 | M5 decompositions against the model | 48 | 48 | 43 |
 | M6 backward decompositions against libtorch | 30 | 30, outside 7 documented divergences | 12 |
+| M7 backward decompositions against libtorch | 14 | 14, outside 5 documented divergences | 9 |
 
 Where the model and libtorch aren't bit for bit equal, the difference is one or
 two units in the last place: SLEEF's vectorised libm against glibc's. A few are
@@ -366,6 +377,37 @@ the op's backward exactly `g`.
   0 and the decomposition gives a 1e-20 gradient: a NaN-input case that the
   absolute tolerance already accepts.
 
+M7 adds the remaining backward decompositions. Group norm and RMS norm
+go through autograd, as in M6; the rest call the ATen backward kernel.
+Nine of the 14 agree bit for bit. The group-norm and RMS-norm lines report
+huge relative errors from entries near 1e-300, where the absolute tolerance
+already accepts the difference.
+
+- **libtorch's max-pool backward writes out of bounds.** With dilation, a
+  pooling window can lie wholly in the padding. libtorch's forward then
+  returns −∞ and an index past the end of the input plane (for a 1×6 input,
+  kernel 2×2, stride 2×1, padding 1, dilation 2: indices 7, 6, 7, 8, 9, 10).
+  The model's forward agrees with that bit for bit. Fed those indices, the
+  decomposition's `scatter_add` raises "index out of bounds", but eager
+  `max_pool2d_with_indices_backward` writes there, outside its result, and
+  corrupts the heap: the process later aborts with "Cannot increase refcount
+  after it reached zero" or segfaults. The check counts this as a known
+  divergence and doesn't call eager on such inputs.
+- **`nll_loss_backward` doesn't check targets.** The forward raises for a
+  target out of range; the eager backward doesn't check again, and an
+  out-of-range target aborted the process. The check draws only valid
+  targets for the backward.
+- **`nll_loss` and `nll_loss2d` with an infinite gradient.** The
+  decomposition scatters −1 at each target and multiplies the whole tensor by
+  `g`, so the zeros elsewhere become `0·∞ = NaN`; eager writes only at the
+  targets.
+- **`soft_margin_loss_backward` at `x·t < −709`.** Eager computes
+  `z/(1+z)` with `z = exp(−x·t) = ∞`, which is NaN; the decomposition gives
+  the limit.
+- **`unfold_backward` of a 0-dim input with size 0.** The decomposition's
+  `squeeze` keeps the empty axis and returns shape `[0]`; eager returns a
+  0-dim tensor.
+
 Unique only up to sign:
 
 - **Eigenvectors and singular vectors.** These are determined only up to the
@@ -427,9 +469,13 @@ lake build
 
 ## Next
 
-- **More of the decomposition table.** M5 and M6 cover 88 of about 700
-  registered decompositions. The convolution, pooling and upsampling
-  backwards are next, through autograd.
+- **The forward decompositions that remain.** M5 to M7 cover 102 of about
+  700 registered decompositions, and every backward one a CPU training step
+  on Core ATen reaches. Most of the rest are forward rules for operations
+  outside Core ATen.
+- **Convolution and upsampling backwards.** They have no Python
+  decomposition; checking them means checking ATen's kernels against the
+  derivative of the model's forward, through autograd.
 - **Proofs over ℚ or ℝ** of the linear algebra defining properties, with
   Mathlib.
 
