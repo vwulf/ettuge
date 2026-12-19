@@ -29,6 +29,18 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
     `r / b`. The same lemmas cover `for j in range(0, M, b)`. So each output
     entry is stored once and programs never write the same place, which is what
     lets Triton run them in any order.
+- `TileProof/Semantics.lean`: what the accesses do, for every shape.
+  `loadFrom_get`: lane `(i, j)` of a loaded block is the matrix entry at
+  `(r0 + i, c0 + j)` when that is inside the matrix and `0` when it is not.
+  `storeInto_read_mem`, `storeInto_read_not_mem`: a store writes each in-bounds
+  lane to its own entry and changes nothing outside its block. `range_covers`:
+  `for j in range(lo, hi, step)` reaches each column in exactly one iteration.
+  With `covered_once` these give the property a blocked kernel is written for:
+  each output entry is written by one program, in one lane, with that lane's value.
+- [`../tileproof-proofs`](../tileproof-proofs) (Mathlib, its own workflow): the
+  online softmax of `attentionRes` and `softmaxLoop`, written over ℝ, computes
+  softmax whatever shifts the blocks use, and with the running maximum never
+  exponentiates a positive number.
 - `TileProof/Interp.lean`: the interpreter. `Mat` carries the proof that its
   buffer holds `rows * cols` floats, and `Mat.read` and `Mat.write`, the only
   functions that touch a buffer, index it with `offset_lt`. So the type checker
@@ -168,7 +180,8 @@ the build, at the farm's build-time `#guard`.
   also need the TF32 setting pinned.
 - **Index widths.** Addresses are computed in Triton's default `int32`, so
   matrices are limited to 2³¹ entries.
-- **Proofs about values.** The theorems are about memory: in bounds, covered
-  once. That the online softmax equals the softmax is not proved (it would be
-  over ℝ, with Mathlib); the checks above are where that is tested.
+- **Proofs about values.** The theorems are about memory (in bounds, covered
+  once, loads and stores) and, over ℝ, the online softmax algorithm. Nothing
+  connects a whole kernel's Float result to a real-number specification; that is
+  what the farm's checks measure.
 - **T8**, Metal from the same IR, needs the Mac.

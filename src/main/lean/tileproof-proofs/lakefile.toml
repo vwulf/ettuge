@@ -1,0 +1,15 @@
+name = "tileproof-proofs"
+version = "0.1.0"
+defaultTargets = ["TileProofProofs"]
+
+# The same Mathlib as ../aten-model-proofs and ../bhaskara.
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "285667a9eefb81177d7fce8d1991dae7a2d3be88"
+
+# The laws over ℝ behind tileproof's kernels (../tileproof): the online softmax
+# of the fused attention and looped softmax kernels.
+[[lean_lib]]
+name = "TileProofProofs"
+roots = ["TileProofProofs"]

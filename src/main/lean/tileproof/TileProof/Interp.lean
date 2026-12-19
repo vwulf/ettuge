@@ -95,12 +95,9 @@ namespace Tile
 
 def get (t : Tile) (i j : Nat) : Float := t.data[i * t.cols + j]!
 
-def ofFn (rows cols : Nat) (f : Nat → Nat → Float) : Tile := Id.run do
-  let mut out := Array.emptyWithCapacity (rows * cols)
-  for i in [0:rows] do
-    for j in [0:cols] do
-      out := out.push (f i j)
-  return ⟨rows, cols, out⟩
+/-- The `rows × cols` tile with entry `(i, j)` equal to `f i j`, row-major. -/
+def ofFn (rows cols : Nat) (f : Nat → Nat → Float) : Tile :=
+  ⟨rows, cols, Array.ofFn (n := rows * cols) fun k => f (k.val / cols) (k.val % cols)⟩
 
 /-- One dimension of a numpy broadcast. -/
 def bdim (a b : Nat) : Option Nat :=
@@ -186,13 +183,13 @@ def IExpr.eval (env : Env) : IExpr → Except String Nat
 def Block.loadFrom (m : Mat) (r0 c0 br bc : Nat) : Tile :=
   Tile.ofFn br bc fun i j => m.read (r0 + i) (c0 + j)
 
-/-- Store a tile into a block, lane by lane, masked. -/
-def Block.storeInto (m : Mat) (r0 c0 : Nat) (t : Tile) : Mat := Id.run do
-  let mut m := m
-  for i in [0:t.rows] do
-    for j in [0:t.cols] do
-      m := m.write (r0 + i) (c0 + j) (t.get i j)
-  return m
+/-- The lanes of an `r × c` tile, row by row. -/
+def lanes (r c : Nat) : List (Nat × Nat) :=
+  (List.range r).flatMap fun i => (List.range c).map fun j => (i, j)
+
+/-- Store a tile into a block, lane by lane in row-major order, masked. -/
+def Block.storeInto (m : Mat) (r0 c0 : Nat) (t : Tile) : Mat :=
+  (lanes t.rows t.cols).foldl (fun m (i, j) => m.write (r0 + i) (c0 + j) (t.get i j)) m
 
 def FExpr.eval (env : Env) (mem : Mem) : FExpr → Except String Tile
   | .var x => lookup "tile" env.tiles x

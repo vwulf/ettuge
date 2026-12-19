@@ -1,0 +1,664 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the code, pinned to one commit.
+%   \src{path}{line} -> src/main/lean/path#Lline
+%   \nm{name}        -> a Lean name, in sans serif
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/2e2a8332275cf0139aaa9380e6f6ca22b558bdfe/src/main/lean/}
+\newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\nm[1]{\textsf{#1}}
+\emergencystretch=4em
+
+\lstdefinestyle{tile}{basicstyle=\ttfamily\footnotesize,columns=fullflexible,
+  keepspaces=true,frame=single,framerule=0.3pt,rulecolor=\color{gray},
+  xleftmargin=1em,xrightmargin=1em,aboveskip=6pt,belowskip=6pt,
+  literate={ᵀ}{{$^\top$}}1 {∞}{{$\infty$}}1 {×}{{$\times$}}1}
+\lstset{style=tile}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{corollary}[definition]{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\title{tileproof: a Tile Language in Lean, Printed as Triton\\[2pt]
+\large Kernels Whose Memory Accesses Are Proved, and Whose Values Are Checked}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+GPU kernels written in Triton compute addresses by hand and guard them with
+masks; a wrong mask reads or writes outside a buffer, and nothing checks it.
+This paper describes \emph{tileproof}, a small tile language embedded in
+Lean~4 that prints Triton. Its design choice is that memory is reached only
+through a \emph{block}: a matrix argument, a corner and a block size, masked by
+the matrix's own shape. No kernel can form a raw address. That makes the
+memory theorems uniform: for every kernel, at every matrix size, block size
+and grid, each access is inside its buffer, distinct entries have distinct
+addresses, the launch grid and every range loop reach each row and column
+exactly once, a load returns the matrix entry or zero, and a store writes each
+lane to its own entry and nothing else. The interpreter that runs kernels in
+Lean indexes its arrays with the bounds proof, so the type checker has
+accepted every access it makes, and the emitter prints the same address and
+mask. A command, \nm{tile\_kernel}, reads kernels written much as one writes
+Triton and checks names and shapes symbolically at build time; eleven
+mistakes it refuses are pinned as tests. Fifteen example kernels and a
+ProofFormer transformer block, run as six launches, are checked against
+plain Lean references over 500 random shapes each, and the printed Triton is
+run under Triton's CPU interpreter on 384 of those cases: the elementwise
+kernels agree exactly and the rest to $1.1\times10^{-13}$ or better. The one
+algorithmic idea in the kernels that is not a loop over indices, the online
+softmax of fused attention, is proved over $\mathbb{R}$ with Mathlib: whatever
+shifts the blocks use, the result is the softmax average, and with the running
+maximum no factor exceeds one. The paper says which properties are proved,
+which are tested, and what neither covers.
+\end{abstract}
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+torchproof \cite{torchproof} binds libtorch to Lean and ties it to the proved
+ProofFormer block \cite{proofformer} by differential checks. Its kernels are
+libtorch's. The next step on the same path is to write kernels: a fused
+attention or a fused MLP is where a transformer's time goes, and Triton
+\cite{triton} is the usual way to write them. A Triton kernel is a Python
+function run once per point of a launch grid. It loads blocks of its inputs
+through pointer arithmetic, guarded by masks, works on them as small dense
+tiles, and stores the result through more pointer arithmetic. Every address
+and every mask is written by hand.
+
+tileproof keeps Triton's programming model and removes the hand-written
+addresses. A kernel is a term of a small deep-embedded IR in core Lean. Its
+loads and stores name a \emph{block} of a matrix argument, and the address and
+mask are derived from the block and the matrix's declared shape, by the
+interpreter and by the emitter alike. That one restriction is what the
+proofs use. Because no kernel forms an address, the bounds and coverage
+theorems are about the block, not about any kernel, and they hold for all of
+them.
+
+The paper's contributions:
+\begin{enumerate}[nosep]
+\item A tile IR in which memory is reached only through masked blocks, an
+  interpreter that indexes with the bounds proof, and a Triton emitter that
+  prints the same address and mask (\cref{sec:ir,sec:run}).
+\item Proofs, for every shape, that accesses are in bounds and injective, that
+  grids and loops cover each index once, and what loads and stores do
+  (\cref{sec:bounds,sec:semantics}).
+\item \nm{tile\_kernel}, a checked kernel syntax with symbolic shapes
+  (\cref{sec:dsl}).
+\item The kernels of a ProofFormer block and a farm of fifteen examples,
+  checked in Lean and under Triton's interpreter (\cref{sec:kernels,sec:farm}).
+\item A Mathlib proof that the online softmax computes softmax
+  (\cref{sec:softmax}).
+\end{enumerate}
+The proofs were written after the code, by reading what each kernel relies
+on: that masked lanes are harmless, that programs never write the same place,
+that the rescaled running sums equal the true ones. \Cref{sec:proved} lists
+what is proved and what is only tested.
+
+%=============================================================================
+\section{The tile IR}\label{sec:ir}
+%=============================================================================
+
+A kernel (\src{tileproof/TileProof/IR.lean}{123}) has matrix arguments,
+size arguments, float arguments, a two-dimensional launch grid and a body.
+There are three kinds of expression.
+
+\begin{description}[nosep,font=\normalfont\itshape]
+\item[Index expressions] \nm{IExpr}
+  (\src{tileproof/TileProof/IR.lean}{32}): literals, size arguments,
+  program ids, loop counters, $+$, $\times$ and $\lceil a/b\rceil$.
+\item[Tile expressions] \nm{FExpr}
+  (\src{tileproof/TileProof/IR.lean}{80}): a tile variable, a float
+  argument as a $1\times1$ tile, a constant tile, a \emph{masked block load},
+  elementwise $+,-,\times,/,\max,\min$ with numpy broadcasting, $\exp$,
+  $\mathrm{relu}$, $\sqrt{\cdot}$, transpose, the products $ab$ and $ab^\top$,
+  row maxima and sums, and a column mask.
+\item[Statements] \nm{Stmt}
+  (\src{tileproof/TileProof/IR.lean}{112}): bind or rebind a tile, a
+  \emph{masked block store}, and \texttt{for} over a range with a step.
+\end{description}
+
+\begin{definition}[Block]
+A block (\src{tileproof/TileProof/IR.lean}{62}) is a matrix argument
+$M$ of declared shape $R\times C$, a corner $(r_0,c_0)$ given by index
+expressions and a size $b_r\times b_c$ given by numbers. Lane $(i,j)$, for
+$i<b_r$ and $j<b_c$, refers to entry $(r_0+i,\,c_0+j)$ of $M$ when
+$r_0+i<R$ and $c_0+j<C$, and to nothing otherwise. A load gives $0$ at lanes
+that refer to nothing; a store skips them.
+\end{definition}
+
+This is Triton's \texttt{mask=} with \texttt{other=0.0}, with the mask fixed
+to the matrix's shape. The IR has no other way to touch memory. A kernel
+cannot add an offset to a pointer, read a matrix as if it had another shape,
+or omit a mask.
+
+%=============================================================================
+\section{Bounds and coverage}\label{sec:bounds}
+%=============================================================================
+
+Matrices are row-major and contiguous, so entry $(r,c)$ of an $R\times C$
+matrix is at position $rC+c$ of a buffer of $RC$ floats. The theorems are over
+$\mathbb{N}$ alone, with no assumption about the kernel.
+
+\begin{theorem}[in bounds, \src{tileproof/TileProof/Bounds.lean}{29}]
+If $r<R$ and $c<C$ then $rC+c<RC$.
+\end{theorem}
+\begin{proof}
+$rC+c<rC+C=(r+1)C\le RC$.
+\end{proof}
+
+\begin{theorem}[injective, \src{tileproof/TileProof/Bounds.lean}{42}]
+If $c,c'<C$ and $rC+c=r'C+c'$ then $r=r'$ and $c=c'$.
+\end{theorem}
+\begin{proof}
+$C>0$, and dividing by $C$ gives $r=\lfloor(rC+c)/C\rfloor=\lfloor(r'C+c')/C\rfloor=r'$; then $c=c'$.
+\end{proof}
+
+So the lanes of one store that pass the mask write distinct places, and a
+store never writes outside its matrix. The grid is the other half of a blocked
+kernel's correctness: Triton runs the programs in any order, so no two may
+write the same entry, and together they must write every entry.
+
+\begin{theorem}[covered once, \src{tileproof/TileProof/Bounds.lean}{77}]
+Let $b>0$ and $r<R$. Exactly one $p<\lceil R/b\rceil$ has $pb\le r<pb+b$,
+namely $p=\lfloor r/b\rfloor$.
+\end{theorem}
+\begin{proof}
+Existence: $\lfloor r/b\rfloor b\le r<\lfloor r/b\rfloor b+b$, and
+$\lfloor r/b\rfloor<\lceil R/b\rceil$ because $(\lfloor r/b\rfloor+1)b\le r+b\le R+b-1$
+(\nm{owner\_lt}, \nm{mem\_owner}). Uniqueness: $pb\le r<(p+1)b$ is the
+definition of $p=\lfloor r/b\rfloor$ (\nm{owner\_unique}).
+\end{proof}
+
+The same argument covers loops: \texttt{for j in range(lo, hi, step)} takes
+$j=lo+k\cdot step$ for $k<\lceil(hi-lo)/step\rceil$, and every column $c$ with
+$lo\le c<hi$ falls in exactly one step
+(\src{tileproof/TileProof/Semantics.lean}{186}, from
+\nm{covered\_once} at $c-lo$). Finally the lanes that fail the mask are
+exactly the padding: every row a grid program owns is below
+$\lceil R/b\rceil b$ (\src{tileproof/TileProof/Bounds.lean}{86}).
+
+%=============================================================================
+\section{What loads and stores mean}\label{sec:semantics}
+%=============================================================================
+
+The interpreter's matrix (\src{tileproof/TileProof/Interp.lean}{27}) carries
+its shape and a proof that its buffer holds $RC$ floats. Its read and write
+are the only functions that touch a buffer, and they index it with
+\nm{offset\_lt}:
+\[
+\mathrm{read}(M,r,c)=\begin{cases}M.\mathrm{data}[rC+c] & r<R\wedge c<C\\ 0&\text{otherwise,}\end{cases}
+\qquad
+\mathrm{write}(M,r,c,v)=\begin{cases}M[rC+c\mapsto v] & r<R\wedge c<C\\ M&\text{otherwise.}\end{cases}
+\]
+The array access is Lean's checked \verb|data[i]'h|, where \verb|h| is the
+bounds proof, so there is no run-time bounds check and no possibility of
+one failing. A load builds a $b_r\times b_c$ tile by reading each lane
+(\src{tileproof/TileProof/Interp.lean}{183}). A store is a fold
+of writes over the lanes in row-major order
+(\src{tileproof/TileProof/Interp.lean}{191}). The following are
+proved in core Lean (\texttt{TileProof/Semantics.lean}).
+
+\begin{lemma}[\src{tileproof/TileProof/Semantics.lean}{43}]
+For $i<b_r$, $j<b_c$, lane $(i,j)$ of the loaded tile is
+$\mathrm{read}(M,r_0+i,c_0+j)$: the entry inside the matrix, $0$ outside it.
+\end{lemma}
+
+\begin{lemma}[\src{tileproof/TileProof/Semantics.lean}{61},
+\src{tileproof/TileProof/Semantics.lean}{70}]
+Inside the matrix, $\mathrm{read}(\mathrm{write}(M,r,c,v),r,c)=v$; and for
+$(r,c)\ne(r',c')$, $\mathrm{read}(\mathrm{write}(M,r,c,v),r',c')=\mathrm{read}(M,r',c')$.
+\end{lemma}
+\begin{proof}
+The first is \nm{Array.getElem\_set\_self}. For the second, if both entries
+are inside the matrix their positions differ by \nm{offset\_inj}, and
+\nm{Array.getElem\_set\_ne} applies; if either is outside, one side is the
+unchanged matrix or both read $0$.
+\end{proof}
+
+\begin{lemma}[sequences of writes, \src{tileproof/TileProof/Semantics.lean}{89}]
+Let $L$ be a list of writes $((r,c),w)$ and $p$ an entry inside $M$ such that
+every write to $p$ in $L$ carries the same value $v$. After performing $L$ in
+order, $p$ holds $v$ if $L$ writes $p$, and its old value otherwise.
+\end{lemma}
+\begin{proof}
+Induction on $L$, using the previous lemma for the head write and the fact
+that writes keep the shape (\nm{foldl\_writes\_shape}).
+\end{proof}
+
+\begin{theorem}[stores, \src{tileproof/TileProof/Semantics.lean}{143},
+\src{tileproof/TileProof/Semantics.lean}{161}]
+Storing a $b_r\times b_c$ tile $t$ at $(r_0,c_0)$:
+\begin{enumerate}[nosep]
+\item for $i<b_r$, $j<b_c$ with $(r_0+i,c_0+j)$ inside $M$, the entry
+  $(r_0+i,c_0+j)$ afterwards is $t_{ij}$;
+\item every entry outside the rectangle $[r_0,r_0+b_r)\times[c_0,c_0+b_c)$ is
+  unchanged.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+A store is the fold of the writes $((r_0+i,c_0+j),t_{ij})$ over the lanes
+(\nm{storeInto\_eq}). Distinct lanes write distinct entries, so each entry is
+written with at most one value and \nm{foldl\_writes\_read} applies. For (1)
+the entry is written by lane $(i,j)$; for (2) it is written by no lane, and
+outside the matrix both sides read $0$.
+\end{proof}
+
+With \nm{covered\_once} and \nm{range\_covers}, these give the property a
+blocked kernel is written for: each output entry is written by exactly one
+program, in exactly one lane, with the value that lane computed, and the
+masked lanes read zero and write nothing.
+
+\begin{remark}
+\nm{Block.storeInto} was first written as a loop with mutable state. To prove
+the store theorem it was rewritten as a fold over an explicit list of lanes.
+The 500-seed check and the generated gallery were unchanged by the rewrite,
+which is the evidence that the proved function is the one that was tested.
+\end{remark}
+
+%=============================================================================
+\section{Running and printing}\label{sec:run}
+%=============================================================================
+
+\paragraph{The interpreter.} \nm{Kernel.run}
+(\src{tileproof/TileProof/Interp.lean}{262}) checks the arguments
+against the parameters and each matrix against its declared shape, then runs
+every program of the grid in order on the same memory. Tile operations
+broadcast a dimension of size one, as numpy and Triton do, and products and
+reductions are plain loops in \texttt{Float}.
+
+\paragraph{The emitter.} Each kernel prints as one \verb|@triton.jit| function
+(\src{tileproof/TileProof/Triton.lean}{79}). Block sizes are literals in
+the IR, so they print as literals and appear in the function's name
+(\verb|linear_16x16x16|). Sizes and floats are ordinary arguments, and matrix
+\verb|x| is a pointer \verb|x_ptr|. A block access prints as
+\begin{lstlisting}
+r = r0 + tl.arange(0, br)
+c = c0 + tl.arange(0, bc)
+tl.load(x_ptr + r[:, None] * COLS + c[None, :],
+        mask=(r[:, None] < ROWS) & (c[None, :] < COLS), other=0.0)
+\end{lstlisting}
+with \verb|ROWS|$\times$\verb|COLS| the declared shape: the address and the
+mask of $\mathrm{read}$, so \nm{offset\_lt} is a statement about the printed
+kernel too. Every other tile expression is bound to a fresh temporary, one
+Triton operation per line. Tiles are \verb|tl.float64|, since the references
+run in Lean's 64-bit \texttt{Float}; float arguments are annotated
+\verb|tl.float64| because Triton otherwise passes Python floats as 32-bit.
+The emitter refuses non-integer float literals rather than print a rounded
+decimal; such constants are passed as arguments.
+
+\paragraph{Triton without a GPU or torch.} Under \verb|TRITON_INTERPRET=1|,
+Triton runs a kernel on the CPU with numpy. Its interpreter reads arguments
+through \verb|data_ptr()| and a few storage methods, so a 40-line
+\verb|Buffer| class over a numpy array stands in for a torch tensor
+(\texttt{scripts/triton-check.py}). This matters in the cloud container where
+the checks run: PyPI's Linux torch is the CUDA build and does not import
+without CUDA libraries. \verb|tl.sqrt_rn| is single precision only in the
+interpreter; the emitter prints \verb|tl.sqrt|.
+
+%=============================================================================
+\section{A checked kernel syntax}\label{sec:dsl}
+%=============================================================================
+
+Building \nm{Kernel} terms by hand means writing every name as a string and
+finding a typo or a shape mismatch only when the kernel runs.
+\nm{tile\_kernel} (\texttt{TileProof/DSL.lean}) is a Lean command, after
+MiniLean's \nm{mini\_def}: Lean's parser reads a kernel written much as one
+writes Triton, an elaborator checks it, and it defines the \nm{Kernel}, as a
+function of the block sizes.
+
+\begin{lstlisting}
+tile_kernel linear [BM BN BK] (x : [N, I]) (w : [O, I]) (out : [N, O]) where
+  grid (cdiv N BM, cdiv O BN)
+  let acc := zeros [BM, BN]
+  for k in range(0, I, BK) do
+    acc := acc + dotT x[pid 0 * BM +: BM, k +: BK] w[pid 1 * BN +: BN, k +: BK]
+  out[pid 0 * BM +: BM, pid 1 * BN +: BN] := acc
+\end{lstlisting}
+
+\verb|m[r +: br, c +: bc]| is the block of \verb|m| at \verb|(r, c)|: a load in
+an expression and a store on the left of \verb|:=|. Shapes are tracked
+symbolically, as a block size name or a number in each dimension, so the
+elaborator checks broadcasting, the inner widths of \verb|dot| and
+\verb|dotT|, a store's tile against its block, and an update of a loop-carried
+tile against the shape it was bound with. Names must be in scope and used as
+what they are: a matrix only through a block, a block size only where a size
+is expected, no program ids in the grid, \verb|t := e| only after
+\verb|let t|. The errors are reported at the offending syntax.
+\texttt{TileProof/DSLErrors.lean} pins eleven of them with
+\verb|#guard_msgs|, so the build fails if a check goes missing or its message
+changes, for example
+\begin{lstlisting}
+error: store into the block: expected B × 1, got B × B
+error: updating acc: expected B × B, got B × 1
+error: x is a matrix; load a block of it, x[r +: br, c +: bc]
+\end{lstlisting}
+
+Launches bind a kernel's matrices and floats by name, and the sizes are read
+off the matrices' shapes (\src{tileproof/TileProof/Block.lean}{56}).
+This was a fix found by the checks: moving the kernels to \nm{tile\_kernel}
+changed their size arguments to the order of first appearance, the
+hand-written launches still passed the old order, and the interpreter's shape
+check failed on the first case.
+
+%=============================================================================
+\section{Kernels and the ProofFormer block}\label{sec:kernels}
+%=============================================================================
+
+\texttt{TileProof/Kernels.lean} has the kernels a transformer block needs:
+\nm{linear} ($xw^\top$), \nm{linearBiasRelu} ($\mathrm{relu}(xw^\top+b)$),
+\nm{linearBiasRes} ($r+xw^\top+b$) and \nm{attentionRes}, fused attention
+$r+\mathrm{softmax}(qk^\top/s)\,v$
+(\src{tileproof/TileProof/Kernels.lean}{59}):
+
+\begin{lstlisting}
+tile_kernel attentionRes [BM BN BK BD] (q : [N, K]) (k : [M, K]) (v : [M, D])
+    (res : [N, D]) (out : [N, D]) (scale : Float) where
+  grid (cdiv N BM, 1)
+  let qb := q[pid 0 * BM +: BM, 0 +: BK]
+  let m_i := full [BM, 1] -∞
+  let l_i := zeros [BM, 1]
+  let acc := zeros [BM, BD]
+  for j in range(0, M, BN) do
+    let s := maskCols j M -∞ (dotT qb k[j +: BN, 0 +: BK] / scale)
+    let m_new := max m_i (rowMax s)
+    let p := exp (s - m_new)
+    let alpha := exp (m_i - m_new)
+    l_i := l_i * alpha + rowSum p
+    acc := acc * alpha + dot p v[j +: BN, 0 +: BD]
+    m_i := m_new
+  let o := acc / l_i + res[pid 0 * BM +: BM, 0 +: BD]
+  out[pid 0 * BM +: BM, 0 +: BD] := o
+\end{lstlisting}
+
+One program handles \verb|BM| queries and streams the keys and values in
+blocks of \verb|BN|, so the $N\times M$ score matrix is never stored. Keys past
+$M$ are masked to $-\infty$ so that they contribute $\exp(-\infty)=0$.
+
+ProofFormer's tensor block (\nm{BlockT.run}) runs as six launches
+(\src{tileproof/TileProof/Block.lean}{95}): three \nm{linear}s for
+the queries, keys and values, \nm{attentionRes}, \nm{linearBiasRelu} and
+\nm{linearBiasRes}. The check compares three stages (the queries, the
+attention output with its residual, and the block's output) with
+ProofFormer's \nm{Flat} backend, which torchproof's chain already ties to the
+proved block \cite{torchproof}. Over 500 seeds, with $d,k\le40$ and $h,n\le48$
+so that every block is partial, the interpreter agrees with \nm{Flat} to
+$6.2\times10^{-15}$, and the printed Triton to $2.7\times10^{-15}$.
+
+%=============================================================================
+\section{The example farm}\label{sec:farm}
+%=============================================================================
+
+Fifteen small kernels (\texttt{TileProof/Examples.lean}) each show one idea.
+Each has a reference written as plain Lean loops over indices, with no blocks,
+and a generator of random shapes (\texttt{TileProof/Farm.lean}). Seed 0 is the
+$1\times1$ case; the others draw sizes up to 70 (300 for vectors, 150 for the
+looped softmax), so blocks are partial in both directions and loops take
+several steps. \texttt{tileproof-check} runs 500 seeds of each in the
+interpreter and writes the first 24 cases of every suite for the Triton
+harness, and a gallery page with each kernel's source, its printed Triton and
+its results. CI regenerates the gallery and fails if it differs from the
+committed one.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Kernel & Shows & Lean vs ref & Triton vs Lean & Triton vs ref\\
+\midrule
+\nm{vadd}, \nm{axpy}, \nm{relu2d}, \nm{clamp}, & grids, broadcasting, & 0 & 0 & 0\\
+\nm{outer}, \nm{transpose}, \nm{diff} & shifted and swapped blocks & & &\\
+\nm{matmul} & \texttt{dot} in a loop & 8.0e-15 & 3.6e-15 & 5.3e-15\\
+\nm{rowStats} & two reductions, \texttt{maskCols} & 1.1e-13 & 5.7e-14 & 8.5e-14\\
+\nm{rowSoftmax} & a row in one block & 2.2e-16 & 1.1e-16 & 1.7e-16\\
+\nm{softmaxLoop} & online statistics, second pass & 2.2e-16 & 1.1e-16 & 2.2e-16\\
+\nm{layerNorm} & masked mean and variance & 2.7e-15 & 8.9e-16 & 1.6e-15\\
+\nm{sqErr} & a reduction of a difference & 5.7e-14 & 1.4e-14 & 5.7e-14\\
+\nm{linearBiasRelu} & ProofFormer's MLP, fused & 7.1e-15 & 2.7e-15 & 5.3e-15\\
+\nm{attentionRes} & fused attention & 4.4e-16 & 4.4e-16 & 4.4e-16\\
+ProofFormer block & six launches vs \nm{Flat} & 6.2e-15 & 2.7e-15 & 2.7e-15\\
+\bottomrule
+\end{tabular}
+\caption{Worst absolute difference. Lean: 500 seeds per suite. Triton: the
+first 24 cases of each of the 16 suites, 384 in all, under
+\texttt{TRITON\_INTERPRET=1}.}
+\label{tab:farm}
+\end{table}
+
+The elementwise kernels are exact, as they must be: each output is the same
+\texttt{Float} operation on the same inputs. The others differ by rounding,
+because blocked sums add in a different order from the references' loops and
+the fused kernels subtract a running maximum where the references do not.
+
+\paragraph{Do the checks catch mistakes?} Two mutations were tried. Letting the
+attention kernel's key mask through 16 more columns makes 372 comparisons
+fail, by up to 3.9. Dropping \verb|maskCols| from \nm{rowStats}, so that zero
+padding can win the maximum of a negative row, fails the build at a
+build-time \verb|#guard| on one fixed case. The second is exactly the bug the
+memory theorems do not exclude: the masked load is in bounds and returns $0$,
+as proved, and $0$ is the wrong neutral element for a maximum.
+
+%=============================================================================
+\section{Online softmax is softmax}\label{sec:softmax}
+%=============================================================================
+
+The memory theorems say nothing about values. Most kernels compute their
+values by the obvious loop, and the farm's checks are evidence enough. One
+kernel does not: \nm{attentionRes} (and \nm{softmaxLoop}, which uses the same
+statistics) never sees a whole row. Whether its rescaling is right is an
+algebraic question, and it is proved over $\mathbb{R}$ with Mathlib in a
+separate package, \texttt{tileproof-proofs}, so that tileproof itself stays in
+core Lean (\texttt{TileProofProofs/OnlineSoftmax.lean}).
+
+Let $V$ be a real vector space (the value rows). A row of keys is a list of
+pairs $(s,v)$ of a score and a value. For a shift $m$ write
+\[
+W_m(xs)=\sum_{(s,v)\in xs} e^{s-m},\qquad A_m(xs)=\sum_{(s,v)\in xs} e^{s-m}\,v.
+\]
+The state of one row is $(m,l,\mathit{acc})$, and one step of the kernel's loop,
+given a block $\mathit{blk}$ and the new shift $m'$, is
+(\src{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{48})
+\[
+\mathrm{step}\bigl((m,l,\mathit{acc}),m',\mathit{blk}\bigr)
+=\bigl(m',\ \alpha l+W_{m'}(\mathit{blk}),\ \alpha\,\mathit{acc}+A_{m'}(\mathit{blk})\bigr),
+\qquad \alpha=e^{m-m'}.
+\]
+This is the loop body above with \verb|p = exp(s - m_new)|, read over
+$\mathbb{R}$, for one query row.
+
+\begin{lemma}[shift, \src{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{68}]
+$e^{m-m'}W_m(xs)=W_{m'}(xs)$ and $e^{m-m'}A_m(xs)=A_{m'}(xs)$.
+\end{lemma}
+\begin{proof}
+Termwise, $e^{m-m'}e^{s-m}=e^{s-m'}$; induction on $xs$.
+\end{proof}
+
+\begin{theorem}[invariant, \nm{step\_inv}, \nm{run\_inv}]
+Say $(m,l,\mathit{acc})$ \emph{represents} $xs$ if $l=W_m(xs)$ and
+$\mathit{acc}=A_m(xs)$. If it represents $xs$, then for every $m'$,
+$\mathrm{step}((m,l,\mathit{acc}),m',\mathit{blk})$ represents
+$xs\mathbin{+\!\!+}\mathit{blk}$. Hence a walk over blocks
+$\mathit{blk}_1,\dots,\mathit{blk}_n$ with any shifts represents their
+concatenation.
+\end{theorem}
+\begin{proof}
+$\alpha l+W_{m'}(\mathit{blk})=e^{m-m'}W_m(xs)+W_{m'}(\mathit{blk})=W_{m'}(xs)+W_{m'}(\mathit{blk})=W_{m'}(xs\mathbin{+\!\!+}\mathit{blk})$
+by the shift lemma, and the same for $\mathit{acc}$
+(\src{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{90}). The
+walk is induction on the list of blocks
+(\src{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{100}).
+\end{proof}
+
+The kernels start with $m=-\infty$, which is not a real number. It does not
+matter: the empty state $(m_0,0,0)$ represents the empty row for every $m_0$
+(\src{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{86}), and in
+floating point the first step multiplies $l=0$ and $\mathit{acc}=0$ by
+$\alpha=e^{-\infty}=0$.
+
+\begin{theorem}[online softmax is softmax,
+\src{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{131}]
+Start from $(m_0,0,0)$ and walk the blocks with any shifts, ending in
+$(m,l,\mathit{acc})$. Then
+\[
+l^{-1}\mathit{acc}=\sum_{(s,v)\in xs}\frac{e^{s}}{\sum_{(s',v')\in xs}e^{s'}}\,v,
+\]
+the softmax-weighted average of the values, where $xs$ is the concatenation
+of the blocks.
+\end{theorem}
+\begin{proof}
+By the invariant $l=W_m(xs)=e^{-m}W_0(xs)$ and $\mathit{acc}=e^{-m}A_0(xs)$,
+so $l^{-1}\mathit{acc}=(e^{-m}W_0)^{-1}e^{-m}A_0=W_0^{-1}A_0$, since
+$e^{-m}\ne0$ (\nm{result\_shift\_free}). Distributing $W_0^{-1}$ over the sum
+gives the right side.
+\end{proof}
+
+No hypothesis says that $m$ is the maximum: correctness holds for any shifts.
+The maximum is there for floating point, and that is the second fact.
+
+\begin{theorem}[no overflow, \src{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{153}]
+If $m'\ge m$ and $m'\ge s$ for every score $s$ in the block, then
+$e^{m-m'}\le1$ and $e^{s-m'}\le1$ for every $s$ in the block.
+\end{theorem}
+
+With \verb|m_new = max m_i (rowMax s)| both hypotheses hold, so every
+exponential the kernel evaluates lies in $(0,1]$ and none overflows. For
+\nm{softmaxLoop}'s second pass, which divides $e^{s-m}$ by the final $l$,
+$e^{s-m}/W_m(xs)=e^{s}/W_0(xs)$ is the softmax weight for any $m$
+(\src{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{145}).
+All nine theorems depend only on the standard axioms \nm{propext},
+\nm{Classical.choice} and \nm{Quot.sound}; CI checks this with
+\verb|#print axioms|.
+
+%=============================================================================
+\section{What is proved and what is tested}\label{sec:proved}
+%=============================================================================
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Property & Status & Where\\
+\midrule
+Every access in bounds, every kernel, every shape & proved, and type checked & \nm{offset\_lt}, \nm{Mat.read}\\
+Distinct lanes write distinct entries & proved & \nm{offset\_inj}\\
+Grid and loops cover each index once & proved & \nm{covered\_once}, \nm{range\_covers}\\
+Loads read the entry or 0; stores only their block & proved & \texttt{Semantics.lean}\\
+Online softmax computes softmax; no factor $>1$ & proved over $\mathbb{R}$ & \texttt{OnlineSoftmax.lean}\\
+Names and shapes of a kernel & checked at build time & \nm{tile\_kernel}, 11 pinned errors\\
+Each kernel's values vs its reference & tested, 500 seeds & \cref{tab:farm}\\
+The printed Triton does what the interpreter does & tested, 384 cases, CPU & \cref{tab:farm}\\
+The block vs ProofFormer's \nm{Flat} backend & tested, 500 seeds & \cref{sec:kernels}\\
+Speed & not measured & \cref{sec:limits}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The emitter is not verified. The argument that \nm{offset\_lt} covers the
+printed kernel is that the emitter prints the address and the mask from the
+same block and shape that \nm{Mat.read} uses, which is a reading of 178 lines
+of code, backed by the Triton runs. The interpreter's statement and kernel
+runners are \verb|partial| functions, so there is no theorem about a whole
+kernel's output; the theorems are about the pieces every kernel is made of.
+
+%=============================================================================
+\section{Limitations and next steps}\label{sec:limits}
+%=============================================================================
+
+\begin{description}[nosep,font=\normalfont\itshape]
+\item[Speed.] Compiling the kernels ahead of time, calling them as a torch
+  custom op and coming within a stated factor of hand-written Triton needs an
+  NVIDIA GPU. \verb|tl.dot| on \verb|float64| needs sm80 or newer; a
+  \verb|float32| path would also need the TF32 setting pinned.
+\item[Index width.] Addresses are computed in Triton's default \verb|int32|,
+  so matrices are limited to $2^{31}$ entries. The bounds theorem is over
+  $\mathbb{N}$ and does not see this.
+\item[Values.] Nothing connects a whole kernel's \texttt{Float} result to a
+  real-number specification. Doing so would need a total semantics of
+  statements and a rounding model; the online softmax theorem is the
+  algorithmic part of that, without the rounding.
+\item[The emitter.] A proof would relate the printed program's semantics to
+  the interpreter's, which needs a model of Triton's own semantics.
+\item[Metal.] The same IR is meant to print Metal for Apple GPUs, which needs
+  a Mac to run.
+\end{description}
+
+%=============================================================================
+\section{Related work}
+%=============================================================================
+
+Triton \cite{triton} is the target and the model. Its masks are written by
+the programmer; tileproof derives them, which removes a class of bugs rather
+than checking for it. The online softmax is from Milakov and Gimelshein
+\cite{onlinesoftmax}, and FlashAttention \cite{flashattention} made it the
+basis of fused attention; the proof here is of the rescaling identity their
+correctness rests on. Halide \cite{halide} separates an algorithm from its
+schedule and derives bounds; tileproof has no schedules, only blocks.
+Verified compilers for tensor programs prove more, at more cost; this work
+stays with a small language, proofs about its memory model, and differential
+checks for its values, as torchproof does for libtorch \cite{torchproof}.
+Differential testing against a reference is standard in compiler testing
+\cite{csmith}.
+
+%=============================================================================
+\section*{Declarations}
+%=============================================================================
+
+\paragraph{Code and checks.} The code is in the ettuge repository, under
+\texttt{src/main/lean/tileproof} and \texttt{src/main/lean/tileproof-proofs},
+with Lean~4.36.0, Mathlib at commit \texttt{285667a} and Triton 3.9.0. CI
+builds both, runs every check named above and the Triton harness, and checks
+the gallery is current. The numbers in this paper are from those runs. Links
+point to one commit.
+
+\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude
+Code, wrote the IR, the interpreter, the emitter, \nm{tile\_kernel}, the
+kernels, the example farm, the proofs and this draft, following a plan agreed
+with the author. The author chose the direction (a tile language toward
+Triton after torchproof, a MiniLean-like syntax to take the guesswork out of
+strings, a farm of examples, and a paper with proofs reverse-engineered from
+the code) and reviewed and merged each change. The proofs cited are checked
+by Lean; the prose is not.
+
+\begin{thebibliography}{99}
+\bibitem{torchproof} V.~Srinivasan. \emph{torchproof: libtorch from Lean,
+  Checked against Proofs}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf}
+\bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
+  Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
+\bibitem{triton} P.~Tillet, H.~T.~Kung and D.~Cox. Triton: an intermediate
+  language and compiler for tiled neural network computations. \emph{MAPL},
+  2019.
+\bibitem{onlinesoftmax} M.~Milakov and N.~Gimelshein. Online normalizer
+  calculation for softmax. arXiv:1805.02867, 2018.
+\bibitem{flashattention} T.~Dao, D.~Y.~Fu, S.~Ermon, A.~Rudra and C.~Ré.
+  FlashAttention: fast and memory-efficient exact attention with IO-awareness.
+  \emph{NeurIPS}, 2022.
+\bibitem{halide} J.~Ragan-Kelley, C.~Barnes, A.~Adams, S.~Paris, F.~Durand and
+  S.~Amarasinghe. Halide: a language and compiler for optimizing parallelism,
+  locality, and recomputation in image processing pipelines. \emph{PLDI}, 2013.
+\bibitem{csmith} X.~Yang, Y.~Chen, E.~Eide and J.~Regehr. Finding and
+  understanding bugs in C compilers. \emph{PLDI}, 2011.
+\end{thebibliography}
+
+\end{document}
