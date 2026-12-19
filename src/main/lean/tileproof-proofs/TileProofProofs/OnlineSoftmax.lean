@@ -23,6 +23,8 @@ the kernels: `step` is the loop body of `attentionRes` written over ℝ.
 
 open Real
 
+noncomputable section
+
 namespace TileProofProofs
 
 variable {V : Type*} [AddCommGroup V] [Module ℝ V]
@@ -112,7 +114,7 @@ theorem result_shift_free {st : St V} {xs : List (ℝ × V)} (h : Inv st xs) :
     mul_comm (exp (0 - st.m))⁻¹, mul_assoc, inv_mul_cancel₀ (exp_pos _).ne', mul_one]
 
 /-- The softmax-weighted average of the values. -/
-noncomputable def softmaxAvg (xs : List (ℝ × V)) : V :=
+def softmaxAvg (xs : List (ℝ × V)) : V :=
   (xs.map fun p => (exp p.1 / (xs.map fun q => exp q.1).sum) • p.2).sum
 
 theorem smul_vsum_zero (c : ℝ) (xs : List (ℝ × V)) :
@@ -156,3 +158,5 @@ theorem factors_le_one (m m' : ℝ) (blk : List (ℝ × V)) (hm : m ≤ m')
   linarith
 
 end TileProofProofs
+
+end
