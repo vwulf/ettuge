@@ -69,7 +69,7 @@ Lean is the first one that has, and the push came from mathematics driven by age
 
 Two qualifications keep the claim honest. First, AI did not start it: Mathlib, Kevin Buzzard's community, Terence Tao's projects and the Lean FRO built the library and the habit before agents could use them, and AI arrived to a library already worth proving against. Industry came in parallel, for verification rather than mathematics: AWS's Cedar and its Trainium compiler, and Microsoft's SymCrypt proofs through Aeneas. Second, "approaching the mainstream" means as a prover. A 1–2% share of new preprints, and a few hundred thousand installs, are far from Python's numbers, and Lean as a language for whole applications, which is what this stack bets on, is still early.
 
-The two threads meet in Lean. Mathlib's category theory library is one of its largest parts, so the language in which agents are now doing mathematics is also one in which the unifying structure Milewski described can be stated, and programs written against it can be proved to obey it. That is the long-run reason to build the stack here: the bet is that Lean reaches the mainstream through mathematics, and brings typed, proved functional programming with it.
+The two threads meet in Lean. Mathlib has a large category theory library, so the language in which agents are now doing mathematics is also one in which the unifying structure Milewski described can be stated, and programs written against it can be proved to obey it. That is the long-run reason to build the stack here: the bet is that Lean reaches the mainstream through mathematics, and brings typed, proved functional programming with it.
 
 ## Why Lean {#why-lean}
 
