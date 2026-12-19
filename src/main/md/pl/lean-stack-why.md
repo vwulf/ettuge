@@ -55,6 +55,22 @@ The direction this points in is **one IR with a printer per target**. tileproof'
 
 What this does not do is make the whole path verified. Triton's compiler, `ptxas`, the CUDA driver and libtorch itself stay trusted, and so do Lean's compiler and the C toolchain that builds the stack. Triton's IR has no formal semantics, so the link from tileproof's IR to what Triton does with the printed text is checked by running it, not by proof. The stack moves the seams from "assumed" to "stated and tested", and to "proved" where the layer is ours.
 
+## The longer arc: unification, then the mainstream {#arc}
+
+There is an older version of this argument. In mathematics, category theory became a unifier: from Eilenberg and Mac Lane in 1945 through Grothendieck and Lawvere, it gave algebra, topology, geometry and logic one language of objects, maps and composition. Bartosz Milewski argued the same for programming in *Category Theory for Programmers*: composition is the essence of programming, and functors, monads and adjunctions are the structure every program already has. Funcformer, which this stack ports, is that argument applied to transformers, with one block written once over any applicative functor.
+
+Functional programming was successful in parts. Its ideas went mainstream: lambdas, option types, algebraic data types, immutable data and effect tracking are in Java, Kotlin, Swift, Rust and TypeScript, and JAX is functional programming at scale in machine learning. Its languages did not. Haskell and Scala stayed niches, and no dependently typed language came near the mainstream.
+
+Lean is the first one that has, and the push came from mathematics driven by agents:
+
+- **Every medal-level IMO result with formal proofs is in Lean**: AlphaProof (silver, 2024), Harmonic's Aristotle (gold, 2025) and ByteDance's Seed Prover (silver, 2025). Mistral, DeepSeek and Axiom build Lean provers too.
+- **Lean in papers took off with AI.** On arXiv, first submissions reporting a Lean proof went from none of 3,164 in November 2025 to 0.17% in May 2026 and 1.28% (68 of 5,303) in November 2026. 81% of the November ones disclosed AI assistance, though the study does not claim the AI caused the rise.
+- **Mathlib** has 280,000+ theorems in 2.4M lines from 750+ contributors, and the VS Code extension has 285,000+ installs (as of July 2026).
+
+Two qualifications keep the claim honest. First, AI did not start it: Mathlib, Kevin Buzzard's community, Terence Tao's projects and the Lean FRO built the library and the habit before agents could use them, and AI arrived to a library already worth proving against. Industry came in parallel, for verification rather than mathematics: AWS's Cedar and its Trainium compiler, and Microsoft's SymCrypt proofs through Aeneas. Second, "approaching the mainstream" means as a prover. A 1–2% share of new preprints, and a few hundred thousand installs, are far from Python's numbers, and Lean as a language for whole applications, which is what this stack bets on, is still early.
+
+The two threads meet in Lean. Mathlib's category theory library is one of its largest parts, so the language in which agents are now doing mathematics is also one in which the unifying structure Milewski described can be stated, and programs written against it can be proved to obey it. That is the long-run reason to build the stack here: the bet is that Lean reaches the mainstream through mathematics, and brings typed, proved functional programming with it.
+
 ## Why Lean {#why-lean}
 
 The stack needs one language that is all of these at once:
@@ -153,6 +169,11 @@ The choice has costs, and they are part of the motivation too:
 - **A trusted compiler.** Lean's compiler and the C compiler are trusted, which is the gap Rattle would close for a host.
 
 ## Sources {#sources}
+
+- [The Lean Theorem Prover: Design, Evolution, and Impact](https://leodemoura.github.io/static/floc26/) (de Moura, FLoC 2026): Mathlib and installation figures, industry and AI users
+- [Lean Adoption in Engineering Research](https://arxiv.org/pdf/2612.09157) (arXiv, Dec 2026): Lean in arXiv preprints, Nov 2025 to Nov 2026
+- [Aristotle: IMO-level Automated Theorem Proving](https://arxiv.org/abs/2510.01346) and [AlphaProof at IMO 2024](https://deepmind.google/discover/blog/ai-achieves-silver-medal-standard-solving-international-mathematical-olympiad-problems/)
+- Milewski, *Category Theory for Programmers* (2019), from his blog series begun in 2014
 
 - [anthropics/rattle](https://github.com/anthropics/rattle) and the [AnTT README](https://github.com/anthropics/rattle/blob/main/antt/README.md)
 - [Mojo 1.0 (Modular 26.5)](https://modular.com/blog/modular-26-5-mojo-1-0-is-here), [Mojo open-sourced](https://simonwillison.net/2026/Aug/18/mojo-is-now-open-source/), [Mojo 1.1](https://www.phoronix.com/news/Mojo-1.1-Released)
