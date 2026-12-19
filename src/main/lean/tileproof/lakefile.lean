@@ -4,10 +4,11 @@ open Lake DSL System
 /-! tileproof (roadmap phase T7): a tile language for GPU kernels in the style of
 Triton, written in Lean. Kernels are terms of a small IR; a Lean interpreter
 runs them (its memory accesses are checked by the type checker, for every
-shape), and an emitter prints them as Triton Python. `tileproof-check` runs the
-ProofFormer block through the kernels against ProofFormer's `Flat` backend, and
-writes the printed kernels with their inputs so `scripts/triton-check.py` can run
-them under Triton's CPU interpreter (`TRITON_INTERPRET=1`).
+shape), and emitters print them as Triton Python and as Triton IR (TTIR).
+`tileproof-check` runs the ProofFormer block through the kernels against
+ProofFormer's `Flat` backend, and writes the printed kernels with their inputs so
+`scripts/triton-check.py` can run them under Triton's CPU interpreter (`TRITON_INTERPRET=1`), and the TTIR for
+`scripts/ttir-check.py` to compile to cubins.
 
 Core Lean only. Like proofformer-torch, it compiles the ProofFormer modules it
 needs straight from `../proofformer` and never fetches Mathlib. -/
@@ -22,8 +23,8 @@ lean_lib ProofFormerCore where
   globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Tensor,
     `ProofFormer.TensorSuite].map .one
 
-/-- The IR, its bounds and coverage theorems, the interpreter, the Triton
-emitter and the kernels. -/
+/-- The IR, its bounds and coverage theorems, the interpreter, the Triton and
+TTIR emitters and the kernels. -/
 @[default_target]
 lean_lib TileProof where
   globs := #[.andSubmodules `TileProof]

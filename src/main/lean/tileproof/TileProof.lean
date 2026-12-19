@@ -3,6 +3,7 @@ import TileProof.Bounds
 import TileProof.Interp
 import TileProof.Semantics
 import TileProof.Triton
+import TileProof.TTIR
 import TileProof.DSL
 import TileProof.DSLErrors
 import TileProof.Kernels

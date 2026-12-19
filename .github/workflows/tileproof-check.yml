@@ -5,7 +5,9 @@ name: tileproof — the tile kernels against the proved code, in Lean and under 
 # ProofFormer block through the tile kernels in the Lean interpreter, against
 # ProofFormer's Flat backend, and the example farm against plain Lean references,
 # 500 seeds each), checks GALLERY.md is current, then runs the printed Triton
-# kernels under TRITON_INTERPRET=1 on the first 24 cases of every suite.
+# kernels under TRITON_INTERPRET=1 on the first 24 cases of every suite. Then
+# compiles every kernel's printed Triton IR (TTIR, no Python source) to a cubin
+# for sm80 and replays the same cases on the TTIR Triton optimised.
 # No GPU, no torch, no Mathlib.
 
 on:
@@ -71,6 +73,11 @@ jobs:
           TRITON_INTERPRET: "1"
         run: python scripts/triton-check.py out
 
+      - name: Printed TTIR compiles to cubins (sm80) and agrees on the CPU
+        env:
+          TRITON_DEFAULT_FP_FUSION: "1"
+        run: python scripts/ttir-check.py out
+
       - name: Keep the printed kernels
         if: always()
         uses: actions/upload-artifact@v7
@@ -78,4 +85,7 @@ jobs:
           name: tileproof-kernels
           path: |
             src/main/lean/tileproof/out/kernels.py
+            src/main/lean/tileproof/out/ttir/
+            src/main/lean/tileproof/out/ttir-opt/
+            src/main/lean/tileproof/out/cubin/
             src/main/lean/tileproof/out/GALLERY.md

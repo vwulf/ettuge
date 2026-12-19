@@ -5,7 +5,10 @@ small Lean IR in the style of Triton (one program per point of a launch grid,
 each working on blocks of a few matrices). A Lean interpreter gives the IR its
 meaning, the bounds theorems hold for every kernel at every shape, and an
 emitter prints the kernels as Triton Python, which CI runs under Triton's CPU
-interpreter (`TRITON_INTERPRET=1`). Correctness never needs a GPU.
+interpreter (`TRITON_INTERPRET=1`). A second emitter prints them as Triton IR
+(TTIR), which Triton compiles to a cubin with no Python kernel source; CI
+compiles every kernel that way and replays the cases on the IR Triton
+optimised. Correctness never needs a GPU.
 
 Core Lean only. Like [proofformer-torch](../proofformer-torch), it compiles the
 ProofFormer modules it needs (the reference block and the `Flat` backend)
@@ -50,6 +53,14 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
 - `TileProof/Triton.lean`: the emitter. A block access prints the same address
   and mask as `Mat.read`; every other operation goes to its own line. Tiles are
   `tl.float64` and float scalars are annotated `tl.float64`.
+- `TileProof/TTIR.lean`: the TTIR emitter, pinned to triton 3.9.0. Each
+  kernel becomes an MLIR module with one `tt.func`: tiles are
+  `tensor<R×C×f64>`, sizes `i32`, matrices `!tt.ptr<f64>`. A block access is
+  the same address and mask as above (`tt.make_range`, `tt.expand_dims`,
+  `arith.cmpi slt`, `tt.addptr`, then `tt.load`/`tt.store` with the mask and
+  `other = 0`); `rowSum`/`rowMax` are `tt.reduce` with `arith.addf`/`maxnumf`;
+  a `for` is an `scf.for` whose `iter_args` are the tiles the body updates.
+  Float constants print as their 64 bits, so any literal is exact.
 - `TileProof/DSL.lean`: `tile_kernel`, a command in the spirit of MiniLean's
   `mini_def` (see below). Lean's parser reads the kernel, the elaborator checks
   every name and shape, and it defines the `Kernel`.
@@ -80,6 +91,8 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   references) and its JSON for the Triton harness.
 - `TileProof/Check.lean`, `Main.lean`: `tileproof-check`, every suite.
 - `scripts/triton-check.py`: replays the cases on the printed kernels.
+- `scripts/ttir-check.py`: compiles each printed TTIR module to a cubin and
+  replays the cases on it (see below).
 
 ## Writing a kernel
 
@@ -130,6 +143,7 @@ lake build                                   # theorems and build-time #guards
 .lake/build/bin/tileproof-check 500 out 24   # every suite; writes out/
 pip install triton==3.9.0 numpy
 TRITON_INTERPRET=1 python scripts/triton-check.py out
+python scripts/ttir-check.py out             # TTIR → cubin, and the cases on the TTIR
 ```
 
 `tileproof-check SEEDS DIR N` runs seeds `0 … SEEDS - 1` of every suite: the
@@ -172,6 +186,36 @@ columns makes 372 of the comparisons fail, up to 3.9 off. Dropping `maskCols`
 from `rowStats` (so zero padding can win the maximum of a negative row) fails
 the build, at the farm's build-time `#guard`.
 
+## Triton IR without Python
+
+`tileproof-check … out` also writes `out/ttir/NAME.ttir`, each kernel printed
+straight to Triton IR. `scripts/ttir-check.py out` then, for every kernel:
+
+1. parses and verifies it with Triton's MLIR and runs Triton's TTIR pass
+   pipeline over it (`make_ttir`: canonicalise, combine, CSE, …), into
+   `out/ttir-opt/`. `triton.compile` skips that stage for a `.ttir` file, so a
+   kernel written in Python would otherwise get passes this one doesn't;
+2. compiles the result with `triton.compile(path, target=GPUTarget("cuda", 80,
+   32))` to PTX and a cubin (`out/cubin/`). This needs no GPU: the wheel ships
+   `ptxas`;
+3. replays every case of `cases.json` on the optimised TTIR with a small numpy
+   interpreter for the operations it contains, and compares each stage with
+   the Lean interpreter and the reference.
+
+So a cubin is produced from Lean's output with no Python kernel source, and
+what is checked numerically is the IR Triton itself parsed and optimised (for
+example `acc + dot a b` has become one `tt.dot` with an accumulator). All 24
+kernels compile; the 384 cases agree as closely as under `TRITON_INTERPRET`:
+0 for the elementwise kernels, at most 8.5e-14 (rowStats sums) elsewhere.
+Letting `maskCols` keep one column too many fails 310 comparisons, up to 0.68
+off.
+
+The driver is still Python (`triton.compile`), because the pip wheel has no
+`triton-opt` binary. The IR is Triton's internal format, so it is pinned to
+3.9.0; a Triton upgrade may need the printer updated, which this check will
+show. A cubin entry point takes two hidden scratch pointers after the
+kernel's own arguments, which a launcher would pass.
+
 ## Not yet
 
 - **Speed.** Compiling ahead of time, loading the kernels as a torch custom op
@@ -184,4 +228,6 @@ the build, at the farm's build-time `#guard`.
   once, loads and stores) and, over ℝ, the online softmax algorithm. Nothing
   connects a whole kernel's Float result to a real-number specification; that is
   what the farm's checks measure.
+- **Launching the cubins.** A CUDA driver shim (`cuModuleLoadData`,
+  `cuLaunchKernel`) to run them from Lean needs an NVIDIA GPU to test.
 - **T8**, Metal from the same IR, needs the Mac.

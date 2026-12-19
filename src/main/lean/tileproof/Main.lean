@@ -9,6 +9,8 @@ interpreter, each against its reference; exits non-zero if anything differs by
 more than `1e-12`.
 
 With `DIR`, also writes `DIR/kernels.py` (every kernel, printed as Triton),
+`DIR/ttir/NAME.ttir` (each kernel printed as Triton IR, for
+`scripts/ttir-check.py`),
 `DIR/cases.json` (the first `TRITON_CASES` cases of each suite, default 24) for
 `scripts/triton-check.py`, and `DIR/GALLERY.md` (CI checks it matches the
 committed `GALLERY.md`).
@@ -60,6 +62,14 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln s!"printing the kernels: {e}"
       return 1
     | .ok py => IO.FS.writeFile (System.FilePath.mk dir / "kernels.py") py
+    let ttirDir := System.FilePath.mk dir / "ttir"
+    IO.FS.createDirAll ttirDir
+    for k in ks do
+      match k.ttir with
+      | .error e =>
+        IO.eprintln s!"printing {k.name} as TTIR: {e}"
+        return 1
+      | .ok ir => IO.FS.writeFile (ttirDir / s!"{k.name}.ttir") ir
     let body := ",\n".intercalate (forTriton.toList.map Case.json)
     IO.FS.writeFile (System.FilePath.mk dir / "cases.json") s!"\{\"cases\": [\n{body}\n]}\n"
     match gallery seeds perSuite with
@@ -67,7 +77,7 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln s!"the gallery: {e}"
       return 1
     | .ok md => IO.FS.writeFile (System.FilePath.mk dir / "GALLERY.md") md
-    IO.println s!"  wrote {ks.length} kernels, {forTriton.size} cases and GALLERY.md to {dir}"
+    IO.println s!"  wrote {ks.length} kernels (Python and TTIR), {forTriton.size} cases and GALLERY.md to {dir}"
   if failed > 0 then
     IO.eprintln s!"{failed} cases failed"
     return 1
