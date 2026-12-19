@@ -95,7 +95,7 @@ namespace {
 const char *kTriple = "nvptx64-nvidia-cuda";
 
 // get_llvm_flags() in the NVIDIA back end.
-std::vector<triton::ScopedLLVMOptions::Setting> llvmFlags() {
+std::vector<mlir::triton::tools::ScopedLLVMOptions::Setting> llvmFlags() {
   return {{"nvptx-mad-wide-opt", "true"}, {"nvptx-short-ptr", "true"}};
 }
 
@@ -198,7 +198,7 @@ std::unique_ptr<Module> toModule(const std::string &path, LLVMContext &ctx) {
 // llvm.attach_datalayout.
 void attachDatalayout(Module *mod, const std::string &proc,
                       const std::string &features) {
-  triton::ScopedLLVMOptions scope(llvmFlags());
+  mlir::triton::tools::ScopedLLVMOptions scope(llvmFlags());
   std::string error;
   Triple triple(kTriple);
   auto target = TargetRegistry::lookupTarget(triple, error);
@@ -260,7 +260,7 @@ void linkExternLibs(Module *dstMod, const std::vector<std::string> &paths) {
 // machine and no library calls.
 void optimizeModule(Module *mod, bool disableSlpVectorizer,
                     bool expandMaskedDivRem) {
-  triton::ScopedLLVMOptions scope(llvmFlags());
+  mlir::triton::tools::ScopedLLVMOptions scope(llvmFlags());
   LoopAnalysisManager lam;
   FunctionAnalysisManager fam;
   CGSCCAnalysisManager cgam;
@@ -307,7 +307,7 @@ std::string translateToAsm(const std::string &llvmIR, const std::string &proc,
     fail("failed to parse IR: " + error.getMessage() +
          " lineno: " + std::to_string(error.getLineNo()));
 
-  triton::ScopedLLVMOptions scope(llvmFlags());
+  mlir::triton::tools::ScopedLLVMOptions scope(llvmFlags());
   module->setTargetTriple(Triple(kTriple));
   auto machine = createTargetMachine(module.get(), proc, enableFpFusion, features);
   module->setDataLayout(machine->createDataLayout());
