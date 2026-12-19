@@ -206,6 +206,7 @@ jobs:
           cp src/main/md/pl/torchproof-use-proofformer.md docs/FP/
           cp src/main/md/pl/torchproof-use-coursework.md docs/FP/
           cp src/main/md/pl/tileproof-use-examples.md docs/FP/
+          cp src/main/md/pl/lean-stack-why.md docs/FP/
           cp src/main/md/pl/tileproof-paper.pdf docs/FP/
           cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
@@ -1082,12 +1083,13 @@ jobs:
               # Articles of this thread stay under ಕನ್ನಡ › Eke; the hub links to them.
               ('scripts-and-numerals.md', 'Scripts and Numerals', 3, [], []),
               ('lean-stack.md', 'The Lean Stack: Effects to Tensors', 4, [], [
-                  ('docs/FP/ele-effects.md',              'Effects, Provably: Ele (WIP)', 1),
-                  ('docs/FP/torchproof-step-by-step.md',  'torchproof, Step by Step', 2),
-                  ('docs/FP/aten-model-step-by-step.md',  'A Lean Model of libtorch (WIP)', 3),
-                  ('docs/FP/torchproof-use-proofformer.md', 'Use Case: ProofFormer on libtorch', 4),
-                  ('docs/FP/torchproof-use-coursework.md',  'Use Case: Coursework on libtorch', 5),
-                  ('docs/FP/tileproof-use-examples.md',     'Use Case: GPU Kernels with tileproof', 6),
+                  ('docs/FP/lean-stack-why.md',           'Why the Lean Stack (WIP)', 1),
+                  ('docs/FP/ele-effects.md',              'Effects, Provably: Ele (WIP)', 2),
+                  ('docs/FP/torchproof-step-by-step.md',  'torchproof, Step by Step', 3),
+                  ('docs/FP/aten-model-step-by-step.md',  'A Lean Model of libtorch (WIP)', 4),
+                  ('docs/FP/torchproof-use-proofformer.md', 'Use Case: ProofFormer on libtorch', 5),
+                  ('docs/FP/torchproof-use-coursework.md',  'Use Case: Coursework on libtorch', 6),
+                  ('docs/FP/tileproof-use-examples.md',     'Use Case: GPU Kernels with tileproof', 7),
               ]),
           ]
 
