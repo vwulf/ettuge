@@ -34,3 +34,9 @@ Triton kernels and their test cases for `scripts/triton-check.py`. -/
 @[default_target]
 lean_exe «tileproof-check» where
   root := `Main
+
+/-- Compiles the printed TTIR to cubins with Triton's C++ tools and no Python:
+`TileProof.Compile`. -/
+@[default_target]
+lean_exe «tileproof-compile» where
+  root := `CompileMain
