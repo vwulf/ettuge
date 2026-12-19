@@ -8,7 +8,7 @@
 
 Machine learning code is spread over layers: a framework (PyTorch, JAX), a compiler (Inductor, XLA), a kernel language (Triton, CUDA) and a runtime around it all. Most people work in one layer. Each layer has its own semantics, and nothing checks that neighbouring layers agree, so bugs collect at the seams. The Lean stack puts the model, the semantics of the operators, the binding to libtorch, the kernel IR and the effects of the program around them into one language that is also a prover. The layers stay separate, but the seams between them become theorems or differential checks instead of assumptions.
 
-Lean is the language because it is the one candidate that is a mature prover, a good functional language and a good metaprogramming language at the same time, and that compiles to native code with a C FFI. The others are each better at one of those, and the comparison below says where.
+Lean is the language because it is the one candidate that is a mature prover, a good functional language and a good metaprogramming language at the same time, and that compiles to native code with a C FFI. It is also readable in a way the others are not: each package has a paper whose statements point back to the exact Lean that was checked, so the only gap between reading and proof is the extraction. The others are each better at one of those, and the comparison below says where.
 
 ## The problem: layers whose seams nobody checks {#problem}
 
@@ -82,6 +82,14 @@ The stack needs one language that is all of these at once:
 5. **A strong oracle for agents.** Most of the stack is written with agents, and what agents lack is a reliable way to know they are wrong. A proof checker is the strongest such oracle, and Lean is already used as a verifier for reinforcement learning on proofs. The next section says why this matters more than the language itself.
 
 Lean 4 meets all five. Its tactics, macros and elaborator are written in Lean, so a domain language is an ordinary library. The comparison below is about which of the five each alternative gives up.
+
+### Reading it: the paper beside the proof {#readability}
+
+Lean is not always easy to read. Tactic proofs in particular say how a goal was closed, not why it is true, and a page of `simp` and `omega` calls hides the argument. When the Lean was hard going, the way through was to extract the mathematics from it and read the LaTeX paper instead. Every package in the stack has one: [Ele](ele-paper.pdf), [ProofFormer](proofformer-paper.pdf), [torchproof](torchproof-paper.pdf) with its [proofs in mathematical notation](torchproof-proofs.pdf), [λ-RLM](rlm-paper.pdf) and [tileproof](tileproof-paper.pdf), and the Read the Verse and MiniLean papers before them.
+
+What makes this work is that the paper's references back to the Lean are exact. Each definition and theorem in a paper links to the declaration it was extracted from, at a line in a pinned commit, so the link does not drift as the code moves on (the tileproof paper resolves its line numbers from declaration names with a script). The Lean declaration is the one the checker accepted. So the gap between what is read and what is proved is small compared with any language that is not a prover. In Rust or Python, a paper describes an algorithm and the code may or may not do what it says, and nothing checks either the code or the correspondence. Here the code is checked, and the only gap left is the extraction: whether the LaTeX restates the Lean statement faithfully.
+
+That is the closest thing to literate programming, in Knuth's spirit, that the stack has. Knuth's WEB writes one source that is *tangled* into a program for the machine and *woven* into a document for people. Here the Lean is the tangled half, checked rather than only compiled, and the paper is the woven half, extracted rather than generated. Verso's literate pages (for MiniLean and [ProofFormer on tensors](proofformer-literate/)) go one step further and render the checked Lean itself as the document. Narrowing the extraction gap further, by generating a paper's statements from the Lean rather than writing them by hand, is the obvious next step.
 
 ## What agents need: an oracle {#oracle}
 
