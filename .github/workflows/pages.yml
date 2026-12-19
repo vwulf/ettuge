@@ -205,6 +205,8 @@ jobs:
           cp src/main/md/pl/aten-model-step-by-step.md docs/FP/
           cp src/main/md/pl/torchproof-use-proofformer.md docs/FP/
           cp src/main/md/pl/torchproof-use-coursework.md docs/FP/
+          cp src/main/md/pl/tileproof-use-examples.md docs/FP/
+          cp src/main/md/pl/tileproof-paper.pdf docs/FP/
           cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
@@ -1085,6 +1087,7 @@ jobs:
                   ('docs/FP/aten-model-step-by-step.md',  'A Lean Model of libtorch (WIP)', 3),
                   ('docs/FP/torchproof-use-proofformer.md', 'Use Case: ProofFormer on libtorch', 4),
                   ('docs/FP/torchproof-use-coursework.md',  'Use Case: Coursework on libtorch', 5),
+                  ('docs/FP/tileproof-use-examples.md',     'Use Case: GPU Kernels with tileproof', 6),
               ]),
           ]
 

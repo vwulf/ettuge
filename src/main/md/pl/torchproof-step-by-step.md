@@ -183,7 +183,7 @@ One block, 64 tokens, d = 32, k = 16, h = 64, 5 runs:
 
 The algebra is proved, and so is the claim that the tensor program is that algebra. libtorch is trusted only to compute matrix products and softmaxes to rounding, and that trust is retested on every CI run against code whose meaning is proved. A wrong transpose in the backend, a bug in the binding, or a change in a libtorch release shows up as a failed check, not as a model quietly training on the wrong function.
 
-Next on the path: the same backend on Apple's GPU (MPS) in `Float32`, then a tile language that emits Triton and Metal kernels, checked against this reference. The [roadmap](../Essays/lean-stack) has the rest.
+Next on the path: the same backend on Apple's GPU (MPS) in `Float32`. The tile language that emits Triton is now written: see [GPU Kernels with tileproof](tileproof-use-examples), where the same ProofFormer block runs as six Triton kernels, checked against this reference. The [roadmap](../Essays/lean-stack) has the rest.
 
 ## References {#references}
 
@@ -193,6 +193,7 @@ Next on the path: the same backend on Apple's GPU (MPS) in `Float32`, then a til
 - [ProofFormer on tensors, compiled](https://vwulf.github.io/ettuge/FP/proofformer-literate/), the literate tour of the pure-Lean tensor path.
 - [ProofFormer on libtorch](https://vwulf.github.io/ettuge/FP/proofformer-torch-literate/), literate pages whose numbers libtorch computes at build time: every lowering run on torch, training with torch's autograd, and the ProofFormer paper's exercises 8 (a faithful softmax) and 9 (rounding error of the Chebyshev inner product).
 - Write-ups of the two use cases: [ProofFormer on libtorch](torchproof-use-proofformer) and [Coursework on libtorch](torchproof-use-coursework).
+- The next layer down, kernels: [GPU Kernels with tileproof](tileproof-use-examples) and its paper, [tileproof](tileproof-paper.pdf) (PDF, draft).
 - [Coursework on libtorch](https://vwulf.github.io/ettuge/FP/torchproof-course-literate/), Coursera's Mathematics for Machine Learning and NLP assignments redone with torchproof tensors: linear systems, eigenvectors, autodiff, regression, a two-layer network, logistic regression with cross-validation and CBOW word vectors, each checked against the course grader's own values.
 - [tch-rs](https://github.com/LaurentMazare/tch-rs), whose C shim torchproof binds.
 - [TorchLean](https://github.com/lean-dojo/TorchLean), the verified alternative: shape-indexed tensors and autograd with proved gradients.
