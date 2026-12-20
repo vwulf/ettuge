@@ -1,0 +1,99 @@
+# jaxproof: the ProofFormer block as StableHLO, run on XLA from Lean
+
+The JAX counterpart of [torchproof](../torchproof). torchproof runs the block on
+libtorch's kernels; jaxproof traces it to **StableHLO**, the IR JAX lowers to,
+and runs it on **XLA** through the **PJRT C API**, the plugin interface JAX
+itself loads backends through. Lean prints the program, a small C shim hands it
+to XLA's CPU client, and nothing in between is Python.
+
+Core Lean only. Like [proofformer-torch](../proofformer-torch), it compiles the
+ProofFormer modules it needs (the tensor `Backend` class, `Dense`, `Flat` and
+the backend suite) straight from [`../proofformer`](../proofformer) and never
+fetches Mathlib.
+
+## How it fits together
+
+- `JaxProof/Hlo.lean`: `Hlo α s`, a fragment of StableHLO typed by shape: the
+  operations a block needs (`dot_general` in two forms, `transpose`, `reduce`
+  with `add`, `broadcast_in_dim`, `add`, `divide`, `maximum`, `exponential`,
+  arguments and scalar constants). `Hlo.eval` is its meaning over any scalar
+  type, written with ProofFormer's own `Vec` operations. The `Backend (Hlo α) α`
+  instance makes every backend operation a small program, so running
+  `BlockT.run` on it does no arithmetic: it builds the block's program.
+- `JaxProof/Faithful.lean`: **the traced block is the proved block.** Each
+  operation's program means the `Dense` operation (`eval_linear`, `eval_mix`,
+  `eval_softmaxRows`, …), so `eval_run` says the program `BlockT.run` builds
+  means `BlockT.run` on `Dense`, and with ProofFormer's `BlockT.run_dense`:
+
+  ```lean
+  theorem eval_run_block (blk : Block (Vec d) (Vec k) (Vec h) α) (scale : α) (xs : Vec n (Vec d α)) :
+      eval ((BlockT.ofBlock (T := Hlo α) blk).run scale (ofDense (T := Hlo α) (s := [n, d]) xs)) =
+        blk.run (softmax scale) ProofFormer.relu xs
+  ```
+
+  for any scalar type, by rewriting (no `sorry`; the standard axioms only). So
+  the theorems about `Block.run` (permutation equivariance, agreement with
+  Mathlib's `Matrix.mulVec`) are about the traced program's meaning.
+- `JaxProof/StableHLO.lean`: the printer, `Hlo.print`, to one `func.func
+  @main`. Literals and the scalars of constants become function arguments, so a
+  program traced again with other weights prints the same text and XLA
+  compiles it once; equal operations are printed once (the tree `BlockT.run`
+  builds repeats subtrees). A `#guard` pins the printed text of a row softmax.
+- `JaxProof/Xla.lean` + `native/jaxproof-pjrt.c`: `run` prints a program and
+  runs it on XLA's CPU client through the PJRT C API (load the plugin, create a
+  client, compile the `mlir` text with one replica, copy the arguments in,
+  execute, copy the result out; executables cached by text). `Xla` is the
+  `Backend` whose `toDense` does that, so ProofFormer's backend suite runs on
+  XLA unchanged.
+
+What is proved and what is tested: the meaning of the traced program is
+proved. That XLA computes that meaning is tested: XLA sums in its own order
+(and `Float` is not associative), and the printer is trusted to print each
+constructor as its StableHLO operation.
+
+## The PJRT plugin
+
+`scripts/fetch-pjrt.sh` downloads OpenXLA's CPU plugin, the `xla-cpu-pjrt`
+0.0.1 wheel on PyPI (built by `openxla/xla`'s `build_tools/pjrt_wheels`),
+checks its sha256, and unzips `xla_cpu_pjrt.so` and `pjrt_c_api.h` into
+`.lake/pjrt`. The plugin is a C API with no Python symbols. The wheel is
+manylinux x86_64 and aarch64 only; on a Mac the plugin would have to be built
+from XLA's source (`//xla/pjrt/c:pjrt_c_api_cpu_plugin.so`). The script then
+builds the shim, `.lake/pjrt/libjaxproofpjrt.so`. `jaxlib`'s own library does
+not export `GetPjrtApi`, so it can't stand in.
+
+## Running
+
+```
+scripts/fetch-pjrt.sh
+lake build
+.lake/build/bin/jaxproof-check 500 out     # SEEDS [DIR]; DIR/block.mlir is the printed block
+```
+
+Results (cloud container, x86_64, 500 seeds):
+
+| Check | Worst |
+| --- | --- |
+| Backend suite on XLA (d=4 k=3 h=5 n=6): round trip | 0 |
+| … rows of the softmax sum to 1 | 4.4e-16 |
+| … vs `Block.run`, the proved code | 4.4e-16 |
+| … permutation equivariance | 4.4e-16 |
+| Random widths (d, k ≤ 40, h, n ≤ 48): XLA vs `Hlo.eval` | 6.5e-16 |
+| … XLA vs ProofFormer's `Flat` backend | 6.5e-16 |
+
+Differences are relative to the largest entry (at least 1). A wrong printer
+that still type checks (`maximum` printed as `minimum`, so ReLU is wrong) fails
+24 of 24 seeds. A block of d=32 k=16 h=64 on 64 tokens, traced, printed, run
+and read back, takes about 4 ms on XLA (2 ms of it printing) against 4–5 ms on
+`Flat`; this is not a benchmark.
+
+## Not yet
+
+- **Other PJRT plugins.** The same shim and printer should drive any PJRT
+  plugin: CUDA (`jax-cuda12-pjrt` ships one), TPU (`libtpu`), Apple's Metal
+  plugin. Only the CPU plugin is checked here.
+- **Training.** StableHLO has no autodiff; gradients would be traced from
+  ProofFormer's tape (`ProofFormer.Autodiff`) as further programs.
+- **tileproof kernels.** Printing tileproof's tile IR as StableHLO (a loop over
+  programs with dynamic slices) is possible but is not how XLA wants to see a
+  computation; the whole-array trace here is.
