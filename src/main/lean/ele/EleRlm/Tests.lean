@@ -308,9 +308,17 @@ def leafCalls (reqs : List LLM.Request) : List LLM.Request := reqs.filter (!isSy
       root.startsWith "[Chunks 1–2 of 4]\n" && contains root "[Chunks 3–4 of 4]\n"
     | _ => false
   | _ => false
--- Every synthesis is told the results cover the whole document, and that a stated extent is its chunk's.
+-- Every synthesis is told that a stated extent is its own chunks'. A node is told it holds only its
+-- chunks and must not call them the whole log (a live run's node called its half "the full log", and
+-- the root believed it); only the root is told the results cover the whole document.
 #guard match summarised with
-  | .ok (reqs, _) => (synthCalls reqs).all fun r => contains (systemOf r) coverageNote | _ => false
+  | .ok (reqs, _) => match synthCalls reqs with
+    | [n1, n2, root] => [n1, n2, root].all (fun r => contains (systemOf r) coverageNote) &&
+      contains (systemOf n1) "from chunks 1–2 of 4 only" && contains (systemOf n2) "from chunks 3–4 of 4 only" &&
+      !contains (systemOf n1) "cover all 4 chunks" && contains (systemOf root) "cover all 4 chunks" &&
+      !contains (systemOf root) "only, not the whole document"
+    | _ => false
+  | _ => false
 -- The answer spans the log, first entry to last, with every chunk in it under its heading.
 #guard match summarised with
   | .ok (_, a) => contains a "entries 00000–" && contains a "–01199." &&

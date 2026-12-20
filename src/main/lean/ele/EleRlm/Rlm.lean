@@ -135,7 +135,8 @@ def mapTree (opts : GenOptions) (op : ComposeOp) (τ : Nat) (si : String) (src :
       mapTree opts op τ si src par n s c)
     let labelled := src == .source && n > 0
     let combined := combineAt op labelled n start cs parts
-    if op == .synth && combined.length ≤ τ then subText opts (synthesisInstruction si labelled) combined
+    if op == .synth && combined.length ≤ τ then subText opts (synthesisInstruction si
+      (if labelled then .node (start + 1) (start + (Tree.node cs).leaves.length) n else .unlabelled)) combined
     else pure combined
 
 /-- Φ: the answer for `p`, read as `src`. -/
@@ -151,7 +152,7 @@ def phi (answer : Answer es α) (opts : GenOptions) (params : PlanParams) (si : 
     let labelled := src == .source
     let synth := params.compose == .synth
     let evidence := if synth then combineAt .synth labelled n 0 children parts else combine params.compose parts
-    let system := if synth then synthesisInstruction si labelled else systemFor si .evidence
+    let system := if synth then synthesisInstruction si (if labelled then .root n else .unlabelled) else systemFor si .evidence
     if _h : params.tau < evidence.length ∧ evidence.length < p.length then
       phi answer opts params si par evidence .evidence
     else answer system evidence

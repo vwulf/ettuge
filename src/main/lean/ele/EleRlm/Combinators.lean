@@ -208,18 +208,42 @@ what the other chunks hold."
 def chunkSystem (i n : Nat) (si : String) : String :=
   if si.isEmpty then chunkNote i n else s!"{chunkNote i n}\n\n{si}"
 
-/-- The paragraph a synthesis call is given about coverage. -/
+/-- The paragraph every labelled synthesis call is given about the headings. -/
 def coverageNote : String :=
-  "Each partial result is headed by the chunks it was read from, such as [Chunks 1–2 of 4]. Together the partial
-results cover every chunk of the document, so your answer must cover all of them, giving each its due. A range,
-count or extent that one partial result states (\"entries 300–599\", \"this section\") describes only the chunks
-under its heading, never the whole document. If your answer gives a range or extent, give the whole
-document's, from the first chunk to the last; never repeat one partial result's range as if it were the whole."
+  "Each partial result is headed by the chunks it was read from, such as [Chunks 1–2 of 4]. A range, count or
+extent that one partial result states (\"entries 300–599\", \"this section\", even \"the full log\") describes only
+the chunks under its heading, never the whole document."
 
-/-- The system message for a synthesis call: the evidence framing, plus the
-coverage paragraph when the partial results carry headings. -/
-def synthesisInstruction (si : String) (labelled : Bool) : String :=
-  evidenceInstruction si (if labelled then coverageNote else "")
+/-- What a synthesis below the root is told: it holds chunks `a`–`b` of `n`,
+and its answer is itself a partial result about those chunks only. Without
+this, the evidence framing ("this log" means the original document) makes a
+node call its half "the full log", and the root believes it. -/
+def nodeNote (a b n : Nat) : String :=
+  s!"These partial results come from chunks {a}–{b} of {n} only, not the whole document. Your answer is itself a
+partial result for those chunks, which a later step combines with the rest: describe only what chunks {a}–{b} hold,
+say \"chunks {a}–{b}\" where you would say \"the log\" or \"the document\", do not call them the whole document, and say
+nothing about the other chunks."
+
+/-- What the root synthesis is told: the results cover all `n` chunks. -/
+def rootNote (n : Nat) : String :=
+  s!"Together the partial results cover all {n} chunks of the document, 1 to {n}, so your answer must cover all of
+them, giving each its due. If your answer gives a range or extent, give the whole document's, from the first
+chunk to the last; never repeat one partial result's range as if it were the whole."
+
+/-- Where a synthesis sits: below the root, over chunks `a`–`b` of `n`; at
+the root, over all `n`; or over partial results with no headings. -/
+inductive Scope where
+  | node (a b n : Nat)
+  | root (n : Nat)
+  | unlabelled
+  deriving BEq, Repr
+
+/-- The system message for a synthesis call: the evidence framing, plus what
+the headings mean and how much of the document the call holds. -/
+def synthesisInstruction (si : String) : Scope → String
+  | .node a b n => evidenceInstruction si s!"{coverageNote}\n\n{nodeNote a b n}"
+  | .root n => evidenceInstruction si s!"{coverageNote}\n\n{rootNote n}"
+  | .unlabelled => evidenceInstruction si
 
 /-- What a neural call reads: a slice of the caller's document, or partial
 results combined from it. -/
