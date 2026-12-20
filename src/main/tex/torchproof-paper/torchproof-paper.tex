@@ -797,13 +797,15 @@ Two steps of the roadmap that followed have their own write-ups. A tile
 language, tileproof \cite{tileproof}, writes the block's kernels with
 addresses and masks derived from the matrices' shapes, prints them as Triton
 and as Triton IR, checks them against the same reference in Triton's CPU
-interpreter, and compiles them to cubins from Lean. Coursework from two
+interpreter, compiles them to cubins from Lean, and prints them as Metal,
+which runs on an Apple GPU from Lean within Float32 rounding of the same
+reference. Coursework from two
 Coursera courses (linear algebra, calculus, regression, a two-layer network,
 sentiment analysis and word embeddings) is redone on torchproof as literate
 pages, each graded function checked against the grader's expected values
-while Lean elaborates the page. Still ahead are Metal kernels from the same
-tile representation and, as an option, a backend that traces the block to
-StableHLO and runs it through PJRT, which would reach TPUs.
+while Lean elaborates the page. Still ahead, as an option, is a backend that
+traces the block to StableHLO and runs it through PJRT, which would reach
+TPUs.
 
 %=============================================================================
 \section{Related work}
