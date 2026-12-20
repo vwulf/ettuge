@@ -15,15 +15,12 @@
 % ---------------------------------------------------------------------------
 % Links into the Lean, pinned to one commit.
 %   \ele{Module}{line}  -> src/main/lean/ele/Ele/Module.lean#Lline
-%   \tts{Module}{line}  -> src/main/lean/ele/EleTts/Module.lean#Lline
 %   \med{Module}{line}  -> src/main/lean/ele/EleMedia/Module.lean#Lline
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/0eeae7b2e33f1db31a1c4a778b4a9c25e05ee10b/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/d9976f8a45e28e560fd9b841cbba2c0f6521158a/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
-\newcommand\tts[2]{\href{\gh EleTts/#1.lean\#L#2}{\texttt{\scriptsize EleTts/#1:#2}}}
-\newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
 \newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
 \newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
 \newcommand\nm[1]{\textsf{#1}}
@@ -65,7 +62,6 @@
 \newcommand\Async{\mathsf{Async}}
 \newcommand\Chan{\mathsf{Chan}}
 \newcommand\Http{\mathsf{Http}}
-\newcommand\Speech{\mathsf{Speech}}
 \newcommand\fail{\mathsf{fail}}
 \newcommand\run{\mathsf{run}}
 \newcommand\ok{\mathsf{ok}}
@@ -141,22 +137,14 @@ limiter never starts more requests in a window than its rate allows. Three
 observations about the design are stated as theorems on worked examples:
 that the order of handlers decides whether fibers share state or copy it,
 that a failing fiber's typed error reaches its parent, and that parallel
-collections nest. A text-to-speech tool
-built on Ele, with proved invariants on its chunking and audio assembly, has
-been used to voice a podcast. A second library, built for agents, treats a
-language model as an effect and the conversation as state: tools run in the
-program's row, typed answers come back through a tool whose schema is
-derived from a Lean type, model loops are bounded by construction, and
-providers are handlers that reinterpret the model in a streaming HTTP
-effect, whose real handler binds libcurl in process and cuts lines from
-chunks with a decoder whose model is proved independent of how the body was
-chunked. It serves and uses tools over the Model Context Protocol, in both
-its stateless 2026 revision and the earlier ones, retries and logs every
-model call, caps, rate-limits and budgets them, and records them to
-cassettes that replay in continuous integration without a network; a
-cassette of a live run of Gemini is among them. Clients for YouTube's and
-Spotify's paged APIs stream items across pages and fetch a page only when
-it is wanted. A companion paper ports $\lambda$-RLM onto it. The point of the exercise is that this is one
+collections nest. A streaming HTTP effect has a pure handler for tests
+and a real one that binds libcurl in process and cuts lines from chunks with
+a decoder whose model is proved independent of how the body was chunked;
+clients for YouTube's and Spotify's paged APIs stream items across pages and
+fetch a page only when it is wanted. Three libraries are built on Ele, each
+with its own paper: EleAi, which makes language models, tools, the Model
+Context Protocol and speech into effects; EleTts, which voices podcast
+scripts through EleAi's speech effect; and a port of $\lambda$-RLM. The point of the exercise is that this is one
 artefact: the same Lean code is a practical application stack that runs, and
 the proofs of its laws are checked by the same compiler that builds it, where
 in Scala and Haskell effect laws are documented or sampled by property tests.
@@ -166,13 +154,13 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{1bb36e9}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{d9976f8}; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
-Mathlib), about 9{,}600 lines: 5{,}200 for Ele itself, 1{,}000 for the
-text-to-speech tool, 2{,}900 for the model and MCP library and 500 for the
-YouTube and Spotify clients, with their examples and tests, and $360$ lines
-of C that bind libcurl (the $\lambda$-RLM port, another 1{,}200, has its own
-paper \cite{rlm-paper}). Every
+Mathlib). This paper covers Ele itself, about 5{,}500 lines with its
+examples, the YouTube and Spotify clients, 500 lines, and $360$ lines of C
+that bind libcurl. The libraries built on it, EleAi (3{,}700 lines with its
+tests), EleTts (1{,}700) and the $\lambda$-RLM port (1{,}500), have their
+own papers \cite{eleai-paper,eletts-paper,rlm-paper}. Every
 theorem in it depends on at most Lean's standard axioms (\cref{app:table}).
 In proofs, we elide the type-cast terms that Lean uses to move a value along
 an equation of types, such as \nm{cast h.symm x}; they are identities on the
@@ -246,9 +234,7 @@ because the effects' laws follow from three laws about handlers.
   model} (\cref{sec:concurrency}). On them, a semaphore and a rate limiter
   whose spacing law is proved (\cref{sec:meter}).
 \item A runtime that runs the same programs on Lean's tasks
-  (\cref{sec:runtime}), and a case study, a text-to-speech tool written
-  against a domain effect and tested against fakes at two levels
-  (\cref{sec:tts}).
+  (\cref{sec:runtime}).
 \item Effects for the edges of a program: a filesystem jailed to a root,
   with a proof that normalized paths cannot climb out of it
   (\cref{sec:files}); configuration and layers (\cref{sec:config}); and
@@ -257,11 +243,8 @@ because the effects' laws follow from three laws about handlers.
   for tests and a native one over libcurl, lines cut from chunks by a
   decoder whose model is proved chunking-invariant, and paged APIs that
   fetch on demand, exercised on YouTube and Spotify
-  (\cref{sec:http,sec:media}); and on it a library for agents: a model
-  effect, tools in the program's row, typed answers from derived schemas,
-  provider handlers with retries and logs, meters on model calls, cassettes,
-  and a client and server for the Model Context Protocol in two eras
-  (\cref{sec:ai}).
+  (\cref{sec:http,sec:media}). On these, three libraries with papers of
+  their own (\cref{sec:built}).
 \end{itemize}
 
 \paragraph{Notation.}
@@ -1030,7 +1013,7 @@ retries left, the classifier's $\kw{stop}$ returns the failure at once.
 Stating the bound as a congruence avoids counting effects: an attempt
 function that would do anything at all past attempt $\ell_s$ gives the same
 program, so nothing past it runs. The classifier for HTTP
-is in \cref{sec:http}, and the model handlers of \cref{sec:ai} retry with it.
+is in \cref{sec:http}, and the model handlers of \cite{eleai-paper} retry with it.
 
 %=============================================================================
 \section{Concurrency}\label{sec:concurrency}
@@ -1332,7 +1315,7 @@ $\kw{withPermit}\,s\,x = \kw{recv}\,s \then x \bind \lambda a.\ \kw{send}\,s\,()
 the scheduler of \cref{sec:chan} and on real threads with no new machinery,
 and at most $k$ computations run inside $\kw{withPermit}$ at once. A
 computation that fails inside it would lose the permit with the rest of the
-tree, so the metered calls of \cref{sec:ai} answer with values, not failures.
+tree, so the metered calls of \cite{eleai-paper} answer with values, not failures.
 
 \paragraph{The generic cell rate algorithm.}
 A token bucket can be kept as one number, the \emph{theoretical arrival
@@ -1430,7 +1413,7 @@ symbolic links (\cref{sec:files}), three in $\Http$'s executor that read
 until the network says something (the next line of a stream, the rest of a
 body, and the head of a response from the \texttt{curl} command,
 \cref{sec:http}), and two that read an MCP server or client over standard
-input and output (\cref{sec:ai}).
+input and output (\cite{eleai-paper}).
 
 \paragraph{One program, several interpretations.}
 A program written against a row runs unchanged on the pure scheduler, with
@@ -1740,7 +1723,7 @@ that leaves the root is refused and changes nothing
 $\beta$-law of the stateful handler and computation on the step function.
 \texttt{ele-ai mcp-files} serves the four tools \texttt{read\_file},
 \texttt{write\_file}, \texttt{list\_dir} and \texttt{make\_dir} over MCP,
-jailed to a root (\cref{sec:ai}); continuous integration drives it with
+jailed to a root (\cite{eleai-paper}); continuous integration drives it with
 Ele's own MCP client, through the same traversal cases and
 \texttt{../../../../etc/passwd}.
 
@@ -1760,23 +1743,23 @@ $\kw{runWith}_{\mathit{kvs}}(\kw{get}(k) \bind f) =
 \kw{runWith}_{\mathit{kvs}}(f(\kw{lookup}_{\mathit{kvs}}\,k))$
 \leanref{\nm{runWith\_get\_bind} \ele{Config}{91}}; the real handler reads the
 process environment, then \texttt{.env}-style files and defaults, in order
-\ele{Config}{157}.
+\ele{Config}{158}.
 The command-line tools also read API keys kept one to a file,
 \texttt{\textasciitilde/.config/}\textit{name}\texttt{/key} (or under
 \texttt{ELE\_KEYS\_DIR}), after the environment, which wins
-\ele{Config}{130}.
+\ele{Config}{131}.
 
-A $\kw{Layer}\,\rho\,S$ \ele{Config}{169} is a recipe that builds a service
+A $\kw{Layer}\,\rho\,S$ \ele{Config}{170} is a recipe that builds a service
 $S$ with the effects $\rho$, often from $\kw{Config}$, as ZIO's
 \texttt{ZLayer} does, with $\kw{map}$, $\kw{zip}$ and $\kw{andThen}$.
 $\kw{provide}\,l\,x = l.\kw{build} \bind \lambda v.\ \run^{\Env}_v\,x$
-\ele{Config}{189} builds the service and gives it to $x$ as its $\Env$. Two
+\ele{Config}{190} builds the service and gives it to $x$ as its $\Env$. Two
 laws: a layer that succeeds with $v$ runs the program with $v$, and a layer
 whose building fails never runs the program, the failure being the result,
 $\kw{provide}\,(\fail\,e)\,x = \fail\,e$
-\leanref{\nm{provide\_succeed} \ele{Config}{193}, \nm{provide\_fail} \ele{Config}{198}}.
+\leanref{\nm{provide\_succeed} \ele{Config}{194}, \nm{provide\_fail} \ele{Config}{199}}.
 The second is \cref{thm:abort}(1). The model library chooses its provider
-and model by a $\kw{Config}$ program (\cref{sec:ai}), so the choice is tested
+and model by a $\kw{Config}$ program (\cite{eleai-paper}), so the choice is tested
 over fixed settings.
 
 %=============================================================================
@@ -1814,351 +1797,34 @@ is not retried, since that text has already reached the program; a cut
 before the first piece could be.
 
 %=============================================================================
-\section{Case study: a text-to-speech tool}\label{sec:tts}
+\section{Libraries built on Ele}\label{sec:built}
 %=============================================================================
 
-\texttt{ele-tts} voices a podcast script, lines \texttt{Speaker:~text}, with
-Gemini's multi-speaker speech generation, and has been used to voice the
-Read the Verse episode on Pi\.{n}gala. Its program is written against a
-\emph{domain} effect,
-\[
-\Speech = (\{\kw{synth}(ts) \mid ts \text{ a chunk of turns}\},\ \_ \mapsto
-\Except\,\kw{TtsError}\,\kw{Bytes}), \tag*{\tts{Speech}{53}}
-\]
-and its type mentions neither HTTP nor the provider
-\tts{Speech}{125}, \tts{Speech}{149}:
-\[
-\kw{synthesize} : \Pd{[\Async, \Speech, \kw{Cache}, \kw{Slots}, \Abort\,\kw{TtsError}, \kw{Console}]}{\kw{Bytes}} .
-\]
-It parses and chunks the script, skips chunks already in the cache (so an
-interrupted run resumes), synthesizes the rest in parallel \emph{lanes} that
-keep to the provider's quota of requests per minute, and joins the audio in
-order into one WAV file. It has since voiced a series of podcast episodes, each in
-English and in Kannada.
-
-\paragraph{Quotas.}
-Pacing each lane on its own keeps to a per-minute limit only roughly: lanes
-drift, retries add requests, and a run started soon after another does not
-know what that one sent. So every request, retries included, first performs
-$\kw{take}$ of a second domain effect, $\kw{Usage}$
-\tts{Usage}{139}, which counts the requests already sent against every limit
-of the model and answers either \emph{go}, recording the request, or how long
-until one may be sent and which limit is in the way \tts{Usage}{79}. The
-limits are per minute and per hour, as sliding windows (checked by
-simulation never to admit more than the limit in any window), and per day,
-Google's calendar day, which resets at midnight Pacific time. The runtime's
-handler keeps the log of sent requests in a file per model
-\tts{UsageIO}{91}, so the counts carry over between runs, and when a $429$
-states a quota's size it is remembered for later runs. A rate limit that
-asks for a longer wait than a set maximum, as Gemini's does once an hourly
-or daily quota is spent, is not waited out: the run stops, says which quota
-ran out and when to run again, and resumes from its cache. The key itself
-cannot read its quota, so \texttt{ele-tts --check} asks Google Cloud's
-Quotas and Monitoring APIs, with the person's own \texttt{gcloud} login, for
-each limit and the day's usage \tts{Check}{180}. The model is chosen with
-\texttt{ELE\_TTS\_MODEL}, and quotas are per model.
-
-\paragraph{Errors in plain words.}
-An $\kw{HttpError}$ prints with what the provider said and what to do
-\ele{HttpExplain}{220}: a wrong or missing key, an API not enabled for the
-key's project, a retired model, which quota ran out and when it resets, or,
-for a transport failure, whether it looks like DNS, a refused connection, a
-timeout or TLS. Every command-line tool built on Ele prints it on failure.
-
-\paragraph{Reinterpretation.}
-The provider is a handler that interprets $\Speech$ in terms of a lower-level
-effect, the service pattern of Kyo and ZIO:
-\[
-\kw{viaGemini} : \Pd{\rho}{A} \to \Pd{\Http :: \rho'}{A}
-\quad (\rem{\Speech}{\rho}{\rho'}),\qquad
-\kw{viaGemini} = \cata{\pure}{\lambda\,\kw{synth}(ts)\,k.\ \kw{request}(ts) \bind k} \circ \lift
-\tag*{\tts{Gemini}{170}}
-\]
-where $\kw{request}(ts)$ sends one HTTP request, retries rate limits and
-server errors with backoff, and turns $\Http$'s errors into $\kw{TtsError}$s,
-once. The program is tested at two levels, with no network: against a fake
-$\Speech$ (chunking, lanes, the cache, a failing chunk), and, through
-$\kw{viaGemini}$, against a fake $\Http$ (the request's format, a $400$ not
-retried, a $429$ retried, a response without audio).
-
-\paragraph{Proved invariants.}
-The parts of the tool with a specification are proved.
-
-\begin{definition}[Chunking \tts{Script}{119}, \tts{Script}{130}]
-A list of turns is $\kw{AtMostTwo}$ if no three of its turns have three
-different speakers. $\kw{chunk}_{\max} = \kw{go}([\,], 0)$, where
-$\kw{go}(\mathit{cur}, s, t :: ts)$ adds $t$ to the current chunk $\mathit{cur}$
-(kept newest first, of size $s$) if $\mathit{cur}$ is empty, or if
-$s + |t| \le \max$ and $\kw{AtMostTwo}(t :: \mathit{cur})$, and otherwise
-closes $\mathit{cur}$ and starts $[t]$; $\kw{go}(\mathit{cur}, s, [\,])$
-closes $\mathit{cur}$ if it is not empty.
-\end{definition}
-
-\begin{theorem}[Chunking \tts{Script}{151}, \tts{Script}{171}, \tts{Script}{213}]\label{thm:chunk}
-For all $\max$ and turns $ts$:
-(1) $\kw{flatten}(\kw{chunk}_{\max}\,ts) = ts$: every turn exactly once, in
-order; (2) no chunk is empty; (3) every chunk is $\kw{AtMostTwo}$, so fits one
-request, Gemini taking at most two speakers per request.
-\leanref{\nm{chunk\_flatten}, \nm{chunk\_ne\_nil}, \nm{chunk\_atMostTwo}}
-\end{theorem}
-\begin{proof}
-Each by induction on the remaining turns, generalizing the current chunk and
-its size. (1) The invariant is $\kw{flatten}(\kw{go}(\mathit{cur}, s, ts)) =
-\kw{reverse}\,\mathit{cur} \cdot ts$; both branches of the step preserve it.
-(2) A closed chunk is $\kw{reverse}\,\mathit{cur}$ with $\mathit{cur}$ non-empty,
-since a turn is added only when $\mathit{cur}$ is empty or by the second
-condition, which keeps it non-empty, and the last chunk is closed only if
-non-empty. (3) The invariant is $\kw{AtMostTwo}(\mathit{cur})$: a single turn
-satisfies it; a turn is added to a non-empty chunk only if the result
-satisfies it; and $\kw{AtMostTwo}$ is stated by membership, so it is
-preserved by reversal.
-\end{proof}
-
-\begin{theorem}[Audio \tts{Audio}{76}, \tts{Audio}{81}, \tts{Audio}{100}]
-The WAV header is $44$ bytes; $|\kw{wav}(p)| = 44 + |p|$; and joining
-$n$ chunks with $g$ bytes of silence between consecutive ones gives
-$|\kw{join}_g(p_1,\dots,p_n)| = \sum_i |p_i| + g\,(n-1)$.
-\leanref{\nm{header\_length}, \nm{wav\_size}, \nm{join\_size}}
-\end{theorem}
-\begin{proof}
-The header is a fixed list of fields; its length is $44$ by computation, with
-the lengths of the little-endian fields stated separately so that the proof
-need not evaluate the bytes. The second follows from the length of an
-appended array. The third is by induction on the list, with the cases of
-none, one, and at least two chunks.
-\end{proof}
-
-%=============================================================================
-\section{Models, tools and MCP}\label{sec:ai}
-%=============================================================================
-
-The second application is the agentic one: calling language models, letting
-them call tools, and serving and using tools over the Model Context Protocol
-(MCP) \cite{mcp}. It is the library \texttt{EleAi}, about 2{,}400 lines
-besides its tests, on top of Ele and $\Http$, and it follows Kyo's
-\texttt{kyo-ai} \cite{kyo-ai} in treating a model as an effect and a
-conversation as state. It is the base of the port of $\lambda$-RLM
-\cite{rlm-paper}, so its design is driven by what that needs: typed answers,
-a bound on the number of model calls, and conversations that can be
-forgotten. Nothing in it is proved yet beyond what the types say and what it
-inherits from Ele's laws; it is checked by $78$ \texttt{\#guard}s that run
-at build time, and by running it against other implementations
-(\cref{sec:ai-checked}).
-
-\paragraph{The model as an effect.}
-A model is an effect with one operation,
-\[
-\kw{LLM} = (\{\kw{complete}(q) \mid q : \kw{Request}\},\ \_ \mapsto
-\Except\,\kw{AiError}\,\kw{Completion}), \tag*{\eai{LLM}{128}}
-\]
-where a request \eai{LLM}{75} is a list of messages (system, user, assistant
-with tool calls, and tool results), the tools on offer, whether a tool must
-be called, and sampling options, and a completion \eai{LLM}{84} is the text,
-the tool calls, the reason the model stopped, and the tokens used. The
-conversation is state: $\kw{Conversation} = \Var\,\kw{Context}$
-\eai{AI}{47}, with $\kw{Context}$ a list of messages. This is
-\texttt{kyo-ai}'s $\kw{AI} = \Var[\kw{Context}] \mathbin{\&} \Async$ split in
-two, so that a program that only reads a conversation need not have a model,
-and a model handler need not know about conversations. $\kw{AI.forget}(x)$
-\eai{AI}{126} runs $x$ and then puts the conversation back, and
-$\kw{AI.fresh}(x)$ \eai{AI}{134} runs $x$ on an empty one; these are the
-laws of $\Var$ (\cref{thm:var}) put to use, and $\lambda$-RLM runs each leaf
-with $\kw{fresh}$ so that branches share nothing.
-
-\paragraph{Tools in the program's row.}
-A tool is a specification (a name, a description and a JSON Schema for its
-arguments) and a function
-\[
-\kw{run} : \kw{Json} \to \Pd{\rho}{(\Except\,\kw{String}\,\kw{Json})}
-\tag*{\eai{AI}{50}}
-\]
-into the \emph{program's} row $\rho$, so a tool may use any effect the
-program has: state, other tools, a model, or an MCP server. An error is a
-value, given back to the model as a failed tool result rather than raised.
-$\kw{Tool.make}$ \eai{AI}{84} builds a tool from a typed function $I \to
-\Pd{\rho}{(\Except\,\kw{String}\,O)}$, decoding arguments with Lean's
-\nm{FromJson} and taking the schema from $I$.
-
-\paragraph{Schemas from types.}
-\texttt{deriving JsonSchema} \eai{Schema}{134} derives a JSON Schema for a
-structure, an object whose fields are the structure's, with the fields of
-$\kw{Option}$ type not required, or for an enumeration, a string with an
-\texttt{enum} of the constructors' names, and turns doc comments into
-\texttt{description}s, which is how \texttt{kyo-ai}'s \texttt{@doc} reaches
-the model. Together with Lean's \texttt{deriving ToJson, FromJson}, the
-schema, the encoder and the decoder come from one type and agree on optional
-fields.
-
-\paragraph{Bounded loops.}
-$\kw{AI.chat}$ \eai{AI}{146} sends the conversation, appends the answer, and
-if the model called tools, runs them, appends their results and goes round
-again, until the model answers without calling a tool. The loop is
-structural recursion on a number of iterations (eight by default), and runs
-out with the typed error $\kw{noResult}$; so a program's model calls are
-bounded by its iterations, by construction. This is the bound that
-$\lambda$-RLM needs to state.
-
-\paragraph{Typed answers.}
-$\kw{AI.gen}\,\alpha$ \eai{AI}{182} asks for a value of type $\alpha$ the way
-\texttt{kyo-ai} does: it adds a tool named \texttt{result}, whose argument
-schema is $\alpha$'s \eai{AI}{161}, requires the model to call a tool, and
-takes the first \texttt{result} call whose arguments decode. A call that does
-not decode is answered with the decoding error, and the loop goes round
-again, so the model sees why its answer was refused. Every call in an answer
-gets a result message, the \texttt{result} call included, because the
-providers reject a conversation with an unanswered call.
-
-\paragraph{Providers as handlers.}
-A provider \eai{Provider}{100} is three pure functions: from a request to an
-HTTP request, from a whole response body to a completion, and from one
-streamed event to the completion so far and any new text. Ele has three:
-OpenAI's chat completions, which local servers such as \texttt{llama.cpp}
-and \texttt{vLLM} also speak \eai{Providers}{97}, Anthropic's messages
-\eai{Providers}{213}, and Gemini's \eai{Providers}{325}. A provider becomes a
-handler by reinterpretation, as the speech provider of \cref{sec:tts} does:
-\[
-\kw{LLM.via}_{p} : \Pd{\rho}{A} \to \Pd{\Http :: \rho'}{A}
-\quad (\rem{\kw{LLM}}{\rho}{\rho'},\ \mem{\kw{Clock}, \kw{Random}, \kw{Log}}{\rho'})
-\tag*{\eai{Provider}{209}}
-\]
-where each $\kw{complete}(q)$ becomes one HTTP request, or, when streaming,
-a $\kw{foldSse}$ that passes each piece of text to a callback as it arrives
-\eai{Provider}{167}. Failures that $\kw{Http.classify}$ calls transient are
-retried by $\kw{Retry}$ (\cref{thm:retry}) on the configuration's schedule,
-exponential from one second, capped at thirty, with $20\%$ jitter
-\eai{Provider}{136}, so a server's \texttt{Retry-After} sets the floor of the
-wait and a retry sleeps only in its own fiber. Each completion is timed and
-logged with its provider, model, latency, tokens and tool calls
-(\texttt{llm.complete}), each retry with its wait (\texttt{llm.retry}), and
-each final failure (\texttt{llm.failed}) \eai{Provider}{187}; the command-line
-tools write these as JSON lines at the level \texttt{ELE\_LOG}. The handler
-for tests, $\kw{LLM.replay}$ \eai{LLM}{151}, answers from a list of
-completions and returns every request the program made. Their number is the
-number of neural calls, which is what $\lambda$-RLM's cost bounds count.
-
-\paragraph{Meters on model calls.}
-$\kw{LLM.wrapEach}\,w$ \eai{Meter}{34} runs $w$ around every model call a
-program makes, whichever handler answers it later, by rewriting each
-$\kw{complete}(q)$ in the tree as $w(\kw{attempt}\,q)$, a call that answers
-with its outcome as a value. On it \eai{Meter}{41}:
+An application stack is judged by what is built on it. Three libraries are,
+each with its own paper.
 \begin{itemize}
-\item $\kw{capped}\,s$: at most $k$ calls in flight, by a semaphore of $k$
-  permits (\cref{sec:meter});
-\item $\kw{rateLimited}$: calls start no faster than a shared rate limiter
-  allows (\cref{thm:gcra});
-\item $\kw{budgeted}\,n$ \eai{Meter}{61}: once the run has used $n$ tokens, a
-  call answers $\kw{budget}(\mathit{spent}, n)$ without reaching the model;
-\item $\kw{breaker}$ \eai{Meter}{88}: after a number of failures in a row,
-  calls answer $\kw{circuitOpen}(t)$ until time $t$, then one goes through,
-  and its outcome closes the circuit or opens it again.
+\item \textbf{EleAi} \cite{eleai-paper} treats a language model as an
+  effect and the conversation as state: tools run in the program's row, typed
+  answers come back through a tool whose schema is derived from a Lean type,
+  model loops are bounded by construction, and providers are handlers that
+  reinterpret the model in $\Http$ (\cref{sec:http}), with the retries of
+  \cref{sec:time}, the meters of \cref{sec:meter} and cassettes that replay
+  without a network. It serves and uses tools over the Model Context
+  Protocol in both its eras. It also makes \emph{speech} an effect, with
+  Gemini, OpenAI-compatible and ElevenLabs providers as handlers.
+\item \textbf{EleTts} \cite{eletts-paper} voices podcast scripts through
+  EleAi's speech effect, with chunks in parallel lanes
+  (\cref{sec:concurrency}), a cache that lets an interrupted run resume,
+  quotas counted across runs, and proved invariants on its chunking and
+  audio assembly. It has voiced a series of podcast episodes in English and
+  Kannada.
+\item \textbf{$\lambda$-RLM} \cite{rlm-paper} is a recursive long-context
+  executor on EleAi, with its termination and leaf bound proved.
 \end{itemize}
-Their state is in $\Var$s handled outside the scheduler, so every fiber
-shares it, and each answers with a value rather than a failure, so a fiber
-never loses a permit. Under pure models: with $15$ tokens a call and a budget
-of $40$, the fourth call is refused and the model sees three; two failures
-open a breaker, the third call never reaches the model, and after the
-cool-down one call goes through.
-
-\paragraph{Cassettes.}
-Evaluations against real models should replay without a network.
-$\kw{Cassette.tape}$ \eai{Cassette}{136} sits between a program and whatever
-handles $\kw{LLM}$ and emits, through $\Emit$, one entry per call: the
-request's key, a short preview of the request, the completion or error, and
-its latency. $\kw{Cassette.replay}$ \eai{Cassette}{145} handles $\kw{LLM}$
-from a cassette \emph{by key, not by order}: the key is a hash of the
-request's JSON (messages, tools, tool choice and sampling)
-\eai{Cassette}{70}, so the leaf calls of a parallel run, whose order changes
-from run to run, find their answers whatever the order, a request made twice
-gets its recorded answers in turn, and a changed prompt is a miss. A cassette
-keeps completions whole but only a preview of each request (the number of
-messages, the tools, and $160$ characters of the last user message)
-\eai{Cassette}{76}, so fixtures are small and most prompt text stays out of
-the repository. Every entry is a call, so counting entries counts a run's
-calls, live or replayed; $\lambda$-RLM checks its proved bound on that
-count \cite{rlm-paper}.
-
-\paragraph{MCP in two eras.}
-MCP is JSON-RPC between a client, here the program, and servers that offer
-tools, over a process's standard input and output or over HTTP. Its revision
-of July 2026 is stateless: there is no \texttt{initialize} handshake and no
-session; each request carries the protocol version and client information in
-its \texttt{\_meta}, a client learns what a server supports from
-\texttt{server/discover}, and results say whether they are complete and how
-long they may be cached. Earlier revisions begin with \texttt{initialize},
-and over HTTP keep a session. Most servers today are of the earlier kind, so
-Ele speaks both \eai{Mcp}{40}, \eai{Mcp}{43}.
-\begin{itemize}
-\item The server \eai{Mcp}{111} is a function from a message to an optional
-  answer, in the row of its tools: it answers \texttt{initialize} for old
-  clients, and for new ones \texttt{server/discover} and requests with a
-  version in their \texttt{\_meta}, refusing an unknown version with the
-  versions it supports. It is pure up to its tools; serving over standard
-  input and output is a loop around it.
-\item The client talks through an effect \eai{McpClient}{62},
-  \[
-  \kw{McpRpc} = \{\kw{request}(\mathit{server}, m, p) \mapsto
-  \Except\,\kw{McpError}\,\kw{Json},\ \kw{notify}(\mathit{server}, m, p) \mapsto \Unit\}.
-  \] $\kw{Mcp.connect}$ \eai{McpClient}{103} first asks
-  \texttt{server/discover}; if the server answers, or refuses with a list of
-  versions that includes a modern one, the session is modern, and otherwise
-  it falls back to \texttt{initialize}. $\kw{Mcp.tools}$ \eai{McpClient}{186}
-  turns a server's tools into $\kw{Tool}\,\rho$, so a model calls them like
-  any other.
-\item Three handlers interpret $\kw{McpRpc}$: $\kw{loopback}$
-  \eai{McpClient}{207}, which calls a server in the same program, for tests;
-  $\kw{viaHttp}$ \eai{McpClient}{315}, which reinterprets it in $\Http$ as
-  MCP's Streamable HTTP, a response being JSON or an event stream, read with
-  $\kw{foldSse}$, with the session identifier kept for old servers and the
-  new routing headers sent to new ones; and an executor over standard input
-  and output of child processes \eai{McpClient}{422}.
-\end{itemize}
-
-\paragraph{The program.}
-\texttt{ele-ai ask} connects to the MCP servers it is given, collects their
-tools, and asks a model, streaming its answer \eai{Main}{137}:
-\[
-\kw{askProgram} : \Pd{[\kw{LLM}, \Async, \kw{McpRpc}, \kw{Conversation},
-\Abort\,\kw{AiError}, \kw{Console}]}{\kw{String}},
-\]
-run by $\kw{LLM.via}$, $\kw{AI.run}$ and $\Abort.\run$, and then the runtime
-with executors for $\Http$, $\kw{McpRpc}$, $\kw{Clock}$, $\kw{Random}$,
-$\kw{Log}$ and $\kw{Console}$, inside $\kw{withStreams}$, and with the MCP
-servers' processes stopped in a \texttt{finally}. The provider and model are
-chosen by a $\kw{Config}$ program \eai{Choose}{39} (\cref{sec:config}): the
-flags, then \texttt{ELE\_AI\_PROVIDER}, then the first API key that is set,
-then a local OpenAI-compatible server. The same
-program runs in the tests with $\kw{LLM.replay}$ and $\kw{loopback}$, with
-no network. \texttt{ele-ai mcp-serve} serves example tools,
-\texttt{ele-ai mcp-files} serves a jailed directory (\cref{sec:files}), and
-\texttt{ele-ai mcp-tools} lists and calls the tools of any server.
-
-\paragraph{How it was checked.}\label{sec:ai-checked}
-The \texttt{\#guard}s, which fail the build if false, cover derived schemas;
-the tool loop and typed answers under $\kw{LLM.replay}$, including a refused
-answer and a model that never answers; each provider's request, response and
-stream formats on recorded examples; $\kw{LLM.via}$ over a fake $\Http$,
-with a persistent $429$, which is retried, and a $400$ both coming back as typed errors; the server in both eras; the client
-against the server by $\kw{loopback}$ in both eras; and Streamable HTTP
-against a fake server that answers with events. Outside the build, the
-client and server were run against each other over standard input and
-output (this is in continuous integration), the server against the official
-TypeScript SDK's client, and the client against that SDK's reference server
-over standard input and output and over HTTP, where it falls back to the old
-era as it should. Of the model providers, Gemini has been run against the
-real service: $\lambda$-RLM on Gemini 3.5 Flash-Lite found its answer in
-six calls, the tight count of its plan, in $2.1$\,s, and the run's
-cassette is committed and replayed in continuous integration
-\cite{rlm-paper}. Gemini 2.5 Flash is closed to new users, so the default
-Gemini model is now 3.5 Flash-Lite \eai{Choose}{77}. The OpenAI and
-Anthropic handlers have been run only against a local fake server. The fake speaks both
-OpenAI's and Anthropic's formats and can refuse requests with a $429$ every
-$n$th time, or whenever more than $n$ would be in flight, and continuous
-integration runs gates against it: $\lambda$-RLM through both providers with
-injected $429$s finds its answer, and the log shows each retry and its wait;
-with calls capped at two in flight it sees no $429$ at all, where uncapped
-it sees two and retries them; a cassette recorded against it replays with
-nothing listening and gives the same answer and call count; and the
-soak of \cref{sec:faults} passes.
+They use only what is described here: the effects, their laws, the
+scheduler, and $\Http$ with its pure and native handlers. That the same
+row-typed programs run against pure fakes in tests and against real services
+from the command line is the point of \cref{sec:handlers,sec:runtime}.
 
 %=============================================================================
 \section{Related work}
@@ -2208,16 +1874,6 @@ ZIO's \cite{zio}, and its rate limiter is the generic cell rate algorithm of
 ATM traffic management \cite{gcra}, whose spacing guarantee is here a
 theorem about the code that runs.
 
-\paragraph{Models as effects.}
-\texttt{kyo-ai} \cite{kyo-ai} makes a model an effect of Kyo with the
-conversation as state, derives schemas from Scala types, and gets typed
-answers through a tool; \cref{sec:ai} follows it, splitting its $\kw{AI}$
-effect into a model and a conversation, and putting tools in the program's
-row. Function calling with JSON Schema arguments is common to the model
-providers' interfaces, and the Model Context Protocol \cite{mcp} standardizes
-it between programs; Ele implements MCP's revisions from its own reading of
-the specification and checks itself against the official SDK.
-
 %=============================================================================
 \section{Limitations and future work}\label{sec:future}
 %=============================================================================
@@ -2256,25 +1912,12 @@ the specification and checks itself against the official SDK.
   quadratic on left-nested binds. A faster kernel can be attached with
   \texttt{@[implemented\_by]} behind the same definitions, so that the proofs
   stay about the reference model.
-\item \textbf{Two verticals.} An application stack is judged by what is built
-  on it. Both have begun: voicing radio talk-show scripts end to end
-  (\cref{sec:tts}), and agents (\cref{sec:ai}), on which $\lambda$-RLM now
-  runs \cite{rlm-paper}. The agent library has no theorems yet. The first to
-  prove are that $\kw{AI.chat}$ and $\kw{AI.gen}$ make at most their number
-  of iterations of model calls, under any handler, and that $\kw{AI.forget}$
-  leaves the conversation as it was; both should follow from the handler
-  laws and those of $\Var$. The text-to-speech tool still has its own retry
-  loop, which should move onto $\kw{Retry}$.
-\item \textbf{MCP, HTTP and models.} Not yet implemented: the 2026
-  revision's routing of tool parameters into HTTP headers, requests that
-  pause for the user's input, resources and prompts, and server-to-client
-  requests other than \texttt{ping}. Only Gemini has been run live, and
-  one cassette from a live model is committed; Anthropic, OpenAI and a local
-  model are next. The Spotify client has not yet been run against the real
-  API. The line decoder is checked against its proved model, not proved
-  equal to it. A stream cut before its first
-  piece of text is not yet retried, and limiters and breakers are one per
-  run, not one per provider.
+\item \textbf{HTTP.} The Spotify client has not yet been run against the
+  real API. The line decoder is checked against its proved model, not proved
+  equal to it. A stream cut before its first piece of text is not yet
+  retried. A request body is text, so multipart uploads (audio to be
+  transcribed, say) cannot be sent yet. The limitations of the libraries
+  built on Ele are in their own papers.
 \item \textbf{Testing.} Seeded sweeps stand in for property-based tests;
   Plausible would add generators and shrinking at the cost of a dependency.
   The soak in continuous integration is ten short runs, not hours.
@@ -2306,10 +1949,8 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:abort}(2) & \nm{run\_fail\_bind} & q & \S\ref{sec:chan} & \nm{run\_make\_recv}, \nm{run\_send\_recv} & p\\
 \ref{thm:abort}(2) & \nm{Abort.run\_pure} & -- & \ref{thm:memory} & \nm{counter\_shared}, \nm{counter\_copied} & p\\
 \ref{thm:abort}(3) & \nm{recover\_fail} & q & examples & 10 further theorems by \texttt{rfl} & p\\
-\ref{thm:abort}(4) & \nm{tryCatch\_fail\_bind} & q & \ref{thm:chunk} & \nm{chunk\_flatten}, \nm{chunk\_ne\_nil} & pcq\\
-\ref{thm:abort}(4) & \nm{tryCatch\_pure} & -- & \ref{thm:chunk} & \nm{chunk\_atMostTwo} & pcq\\
-\ref{thm:abort}(5) & \nm{mapError\_fail} & q & \S\ref{sec:tts} & \nm{header\_length} & --\\
-\ref{thm:env} & \nm{Env.run\_get\_bind}, \nm{run\_bind} & pq & \S\ref{sec:tts} & \nm{wav\_size}, \nm{join\_size} & pq\\
+\ref{thm:abort}(4) & \nm{tryCatch\_fail\_bind} & q & \ref{thm:abort}(4) & \nm{tryCatch\_pure} & --\\
+\ref{thm:abort}(5) & \nm{mapError\_fail} & q & \ref{thm:env} & \nm{Env.run\_get\_bind}, \nm{run\_bind} & pq\\
 \ref{thm:var} & \nm{run\_set\_get}, \nm{set\_set}, \nm{update} & pq & \S\ref{sec:basic} & \nm{runFrom\_emit\_bind}, \nm{runForeach\_emit\_bind} & pq\\
  & & & \ref{prop:sse} & \nm{Sse.feed\_comment} & pcq\\
 \ref{thm:abort}(6) & \nm{orElse\_fail}, \nm{fold\_fail} & q & \ref{thm:ensureAll} & \nm{run\_ensureAll\_\{pure,fail\}} & pq\\
@@ -2375,10 +2016,6 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \newblock Kyo: toolkit for Scala development.
 \newblock \url{https://github.com/getkyo/kyo}.
 
-\bibitem{kyo-ai} kyo-ai.
-\newblock AI-related modules for Kyo.
-\newblock \url{https://github.com/vwulf/kyo-ai}.
-
 \bibitem{koka} D.~Leijen.
 \newblock Koka: programming with row polymorphic effect types.
 \newblock \emph{MSFP}, 2014.
@@ -2386,10 +2023,6 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \bibitem{lean4} L.~de Moura, S.~Ullrich.
 \newblock The Lean 4 theorem prover and programming language.
 \newblock \emph{CADE}, 2021.
-
-\bibitem{mcp} Model Context Protocol.
-\newblock Specification, revisions 2024-11-05 to 2026-07-28.
-\newblock \url{https://modelcontextprotocol.io/specification}.
 
 \bibitem{gcra} The ATM Forum.
 \newblock Traffic Management Specification, version 4.0, af-tm-0056.000.
@@ -2406,6 +2039,18 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \bibitem{pretnar-tutorial} M.~Pretnar.
 \newblock An introduction to algebraic effects and handlers.
 \newblock \emph{MFPS}, 2015.
+
+\bibitem{eleai-paper} V.~Srinivasan.
+\newblock EleAi: language models, tools, the Model Context Protocol and
+speech as effects in Lean.
+\newblock Draft, 2026.
+\newblock \url{https://vwulf.github.io/ettuge/FP/eleai-paper.pdf}.
+
+\bibitem{eletts-paper} V.~Srinivasan.
+\newblock EleTts: voicing podcast scripts on an effect system, with proved
+chunking.
+\newblock Draft, 2026.
+\newblock \url{https://vwulf.github.io/ettuge/FP/eletts-paper.pdf}.
 
 \bibitem{rlm-paper} V.~Srinivasan.
 \newblock $\lambda$-RLM in Lean: a recursive long-context executor with

@@ -2,11 +2,16 @@
 
 *Placeholder · started Dec 12, 2026 · Vishwas*
 
-> **Work in progress.** This entry is the hub for the effects thread. The paper is written and summarized below; the essays under *To come* are outlined and will be filled in.
+> **Work in progress.** This entry is the hub for the effects thread. The papers are written and the first is summarized below; the essays under *To come* are outlined and will be filled in.
 
-## The paper
+## The papers
 
 [**Ele: Extensible Lean Effects**](ele-paper.pdf) *(paper, PDF, 28 pages, draft; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/ele-paper))*: a total model of row-typed effect handlers in Lean 4, with fibers, channels and resource safety, and machine-checked laws. Every theorem and proof is given as mathematics, each linked to its line of Lean in [`src/main/lean/ele`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele).
+
+Two companion papers cover what is built on Ele:
+
+- [**EleAi: Language Models, Tools, MCP and Speech as Effects in Lean**](eleai-paper.pdf) *(paper, PDF, draft; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/eleai-paper))*: a language model as an effect and the conversation as state, tools in the program's row, typed answers from derived schemas, providers as handlers with retries, meters and cassettes, MCP in both eras, and speech as an effect with Gemini, OpenAI-compatible and ElevenLabs providers.
+- [**EleTts: Voicing Podcast Scripts on an Effect System, with Proved Chunking**](eletts-paper.pdf) *(paper, PDF, draft; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/eletts-paper))*: the tool that voices the podcasts, on EleAi's speech effect, with a plan of requests proved to keep every turn once, in order, within each provider's limit on speakers, plus lanes, a resumable cache and quotas.
 
 The thesis: **Lean checks the laws of an effect system while running it as a practical stack.** Scala's and Haskell's type systems can express an effect library's types, but not its laws: those live in documentation, or are sampled by property tests (cats' `discipline` with ScalaCheck, QuickCheck). In Lean, the same compiler that builds the application checks the laws as proofs, next to the handlers they are about, and the model has no `partial` definitions.
 
@@ -93,13 +98,13 @@ The model interprets effects into values; the runtime is where the remaining eff
 
 ### What has been built on it
 
-- **`ele-tts`,** a text-to-speech tool with proved invariants on chunking and audio assembly, tested against fake providers at two levels. It voiced the [Piṅgala episode](pingala-read-the-verse.md).
-- **`EleAi`,** a library for agents after Kyo's `kyo-ai`: a language model is an effect with one operation, `complete`, and the conversation is state (`Var Context`), so `AI.forget` and `AI.fresh` are the laws of `Var` put to use. Tools run in the program's own row, typed answers come back through a tool whose JSON Schema is derived from a Lean type, model loops are bounded by construction, and providers (OpenAI-compatible, Anthropic, Gemini) are handlers that reinterpret the model as streaming HTTP, with retries, logs, meters and cassettes that replay in CI without a network. It serves and uses tools over the Model Context Protocol, both the stateless 2026 revision and the earlier ones, checked against the official SDK.
+- **`ele-tts`,** a text-to-speech tool with proved invariants on chunking and audio assembly, tested against fake providers at two levels. It voiced the [Piṅgala episode](pingala-read-the-verse.md) and the podcast series since, and runs on EleAi's speech effect, so Gemini, an OpenAI-compatible server or ElevenLabs can voice a script. Its [paper](eletts-paper.pdf).
+- **`EleAi`,** a library for agents after Kyo's `kyo-ai`: a language model is an effect with one operation, `complete`, and the conversation is state (`Var Context`), so `AI.forget` and `AI.fresh` are the laws of `Var` put to use. Tools run in the program's own row, typed answers come back through a tool whose JSON Schema is derived from a Lean type, model loops are bounded by construction, and providers (OpenAI-compatible, Anthropic, Gemini) are handlers that reinterpret the model as streaming HTTP, with retries, logs, meters and cassettes that replay in CI without a network. It serves and uses tools over the Model Context Protocol, both the stateless 2026 revision and the earlier ones, checked against the official SDK. Speech is a second effect, `Speech`, with three providers as handlers. Its [paper](eleai-paper.pdf).
 - **λ-RLM,** ported onto `EleAi` in a [companion paper](rlm-paper.pdf), with its bound on leaves and its termination proved.
 
 ### What is proved, what is tested, what is next
 
-About 9,600 lines of core Lean 4.36 (no Mathlib), 5,200 of them Ele itself; every theorem depends on at most Lean's standard axioms, and the paper's appendix lists them all. Some behaviours are stated on worked examples rather than in general (the memory model, nested `collectAll`), and some are tested rather than proved (that a semaphore of *k* admits at most *k*, that interruption is respected), because they need a trace semantics of the scheduler. The agent library has no theorems yet: the first will be that `AI.chat` makes at most its number of model calls under any handler. The main gap is **adequacy**: the proofs are about the pure handlers, and nothing yet ties them to threads, the network and the real clock. Performance is a later concern; a faster kernel can sit behind the same definitions with `@[implemented_by]`, so the proofs stay about the reference model.
+About 12,900 lines of core Lean 4.36 (no Mathlib), 5,500 of them Ele itself; every theorem depends on at most Lean's standard axioms, and the paper's appendix lists them all. Some behaviours are stated on worked examples rather than in general (the memory model, nested `collectAll`), and some are tested rather than proved (that a semaphore of *k* admits at most *k*, that interruption is respected), because they need a trace semantics of the scheduler. The agent library has no theorems yet: the first will be that `AI.chat` makes at most its number of model calls under any handler. The main gap is **adequacy**: the proofs are about the pure handlers, and nothing yet ties them to threads, the network and the real clock. Performance is a later concern; a faster kernel can sit behind the same definitions with `@[implemented_by]`, so the proofs stay about the reference model.
 
 ## To come
 

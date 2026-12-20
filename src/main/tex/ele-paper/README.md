@@ -4,6 +4,7 @@ The paper version of the Ele effect system: every definition and law of the Lean
 
 - Published PDF: [`src/main/md/pl/ele-paper.pdf`](../../md/pl/ele-paper.pdf), served at <https://vwulf.github.io/ettuge/FP/ele-paper.pdf>
 - Hub entry: [Effects, Provably: Ele](../../md/pl/ele-effects.md)
+- Companion papers: [EleAi](../eleai-paper) (models, tools, MCP, speech) and [EleTts](../eletts-paper) (the podcast tool), split out of this paper in December 2026
 
 ## Build
 
@@ -16,4 +17,4 @@ Needs a TeX Live with `mathpartir`, `stmaryrd`, `cleveref` and `hyperref`. CI do
 
 ## Links
 
-The source links (`\ele{Module}{line}`, `\tts{Module}{line}`, `\eai{Module}{line}`, `\med{Module}{line}`, `\cfile{line}`) are pinned to one commit, in the `\gh` macro. After the Lean changes, update the commit and check the line numbers. Ele has no literate (Verso) pages yet, so there are no `\lean` links.
+The source links (`\ele{Module}{line}`, `\med{Module}{line}`, `\cfile{line}`) are pinned to one commit, in the `\gh` macro. After the Lean changes, update the commit and check the line numbers. Ele has no literate (Verso) pages yet, so there are no `\lean` links.
