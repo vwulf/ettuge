@@ -20,7 +20,7 @@ mkdir -p "$root/libtorch" "$root/tch" "$root/shim"
 
 case "$(uname -s)" in
   Linux)  plat=manylinux_2_28_x86_64; ext=so ;;
-  Darwin) plat=macosx_11_0_arm64; ext=dylib ;;
+  Darwin) plat=macosx_14_0_arm64; ext=dylib ;;
   *) echo "unsupported OS" >&2; exit 1 ;;
 esac
 
@@ -92,7 +92,9 @@ build ffi/ops.cpp "$root/shim/ops.o"
 if [ "$ext" = so ]; then
   rpath='-Wl,-rpath,$ORIGIN/../libtorch/lib'
 else
-  rpath='-Wl,-rpath,@loader_path/../libtorch/lib'
+  # Lean's runtime symbols come from the executable, and tch's Rust stream
+  # callbacks are never called; macOS's linker needs both left for load time.
+  rpath='-Wl,-rpath,@loader_path/../libtorch/lib -undefined dynamic_lookup'
 fi
-$CXX -shared -o "$root/shim/libtorchproof.$ext" "$root"/shim/*.o -L"$T/lib" -ltorch_cpu -lc10 "$rpath"
+$CXX -shared -o "$root/shim/libtorchproof.$ext" "$root"/shim/*.o -L"$T/lib" -ltorch_cpu -lc10 $rpath
 echo "built $root/shim/libtorchproof.$ext"

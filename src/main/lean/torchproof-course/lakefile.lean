@@ -20,7 +20,9 @@ require verso from git "https://github.com/leanprover/verso" @ "v4.36.0"
 def shimLinkArgs : Array String :=
   let shim := (__dir__ / ".." / "torchproof" / ".lake" / "shim").toString
   if Platform.isOSX then
-    #[s!"-L{shim}", "-ltorchproof", s!"-Wl,-rpath,{shim}"]
+    -- The shim's Lean symbols resolve against the executable at load time;
+    -- `-u` keeps the one Lean code never calls from being dead-stripped.
+    #[s!"-L{shim}", "-ltorchproof", s!"-Wl,-rpath,{shim}", "-Wl,-u,_lean_mk_io_user_error"]
   else
     #[s!"-L{shim}", "-ltorchproof", s!"-Wl,-rpath,{shim}", "-Wl,--allow-shlib-undefined"]
 

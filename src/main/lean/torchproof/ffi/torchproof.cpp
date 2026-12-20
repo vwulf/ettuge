@@ -88,7 +88,8 @@ lean_obj_res lt_to_kind(b_lean_obj_arg t, int32_t kind) {
   tensor out[1] = {NULL}; atg_to_dtype(out, un(t), kind, 0, 0); return ok_tensor(out[0]);
 }
 
-/* ---- operations ---- */
+/* ---- operations ----
+ * A dtype of -1 keeps the input's, so the same calls run in Float32 on MPS. */
 
 #define UNARY(name, call) \
   lean_obj_res name(b_lean_obj_arg a) { tensor out[1] = {NULL}; call(out, un(a)); return ok_tensor(out[0]); }
@@ -106,10 +107,10 @@ BINARY(lt_mul, atg_mul)
 BINARY(lt_div, atg_div)
 BINARY(lt_matmul, atg_matmul)
 
-lean_obj_res lt_sum(b_lean_obj_arg a) { tensor out[1] = {NULL}; atg_sum(out, un(a), KIND_DOUBLE); return ok_tensor(out[0]); }
+lean_obj_res lt_sum(b_lean_obj_arg a) { tensor out[1] = {NULL}; atg_sum(out, un(a), -1); return ok_tensor(out[0]); }
 
 lean_obj_res lt_softmax(b_lean_obj_arg a, int64_t dim) {
-  tensor out[1] = {NULL}; atg_softmax(out, un(a), dim, KIND_DOUBLE); return ok_tensor(out[0]);
+  tensor out[1] = {NULL}; atg_softmax(out, un(a), dim, -1); return ok_tensor(out[0]);
 }
 
 /* `x Wᵀ + b`; pass `hasBias = 0` for no bias. */

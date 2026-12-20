@@ -32,6 +32,17 @@ def Device.code : Device → Int32
   | .cuda i => i.toInt32
   | .mps => -2
 
+/-- A floating-point dtype, in tch's numbering (that of `at::ScalarType`). Apple's
+MPS device has no Float64. -/
+inductive Kind where
+  | float32
+  | float64
+  deriving Repr, BEq
+
+def Kind.code : Kind → Int32
+  | .float32 => 6
+  | .float64 => 7
+
 namespace Tensor
 
 @[extern "lt_manual_seed"] opaque manualSeed (seed : UInt64) : IO Unit
@@ -62,9 +73,9 @@ def toDevice (t : Tensor) (d : Device) : IO Tensor := toDeviceCode t d.code
 @[extern "lt_div"] opaque div (a b : @& Tensor) : IO Tensor
 @[extern "lt_matmul"] opaque matmul (a b : @& Tensor) : IO Tensor
 @[extern "lt_mul_scalar"] opaque mulScalar (a : @& Tensor) (s : Float) : IO Tensor
-/-- The sum of every entry, as a 0-dimensional tensor. -/
+/-- The sum of every entry, as a 0-dimensional tensor of the same dtype. -/
 @[extern "lt_sum"] opaque sum (a : @& Tensor) : IO Tensor
-/-- Softmax along dimension `dim` (negative counts from the end). -/
+/-- Softmax along dimension `dim` (negative counts from the end), in the input's dtype. -/
 @[extern "lt_softmax"] opaque softmax (a : @& Tensor) (dim : Int64) : IO Tensor
 
 @[extern "lt_linear"] private opaque linearRaw (x w b : @& Tensor) (hasBias : Bool) : IO Tensor

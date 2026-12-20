@@ -24,6 +24,11 @@ Status: every op in the shim is bound. About twenty hand-written operations
   commit, then builds `.lake/shim/libtorchproof.so` (`.dylib` on macOS). On Linux
   the PyPI wheel is the CUDA build, whose CPU library also loads `libcudart` and
   `libcupti`; the script takes those from NVIDIA's PyPI wheels. No GPU is needed.
+  On macOS (Apple silicon) the wheel is the `macosx_14_0_arm64` one, whose CPU
+  library includes the MPS device. The dylib leaves its Lean runtime symbols to
+  be found in the executable at load time (`-undefined dynamic_lookup`), and the
+  executables' link flags keep `lean_mk_io_user_error`, which Lean code never
+  calls, from being dead-stripped.
 - `Gen.lean`: `torchproof-gen`, written in Lean, reads tch's
   `torch_api_generated.cpp` and writes `TorchProof/Ops.lean` (one `@[extern]`
   per op, named as in torch: `Ops.max_pool2d`, `Ops.scaled_dot_product_attention`)
@@ -53,7 +58,12 @@ lake exe torchproof-gen .lake/tch/torch_api_generated.cpp
 
 The smoke test checks a round trip, shapes, `matmul`, `linear`, `softmax`, that
 a libtorch shape error comes back as an IO error, `backward` on `Σ x²`, and that
-2,000 tensors of 800 kB leave resident memory almost unchanged.
+2,000 tensors of 800 kB leave resident memory almost unchanged (on Linux, where
+`/proc` gives it), and prints whether libtorch sees an MPS device.
+
+`Device` (`.cpu`, `.cuda i`, `.mps`) and `Kind` (`.float32`, `.float64`) name
+tch's codes. The hand-bound `sum` and `softmax` keep their input's dtype, so they
+run in Float32 on MPS, which has no Float64.
 
 Ops whose names end in `_` work in place, as in torch: they change their first
 tensor, which other Lean values may share, so use them only on tensors you own.
