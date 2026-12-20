@@ -1,6 +1,7 @@
 import TileProof.Case
 import TileProof.Triton
 import TileProof.Metal
+import TileProof.MetalFast
 
 /-!
 # Checking the ProofFormer block
@@ -57,6 +58,13 @@ def caseForSeed (s : Nat) : Except String Case :=
 -- … and as Metal, inside the threadgroup memory every Apple GPU from the M1 on has.
 #guard match Metal.moduleOf [Kernels.linear 16 16 16, Kernels.attentionRes 16 16 32 32] with
   | .ok s => s.length > 0
+  | .error _ => false
+
+-- … and as fast Metal, for one SIMD group and for sixteen; `linear`'s
+-- accumulator is kept in registers through its loop.
+#guard [1, 16].all fun g =>
+  match MetalFast.moduleOf [Kernels.linear 16 16 16, Kernels.attentionRes 16 16 32 32] g with
+  | .ok s => (s.splitOn "_ra_acc_").length > 1
   | .error _ => false
 
 end TileProof.Check

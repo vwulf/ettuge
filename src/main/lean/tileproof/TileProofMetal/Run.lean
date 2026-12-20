@@ -1,4 +1,5 @@
 import TileProof.Metal
+import TileProof.MetalFast
 import TileProof.Case
 
 /-!
@@ -32,21 +33,51 @@ and the GPU time of one dispatch, in seconds. -/
     (sizes : @& Array UInt64) (scalars : @& FloatArray) (gx gy threads reps : UInt32) :
     IO (Array FloatArray × Float)
 
-/-- The MSL source of one kernel, with the library header. -/
-def sourceOf (k : Kernel) : IO String :=
-  match k.msl with
-  | .ok s => pure (Metal.header ++ s)
-  | .error e => throw (IO.userError s!"printing {k.name} as Metal: {e}")
+/-- `a b` for `a : n × k`, `b : k × m` with Apple's `MPSMatrixMultiplication`,
+the baseline the printed matmul is timed against: the product, and the GPU time
+of one multiplication over `reps`. -/
+@[extern "tp_mps_matmul"] opaque mpsMatmul (a b : @& FloatArray) (n k m reps : UInt32) :
+    IO (FloatArray × Float)
+
+/-- Which printer: `TileProof.Metal`, one pass per operation, or
+`TileProof.MetalFast`, fused and on the matrix hardware. -/
+inductive Printer where
+  | plain | fast
+  deriving BEq, Inhabited
+
+def Printer.label : Printer → String
+  | .plain => "plain"
+  | .fast => "fast"
+
+/-- The printed function's name. -/
+def Printer.fnName (p : Printer) (k : Kernel) : String :=
+  match p with
+  | .plain => k.name
+  | .fast => MetalFast.kernelName k
+
+/-- The MSL source of one kernel, with the library header, and its threadgroup
+memory in floats. The fast kernels are printed for `threads` threads per
+threadgroup. -/
+def Printer.source (p : Printer) (k : Kernel) (threads := Metal.threadsPerGroup) :
+    IO (String × Nat) :=
+  let r : Except String (String × Nat) := match p with
+    | .plain => k.mslWithSize.map fun ((s, n) : String × Nat) => (Metal.header ++ s, n)
+    | .fast => (MetalFast.kernelWithSize k (threads / 32)).map fun ((s, n) : String × Nat) => (MetalFast.libHeader ++ s, n)
+  match r with
+  | .ok s => pure s
+  | .error e => throw (IO.userError s!"printing {k.name} as Metal ({p.label}): {e}")
 
 /-- Run one launch on the GPU over `mem`: its arguments (`Launch.resolve`, the
 same the interpreter and Triton get), then the kernel's matrices written back to
 the program's, with `threads` threads per threadgroup (any number gives the same
 result). Returns the GPU time of one dispatch. -/
-def runLaunch (mem : Mem) (l : Launch) (reps : Nat := 1) (threads := Metal.threadsPerGroup) :
-    IO (Mem × Float) := do
+def runLaunch (mem : Mem) (l : Launch) (reps : Nat := 1) (threads := Metal.threadsPerGroup)
+    (printer := Printer.plain) : IO (Mem × Float) := do
+  if printer == .fast && threads % 32 != 0 then
+    throw (IO.userError "the fast kernels need whole SIMD groups: threads must be a multiple of 32")
   let some (args, (gx, gy)) := (l.resolve mem).toOption
     | throw (IO.userError s!"{l.kernel.name}: the launch doesn't resolve")
-  let src ← sourceOf l.kernel
+  let (src, _) ← printer.source l.kernel threads
   let mut names : Array String := #[]
   let mut mats : Array FloatArray := #[]
   let mut sizes : Array UInt64 := #[]
@@ -59,7 +90,7 @@ def runLaunch (mem : Mem) (l : Launch) (reps : Nat := 1) (threads := Metal.threa
       mats := mats.push m.data
     | .size n => sizes := sizes.push n.toUInt64
     | .scalar x => scalars := scalars.push x
-  let (outs, secs) ← launchRaw src l.kernel.name mats sizes scalars gx.toUInt32 gy.toUInt32
+  let (outs, secs) ← launchRaw src (printer.fnName l.kernel) mats sizes scalars gx.toUInt32 gy.toUInt32
     threads.toUInt32 reps.toUInt32
   let mut mem := mem
   for (n, data) in names.zip outs do
@@ -70,7 +101,8 @@ def runLaunch (mem : Mem) (l : Launch) (reps : Nat := 1) (threads := Metal.threa
   return (mem, secs)
 
 /-- A case's launches on the GPU, from the case's starting matrices. -/
-def runCase (c : Case) (threads := Metal.threadsPerGroup) : IO Mem :=
-  c.launches.foldlM (init := c.mem) fun mem l => return (← runLaunch mem l (threads := threads)).1
+def runCase (c : Case) (threads := Metal.threadsPerGroup) (printer := Printer.plain) : IO Mem :=
+  c.launches.foldlM (init := c.mem) fun mem l =>
+    return (← runLaunch mem l (threads := threads) (printer := printer)).1
 
 end TileProofMetal

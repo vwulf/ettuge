@@ -14,6 +14,6 @@ lib=$out/libtileproofmetal.dylib
 if [ ! -f "$lib" ] || [ "$src" -nt "$lib" ]; then
   # Lean's runtime symbols come from the executable at load time.
   clang -O2 -fobjc-arc -fPIC -shared -I"$LEAN_INCLUDE" "$src" -o "$lib" \
-    -framework Metal -framework Foundation -undefined dynamic_lookup
+    -framework Metal -framework MetalPerformanceShaders -framework Foundation -undefined dynamic_lookup
 fi
 echo "built $lib"

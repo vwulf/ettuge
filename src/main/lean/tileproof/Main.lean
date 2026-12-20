@@ -10,8 +10,9 @@ more than `1e-12`.
 
 With `DIR`, also writes `DIR/kernels.py` (every kernel, printed as Triton),
 `DIR/ttir/NAME.ttir` (each kernel printed as Triton IR, for
-`scripts/ttir-check.py`), `DIR/kernels.metal` (every kernel printed as Metal
-Shading Language; `tileproof-metal` runs them on a Mac),
+`scripts/ttir-check.py`), `DIR/kernels.metal` and `DIR/kernels-fast.metal` (every
+kernel printed as Metal Shading Language by each printer; `tileproof-metal`
+runs them on a Mac),
 `DIR/cases.json` (the first `TRITON_CASES` cases of each suite, default 24) for
 `scripts/triton-check.py`, and `DIR/GALLERY.md` (CI checks it matches the
 committed `GALLERY.md`).
@@ -68,6 +69,11 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln s!"printing the kernels as Metal: {e}"
       return 1
     | .ok msl => IO.FS.writeFile (System.FilePath.mk dir / "kernels.metal") msl
+    match MetalFast.moduleOf ks with
+    | .error e =>
+      IO.eprintln s!"printing the kernels as fast Metal: {e}"
+      return 1
+    | .ok msl => IO.FS.writeFile (System.FilePath.mk dir / "kernels-fast.metal") msl
     let ttirDir := System.FilePath.mk dir / "ttir"
     IO.FS.createDirAll ttirDir
     for k in ks do
