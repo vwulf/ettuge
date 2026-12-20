@@ -7,6 +7,8 @@ PDF page = printed page. **What this book is.** An unofficial, pseudonymous text
 
 **What changed in version 4.** The book grew from 102 to 125 pages; apart from the prologue, the chapters and sections are the same. New: a prologue, Chapter 0, that previews the whole theory; a goal box, proof-strategy notes and prediction prompts in every chapter, plus reading paths. Several results that were cited are now proved: copying a readable label (Ch. 6), why a shared bit on a triangle costs half the perimeter (Ch. 6), asymptotic restriction from a spectral gap (Ch. 5), the adelic inequality for integer matrices and the placewise choice (Ch. 13). Chapter 10 adds an outline of how the modular spectral plane is built. Page numbers here follow version 4; the earlier version is still in Drive ([earlier version PDF](https://drive.google.com/file/d/1o5iuq50oLe_yiseWr7Ym3aZkacmatbRY/view)).
 
+**New after the book (Dec 19).** OpenAI's *The Riemann hypothesis for elliptic curves over ℚ and their symmetric powers* runs this machinery at research strength to copy Weil's proof of RH for curves over ℚ, without ever building the surface Spec ℤ ×_𝔽₁ Spec ℤ. See [Beyond the book](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19).
+
 ## The book in one paragraph
 
 A prologue first shows the whole plan in miniature: three readers sharing bits pay half a triangle's perimeter, a sum of cheap wires can fool every cut, and a field trace turns two conjugate approximations into two simultaneous errors. The book builds, from a first course in linear algebra, the single invariant that OpenAI's manuscripts claim underlies ω = 9/4, abc, ERH and Schanuel: a cost for tensors whose sites sit at points of the plane. Part I sets up tensors as tables shared among 'readers' at sites, restriction by local linear maps, cut rank, Strassen's asymptotic spectrum (monotone, additive on direct sums, multiplicative on products), and then the key geometric fact from the Euclidean-tensor paper: compatible spectral measurements exist for any placement, under which a label shared by a set of sites costs its normalised mean width times log of its size, half the perimeter for three readers. Transport, copying and entropy inequalities, now proved in the book, make the cost behave like a geometric functional, and the half-perimeter value itself is derived. Part II adds arithmetic. A tensor approximated with two simultaneous errors, one small in norm and one divisible by a large power of 2, still cannot be much cheaper than its target (the two-error theorem), because a determinant is bounded above by the norm error and below by divisibility; Chapter 10 outlines the manuscripts' modular-comparison proof. Field traces transfer such bounds between the embeddings of a number field, giving slice-rank lower bounds; heights and the product formula give an adelic comparison inequality. Part III sketches how this feeds four claimed proofs: Leopoldt and Gross–Kuz'min (a saving from inactive inspected bits), abc (hiding an exceptional triple at an unknown position and measuring the cost of revealing it), RH (an off-line zero would make extra base-q digits of prime data nearly free, against a geometric lower bound growing with the number of digits), and Schanuel and odd zeta values (monodromy orbits and mean order of vanishing). These chapters are guides to the manuscripts, not proofs.
@@ -31,6 +33,7 @@ A prologue first shows the whole plan in miniature: three readers sharing bits p
 16. [15. The abc conjecture](ch16): abc, as a guide to [ABC]: for each triple a + b = c build three integer 'probe' matrices; at each place take the smallest, and repeated prime factors make the total log norm negative, impossible for a single matrix.
 17. [16. The Riemann hypothesis](ch17): RH, as a guide to [RH]'s treatment of ℚ: an off-line zero would bias prime counts in progressions enough that revealing extra base-q digits of the relevant integers becomes almost free, while the tensor geometry forces a gain that grows with the number of digits.
 18. [17. Schanuel's conjecture and odd zeta values](ch18): Schanuel and odd zeta values, as a guide to [MO], [SC], [OZ]: a polynomial relation at a period matrix persists on its monodromy orbit, so orbit dimension bounds transcendence degree; comparing filtrations by order of vanishing simultaneously, and the fixed-line test for logarithms, complete the argument.
+19. [Beyond the book: RH for elliptic curves and their symmetric powers](ch19): OpenAI's Dec 19 manuscript, which uses this machinery to build a synthetic intersection theory on the 'arithmetic square' Spec ℤ ×_𝔽₁ Spec ℤ and copy Weil's proof for curves: the idea, the 12 chapters, and how it relates to the book.
 
 
 ---
@@ -479,7 +482,7 @@ Upper bound by a pigeonhole on the cost increase along the list; lower bound fro
 
 *PDF pp. 94–98* · [read online](https://perelmanai.github.io/atg/book.pdf#page=94)
 
-RH, as a guide to [RH]'s treatment of ℚ: an off-line zero would bias prime counts in progressions enough that revealing extra base-q digits of the relevant integers becomes almost free, while the tensor geometry forces a gain that grows with the number of digits. The two estimates collide.
+RH, as a guide to [RH]'s treatment of ℚ: an off-line zero would bias prime counts in progressions enough that revealing extra base-q digits of the relevant integers becomes almost free, while the tensor geometry forces a gain that grows with the number of digits. The two estimates collide. For the Dec 19 sequel that proves RH for elliptic curves and their symmetric powers by Weil's other route, intersecting Frobenius graphs, see [Beyond the book](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19).
 
 **The rank gain from an extra digit**  
 Rank gain from an extra digit, with and without auxiliary residue data  
@@ -526,3 +529,78 @@ Algebraic independence of ζ(3), ζ(5), …: orbit bound plus identifying the ac
 *Terms:* odd zeta values, algebraic independence  
 → PDF p. 102 in [the PDF](https://drive.google.com/file/d/17ezWGGCDak5Qa6vovKzmWSU0nNDQC5Ij/view) · [read online](https://perelmanai.github.io/atg/book.pdf#page=102)
 
+
+
+---
+
+<a id="ch19"></a>
+## Beyond the book: RH for elliptic curves and their symmetric powers (Dec 19)
+
+> OpenAI · *The Riemann hypothesis for elliptic curves over ℚ and their symmetric powers* · December 19, 2026 · 988 pages, 12 chapters in three parts · [paper PDF on GitHub](https://github.com/openai/math/blob/main/preprints/The-Riemann-hypothesis-for-elliptic-curves-over-Q-and-their-symmetric-powers-December-19-2026/paper.pdf) · [manuscript page](https://github.com/openai/math/tree/main/preprints/The-Riemann-hypothesis-for-elliptic-curves-over-Q-and-their-symmetric-powers-December-19-2026) · [family 386](https://github.com/openai/math/blob/main/CONTENTS.md#family-386) · [Lean scope](https://github.com/openai/math/blob/main/lean/docs/386.md)
+
+PDF page = printed page. **Why it is here.** This manuscript is not part of the book: it came out four days after version 4, in the same OpenAI family as the claimed proofs of the Birch and Swinnerton-Dyer rank conjecture and finiteness of Tate–Shafarevich groups, which both "use estimates developed here". It belongs on this page because its whole first part is the book's machinery at research strength. It cites the Euclidean-tensor paper [ET], *Arithmetic tensor geometry* [AR], *Adelic comparison* [AH], *Simultaneous adelic comparison* [SA] and OpenAI's ERH paper as inputs, and its Chapter 3 opens with placed tensors, restriction by a linear map at each point and a value of s·log(rank) for a matrix at distance s: Chapters 1, 5 and 13 of the book. **Status.** An OpenAI preprint, not peer-reviewed. OpenAI's Lean guide says the case m = 1 (every zero of Λ(E, s) has real part 1) is proved in Lean as part of the BSD rank argument, and that the symmetric powers m ≥ 2 are *not* formalized. We have not built the Lean code. The page went round on X as a screenshot of p. 4 captioned "The Definition™ wants to reveal itself…"; that page is the core idea below. Summaries are in our own words.
+
+**The claim.** For every elliptic curve E over ℚ and every m ≥ 1, all zeros of the completed L-function of Sym^m E lie on Re s = (m+1)/2 (Theorem 1.3; m = 1 is Theorem 1.1, the critical line Re s = 1). For E itself it also recovers the analytic rank at s = 1 as a limit of arithmetic degrees, without using BSD (Theorem 1.10). A practical corollary the paper names: the effective Sato–Tate count of Rouse–Thorner for non-CM curves of square-free conductor, which assumed RH for every symmetric power, no longer needs that hypothesis.
+
+### The idea in one page: Weil's proof without the surface
+
+*PDF pp. 3–13* · [paper PDF](https://github.com/openai/math/blob/main/preprints/The-Riemann-hypothesis-for-elliptic-curves-over-Q-and-their-symmetric-powers-December-19-2026/paper.pdf)
+
+**Over a finite field, RH is an intersection count.** On a curve B over 𝔽_q, the points of B(𝔽_{qⁿ}) are where the graph of Fⁿ meets the diagonal in B × B. Weil's proof bounds the error term with the Hodge index theorem on that surface. Over ℚ the analogue would be Spec ℤ ×_{𝔽₁} Spec ℤ, which nobody knows how to build. The paper's move is never to build it.  
+*Terms:* Frobenius graph, diagonal, Hodge index theorem, 𝔽₁, arithmetic square  
+→ PDF pp. 3–4
+
+**Project to one factor (the screenshot page).** Project B × B to the second factor. Above a point y, the graph of Fⁿ and the diagonal pick out Fⁿy and y. For a very ample L, evaluating a section at both gives a bundle map H⁰(B, L) ⊗ 𝒪_B → (Fⁿ)*L ⊕ L. You can prescribe the two values independently except where Fⁿy = y, where they must agree. So the intersection number on the surface is the *failure of surjectivity* of a map on one copy of B. Example 1.6 (pp. 8–9) does this on C × C for the reduction C of E: the kernel K_w(D) of evaluation along a sum of graphs has −deg K_w(D) − (w − µ)ν equal to the height −(D°)²/2, the quantity Hodge index makes nonnegative.  
+*Terms:* projection to one factor, evaluation map, failure of surjectivity, kernel bundle K_w(D), height  
+→ PDF pp. 4, 8–9
+
+**Synthetic arithmetic intersection theory.** Keep one Spec ℤ and build over it, directly, the data that pushforward from the square would give: the other factor appears only through its spaces of sections, and the graphs only through the maps that evaluate them. These live in a "coherent arithmetic category" built from lattices (ℚ-linear, abelian, with real-valued rank and degree; Chapter 5). Positive real *frequencies* e^t replace the Frobenius degrees qⁱ. When two frequencies differ by a factor pʲ, i.e. log frequencies differ by j·log p, the paper looks for congruences at p between the two evaluations; these play the role of intersection points above p, and a cokernel of length k at p costs k·log p of degree, as an index does for ordinary lattices.  
+*Terms:* synthetic intersection theory, coherent arithmetic category, log frequency, band of frequencies, congruence at p  
+→ PDF pp. 4, 9
+
+**Getting the trace, not just the count.** On C × C at a good prime, the graph of the j-th power of Frobenius meets the diagonal in #C(𝔽_{pʲ}) points, and pʲ + 1 minus that count is the trace a_{p,j}. To see the trace and not just the count, each restriction also carries a *phase* γ in a group G of unit quaternions (SU(2), or the normalizer of the circle for CM curves). Crossing at p moves (t, γ) to (t + j·log p, γ·h_pʲ) with 2·Re(h_pʲ) = b(pʲ), the normalized trace (Definition 1.7, Theorem 9.1). It matters that the rotation for pʲ is the j-th power of the one for p; quaternions are used because Re(hʲ) = cos(jθ) when Re h = cos θ.  
+*Terms:* phase, unit quaternions, SU(2), Pin(2), Frobenius rotation h_p, normalized trace  
+→ PDF pp. 9–10
+
+**A profile and its three degrees.** A *profile* P on ℝ × G says how thick each restriction is. Its mass µ = ∫P, comass ν = ∫e^t P and mixed degree q(P) = ∫e^{t/2} γ P stand for Σnᵢ, Σnᵢpⁱ and Σnᵢπ_pⁱ on the elliptic square. Swapping the two factors reverses the profile and swaps µ with ν.  
+*Terms:* profile, mass, comass, mixed degree, reversed profile  
+→ PDF p. 10
+
+**Global lower bound against local upper bound.** The *energy* E(P, w − µ) = −d(K_w(P)) − (w − µ)ν ≥ 0 is the analogue of the Hodge index inequality (1.5). It is proved by recovering the symmetry between the two factors from data on one of them (Theorem 10.19). The local intersections give the opposite bound: summing the overlaps at all good primes gives R(P), and R(P) − µν ≤ Σ ξ(P_I) (1.6).  
+*Terms:* energy, global degree bound, symmetry of the two factors, local savings, R(P)  
+→ PDF pp. 10–11
+
+**From one-sided bounds to the critical line.** Local savings have a fixed sign but traces don't. So the paper uses two short intervals with thicknesses 2 + u(γ) and 2 ± v(γ): the scalar part stays fixed while the trace term flips sign, giving |B| ≤ C − A. Applied to the four quaternion coordinates, this bounds S_h(d) = Σ (log p / pʲ)·a_{p,j}·(h − |d − j·log p|)₊ by O(1) uniformly in d (1.2). Then the Laplace transform of S_h is holomorphic on Re z > 0 (1.3), so −L′/L has no pole right of the line. For symmetric powers, the matrix entries of the m-th representation replace the four coordinates.  
+*Terms:* two-interval test, sign reversal, triangular weight, Laplace transform, explicit formula  
+→ PDF pp. 6–7, 12
+
+**The analytic rank as a degree.** Spread the restrictions over a long interval ("waves", Definition 1.9). Then the energy tends to r_an·|q(P)|², and for I = (−L, 0), −d(K_{µ+1}(P)) = r_an + O(1/L). So the order of vanishing at the center is a limit of arithmetic degrees (Theorem 1.10). This is the link to the BSD papers.  
+*Terms:* wave, analytic rank, central order, degree at finite width  
+→ PDF pp. 13–14
+
+### Chapter by chapter
+
+| Chapter | PDF pages | What it does |
+| --- | --- | --- |
+| 1. Introduction | 1–16 | Statements, the sketch above, and a table of where each main result's proof ends (p. 15) |
+| **Part I. Arithmetic lattices and their degrees** | | |
+| 2. Filtrations, specialization and height | 17–111 | A geometry of filtrations with real ranks; a height inequality and the product formula for intersections (Theorem 2.34): the excess of a reduced intersection over its generic rank is bounded by heights, as the determinant bounds the overlap of two lines mod pᵏ |
+| 3. Adelic comparison and prescribed divisibility | 112–308 | The book's territory. Placed tensors and restriction (3.1), adelic comparison for tensors (Theorem 3.5), sections with prescribed divisibility at many primes from ERH-controlled interpolation (Theorem 3.24), and a Gaussian law for switching two identity tensors (Prop. 3.154, singled out as of independent interest) |
+| 4. Simultaneous approximation of arithmetic lattices | 309–486 | One approximation that keeps ranks, heights and reductions of many subspaces at once (Theorem 4.41), the higher-dimensional form of [SA]'s planar result |
+| 5. Arithmetic vector bundles and reduction at a prime | 487–545 | The category where rank and degree live (Theorem 5.29) and a splitting theorem after tensoring (Theorem 5.65) |
+| **Part II. Synthetic intersection theory on the arithmetic square** | | |
+| 6. Evaluation on frequency bands and at points of an elliptic curve | 546–712 | The evaluation maps T(w) → S_{I,c}(w) for all widths and short bands at once (Theorem 6.50); multiplying the frequency by p acts on coefficients by inverse Frobenius (6.18) |
+| 7. Multiplication by sections on powers of an elliptic curve | 713–817 | Makes sections act by multiplication, so linear relations among products act as zero (Theorem 7.2) |
+| 8. Quaternionic forms from an auxiliary elliptic curve | 818–872 | Brings in y² = x³ − x: at primes inert in ℚ(i), Frobenius swaps the two actions of ℤ[i], giving a second direction and tests labelled by any unit quaternion (Theorem 8.2) |
+| 9. Frobenius graphs and local intersection estimates | 873–931 | The phase and its Frobenius rotation h_p (Theorem 9.1, using Sato–Tate or Hecke for the angular law) and the degree saved at each prime power (Prop. 9.46) |
+| **Part III. The critical line and the order of vanishing** | | |
+| 10. Symmetry of the two factors and the global degree bound | 932–966 | Swapping the factors on one copy of Spec ℤ: H(K_w(P), v) = H(K_v(P̌), w), hence energy ≥ 0 (Theorem 10.19) |
+| 11. Sums of Frobenius traces and the critical line | 967–978 | The two-interval cancellation (11.4) and the critical line for every symmetric power (Theorem 11.17, p. 975) |
+| 12. The analytic rank and uniform estimates for prime sums | 979–983 | Analytic rank from arithmetic degrees (12.1) and Gaussian truncation in prime sums (Theorem 12.3) |
+
+### How it relates to the book
+
+- **Same engine, new chassis.** The book's two-error theorem, adelic comparison and heights (Chapters 8–13) are, in the paper, the tools that make arithmetic lattices behave like bundles with degrees (Part I). What is new is Part II: those lattices are used to *fake an intersection theory* on a surface that does not exist.
+- **Two routes to RH.** The book's Chapter 16 follows [RH]'s treatment of ℚ, where an off-line zero makes extra base-q digits nearly free while tensor geometry forces a gain that grows with the digits. This paper takes the other classical route, Weil's for curves: a positivity (energy ≥ 0) on the square versus local intersection counts. Both end in an upper bound against a lower bound on one quantity, the book's four-step template (Chapter 0).
+- **ERH is an input.** The scalar prime sum and the divisibility packets use the extended Riemann hypothesis for Dedekind zeta functions (Lemma 3.20), so this result sits downstream of the Dec 11–12 papers in [Math ch7](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-map). It stands or falls with them.
+- **"The Definition™".** The paper's success depends on whether the lattice-built evaluation maps and their congruences really behave like intersection theory (Theorem 6.50, Theorem 9.1, Theorem 10.19). Those are the three places to read first if you want to test it.

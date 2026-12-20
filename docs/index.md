@@ -13,6 +13,7 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-20** · [RH for elliptic curves and their symmetric powers: OpenAI's Dec 19 paper, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19) · *Deep Dives*
 - **2026-12-19** · [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ: Bhāskara's 0/0 in Ellara Kannada](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) (podcast), and the English episode re-voiced from the panel script · *Read the Verse*
 - **2026-12-17** · [ಮಾಧವನ ಸುತ್ತುಪಾಲು (π): Mādhava's Pi in Ellara Kannada](https://open.spotify.com/episode/0834vgK7cRtuU4gA5rY6uY) (podcast) · *Read the Verse*
 - **2026-12-17** · [Arithmetic Tensor Geometry Done Right, updated for version 4](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right) · *Deep Dives*
