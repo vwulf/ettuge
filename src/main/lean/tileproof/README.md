@@ -61,6 +61,8 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   `other = 0`); `rowSum`/`rowMax` are `tt.reduce` with `arith.addf`/`maxnumf`;
   a `for` is an `scf.for` whose `iter_args` are the tiles the body updates.
   Float constants print as their 64 bits, so any literal is exact.
+- `TileProof/Compile.lean`, `CompileMain.lean`: `tileproof-compile`, Triton's
+  NVIDIA compiler driver in Lean (below), with `native/tileproof-llvm.cpp`.
 - `TileProof/DSL.lean`: `tile_kernel`, a command in the spirit of MiniLean's
   `mini_def` (see below). Lean's parser reads the kernel, the elaborator checks
   every name and shape, and it defines the `Kernel`.
@@ -210,11 +212,55 @@ kernels compile; the 384 cases agree as closely as under `TRITON_INTERPRET`:
 Letting `maskCols` keep one column too many fails 310 comparisons, up to 0.68
 off.
 
-The driver is still Python (`triton.compile`), because the pip wheel has no
-`triton-opt` binary. The IR is Triton's internal format, so it is pinned to
+Here the driver is Python (`triton.compile`), because the pip wheel has no
+`triton-opt` binary; the next section is the other option. The IR is Triton's internal format, so it is pinned to
 3.9.0; a Triton upgrade may need the printer updated, which this check will
 show. A cubin entry point takes two hidden scratch pointers after the
 kernel's own arguments, which a launcher would pass.
+
+## Compiling with no Python: the Lean driver
+
+Triton's compiler is C++: MLIR pass pipelines from Triton IR through TritonGPU
+IR to the LLVM dialect, then LLVM's O3 pipeline and NVPTX code generator, then
+NVIDIA's `ptxas`. Its Python driver (`backends/nvidia/compiler.py`) decides
+which passes run, in what order and with which options, and calls the C++
+through bindings. `TileProof/Compile.lean` is that driver in Lean, for 3.9.0
+and sm_8x, and `tileproof-compile` runs it on every printed kernel:
+
+- the `make_ttir`, `make_ttgir` and `make_llir` pass pipelines, written out as
+  textual MLIR pipelines exactly as Triton's own pass managers print them, run
+  by `triton-opt` (Triton's tool, built from source) with locations kept, so
+  line info points at the `.ttir` file;
+- the LLVM steps (translate to LLVM IR, data layout, libdevice, O3 with
+  Triton's struct-phi pass, NVPTX assembly) run in `tileproof-llvm`
+  (`native/tileproof-llvm.cpp`). In Triton these are C++ functions behind the
+  Python bindings, using passes stock `opt` and `llc` don't have, so this is
+  that C++ with the bindings taken off;
+- `make_ptx`'s post-processing, `make_cubin`'s `ptxas` command line and the
+  launch metadata (name, warps, shared memory, scratch) are in Lean.
+
+```
+scripts/build-triton-tools.sh WORK [LLVM_PREFIX]     # triton-opt, tileproof-llvm
+.lake/build/bin/tileproof-compile out --triton-opt WORK/bin/triton-opt \
+  --tileproof-llvm WORK/bin/tileproof-llvm --ptxas PTXAS --libdevice libdevice.10.bc
+```
+
+`scripts/compile-compare.py` then compiles every kernel again with Triton's
+Python driver and checks that the three pipelines are the same strings and
+that each kernel's PTX, cubin and metadata are identical; the
+`tileproof-compile` workflow does both in CI.
+
+Result: all 24 kernels compile, and for every one the PTX, the cubin and the
+launch metadata are byte for byte what Triton's Python driver produces; the
+three pipelines are the same strings. Compiling all 24 takes about 7 s.
+
+Where Python still appears: Triton's CMake runs its `build_helpers.py` at
+configure time, and CI installs the wheel only to get `ptxas` and
+`libdevice.10.bc` (and for the comparison). Building the tools takes about 35
+minutes on a GitHub runner with Triton's prebuilt LLVM, then is cached; with
+LLVM built from source (`LLVM_PREFIX`, commit `b010a18d`, NVPTX and AMDGPU
+targets, lld, since `triton-opt` registers the AMD passes too) it takes about
+three hours on 4 cores.
 
 ## Not yet
 

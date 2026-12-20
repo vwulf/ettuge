@@ -1,0 +1,98 @@
+name: tileproof — Lean drives Triton's compiler, no Python, checked against Triton's Python driver
+
+# Builds triton 3.9.0's `triton-opt` and tileproof's `tileproof-llvm` from
+# source (cached; the first build takes about an hour), then compiles every
+# printed TTIR kernel to PTX and a cubin with `tileproof-compile`, the Lean
+# driver (TileProof/Compile.lean). Python is not in that path. Then
+# scripts/compile-compare.py compiles the same kernels with triton's own Python
+# driver and checks the pass pipelines, the PTX and the cubins are identical.
+# No GPU.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/tileproof/**"
+      - ".github/workflows/tileproof-compile.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/tileproof/**"
+      - ".github/workflows/tileproof-compile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: src/main/lean/tileproof
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/tileproof
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Build tileproof
+        run: lake build
+
+      - name: Print the kernels as TTIR
+        run: .lake/build/bin/tileproof-check 25 out 24
+
+      - name: Cached Triton tools
+        id: tools
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/triton-tools/bin
+          key: triton-tools-v3.9.0-${{ hashFiles('src/main/lean/tileproof/native/**', 'src/main/lean/tileproof/scripts/build-triton-tools.sh') }}
+
+      - name: Build triton-opt and tileproof-llvm from triton 3.9.0's source
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ninja-build lld
+          bash scripts/build-triton-tools.sh "$RUNNER_TEMP/triton-tools"
+
+      # Only for ptxas and libdevice.10.bc, which the wheel ships, and for the
+      # comparison below. The compile step does not import it.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Triton (for ptxas, libdevice, and the comparison)
+        run: pip install triton==3.9.0
+
+      - name: Compile every kernel with the Lean driver
+        run: |
+          nv=$(python -c "import triton, os; print(os.path.dirname(triton.__file__) + '/backends/nvidia')")
+          tools="$RUNNER_TEMP/triton-tools/bin"
+          .lake/build/bin/tileproof-compile out --triton-opt "$tools/triton-opt" \
+            --tileproof-llvm "$tools/tileproof-llvm" --ptxas "$nv/bin/ptxas" \
+            --libdevice "$nv/lib/libdevice.10.bc"
+          .lake/build/bin/tileproof-compile --print-pipelines --ptxas "$nv/bin/ptxas" > out/lean-pipelines.txt
+
+      - name: Same pipelines, PTX and cubins as triton's Python driver
+        env:
+          TRITON_DEFAULT_FP_FUSION: "1"
+        run: python scripts/compile-compare.py out out/lean-pipelines.txt
+
+      - name: Keep the builds
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tileproof-lean-build
+          path: src/main/lean/tileproof/out/lean-build/
