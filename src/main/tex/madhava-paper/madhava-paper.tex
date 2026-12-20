@@ -17,7 +17,7 @@
 % Verso anchors: every "." of the qualified name becomes "___".
 % ---------------------------------------------------------------------------
 \newcommand\lit{https://vwulf.github.io/ettuge/FP/madhava-literate/Madhava/}
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/5f438caee877daf56dc1e9d66a69aedf36e510d6/src/main/lean/madhava/Madhava/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/0eeae7b2e33f1db31a1c4a778b4a9c25e05ee10b/src/main/lean/madhava/Madhava/}
 \newcommand\lean[3]{\href{\lit #1/\#Madhava___#2}{\textsf{#3}}}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 
@@ -588,16 +588,16 @@ from its sine through the tangent $s/\sqrt{1-s^2}$.
 
 \begin{theorem}[the arc from its sine]\label{thm:arcsin}
 If $s^2 \le \tfrac12$ (the sine at most the cosine) and $t = s/\sqrt{1-s^2}$
-(\lean{Arcsin}{tanOf}{tanOf} \src{Arcsin}{33}), then
+(\lean{Arcsin}{tanOf}{tanOf} \src{Arcsin}{39}), then
 $|\arcsin s - T_N(t)| \le |t|^{2N+1}/(2N+1)$ and $T_N(t) \to \arcsin s$. If
 $s > 0$ and $s^2 \ge \tfrac12$, then $\pi/2 - T_N(\sqrt{1-s^2}/s) \to \arcsin s$.
 At $s = \tfrac12$, $t = 1/\sqrt3$.
-\hfill(\lean{Arcsin}{madhava_arcsin_bound}{madhava\_arcsin\_bound} \src{Arcsin}{52}, \lean{Arcsin}{madhava_arcsin}{madhava\_arcsin} \src{Arcsin}{58}, \lean{Arcsin}{madhava_arcsin_swap}{madhava\_arcsin\_swap} \src{Arcsin}{66}, \lean{Arcsin}{tanOf_half}{tanOf\_half} \src{Arcsin}{77})
+\hfill(\lean{Arcsin}{madhava_arcsin_bound}{madhava\_arcsin\_bound} \src{Arcsin}{58}, \lean{Arcsin}{madhava_arcsin}{madhava\_arcsin} \src{Arcsin}{64}, \lean{Arcsin}{madhava_arcsin_swap}{madhava\_arcsin\_swap} \src{Arcsin}{72}, \lean{Arcsin}{tanOf_half}{tanOf\_half} \src{Arcsin}{83})
 \end{theorem}
 \begin{proof}
 For $s^2 \le \frac12$, $s \in (-1, 1)$ and $\arcsin s = \at t$ (Mathlib), and
 $|t| \le 1$ because $s^2 \le 1 - s^2$
-(\lean{Arcsin}{abs_tanOf_le}{abs\_tanOf\_le} \src{Arcsin}{44}); apply
+(\lean{Arcsin}{abs_tanOf_le}{abs\_tanOf\_le} \src{Arcsin}{50}); apply
 \cref{thm:arctan}. For $s^2 \ge \frac12$, $\arcsin s = \pi/2 - \arccos s$ and
 $\arccos s = \at(\sqrt{1-s^2}/s)$ with $\sqrt{1-s^2} \le s$. At $s = \frac12$,
 $\sqrt{3/4} = \sqrt3/2$.

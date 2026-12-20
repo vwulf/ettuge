@@ -20,7 +20,7 @@
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/1bb36e9a7272b044b6f56d43c82cc9ee092fc823/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/0eeae7b2e33f1db31a1c4a778b4a9c25e05ee10b/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\tts[2]{\href{\gh EleTts/#1.lean\#L#2}{\texttt{\scriptsize EleTts/#1:#2}}}
 \newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
@@ -1760,17 +1760,21 @@ $\kw{runWith}_{\mathit{kvs}}(\kw{get}(k) \bind f) =
 \kw{runWith}_{\mathit{kvs}}(f(\kw{lookup}_{\mathit{kvs}}\,k))$
 \leanref{\nm{runWith\_get\_bind} \ele{Config}{91}}; the real handler reads the
 process environment, then \texttt{.env}-style files and defaults, in order
-\ele{Config}{119}.
+\ele{Config}{157}.
+The command-line tools also read API keys kept one to a file,
+\texttt{\textasciitilde/.config/}\textit{name}\texttt{/key} (or under
+\texttt{ELE\_KEYS\_DIR}), after the environment, which wins
+\ele{Config}{130}.
 
-A $\kw{Layer}\,\rho\,S$ \ele{Config}{131} is a recipe that builds a service
+A $\kw{Layer}\,\rho\,S$ \ele{Config}{169} is a recipe that builds a service
 $S$ with the effects $\rho$, often from $\kw{Config}$, as ZIO's
 \texttt{ZLayer} does, with $\kw{map}$, $\kw{zip}$ and $\kw{andThen}$.
 $\kw{provide}\,l\,x = l.\kw{build} \bind \lambda v.\ \run^{\Env}_v\,x$
-\ele{Config}{151} builds the service and gives it to $x$ as its $\Env$. Two
+\ele{Config}{189} builds the service and gives it to $x$ as its $\Env$. Two
 laws: a layer that succeeds with $v$ runs the program with $v$, and a layer
 whose building fails never runs the program, the failure being the result,
 $\kw{provide}\,(\fail\,e)\,x = \fail\,e$
-\leanref{\nm{provide\_succeed} \ele{Config}{155}, \nm{provide\_fail} \ele{Config}{160}}.
+\leanref{\nm{provide\_succeed} \ele{Config}{193}, \nm{provide\_fail} \ele{Config}{198}}.
 The second is \cref{thm:abort}(1). The model library chooses its provider
 and model by a $\kw{Config}$ program (\cref{sec:ai}), so the choice is tested
 over fixed settings.
@@ -1819,17 +1823,47 @@ Read the Verse episode on Pi\.{n}gala. Its program is written against a
 \emph{domain} effect,
 \[
 \Speech = (\{\kw{synth}(ts) \mid ts \text{ a chunk of turns}\},\ \_ \mapsto
-\Except\,\kw{TtsError}\,\kw{Bytes}), \tag*{\tts{Speech}{34}}
+\Except\,\kw{TtsError}\,\kw{Bytes}), \tag*{\tts{Speech}{53}}
 \]
 and its type mentions neither HTTP nor the provider
-\tts{Speech}{106}, \tts{Speech}{131}:
+\tts{Speech}{125}, \tts{Speech}{149}:
 \[
 \kw{synthesize} : \Pd{[\Async, \Speech, \kw{Cache}, \kw{Slots}, \Abort\,\kw{TtsError}, \kw{Console}]}{\kw{Bytes}} .
 \]
 It parses and chunks the script, skips chunks already in the cache (so an
 interrupted run resumes), synthesizes the rest in parallel \emph{lanes} that
 keep to the provider's quota of requests per minute, and joins the audio in
-order into one WAV file.
+order into one WAV file. It has since voiced a series of podcast episodes, each in
+English and in Kannada.
+
+\paragraph{Quotas.}
+Pacing each lane on its own keeps to a per-minute limit only roughly: lanes
+drift, retries add requests, and a run started soon after another does not
+know what that one sent. So every request, retries included, first performs
+$\kw{take}$ of a second domain effect, $\kw{Usage}$
+\tts{Usage}{139}, which counts the requests already sent against every limit
+of the model and answers either \emph{go}, recording the request, or how long
+until one may be sent and which limit is in the way \tts{Usage}{79}. The
+limits are per minute and per hour, as sliding windows (checked by
+simulation never to admit more than the limit in any window), and per day,
+Google's calendar day, which resets at midnight Pacific time. The runtime's
+handler keeps the log of sent requests in a file per model
+\tts{UsageIO}{91}, so the counts carry over between runs, and when a $429$
+states a quota's size it is remembered for later runs. A rate limit that
+asks for a longer wait than a set maximum, as Gemini's does once an hourly
+or daily quota is spent, is not waited out: the run stops, says which quota
+ran out and when to run again, and resumes from its cache. The key itself
+cannot read its quota, so \texttt{ele-tts --check} asks Google Cloud's
+Quotas and Monitoring APIs, with the person's own \texttt{gcloud} login, for
+each limit and the day's usage \tts{Check}{180}. The model is chosen with
+\texttt{ELE\_TTS\_MODEL}, and quotas are per model.
+
+\paragraph{Errors in plain words.}
+An $\kw{HttpError}$ prints with what the provider said and what to do
+\ele{HttpExplain}{220}: a wrong or missing key, an API not enabled for the
+key's project, a retired model, which quota ran out and when it resets, or,
+for a transport failure, whether it looks like DNS, a refused connection, a
+timeout or TLS. Every command-line tool built on Ele prints it on failure.
 
 \paragraph{Reinterpretation.}
 The provider is a handler that interprets $\Speech$ in terms of a lower-level
@@ -1838,7 +1872,7 @@ effect, the service pattern of Kyo and ZIO:
 \kw{viaGemini} : \Pd{\rho}{A} \to \Pd{\Http :: \rho'}{A}
 \quad (\rem{\Speech}{\rho}{\rho'}),\qquad
 \kw{viaGemini} = \cata{\pure}{\lambda\,\kw{synth}(ts)\,k.\ \kw{request}(ts) \bind k} \circ \lift
-\tag*{\tts{Gemini}{133}}
+\tag*{\tts{Gemini}{170}}
 \]
 where $\kw{request}(ts)$ sends one HTTP request, retries rate limits and
 server errors with backoff, and turns $\Http$'s errors into $\kw{TtsError}$s,
@@ -1915,7 +1949,7 @@ at build time, and by running it against other implementations
 A model is an effect with one operation,
 \[
 \kw{LLM} = (\{\kw{complete}(q) \mid q : \kw{Request}\},\ \_ \mapsto
-\Except\,\kw{AiError}\,\kw{Completion}), \tag*{\eai{LLM}{116}}
+\Except\,\kw{AiError}\,\kw{Completion}), \tag*{\eai{LLM}{128}}
 \]
 where a request \eai{LLM}{75} is a list of messages (system, user, assistant
 with tool calls, and tool results), the tools on offer, whether a tool must
@@ -1985,20 +2019,20 @@ handler by reinterpretation, as the speech provider of \cref{sec:tts} does:
 \[
 \kw{LLM.via}_{p} : \Pd{\rho}{A} \to \Pd{\Http :: \rho'}{A}
 \quad (\rem{\kw{LLM}}{\rho}{\rho'},\ \mem{\kw{Clock}, \kw{Random}, \kw{Log}}{\rho'})
-\tag*{\eai{Provider}{204}}
+\tag*{\eai{Provider}{209}}
 \]
 where each $\kw{complete}(q)$ becomes one HTTP request, or, when streaming,
 a $\kw{foldSse}$ that passes each piece of text to a callback as it arrives
-\eai{Provider}{163}. Failures that $\kw{Http.classify}$ calls transient are
+\eai{Provider}{167}. Failures that $\kw{Http.classify}$ calls transient are
 retried by $\kw{Retry}$ (\cref{thm:retry}) on the configuration's schedule,
 exponential from one second, capped at thirty, with $20\%$ jitter
 \eai{Provider}{136}, so a server's \texttt{Retry-After} sets the floor of the
 wait and a retry sleeps only in its own fiber. Each completion is timed and
 logged with its provider, model, latency, tokens and tool calls
 (\texttt{llm.complete}), each retry with its wait (\texttt{llm.retry}), and
-each final failure (\texttt{llm.failed}) \eai{Provider}{183}; the command-line
+each final failure (\texttt{llm.failed}) \eai{Provider}{187}; the command-line
 tools write these as JSON lines at the level \texttt{ELE\_LOG}. The handler
-for tests, $\kw{LLM.replay}$ \eai{LLM}{139}, answers from a list of
+for tests, $\kw{LLM.replay}$ \eai{LLM}{151}, answers from a list of
 completions and returns every request the program made. Their number is the
 number of neural calls, which is what $\lambda$-RLM's cost bounds count.
 

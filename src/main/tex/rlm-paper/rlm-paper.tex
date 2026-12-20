@@ -19,7 +19,7 @@
 %   \ele{Module}{line}  -> src/main/lean/ele/Ele/Module.lean#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/1bb36e9a7272b044b6f56d43c82cc9ee092fc823/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/0eeae7b2e33f1db31a1c4a778b4a9c25e05ee10b/src/main/lean/ele/}
 \newcommand\rlm[2]{\href{\gh EleRlm/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize Ele/#1:#2}}}
@@ -104,6 +104,8 @@ logged, capped in flight and rate-limited, and a soak with injected faults
 runs in continuous integration. Against a real model, Gemini 3.5
 Flash-Lite, the demo finds its answer in six calls, the tight count, in
 $2.1$\,s, and that run's cassette is replayed in continuous integration.
+Task detection can also be handed to TypeSafe's Jev, a decision model, as
+in the Scala reproduction; with it the same run takes five calls.
 Every theorem below is extracted from the
 Lean development and links to its source line.
 \end{abstract}
@@ -202,14 +204,14 @@ $\rho$ with a continuation. Handlers are folds that remove one effect from
 the row. EleAi adds a model as an effect with one operation,
 \[
 \LLM = (\{\kw{complete}(q)\},\ \_ \mapsto \kw{Except}\,\kw{AiError}\,\kw{Completion}),
-\tag*{\eai{LLM}{116}}
+\tag*{\eai{LLM}{128}}
 \]
 and a conversation as state, $\Conv = \Var\,\kw{Context}$. A typed answer of
 type $\alpha$ is asked for, as in \texttt{kyo-ai}, by offering the model one
 tool, \texttt{result}, whose argument schema is derived from $\alpha$, and
 requiring it to call that tool \eai{AI}{182}. Providers (OpenAI-compatible
 servers, Anthropic, Gemini) are handlers that reinterpret $\LLM$ as HTTP. For
-tests, the handler $\kw{LLM.record}_f$ \eai{LLM}{152} answers every request
+tests, the handler $\kw{LLM.record}_f$ \eai{LLM}{164} answers every request
 with a pure function $f$ and returns the list of requests, so a run's model
 calls can be read and counted.
 
@@ -543,7 +545,8 @@ $\phi$ calls only $\build$, whose termination is the previous section's.
 For a text that needs splitting, the leaf calls are exactly the leaves of
 $\build_{k,\tau}(p)$, so by \cref{cor:thm1} there are at most $k^d$ of them.
 A run then makes one detection call (one typed choice among the task types,
-over a 500-character preview), the leaf calls, one call per \emph{synth}
+over a 500-character preview), unless the task is given or decided by Jev
+(\cref{sec:running}), the leaf calls, one call per \emph{synth}
 node whose combination fits, and one root call, plus the calls of any
 recursion on the evidence. For the symbolic operators, without a recursion
 on the evidence, that is at most $1 + k^d + 1$: the paper's count with
@@ -651,10 +654,31 @@ This is the first run of the development against a real model; it is one
 run on one model. Gemini 2.5 Flash, which the tool used to default to, is
 closed to new users, so Gemini's default model is now 3.5 Flash-Lite.
 
+\paragraph{Detection by Jev.}
+With \texttt{RLM\_DECIDER=jev}, task detection goes to TypeSafe's Jev, a
+model built to answer a choice with calibrated probabilities, as the Scala
+reproduction's \texttt{Decider} can \rlm{Jev}{85}. The request is the one
+kyo-ai's \texttt{Decider} sends: the state, the question and the 500-character
+preview as one user turn, and one choice whose options are the texts that
+document the task types \rlm{Jev}{39}. Jev is not an $\LLM$ call, so it is
+neither counted in the bound nor taped; a Jev run is replayed with
+\texttt{RLM\_TASK} set to the task it chose, which skips detection. With the
+same Gemini model, Jev (\texttt{jev-1.14.0}) chose \texttt{search} with
+probability $1.0$ and the run found the code in five calls, the tight count
+$k^d + 1$ without a detection call; its cassette is replayed in continuous
+integration, and a fake Jev checks the request and its parsing there. Asked
+instead to summarise what the log reports about each subsystem, Jev chose
+\texttt{summarise} ($p = 0.9$) and the run took seven calls and gave a
+correct summary per subsystem, though it described the log's range as that
+of one quarter, which suggests the synthesis step anchoring on one leaf.
+Questions other than the planted search are reported, not judged, since
+only the search has a known answer.
+
 \paragraph{The bound, checked on every run.}
 Every call is taped, so every run counts its model calls, live or replayed
-\rlm{Main}{151}. For a search, the plan's bound is one detection call, at
-most $k^d$ leaves and one root call, each typed call taking at most its
+\rlm{Main}{216}. For a search, the plan's bound is one detection call, at
+most $k^d$ leaves and one root call (no detection call when the task is
+given or Jev decides), each typed call taking at most its
 number of iterations of completions; the run prints
 \texttt{calls: $N$ (tight: $k^d + 2$, bound: \dots)} and exits with an error,
 \texttt{BOUND BROKEN}, if $N$ exceeds it. Only search is checked, since the
@@ -664,8 +688,8 @@ other operators may add synthesis calls. With
 with no key and no network. Continuous integration records a run against
 the fake server, replays it with nothing listening and checks the same
 answer and the same \texttt{calls:} line, and replays every cassette
-committed to the repository: one from the fake server and the live Gemini
-run above, each checked against the bound with no key and no network.
+committed to the repository: one from the fake server and the two live
+Gemini runs above, each checked against the bound with no key and no network.
 
 \paragraph{Retries, limits and faults.}
 Model calls are retried on rate limits, overload and server errors with
@@ -674,7 +698,7 @@ capped exponential backoff and jitter, honouring the server's
 line at the level \texttt{ELE\_LOG}. \texttt{RLM\_MAX\_INFLIGHT=$k$} caps the
 calls in flight with a semaphore and \texttt{RLM\_RATE=$r$} lets at most
 $r$ start a second, through a rate limiter whose spacing law is proved in
-Ele \rlm{Main}{69}. Against the fake server, which can refuse a request with
+Ele \rlm{Main}{82}. Against the fake server, which can refuse a request with
 a $429$ every $n$th time or whenever more than $n$ are in flight,
 continuous integration checks that:
 \begin{itemize}[nosep]
@@ -705,12 +729,12 @@ $250$\,ms apart.
 \item \textbf{Real models.} The accuracy bound (the paper's Theorem~3)
   concerns real models and is not addressed; neither is the cost bound,
   beyond counting calls. One real model has been run, Gemini 3.5
-  Flash-Lite, once, on the demo; Anthropic's models and a local LFM2.5 are
+  Flash-Lite, on the demo, with each detector; Anthropic's models and a local LFM2.5 are
   next, each recorded as a cassette, and a test of accuracy needs many
   texts and many runs.
-\item \textbf{Detection.} The Scala reproduction can route task detection to
-  a decision model with calibrated probabilities (TypeSafe's Jev); here it is
-  one typed call to the completion model.
+\item \textbf{Detection.} Jev's choice is trusted as given: its
+  probabilities are printed but not used, for example to fall back to the
+  completion model when Jev is unsure.
 \item \textbf{Bounds on other tasks.} The call count is checked on runs
   only for search; the other operators add synthesis calls whose number
   depends on which nodes fit $\tau$, and a bound that counts them is not
