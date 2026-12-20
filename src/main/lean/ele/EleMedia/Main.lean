@@ -78,7 +78,7 @@ def ndjson (url : String) : Pending Row UInt32 := do
 /-! ## YouTube -/
 
 def youtubeConfig : IO (Option YouTube.Config) := do
-  let key ← match ← IO.getEnv "YOUTUBE_API_KEY" with
+  let key ← match ← Config.getEnvOrKeyFile "YOUTUBE_API_KEY" with
     | some k => pure (some k)
     | none => IO.getEnv "GOOGLE_API_KEY"
   let some key := key | return none
@@ -101,8 +101,8 @@ def youtubeSearch (cfg : YouTube.Config) (q : String) (n : Nat) : Pending Row UI
 /-! ## Spotify -/
 
 def spotifyConfig : IO (Option Spotify.Config) := do
-  let some clientId ← IO.getEnv "SPOTIFY_CLIENT_ID" | return none
-  let some clientSecret ← IO.getEnv "SPOTIFY_CLIENT_SECRET" | return none
+  let some clientId ← Config.getEnvOrKeyFile "SPOTIFY_CLIENT_ID" | return none
+  let some clientSecret ← Config.getEnvOrKeyFile "SPOTIFY_CLIENT_SECRET" | return none
   let d : Spotify.Config := { clientId, clientSecret }
   return some { d with
     market := (← IO.getEnv "SPOTIFY_MARKET").getD d.market
