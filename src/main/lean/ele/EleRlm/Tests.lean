@@ -256,6 +256,73 @@ def demoPar := runPar capable (EleRlm.run text demoCfg doc question (par := para
 def summary := runSeq capable (EleRlm.run text demoCfg doc "Summarise this log.")
 #guard match summary with | .ok (reqs, _) => reqs.length == 1 + 4 + 2 + 1 | _ => false
 
+/-! ### Summarise: every chunk keeps its place
+
+A live Gemini run summarised each subsystem correctly but said the log held
+only entries 300–599, one quarter of it: a leaf had described its chunk as
+"this log", and the synthesis, told that partial results are reliable
+findings about the document, took that chunk's extent for the document's.
+Now a summary leaf is told which chunk of how many it reads, and every
+synthesis reads each result under the chunks it covers.
+
+`chronicler` answers as such a model does: a leaf states the entries it
+read, calling them "this log" unless told it reads one chunk; a synthesis
+echoes what it was given. -/
+
+/-- The first and last entry numbers in a piece of the log. -/
+def entryRange (t : String) : String × String :=
+  let ns := (t.splitOn "Log entry ").drop 1 |>.map (fun x => (x.take 5).toString)
+  (ns.headD "?", ns.getLastD "?")
+
+def chronicler (r : LLM.Request) : Except AiError LLM.Completion :=
+  let user := userOf r
+  if (resultSchema r).getObjVal? "enum" |>.toOption |>.isSome then .ok (answer "summarise")
+  else if contains (systemOf r) "You are combining partial results" then .ok { text := user }
+  else
+    let (a, b) := entryRange user
+    .ok { text := if contains (systemOf r) "You are reading chunk"
+      then s!"This chunk holds entries {a}–{b}." else s!"This log holds entries {a}–{b}." }
+
+def summarised := runSeq chronicler (runWithTask text demoCfg doc .summarise "Summarise this log.")
+
+def isSynth (r : LLM.Request) : Bool := contains (systemOf r) "You are combining partial results"
+def synthCalls (reqs : List LLM.Request) : List LLM.Request := reqs.filter isSynth
+def leafCalls (reqs : List LLM.Request) : List LLM.Request := reqs.filter (!isSynth ·)
+
+-- 4 leaves, 2 node syntheses, 1 root, as before.
+#guard match summarised with | .ok (reqs, _) => (leafCalls reqs).length == 4 && (synthCalls reqs).length == 3 | _ => false
+-- Each leaf is told which chunk of four it reads, in order, and still reads the document once, in order.
+#guard match summarised with
+  | .ok (reqs, _) => ((leafCalls reqs).zip [1, 2, 3, 4]).all (fun (r, i) => contains (systemOf r) s!"chunk {i} of 4")
+      && String.join ((leafCalls reqs).map userOf) == doc
+  | _ => false
+-- No leaf calls its chunk the whole log.
+#guard match summarised with
+  | .ok (_, a) => !contains a "This log holds" && contains a "This chunk holds entries 00000–" | _ => false
+-- Each node's synthesis reads its two chunks under their headings; the root reads both halves under theirs.
+#guard match summarised with
+  | .ok (reqs, _) => match (synthCalls reqs).map userOf with
+    | [n1, n2, root] =>
+      n1.startsWith "[Chunk 1 of 4]\n" && contains n1 "[Chunk 2 of 4]\n" &&
+      n2.startsWith "[Chunk 3 of 4]\n" && contains n2 "[Chunk 4 of 4]\n" &&
+      root.startsWith "[Chunks 1–2 of 4]\n" && contains root "[Chunks 3–4 of 4]\n"
+    | _ => false
+  | _ => false
+-- Every synthesis is told the results cover the whole document, and that a stated extent is its chunk's.
+#guard match summarised with
+  | .ok (reqs, _) => (synthCalls reqs).all fun r => contains (systemOf r) coverageNote | _ => false
+-- The answer spans the log, first entry to last, with every chunk in it under its heading.
+#guard match summarised with
+  | .ok (_, a) => contains a "entries 00000–" && contains a "–01199." &&
+      [1, 2, 3, 4].all fun i => contains a s!"[Chunk {i} of 4]"
+  | _ => false
+-- Headings count the leaves, so an uneven tree still numbers its chunks 1..n.
+#guard labelParts 3 (spans 0 [.leaf ['a'], .node [.leaf ['b'], .leaf ['c']]]) ["x", "y"]
+  == "[Chunk 1 of 3]\nx" ++ separator ++ "[Chunks 2–3 of 3]\ny"
+-- Search is untouched: its leaves get no chunk note, so committed Search cassettes still replay.
+#guard match demo with
+  | .ok (reqs, _) => ((reqs.drop 1).take 4).all fun r => !contains (systemOf r) "You are reading chunk" | _ => false
+
 -- Pairwise: the root reads the CROSS of the leaves' distinct results.
 def pairs := runSeq (fun r => if (resultSchema r).getObjVal? "enum" |>.toOption |>.isSome then .ok (answer "pairwise")
     else if r.messages.length == 2 && !contains (systemOf r) "combining" then

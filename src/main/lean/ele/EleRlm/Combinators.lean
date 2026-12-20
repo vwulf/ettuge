@@ -162,7 +162,7 @@ If it does not, set `found` to false and leave `answer` empty."
 of the document. Without it the model judges the results against the original
 question as if they were the source, and rejects a bare answer for "not
 mentioning" what was asked (kyo-lambda-rlm issue #1). -/
-def evidenceInstruction (si : String) : String :=
+def evidenceInstruction (si : String) (extra : String := "") : String :=
   let task := if si.isEmpty then "Answer the question the partial results were extracted for." else si
   s!"You are combining partial results. A long document was split into consecutive chunks, each chunk was read
 independently for the task below, and the input you receive holds what those readings produced (blank results
@@ -173,7 +173,52 @@ them because they lack surrounding context. Wherever the task says \"this text\"
 similar, it means the original document, not the partial results: if a partial result answers the task, the
 document contains that answer.
 
-Task: {task}"
+{if extra.isEmpty then "" else extra ++ "\n\n"}Task: {task}"
+
+/-! ## Where a partial result comes from
+
+A summary (or any non-Search reading) of one chunk tends to describe the chunk
+as if it were the whole document: "this log covers entries 300–599". The
+combining call is then told that partial results are reliable findings about
+the document, so it takes that chunk's extent for the document's, and the
+final answer favours one leaf. kyo-lambda-rlm has the same gap. So, unlike
+it, a non-Search leaf is told which chunk of how many it reads, and a
+synthesis call gets every partial result under a heading that says which
+chunks it covers, and is told the results together cover the whole document.
+Search is unchanged: its answer is a single fact, and its prompts (and so its
+committed cassettes) stay as they were. -/
+
+/-- The chunks `a` to `b` (from 1) of `n`, as a heading. -/
+def coverageLabel (a b n : Nat) : String :=
+  if a == b then s!"[Chunk {a} of {n}]" else s!"[Chunks {a}–{b} of {n}]"
+
+/-- Partial results under their coverage headings, joined as CONCAT joins
+them. `spans` gives, for each result, the first and last chunk it covers. -/
+def labelParts (n : Nat) (spans : List (Nat × Nat)) (parts : List String) : String :=
+  concat ((spans.zip parts).map fun ((a, b), r) => s!"{coverageLabel a b n}\n{trim r}")
+
+/-- What a non-Search leaf is told besides the task: that it reads one chunk
+of `n`, and must not describe the chunk as the whole document. -/
+def chunkNote (i n : Nat) : String :=
+  s!"You are reading chunk {i} of {n}: one of {n} consecutive chunks of a longer document, which is not shown to you.
+Report only what this chunk contains. Do not describe the chunk as the whole document, and do not guess at
+what the other chunks hold."
+
+/-- A non-Search leaf's system message: the chunk note, then the task. -/
+def chunkSystem (i n : Nat) (si : String) : String :=
+  if si.isEmpty then chunkNote i n else s!"{chunkNote i n}\n\n{si}"
+
+/-- The paragraph a synthesis call is given about coverage. -/
+def coverageNote : String :=
+  "Each partial result is headed by the chunks it was read from, such as [Chunks 1–2 of 4]. Together the partial
+results cover every chunk of the document, so your answer must cover all of them, giving each its due. A range,
+count or extent that one partial result states (\"entries 300–599\", \"this section\") describes only the chunks
+under its heading, never the whole document."
+
+/-- The system message for a synthesis call: the evidence framing, plus the
+coverage paragraph when the partial results carry headings. -/
+def synthesisInstruction (si : String) (labelled : Bool) : String :=
+  evidenceInstruction si (if labelled then coverageNote else "")
 
 /-- What a neural call reads: a slice of the caller's document, or partial
 results combined from it. -/
