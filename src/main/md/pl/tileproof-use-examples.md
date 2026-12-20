@@ -2,7 +2,7 @@
 
 *Dec 19, 2026 · Vishwas*
 
-> The code is in [`src/main/lean/tileproof`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/tileproof), and every example below, with the Triton it prints to and its results, is in the generated [gallery](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof/GALLERY.md). The paper is [tileproof: a Tile Language in Lean, Printed as Triton](tileproof-paper.pdf) (PDF, draft). The two earlier use cases ran on libtorch's kernels: [ProofFormer on libtorch](torchproof-use-proofformer) and [Coursework on libtorch](torchproof-use-coursework). This one writes the kernels.
+> The code is in [`src/main/lean/tileproof`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/tileproof), and every example below, with the Triton it prints to and its results, is in the generated [gallery](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof/GALLERY.md). The paper is [tileproof: a Tile Language in Lean, Printed as Triton and Metal](tileproof-paper.pdf) (PDF, draft). The two earlier use cases ran on libtorch's kernels: [ProofFormer on libtorch](torchproof-use-proofformer) and [Coursework on libtorch](torchproof-use-coursework). This one writes the kernels.
 
 ## Summary {#summary}
 
@@ -126,6 +126,8 @@ Over 500 seeds, the block's output agrees with ProofFormer's `Flat` backend to 6
 | Names and shapes | checked when Lean builds the kernel |
 | Each kernel's numbers | checked, 500 seeds, against plain Lean |
 | The printed Triton | checked, 384 cases, CPU interpreter |
-| Speed | not measured: needs an NVIDIA GPU |
+| The printed Triton IR, compiled from Lean | 384 cases replayed on the optimised IR; cubins byte-identical to Triton's own driver |
+| The printed Metal | checked on an Apple M1 GPU, 500 seeds of every suite, Float32, worst 1.3e-6 |
+| Speed on NVIDIA | not measured: needs an NVIDIA GPU |
 
-Next on the path: timing the kernels on an NVIDIA GPU, and printing Metal from the same IR on a Mac. The [roadmap](../Essays/lean-stack) has the rest.
+The same IR now also prints Triton IR, which a Lean driver compiles to cubins with no Python, and Metal, which runs on a Mac's GPU from Lean; the [paper](tileproof-paper.pdf) has both (sections 6 and 7). Next on the path: timing the kernels on an NVIDIA GPU, and faster Metal kernels. The [roadmap](../Essays/lean-stack) has the rest.

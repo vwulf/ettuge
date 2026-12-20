@@ -17,7 +17,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/0eeae7b2e33f1db31a1c4a778b4a9c25e05ee10b/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/2fce08a13bbd4e6174d36740ef783d40d4c7d1dc/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
@@ -37,7 +37,7 @@
 \theoremstyle{remark}
 \newtheorem*{remark}{Remark}
 
-\title{tileproof: a Tile Language in Lean, Printed as Triton\\[2pt]
+\title{tileproof: a Tile Language in Lean, Printed as Triton and Metal\\[2pt]
 \large Kernels Whose Memory Accesses Are Proved, and Whose Values Are Checked}
 \author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
 \date{December 2026 \quad (draft)}
@@ -70,7 +70,11 @@ kernels are also printed straight to Triton IR, which Triton's own tools
 compile to cubins with no Python kernel source, driven from Lean: for all
 24 kernels the PTX, the cubin and the launch metadata are byte for byte
 those of Triton's Python driver, and the cases replayed on the optimised IR
-agree as closely as under the interpreter. The one
+agree as closely as under the interpreter. Triton has no Apple backend, so a
+third printer turns the same IR into Metal Shading Language, which a small
+shim compiles and launches from Lean on an Apple GPU: every case of the block
+and the farm, 500 seeds each, agrees in Float32 with the interpreter and the
+references to $1.3\times10^{-6}$ or better. The one
 algorithmic idea in the kernels that is not a loop over indices, the online
 softmax of fused attention, is proved over $\mathbb{R}$ with Mathlib: whatever
 shifts the blocks use, the result is the softmax average, and with the running
@@ -116,6 +120,8 @@ The paper's contributions:
 \item A printer to Triton IR and a Lean driver for Triton's compiler, which
   turns the printed IR into cubins identical to those of Triton's Python
   driver (\cref{sec:ttir}).
+\item A printer to Metal Shading Language from the same IR, with a Lean
+  launcher, checked on an Apple GPU (\cref{sec:metal}).
 \item A Mathlib proof that the online softmax computes softmax
   (\cref{sec:softmax}).
 \end{enumerate}
@@ -387,6 +393,107 @@ pinned to 3.9.0, and an upgrade may need both changed; the checks will show
 where.
 
 %=============================================================================
+\section{Metal, from the same IR}\label{sec:metal}
+%=============================================================================
+
+Triton has no backend for Apple GPUs, so tileproof prints Metal Shading
+Language (MSL) \cite{metal} itself: \texttt{TileProof/Metal.lean} reads the
+same tile IR as the Triton and TTIR printers. The IR is the shared layer, with
+one printer per target, and the bounds theorems are about the IR, so they are
+not restated per target.
+
+\paragraph{Programs and threads.} A Triton program is one instance of a
+kernel working on whole tiles; Triton decides how the tiles are spread over
+threads. In MSL that is the printer's job. A launch with grid $(g_0,g_1)$
+dispatches $g_0g_1$ threadgroups, and \verb|pid 0|, \verb|pid 1| are the
+threadgroup's position. The threads of a group share every tile operation:
+each is one loop over the lanes of its result, thread $t$ of $n_t$ taking
+lanes $t, t+n_t, \dots$, followed by a threadgroup barrier
+(\src{tileproof/TileProof/Metal.lean}{146}).
+Every operation therefore sees all its operands written, and the result does
+not depend on the group's size: with one thread it is the interpreter's order
+exactly. Tiles live in threadgroup memory, an array per tile, so any lane can
+read any entry, as a \nm{dot}, a transpose or a row reduction needs. A tile
+the kernel binds gets its own array; the $k$-th temporary of every statement
+shares one, sized for the largest. The printer adds the arrays up and refuses
+a kernel needing more than 32\,KiB, the threadgroup memory of every Apple GPU
+from the M1 on
+(\src{tileproof/TileProof/Metal.lean}{315});
+the largest kernel here, \nm{layerNorm} with $16\times64$ blocks, needs 29\,KiB.
+
+\paragraph{Memory.} A block access prints the address and the mask of
+\nm{Mat.read}, as the other printers do
+(\src{tileproof/TileProof/Metal.lean}{164}):
+\begin{lstlisting}
+uint _r = r0 + _i; uint _c = c0 + _j;
+t[_e] = (_r < ROWS && _c < COLS) ? x_ptr[_r * COLS + _c] : 0.0f;
+\end{lstlisting}
+so \nm{offset\_lt} is about the printed kernel here too. A store writes only
+where the same mask holds and is followed by a device-memory barrier, so a
+later load in the same program sees it; \nm{covered\_once} is what makes
+the absence of barriers between programs safe.
+
+\paragraph{Values.} Everything else is written as the interpreter evaluates
+it: sums from the first index up, \verb|max| as \verb|a < b ? b : a| and
+\verb|relu| as \verb|x < 0 ? 0 : x|, \verb|exp| and \verb|sqrt| from
+\verb|metal::precise|, compiled with fast math off, so infinities and the
+masked $-\infty$ padding of attention behave as in Lean. Metal has no 64-bit
+floats, so the matrices go to the GPU rounded to \verb|float| and come back
+widened, and the comparison is $|g-x|/\max(1,|x|)\le10^{-5}$, against both
+the interpreter and the plain-Lean reference.
+
+\paragraph{Launching from Lean.} A 170-line Objective-C shim
+(\texttt{native/tileproof-metal.m}) compiles the printed source with Metal's
+runtime compiler, so only the Command Line Tools are needed, not Xcode, and
+runs a launch over Lean's FFI: matrices as \verb|FloatArray|s, sizes and
+scalars in two small buffers. \texttt{tileproof-metal} replays every case of
+the ProofFormer block and the farm through the same resolved launches the
+interpreter and Triton get.
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+Suite (500 seeds each) & worst scaled difference\\
+\midrule
+ProofFormer block & $1.3\times10^{-6}$\\
+\nm{vadd}, \nm{axpy}, \nm{relu2d}, \nm{clamp}, \nm{outer}, \nm{transpose}, \nm{diff} & $\le1.4\times10^{-7}$\\
+\nm{matmul} & $1.2\times10^{-6}$\\
+\nm{linearBiasRelu} & $1.1\times10^{-6}$\\
+\nm{layerNorm} & $7.0\times10^{-7}$\\
+\nm{sqErr} & $2.7\times10^{-7}$\\
+\nm{rowStats} & $2.1\times10^{-7}$\\
+\nm{attentionRes} & $1.5\times10^{-7}$\\
+\nm{rowSoftmax}, \nm{softmaxLoop} & $\le7.2\times10^{-8}$\\
+\bottomrule
+\end{tabular}
+\caption{The printed Metal on an M1 GPU, 256 threads per threadgroup, against
+the Lean interpreter; the differences against the references are the same.
+The same results hold with 1 and 32 threads.}\label{tab:metal}
+\end{table}
+
+The differences in \cref{tab:metal} are Float32 rounding ($2^{-24}\approx
+6\times10^{-8}$ a step), largest where a sum is long. The checks find
+mistakes: letting the printed key mask through 16 more columns fails 155
+comparisons over 24 seeds, by up to $1.9$, and printing no threadgroup
+barriers, a race, failed 296 in one run, some by $\infty$.
+
+\paragraph{Timing.} As a sanity check that the kernels use the GPU, four
+kernels were timed against the same computation as plain Lean loops over
+\verb|FloatArray| on one CPU core in Float64: \nm{vadd} at $N=2^{20}$
+(4.3\,ms on the CPU, 0.27\,ms one GPU dispatch), \nm{matmul} at $512^3$
+(480 vs 2.3\,ms), \nm{softmaxLoop} at $512\times2048$ (26 vs 0.85\,ms) and
+\nm{attentionRes} at $N=M=1024$, $K=D=32$ (240 vs 2.7\,ms). With rounding,
+buffers and the copy back included, the GPU times are 5.4, 7.0, 3.4 and
+8.5\,ms. One 64-bit core is not a fair baseline, and the printer is not yet
+tuned (\cref{sec:limits}), so these are not a benchmark.
+
+What runs where: \texttt{tileproof-metal} needs a Mac. In CI, on Linux,
+\texttt{tileproof-check} prints every kernel as Metal within the
+threadgroup limit, and a build-time \verb|#guard| prints two; nothing in CI
+compiles or runs the MSL.
+
+%=============================================================================
 \section{A checked kernel syntax}\label{sec:dsl}
 %=============================================================================
 
@@ -639,16 +746,18 @@ Each kernel's values vs its reference & tested, 500 seeds & \cref{tab:farm}\\
 The printed Triton does what the interpreter does & tested, 384 cases, CPU & \cref{tab:farm}\\
 The optimised TTIR does too & tested, 384 cases & \cref{sec:ttir}\\
 Lean driver's cubins equal Triton's & byte-identical, 24 kernels & \cref{sec:ttir}\\
+The printed Metal on an Apple GPU & tested, 500 seeds, Float32, Mac & \cref{sec:metal}\\
 The block vs ProofFormer's \nm{Flat} backend & tested, 500 seeds & \cref{sec:kernels}\\
-Speed & not measured & \cref{sec:limits}\\
+Speed on NVIDIA & not measured & \cref{sec:limits}\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The emitter is not verified. The argument that \nm{offset\_lt} covers the
-printed kernel is that the emitter prints the address and the mask from the
-same block and shape that \nm{Mat.read} uses, which is a reading of 178 lines
-of code, backed by the Triton runs. The interpreter's statement and kernel
+The emitters are not verified. The argument that \nm{offset\_lt} covers a
+printed kernel is that each emitter prints the address and the mask from the
+same block and shape that \nm{Mat.read} uses, which is a reading of code
+(178 lines for Triton, one function, \nm{blockLane}, for Metal), backed by
+the Triton and Metal runs. The interpreter's statement and kernel
 runners are \verb|partial| functions, so there is no theorem about a whole
 kernel's output; the theorems are about the pieces every kernel is made of.
 
@@ -662,8 +771,9 @@ kernel's output; the theorems are about the pieces every kernel is made of.
   NVIDIA GPU. \verb|tl.dot| on \verb|float64| needs sm80 or newer; a
   \verb|float32| path would also need the TF32 setting pinned.
 \item[Index width.] Addresses are computed in Triton's default \verb|int32|,
-  so matrices are limited to $2^{31}$ entries. The bounds theorem is over
-  $\mathbb{N}$ and does not see this.
+  so matrices are limited to $2^{31}$ entries ($2^{32}$ in the Metal printer,
+  which uses \verb|uint|). The bounds theorem is over $\mathbb{N}$ and does
+  not see this.
 \item[Values.] Nothing connects a whole kernel's \texttt{Float} result to a
   real-number specification. Doing so would need a total semantics of
   statements and a rounding model; the online softmax theorem is the
@@ -675,8 +785,16 @@ kernel's output; the theorems are about the pieces every kernel is made of.
   (\texttt{cuModuleLoadData}, \texttt{cuLaunchKernel}) to launch them from
   Lean needs an NVIDIA GPU to test. Each entry point takes two hidden scratch
   pointers after the kernel's own arguments, which a launcher must pass.
-\item[Metal.] The same IR is meant to print Metal for Apple GPUs, which needs
-  a Mac to run.
+\item[Fast Metal kernels.] The Metal printer is written to be plainly right,
+  not fast: every tile lives in threadgroup memory, every operation is its own
+  pass with a barrier, and \nm{dot} is a scalar loop rather than
+  \verb|simdgroup_matrix|. Fusing elementwise chains, keeping tiles in
+  registers and using the $8\times8$ SIMD-group matrices come next; each
+  changes the order of a float sum, so the tolerance argument of
+  \cref{sec:metal} would have to be restated.
+\item[Metal in CI.] GitHub's macOS runners expose no GPU to compute on, so
+  the Metal runs are made on a Mac by hand; CI only checks that every kernel
+  prints and fits in threadgroup memory.
 \end{description}
 
 %=============================================================================
@@ -693,6 +811,8 @@ schedule and derives bounds; tileproof has no schedules, only blocks.
 Verified compilers for tensor programs prove more, at more cost; this work
 stays with a small language, proofs about its memory model, and differential
 checks for its values, as torchproof does for libtorch \cite{torchproof}.
+Apple's Metal Shading Language \cite{metal} is C++-based; the Metal printer
+targets it directly, as Triton has no backend for Apple GPUs.
 Differential testing against a reference is standard in compiler testing
 \cite{csmith}.
 
@@ -704,16 +824,17 @@ Differential testing against a reference is standard in compiler testing
 \texttt{src/main/lean/tileproof} and \texttt{src/main/lean/tileproof-proofs},
 with Lean~4.36.0, Mathlib at commit \texttt{285667a} and Triton 3.9.0. CI
 builds both, runs every check named above and the Triton harness, and checks
-the gallery is current. The numbers in this paper are from those runs. Links
-point to one commit.
+the gallery is current. The numbers in this paper are from those runs,
+except those of \cref{sec:metal}, which are from \texttt{tileproof-metal} on
+an M1 (8-core GPU). Links point to one commit.
 
 \paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude
 Code, wrote the IR, the interpreter, the emitter, \nm{tile\_kernel}, the
 kernels, the example farm, the proofs and this draft, following a plan agreed
 with the author. The author chose the direction (a tile language toward
 Triton after torchproof, a MiniLean-like syntax to take the guesswork out of
-strings, a farm of examples, and a paper with proofs reverse-engineered from
-the code) and reviewed and merged each change. The proofs cited are checked
+strings, a farm of examples, a paper with proofs reverse-engineered from
+the code, compiling the IR without Python, and Metal for his Mac) and reviewed and merged each change. The proofs cited are checked
 by Lean; the prose is not.
 
 \begin{thebibliography}{99}
@@ -733,6 +854,9 @@ by Lean; the prose is not.
 \bibitem{halide} J.~Ragan-Kelley, C.~Barnes, A.~Adams, S.~Paris, F.~Durand and
   S.~Amarasinghe. Halide: a language and compiler for optimizing parallelism,
   locality, and recomputation in image processing pipelines. \emph{PLDI}, 2013.
+\bibitem{metal} Apple. \emph{Metal Shading Language Specification},
+  version 3.2. 2024.
+  \url{https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf}
 \bibitem{csmith} X.~Yang, Y.~Chen, E.~Eide and J.~Regehr. Finding and
   understanding bugs in C compilers. \emph{PLDI}, 2011.
 \end{thebibliography}
