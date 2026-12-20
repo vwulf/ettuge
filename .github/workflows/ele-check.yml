@@ -91,6 +91,26 @@ jobs:
           ! RLM_DECIDER=jev ELE_KEYS_DIR=$(mktemp -d) .lake/build/bin/ele-rlm
           kill %1 %2
 
+      - name: Speech through the native transport (fake OpenAI and Gemini speech servers)
+        # Raw PCM with every byte value must arrive intact, so the body is read as bytes;
+        # the first answer to each request is a 429 for `ele-ai say`, which must retry.
+        run: |
+          FAKE_PORT=3940 FAKE_429=1 node EleAi/fake-speech.js 2> say.log &
+          FAKE_PORT=3941 node EleAi/fake-speech.js 2> tts.log &
+          sleep 1
+          ELE_SPEECH_BASE_URL=http://127.0.0.1:3940/v1 timeout 60 .lake/build/bin/ele-ai say --provider openai --voice nova say.wav "Hello there"
+          python3 -c "d=open('say.wav','rb').read(); assert d[44:] == bytes(range(256)), len(d)"
+          printf 'Speakers: Mira (voice coral), Arjun (voice ash)\nMira: Hello.\nArjun: Hi.\nMira: Bye.\n' > panel.txt
+          S=$(mktemp -d)
+          ELE_TTS_STATE=$S ELE_TTS_PROVIDER=openai ELE_TTS_BASE_URL=http://127.0.0.1:3941/v1 timeout 60 .lake/build/bin/ele-tts panel.txt openai.wav
+          ELE_TTS_STATE=$S GEMINI_API_KEY=fake ELE_TTS_BASE_URL=http://127.0.0.1:3941/v1beta timeout 60 .lake/build/bin/ele-tts panel.txt gemini.wav
+          cat say.log tts.log
+          # One-voice OpenAI: three requests, three chunks; Gemini: one two-speaker request.
+          test "$(grep -c '/v1/audio/speech' tts.log)" = 3
+          test "$(grep -c ':generateContent' tts.log)" = 1
+          python3 -c "import os; assert os.path.getsize('openai.wav') == 44 + 3*256 + 2*14400; assert os.path.getsize('gemini.wav') == 44 + 256"
+          kill %1 %2
+
       - name: Jailed filesystem MCP server survives a traversal suite
         run: |
           R=$(mktemp -d); mkdir "$R/root"; echo secret > "$R/outside.txt"; echo hi > "$R/root/a.txt"

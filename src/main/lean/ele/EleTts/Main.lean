@@ -1,4 +1,4 @@
-import EleTts.Gemini
+import EleTts.Metered
 import EleTts.Check
 import EleTts.UsageIO
 import Std.Time
@@ -7,15 +7,27 @@ import Std.Time
 # `ele-tts`: the command-line tool
 
     GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Host=Kore,Guest=Puck]
+    ELE_TTS_PROVIDER=openai OPENAI_API_KEY=… lake exe ele-tts script.txt out.wav [Host=coral,Guest=ash]
 
-Runs `synthesize` with speech made by Gemini (`Speech.viaGemini`), on the real
-runtime: requests go through Ele's native `Http` (libcurl), progress is printed, and the result slots
-live in a shared `IO.Ref`. Typed errors come back as values and are reported.
+Runs `synthesize` with speech made by a provider through EleAi's `Speech`
+effect (`Speech.viaMetered`), on the real runtime: requests go through Ele's
+native `Http` (libcurl), progress is printed, and the result slots live in a
+shared `IO.Ref`. Typed errors come back as values and are reported.
+
+**Provider.** `ELE_TTS_PROVIDER` is `gemini` (the default), `openai` or
+`elevenlabs`; the key is `GEMINI_API_KEY`, `OPENAI_API_KEY` or
+`ELEVENLABS_API_KEY`, from the environment or its key file
+(`~/.config/<provider>/key`). `ELE_TTS_BASE_URL` points the provider at
+another server: a local OpenAI-compatible one such as Kokoro-FastAPI
+(`http://localhost:8880/v1`) needs no key.
 
 Voices come from the argument, then from the script's `Speakers:` line, then
-default to `Kore`, `Puck`, `Charon`, `Gacrux`, … in order of first
-appearance. A script may have any number of speakers; each request carries at
-most two. Styles come from the script's `Style instructions:` line.
+default to the provider's voices in order of first appearance (Gemini:
+`Kore`, `Puck`, `Charon`, `Gacrux`, …). A script may have any number of
+speakers; each Gemini request carries at most two, and each request to the
+others one. Styles come from the script's `Style instructions:` line (Gemini
+sends them as speech metadata, OpenAI as `instructions`; ElevenLabs has no
+such field and ignores them).
 
 **Quota.** `ELE_TTS_RPM` requests may be in flight, and at most that many
 start in any minute (default 10, Gemini's Tier 1 limit for
@@ -26,9 +38,9 @@ through your `gcloud` login, for the model's quotas (Cloud Quotas API) and
 today's usage since midnight Pacific (Cloud Monitoring). It needs the API
 key's Cloud project in `ELE_GCP_PROJECT` (or `gcloud config set project`).
 
-**Model.** `ELE_TTS_MODEL` picks the Gemini TTS model (default
-`gemini-3.8-flash-tts`; `gemini-3.8-flash-lite-tts` is the faster, cheaper
-one). Gemini's quotas are per model, so another model has its own. Chunks are
+**Model.** `ELE_TTS_MODEL` picks the model (Gemini's default
+`gemini-3.8-flash-tts`, and `gemini-3.8-flash-lite-tts` is the faster,
+cheaper one; OpenAI `gpt-4o-mini-tts`; ElevenLabs `eleven_multilingual_v2`). Gemini's quotas are per model, so another model has its own. Chunks are
 saved per model, so switching models part way remakes the whole script in
 one voice quality rather than mixing two.
 
@@ -58,10 +70,24 @@ requested again. Delete the directory to start afresh.
 -/
 
 namespace EleTts.Main
-open Ele EleTts
+open Ele EleAi EleTts
 
 def usage : String :=
-  "usage: GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Speaker=Voice,Speaker=Voice]\n       lake exe ele-tts --check   (quotas and usage, through gcloud)"
+  "usage: GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Speaker=Voice,Speaker=Voice]\n" ++
+  "       ELE_TTS_PROVIDER=gemini|openai|elevenlabs   (ELE_TTS_BASE_URL for a local server)\n" ++
+  "       lake exe ele-tts --check   (Gemini quotas and usage, through gcloud)"
+
+/-- The provider `ELE_TTS_PROVIDER` names, Gemini by default. -/
+def provider : IO (Except String SpeechProvider) := do
+  match (← IO.getEnv "ELE_TTS_PROVIDER").filter (!·.isEmpty) with
+  | none => return .ok .gemini
+  | some name => match SpeechProvider.byName? name with
+    | some p => return .ok p
+    | none => return .error s!"ELE_TTS_PROVIDER={name}: not one of {(SpeechProvider.all.map (·.name))}"
+
+/-- The model `ELE_TTS_MODEL` names, else the provider's default. -/
+def modelFor (p : SpeechProvider) : IO String := do
+  return ((← IO.getEnv "ELE_TTS_MODEL").filter (!·.isEmpty)).getD p.model
 
 /-- `Host=Kore,Guest=Puck` → `[("Host", "Kore"), ("Guest", "Puck")]`. -/
 def parseVoices (s : String) : List (String × String) :=
@@ -105,28 +131,36 @@ def report (e : TtsError) (debug : Bool) (maxWaitMs saved total : Nat)
       | none => s!"in {Http.Explain.waitText ms}"
     IO.eprintln s!"run the same command again {at_}; it will make only the missing chunks"
     IO.eprintln s!"(rate limits asking for up to {Http.Explain.waitText maxWaitMs} are waited out; ELE_TTS_MAX_WAIT, in seconds, changes that)"
-  | .script _ => pure ()
+  | .input _ | .unsupported _ => pure ()
   | _ => IO.eprintln "once that is fixed, run the same command again; saved chunks are not made again"
 
 def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := do
-  let some apiKey ← IO.getEnv "GEMINI_API_KEY"
-    | IO.eprintln "GEMINI_API_KEY is not set"; return 2
+  let p ← match ← provider with
+    | .ok p => pure p
+    | .error m => IO.eprintln m; return 2
+  let baseUrl := (← IO.getEnv "ELE_TTS_BASE_URL").filter (!·.isEmpty)
+  let apiKey ← Config.getEnvOrKeyFile p.keyVar
+  -- A local server (another base URL) may need no key.
+  if apiKey.isNone && baseUrl.isNone then
+    IO.eprintln s!"{p.keyVar} is not set (nor in its key file)"; return 2
   let script ← IO.FS.readFile scriptPath
   let chosen := (voiceArg.map parseVoices).getD [] ++ headerVoices script
-  let voices := chooseVoices (speakers (parse script)) chosen
+  let voices := p.chooseVoices (speakers (parse script)) chosen
   let styles := headerStyles script
   let rpm := ((← IO.getEnv "ELE_TTS_RPM").bind String.toNat?).getD 10
   let maxWaitMs := ((← IO.getEnv "ELE_TTS_MAX_WAIT").bind String.toNat?).map (· * 1000)
     |>.getD 300000
   let debug := (← IO.getEnv "ELE_DEBUG").any (· != "0")
-  let model := ((← IO.getEnv "ELE_TTS_MODEL").filter (!·.isEmpty)).getD ({ apiKey, voices } : GeminiConfig).model
-  let cfg : GeminiConfig := { apiKey, voices, styles, maxWaitMs, model }
+  let model ← modelFor p
+  let cfg : TtsConfig := { provider := p, speech := p.config apiKey (some model) baseUrl, maxWaitMs }
   -- One cache directory per configuration, so changing a voice or a style
-  -- does not reuse audio made with the old one.
-  let config := toString (hash s!"{cfg.model}|{voices}|{styles}")
+  -- does not reuse audio made with the old one. (Gemini's key is as it
+  -- always was, so chunks saved before other providers came are reused.)
+  let config := toString (hash (if p.name == "gemini" then s!"{model}|{voices}|{styles}"
+    else s!"{p.name}|{cfg.speech.baseUrl}|{model}|{voices}|{styles}"))
   let cacheDir : System.FilePath := s!"{outPath}.chunks" / config
   IO.FS.createDirAll cacheDir
-  IO.println s!"model {cfg.model}; saving chunks in {cacheDir}"
+  IO.println s!"{p.name} model {model}; saving chunks in {cacheDir}"
   -- Request counts per model, shared by every run on this machine.
   let rph := (← IO.getEnv "ELE_TTS_RPH").bind String.toNat?
   let rpd := (← IO.getEnv "ELE_TTS_RPD").bind String.toNat?
@@ -134,11 +168,12 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
     (rph.map (("hourly", ·))).toList ++ (rpd.map (("daily", ·))).toList
   let home := (← IO.getEnv "HOME").getD "."
   let stateDir : System.FilePath := (← IO.getEnv "ELE_TTS_STATE").getD (home ++ "/.cache/ele-tts")
-  let usage ← UsageIO.load stateDir cfg.model env
+  let usage ← UsageIO.load stateDir model env
   IO.println (← UsageIO.status usage)
   let slots ← IO.mkRef ([] : List (Nat × Except TtsError LaneResult))
-  let program := synthesize { requestsPerMinute := rpm } script
-    |> Speech.viaGemini cfg
+  let opts : Options := { requestsPerMinute := rpm, maxSpeakers := p.maxSpeakers, voices, styles }
+  let program := synthesize opts script
+    |> Speech.viaMetered cfg
     |> Abort.run TtsError
   let streams ← Http.Streams.new
   match ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons (UsageIO.handler usage) (Exec.cons (cacheIO cacheDir)
@@ -148,7 +183,7 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
     IO.println s!"wrote {outPath} ({wav.size} bytes)"
     return 0
   | some (.error e) =>
-    let chunks := chunk ({} : Options).maxChunk (parse script)
+    let chunks := plan opts.maxSpeakers opts.maxChunk (parse script)
     let saved ← chunks.filterM fun c => (cacheDir / s!"{chunkKey c}.pcm").pathExists
     report e debug maxWaitMs saved.length chunks.length cacheDir
     IO.eprintln (← UsageIO.status usage)
@@ -160,8 +195,7 @@ end EleTts.Main
 def main (args : List String) : IO UInt32 :=
   match args with
   | ["--check"] => do
-    let model := ((← IO.getEnv "ELE_TTS_MODEL").filter (!·.isEmpty)).getD
-      ({ apiKey := "", voices := [] } : EleTts.GeminiConfig).model
+    let model ← EleTts.Main.modelFor .gemini
     EleTts.Check.run model ((← IO.getEnv "ELE_DEBUG").any (· != "0"))
   | [script, out]         => EleTts.Main.run script out none
   | [script, out, voices] => EleTts.Main.run script out (some voices)

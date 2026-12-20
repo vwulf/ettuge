@@ -1,16 +1,19 @@
 import Ele
 import EleTts.Script
-import EleTts.Audio
+import EleAi.Speech
+import EleAi.Audio
 
 /-!
-# Speech: the program, in its own terms
+# The podcast program, in its own terms
 
 `synthesize` needs one thing from the outside world: turning a chunk of turns
-into audio. That is the `Speech` effect. The program does not mention HTTP,
-Gemini, retries or API keys; a handler decides how speech is made:
+into audio. That is EleAi's `Speech` effect. The program does not mention
+HTTP, providers, retries or API keys; a handler decides how speech is made:
 
-- `Speech.viaGemini` (in `Gemini.lean`) turns each chunk into a Gemini request
-  over `Http`, with retries;
+- `Speech.viaMetered p cfg` (in `Metered.lean`) turns each chunk into a
+  request to provider `p` (Gemini, OpenAI-compatible, ElevenLabs) over
+  `Http`, counted against the model's quotas, with retries;
+- EleAi's `Speech.via p cfg` does the same without the quota count;
 - `Speech.runWith f` makes audio with a pure function, for tests.
 
 This is the service pattern of Kyo and ZIO: a domain effect, interpreted by
@@ -18,53 +21,21 @@ a handler in terms of a lower-level one.
 -/
 
 namespace EleTts
-open Ele
+open Ele EleAi
 
-/-- What can go wrong, as a typed error. -/
-inductive TtsError where
-  | script (message : String)
-  | http (error : HttpError)
-  | badResponse (message : String)
-  /-- The provider asked to wait `waitMs` before the next request, longer
-  than the run is willing to wait: a quota (hourly, daily) is used up. -/
-  | quota (waitMs : Nat) (error : HttpError)
-  /-- Our own count says a limit (`per-minute`, `hourly`, `daily`) of `max`
-  requests is used up for the next `waitMs`; nothing was sent. -/
-  | limit (waitMs : Nat) (name : String) (max : Nat)
-  deriving Repr
+/-- What can go wrong: EleAi's `SpeechError`. A script that cannot be read is
+`SpeechError.input`. -/
+abbrev TtsError := SpeechError
 
-/-- What went wrong, for a person: plain words first, the details after.
-With `debug`, the raw HTTP response follows. -/
-def TtsError.explain (debug : Bool := false) : TtsError → String
-  | .script m => s!"the script could not be read: {m}"
-  | .http e => e.explain debug
-  | .badResponse m => s!"the provider answered, but with no audio we could read: {m}"
-  | .quota ms e =>
-    s!"stopped: the provider's quota is used up and it asks to wait {Http.Explain.waitText ms}\n" ++
-    e.explain debug
-  | .limit ms name max =>
-    s!"stopped before sending: this machine has sent the {max} {name} requests the model allows, " ++
-    s!"so the next one may go in {Http.Explain.waitText ms}"
-
-inductive SpeechOp where
-  | synth : List Turn → SpeechOp
-
-/-- Turning a chunk of turns into raw PCM audio, or a typed failure. -/
-abbrev Speech : Sig := { Op := SpeechOp, Ret := fun _ => Except TtsError ByteArray }
-
-namespace Speech
-variable {es es' : List Sig} {α : Type}
-
-/-- Synthesize a chunk; a failure is raised as `TtsError`. -/
-def synth [Member Speech es] [Member (Abort TtsError) es] (turns : List Turn) : Pending es ByteArray :=
-  (send Speech (.synth turns)).bind Abort.get
-
-/-- Make speech with a pure function: a handler for tests. -/
-def runWith [Remove Speech es es'] (f : List Turn → Except TtsError ByteArray) (x : Pending es α) :
-    Pending es' α :=
-  x.handle (e := Speech) .pure (fun o k => match o with | .synth turns => k (f turns))
-
-end Speech
+/-- Speak one chunk with the script's voices and styles, as 24 kHz mono PCM
+(every provider here gives that); a failure is raised as `TtsError`. -/
+def say {es : List Sig} [Member Speech es] [Member (Abort TtsError) es]
+    (voices styles : List (String × String)) (turns : List Turn) : Pending es ByteArray := do
+  let audio ← Speech.speak { turns, voices, styles }
+  if audio.sampleRate != Wav.sampleRate || audio.channels != Wav.channels then
+    Abort.fail (SpeechError.badResponse
+      s!"audio at {audio.sampleRate} Hz, {audio.channels} channel(s); expected {Wav.sampleRate} Hz mono")
+  pure audio.pcm
 
 /-! ## A cache of finished chunks
 
@@ -116,6 +87,12 @@ structure Options where
   handler's `Usage` count, which every request (retries too) goes through.
   `0` means every chunk at once. -/
   requestsPerMinute : Nat := 10
+  /-- The most speakers one request may hold: the provider's
+  (`SpeechProvider.maxSpeakers`; Gemini 2, the others 1). -/
+  maxSpeakers : Nat := 2
+  /-- A voice for each speaker, and how each should sound. -/
+  voices : List (String × String) := []
+  styles : List (String × String) := []
 
 /-- One lane's results: each chunk's index and its audio. -/
 abbrev LaneResult := List (Nat × ByteArray)
@@ -129,13 +106,13 @@ abbrev Job := List Turn × Nat × String
 
 /-- A lane: synthesize its chunks one after another, and store each finished
 chunk in the cache at once. -/
-def lane (total : Nat) : List Job → Pending Row LaneResult
+def lane (opts : Options) (total : Nat) : List Job → Pending Row LaneResult
   | [] => pure []
   | (c, i, key) :: rest => do
-    let pcm ← Speech.synth c
+    let pcm ← say opts.voices opts.styles c
     Cache.put key pcm
     Console.println s!"  chunk {i + 1}/{total}: {pcm.size} bytes"
-    let more ← lane total rest
+    let more ← lane opts total rest
     pure ((i, pcm) :: more)
 
 /-- Share items among `n` lanes, round robin: lane `w` gets items `w`,
@@ -148,10 +125,11 @@ the cache, synthesize the rest in parallel lanes that keep to the request
 quota, and join all the audio in order into one WAV file. -/
 def synthesize (opts : Options) (script : String) : Pending Row ByteArray := do
   let turns := parse script
-  if turns.isEmpty then Abort.fail (TtsError.script "no turns found (expected `Speaker: text` lines)")
-  -- Each chunk has at most two speakers (`chunk_atMostTwo`), as Gemini's
-  -- multi-speaker TTS requires; a script may have more.
-  let chunks := chunk opts.maxChunk turns
+  if turns.isEmpty then Abort.fail (SpeechError.input "no turns found (expected `Speaker: text` lines)")
+  -- Each chunk has at most two speakers (`plan_atMostTwo`), as Gemini's
+  -- multi-speaker TTS requires, or one (`plan_one`) for providers that take
+  -- one voice per request; a script may have any number.
+  let chunks := plan opts.maxSpeakers opts.maxChunk turns
   let mut done : LaneResult := []
   let mut todo : List Job := []
   for (c, i) in chunks.zipIdx do
@@ -163,7 +141,7 @@ def synthesize (opts : Options) (script : String) : Pending Row ByteArray := do
   Console.println s!"{turns.length} turns in {chunks.length} chunks: {done.length} already done, {todo.length} to make, {min n todo.length} at a time"
   -- The handler's `Usage` count spaces the requests to the quota.
   let results ← Async.collectAll TtsError <|
-    ((lanes n todo).filter (!·.isEmpty)).map (lane chunks.length)
+    ((lanes n todo).filter (!·.isEmpty)).map (lane opts chunks.length)
   let pcms := ((done ++ results.flatten).mergeSort (fun a b => a.1 ≤ b.1)).map (·.2)
   let gap := opts.gapMs * Wav.sampleRate / 1000 * Wav.bytesPerFrame
   pure (Wav.wav (Wav.join gap pcms))

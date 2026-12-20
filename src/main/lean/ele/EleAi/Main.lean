@@ -1,5 +1,6 @@
 import EleAi.Choose
 import EleAi.McpClient
+import EleAi.SpeechProviders
 
 /-!
 # `ele-ai`: the command-line tool
@@ -9,6 +10,7 @@ import EleAi.McpClient
     lake exe ele-ai mcp-files ROOT
     lake exe ele-ai mcp-tools [--call TOOL JSON] -- CMD ARGS…
     lake exe ele-ai mcp-tools [--call TOOL JSON] --url URL
+    lake exe ele-ai say [--provider gemini|openai|elevenlabs] [--voice V] [--model M] OUT.wav TEXT
 
 - **`ask`** puts a question to a model, with the tools of any MCP servers
   given with `--mcp` (each started as a subprocess; end its command with
@@ -22,8 +24,14 @@ import EleAi.McpClient
 - **`mcp-tools`** starts an MCP server (or reaches one over Streamable HTTP
   with `--url`), says which era it speaks, and lists its tools; `--call` also
   calls one.
+- **`say`** speaks a text through the `Speech` effect and writes a WAV
+  file. The provider is `--provider`, else `ELE_SPEECH_PROVIDER`, else
+  Gemini; its key is `GEMINI_API_KEY`, `OPENAI_API_KEY` or
+  `ELEVENLABS_API_KEY` (or its key file), and `ELE_SPEECH_BASE_URL` points
+  it at another server, such as a local OpenAI-compatible one. For whole
+  podcast scripts, with quotas and resuming, use `ele-tts`.
 
-The provider is `--provider`, else `ELE_AI_PROVIDER`, else the first of
+The LLM provider is `--provider`, else `ELE_AI_PROVIDER`, else the first of
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` that is set, else a
 local OpenAI-compatible server at `ELE_AI_BASE_URL` (default
 `http://localhost:8080/v1`, llama-server's). The model is `--model`, else
@@ -258,6 +266,49 @@ def leakCheck (url : String) (ms : Nat) : IO UInt32 := do
   IO.println (if ok then "LEAK CHECK: ok" else "LEAK CHECK: leaked")
   return (if ok then 0 else 1)
 
+/-! ## `say` -/
+
+abbrev SayRow := [Speech, Abort SpeechError, Async, Clock, Random, Log]
+
+def say (provider voice model : Option String) (out : String) (text : String) : IO UInt32 := do
+  let name := provider.getD ((← env "ELE_SPEECH_PROVIDER").getD "gemini")
+  let some p := SpeechProvider.byName? name
+    | IO.eprintln s!"unknown speech provider {name}; one of {SpeechProvider.all.map (·.name)}"; return 2
+  let baseUrl ← env "ELE_SPEECH_BASE_URL"
+  let apiKey ← Config.getEnvOrKeyFile p.keyVar
+  if apiKey.isNone && baseUrl.isNone then
+    IO.eprintln s!"{p.keyVar} is not set (nor in its key file)"; return 2
+  let cfg := p.config apiKey model baseUrl
+  let req : Speech.Request :=
+    { turns := [⟨"Speaker", text⟩], voices := (voice.map (("Speaker", ·))).toList }
+  let program : Pending SayRow Speech.Audio := Speech.speak req
+  let logLvl ← logLevel
+  let r ← Http.withStreams fun streams => do
+    let http ← Http.ioWithFaults streams
+    Runtime.run (Exec.cons http (Exec.cons Clock.io (Exec.cons Random.io
+      (Exec.cons (Log.io logLvl) Exec.nil))))
+      (program |> Speech.via p cfg |> Abort.run SpeechError)
+  match r with
+  | some (.ok audio) =>
+    IO.FS.writeBinFile out (Wav.wav audio.pcm)
+    IO.println s!"wrote {out}: {p.name} {cfg.model}, {audio.pcm.size} bytes of audio"
+    return 0
+  | some (.error e) => IO.eprintln s!"failed: {e.explain ((← IO.getEnv "ELE_DEBUG").any (· != "0"))}"; return 1
+  | none => IO.eprintln "failed: no result"; return 1
+
+structure SayArgs where
+  provider : Option String := none
+  voice    : Option String := none
+  model    : Option String := none
+  words    : List String := []
+
+def parseSay : Nat → List String → SayArgs → SayArgs
+  | 0, _, a | _, [], a => a
+  | n + 1, "--provider" :: p :: rest, a => parseSay n rest { a with provider := some p }
+  | n + 1, "--voice" :: v :: rest, a => parseSay n rest { a with voice := some v }
+  | n + 1, "--model" :: m :: rest, a => parseSay n rest { a with model := some m }
+  | n + 1, w :: rest, a => parseSay n rest { a with words := a.words ++ [w] }
+
 /-! ## Arguments -/
 
 def usage : String := "usage:
@@ -266,6 +317,7 @@ def usage : String := "usage:
   ele-ai mcp-files ROOT
   ele-ai mcp-tools [--call TOOL JSON] -- CMD ARGS…
   ele-ai mcp-tools [--call TOOL JSON] --url URL
+  ele-ai say [--provider gemini|openai|elevenlabs] [--voice V] [--model M] OUT.wav TEXT
   ele-ai leak-check URL [MS]"
 
 structure AskArgs where
@@ -296,6 +348,11 @@ def main (args : List String) : IO UInt32 := do
     let a := parseAsk rest.length rest {}
     if a.prompt.isEmpty then IO.eprintln usage; return 2
     ask a.provider a.model a.stream a.servers (" ".intercalate a.prompt)
+  | "say" :: rest =>
+    match parseSay rest.length rest {} with
+    | { provider, voice, model, words := out :: text@(_ :: _) } =>
+      say provider voice model out (" ".intercalate text)
+    | _ => IO.eprintln usage; return 2
   | ["mcp-serve"] => serve
   | ["mcp-files", root] => serveFiles root
   | "mcp-tools" :: "--call" :: tool :: json :: "--" :: cmd :: rest =>

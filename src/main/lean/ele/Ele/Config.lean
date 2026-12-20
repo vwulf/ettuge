@@ -120,7 +120,8 @@ scripts read `~/.config/typesafe/key`). The process environment still wins
 over these files. -/
 def keyFileNames : List (String × String) :=
   [("ANTHROPIC_API_KEY", "anthropic/key"), ("OPENAI_API_KEY", "openai/key"),
-   ("GEMINI_API_KEY", "gemini/key"), ("TYPESAFE_API_KEY", "typesafe/key"),
+   ("GEMINI_API_KEY", "gemini/key"), ("ELEVENLABS_API_KEY", "elevenlabs/key"),
+   ("TYPESAFE_API_KEY", "typesafe/key"),
    ("YOUTUBE_API_KEY", "youtube/key"),
    ("SPOTIFY_CLIENT_ID", "spotify/client_id"), ("SPOTIFY_CLIENT_SECRET", "spotify/client_secret")]
 

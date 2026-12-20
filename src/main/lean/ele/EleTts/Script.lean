@@ -1,3 +1,5 @@
+import EleAi.Speech
+
 /-!
 # Podcast scripts: turns and chunks
 
@@ -17,18 +19,24 @@ conversation.
 
 The properties the tool depends on are proved: chunking keeps every turn
 exactly once, in order (`chunk_flatten`), no chunk is empty (`chunk_ne_nil`),
-and no chunk has more than two speakers (`chunk_atMostTwo`).
+and no chunk has more than two speakers (`chunk_atMostTwo`). For providers
+that take one voice per request, `plan` also splits each chunk into runs of
+one speaker, again keeping every turn once, in order (`plan_flatten`), with
+one speaker per request (`plan_one`).
 -/
 
-namespace EleTts
-
-structure Turn where
-  speaker : String
-  text    : String
-  deriving Repr, BEq
+namespace EleAi.Speech
 
 /-- A turn's size, as counted against the chunk limit. -/
 def Turn.size (t : Turn) : Nat := t.text.length
+
+end EleAi.Speech
+
+namespace EleTts
+
+/-- A turn of a script: EleAi's `Speech.Turn`, so chunks go to the `Speech`
+effect as they are. -/
+abbrev Turn := EleAi.Speech.Turn
 
 /-! ## Parsing -/
 
@@ -213,5 +221,148 @@ theorem chunkGo_atMostTwo (max : Nat) (cur : List Turn) (size : Nat) (ts : List 
 theorem chunk_atMostTwo (max : Nat) (turns : List Turn) :
     ∀ c ∈ chunk max turns, AtMostTwo c :=
   chunkGo_atMostTwo max [] 0 turns (by intro x hx; simp at hx)
+
+/-! ## One speaker per request
+
+OpenAI's and ElevenLabs' speech APIs take one voice per request. For them,
+each chunk is split further into runs of turns by the same speaker. -/
+
+/-- All the turns have the same speaker. -/
+def OneSpeaker (ts : List Turn) : Prop := ∀ x ∈ ts, ∀ y ∈ ts, x.speaker = y.speaker
+
+instance (ts : List Turn) : Decidable (OneSpeaker ts) := by
+  unfold OneSpeaker; infer_instance
+
+theorem oneSpeaker_single (t : Turn) : OneSpeaker [t] := by
+  intro x hx y hy
+  simp only [List.mem_singleton] at hx hy
+  subst hx; subst hy; rfl
+
+/-- Greedy runs: `cur` is the current run, newest turn first. -/
+def runsGo : List Turn → List Turn → List (List Turn)
+  | cur, [] => if cur.isEmpty then [] else [cur.reverse]
+  | [], t :: ts => runsGo [t] ts
+  | c :: cs, t :: ts =>
+    if c.speaker = t.speaker then runsGo (t :: c :: cs) ts
+    else (c :: cs).reverse :: runsGo [t] ts
+
+/-- Split turns into maximal runs by one speaker. -/
+def runs (turns : List Turn) : List (List Turn) := runsGo [] turns
+
+theorem runsGo_flatten (cur ts : List Turn) : (runsGo cur ts).flatten = cur.reverse ++ ts := by
+  induction ts generalizing cur with
+  | nil => cases cur <;> simp [runsGo]
+  | cons t ts ih =>
+    cases cur with
+    | nil => simp [runsGo, ih]
+    | cons c cs =>
+      simp only [runsGo]
+      split <;> simp [ih]
+
+theorem runs_flatten (turns : List Turn) : (runs turns).flatten = turns := by
+  simp [runs, runsGo_flatten]
+
+theorem runsGo_ne_nil (cur ts : List Turn) : ∀ r ∈ runsGo cur ts, r ≠ [] := by
+  induction ts generalizing cur with
+  | nil => cases cur <;> simp [runsGo]
+  | cons t ts ih =>
+    cases cur with
+    | nil => simp only [runsGo]; exact ih _
+    | cons c cs =>
+      simp only [runsGo]
+      split
+      · exact ih _
+      · intro r hr
+        simp only [List.mem_cons] at hr
+        rcases hr with rfl | hr
+        · simp
+        · exact ih _ r hr
+
+theorem runsGo_one (cur ts : List Turn) (h : OneSpeaker cur) :
+    ∀ r ∈ runsGo cur ts, OneSpeaker r := by
+  induction ts generalizing cur with
+  | nil =>
+    intro r hr
+    cases cur with
+    | nil => simp [runsGo] at hr
+    | cons c cs =>
+      simp only [runsGo, List.isEmpty_cons, Bool.false_eq_true, ite_false,
+        List.mem_singleton] at hr
+      subst hr
+      intro x hx y hy
+      exact h x (List.mem_reverse.mp hx) y (List.mem_reverse.mp hy)
+  | cons t ts ih =>
+    cases cur with
+    | nil => simp only [runsGo]; exact ih [t] (oneSpeaker_single t)
+    | cons c cs =>
+      simp only [runsGo]
+      split
+      · rename_i heq
+        apply ih
+        have key : ∀ z ∈ t :: c :: cs, z.speaker = c.speaker := by
+          intro z hz
+          simp only [List.mem_cons] at hz
+          rcases hz with rfl | rfl | hz
+          · exact heq.symm
+          · rfl
+          · exact h z (by simp [hz]) c (by simp)
+        intro x hx y hy
+        rw [key x hx, key y hy]
+      · intro r hr
+        simp only [List.mem_cons] at hr
+        rcases hr with rfl | hr
+        · intro x hx y hy
+          exact h x (List.mem_reverse.mp hx) y (List.mem_reverse.mp hy)
+        · exact ih [t] (oneSpeaker_single t) r hr
+
+/-- Every run has one speaker. -/
+theorem runs_one (turns : List Turn) : ∀ r ∈ runs turns, OneSpeaker r :=
+  runsGo_one [] turns (by intro x hx; simp at hx)
+
+/-- No run is empty. -/
+theorem runs_ne_nil (turns : List Turn) : ∀ r ∈ runs turns, r ≠ [] := runsGo_ne_nil [] turns
+
+/-! ## The plan: requests that fit the provider -/
+
+/-- The requests for a script, for a provider that takes `maxSpeakers`
+speakers per request: chunks of at most two speakers, each split into runs
+of one speaker if the provider takes fewer than two. -/
+def plan (maxSpeakers max : Nat) (turns : List Turn) : List (List Turn) :=
+  if 2 ≤ maxSpeakers then chunk max turns else (chunk max turns).flatMap runs
+
+theorem flatten_flatMap_runs (cs : List (List Turn)) : (cs.flatMap runs).flatten = cs.flatten := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih => simp [List.flatMap_cons, List.flatten_append, runs_flatten, ih]
+
+/-- The plan keeps every turn exactly once, in order. -/
+theorem plan_flatten (k max : Nat) (turns : List Turn) : (plan k max turns).flatten = turns := by
+  unfold plan
+  split
+  · exact chunk_flatten max turns
+  · rw [flatten_flatMap_runs, chunk_flatten]
+
+/-- No request in the plan is empty. -/
+theorem plan_ne_nil (k max : Nat) (turns : List Turn) : ∀ c ∈ plan k max turns, c ≠ [] := by
+  unfold plan
+  split
+  · exact chunk_ne_nil max turns
+  · intro c hc
+    obtain ⟨d, _, hd⟩ := List.mem_flatMap.mp hc
+    exact runs_ne_nil d c hd
+
+/-- For a provider that takes two speakers, no request has more. -/
+theorem plan_atMostTwo {k : Nat} (max : Nat) (turns : List Turn) (h : 2 ≤ k) :
+    ∀ c ∈ plan k max turns, AtMostTwo c := by
+  simp only [plan, h, ↓reduceIte]
+  exact chunk_atMostTwo max turns
+
+/-- For a provider that takes one speaker, every request has one. -/
+theorem plan_one {k : Nat} (max : Nat) (turns : List Turn) (h : ¬ 2 ≤ k) :
+    ∀ c ∈ plan k max turns, OneSpeaker c := by
+  simp only [plan, h, ↓reduceIte]
+  intro c hc
+  obtain ⟨d, _, hd⟩ := List.mem_flatMap.mp hc
+  exact runs_one d c hd
 
 end EleTts
