@@ -10,6 +10,11 @@ run on XLA's CPU client from Lean. Exits non-zero on a failure.
    the program's meaning (`Hlo.eval`, which `eval_run_block` proves is the
    block) and against ProofFormer's `Flat` backend.
 3. A rough timing of one block against `Flat`.
+4. Gradients as programs (`JaxProof.Grad`): output, loss and every parameter's
+   gradient on XLA against ProofFormer's tape, at random widths; a wrong
+   printer must fail.
+5. Training: `proofformer-train`'s student–teacher run, each AdamW step one XLA
+   program, against the same run on the tape.
 
 With `DIR`, writes `DIR/block.mlir`, the printed block at `d = 4, k = 3, h = 5,
 n = 6`. -/
@@ -91,6 +96,49 @@ def main (args : List String) : IO UInt32 := do
 mutation (ReLU printed with minimum): {caught} of {mutSeeds} seeds caught"
   if caught == 0 then
     IO.eprintln "  FAILED: the checks did not notice a wrong printer"
+    ok := false
+
+  -- 4. Gradients as programs, against ProofFormer's tape.
+  let gradSeeds := min seeds 200
+  let mut worstGrad : Float := 0
+  let mut worstGradAt := ""
+  for s in [0:gradSeeds] do
+    let (e, shape) ← Check.gradCase s
+    if e > worstGrad then worstGradAt := shape
+    worstGrad := max worstGrad e
+  IO.println s!"\ngradients on XLA vs ProofFormer's tape, {gradSeeds} blocks (d, k ≤ 24, h, n ≤ 32)"
+  IO.println s!"  output, loss and every parameter's gradient  {sci worstGrad}  (worst at {worstGradAt})"
+  if worstGrad > 1e-11 then
+    IO.eprintln "  FAILED"
+    ok := false
+  let mut gradCaught := 0
+  for s in [0:mutSeeds] do
+    let (e, _) ← Check.gradCase s (mutant := true)
+    if e > 1e-11 then gradCaught := gradCaught + 1
+  IO.println s!"  mutation (ReLU printed with minimum): {gradCaught} of {mutSeeds} seeds caught"
+  if gradCaught == 0 then
+    IO.eprintln "  FAILED: the gradient checks did not notice a wrong printer"
+    ok := false
+
+  -- 5. Training: every AdamW step one XLA program, against the tape.
+  let steps := 400
+  let (tapeLog, tapeW) := Check.trainTape steps 50 0.01
+  let t0 ← IO.monoMsNow
+  let (xlaLog, xlaW) ← Check.trainXla steps 50 0.01
+  let t1 ← IO.monoMsNow
+  IO.println s!"\ntraining a student on a teacher (proofformer-train's run: 16 sequences, d=4 k=3 h=8, AdamW lr 0.01), {steps} steps"
+  IO.println "  step   tape loss      XLA loss"
+  let mut worstLoss : Float := 0
+  for ((st, a), (_, b)) in tapeLog.zip xlaLog do
+    IO.println s!"  {st}   {sci a}   {sci b}"
+    worstLoss := max worstLoss (Float.abs (a - b) / max 1e-300 (Float.abs a))
+  let worstW := (Check.fields tapeW (·.data)).zip (Check.fields xlaW (·.data)) |>.foldl
+    (fun m (a, b) => max m (Check.relDiff b a)) 0
+  IO.println s!"  losses agree to {sci worstLoss} relative; final weights to {sci worstW}; XLA run {t1 - t0} ms"
+  let first := (xlaLog.head?.map (·.2)).getD 0
+  let last := (xlaLog.getLast?.map (·.2)).getD 0
+  if worstLoss > 1e-8 || worstW > 1e-8 || !(last < first / 10) then
+    IO.eprintln "  FAILED"
     ok := false
 
   -- 3. Timing.

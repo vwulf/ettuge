@@ -23,14 +23,14 @@ namespace JaxProof
 open ProofFormer ProofFormer.Backend
 
 namespace Hlo
-variable {α : Type} [Add α] [Mul α] [Zero α] [Div α] [Max α] [Exp α]
+variable {α : Type} [Add α] [Mul α] [Zero α] [Div α] [Max α] [Exp α] [GradOps α]
 
 /-! ## Helper facts about `Vec` -/
 
-omit [Mul α] [Div α] [Max α] [Exp α] in
+omit [Mul α] [Div α] [Max α] [Exp α] [GradOps α] in
 private theorem counit_eq {n : Nat} (v : Vec n α) : counit v = Vec.sumFn fun i => v.get i := rfl
 
-omit [Mul α] [Zero α] [Div α] [Max α] [Exp α] in
+omit [Mul α] [Zero α] [Div α] [Max α] [Exp α] [GradOps α] in
 /-- Summing then reading entry `j` is reading entry `j` then summing, from any
 starting value. -/
 private theorem foldl_get {d : Nat} :
@@ -43,7 +43,7 @@ private theorem foldl_get {d : Nat} :
     rw [foldl_get n (fun i => f i.succ) (init + f 0) j]
     simp
 
-omit [Mul α] [Div α] [Max α] [Exp α] in
+omit [Mul α] [Div α] [Max α] [Exp α] [GradOps α] in
 private theorem sumFn_get {n d : Nat} (f : Fin n → Vec d α) (j : Fin d) :
     (Vec.sumFn f).get j = Vec.sumFn fun l => (f l).get j := by
   simp only [Vec.sumFn]
@@ -73,7 +73,7 @@ theorem eval_softmaxRows {n m : Nat} (scale : α) (a : Hlo α [n, m]) :
   simp [Backend.softmaxRows, softmaxRowsHlo, eval, DenseOps.map2, DenseOps.map, DenseOps.splat,
     softmax, counit_eq]
 
-omit [Mul α] [Zero α] [Div α] [Max α] [Exp α] in
+omit [Mul α] [Zero α] [Div α] [Max α] [Exp α] [GradOps α] in
 private theorem map2_add : ∀ (s : List Nat) (x y : Dense α s),
     DenseOps.map2 (· + ·) s x y = Dense.add s x y
   | [], _, _ => rfl
@@ -90,7 +90,7 @@ theorem eval_addBias {n o : Nat} (x : Hlo α [n, o]) (b : Hlo α [o]) :
   apply Vec.ext; intro r; apply Vec.ext; intro c
   simp [Backend.addBias, eval, DenseOps.map2]
 
-omit [Add α] [Mul α] [Div α] [Exp α] in
+omit [Add α] [Mul α] [Div α] [Exp α] [GradOps α] in
 private theorem map2_relu : ∀ (s : List Nat) (x : Dense α s),
     DenseOps.map2 Max.max s x (DenseOps.splat 0 s) = Dense.relu s x
   | [], _ => rfl

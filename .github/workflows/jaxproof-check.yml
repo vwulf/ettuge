@@ -3,7 +3,8 @@ name: jaxproof — the ProofFormer block traced to StableHLO, run on XLA from Le
 # Fetches OpenXLA's CPU PJRT plugin (the xla-cpu-pjrt wheel on PyPI, pinned by
 # sha256; no Python is run), builds the C shim and src/main/lean/jaxproof, and
 # runs jaxproof-check: the backend suite and random widths on XLA against the
-# proved code, a mutated printer that must fail, and a timing. No Mathlib: the
+# proved code, gradients and a 400-step AdamW run on XLA against ProofFormer's
+# tape, a mutated printer that must fail, and a timing. No Mathlib: the
 # package compiles ProofFormer's core modules from source.
 
 on:

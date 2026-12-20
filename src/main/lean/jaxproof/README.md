@@ -47,6 +47,19 @@ fetches Mathlib.
   execute, copy the result out; executables cached by text). `Xla` is the
   `Backend` whose `toDense` does that, so ProofFormer's backend suite runs on
   XLA unchanged.
+- `JaxProof/Grad.lean`: **gradients as programs.** StableHLO has no autodiff,
+  so the backward pass of ProofFormer's tape (`ProofFormer.Autodiff`) is
+  written out once more as `Hlo` operations: `lossAndGrad` traces the forward
+  block, the mean squared error and the gradient of every parameter
+  (`wq wk wv w₁ b₁ w₂ b₂`, the same vector–Jacobian products the tape records,
+  in reverse), as one program with nine results. `adamStep` adds a batch of
+  sequences and an AdamW update, so a whole training step is one XLA program
+  (loss, new weights, both moment estimates). This needed five more
+  constructors (`multiply`, `subtract`, `sqrt`, ReLU's derivative as
+  `compare` + `select`, a sum over the leading axis). Proved: the forward
+  result of `lossAndGrad` is `BlockT.run`'s program, so `eval_run_block` covers
+  it. The gradients are tested, against the tape.
+- `JaxProof/Check.lean`: the gradient and training checks run by `Main`.
 
 What is proved and what is tested: the meaning of the traced program is
 proved. That XLA computes that meaning is tested: XLA sums in its own order
@@ -82,10 +95,15 @@ Results (cloud container, x86_64, 500 seeds):
 | … permutation equivariance | 4.4e-16 |
 | Random widths (d, k ≤ 40, h, n ≤ 48): XLA vs `Hlo.eval` | 6.5e-16 |
 | … XLA vs ProofFormer's `Flat` backend | 6.5e-16 |
+| Gradients, 200 blocks (d, k ≤ 24, h, n ≤ 32): output, loss and all 7 parameter gradients on XLA vs the tape | 7.8e-16 |
+| Training, `proofformer-train`'s run (16 sequences, d=4 k=3 h=8, AdamW lr 0.01, 400 steps): loss on XLA vs the tape | 3.4e-16 |
+| … final weights | 8.0e-14 |
 
 Differences are relative to the largest entry (at least 1). A wrong printer
 that still type checks (`maximum` printed as `minimum`, so ReLU is wrong) fails
-24 of 24 seeds. A block of d=32 k=16 h=64 on 64 tokens, traced, printed, run
+24 of 24 seeds, on the forward checks and on the gradient checks. The training
+run's loss falls from 2.22 to 0.0205 on both; on XLA each step (trace, print,
+run, read back) takes about 160 ms. A block of d=32 k=16 h=64 on 64 tokens, traced, printed, run
 and read back, takes about 4 ms on XLA (2 ms of it printing) against 4–5 ms on
 `Flat`; this is not a benchmark.
 
@@ -94,8 +112,9 @@ and read back, takes about 4 ms on XLA (2 ms of it printing) against 4–5 ms on
 - **Other PJRT plugins.** The same shim and printer should drive any PJRT
   plugin: CUDA (`jax-cuda12-pjrt` ships one), TPU (`libtpu`), Apple's Metal
   plugin. Only the CPU plugin is checked here.
-- **Training.** StableHLO has no autodiff; gradients would be traced from
-  ProofFormer's tape (`ProofFormer.Autodiff`) as further programs.
+- **Proved gradients.** The tape itself is checked against finite
+  differences, not proved, and so are these programs; a proof that
+  `lossAndGrad`'s gradients are the derivative would need Mathlib.
 - **tileproof kernels.** Printing tileproof's tile IR as StableHLO (a loop over
   programs with dynamic slices) is possible but is not how XLA wants to see a
   computation; the whole-array trace here is.

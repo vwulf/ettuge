@@ -32,8 +32,8 @@ namespace JaxProof
 open ProofFormer
 
 /-- `tensor<2x3xf64>`; `tensor<f64>` for a scalar. -/
-def tensorTy (s : List Nat) : String :=
-  "tensor<" ++ String.join (s.map fun n => s!"{n}x") ++ "f64>"
+def tensorTy (s : List Nat) (elt : String := "f64") : String :=
+  "tensor<" ++ String.join (s.map fun n => s!"{n}x") ++ elt ++ ">"
 
 /-- `0x` and sixteen hex digits: a float's bits, as MLIR reads them. -/
 def hexBits (x : Float) : String :=
@@ -119,6 +119,22 @@ def go : {s : List Nat} → Hlo Float s → M String
     value s!"stablehlo.broadcast_in_dim {← go b}, dims = [1] : ({tensorTy [o]}) -> {tensorTy [n, o]}"
   | _, .bcastCol (n := n) (m := m) v => do
     value s!"stablehlo.broadcast_in_dim {← go v}, dims = [0] : ({tensorTy [n]}) -> {tensorTy [n, m]}"
+  | s, .mul a b => do binop "multiply" s (← go a) (← go b) |> value
+  | s, .sub a b => do binop "subtract" s (← go a) (← go b) |> value
+  | s, .sqrt a => do value s!"stablehlo.sqrt {← go a} : {tensorTy s}"
+  | s, .selectPos x g => do
+    let xv ← go x
+    let gv ← go g
+    let zero ← value s!"stablehlo.constant dense<{hexBits 0}> : {tensorTy s}"
+    let c ← value s!"stablehlo.compare GT, {xv}, {zero}, FLOAT : \
+      ({tensorTy s}, {tensorTy s}) -> {tensorTy s "i1"}"
+    value s!"stablehlo.select {c}, {gv}, {zero} : \
+      ({tensorTy s "i1"}, {tensorTy s}, {tensorTy s}) -> {tensorTy s}"
+  | _, .sum0 (n := n) (s := s) a => do
+    let x ← go a
+    let zero ← value s!"stablehlo.constant dense<{hexBits 0}> : {tensorTy []}"
+    value s!"stablehlo.reduce({x} init: {zero}) applies stablehlo.add across dimensions = [0] : \
+      ({tensorTy (n :: s)}, {tensorTy []}) -> {tensorTy s}"
 
 end Printer
 
@@ -128,15 +144,27 @@ structure Printed where
   text : String
   args : Array (List Nat × FloatArray)
 
+/-- A program of any shape, for a function with several results. -/
+structure AnyHlo where
+  shape : List Nat
+  hlo : Hlo Float shape
+
+/-- Print programs as one StableHLO function, `@main`, with one result each,
+in order. Values they share are printed once. -/
+def printMany (hs : List AnyHlo) (mutant : Bool := false) : Printed :=
+  let (rs, st) := (hs.mapM (fun (p : AnyHlo) => Printer.go p.hlo) : Printer.M (List String)).run { mutant }
+  let params := st.args.toList.zipIdx.map fun ((sh, _), i) => s!"%arg{i}: {tensorTy sh}"
+  let tys := hs.map fun (p : AnyHlo) => tensorTy p.shape
+  let resTy := if tys.length == 1 then ", ".intercalate tys else "(" ++ ", ".intercalate tys ++ ")"
+  let text :=
+    s!"func.func @main({", ".intercalate params}) -> {resTy} \{\n" ++
+    String.join (st.lines.toList.map (· ++ "\n")) ++
+    s!"    return {", ".intercalate rs} : {", ".intercalate tys}\n}\n"
+  { text, args := st.args }
+
 /-- Print a program as a StableHLO module with one function, `@main`. -/
 def Hlo.print {s : List Nat} (h : Hlo Float s) (mutant : Bool := false) : Printed :=
-  let (r, st) := (Printer.go h).run { mutant }
-  let params := st.args.toList.zipIdx.map fun ((sh, _), i) => s!"%arg{i}: {tensorTy sh}"
-  let text :=
-    s!"func.func @main({", ".intercalate params}) -> {tensorTy s} \{\n" ++
-    String.join (st.lines.toList.map (· ++ "\n")) ++
-    s!"    return {r} : {tensorTy s}\n}\n"
-  { text, args := st.args }
+  printMany [⟨s, h⟩] mutant
 
 -- The printer on a small program: a row softmax of a 2 × 3 literal.
 #guard (softmaxRowsHlo (2 : Float) (.lit (s := [2, 3]) (Dense.ofList 0 [2, 3] [1, 2, 3, 4, 5, 6]))).print.text ==
