@@ -20,7 +20,7 @@ Some of the pieces below are written and some are only planned. Entries marked *
 ## Related work
 
 - [TorchLean](https://github.com/lean-dojo/TorchLean): shape-indexed tensors and autograd with proved gradients in Lean, with a LibTorch backend for GPUs.
-- [Theoric Labs](https://github.com/theoriclabs): `t-grad` is a renderer written in Lean that generates Metal kernels for bf16 matmul on Apple Silicon, and is a template for item 6. `leanhttp` binds libcurl and could replace the curl subprocess that Ele's HTTP uses, including for streaming, which Ele's `Http` effect now has. `LeanDB` keeps Lean values in SQLite or Postgres and could back a persistence effect.
+- [Theoric Labs](https://github.com/theoriclabs): `t-grad` is a renderer written in Lean that generates Metal kernels for bf16 matmul on Apple Silicon, and is a template for item 6. `leanhttp` binds libcurl too; Ele's `Http` has its own libcurl binding, with streaming, so it is no longer needed for that. `LeanDB` keeps Lean values in SQLite or Postgres and could back a persistence effect.
 - [tch-rs](https://github.com/LaurentMazare/tch-rs): Rust bindings generated over libtorch's C++ API, the model for item 4.
 
 ## Where this thread meets the others
