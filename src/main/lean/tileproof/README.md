@@ -250,6 +250,18 @@ Python driver and checks that the three pipelines are the same strings and
 that each kernel's PTX, cubin and metadata are identical; the
 `tileproof-compile` workflow does both in CI.
 
+Result: all 24 kernels compile, and for every one the PTX, the cubin and the
+launch metadata are byte for byte what Triton's Python driver produces; the
+three pipelines are the same strings. Compiling all 24 takes about 7 s.
+
+Where Python still appears: Triton's CMake runs its `build_helpers.py` at
+configure time, and CI installs the wheel only to get `ptxas` and
+`libdevice.10.bc` (and for the comparison). Building the tools takes about 35
+minutes on a GitHub runner with Triton's prebuilt LLVM, then is cached; with
+LLVM built from source (`LLVM_PREFIX`, commit `b010a18d`, NVPTX and AMDGPU
+targets, lld, since `triton-opt` registers the AMD passes too) it takes about
+three hours on 4 cores.
+
 ## Not yet
 
 - **Speed.** Compiling ahead of time, loading the kernels as a torch custom op
