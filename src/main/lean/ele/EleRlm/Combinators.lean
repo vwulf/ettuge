@@ -213,7 +213,8 @@ def coverageNote : String :=
   "Each partial result is headed by the chunks it was read from, such as [Chunks 1–2 of 4]. Together the partial
 results cover every chunk of the document, so your answer must cover all of them, giving each its due. A range,
 count or extent that one partial result states (\"entries 300–599\", \"this section\") describes only the chunks
-under its heading, never the whole document."
+under its heading, never the whole document. If your answer gives a range or extent, give the whole
+document's, from the first chunk to the last; never repeat one partial result's range as if it were the whole."
 
 /-- The system message for a synthesis call: the evidence framing, plus the
 coverage paragraph when the partial results carry headings. -/
