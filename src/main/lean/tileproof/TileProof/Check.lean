@@ -1,5 +1,6 @@
 import TileProof.Case
 import TileProof.Triton
+import TileProof.Metal
 
 /-!
 # Checking the ProofFormer block
@@ -50,6 +51,11 @@ def caseForSeed (s : Nat) : Except String Case :=
 
 -- The kernels print.
 #guard match Triton.moduleOf [Kernels.linear 16 16 16, Kernels.attentionRes 16 16 16 16] with
+  | .ok s => s.length > 0
+  | .error _ => false
+
+-- … and as Metal, inside the threadgroup memory every Apple GPU from the M1 on has.
+#guard match Metal.moduleOf [Kernels.linear 16 16 16, Kernels.attentionRes 16 16 32 32] with
   | .ok s => s.length > 0
   | .error _ => false
 

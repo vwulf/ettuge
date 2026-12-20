@@ -40,3 +40,16 @@ lean_exe «tileproof-check» where
 @[default_target]
 lean_exe «tileproof-compile» where
   root := `CompileMain
+
+/-- The FFI to the Metal shim (`TileProofMetal.Run`). macOS only, so not a
+default target: run `scripts/build-metal-shim.sh` first. -/
+lean_lib TileProofMetal where
+  globs := #[.andSubmodules `TileProofMetal]
+
+/-- T8: every kernel printed as Metal, compiled and run on the GPU, against the
+interpreter and the references in Float32; then timings. macOS only. -/
+lean_exe «tileproof-metal» where
+  root := `MetalMain
+  moreLinkArgs :=
+    let shim := (__dir__ / ".lake" / "metal").toString
+    #[s!"-L{shim}", "-ltileproofmetal", s!"-Wl,-rpath,{shim}", "-Wl,-u,_lean_mk_io_user_error"]

@@ -7,7 +7,8 @@ name: tileproof — the tile kernels against the proved code, in Lean and under 
 # 500 seeds each), checks GALLERY.md is current, then runs the printed Triton
 # kernels under TRITON_INTERPRET=1 on the first 24 cases of every suite. Then
 # compiles every kernel's printed Triton IR (TTIR, no Python source) to a cubin
-# for sm80 and replays the same cases on the TTIR Triton optimised.
+# for sm80 and replays the same cases on the TTIR Triton optimised. Prints every
+# kernel as Metal too (out/kernels.metal); running it needs a Mac (tileproof-metal).
 # No GPU, no torch, no Mathlib.
 
 on:
@@ -85,6 +86,7 @@ jobs:
           name: tileproof-kernels
           path: |
             src/main/lean/tileproof/out/kernels.py
+            src/main/lean/tileproof/out/kernels.metal
             src/main/lean/tileproof/out/ttir/
             src/main/lean/tileproof/out/ttir-opt/
             src/main/lean/tileproof/out/cubin/
