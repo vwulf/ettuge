@@ -13,6 +13,7 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-19** · [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ: Bhāskara's 0/0 in Ellara Kannada](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) (podcast), and the English episode re-voiced from the panel script · *Read the Verse*
 - **2026-12-17** · [ಮಾಧವನ ಸುತ್ತುಪಾಲು (π): Mādhava's Pi in Ellara Kannada](https://open.spotify.com/episode/0834vgK7cRtuU4gA5rY6uY) (podcast) · *Read the Verse*
 - **2026-12-17** · [Arithmetic Tensor Geometry Done Right, updated for version 4](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right) · *Deep Dives*
 - **2026-12-16** · [A Lean model of libtorch, step by step](FP/aten-model-step-by-step) · *The Lean Stack*
@@ -77,7 +78,7 @@ Radio episodes on the essays, in English and in Ellara Kannada, on *[Shannon spe
 | [Sonne](Podcasts/zero-mystery) | [Zero Speculation](kannaDa/eke/zero-speculation) | [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) | [ಸೊನ್ನೆಯ ಗುಟ್ಟು](https://open.spotify.com/episode/1xBMqelqBqehT1ag7jltac) | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/zero-mystery/zero-mystery.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/zero-mystery/zero-mystery.kn.txt) |
 | [ಅಕ್ಷರ (Akshara)](Podcasts/akshara) | [From Hieroglyphs to ಕ](kannaDa/eke/script-history) | [ಅಕ್ಷರ (Akshara)](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) | [ಅಕ್ಷರ](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/akshara/akshara.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/akshara/akshara.kn.txt) |
 | [Mādhava's Pi](Podcasts/madhava) | [Mādhava's Series for π](FP/madhava-read-the-verse) | [Madhava's Pi (π)](https://open.spotify.com/episode/02xBt1OTnM7ECAEF1BWlf5) | [ಮಾಧವನ ಸುತ್ತುಪಾಲು (π)](https://open.spotify.com/episode/0834vgK7cRtuU4gA5rY6uY) | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/madhava/madhava.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/madhava/madhava.kn.txt) |
-| [Bhāskara's 0/0](Podcasts/bhaskara) | [Read the Verse, Almost](FP/bhaskara-read-the-verse) | [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) (an earlier episode; the panel script is not voiced yet) | not voiced yet | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.kn.txt) |
+| [Bhāskara's 0/0](Podcasts/bhaskara) | [Read the Verse, Almost](FP/bhaskara-read-the-verse) | [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) | [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) | [English](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.txt) · [ಕನ್ನಡ](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.kn.txt) |
 
 ---
 
