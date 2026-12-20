@@ -17,7 +17,10 @@ run on XLA's CPU client from Lean. Exits non-zero on a failure.
    program, against the same run on the tape.
 
 With `DIR`, writes `DIR/block.mlir`, the printed block at `d = 4, k = 3, h = 5,
-n = 6`. -/
+n = 6`, in the precision the backend runs (f32 on Metal).
+
+`jaxproof-check timing` runs only the timing: the first block (its one compile
+and a run), then the 50 blocks twice, with the executable cached. -/
 
 open ProofFormer ProofFormer.Backend ProofFormer.TensorSuite JaxProof
 
@@ -59,6 +62,14 @@ def main (args : List String) : IO UInt32 := do
   let tol : Float := if f32 then 1e-5 else 1e-12
   let gradTol : Float := if f32 then 1e-4 else 1e-11
   IO.println s!"PJRT C API {← apiVersion}, platform {← platform}, plugin {← pluginPath}, {if f32 then "f32" else "f64"}"
+  if args.head? == some "timing" then
+    let t0 ← IO.monoMsNow
+    let _ ← timeBlock Xla 1
+    let t1 ← IO.monoMsNow
+    IO.println s!"\nfirst block of d=32 k=16 h=64 n=64 on XLA (compile and run): {t1 - t0} ms"
+    for i in [1:3] do
+      IO.println s!"timing {i}, 50 blocks: Flat {← timeBlock Flat 50} ms, XLA {← timeBlock Xla 50} ms"
+    return 0
   let mut ok := true
 
   -- 1. The backend suite.
@@ -170,7 +181,9 @@ mutation (ReLU printed with minimum): {caught} of {mutSeeds} seeds caught"
     let prog := (BlockT.ofBlock (T := Hlo Float) blk).run (Float.sqrt 3)
       (ofDense (T := Hlo Float) (s := [6, 4]) xs)
     IO.FS.createDirAll d
-    IO.FS.writeFile (System.FilePath.mk d / "block.mlir") prog.print.text
+    -- The program as the backend gets it: f32 on Metal.
+    let p := if f32 then prog.print.toF32 else prog.print
+    IO.FS.writeFile (System.FilePath.mk d / "block.mlir") p.text
     IO.println s!"\nwrote {d}/block.mlir"
 
   if ok then
