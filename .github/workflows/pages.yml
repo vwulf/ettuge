@@ -1125,6 +1125,7 @@ jobs:
               ('akshara',      'ಅಕ್ಷರ (Akshara)', 4),
               ('madhava',      "Mādhava's Pi",    5),
               ('bhaskara',     "Bhāskara's 0/0",  6),
+              ('knowledge-gap', 'ಅರಿವಿನ ಬಿಡುಕು (Knowledge Gap)', 7),
           ]
 
           def pod_links(body, slug=None):

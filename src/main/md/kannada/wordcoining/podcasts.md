@@ -21,6 +21,7 @@ Each Kannada script says the technical term in English first, then "ಅಂದರ
 | Mādhava's Pi | [madhava.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/madhava/madhava.txt) | [madhava.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/madhava/madhava.kn.txt) | [Madhava's Pi (π)](https://open.spotify.com/episode/02xBt1OTnM7ECAEF1BWlf5) | [ಮಾಧವನ ಸುತ್ತುಪಾಲು (π)](https://open.spotify.com/episode/0834vgK7cRtuU4gA5rY6uY) | [Read the Verse](../../Essays/read-the-verse) |
 | ಅಕ್ಷರ | [akshara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/akshara/akshara.txt) | [akshara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/akshara/akshara.kn.txt) | [ಅಕ್ಷರ (Akshara)](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) | [ಅಕ್ಷರ](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
 | Bhāskara's 0/0 | [bhaskara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.txt) | [bhaskara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.kn.txt) | [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) | [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) | [Read the Verse](../../Essays/read-the-verse) |
+| ಅರಿವಿನ ಬಿಡುಕು | — | [knowledge-gap.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/knowledge-gap/knowledge-gap.kn.txt) | — | not yet on Spotify | [Kannada Knowledge Gap](../dnsbhat/kannada-knowledge-gap-analysis) |
 
 The first four Kannada episodes were voiced with EleTts on 2026-12-16, and Mādhava's Pi in both languages by 2026-12-17, and Bhāskara's 0/0 (a four-person panel: an expert presents the surreal reading, three critics push back) in both languages on 2026-12-19. Each podcast's scripts, descriptions in English and Ellara Kannada, and Spotify links are in [`src/main/podcasts`](https://github.com/vwulf/ettuge/tree/master/src/main/podcasts). Sonne still has the 605 date and the open Chandravalli question, like the English episode.
 
@@ -268,3 +269,29 @@ Sine, cosine, tangent and π keep the [Maths](maths) page's ನೇರಪಾಲ�
 ---
 
 *Skill used: [`ellara-kannada-word-coiner`](../dnsbhat/) · Back to [ಸೊಲ್ಲು ಕಟ್ಟುವ ಕೂಟ](./)*
+
+## ಅರಿವಿನ ಬಿಡುಕು: the knowledge gap
+
+| English | Kannada | Eke | Source / breakdown |
+|---------|---------|-----|--------------------|
+| knowledge | ಅರಿವು | arivu | Book 31 |
+| gap / knowledge gap | ಬಿಡುಕು / ಅರಿವಿನ ಬಿಡುಕು | biDuku / arivina biDuku | Book 31 (gap: ಬಿಡುವು, ಬಿಡುಕು, ಕಂಡಿ); the episode's title |
+| translate / translation | ನುಡಿಮಾರು / ನುಡಿಮಾರಿಕೆ | nuDimAru / nuDimArike | Book 31 (translate); -ಇಕೆ for the noun |
+| machine translation | ಎಣ್ಣುಕದ ನುಡಿಮಾರಿಕೆ | eNNukada nuDimArike | coined; with ಎಣ್ಣುಕ (computer) from Piṅgala |
+| lexicon, vocabulary | ಪದನೆರಕೆ | padanerake | Book 31 |
+| encyclopedia | ಅರಿವುಕಲೆತ | arivukaleta | Book 31 |
+| index | ಸುಟ್ಟುಗೆ | suTTuge | Book 31 |
+| internet | ನಡುಬಲೆ | naDubale | Book 31 |
+| volunteer | ತನ್ನೊಲವಿಗ | tannolaviga | Book 31 |
+| linguist | ನುಡಿಯರಿಗ | nuDiyariga | coined; ನುಡಿ + ಅರಿಗ, as ಸೊಲ್ಲರಿಗ |
+| oral | ಬಾಯ್ಮಾತಿನ | bAymAtina | from Book 31's ಬಾಯಿಮಾತಿನ |
+| speech recognition (system) | ಮಾತುಬರೆಕ | mAtubareka | coined; ಮಾತು (speech) + ಬರೆ (write) + -ಕ (instrument) |
+| language model / large language model | ನುಡಿಮಾದರಿ / ದೊಡ್ಡ ನುಡಿಮಾದರಿ | nuDimAdari / doDDa nuDimAdari | coined; ನುಡಿ + ಮಾದರಿ (model) |
+| superset | ಹಿರಿಕಂತೆ | hirikante | coined; ಹಿರಿ (big) + ಕಂತೆ (set, No Magic) |
+| culture | ನಡೆನುಡಿ | naDenuDi | native; how people act and speak (Book 31 gives ಸಾಗುವಳಿ, which reads as farming) |
+| cultural sovereignty | ನಡೆನುಡಿಯ ತನ್ನಾಳ್ವಿಕೆ | naDenuDiya tannALvike | coined; ತನ್ (self) + ಆಳ್ವಿಕೆ (rule) |
+| copyright | ಬರಹದೊಡೆತನ | barahadoDetana | coined; writing + ownership |
+| curation bottleneck | ಆಯ್ದು ಸರಿನೋಡುವಲ್ಲಿನ ಇಕ್ಕಟ್ಟು | Aydu sarinODuvallina ikkaTTu | coined; the squeeze in choosing and checking |
+| photosynthesis | ಬೆಳಕಡುಗೆ | beLakaDuge | coined; light-cooking, against the textbook's ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆ |
+| scaffold | ಚವುಕಟ್ಟು | cavukaTTu | native (frame) |
+| crown jewel | ತೆನೆ | tene | the grandmother's word in the script: the ear of grain at the top of the crop |
