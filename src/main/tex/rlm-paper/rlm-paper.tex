@@ -21,6 +21,9 @@
 % ---------------------------------------------------------------------------
 \newcommand\gh{https://github.com/vwulf/ettuge/blob/0eeae7b2e33f1db31a1c4a778b4a9c25e05ee10b/src/main/lean/ele/}
 \newcommand\rlm[2]{\href{\gh EleRlm/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+% The coverage section (\cref{sec:coverage}) links to a later commit, the first with EleRlm/Coverage.lean.
+\newcommand\ghc{https://github.com/vwulf/ettuge/blob/626e19840cfec5ec707df613d0d1305aafac73ba/src/main/lean/ele/}
+\newcommand\rlmc[2]{\href{\ghc EleRlm/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize Ele/#1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
@@ -106,13 +109,17 @@ Flash-Lite, the demo finds its answer in six calls, the tight count, in
 $2.1$\,s, and that run's cassette is replayed in continuous integration.
 Task detection can also be handed to TypeSafe's Jev, a decision model, as
 in the Scala reproduction; with it the same run takes five calls.
-Every theorem below is extracted from the
+A live summary of the same log named the range of one quarter as the
+whole log's; the fix scopes every synthesis to the chunks it reads, and a
+theorem proves that only the root's synthesis is scoped to the whole
+document. Every theorem below is extracted from the
 Lean development and links to its source line.
 \end{abstract}
 
 \paragraph{How to read the links.}
 The small \rlm{Plan}{263} tags link to the Lean source on GitHub, pinned to
-commit \texttt{1bb36e9}; names in sans serif, such as \nm{leaves\_le}, are the
+commit \texttt{1bb36e9}, and in \cref{sec:coverage} to \texttt{626e198}, the
+first with the coverage proofs; names in sans serif, such as \nm{leaves\_le}, are the
 Lean names of the results. The development, \texttt{EleRlm}, is about 1{,}200
 lines of core Lean~4.36 (no Mathlib), of which 270 are the proved plan and 330
 the tests. Every theorem in it depends on at most Lean's standard axioms
@@ -180,6 +187,10 @@ terminates.
   injected faults exercised in continuous integration; and a live run on
   Gemini, at the tight count, whose cassette is one of them
   (\cref{sec:running}).
+\item Summaries that keep each chunk's place: every synthesis below the root
+  is scoped to the chunks under it and never to all of them, and only the
+  root's speaks for the whole document, proved for the tree $\phi$ builds
+  (\cref{sec:coverage}).
 \end{itemize}
 
 \paragraph{Notation.}
@@ -670,7 +681,8 @@ integration, and a fake Jev checks the request and its parsing there. Asked
 instead to summarise what the log reports about each subsystem, Jev chose
 \texttt{summarise} ($p = 0.9$) and the run took seven calls and gave a
 correct summary per subsystem, though it described the log's range as that
-of one quarter, which suggests the synthesis step anchoring on one leaf.
+of one quarter, which suggests the synthesis step anchoring on one leaf. \Cref{sec:coverage}
+traces that to the prompts, fixes it, and proves the fix's scopes.
 Questions other than the planted search are reported, not judged, since
 only the search has a known answer.
 
@@ -716,6 +728,167 @@ In a local run with \texttt{RLM\_RATE=4}, the six calls start about
 $250$\,ms apart.
 
 %=============================================================================
+\section{Which call speaks for the whole document}\label{sec:coverage}
+%=============================================================================
+
+The summary of \cref{sec:running} was right about every subsystem and wrong
+about the log: it said the log held entries $300$ to $599$, one leaf's
+quarter of it. No law of the planner was broken. The cause was in what the
+calls were told, and the Scala reproduction has the same gap.
+
+\paragraph{The cause.}
+A summarise leaf was given its chunk with no sign that it was a chunk, so it
+described it as ``this log, entries 300--599''. The partial results reached
+the synthesis calls joined by a separator, with nothing to say where each
+came from. And the system message for a call on combined results, the fix
+for misjudged evidence of \cref{sec:tests}, says that partial results are
+reliable findings and that ``this log'' in the task means the original
+document. Read literally, one leaf's account of its own extent became a fact
+about the whole log.
+
+\paragraph{The fix.}
+Three changes, all for operators other than \emph{best}; a search's prompts,
+and so its committed cassettes, are unchanged.
+\begin{itemize}[nosep]
+\item A leaf over the source is told it reads chunk $i$ of $n$, and not to
+  describe the chunk as the whole document \rlmc{Combinators}{202},
+  \rlmc{Rlm}{94}. The leaves are numbered by counting the tree's leaves, so
+  an uneven tree still numbers them $1$ to $n$.
+\item A synthesis reads each partial result under a heading, written by code
+  and not by the model, for the chunks it covers, such as
+  \texttt{[Chunks 1--2 of 4]} \rlmc{Combinators}{192}, \rlmc{Combinators}{197},
+  and is told that a range one result states describes only the chunks under
+  its heading \rlmc{Combinators}{212}.
+\item Each synthesis gets a scope \rlmc{Combinators}{235}: a node's,
+  $\kw{node}(a, b, n)$, says it holds chunks $a$ to $b$ of $n$ only and that
+  its answer is itself a partial result \rlmc{Combinators}{221}; the root's,
+  $\kw{root}(n)$, says the results cover all $n$ chunks
+  \rlmc{Combinators}{228}. $\kw{mapTree}$ builds a node's scope with
+  $\kw{nodeScope}$ \rlmc{Rlm}{121}, and $\phi$ gives the root its own
+  \rlmc{Rlm}{149}.
+\end{itemize}
+The first version of the fix told every synthesis to give the whole
+document's extent. In live runs the node over chunks 1--2 then called its
+half ``the full log (entries 00000--00599)'', and the root repeated it in
+one run of three: the instruction meant for the root had reached a call
+that sees half the document. Scoping the nodes fixed it. With it, in three
+live runs on Gemini 3.5 Flash-Lite with Jev choosing \texttt{summarise}
+($p = 0.89$ to $0.90$), every node called its part ``chunks 1--2'' or
+``chunks 3--4'' and every root said ``the full log (covering chunks 1
+through 4)''. One root still quoted a node's entry range as an example, but
+not as the log's extent. Three runs on one model are evidence, not a
+measurement.
+
+\paragraph{Tests.}
+A fake model, the chronicler \rlmc{Tests}{277}, answers as the live model
+did: a leaf states the entries it read and calls them ``this log'' unless it
+was told it reads a chunk, and a synthesis echoes its input. Against it the
+build checks that each leaf is told chunk $i$ of $4$ in order, that the node
+syntheses read chunks $1$, $2$ and $3$, $4$ under their headings and the
+root reads both halves under theirs, that only the root is told the results
+cover all four chunks, and that the answer spans the first entry to the last
+\rlmc{Tests}{292}--\rlmc{Tests}{330}. On the executor before the fix, five
+of these checks fail.
+
+\paragraph{What can be proved.}
+No theorem binds what a model writes. The scopes, though, are computed from
+the tree before any call, so the property that failed, a call below the root
+being told it speaks for the whole document, can be stated and proved.
+
+\begin{definition}[Synthesis scopes \rlmc{Coverage}{31}, \rlmc{Coverage}{36}, \rlmc{Coverage}{46}]
+For $n$ chunks and leaves numbered from $s + 1$, the scopes of the syntheses
+a tree may make are, children first, as $\kw{mapTree}$ makes them,
+\begin{align*}
+\kw{sc}_n(s, \kw{leaf}\,p) &= [\,],\\
+\kw{sc}_n(s, \kw{node}\,cs) &= \kw{scl}_n(s, cs) \cat [\kw{node}(s + 1,\ s + \len{\leaves(\kw{node}\,cs)},\ n)],\\
+\kw{scl}_n(s, [\,]) &= [\,], \qquad
+\kw{scl}_n(s, t :: ts) = \kw{sc}_n(s, t) \cat \kw{scl}_n(s + \len{\leaves\,t},\ ts),
+\end{align*}
+and at the root, over children $cs$ with $N = \sum_{t \in cs} \len{\leaves\,t}$
+leaves, $\kw{rootScopes}(cs) = \kw{scl}_N(0, cs) \cat [\kw{root}(N)]$.
+\end{definition}
+
+$\kw{sc}$ and $\kw{scl}$ are mutually recursive over the nested tree, and
+Lean accepts them by structural recursion. The node's scope in the
+definition is $\kw{nodeScope}$, the same function $\kw{mapTree}$ calls.
+
+\begin{lemma}[Within the subtree \rlmc{Coverage}{57}, \rlmc{Coverage}{68}]\label{lem:within}
+Every scope in $\kw{sc}_n(s, t)$ is $\kw{node}(a, b, n)$ with
+$s + 1 \le a$ and $b \le s + \len{\leaves\,t}$; and every scope in
+$\kw{scl}_n(s, ts)$ is $\kw{node}(a, b, n)$ with $s + 1 \le a$ and
+$b \le s + \sum_{t \in ts} \len{\leaves\,t}$.
+\leanref{\nm{synthScopes\_within}, \nm{synthScopesList\_within}}
+\end{lemma}
+\begin{proof}
+By mutual induction, following the definition. A leaf has no scopes. A
+node's own scope is $\kw{node}(s+1, s + \len{\leaves(\kw{node}\,cs)}, n)$,
+and its children's are within $s + 1$ and
+$s + \sum_{c \in cs} \len{\leaves\,c}$ by the hypothesis for the list, which
+is the same bound since
+$\len{\leaves(\kw{node}\,cs)} = \sum_{c \in cs} \len{\leaves\,c}$
+(\nm{leaves\_length\_node} \rlmc{Coverage}{49}, from \nm{leaves\_node}). For
+$t :: ts$, the scopes of $t$ are within $s + 1$ and $s + \len{\leaves\,t}$,
+and those of $ts$ within $s + \len{\leaves\,t} + 1$ and
+$s + \len{\leaves\,t} + \sum_{u \in ts}\len{\leaves\,u}$, both inside the
+bounds for $t :: ts$.
+\end{proof}
+
+\begin{lemma}[No sibling covers all \rlmc{Coverage}{84}]\label{lem:proper}
+If $ts$ has two or more trees and each holds a leaf, no scope
+$\kw{node}(a, b, m)$ in $\kw{scl}_n(s, ts)$ has $a = s + 1$ and
+$b = s + \sum_{t \in ts}\len{\leaves\,t}$.
+\leanref{\nm{synthScopesList\_proper}}
+\end{lemma}
+\begin{proof}
+Write $ts = t :: u :: us$. A scope from $t$ has
+$b \le s + \len{\leaves\,t}$ by \cref{lem:within}, which is less than the
+total because $u$ holds a leaf. A scope from $u :: us$ has
+$a \ge s + \len{\leaves\,t} + 1 > s + 1$, because $t$ holds a leaf.
+\end{proof}
+
+\begin{theorem}[Only the root speaks for the whole \rlmc{Coverage}{105}, \rlmc{Coverage}{157}]\label{thm:scopes}
+Let $\len l > \tb$, let $cs = \kw{map}\ \build_{k,\tau}\ (\splitf_k\,l)$, and
+let $N$ be its number of leaves. Then
+\begin{enumerate}[nosep]
+\item every synthesis below the root is scoped $\kw{node}(a, b, N)$ with
+  $1 \le a$, $b \le N$ and not $(a = 1 \wedge b = N)$: a proper part
+  of the chunks;
+\item the last scope of $\kw{rootScopes}(cs)$ is $\kw{root}(N)$, and it is
+  the only root scope.
+\end{enumerate}
+\leanref{\nm{phi\_scopes}, \nm{phi\_node\_scopes\_proper}}
+\end{theorem}
+\begin{proof}
+$\nm{phi\_scopes}$ proves both parts for any list of two or more children
+that each hold a leaf: (1) is \cref{lem:within} with $s = 0$ and
+\cref{lem:proper}; (2) holds because every scope of $\kw{scl}$ is a
+$\kw{node}$ by \cref{lem:within}, so filtering $\kw{rootScopes}(cs)$ for
+root scopes leaves only the last. The tree $\phi$ builds meets the
+hypotheses. Since $\len l > \tb \ge 1$, $\len l \ge 2$, so $\splitf_k(l)$
+has two or more pieces: one piece would be all of $l$ by
+\cref{thm:split}(1), yet shorter than $l$ by \cref{thm:split}(3)
+(\nm{two\_le\_length\_split} \rlmc{Coverage}{144}). Every piece is nonempty
+(\cref{lem:chunks}(3)), and the tree of a nonempty list holds a leaf
+(\nm{leaves\_ne\_nil\_of\_ne\_nil} \rlmc{Coverage}{138}), since its leaves
+concatenate to the list by \cref{thm:leaves}(1).
+\end{proof}
+
+For the demo's shape, a text of $100$ elements with $k = 2$ and $\tau = 30$,
+the scopes are
+\[ [\kw{node}(1,2,4),\ \kw{node}(3,4,4),\ \kw{root}(4)], \]
+checked by evaluation \rlmc{Coverage}{175}. The theorem fails if the bug is put
+back: with $\kw{nodeScope}$ scoping every node to all $n$ chunks, three of
+the proofs above no longer go through.
+
+\paragraph{What is not proved.}
+That $\kw{mapTree}$ makes its synthesis calls with exactly these scopes holds
+by construction, since both recurse over the same tree with the same
+$\kw{nodeScope}$, but it is not a theorem over the $\LLM$ operations
+$\phi$ sends; it is the same gap as the call count's (\cref{sec:limits}).
+Nor is the text of the prompts proved to say what the scope means: that is
+$\kw{synthesisInstruction}$ \rlmc{Combinators}{243}, read, not proved.
+
+%=============================================================================
 \section{Limitations and future work}\label{sec:limits}
 %=============================================================================
 
@@ -725,7 +898,8 @@ $250$\,ms apart.
   that $\phi$ sends exactly $1 + \len{\leaves} + s + 1$ $\LLM$ operations is
   checked on runs, not proved. A proof would count the operations of a
   computation by a handler and use Ele's fusion law for handlers through the
-  recursion.
+  recursion. The same proof would carry the synthesis scopes of
+  \cref{thm:scopes} from the tree to the calls.
 \item \textbf{Real models.} The accuracy bound (the paper's Theorem~3)
   concerns real models and is not addressed; neither is the cost bound,
   beyond counting calls. One real model has been run, Gemini 3.5
@@ -875,6 +1049,10 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:split}(1) & \nm{flatten\_split} & pq & \ref{lem:depth} & \nm{le\_depth} & pq\\
 \ref{thm:split}(2) & \nm{length\_split\_le} & pq & \ref{thm:pow} & \nm{leaves\_le\_pow}, \nm{sum\_le\_length\_mul} & pq\\
 \ref{thm:split}(3) & \nm{length\_lt\_of\_mem\_split} & pq & \ref{cor:thm1} & \nm{leaves\_le} & pq\\
+\ref{lem:within} & \nm{synthScopes\_within} & pq & \ref{lem:proper} & \nm{synthScopesList\_proper} & pq\\
+\ref{lem:within} & \nm{synthScopesList\_within} & pq & \ref{thm:scopes} & \nm{phi\_scopes} & pcq\\
+\S\ref{sec:coverage} & \nm{leaves\_length\_node} & pq & \ref{thm:scopes} & \nm{phi\_node\_scopes\_proper} & pcq\\
+\ref{thm:scopes} & \nm{two\_le\_length\_split} & pq & \ref{thm:scopes} & \nm{leaves\_ne\_nil\_of\_ne\_nil} & pq\\
 \bottomrule
 \end{tabular}
 \end{center}
