@@ -128,22 +128,60 @@ def combineAt (op : ComposeOp) (labelled : Bool) (n start : Nat) (cs : List (Tre
     (parts : List String) : String :=
   if op == .synth && labelled then labelParts n (spans start cs) parts else reduce op parts
 
-/-- MAP and REDUCE over the recursion tree, as a tree of fibers: a leaf makes
-its call; a node runs its children through `par`, then REDUCEs them, and a
-synthesis node that fits `τ` makes one call. Over the source (`n > 0`), the
-leaves are numbered from `start + 1` of `n`, so that each knows which chunk
-it reads and a synthesis knows what each result covers. -/
-def mapTree (opts : GenOptions) (op : ComposeOp) (τ : Nat) (si : String) (src : Input) (par : Par es)
-    (n : Nat) (start : Nat) : Tree Char → Pending es String
-  | .leaf piece => leaf opts op si src (String.ofList piece) (start + 1) n
-  | .node cs => do
-    let parts ← par ((cs.attach.zip (starts start cs)).map fun (⟨c, _⟩, s) =>
-      mapTree opts op τ si src par n s c)
-    let labelled := src == .source && n > 0
+/-- A generation site of the tree walk, before it is a prompt: what Φ asks
+the model, and nothing about how. -/
+inductive Call where
+  /-- A leaf reads chunk `i` of `n` (`n = 0` when the chunks are not
+  numbered). -/
+  | leaf (i n : Nat) (piece : String)
+  /-- A synthesis, scoped by `scope`, over its children's combined results. -/
+  | synth (scope : Scope) (input : String)
+  deriving BEq, Repr
+
+/-- How Φ makes a call: a leaf call (`leaf`) or a plain synthesis call
+(`subText`), each on a conversation of its own. -/
+def siteCall (opts : GenOptions) (op : ComposeOp) (si : String) (src : Input) : Call → Pending es String
+  | .leaf i n piece => leaf opts op si src piece i n
+  | .synth scope input => subText opts (synthesisInstruction si scope) input
+
+section Walk
+variable {m : Type → Type} [Monad m]
+
+mutual
+/-- MAP and REDUCE over the recursion tree, in any monad, with the calls
+abstract: a leaf makes its call; a node runs its children through `par`,
+then REDUCEs them, and a synthesis node that fits `τ` makes one call. Over
+the source (`labelled`), the leaves are numbered from `start + 1` of `n`, so
+that each knows which chunk it reads and a synthesis knows what each result
+covers. Φ runs it with `siteCall` in `Pending`; `Calls` runs it with a
+recorder, to prove which calls it makes. -/
+def mapTreeWith (call : Call → m String) (par : List (m String) → m (List String)) (op : ComposeOp)
+    (τ : Nat) (labelled : Bool) (n : Nat) : Nat → Tree Char → m String
+  | start, .leaf piece => call (.leaf (start + 1) n (String.ofList piece))
+  | start, .node cs => do
+    let parts ← par (mapChildren call par op τ labelled n start cs)
     let combined := combineAt op labelled n start cs parts
-    if op == .synth && combined.length ≤ τ then subText opts (synthesisInstruction si
-      (if labelled then nodeScope n start cs else .unlabelled)) combined
+    if op == .synth && combined.length ≤ τ then
+      call (.synth (if labelled then nodeScope n start cs else .unlabelled) combined)
     else pure combined
+
+/-- The walks of sibling subtrees, their leaves numbered one after another
+from `start + 1`. -/
+def mapChildren (call : Call → m String) (par : List (m String) → m (List String)) (op : ComposeOp)
+    (τ : Nat) (labelled : Bool) (n : Nat) : Nat → List (Tree Char) → List (m String)
+  | _, [] => []
+  | start, t :: ts =>
+    mapTreeWith call par op τ labelled n start t ::
+      mapChildren call par op τ labelled n (start + t.leaves.length) ts
+end
+
+end Walk
+
+/-- MAP and REDUCE over the recursion tree, as a tree of fibers: `mapTreeWith`
+with Φ's own calls. Over the source (`n > 0`) the chunks are numbered. -/
+def mapTree (opts : GenOptions) (op : ComposeOp) (τ : Nat) (si : String) (src : Input) (par : Par es)
+    (n : Nat) (start : Nat) (t : Tree Char) : Pending es String :=
+  mapTreeWith (siteCall opts op si src) par op τ (src == .source && n > 0) n start t
 
 /-- Φ: the answer for `p`, read as `src`. -/
 def phi (answer : Answer es α) (opts : GenOptions) (params : PlanParams) (si : String) (par : Par es)
@@ -153,8 +191,8 @@ def phi (answer : Answer es α) (opts : GenOptions) (params : PlanParams) (si : 
     let children := (split params.k p.toList).map (build params.k params.tau)
     -- Over the source, the leaves are the document's chunks, numbered 1 to n.
     let n := if src == .source then (children.map (·.leaves.length)).sum else 0
-    let parts ← par ((children.zip (starts 0 children)).map fun (c, s) =>
-      mapTree opts params.compose params.tau si src par n s c)
+    let parts ← par (mapChildren (siteCall opts params.compose si src) par params.compose params.tau
+      (src == .source && n > 0) n 0 children)
     let labelled := src == .source
     let synth := params.compose == .synth
     let evidence := if synth then combineAt .synth labelled n 0 children parts else combine params.compose parts

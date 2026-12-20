@@ -868,9 +868,13 @@ that the four leaves were in flight at once.
    and MCP both ways. What remains:
    - small `Log` and `Clock` effects (done: `Ele.Clock`, `Ele.Log`, with
      `Retry` and `Random`);
-   - a proof that `phi` makes exactly the calls the tree predicts, over the
-     `LLM` operations it sends (today: the leaves are proved, the calls are
-     counted on runs);
+   - a proof that `phi` makes exactly the calls the tree predicts. Done for
+     the tree walk at its call sites (`EleRlm.Calls`): run with a recorder,
+     the walk reads chunks 1 … n once each, in order, synthesises only at the
+     tree's nodes with the scopes `Coverage` proves, and makes at most
+     leaves + inner nodes calls. Still open: from call sites down to `LLM`
+     operations (a typed call may take several completions), and parallel
+     `par` (same calls, another order);
    - runs against more real models (Gemini done), and Jev for task detection (done: `RLM_DECIDER=jev`).
 
    Done: the combinators, planner and executor (`EleRlm`), with the
