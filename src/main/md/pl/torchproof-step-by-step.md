@@ -194,6 +194,7 @@ Next on the path: the same backend on Apple's GPU (MPS) in `Float32`. The tile l
 - [ProofFormer on libtorch](https://vwulf.github.io/ettuge/FP/proofformer-torch-literate/), literate pages whose numbers libtorch computes at build time: every lowering run on torch, training with torch's autograd, and the ProofFormer paper's exercises 8 (a faithful softmax) and 9 (rounding error of the Chebyshev inner product).
 - Write-ups of the two use cases: [ProofFormer on libtorch](torchproof-use-proofformer) and [Coursework on libtorch](torchproof-use-coursework).
 - The next layer down, kernels: [GPU Kernels with tileproof](tileproof-use-examples) and its paper, [tileproof](tileproof-paper.pdf) (PDF, draft).
+- The JAX counterpart: [jaxproof](jaxproof-paper.pdf) (PDF, draft), the same block traced to StableHLO and run on XLA through PJRT.
 - [Coursework on libtorch](https://vwulf.github.io/ettuge/FP/torchproof-course-literate/), Coursera's Mathematics for Machine Learning and NLP assignments redone with torchproof tensors: linear systems, eigenvectors, autodiff, regression, a two-layer network, logistic regression with cross-validation and CBOW word vectors, each checked against the course grader's own values.
 - [tch-rs](https://github.com/LaurentMazare/tch-rs), whose C shim torchproof binds.
 - [TorchLean](https://github.com/lean-dojo/TorchLean), the verified alternative: shape-indexed tensors and autograd with proved gradients.

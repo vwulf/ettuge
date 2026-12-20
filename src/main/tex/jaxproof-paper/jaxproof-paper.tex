@@ -1,0 +1,453 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\DeclareUnicodeCharacter{03B1}{\ensuremath{\alpha}}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the code, pinned to one commit.
+%   \src{path}{line} -> src/main/lean/path#Lline
+%   \nm{name}        -> a Lean name, in sans serif
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/7344eb4fad7dc37515487ca1e3ee4ccd67bcfe8b/src/main/lean/}
+\newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\nm[1]{\textsf{#1}}
+\emergencystretch=4em
+
+\lstdefinestyle{code}{basicstyle=\ttfamily\footnotesize,columns=fullflexible,
+  keepspaces=true,frame=single,framerule=0.3pt,rulecolor=\color{gray},
+  xleftmargin=1em,xrightmargin=1em,aboveskip=6pt,belowskip=6pt,
+  literate={ᵀ}{{$^\top$}}1 {→}{{$\to$}}1 {×}{{$\times$}}1 {α}{{$\alpha$}}1
+    {₁}{{$_1$}}1 {₂}{{$_2$}}1}
+\lstset{style=code}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\title{jaxproof: a Transformer Block Traced to StableHLO\\[2pt]
+\large and Run on XLA from Lean, with No Python}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+JAX runs a Python function by tracing it to StableHLO and handing the program
+to XLA through PJRT, XLA's plugin interface for devices. This paper does the
+same from Lean~4, for the ProofFormer transformer block, and adds a proof.
+\emph{jaxproof} is a fragment of StableHLO typed by shape, with a meaning over
+any scalar type written with ProofFormer's own vector operations, and a tensor
+backend whose operations build programs instead of computing. Running the
+block on that backend traces it. A theorem in core Lean says the traced
+program means exactly the applicative block that ProofFormer's theorems are
+about, for every width and every scalar type. A printer turns the program into
+MLIR text, hoisting every literal to a function argument so a program traced
+again with other weights compiles once. A 250-line C shim runs the text on
+XLA's CPU client through the PJRT C API, with OpenXLA's CPU plugin as the only
+dependency. Over 500 seeds, XLA agrees with the proved block and with
+ProofFormer's flat backend to $6.5\times10^{-16}$ relative, and a printer that
+prints one operation wrong fails every seed. The paper says which link is
+proved, which is tested, and what neither covers.
+\end{abstract}
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+The ProofFormer block \cite{proofformer} is a port to Lean of Laakkonen's
+transformer over applicative functors \cite{laakkonen}. It is written once
+against a small tensor interface, and runs on nested vectors (the proved
+code), on flat arrays, on libtorch through torchproof \cite{torchproof}, and
+as Triton kernels through tileproof \cite{tileproof}. jaxproof adds the other
+large ecosystem: XLA \cite{xla}, the compiler behind JAX \cite{jax}.
+
+JAX does not run a model operation by operation. It \emph{traces} it: each
+operation applied to a tracer records itself, and the record, lowered to
+StableHLO \cite{stablehlo}, is one program that XLA compiles and runs as a
+whole. jaxproof is that idea in Lean. Its tensors are programs, so running the
+block on them builds the block's program. Because the programs are terms of a
+small typed language with a meaning, the trace can be reasoned about: the
+program the block builds means the block, by a proof.
+
+The contributions:
+\begin{enumerate}[nosep]
+\item \nm{Hlo}, a fragment of StableHLO typed by shape, with a meaning
+  \nm{Hlo.eval} over any scalar type, and a backend that traces
+  (\cref{sec:hlo}).
+\item A proof that the traced block means ProofFormer's \nm{Block.run}
+  (\cref{sec:faithful}).
+\item A printer to MLIR text that hoists literals and shares repeated values
+  (\cref{sec:print}).
+\item A PJRT shim that runs the text on XLA from Lean with no Python, and
+  checks of XLA against the proved block (\cref{sec:run,sec:checks}).
+\end{enumerate}
+
+%=============================================================================
+\section{The tensor interface}\label{sec:iface}
+%=============================================================================
+
+ProofFormer's \nm{Backend T α} (\src{proofformer/ProofFormer/Tensor.lean}{61})
+has tensors \verb|T s| indexed by their shape $s$, with scalars in $\alpha$,
+and the seven operations a block needs: \nm{linear} ($xW^\top$),
+\nm{scores} ($qk^\top$), \nm{mix} ($av$), \nm{softmaxRows} (softmax of each
+row after dividing by a scale), \nm{add}, \nm{addBias} and \nm{relu}, with
+\nm{ofDense} and \nm{toDense} to load and read back. \nm{BlockT.run} is the
+block written once over it: queries, keys and values by \nm{linear}, then
+attention with a residual, then a two-layer MLP with a residual.
+
+The reference backend is \nm{Dense}: a tensor of shape $[n,d]$ is literally
+\verb|Vec n (Vec d α)|, and each operation is the generic ProofFormer one, so
+\nm{BlockT.run\_dense} (\src{proofformer/ProofFormer/Tensor.lean}{176}) proves
+that on \nm{Dense} the tensor block is \nm{Block.run}, the applicative block
+whose permutation equivariance and agreement with Mathlib's matrices
+ProofFormer proves. Any other backend is tied to the proved code by showing
+it computes what \nm{Dense} computes. For libtorch that link is a test; here
+most of it is a proof.
+
+%=============================================================================
+\section{A StableHLO fragment, typed by shape}\label{sec:hlo}
+%=============================================================================
+
+\begin{definition}[\src{jaxproof/JaxProof/Hlo.lean}{37}]
+\verb|Hlo α s| is the type of programs computing a tensor of shape $s$ with
+scalars in $\alpha$. Its constructors, one per StableHLO operation used:
+\end{definition}
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Constructor & Type & StableHLO\\
+\midrule
+\nm{lit} $x$ & $\mathrm{Dense}\,\alpha\,s\to\mathrm{Hlo}\,\alpha\,s$ & a function argument (\cref{sec:print})\\
+\nm{splat} $s$ $c$ & $\alpha\to\mathrm{Hlo}\,\alpha\,s$ & a scalar argument, \verb|broadcast_in_dim|\\
+\nm{add}, \nm{div}, \nm{max} & $s\times s\to s$ & \verb|add|, \verb|divide|, \verb|maximum|\\
+\nm{exp} & $s\to s$ & \verb|exponential|\\
+\nm{dotNT} & $[n,k]\times[m,k]\to[n,m]$ & \verb|dot_general|, contracting \verb|[1] x [1]|\\
+\nm{dotNN} & $[n,m]\times[m,d]\to[n,d]$ & \verb|dot_general|, contracting \verb|[1] x [0]|\\
+\nm{transpose} & $[n,m]\to[m,n]$ & \verb|transpose|, \verb|dims = [1, 0]|\\
+\nm{rowSum} & $[n,m]\to[n]$ & \verb|reduce| with \verb|add| over dimension 1\\
+\nm{bcastRow}, \nm{bcastCol} & $[o]\to[n,o]$, $[n]\to[n,m]$ & \verb|broadcast_in_dim|, \verb|dims = [1]|, \verb|[0]|\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Shapes are type indices, so a program that type checks has operands of the
+shapes StableHLO requires; the printer never infers or checks one.
+
+\begin{definition}[\nm{Hlo.eval}, \src{jaxproof/JaxProof/Hlo.lean}{79}]
+The meaning of a program, over any $\alpha$ with $+$, $\times$, $0$, $/$,
+$\max$ and $\exp$, is a \nm{Dense} tensor. Elementwise operations map over
+entries; for the rest, with $x=\mathrm{eval}\,a$ and $y=\mathrm{eval}\,b$,
+\begin{align*}
+\mathrm{eval}(\mathrm{dotNT}\,a\,b)_{ij} &= \textstyle\sum_{l} x_{il}\,y_{jl}, &
+\mathrm{eval}(\mathrm{dotNN}\,a\,b)_{ij} &= \textstyle\sum_{l} x_{il}\,y_{lj}, &
+\mathrm{eval}(\mathrm{rowSum}\,a)_{i} &= \textstyle\sum_{l} x_{il},
+\end{align*}
+where $\sum_l$ is ProofFormer's \nm{Vec.sumFn}, a left fold from $0$ in index
+order.
+\end{definition}
+
+The meaning is stated with the same vector operations ProofFormer's proved
+code uses, sums included, so it is not a second model of arithmetic that
+would need relating to the first. XLA may sum in another order; that is the
+one place XLA's \texttt{Float} results can differ from \nm{eval}'s
+(\cref{sec:checks}).
+
+\paragraph{The tracing backend.} The instance \nm{Backend (Hlo α) α}
+(\src{jaxproof/JaxProof/Hlo.lean}{120}) makes every operation a small
+program:
+\begin{lstlisting}
+linear w x        := transpose (dotNT w x)       -- (w xᵀ)ᵀ = x wᵀ
+scores q k        := dotNT q k
+mix a v           := dotNN a v
+softmaxRows sc a  := let e := exp (div a (splat _ sc))
+                     div e (bcastCol (rowSum e))
+addBias x b       := add x (bcastRow b)
+relu a            := max a (splat _ 0)
+\end{lstlisting}
+\nm{linear} is written as a transposed $wx^\top$ rather than $xw^\top$ because
+ProofFormer's \nm{linear} multiplies $w_{jl}x_{il}$ in that order, and over a
+general $\alpha$ multiplication need not commute. XLA folds the transpose into
+the dot. Running \nm{BlockT.run} on this backend does no arithmetic: it
+returns the block's program.
+
+%=============================================================================
+\section{The traced block means the proved block}\label{sec:faithful}
+%=============================================================================
+
+\begin{lemma}[one per operation, \src{jaxproof/JaxProof/Faithful.lean}{55}--\src{jaxproof/JaxProof/Faithful.lean}{101}]\label{lem:ops}
+For every operation $f$ of the interface, the meaning of the program $f$
+builds is $f$ on \nm{Dense}: for example
+$\mathrm{eval}(\mathrm{linear}\,w\,x)=\mathrm{linear}_{\mathrm{Dense}}(\mathrm{eval}\,w)(\mathrm{eval}\,x)$.
+\end{lemma}
+
+Most cases are a computation of entries. Two need a fact.
+\nm{mix} on \nm{Dense} is ProofFormer's \nm{mulMM}, which sums \emph{vectors}
+(each row of $v$ scaled by $a_{il}$), while \nm{dotNN}'s meaning sums the
+scalars of one column. They agree because reading entry $j$ commutes with the
+fold (\src{jaxproof/JaxProof/Faithful.lean}{36}):
+\[
+\Bigl(\textstyle\sum_{l<n} f_l\Bigr)_j=\textstyle\sum_{l<n} (f_l)_j,
+\]
+proved by induction on $n$ for a fold from any starting vector. \nm{add} and
+\nm{relu} are elementwise at every shape, and ProofFormer defines them by
+recursion on the shape, so their lemmas go by induction on $s$
+(\src{jaxproof/JaxProof/Faithful.lean}{77}, \src{jaxproof/JaxProof/Faithful.lean}{94}).
+\nm{softmaxRows} is a computation once the shared $e$ is unfolded: both sides
+are $\exp(a_{ij}/\mathit{sc})/\sum_l\exp(a_{il}/\mathit{sc})$.
+
+\begin{theorem}[\nm{eval\_run}, \src{jaxproof/JaxProof/Faithful.lean}{118}]
+For a block of traced weights and a traced input,
+$\mathrm{eval}(\mathrm{blk.run}\;\mathit{sc}\;\mathit{xs})=(\mathrm{evalBlock}\;\mathrm{blk}).\mathrm{run}\;\mathit{sc}\;(\mathrm{eval}\;\mathit{xs})$,
+the block on \nm{Dense}.
+\end{theorem}
+
+\begin{theorem}[\nm{eval\_run\_block}, \src{jaxproof/JaxProof/Faithful.lean}{126}]\label{thm:block}
+For any scalar type $\alpha$, any ProofFormer block of widths $d,k,h$, any
+scale and any $n$ tokens $\mathit{xs}$, the program traced by loading the
+block and the input as literals and running \nm{BlockT.run} means
+\[
+\mathrm{eval}\bigl((\mathrm{ofBlock}\;\mathrm{blk}).\mathrm{run}\;\mathit{sc}\;(\mathrm{lit}\;\mathit{xs})\bigr)
+=\mathrm{blk.run}\;(\mathrm{softmax}\;\mathit{sc})\;\mathrm{relu}\;\mathit{xs}.
+\]
+\end{theorem}
+\begin{proof}
+\nm{eval\_run} rewrites the left side to the block on \nm{Dense}, which is
+\nm{Block.run} by \nm{BlockT.run\_dense}.
+\end{proof}
+
+The proofs are core Lean, about 80 lines, with \verb|simp| doing the
+computations; \verb|#print axioms| lists only \nm{propext},
+\nm{Classical.choice} and \nm{Quot.sound}. So every theorem ProofFormer proves
+about \nm{Block.run} is a theorem about the meaning of the traced program.
+
+%=============================================================================
+\section{Printing}\label{sec:print}
+%=============================================================================
+
+\nm{Hlo.print} (\src{jaxproof/JaxProof/StableHLO.lean}{132}) turns a program
+into one \verb|func.func @main| in the StableHLO dialect, the text PJRT
+compiles in its \verb|mlir| format. Every value is \verb|f64|. Three choices
+shape it.
+
+\paragraph{Literals become arguments.} Each \nm{lit}, and the scalar of each
+\nm{splat}, is a function argument (\src{jaxproof/JaxProof/StableHLO.lean}{79}),
+listed in order with its shape and data. A program traced again with other
+weights, inputs or scale prints the same text, so XLA compiles the block once
+per set of widths. Equal literals, by shape and bits, share an argument; they
+are found by a hash of the bits, then compared.
+
+\paragraph{Repeated values are printed once.} A program is a tree, and the
+block's tree repeats subtrees: the input feeds the queries, keys, values and
+the residual, and the attention's residual sum feeds the MLP and the final
+sum. Each operation is printed with its operands' names, and an operation
+whose text was printed before gets the earlier name
+(\src{jaxproof/JaxProof/StableHLO.lean}{61}), so the module has every value
+once, as JAX's trace would. The block at $d=4$, $k=3$, $h=5$, $n=6$ prints
+with 27 operations.
+
+\paragraph{Exact constants.} Arguments travel as bits. The only constant
+left in the text, the zero a row sum starts from, prints as its 64 bits in
+hex, so nothing is rounded on the way. A \verb|#guard| pins the text of a row
+softmax:
+\begin{lstlisting}
+func.func @main(%arg0: tensor<2x3xf64>, %arg1: tensor<f64>) -> tensor<2x3xf64> {
+    %0 = stablehlo.broadcast_in_dim %arg1, dims = [] : (tensor<f64>) -> tensor<2x3xf64>
+    %1 = stablehlo.divide %arg0, %0 : tensor<2x3xf64>
+    %2 = stablehlo.exponential %1 : tensor<2x3xf64>
+    %3 = stablehlo.constant dense<0x0000000000000000> : tensor<f64>
+    %4 = stablehlo.reduce(%2 init: %3) applies stablehlo.add across dimensions = [1]
+           : (tensor<2x3xf64>, tensor<f64>) -> tensor<2xf64>
+    %5 = stablehlo.broadcast_in_dim %4, dims = [0] : (tensor<2xf64>) -> tensor<2x3xf64>
+    %6 = stablehlo.divide %2, %5 : tensor<2x3xf64>
+    return %6 : tensor<2x3xf64>
+}
+\end{lstlisting}
+
+%=============================================================================
+\section{Running on XLA without Python}\label{sec:run}
+%=============================================================================
+
+PJRT \cite{pjrt} is the C API through which JAX, PyTorch/XLA and others load
+a device's compiler and runtime as a plugin: \verb|GetPjrtApi| returns a table
+of functions to create a client, compile a program, move buffers and execute.
+jaxlib does not export it from its own library, but OpenXLA publishes its CPU
+client as a separate plugin, the \texttt{xla-cpu-pjrt} wheel on PyPI, built
+by XLA's own wheel scripts. The plugin depends only on the C and C++
+runtimes. A script fetches the wheel, checks its SHA-256 and unzips the
+plugin and \texttt{pjrt\_c\_api.h}; nothing in it is Python but the file
+format.
+
+The shim exports one function to Lean's FFI, \verb|jp_run|
+(\src{jaxproof/native/jaxproof-pjrt.c}{151}). On first use it
+loads the plugin and creates a client, then compiles the text, copies each
+argument in as an \verb|f64| buffer, executes, and copies the result out as a
+\verb|FloatArray|. Compiled executables are cached by their text, so the
+hoisting of \cref{sec:print} pays off. One detail is not in the header: the
+compile options are a serialized \verb|CompileOptionsProto|, and empty
+options leave the replica count at zero, which XLA rejects with a failed
+check. The shim passes six bytes setting one replica and one partition
+(\src{jaxproof/native/jaxproof-pjrt.c}{96}).
+
+\nm{Xla} (\src{jaxproof/JaxProof/Xla.lean}{66}) wraps a program as a tensor.
+Its operations are the tracing backend's, and its \nm{toDense} prints the
+program and runs it on XLA. \nm{toDense} is pure in the interface, so the run
+goes through \verb|implemented_by| and \verb|unsafeIO|, as torchproof's
+backend does; Lean's logic sees an opaque function and proves nothing about
+it. In exchange, ProofFormer's backend suite runs on XLA unchanged.
+
+%=============================================================================
+\section{Checks}\label{sec:checks}
+%=============================================================================
+
+\texttt{jaxproof-check} runs in CI on every change, with 500 seeds. The
+numbers below are from the cloud container (x86\_64, no GPU); differences are
+the largest entrywise difference, relative to the largest entry (at least 1).
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+Check & worst over 500 seeds\\
+\midrule
+Backend suite on XLA ($d=4$, $k=3$, $h=5$, $n=6$): \nm{toDense}$\circ$\nm{ofDense} & 0\\
+\quad rows of \nm{softmaxRows} sum to 1 & $4.4\times10^{-16}$\\
+\quad block vs \nm{Block.run}, the proved code & $4.4\times10^{-16}$\\
+\quad reversing the tokens reverses the output & $4.4\times10^{-16}$\\
+Random widths ($d,k\le40$, $h,n\le48$): XLA vs \nm{Hlo.eval} & $6.5\times10^{-16}$\\
+\quad XLA vs ProofFormer's \nm{Flat} backend & $6.5\times10^{-16}$\\
+\bottomrule
+\end{tabular}
+\caption{XLA against the proved block. \nm{Hlo.eval} and \nm{Flat} agree with
+each other exactly, as both sum in index order; XLA differs from them by its
+own summation order.}\label{tab:checks}
+\end{table}
+
+\paragraph{Do the checks catch a wrong printer?} A printer that prints
+\nm{max} as \verb|stablehlo.minimum| still produces a program that verifies
+and compiles, but ReLU is wrong. The check runs it on 24 seeds against
+\nm{Hlo.eval}; all 24 fail, and \texttt{jaxproof-check} fails if any mutant
+goes uncaught.
+
+\paragraph{Time.} A block with $d=32$, $k=16$, $h=64$ on 64 tokens, traced,
+printed, run on XLA and read back, takes about 4\,ms, of which about 2\,ms is
+printing; ProofFormer's \nm{Flat} backend takes 4--5\,ms. Compiling happens
+once and is excluded. At this size the trace and the copies dominate, so this
+says only that the path is not slow.
+
+%=============================================================================
+\section{What is proved and what is tested}\label{sec:proved}
+%=============================================================================
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Link & Status & Where\\
+\midrule
+Program shapes fit StableHLO's operand rules & type checked & \nm{Hlo}\\
+Traced program means \nm{Block.run}, any $\alpha$ & proved & \cref{thm:block}\\
+Printer prints each constructor as its operation & read, \verb|#guard|, mutation & \cref{sec:print,sec:checks}\\
+XLA computes \nm{eval} on \texttt{Float} & tested, 500 seeds & \cref{tab:checks}\\
+The shim and \verb|implemented_by| & trusted & \cref{sec:run}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The theorem is about meanings over any scalar type, so it carries no rounding:
+it says the program is the right program, not that XLA's \texttt{Float}
+evaluation is exact. A rounding analysis would be the same one ProofFormer
+would need for any backend. StableHLO has a written specification
+\cite{stablehlo} with an interpreter, unlike Triton's IR, so a proof that the
+printer is faithful to it is possible in principle; here it is tested.
+
+%=============================================================================
+\section{Limitations and next steps}\label{sec:limits}
+%=============================================================================
+
+\begin{description}[nosep,font=\normalfont\itshape]
+\item[Other devices.] The shim speaks PJRT, not XLA's CPU client in
+  particular, so the same printer and shim should drive XLA's CUDA plugin,
+  TPUs and other PJRT plugins. Only the CPU plugin is checked here, and it is
+  published for Linux only; on a Mac it would have to be built from source.
+\item[Training.] StableHLO has no automatic differentiation; JAX
+  differentiates before lowering. Gradients would be traced from
+  ProofFormer's tape as further programs.
+\item[Precision.] Everything is \verb|f64|. A \verb|bf16| or \verb|f32| path
+  would need tolerances like tileproof's Metal checks.
+\item[Kernels.] tileproof's tile IR could also print StableHLO, as a loop over
+  programs with dynamic slices, but that is not how XLA wants to see a
+  computation; the whole-array trace is.
+\end{description}
+
+%=============================================================================
+\section{Related work}
+%=============================================================================
+
+JAX \cite{jax} traces Python functions to XLA programs; jaxproof does the same
+from Lean for one interface, and adds the meaning and the proof. Its sibling
+torchproof \cite{torchproof} binds libtorch and ties it to the same block by
+tests, and tileproof \cite{tileproof} writes the block's kernels with proved
+memory accesses. Projects that run JAX models outside Python, such as ZML in
+Zig and gopjrt in Go, also drive XLA through PJRT plugins; jaxproof's shim
+follows the same route. TorchLean is a verified tensor library in Lean with
+proved gradients, closer to the semantics end than to the compiler end.
+
+%=============================================================================
+\section*{Declarations}
+%=============================================================================
+
+\paragraph{Code and checks.} The code is in the ettuge repository, under
+\texttt{src/main/lean/jaxproof}, with Lean~4.36.0 and OpenXLA's
+\texttt{xla-cpu-pjrt} 0.0.1 (PJRT C API 0.81). CI builds the package, which
+checks the proofs and the printer's \verb|#guard|, and runs
+\texttt{jaxproof-check} with 500 seeds. Links point to one commit.
+
+\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude
+Code, wrote the language, the proofs, the printer, the shim, the checks and
+this draft, following a plan agreed with the author. The author chose the
+direction (a JAX counterpart to torchproof on the roadmap, through StableHLO
+and PJRT, with no Python, using OpenXLA's published CPU plugin) and reviewed
+and merged each change. The proofs cited are checked by Lean; the prose is
+not.
+
+\begin{thebibliography}{99}
+\bibitem{laakkonen} T.~Laakkonen. \emph{Generalized Transformers from
+  Applicative Functors}. Cybercat Institute blog, 2025.
+  \url{https://cybercat.institute/2025/02/12/transformers-applicative-functors/}
+\bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
+  Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
+\bibitem{torchproof} V.~Srinivasan. \emph{torchproof: libtorch from Lean,
+  Checked against Proofs}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf}
+\bibitem{tileproof} V.~Srinivasan. \emph{tileproof: a Tile Language in Lean,
+  Printed as Triton and Metal}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/tileproof-paper.pdf}
+\bibitem{jax} J.~Bradbury, R.~Frostig, P.~Hawkins, M.~J.~Johnson, C.~Leary,
+  D.~Maclaurin, G.~Necula, A.~Paszke, J.~VanderPlas, S.~Wanderman-Milne and
+  Q.~Zhang. JAX: composable transformations of Python+NumPy programs, 2018.
+  \url{https://github.com/jax-ml/jax}
+\bibitem{xla} OpenXLA. \emph{XLA: an open-source machine learning compiler}.
+  \url{https://openxla.org/xla}
+\bibitem{stablehlo} OpenXLA. \emph{StableHLO specification}.
+  \url{https://openxla.org/stablehlo/spec}
+\bibitem{pjrt} OpenXLA. \emph{PJRT: a uniform device API}.
+  \url{https://openxla.org/xla/pjrt}
+\end{thebibliography}
+
+\end{document}

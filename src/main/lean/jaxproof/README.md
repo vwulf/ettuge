@@ -1,6 +1,8 @@
 # jaxproof: the ProofFormer block as StableHLO, run on XLA from Lean
 
-The JAX counterpart of [torchproof](../torchproof). torchproof runs the block on
+The JAX counterpart of [torchproof](../torchproof). The paper is
+[jaxproof](https://vwulf.github.io/ettuge/FP/jaxproof-paper.pdf) (PDF, draft;
+source in [`src/main/tex/jaxproof-paper`](../../tex/jaxproof-paper)). torchproof runs the block on
 libtorch's kernels; jaxproof traces it to **StableHLO**, the IR JAX lowers to,
 and runs it on **XLA** through the **PJRT C API**, the plugin interface JAX
 itself loads backends through. Lean prints the program, a small C shim hands it

@@ -803,9 +803,9 @@ reference. Coursework from two
 Coursera courses (linear algebra, calculus, regression, a two-layer network,
 sentiment analysis and word embeddings) is redone on torchproof as literate
 pages, each graded function checked against the grader's expected values
-while Lean elaborates the page. Still ahead, as an option, is a backend that
-traces the block to StableHLO and runs it through PJRT, which would reach
-TPUs.
+while Lean elaborates the page. A third, jaxproof \cite{jaxproof}, traces
+the block to StableHLO, proves the traced program means the proved block, and
+runs it on XLA through PJRT with no Python.
 
 %=============================================================================
 \section{Related work}
@@ -847,6 +847,9 @@ each change. The proofs cited are checked by Lean; the prose is not.
 \bibitem{laakkonen} T.~Laakkonen. \emph{Generalized Transformers from
   Applicative Functors}. Cybercat Institute blog, 2025.
   \url{https://cybercat.institute/2025/02/12/transformers-applicative-functors/}
+\bibitem{jaxproof} V.~Srinivasan. \emph{jaxproof: a Transformer Block Traced
+  to StableHLO and Run on XLA from Lean}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/jaxproof-paper.pdf}
 \bibitem{proofs} V.~Srinivasan. \emph{The Proofs behind torchproof, in
   Mathematical Notation}. Draft, 2026.
   \url{https://vwulf.github.io/ettuge/FP/torchproof-proofs.pdf}
