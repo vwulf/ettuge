@@ -115,6 +115,12 @@ def starts (start : Nat) : List (Tree Char) → List Nat
 def spans (start : Nat) (ts : List (Tree Char)) : List (Nat × Nat) :=
   (starts start ts).zip ts |>.map fun (s, t) => (s + 1, s + t.leaves.length)
 
+/-- The scope of a synthesis at a node whose leaves are numbered from
+`start + 1`, out of `n`: the chunks under it, and no more. `Coverage` proves
+that, below the root, this is never all `n` chunks. -/
+def nodeScope {α : Type} (n start : Nat) (cs : List (Tree α)) : Scope :=
+  .node (start + 1) (start + (Tree.node cs).leaves.length) n
+
 /-- How a node combines its children's results: REDUCE, except that a
 synthesis over the source puts each result under the chunks it covers
 (`labelParts`), out of `n` chunks in all. -/
@@ -136,7 +142,7 @@ def mapTree (opts : GenOptions) (op : ComposeOp) (τ : Nat) (si : String) (src :
     let labelled := src == .source && n > 0
     let combined := combineAt op labelled n start cs parts
     if op == .synth && combined.length ≤ τ then subText opts (synthesisInstruction si
-      (if labelled then .node (start + 1) (start + (Tree.node cs).leaves.length) n else .unlabelled)) combined
+      (if labelled then nodeScope n start cs else .unlabelled)) combined
     else pure combined
 
 /-- Φ: the answer for `p`, read as `src`. -/
