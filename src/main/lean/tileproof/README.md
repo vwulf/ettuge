@@ -63,7 +63,8 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   `other = 0`); `rowSum`/`rowMax` are `tt.reduce` with `arith.addf`/`maxnumf`;
   a `for` is an `scf.for` whose `iter_args` are the tiles the body updates.
   Float constants print as their 64 bits, so any literal is exact.
-- `TileProof/Metal.lean`: the Metal Shading Language emitter (T8, below).
+- `TileProof/Metal.lean`, `TileProof/MetalFast.lean`: the Metal Shading
+  Language emitters (T8, below), plain and fast.
   `TileProofMetal/Run.lean`, `native/tileproof-metal.m`, `MetalMain.lean`:
   `tileproof-metal`, which compiles the printed kernels and runs them on an
   Apple GPU from Lean.
@@ -305,47 +306,107 @@ over the FFI. It replays every case's launches on the GPU, the same launches
 ```
 scripts/build-metal-shim.sh                  # .lake/metal/libtileproofmetal.dylib
 lake build tileproof-metal
-.lake/build/bin/tileproof-metal 500 out      # SEEDS DIR [THREADS]; writes out/kernels.metal
+.lake/build/bin/tileproof-metal 500 out      # SEEDS DIR [THREADS]; writes out/kernels{,-fast}.metal
 ```
 
-Results on an M1 (8-core GPU), 500 seeds of every suite, 256 threads per
-threadgroup (and the same results with 1 and 32):
+### Two printers
 
-| Suite | GPU vs Lean interpreter | GPU vs reference |
-| --- | --- | --- |
-| ProofFormer block | 1.3e-6 | 1.3e-6 |
-| vadd, axpy, relu2d, clamp, outer, transpose, diff | ≤ 1.4e-7 | ≤ 1.4e-7 |
-| matmul | 1.2e-6 | 1.2e-6 |
-| rowStats | 2.1e-7 | 2.1e-7 |
-| rowSoftmax, softmaxLoop | ≤ 7.2e-8 | ≤ 7.2e-8 |
-| layerNorm | 7.0e-7 | 7.0e-7 |
-| sqErr | 2.7e-7 | 2.7e-7 |
-| linearBiasRelu | 1.1e-6 | 1.1e-6 |
-| attentionRes | 1.5e-7 | 1.5e-7 |
+`TileProof/Metal.lean` is the plain printer: every operation its own pass over
+threadgroup memory with a barrier, sums in the interpreter's order, easy to read
+against the interpreter. `TileProof/MetalFast.lean` reads the same IR, keeps the
+same memory model and block masks, and does much less work:
 
-These are Float32 rounding (2⁻²⁴ ≈ 6e-8 a step). Mutation checks: letting the
-printed key mask through 16 more columns fails 155 comparisons over 24 seeds,
-up to 1.9 off; printing no threadgroup barriers (a race) failed 296 in one run, some by `∞`.
+- **Fusion.** Loads, arithmetic, `exp`, `relu`, `sqrt`, `maskCols`, transposes,
+  constants and scalars aren't materialised: each is an expression of the lane
+  it's read at, so a whole tree is one loop, written straight into its block or
+  its tile. `out[…] := exp (x[…] - m) / l` is one pass with no temporary. Only
+  `dot`, `dotT` and the row reductions materialise their results.
+- **The matrix hardware.** A product whose dimensions are multiples of 8 runs
+  on `simdgroup_float8x8` with `simdgroup_multiply_accumulate`, each SIMD group
+  taking some of the 8 × 8 blocks of the result; `dotT` loads its right operand
+  transposed. Other shapes use a scalar loop.
+- **Accumulators in registers.** A tile that a loop updates only by
+  `x := x + dot a b` stays in SIMD-group registers for the whole loop: loaded
+  once before it, stored once after (`matmul`, the three `linear`s).
+- **Unmasked blocks straight from device memory.** A product's operand that is
+  a block of a matrix is loaded into the matrix hardware directly when the
+  block lies wholly inside the matrix (a uniform branch per program), and
+  staged through threadgroup memory with its mask only at the edges.
+- **Row reductions over SIMD groups**: one SIMD group per row, 32 lanes over
+  the columns, then `simd_sum` or `simd_max`.
 
-Timings, the kernel on the GPU against the same computation as plain Lean
-loops over `FloatArray` on one CPU core (Float64):
+A fast kernel is printed for a number of SIMD groups and launched with exactly
+32 times that many threads. Its sums run in another order from the
+interpreter's (blocks of 8, 32 partial sums), so it differs from it by
+rounding, which the checks measure like the plain printer's.
 
-| Kernel | Shape | CPU | GPU, one dispatch | GPU with copies | Speed-up |
-| --- | --- | --- | --- | --- | --- |
-| vadd | N = 2²⁰ | 4.3 ms | 0.27 ms | 5.4 ms | 16× |
-| matmul | 512 × 512 × 512 | 480 ms | 2.3 ms | 7.0 ms | 207× |
-| softmaxLoop | 512 × 2048 | 26 ms | 0.85 ms | 3.4 ms | 31× |
-| attentionRes | N = M = 1024, K = D = 32 | 240 ms | 2.7 ms | 8.5 ms | 89× |
+### Results
 
-"With copies" includes rounding the matrices to `float`, the shared buffers
-and the copy back. The CPU side is one core and 64-bit, so this is a
-sanity check that the kernels use the GPU, not a benchmark; the printer isn't
-tuned yet (below).
+On an M1 (8-core GPU), 500 seeds of every suite, 256 threads per threadgroup,
+both printers; the fast one also over 100 seeds at 32, 64, 128, 512 and 1024
+threads, and the plain one at 1 and 32, with every comparison within `1e-5`:
+
+| Suite | plain vs interpreter | plain vs reference | fast vs interpreter | fast vs reference |
+| --- | --- | --- | --- | --- |
+| ProofFormer block | 1.3e-6 | 1.3e-6 | 1.5e-6 | 1.5e-6 |
+| vadd, axpy, relu2d, clamp, outer, transpose, diff | ≤ 1.4e-7 | ≤ 1.4e-7 | ≤ 1.1e-7 | ≤ 1.1e-7 |
+| matmul | 1.2e-6 | 1.2e-6 | 1.7e-6 | 1.7e-6 |
+| rowStats | 2.1e-7 | 2.1e-7 | 1.8e-7 | 1.8e-7 |
+| rowSoftmax, softmaxLoop | ≤ 7.2e-8 | ≤ 7.2e-8 | ≤ 7.2e-8 | ≤ 7.2e-8 |
+| layerNorm | 7.0e-7 | 7.0e-7 | 7.1e-7 | 7.1e-7 |
+| sqErr | 2.7e-7 | 2.7e-7 | 2.2e-7 | 2.2e-7 |
+| linearBiasRelu | 1.1e-6 | 1.1e-6 | 1.7e-6 | 1.7e-6 |
+| attentionRes | 1.5e-7 | 1.5e-7 | 1.5e-7 | 1.5e-7 |
+
+These are Float32 rounding (2⁻²⁴ ≈ 6e-8 a step). Mutation checks over 24
+seeds, each caught:
+
+| Mutation | Printer | Failed comparisons | Worst |
+| --- | --- | --- | --- |
+| key mask lets 16 more columns through | plain | 155 | 1.9 |
+| no threadgroup barriers (a race) | plain | 296 | ∞ |
+| key mask lets 16 more columns through | fast | 155 | 1.9 |
+| no threadgroup barriers | fast | 162 | ∞ |
+| "wholly inside the matrix" always true | fast | 117 | 8.6e9 |
+| `dotT`'s operand not transposed | fast | 116 | 9.3 |
+| register accumulators never stored back | fast | 120 | 2.7 |
+
+### Timings
+
+One dispatch on the GPU (the best of five runs of 20, so the clock has ramped
+up) against the same computation as plain Lean loops over `FloatArray` on one
+CPU core (Float64). Plain kernels at 256 threads; the fast ones at the best of
+64 to 1024 threads, every run checked against the reference (`1e-4` here: the
+sums are 512 and 2048 terms long). Where the plain printer has no time, its
+kernel at those block sizes needs more than 32 KiB of threadgroup memory.
+
+| Kernel | Shape | CPU | GPU, plain | GPU, fast (threads) | Fast vs plain | Fast vs CPU |
+| --- | --- | --- | --- | --- | --- | --- |
+| vadd | N = 2²⁰ | 4.2 ms | 0.27 ms | 0.20 ms (256) | 1.4× | 21× |
+| matmul, 16³ blocks | 512³ | 480 ms | 1.8 ms | 0.32 ms (64) | 5.8× | 1,500× |
+| matmul, 32³ blocks | 512³ | 510 ms | 1.8 ms | 0.23 ms (128) | 7.7× | 2,200× |
+| matmul, 64 × 64 × 16 blocks | 512³ | 510 ms | — | 0.28 ms (256) | — | 1,800× |
+| MPSMatrixMultiplication (Apple's) | 512³ | | | 0.22–0.28 ms | | |
+| softmaxLoop, 16 × 16 blocks | 512 × 2048 | 46 ms | 0.78 ms | 0.59 ms (512) | 1.3× | 78× |
+| softmaxLoop, 4 × 128 blocks | 512 × 2048 | 41 ms | 0.80 ms | 0.29 ms (128) | 2.8× | 140× |
+| attentionRes, 16-row blocks | N = M = 1024, K = D = 32 | 260 ms | 2.5 ms | 0.91 ms (256) | 2.7× | 280× |
+| attentionRes, 32-row blocks | N = M = 1024, K = D = 32 | 270 ms | — | 0.57 ms (512) | — | 480× |
+
+The fast `matmul` at 32³ blocks runs at about 1.2 TFLOP/s, level with Apple's
+own `MPSMatrixMultiplication` on the same 512³ product, which the shim times on
+the same buffers. `vadd` moves 12 MB in 0.2 ms, about 60 GB/s, near the M1's
+memory bandwidth. The 16 × 16 `softmaxLoop` launches only 32 programs for
+eight GPU cores; with 4-row blocks it has 128 and runs twice as fast. Launching
+the kernels with their copies (rounding to `float`, the shared buffers, the copy
+back) takes 2–5 ms on top, which a caller keeping its data on the GPU wouldn't
+pay.
 
 What is checked where: on a Mac, `tileproof-metal` (compile, run, compare,
-time). In CI (Linux, no GPU), `tileproof-check` prints every kernel as Metal to
-`out/kernels.metal`, within the threadgroup-memory limit, and a build-time
-`#guard` prints two; nothing in CI compiles or runs the MSL.
+time, for both printers). In CI (Linux, no GPU), `tileproof-check` prints every
+kernel with both printers to `out/kernels.metal` and `out/kernels-fast.metal`,
+within the threadgroup-memory limit, and build-time `#guard`s print two kernels
+with each (the fast one for one SIMD group and for sixteen, with `linear`'s
+accumulator in registers); nothing in CI compiles or runs the MSL.
 
 ## Not yet
 
@@ -361,11 +422,10 @@ time). In CI (Linux, no GPU), `tileproof-check` prints every kernel as Metal to
   what the farm's checks measure.
 - **Launching the cubins.** A CUDA driver shim (`cuModuleLoadData`,
   `cuLaunchKernel`) to run them from Lean needs an NVIDIA GPU to test.
-- **Fast Metal kernels.** The Metal printer is written for being plainly
-  right, not for speed: every tile is in threadgroup memory, every operation is
-  its own pass with a barrier, a statement's result is copied into its tile,
-  and `dot` is a scalar loop rather than `simdgroup_matrix`. Fusing elementwise
-  chains, keeping tiles in registers and using the 8 × 8 SIMD-group matrices
-  are the next steps.
+- **Faster Metal still.** The fast printer's block sizes and thread counts are
+  tuned by hand in the timings; an autotuner over both, choosing per kernel
+  and shape as Triton's does, is next. Half-precision tiles
+  (`simdgroup_half8x8`) and keeping tiles other than accumulators in registers
+  would go further.
 - **Metal in CI.** GitHub's macOS runners have no GPU to run on, so
   `tileproof-metal` runs only on a Mac; CI checks that every kernel prints.

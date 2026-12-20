@@ -87,6 +87,7 @@ jobs:
           path: |
             src/main/lean/tileproof/out/kernels.py
             src/main/lean/tileproof/out/kernels.metal
+            src/main/lean/tileproof/out/kernels-fast.metal
             src/main/lean/tileproof/out/ttir/
             src/main/lean/tileproof/out/ttir-opt/
             src/main/lean/tileproof/out/cubin/

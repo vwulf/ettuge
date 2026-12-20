@@ -166,3 +166,62 @@ lean_obj_res tp_metal_launch(b_lean_obj_arg src, b_lean_obj_arg fn, b_lean_obj_a
     return lean_io_result_mk_ok(pair);
   }
 }
+
+#import <MetalPerformanceShaders/MetalPerformanceShaders.h>
+
+// `mpsMatmul (a b : @& FloatArray) (n k m reps : UInt32) : IO (FloatArray × Float)`:
+// `a b` for `a : n × k`, `b : k × m` with Apple's MPSMatrixMultiplication, the
+// baseline the printed matmul is timed against. Returns the product and the
+// GPU time of one multiplication over `reps`.
+lean_obj_res tp_mps_matmul(b_lean_obj_arg a, b_lean_obj_arg b, uint32_t n, uint32_t k, uint32_t m,
+                           uint32_t reps, lean_obj_arg unit) {
+  (void)unit;
+  @autoreleasepool {
+    id<MTLDevice> dev = device_();
+    if (!dev) return io_error(@"no Metal device");
+    if (lean_sarray_size(a) != (size_t)n * k || lean_sarray_size(b) != (size_t)k * m)
+      return io_error(@"mpsMatmul: shapes don't match the data");
+    if (reps == 0) reps = 1;
+    id<MTLBuffer> ba = [dev newBufferWithLength:(size_t)n * k * 4 options:MTLResourceStorageModeShared];
+    id<MTLBuffer> bb = [dev newBufferWithLength:(size_t)k * m * 4 options:MTLResourceStorageModeShared];
+    id<MTLBuffer> bc = [dev newBufferWithLength:(size_t)n * m * 4 options:MTLResourceStorageModeShared];
+    const double* da = lean_float_array_cptr(a);
+    const double* db = lean_float_array_cptr(b);
+    float* fa = (float*)[ba contents];
+    float* fb = (float*)[bb contents];
+    for (size_t i = 0; i < (size_t)n * k; i++) fa[i] = (float)da[i];
+    for (size_t i = 0; i < (size_t)k * m; i++) fb[i] = (float)db[i];
+    MPSMatrix* ma = [[MPSMatrix alloc] initWithBuffer:ba descriptor:
+      [MPSMatrixDescriptor matrixDescriptorWithRows:n columns:k rowBytes:k * 4 dataType:MPSDataTypeFloat32]];
+    MPSMatrix* mb = [[MPSMatrix alloc] initWithBuffer:bb descriptor:
+      [MPSMatrixDescriptor matrixDescriptorWithRows:k columns:m rowBytes:m * 4 dataType:MPSDataTypeFloat32]];
+    MPSMatrix* mc = [[MPSMatrix alloc] initWithBuffer:bc descriptor:
+      [MPSMatrixDescriptor matrixDescriptorWithRows:n columns:m rowBytes:m * 4 dataType:MPSDataTypeFloat32]];
+    MPSMatrixMultiplication* mul = [[MPSMatrixMultiplication alloc] initWithDevice:dev
+      transposeLeft:NO transposeRight:NO resultRows:n resultColumns:m interiorColumns:k alpha:1 beta:0];
+    // Warm up, then time `reps` multiplications in one command buffer.
+    for (int pass = 0; pass < 2; pass++) {
+      id<MTLCommandBuffer> cb = [queue_() commandBuffer];
+      uint32_t count = pass == 0 ? 1 : reps;
+      for (uint32_t r = 0; r < count; r++)
+        [mul encodeToCommandBuffer:cb leftMatrix:ma rightMatrix:mb resultMatrix:mc];
+      [cb commit];
+      [cb waitUntilCompleted];
+      if (cb.status != MTLCommandBufferStatusCompleted)
+        return io_error([NSString stringWithFormat:@"MPS matmul failed: %@", cb.error]);
+      if (pass == 1) {
+        double secs = (cb.GPUEndTime - cb.GPUStartTime) / reps;
+        size_t nc = (size_t)n * m;
+        lean_object* out = lean_alloc_sarray(sizeof(double), nc, nc);
+        double* d = lean_float_array_cptr(out);
+        const float* f = (const float*)[bc contents];
+        for (size_t i = 0; i < nc; i++) d[i] = (double)f[i];
+        lean_object* pair = lean_alloc_ctor(0, 2, 0);
+        lean_ctor_set(pair, 0, out);
+        lean_ctor_set(pair, 1, lean_box_float(secs));
+        return lean_io_result_mk_ok(pair);
+      }
+    }
+    return io_error(@"unreachable");
+  }
+}
