@@ -30,5 +30,4 @@ ettuge ತಾಣದ "Read the Verse" ಬರಹಗಳು, ಪಿಂಗಳ ಮತ�
 ## Notes
 
 - This script was `src/main/lean/ele/EleTts/radio.txt` (and `radio.kn.txt`) before December 2026.
-- The Spotify descriptions currently link the ettuge home page; the link above goes to the Read the Verse thread.
 - Words coined for the Kannada script: [Podcast Scripts](https://vwulf.github.io/ettuge/kannaDa/wordcoining/podcasts).

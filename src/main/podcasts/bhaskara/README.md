@@ -7,9 +7,7 @@ Essay: [Read the Verse, Almost: A Surreal Take on Bhāskara's 0/0](https://vwulf
 | | English | ಎಲ್ಲರಕನ್ನಡ |
 |---|---|---|
 | Script | [bhaskara.txt](bhaskara.txt) | [bhaskara.kn.txt](bhaskara.kn.txt) |
-| Spotify | not voiced yet | not voiced yet |
-
-An earlier English episode on the same essay, not made from this script: [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) (43 min 58 s, Dec 9, 2026).
+| Spotify | [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) (20 min 19 s; first posted Dec 9, 2026) | [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) (26 min 10 s, Dec 19, 2026) |
 
 ## Description
 
@@ -31,4 +29,6 @@ ettuge ತಾಣದ ಬರಹ "Read the Verse, Almost: A Surreal Take on Bhāska
 
 ## Notes
 
+- The English episode keeps the Spotify link, title and date of an earlier 44-minute episode on the same essay; its audio and description are now this script's (replaced Dec 19, 2026). Its Spotify description also links the paper.
+- The Kannada episode reuses the English episode's cover art.
 - Words coined for the Kannada script: [Podcast Scripts](https://vwulf.github.io/ettuge/kannaDa/wordcoining/podcasts).

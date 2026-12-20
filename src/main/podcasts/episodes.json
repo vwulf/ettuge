@@ -4,7 +4,7 @@
     "spotify_id": "6T5ZixK4IqO6KSfdrGF1aJ",
     "url": "https://open.spotify.com/show/6T5ZixK4IqO6KSfdrGF1aJ"
   },
-  "checked": "2026-12-17",
+  "checked": "2026-12-19",
   "podcasts": [
     {
       "slug": "pingala",
@@ -62,7 +62,8 @@
       "essay": "https://vwulf.github.io/ettuge/FP/bhaskara-read-the-verse",
       "scripts": { "en": "bhaskara/bhaskara.txt", "kn": "bhaskara/bhaskara.kn.txt" },
       "episodes": [
-        { "lang": "en", "script": null, "title": "A surreal take on Bhaskara's 0/0", "spotify_id": "7a9NGdFSGnKwvaV68JnzlJ", "length": "43:58", "released": "2026-12-09" }
+        { "lang": "en", "script": "en", "title": "A surreal take on Bhaskara's 0/0", "spotify_id": "7a9NGdFSGnKwvaV68JnzlJ", "length": "20:19", "released": "2026-12-09" },
+        { "lang": "kn", "script": "kn", "title": "ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ", "spotify_id": "1a9PZ0zREPHHCqbsuZhDBO", "length": "26:10", "released": "2026-12-19" }
       ]
     }
   ]

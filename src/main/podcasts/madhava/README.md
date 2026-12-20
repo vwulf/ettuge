@@ -26,5 +26,4 @@ ettuge ತಾಣದ ಬರಹ "Read the Verse: ಮಾಧವನ ಸುತ್ತ�
 ## Notes
 
 - The English episode keeps the Spotify link and date of an earlier 41-minute "Madhava's Pi"; its audio and description are now this script's.
-- The Spotify descriptions currently link the ettuge home page; the link above goes to the essay.
 - Words coined for the Kannada script: [Podcast Scripts](https://vwulf.github.io/ettuge/kannaDa/wordcoining/podcasts).
