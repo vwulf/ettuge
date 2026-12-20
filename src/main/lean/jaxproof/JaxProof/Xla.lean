@@ -43,6 +43,11 @@ def runPrinted (p : Printed) : IO FloatArray := do
   | some r => return r
   | none => throw (IO.userError "the program returned nothing")
 
+/-- Run printed programs; every result, row-major. -/
+def runPrintedMany (p : Printed) : IO (Array FloatArray) := do
+  let dims := p.args.map fun (s, _) => s.toArray.map (·.toUInt64)
+  runRaw (← pluginPath) p.text (p.args.map (·.2)) dims
+
 /-- Run a program on XLA. -/
 def run {s : List Nat} (h : Hlo Float s) : IO (Dense Float s) := do
   let r ← runPrinted h.print

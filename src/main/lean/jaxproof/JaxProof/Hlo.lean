@@ -17,6 +17,9 @@ block needs, one for one:
 | `transpose a` | `stablehlo.transpose`, `dims = [1, 0]` |
 | `rowSum a` | `stablehlo.reduce` with `stablehlo.add` over dimension 1 |
 | `bcastRow b`, `bcastCol v` | `stablehlo.broadcast_in_dim`, `dims = [1]` and `[0]` |
+| `mul`, `sub`, `sqrt` | `stablehlo.multiply`, `subtract`, `sqrt` |
+| `selectPos x g` | `stablehlo.compare GT` with zero, then `stablehlo.select` |
+| `sum0 a` | `stablehlo.reduce` with `stablehlo.add` over dimension 0 |
 
 Shapes are in the types, so a program that type checks has operands of the
 shapes StableHLO requires: the printer never has to infer or check one.
@@ -47,6 +50,14 @@ inductive Hlo (α : Type) : List Nat → Type where
   | rowSum {n m : Nat} : Hlo α [n, m] → Hlo α [n]
   | bcastRow {n o : Nat} : Hlo α [o] → Hlo α [n, o]
   | bcastCol {n m : Nat} : Hlo α [n] → Hlo α [n, m]
+  -- For gradients and optimisers (`JaxProof.Grad`):
+  | mul {s : List Nat} : Hlo α s → Hlo α s → Hlo α s
+  | sub {s : List Nat} : Hlo α s → Hlo α s → Hlo α s
+  | sqrt {s : List Nat} : Hlo α s → Hlo α s
+  /-- `selectPos x g`: `g` where `x > 0`, else `0` (ReLU's derivative). -/
+  | selectPos {s : List Nat} : Hlo α s → Hlo α s → Hlo α s
+  /-- Sum over the first dimension. -/
+  | sum0 {n : Nat} {s : List Nat} : Hlo α (n :: s) → Hlo α s
 
 /-! ## Elementwise operations on dense tensors of any shape -/
 
@@ -68,12 +79,25 @@ def splat (c : α) : (s : List Nat) → Dense α s
   | [] => c
   | _ :: s => pure (splat c s)
 
+/-- The sum over the first dimension, from `0` upwards in index order. -/
+def sum0 [Add α] [Zero α] {n : Nat} (s : List Nat) (x : Vec n (Dense α s)) : Dense α s :=
+  Fin.foldl n (fun acc i => map2 (· + ·) s acc (x.get i)) (splat 0 s)
+
 end DenseOps
+
+/-- The scalar operations gradients and optimisers need beyond the forward
+block's: subtraction, square root, and a test for `x > 0`. -/
+class GradOps (α : Type) where
+  sub : α → α → α
+  sqrt : α → α
+  pos : α → Bool
+
+instance : GradOps Float := ⟨(· - ·), Float.sqrt, (· > 0)⟩
 
 /-! ## Meaning -/
 
 namespace Hlo
-variable {α : Type} [Add α] [Mul α] [Zero α] [Div α] [Max α] [Exp α]
+variable {α : Type} [Add α] [Mul α] [Zero α] [Div α] [Max α] [Exp α] [GradOps α]
 
 /-- What a program computes. -/
 def eval : {s : List Nat} → Hlo α s → Dense α s
@@ -103,6 +127,12 @@ def eval : {s : List Nat} → Hlo α s → Dense α s
   | _, .bcastCol v =>
     let x : Vec _ α := eval v
     Vec.ofFn fun i => Vec.ofFn fun _ => x.get i
+  | s, .mul a b => DenseOps.map2 (· * ·) s (eval a) (eval b)
+  | s, .sub a b => DenseOps.map2 GradOps.sub s (eval a) (eval b)
+  | s, .sqrt a => DenseOps.map GradOps.sqrt s (eval a)
+  | s, .selectPos x g =>
+    DenseOps.map2 (fun x g => if GradOps.pos x then g else 0) s (eval x) (eval g)
+  | _, .sum0 (s := s) a => DenseOps.sum0 s (eval a)
 
 end Hlo
 
@@ -117,7 +147,7 @@ def softmaxRowsHlo {α : Type} {n m : Nat} (scale : α) (a : Hlo α [n, m]) : Hl
 /-- Every `Backend` operation as a StableHLO program. Running `BlockT.run` on
 this backend does no arithmetic: it builds the block's program. `toDense` is the
 program's meaning, `eval`; the XLA runner gives the same program to XLA. -/
-instance backend {α : Type} [Add α] [Mul α] [Zero α] [Div α] [Max α] [Exp α] :
+instance backend {α : Type} [Add α] [Mul α] [Zero α] [Div α] [Max α] [Exp α] [GradOps α] :
     Backend (Hlo α) α where
   ofDense x := .lit x
   toDense x := x.eval

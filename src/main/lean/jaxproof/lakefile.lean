@@ -15,7 +15,7 @@ lean_lib ProofFormerCore where
   srcDir := ".." / "proofformer"
   roots := #[`ProofFormer.Tensor]
   globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Tensor,
-    `ProofFormer.TensorSuite].map .one
+    `ProofFormer.TensorSuite, `ProofFormer.Autodiff].map .one
 
 @[default_target]
 lean_lib JaxProof where
