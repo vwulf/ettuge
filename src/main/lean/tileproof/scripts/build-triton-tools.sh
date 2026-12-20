@@ -44,6 +44,11 @@ target_link_libraries(tileproof-llvm PRIVATE
   LLVMIRReader
   LLVMLinker
   LLVMPasses
+  LLVMipo
+  LLVMScalarOpts
+  LLVMVectorize
+  LLVMInstCombine
+  LLVMCodeGen
   LLVMNVPTXCodeGen
   LLVMNVPTXDesc
   LLVMNVPTXInfo

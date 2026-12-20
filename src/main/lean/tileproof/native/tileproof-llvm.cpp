@@ -46,6 +46,7 @@
 #include "triton/Dialect/TritonNvidiaGPU/IR/Dialect.h"
 #include "triton/Tools/LLVMOptions.h"
 #include "llvm/IR/IRBuilder.h"
+#include "llvm/InitializePasses.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/LegacyPassManager.h"
@@ -345,6 +346,19 @@ void writeFile(const std::string &path, const std::string &text) {
 int main(int argc, char **argv) {
   InitLLVM X(argc, argv);
   cl::ParseCommandLineOptions(argc, argv, "Triton's LLVM steps for one kernel\n");
+
+  // The legacy pass registry, as llc's main does. Triton's Python module gets
+  // these as a side effect of other libraries it loads; they change no output.
+  PassRegistry &registry = *PassRegistry::getPassRegistry();
+  initializeCore(registry);
+  initializeScalarOpts(registry);
+  initializeVectorization(registry);
+  initializeIPO(registry);
+  initializeAnalysis(registry);
+  initializeTransformUtils(registry);
+  initializeInstCombine(registry);
+  initializeTarget(registry);
+  initializeCodeGen(registry);
 
   // llvm.init_targets.
   LLVMInitializeNVPTXTargetInfo();
