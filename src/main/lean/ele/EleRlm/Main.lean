@@ -2,6 +2,7 @@ import EleAi.Choose
 import EleAi.Meter
 import EleAi.Cassette
 import EleRlm.Models
+import EleRlm.Jev
 
 /-!
 # `ele-rlm`: λ-RLM's end-to-end run
@@ -24,13 +25,25 @@ on a local llama-server (`LIQUID_MODEL`, default `lfm2.5-1.2b`;
 `LIQUID_BASE_URL`, default `http://127.0.0.1:8080/v1`), which also sets
 LFM2.5's window and sampling.
 
+## Task detection
+
+`RLM_DECIDER` picks who detects the task, as in kyo-lambda-rlm's demo:
+unset, `inherit` or `completion` for the run's model (one typed call), `jev`
+or `jev-preview` for TypeSafe's Jev (`EleRlm.Jev`; `TYPESAFE_API_KEY`, or
+`~/.config/typesafe/key`; `TYPESAFE_URL` for another endpoint). `RLM_TASK=search` (or `classify`, `aggregate`,
+`pairwise`, `summarise`, `multiHop`) skips detection; use it to replay a run
+whose task Jev chose, since Jev's answer is not on the cassette.
+
+API keys may be kept in `~/.config/<provider>/key` (`ELE_KEYS_DIR` instead
+of `~/.config`) rather than the environment: see `Config.keyFiles`.
+
 ## Cassettes and bounds
 
 `ELE_CASSETTE_RECORD=run.jsonl` writes every model call of the run to a
 cassette (`EleAi.Cassette`); `ELE_CASSETTE_REPLAY=run.jsonl` answers every
 call from one instead, with no provider, key or network. Either way the run
 counts its model calls and checks them against λ-RLM's bound for the plan:
-one detection call, `kᵈ` leaves and one root, each typed call taking at most
+one detection call (none when Jev or `RLM_TASK` decides), `kᵈ` leaves and one root, each typed call taking at most
 `maxIterations` completions. A run over the bound fails with `BOUND BROKEN`.
 -/
 
@@ -88,12 +101,49 @@ def runOn {α : Type} (src : Source) (calls : IO.Ref Nat) (tape : Option IO.FS.H
   | .replay entries =>
     Runtime.run rest (metered |> Cassette.replay entries |> Abort.run AiError)
 
+def taskNamed (name : String) : Option TaskType :=
+  TaskType.all.find? fun t => (toString (repr t)).toLower.endsWith ("." ++ name.toLower)
+
+/-- Who detects the task: the run's own model, Jev, or nobody (`RLM_TASK`). -/
+inductive Decider where
+  | completion
+  | jev (cfg : Jev.Config)
+  | fixed (task : TaskType)
+
+def decider : IO (Except String Decider) := do
+  if let some t ← env "RLM_TASK" then
+    return match taskNamed t with
+      | some task => .ok (.fixed task)
+      | none => .error s!"unknown RLM_TASK {t} (search, classify, aggregate, pairwise, summarise, multiHop)"
+  match (← env "RLM_DECIDER").map (·.trimAscii.toString.toLower) with
+  | none | some "" | some "inherit" | some "completion" => return .ok .completion
+  | some d@"jev" | some d@"jev-latest" | some d@"jev-preview" =>
+    match ← Config.getEnvOrKeyFile "TYPESAFE_API_KEY" with
+    | none => return .error "RLM_DECIDER=jev needs TYPESAFE_API_KEY or ~/.config/typesafe/key"
+    | some key =>
+      let cfg : Jev.Config := { key, model := if d == "jev-preview" then "jev-preview" else "jev-latest" }
+      return .ok (.jev (match ← env "TYPESAFE_URL" with | some u => { cfg with url := u } | none => cfg))
+  | some d => return .error s!"unknown RLM_DECIDER {d} (inherit, completion, jev, jev-preview)"
+
+/-- One Jev decision over the live network. -/
+def jevDetect (cfg : Jev.Config) (doc question : String) : IO (Except String Jev.Choice) :=
+  Http.withStreams fun streams => do
+    let r ← Runtime.run (Exec.cons (Http.io streams) Exec.nil)
+      (Jev.detect (es := [Async, Http, Abort HttpError]) cfg doc question |> Abort.run HttpError)
+    pure <| match r with
+      | some (.ok c) => c
+      | some (.error e) => .error s!"Jev: {repr e}"
+      | none => .error "Jev: no result"
+
 def main (args : List String) : IO UInt32 := do
   let window ← natEnv "RLM_WINDOW" 20000
   let lines ← natEnv "RLM_LINES" 1200
-  let question := match args with
-    | [] => "What is the vault access code mentioned in this log?"
-    | q => " ".intercalate q
+  let question ← match args with
+    | [] => pure ((← env "RLM_QUESTION").getD "What is the vault access code mentioned in this log?")
+    | q => pure (" ".intercalate q)
+  let dec ← match ← decider with
+    | .ok d => pure d
+    | .error e => IO.eprintln e; return 2
   let liquid := (← env "RLM_PROVIDER").map (·.toLower) == some "liquid"
   let chosen ← if liquid then do
       let name := (← env "LIQUID_MODEL").getD "lfm2.5-1.2b"
@@ -132,9 +182,23 @@ def main (args : List String) : IO UInt32 := do
         IO.println s!"  leaf {i} ({piece.length} chars, has needle={has}): {quote out}"
       | other => IO.println s!"  leaf {i}: {repr (other.map (·.toOption))}"
   let start ← IO.monoMsNow
+  let given : Option TaskType ← match dec with
+    | .completion => pure none
+    | .fixed t => IO.println s!"task (RLM_TASK): {repr t}"; pure (some t)
+    | .jev jc =>
+      match ← jevDetect jc doc question with
+      | .ok c =>
+        let ps := " ".intercalate (c.probabilities.map fun (k, p) => s!"{k}={p}")
+        IO.println s!"detected task (Jev {c.model}): {repr c.task}  [{ps}]"
+        pure (some c.task)
+      | .error e => IO.eprintln e; return 1
   let program : Pending Row (TaskType × String) := do
-    let task ← detect doc question cfg.gen
-    Console.println s!"detected task: {repr task}"
+    let task ← match given with
+      | some t => pure t
+      | none => do
+        let t ← detect doc question cfg.gen
+        Console.println s!"detected task: {repr t}"
+        pure t
     let a ← runWithTask (text cfg.gen) cfg doc task question par
     pure (task, a)
   let calls ← IO.mkRef 0
@@ -148,9 +212,10 @@ def main (args : List String) : IO UInt32 := do
     -- `maxIterations` completions. Search composes by picking the best
     -- leaf, so it makes no synthesis calls; other tasks may, so only Search
     -- is checked.
-    let bound := (plan.totalCalls + 1) * cfg.gen.maxIterations
+    let detection := if given.isSome then 0 else 1
+    let bound := (plan.totalCalls + detection) * cfg.gen.maxIterations
     if task == .search then
-      IO.println s!"calls: {made} (tight: {plan.totalCalls + 1}, bound: {bound})"
+      IO.println s!"calls: {made} (tight: {plan.totalCalls + detection}, bound: {bound})"
     else IO.println s!"calls: {made} (bound checked for search only)"
     let found := (answer.splitOn "7319-ALPHA").length > 1
     IO.println (if found then "RESULT: needle found ✓" else "RESULT: needle NOT found ✗")

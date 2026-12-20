@@ -80,7 +80,7 @@ def chooseFrom [Member Config es] (provider model : Option String) :
 
 /-- `chooseFrom` over the process environment. -/
 def chooseProvider (provider model : Option String) : IO (Except String (Provider × ProviderConfig)) := do
-  let r ← Runtime.run (Exec.cons (Config.io) Exec.nil) (chooseFrom (es := [Async, Config]) provider model)
+  let r ← Runtime.run (Exec.cons (Config.io [← Config.keyFiles]) Exec.nil) (chooseFrom (es := [Async, Config]) provider model)
   pure (r.getD (.error "could not read the settings"))
 
 /-- `chooseFrom` over a fixed list of settings, for tests: the provider's

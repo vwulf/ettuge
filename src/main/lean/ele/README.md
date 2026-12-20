@@ -709,7 +709,7 @@ combining the answers symbolically.
 | Call count `N(n) = kᵈ + 1` (Theorem 1) | a formula, tested | `leaves_le`: at most `kᵈ` leaves, proved; counted on runs by `LLM.record` |
 | Neural calls | `< LLM`, fresh `AI` per call | `subM`/`subText`, each on its own conversation (`AI.run`) |
 | MAP in parallel | a fiber per piece, nested | every leaf at once in one `collectAll`, then the tree put back together by levels |
-| Task detection | `Decider.choose`, Jev optional | one typed call with the same state and option descriptions; no Jev |
+| Task detection | `Decider.choose`, Jev optional (`RLM_DECIDER`) | one typed call with the same state and option descriptions, or TypeSafe's Jev with `RLM_DECIDER=jev` (`EleRlm.Jev`, the same request kyo-ai's `Decider` sends) |
 
 **Proved** (`EleRlm/Plan.lean`): SPLIT's pieces concatenate back to the text
 and number at most `k`; each is strictly shorter, so the recursion
@@ -736,7 +736,13 @@ no typed answer.
     lake exe ele-rlm [QUESTION]
 
 hides a fact in a ~97,000-character log and finds it, with the provider
-chosen as for `ele-ai`, or `RLM_PROVIDER=liquid` for a local LFM2.5. CI runs
+chosen as for `ele-ai`, or `RLM_PROVIDER=liquid` for a local LFM2.5. It takes
+kyo-lambda-rlm's demo knobs: `RLM_WINDOW`, `RLM_LINES`, `RLM_QUESTION`,
+`RLM_DEBUG`, `RLM_DECIDER` (`inherit`, `completion`, `jev`, `jev-preview`) and
+`RLM_PROVIDER`, plus `RLM_TASK` to skip detection. API keys can live in
+`~/.config/<name>/key` (`gemini`, `anthropic`, `openai`, `typesafe`, `youtube`;
+`spotify/client_id` and `client_secret`), as kyo-lambda-rlm's scripts keep
+the TypeSafe key; the environment wins over the files. CI runs
 it against `EleRlm/fake-model.js`, a fake OpenAI-compatible model, and checks
 that the four leaves were in flight at once.
 
@@ -806,7 +812,7 @@ that the four leaves were in flight at once.
    - a proof that `phi` makes exactly the calls the tree predicts, over the
      `LLM` operations it sends (today: the leaves are proved, the calls are
      counted on runs);
-   - runs against real models, and Jev for task detection.
+   - runs against more real models (Gemini done), and Jev for task detection (done: `RLM_DECIDER=jev`).
 
    Done: the combinators, planner and executor (`EleRlm`), with the
    executor's termination checked by the compiler rather than argued, and the

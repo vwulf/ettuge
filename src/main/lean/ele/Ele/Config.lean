@@ -114,6 +114,44 @@ def parseEnvFile (text : String) : List (String × String) :=
 def fromFile (path : System.FilePath) : IO (List (String × String)) := do
   if ← path.pathExists then pure (parseEnvFile (← IO.FS.readFile path)) else pure []
 
+/-- Where each API key may be kept on disk, one key per file: `NAME`'s key in
+`<dir>/<file>` under `ELE_KEYS_DIR`, else `~/.config` (as kyo-lambda-rlm's
+scripts read `~/.config/typesafe/key`). The process environment still wins
+over these files. -/
+def keyFileNames : List (String × String) :=
+  [("ANTHROPIC_API_KEY", "anthropic/key"), ("OPENAI_API_KEY", "openai/key"),
+   ("GEMINI_API_KEY", "gemini/key"), ("TYPESAFE_API_KEY", "typesafe/key"),
+   ("YOUTUBE_API_KEY", "youtube/key"),
+   ("SPOTIFY_CLIENT_ID", "spotify/client_id"), ("SPOTIFY_CLIENT_SECRET", "spotify/client_secret")]
+
+/-- The keys found in their files (`keyFileNames`), each trimmed of
+whitespace; a missing or unreadable file gives nothing. A key is read only
+to be sent where it belongs, never logged. -/
+def keyFiles : IO (List (String × String)) := do
+  let dir? ← match ← IO.getEnv "ELE_KEYS_DIR" with
+    | some d => if d.isEmpty then pure none else pure (some (System.FilePath.mk d))
+    | none => pure none
+  let dir? ← match dir? with
+    | some d => pure (some d)
+    | none => match ← IO.getEnv "HOME" with
+      | some h => pure (some (System.FilePath.mk h / ".config"))
+      | none => pure none
+  let some dir := dir? | return []
+  keyFileNames.filterMapM fun (k, file) => do
+    try
+      let path := dir / file
+      if ← path.pathExists then
+        let v := (← IO.FS.readFile path).trimAscii.toString
+        pure (if v.isEmpty then none else some (k, v))
+      else pure none
+    catch _ => pure none
+
+/-- A setting from the process environment, else from its key file. -/
+def getEnvOrKeyFile (k : String) : IO (Option String) := do
+  match ← IO.getEnv k with
+  | some v => if v.isEmpty then pure (lookup [← keyFiles] k) else pure (some v)
+  | none => pure (lookup [← keyFiles] k)
+
 /-- Perform `Config` for real: the process environment first, then each of
 `sources` in order (for example `← Config.fromFile ".env"`, then defaults). -/
 def io (sources : List (List (String × String)) := []) : (o : Config.Op) → IO (Config.Ret o)

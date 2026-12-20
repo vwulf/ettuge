@@ -72,6 +72,25 @@ jobs:
           echo "$out" | grep -q 'RESULT: needle found'
           grep -q 'inflight-max=4' fake-model.log
 
+      - name: λ-RLM with Jev task detection (fake Jev, key from a key file)
+        # RLM_DECIDER=jev sends kyo-ai's Decider request to TypeSafe's Jev; the key comes
+        # from ELE_KEYS_DIR/typesafe/key, as ~/.config/typesafe/key on a Mac.
+        run: |
+          FAKE_PORT=3931 node EleRlm/fake-model.js 2> /dev/null &
+          FAKE_PORT=3930 node EleRlm/fake-jev.js 2> fake-jev.log &
+          sleep 1
+          K=$(mktemp -d); mkdir "$K/typesafe"; printf 'fake-typesafe\n' > "$K/typesafe/key"
+          out=$(ELE_KEYS_DIR=$K TYPESAFE_URL=http://127.0.0.1:3930/v1/systemone RLM_DECIDER=jev \
+                ELE_AI_PROVIDER=local ELE_AI_BASE_URL=http://127.0.0.1:3931 timeout 120 .lake/build/bin/ele-rlm)
+          echo "$out"; cat fake-jev.log
+          echo "$out" | grep -q 'detected task (Jev fake-jev): EleRlm.TaskType.search'
+          echo "$out" | grep -q 'calls: 5 (tight: 5'
+          echo "$out" | grep -q 'RESULT: needle found'
+          out=$(RLM_TASK=search ELE_AI_PROVIDER=local ELE_AI_BASE_URL=http://127.0.0.1:3931 timeout 120 .lake/build/bin/ele-rlm)
+          echo "$out" | grep -q 'RESULT: needle found'
+          ! RLM_DECIDER=jev ELE_KEYS_DIR=$(mktemp -d) .lake/build/bin/ele-rlm
+          kill %1 %2
+
       - name: Jailed filesystem MCP server survives a traversal suite
         run: |
           R=$(mktemp -d); mkdir "$R/root"; echo secret > "$R/outside.txt"; echo hi > "$R/root/a.txt"
