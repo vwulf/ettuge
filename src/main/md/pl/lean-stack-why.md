@@ -122,6 +122,7 @@ Lean is the first one that has, and the push came from mathematics driven by age
 
 - **Every medal-level IMO result with formal proofs is in Lean**: AlphaProof (silver, 2024), Harmonic's Aristotle (gold, 2025) and ByteDance's Seed Prover (silver, 2025). Mistral, DeepSeek and Axiom build Lean provers too.
 - **Lean in papers took off with AI.** On arXiv, first submissions reporting a Lean proof went from none of 3,164 in November 2025 to 0.17% in May 2026 and 1.28% (68 of 5,303) in November 2026. 81% of the November ones disclosed AI assistance, though the study does not claim the AI caused the rise.
+- **2026 moved it to industrial scale.** [Lean, Foundations, and the AI Formalization of Mathematics](lean-ai-formalization) follows this year by year: Fermat's Last Theorem and the classification of finite simple groups formalized by agent swarms in weeks, Axiom's Lean Stacks Project, and research results that arrived as Lean proofs first. It also tracks what is still a human step: whether a statement says what was meant, and getting AI output reviewed into Mathlib.
 - **Mathlib** has 280,000+ theorems in 2.4M lines from 750+ contributors, and the VS Code extension has 285,000+ installs (as of July 2026).
 
 Two qualifications keep the claim honest. First, AI did not start it: Mathlib, Kevin Buzzard's community, Terence Tao's projects and the Lean FRO built the library and the habit before agents could use them, and AI arrived to a library already worth proving against. Industry came in parallel, for verification rather than mathematics: AWS's Cedar and its Trainium compiler, and Microsoft's SymCrypt proofs through Aeneas. Second, "approaching the mainstream" means as a prover. A 1–2% share of new preprints, and a few hundred thousand installs, are far from Python's numbers, and Lean as a language for whole applications, which is what this stack bets on, is still early.
@@ -147,6 +148,24 @@ Lean is not always easy to read. Tactic proofs in particular say how a goal was 
 What makes this work is that the paper's references back to the Lean are exact. Each definition and theorem in a paper links to the declaration it was extracted from, at a line in a pinned commit, so the link does not drift as the code moves on (the tileproof paper resolves its line numbers from declaration names with a script). The Lean declaration is the one the checker accepted. So the gap between what is read and what is proved is small compared with any language that is not a prover. In Rust or Python, a paper describes an algorithm and the code may or may not do what it says, and nothing checks either the code or the correspondence. Here the code is checked, and the only gap left is the extraction: whether the LaTeX restates the Lean statement faithfully.
 
 That is the closest thing to literate programming, in Knuth's spirit, that the stack has. Knuth's WEB writes one source that is *tangled* into a program for the machine and *woven* into a document for people. Here the Lean is the tangled half, checked rather than only compiled, and the paper is the woven half, extracted rather than generated. Verso's literate pages (for MiniLean and [ProofFormer on tensors](proofformer-literate/)) go one step further and render the checked Lean itself as the document. Narrowing the extraction gap further, by generating a paper's statements from the Lean rather than writing them by hand, is the obvious next step.
+
+### Reviewing it: checkpoints, not notebooks {#checkpoints}
+
+Reading is one half of review. The other half is a person checking what an agent wrote, and for that the stack has a Claude Code plugin, [lean-checkpoint](https://github.com/vwulf/ettuge/tree/master/src/main/claude/plugins/lean-checkpoint). It fills the role a Jupyter notebook fills in Python, a place to see code next to its results, but it is built the other way round.
+
+A notebook keeps code and output in cells, run in whatever order the person ran them, and the output saved in the file may no longer match the code. With lean-checkpoint, the code stays in ordinary Lean files that Lean checks from top to bottom, and that Verso renders as literate pages. An agent marks the places worth a person's attention with a **checkpoint**, a module doc whose heading starts `Checkpoint:` and says what to look at:
+
+```lean
+/-! ## Checkpoint: Softmax rows sum to one
+What to look at: the `#eval` prints one row; it should sum to one. -/
+
+#eval (softmax 1 (v [1, 2, 3] : V 3)).toList
+#guard Float.abs (counit (softmax 1 (v [1, 2, 3] : V 3)) - 1) < 1e-12
+```
+
+Lean decides each checkpoint's result: `fail` on any error, a failed `#guard` included, `warn` on a warning such as `sorry`, and `pass` otherwise. The plugin's `/lean-checkpoint:checkpoint` command collects them and publishes a review page that shows each checkpoint's code beside what Lean printed. The person signs each one off or flags it with a note. A sign-off is recorded against a hash of the code and Lean's output in a ledger beside the package (`checkpoints.signoff.json`), so a later change to either shows as "changed since sign-off", and flags come back to the agent as review comments. While the agent works, a hook elaborates every `.lean` file it edits and hands errors and failed `#guard`s straight back.
+
+So the parts that a notebook leaves to discipline are mechanical here. Results cannot go stale, because Lean reruns them. What was reviewed is pinned to exactly what was reviewed. And the person's time goes to the one thing a checker cannot do, judging whether a checkpoint shows what was meant, which is the expensive step from [What agents need](#oracle).
 
 ## What agents need: an oracle {#oracle}
 
@@ -237,7 +256,7 @@ The choice has costs, and they are part of the motivation too:
 - **A thin ecosystem for programs.** There is no maintained Lean binding for most services, so each one is ours to write. Ele's HTTP is an example: it is our own binding to libcurl (loaded with `dlopen`, with streaming), because no Lean HTTP client was ready.
 - **Proofs about models, not the runtime.** The proofs are about pure models of the handlers and the kernels. Nothing yet ties them to threads, IO or floating point as they run.
 - **Fewer tokens of training data** than Rust or Python, so agents write Lean less fluently and need more retries, offset by a checker that tells them exactly where they are wrong.
-- **Specifications still need a human.** A proof checker cannot tell whether a statement says what was meant. That review is the expensive part, and it is what the Lean [checkpoint plugin](https://github.com/vwulf/ettuge/tree/master/src/main/claude/plugins/lean-checkpoint) is for.
+- **Specifications still need a human.** A proof checker cannot tell whether a statement says what was meant. That review is the expensive part, and it is what the [checkpoint plugin](#checkpoints) is for.
 - **A trusted compiler.** Lean's compiler and the C compiler are trusted, which is the gap Rattle would close for a host.
 
 ## Sources {#sources}
