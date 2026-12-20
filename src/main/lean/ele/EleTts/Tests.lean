@@ -1,4 +1,4 @@
-import EleTts.Gemini
+import EleTts.Metered
 
 /-!
 # Tests, at two levels
@@ -8,12 +8,13 @@ network, no API key, deterministic, so CI runs it.
 
 - **The program**, with `Speech` faked: chunking, parallel synthesis, joining,
   and script errors.
-- **The Gemini handler**, with `Http` faked: the request format, retries and
-  the translation of HTTP failures into `TtsError`.
+- **The metered handler**, with `Http` faked: Gemini's, OpenAI's and
+  ElevenLabs' request formats, retries and the translation of HTTP failures
+  into `TtsError`.
 -/
 
 namespace EleTts.Tests
-open Ele EleTts
+open Ele EleAi EleTts
 
 def script : String := "
 Host: Welcome to Read the Verse. Today, Piṅgala.
@@ -87,15 +88,16 @@ Arjun: Style: that is a word I would use.
 Four bytes of audio per chunk. 300 ms at 24 kHz, 16-bit mono is 14400 bytes,
 and four chunks have three gaps: 44 + 4 × 4 + 3 × 14400 = 43260. -/
 
-def fourBytes : List Turn → Except TtsError ByteArray := fun _ => .ok ⟨#[0, 1, 2, 255]⟩
+def fourBytes : EleAi.Speech.Request → Except TtsError EleAi.Speech.Audio :=
+  fun _ => .ok { pcm := ⟨#[0, 1, 2, 255]⟩ }
 
 #guard finish (synthesize opts script |> Speech.runWith fourBytes |> Cache.none) matches
   (["4 turns in 4 chunks: 0 already done, 4 to make, 4 at a time", _, _, _, _], .ok 43260)
 
 -- A failing chunk: the others still finish, then the error is raised.
-#guard failsWith "EleTts.TtsError.badResponse"
-  (finish (synthesize opts script |> Speech.runWith (fun turns =>
-    if turns.any (·.speaker == "Guest") then .error (.badResponse "no audio") else fourBytes turns)
+#guard failsWith "EleAi.SpeechError.badResponse"
+  (finish (synthesize opts script |> Speech.runWith (fun r =>
+    if r.turns.any (·.speaker == "Guest") then .error (.badResponse "no audio") else fourBytes r)
     |> Cache.none)).2
 
 /-! ## Resuming and the quota
@@ -155,8 +157,9 @@ Nikhil: Much worse.
 
 /-! ## The Gemini handler, with `Http` faked -/
 
-def gemini : GeminiConfig :=
-  { apiKey := "test-key", voices := [("Host", "Kore"), ("Guest", "Puck")] }
+def gemini : TtsConfig := TtsConfig.gemini "test-key"
+
+def testVoices : List (String × String) := [("Host", "Kore"), ("Guest", "Puck")]
 
 /-- A Gemini answer carrying four bytes of audio. -/
 def okResponse : Http.Response :=
@@ -165,7 +168,8 @@ def okResponse : Http.Response :=
 
 /-- The whole tool, with every request answered by `fake`. -/
 def viaFake (fake : Http.Request → Except HttpError Http.Response) : List String × Except String Nat :=
-  finish (synthesize opts script |> Speech.viaGemini gemini |> Cache.none |> Http.runWith fake |> Usage.unlimited)
+  finish (synthesize { opts with voices := testVoices } script |> Speech.viaGemini gemini |> Cache.none
+    |> Http.runWith fake |> Usage.unlimited)
 
 #guard viaFake (fun _ => .ok okResponse) matches
   (["4 turns in 4 chunks: 0 already done, 4 to make, 4 at a time", _, _, _, _], .ok 43260)
@@ -178,16 +182,16 @@ def viaFake (fake : Http.Request → Except HttpError Http.Response) : List Stri
     then .ok okResponse else .error (.transport "unexpected request")) matches (_, .ok 43260)
 
 -- The request asks for raw PCM.
-#guard ((requestJson gemini.voices [] (parse script)).getObjValD "generationConfig"
+#guard ((SpeechGemini.requestJson testVoices [] (parse script)).getObjValD "generationConfig"
   |>.getObjValD "responseFormat" |>.getObjValD "audio"
   |>.getObjValAs? String "mimeType").toOption == some "AUDIO_L16"
 
 -- Each turn carries its speaker, and its style if there is one.
 def partsOf (voices styles : List (String × String)) (turns : List Turn) : String :=
-  (((requestJson voices styles turns).getObjValD "contents").getArrVal? 0
+  (((SpeechGemini.requestJson voices styles turns).getObjValD "contents").getArrVal? 0
     |>.toOption.getD .null |>.getObjValD "parts").compress
 
-#guard partsOf gemini.voices [("Host", "Warm.")] [⟨"Host", "Hi"⟩, ⟨"Guest", "Yo"⟩] ==
+#guard partsOf testVoices [("Host", "Warm.")] [⟨"Host", "Hi"⟩, ⟨"Guest", "Yo"⟩] ==
   "[{\"speech_metadata\":{\"speaker\":\"Host\",\"style\":\"Warm.\"},\"text\":\"Hi\"}," ++
   "{\"speech_metadata\":{\"speaker\":\"Guest\"},\"text\":\"Yo\"}]"
 -- One speaker: no `speaker` field, and no metadata without a style.
@@ -197,7 +201,7 @@ def partsOf (voices styles : List (String × String)) (turns : List Turn) : Stri
 
 -- A request configures only its own chunk's speakers.
 def speakerConfigs (voices : List (String × String)) (turns : List Turn) : String :=
-  ((requestJson voices [] turns).getObjValD "generationConfig"
+  ((SpeechGemini.requestJson voices [] turns).getObjValD "generationConfig"
     |>.getObjValD "speechConfig").compress
 
 def panelVoices : List (String × String) := chooseVoices (speakers (parse panel)) (headerVoices panel)
@@ -211,8 +215,8 @@ def panelVoices : List (String × String) := chooseVoices (speakers (parse panel
   "{\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":\"Gacrux\"}}}"
 #guard partsOf panelVoices [] [⟨"Lakshmi", "Hi"⟩] == "[{\"text\":\"Hi\"}]"
 
--- A permanent error (400) is not retried: it becomes `TtsError.http`.
-#guard failsWith "EleTts.TtsError.http (Ele.HttpError.status 400"
+-- A permanent error (400) is not retried: it becomes `SpeechError.http`.
+#guard failsWith "EleAi.SpeechError.http (Ele.HttpError.status 400"
   (viaFake fun _ => .ok { status := 400, body := "bad request" }).2
 
 -- A rate limit (429) is retried `retries` times per chunk, then raised.
@@ -224,9 +228,9 @@ def tooMany (delay : String) : String :=
   "{\"error\":{\"code\":429,\"details\":[{\"@type\":\"Help\"}," ++
   "{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"" ++ delay ++ "\"}]}}"
 
-#guard retryDelayMs (tooMany "32s") == some 32000
-#guard retryDelayMs (tooMany "32.45s") == some 33000
-#guard retryDelayMs "not json" == none
+#guard SpeechGemini.retryDelayMs (tooMany "32s") == some 32000
+#guard SpeechGemini.retryDelayMs (tooMany "32.45s") == some 33000
+#guard SpeechGemini.retryDelayMs "not json" == none
 #guard waitFor gemini 2000 (.status 429 (tooMany "32s")) == some 60000
 #guard waitFor gemini 2000 (.status 429 (tooMany "90s")) == some 90000
 -- Transport errors (such as DNS) and server errors back off; a 400 is final.
@@ -239,19 +243,57 @@ def tooMany (delay : String) : String :=
 -- with no retries, so the run stops with its finished chunks saved.
 def dailyQuota : List String × Except String Nat :=
   viaFake fun _ => .ok { status := 429, body := tooMany "3641s" }
-#guard failsWith "EleTts.TtsError.quota\n  3641000" dailyQuota.2
+#guard failsWith "EleAi.SpeechError.quota\n  3641000" dailyQuota.2
 #guard (dailyQuota.1.filter (·.startsWith "  retrying")).isEmpty
 
 -- When our own count says the daily limit is used up for the next hour,
 -- nothing is sent: the chunk fails with `TtsError.limit` (a request would
 -- have failed with HTTP 400 here).
-#guard failsWith "EleTts.TtsError.limit 3600000 \"daily\" 100"
+#guard failsWith "EleAi.SpeechError.limit 3600000 \"daily\" 100"
   (finish (synthesize opts script |> Speech.viaGemini gemini |> Cache.none
     |> Http.runWith (fun _ => .ok { status := 400, body := "sent" })
     |> Usage.runWith (some (3600000, { name := "daily", max := 100, window := .day })))).2
 
 -- A response without audio becomes `TtsError.badResponse`.
-#guard failsWith "EleTts.TtsError.badResponse"
+#guard failsWith "EleAi.SpeechError.badResponse"
   (viaFake fun _ => .ok { status := 200, body := "{}" }).2
+
+/-! ## One voice per request: OpenAI and ElevenLabs
+
+These providers take one speaker per request, so `plan` splits each chunk
+into runs of one speaker. -/
+
+#guard ((plan 1 1500 (parse panel)).map (·.map (·.speaker))) ==
+  [["Ravi"], ["Lakshmi"], ["Ravi"], ["Nikhil"], ["Sharada"], ["Nikhil"]]
+-- Consecutive turns by one speaker share a request.
+#guard ((plan 1 1500 (parse "A: one\nA: two\nB: three")).map (·.length)) == [2, 1]
+#guard (plan 1 1500 (parse panel)).all fun c => decide (OneSpeaker c)
+-- With two speakers allowed, the plan is the chunking.
+#guard plan 2 1500 (parse panel) == chunk 1500 (parse panel)
+
+def openai : TtsConfig :=
+  { provider := .openai, speech := SpeechProvider.openai.config (some "o-key") }
+
+/-- The whole tool through `cfg`, with every request answered by `fake`. -/
+def viaFakeWith (cfg : TtsConfig) (o : Options) (s : String)
+    (fake : Http.Request → Except HttpError Http.Response) : List String × Except String Nat :=
+  finish (synthesize o s |> Speech.viaMetered cfg |> Cache.none |> Http.runWith fake |> Usage.unlimited)
+
+-- Four speakers, six one-voice requests, each answered with four raw bytes:
+-- 44 + 6 × 4 + 5 × 14400 = 72068.
+#guard viaFakeWith openai { maxSpeakers := 1, voices := [("Ravi", "ash")] } panel (fun req =>
+    if req.url == "https://api.openai.com/v1/audio/speech"
+      && req.headers.contains ("Authorization", "Bearer o-key")
+    then .ok { status := 200, body := "abcd" } else .error (.transport "unexpected request"))
+  matches (["6 turns in 6 chunks: 0 already done, 6 to make, 6 at a time", _, _, _, _, _, _], .ok 72068)
+
+-- Planned for two speakers but sent to a one-voice provider: refused before
+-- sending (the fake would answer with audio).
+#guard failsWith "EleAi.SpeechError.unsupported"
+  (viaFakeWith openai {} panel fun _ => .ok { status := 200, body := "abcd" }).2
+
+-- A `Retry-After` header sets the wait after a 429 when it is longer than a minute.
+#guard waitFor openai 2000 (.status 429 "" [("retry-after", "90")]) == some 90000
+#guard waitFor openai 2000 (.status 429 "" []) == some 60000
 
 end EleTts.Tests

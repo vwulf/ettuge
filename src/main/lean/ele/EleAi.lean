@@ -3,6 +3,10 @@ import EleAi.LLM
 import EleAi.AI
 import EleAi.Provider
 import EleAi.Providers
+import EleAi.Audio
+import EleAi.Speech
+import EleAi.SpeechProviders
+import EleAi.SpeechTests
 import EleAi.Mcp
 import EleAi.McpClient
 import EleAi.Meter

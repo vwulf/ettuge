@@ -434,9 +434,13 @@ def runIncrements (n : Nat) : IO (Option Nat) := do
 
 ## The TTS tool
 
-`EleTts` voices a podcast script with Gemini TTS, built on Ele:
+`EleTts` voices a podcast script, built on Ele and EleAi's `Speech` layer
+(below): Gemini TTS by default, or OpenAI-compatible speech or ElevenLabs.
 
     GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Host=Kore,Guest=Puck]
+    ELE_TTS_PROVIDER=openai OPENAI_API_KEY=… lake exe ele-tts script.txt out.wav [Host=coral,Guest=ash]
+    ELE_TTS_PROVIDER=openai ELE_TTS_BASE_URL=http://localhost:8880/v1 ELE_TTS_MODEL=kokoro \
+        lake exe ele-tts script.txt out.wav     # a local OpenAI-compatible server, no key
 
 A script is `Speaker: text` lines (a line without a speaker continues the
 previous turn). Lines starting with `===` are headings and are not spoken. A
@@ -445,17 +449,23 @@ script may start with a header, one line per field:
     Speakers: Mira (voice Sulafat), Arjun (voice Sadaltager)
     Style instructions: Mira is warm. Arjun is dry. Both speak slowly.
 
-Voices given on the command line win over the header's. A script may have
-any number of speakers: Gemini takes at most two per request, so a chunk ends
-where a third speaker would join it, and each request configures only its own
-chunk's speakers. Every speaker keeps one voice, so the joined audio sounds
+Voices given on the command line win over the header's; voice names are the
+provider's (Gemini `Kore`, OpenAI `coral`, an ElevenLabs voice id). A script
+may have any number of speakers: Gemini takes at most two per request, so a
+chunk ends where a third speaker would join it, and each request configures
+only its own chunk's speakers. OpenAI and ElevenLabs take one voice per
+request, so each chunk is split further into runs of one speaker (`plan`). Every speaker keeps one voice, so the joined audio sounds
 like one conversation. The podcast scripts live in
 [`src/main/podcasts`](../../podcasts/), one folder per podcast:
 `podcasts/pingala/pingala.txt` (Piṅgala, two speakers) and
 `podcasts/no-magic/no-magic.txt` (No Magic, a four-way talk show) are examples.
 
-`ELE_TTS_MODEL` picks the model (default `gemini-3.8-flash-tts`, or
-`gemini-3.8-flash-lite-tts`); quotas are per model. The chunks are shared among `ELE_TTS_RPM` lanes, and
+`ELE_TTS_PROVIDER` picks the provider (`gemini`, `openai`, `elevenlabs`);
+its key is `GEMINI_API_KEY`, `OPENAI_API_KEY` or `ELEVENLABS_API_KEY`, from
+the environment or `~/.config/<provider>/key`. `ELE_TTS_MODEL` picks the
+model (Gemini's default `gemini-3.8-flash-tts`, or
+`gemini-3.8-flash-lite-tts`; OpenAI `gpt-4o-mini-tts`; ElevenLabs
+`eleven_multilingual_v2`); quotas are per model. The chunks are shared among `ELE_TTS_RPM` lanes, and
 every request, retries included, is first counted by the `Usage` effect
 (`EleTts/Usage.lean`) against the model's limits: per minute (`ELE_TTS_RPM`,
 default 10, Gemini's Tier 1 limit for `gemini-3.8-flash-tts`), per hour
@@ -465,43 +475,47 @@ checked by simulation to never hold more than the limit. The counts live in
 `~/.cache/ele-tts/<model>.requests` (`ELE_TTS_STATE`), so they carry over
 between runs and scripts; a run prints how many requests are left, and stops
 before sending when the day's count is used up. A rate limit
-(429) is retried after Gemini's `retryDelay` or a minute, whichever is
-longer; transport errors (DNS, say) and server errors back off from 2 s up to
+(429) is retried after the wait the provider asks for (Gemini's
+`retryDelay`, a `Retry-After` header) or a minute, whichever is longer; transport errors (DNS, say) and server errors back off from 2 s up to
 a minute. A rate limit that asks for longer than `ELE_TTS_MAX_WAIT` seconds
 (default 300), as Gemini does once an hourly or daily quota is used up, is not
 waited out: the run stops with `TtsError.quota`, says which quota ran out, how
 many chunks are saved and the clock time to run again. Each finished chunk is
 saved at once under `out.wav.chunks/`, so a run that stops part way resumes
 when the same command is run again. Each speaker's style is
-the sentences that start with their name plus the shared ones; it is sent as
-`speech_metadata.style` with every turn. The tool chunks the script, synthesizes the chunks in parallel
+the sentences that start with their name plus the shared ones; Gemini gets it
+as `speech_metadata.style` with every turn, OpenAI as `instructions`
+(ElevenLabs has no such field). The tool chunks the script, synthesizes the chunks in parallel
 fibers with `collectAll`, retries rate limits and server errors with
 exponential backoff, and joins the audio, in order, into one WAV file.
 
 - **Layered like a Kyo or ZIO service.** The program says only what it needs,
-  in its own terms: `Speech`, turning a chunk of turns into audio.
+  in its own terms: EleAi's `Speech`, turning a chunk of turns into audio.
 
   ```lean
   def synthesize (opts : Options) (script : String) :
-      Pending [Async, Speech, Slots (…), Abort TtsError, Console] ByteArray
+      Pending [Async, Speech, Cache, Slots (…), Abort TtsError, Console] ByteArray
   ```
 
-  `Speech.viaGemini cfg` interprets `Speech` in terms of `Http`: one Gemini
-  request per chunk, with retries, and `HttpError` turned into `TtsError`
-  there, once. The program never sees HTTP, Gemini or API keys, and another
-  provider (a local model, say) would be another `Speech` handler.
+  `Speech.viaMetered cfg` interprets `Speech` in terms of `Http` for any
+  provider: one request per chunk, counted by `Usage` against the model's
+  quotas, with retries, and `HttpError` turned into `TtsError` there, once.
+  The program never sees HTTP, providers or API keys.
 - **Tested at each layer, with no network.** `Tests.lean` runs the program
   against a fake `Speech` (chunking, parallel synthesis, joining, a failing
-  chunk), and the Gemini handler against a fake `Http` (the request format,
-  a 400 not retried, a 429 retried then raised, a response without audio).
-  `Main.lean` runs the same program for real.
-- **Typed errors throughout:** `TtsError` is `script`, `http` (wrapping
-  `HttpError`), or `badResponse`.
+  chunk), and the metered handler against a fake `Http` (Gemini's and
+  OpenAI's request formats, a 400 not retried, a 429 retried then raised, a
+  quota that stops the run, a response without audio, two speakers refused
+  by a one-voice provider). `Main.lean` runs the same program for real.
+- **Typed errors throughout:** `TtsError` is EleAi's `SpeechError`: `input`
+  (a script with no turns), `unsupported`, `http` (wrapping `HttpError`),
+  `badResponse`, `quota` or `limit`.
 - **`Http`** is a general effect: `Http.io` performs requests with libcurl
   in process (so API keys never reach a command line or a file);
   `Http.runWith f` answers them with a pure function.
 - **Proved:** chunking keeps every turn exactly once, in order, with no empty
-  chunk and no chunk with more than two speakers; the WAV header is 44 bytes; a WAV file is header plus audio; joining
+  chunk and no chunk with more than two speakers; for one-voice providers,
+  the plan keeps every turn once, in order, with one speaker per request; the WAV header is 44 bytes; a WAV file is header plus audio; joining
   chunks adds exactly the gaps between them.
 
 ## Streaming HTTP
@@ -645,6 +659,50 @@ constructors' doc comments after it runs `deriving` handlers, so an inline
 enumeration whose constructor docs should reach the model, write
 `deriving instance JsonSchema for T` after the type.
 
+### Speech (`EleAi.Speech`)
+
+`Speech` is EleAi's second neural operation, beside `LLM`: a few turns of
+dialogue in, audio out.
+
+```lean
+structure Speech.Request where
+  turns  : List Speech.Turn            -- `Speaker: text`, in order
+  voices : List (String × String) := [] -- a provider voice per speaker
+  styles : List (String × String) := [] -- how each should sound; never spoken
+
+def greet : Pending [Speech, Abort SpeechError] Speech.Audio :=
+  Speech.speak { turns := [⟨"Host", "Welcome to Read the Verse."⟩], voices := [("Host", "Kore")] }
+```
+
+- **Providers are handlers**, as for `LLM`. A `SpeechProvider` is pure
+  functions (`EleAi.SpeechProviders`): Gemini `generateContent` with audio
+  output (two speakers per request, styles as speech metadata),
+  OpenAI-compatible `/audio/speech` (one voice, styles as `instructions`;
+  local servers such as Kokoro-FastAPI or LocalAI with another base URL),
+  and ElevenLabs (one voice). All give 16-bit mono PCM at 24 kHz.
+  `Speech.via p cfg` sends requests through `Http`, reads the answer as
+  bytes (OpenAI and ElevenLabs answer with raw audio, which is not text),
+  and retries transient failures with backoff, taking a wait the provider
+  names (Gemini's `retryDelay`, `Retry-After`) when it is longer.
+- **Speakers per request** differ by provider (`maxSpeakers`). `Speech.via`
+  refuses a request with more, before anything is sent
+  (`SpeechError.unsupported`), and EleTts's `plan` splits scripts so every
+  request fits, with that proved.
+- **Tests answer it purely.** `Speech.runWith f` and `Speech.record f`;
+  `SpeechTests.lean` checks the three request formats, reading answers,
+  and the handler's retries against a fake `Http`.
+- **EleTts is built on it.** The podcast program (chunks, lanes, cache, WAV)
+  speaks through `Speech`, and its handler adds what long jobs need on top:
+  request counting against quotas, and stopping on a long quota wait.
+
+`lake exe ele-ai say [--provider gemini|openai|elevenlabs] [--voice V] OUT.wav TEXT`
+speaks one passage through `Speech.via`.
+
+Not done yet: speech to text (Gemini and OpenAI both transcribe; OpenAI's
+API needs multipart uploads, which `Http` does not send yet), streaming
+audio, and a live run against OpenAI or ElevenLabs (checked so far against a
+local fake server over the native transport, raw PCM bytes intact).
+
 ### MCP
 
 `Mcp.Server.handle info tools` answers one JSON-RPC message, so any list of
@@ -682,6 +740,7 @@ Not done yet: `x-mcp-header` parameter headers, multi-round-trip requests
     lake exe ele-ai mcp-serve
     lake exe ele-ai mcp-tools [--call TOOL JSON] -- CMD ARGS…
     lake exe ele-ai mcp-tools [--call TOOL JSON] --url URL
+    lake exe ele-ai say [--provider gemini|openai|elevenlabs] [--voice V] [--model M] OUT.wav TEXT
 
 `ask` picks a provider from `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or
 `GEMINI_API_KEY`, else a local OpenAI-compatible server at
@@ -758,7 +817,7 @@ that the four leaves were in flight at once.
 | Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
 | Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first; `run_ensureAll_pure`, `run_ensureAll_fail`: any number of finalizers each run exactly once, in reverse order of registration, on success and on failure |
 | Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step; `nested_collect` (Examples): a `collectAll` of `collectAll`s gives every result and leaves no slot behind |
-| EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
+| EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `plan_flatten`, `plan_ne_nil`: the plan for any provider keeps every turn once, in order, with no empty request; `plan_atMostTwo`, `plan_one`: each request has at most two speakers for Gemini, one for one-voice providers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
 | Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back; `run_bounded_full`: a second send to a full channel of capacity 1, with no receiver, never returns |
 | Faults | `faulty_none_send`: with no faults configured, a request reaches the real handler unchanged |
 | Config | `runWith_get_bind`: a `get` is answered from the list; `Layer.provide_fail`: a layer that fails to build never runs the program |

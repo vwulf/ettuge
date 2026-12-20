@@ -1,16 +1,17 @@
 /-!
 # Audio: Base64 and WAV
 
-The API returns audio as Base64 text. Each chunk's audio is raw 16-bit mono
-PCM at 24 kHz; the chunks are joined, with a short silence between them, and
-given one WAV header.
+Gemini returns audio as Base64 text; other speech providers send raw bytes.
+Either way the audio is raw 16-bit mono PCM at 24 kHz (`Speech.Audio`).
+EleTts joins the chunks of a script, with a short silence between them, and
+gives them one WAV header.
 
 Proved: the header is exactly 44 bytes (`header_length`), a WAV file is the
 header plus the audio (`wav_size`), and joining chunks adds exactly the gaps
 between them (`join_size`).
 -/
 
-namespace EleTts
+namespace EleAi
 
 /-! ## Base64 -/
 
@@ -128,4 +129,4 @@ def pcmOf (bytes : ByteArray) : ByteArray := Id.run do
 #guard (pcmOf ⟨#[1, 2, 3, 4]⟩).toList == [1, 2, 3, 4]
 
 end Wav
-end EleTts
+end EleAi
