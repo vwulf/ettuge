@@ -10,6 +10,7 @@ Radio scripts for the *Shannon speaks* podcast on Spotify ([show page](https://o
 | [ಅಕ್ಷರ (Akshara)](akshara/) | [From Hieroglyphs to ಕ](https://vwulf.github.io/ettuge/kannaDa/eke/script-history) | [ಅಕ್ಷರ](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) | [ಅಕ್ಷರ](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) |
 | [Mādhava's Pi](madhava/) | [Mādhava's Series for π](https://vwulf.github.io/ettuge/FP/madhava-read-the-verse) | [Madhava's Pi (π)](https://open.spotify.com/episode/02xBt1OTnM7ECAEF1BWlf5) | [ಮಾಧವನ ಸುತ್ತುಪಾಲು (π)](https://open.spotify.com/episode/0834vgK7cRtuU4gA5rY6uY) |
 | [Bhāskara's 0/0](bhaskara/) | [Read the Verse, Almost](https://vwulf.github.io/ettuge/FP/bhaskara-read-the-verse) | [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) | [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) |
+| [ಅರಿವಿನ ಬಿಡುಕು (Knowledge Gap)](knowledge-gap/) | [Kannada Knowledge Gap](https://vwulf.github.io/ettuge/kannaDa/dnsbhat/kannada-knowledge-gap-analysis) | [The Kannada knowledge gap](https://open.spotify.com/episode/2ZuTZWS9xJFzwvmax5BGZj) | [ಅರಿವಿನ ಬಿಡುಕು](https://open.spotify.com/episode/6sj7nI2iGqRURYeT6rpkI6) |
 
 [`episodes.json`](episodes.json) lists the same episodes as data (Spotify ids, titles, lengths, dates, which script each came from), for keeping this index in sync with Spotify.
 

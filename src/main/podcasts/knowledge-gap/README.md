@@ -7,7 +7,7 @@ Essay: [Kannada Knowledge Gap: Two Perspectives](https://vwulf.github.io/ettuge/
 | | English | ಎಲ್ಲರಕನ್ನಡ |
 |---|---|---|
 | Script | [knowledge-gap.txt](knowledge-gap.txt) | [knowledge-gap.kn.txt](knowledge-gap.kn.txt) |
-| Spotify | not yet uploaded | not yet uploaded |
+| Spotify | [The Kannada knowledge gap](https://open.spotify.com/episode/2ZuTZWS9xJFzwvmax5BGZj) (16 min 38 s, Dec 20, 2026) | [ಅರಿವಿನ ಬಿಡುಕು](https://open.spotify.com/episode/6sj7nI2iGqRURYeT6rpkI6) (18 min 26 s, Dec 20, 2026) |
 
 ## Description
 

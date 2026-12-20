@@ -4,7 +4,7 @@
     "spotify_id": "6T5ZixK4IqO6KSfdrGF1aJ",
     "url": "https://open.spotify.com/show/6T5ZixK4IqO6KSfdrGF1aJ"
   },
-  "checked": "2026-12-19",
+  "checked": "2026-12-20",
   "podcasts": [
     {
       "slug": "pingala",
@@ -64,6 +64,16 @@
       "episodes": [
         { "lang": "en", "script": "en", "title": "A surreal take on Bhaskara's 0/0", "spotify_id": "7a9NGdFSGnKwvaV68JnzlJ", "length": "20:19", "released": "2026-12-09" },
         { "lang": "kn", "script": "kn", "title": "ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ", "spotify_id": "1a9PZ0zREPHHCqbsuZhDBO", "length": "26:10", "released": "2026-12-19" }
+      ]
+    },
+    {
+      "slug": "knowledge-gap",
+      "title": "ಅರಿವಿನ ಬಿಡುಕು (Knowledge Gap)",
+      "essay": "https://vwulf.github.io/ettuge/kannaDa/dnsbhat/kannada-knowledge-gap-analysis",
+      "scripts": { "en": "knowledge-gap/knowledge-gap.txt", "kn": "knowledge-gap/knowledge-gap.kn.txt" },
+      "episodes": [
+        { "lang": "en", "script": "en", "title": "The Kannada knowledge gap", "spotify_id": "2ZuTZWS9xJFzwvmax5BGZj", "length": "16:38", "released": "2026-12-20" },
+        { "lang": "kn", "script": "kn", "title": "ಅರಿವಿನ ಬಿಡುಕು", "spotify_id": "6sj7nI2iGqRURYeT6rpkI6", "length": "18:26", "released": "2026-12-20" }
       ]
     }
   ]
