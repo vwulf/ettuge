@@ -4,9 +4,14 @@ Roadmap phase **T5**. This package is a `Backend` instance for
 [ProofFormer](../proofformer)'s tensor block over [torchproof](../torchproof)
 tensors, and the checks that tie it to the proved code.
 
-- `ProofFormerTorch/Backend.lean`: `Torch s` is a Float64 CPU libtorch tensor of
-  shape `s`. Each backend operation is one libtorch call: `F.linear`,
-  `q @ kᵀ`, `a @ v`, `softmax(x / scale)` and broadcast adds. The operations are
+- `ProofFormerTorch/Backend.lean`: `TorchOn p s` is a libtorch tensor of shape
+  `s` on a `Placement` `p`, a device and a dtype. `Torch` is Float64 on the CPU;
+  `TorchMps` is Float32 on Apple's GPU (MPS has no Float64), and
+  `Placement.cpu32` is Float32 on the CPU, to compare MPS with. One instance,
+  `Backend (TorchOn p) Float`, serves every placement. Each backend operation is
+  one libtorch call: `F.linear`, `q @ kᵀ`, `a @ v`, `softmax(x / scale)` and
+  broadcast adds, each keeping its inputs' device and dtype. `ofDense` builds
+  Float64 on the CPU, casts there, then moves to the device. The operations are
   pure functions of their inputs, as in tch-rs, so `run` performs the IO call
   where the value is needed. A libtorch error can't come back from a pure
   function, so `run` prints it and exits. The typed shapes rule out the usual
@@ -18,7 +23,11 @@ tensors, and the checks that tie it to the proved code.
   2. Torch's autograd against ProofFormer's tape. For each of 50 seeds it
      compares the loss, the output and all seven parameter gradients of one
      block under mean squared error.
-  3. A timing against the flat CPU backend.
+  3. Float32, on the CPU and, where libtorch reports an MPS device, on Apple's
+     GPU (roadmap phase **T6**): the same suite and gradients within Float32
+     tolerances, and MPS's block output against Float32 on the CPU. Without
+     MPS (as on Linux CI) the MPS part prints that it was skipped.
+  4. A timing against the flat CPU backend.
 
 Results on the cloud container's CPU:
 
@@ -28,6 +37,23 @@ Results on the cloud container's CPU:
 | permutation equivariance | 4.4e-16 |
 | gradients vs the tape (relative) | 7.7e-16 |
 | one block of 64 tokens, d = 32 | Flat 22 ms, Torch 4 ms (5 runs) |
+
+Float32 on an Apple-silicon Mac (macOS 15, torch 2.15.0). Tolerances: 1e-6 for
+the suite and the cross-check (about eight Float32 ulps on entries of order one),
+1e-5 relative for gradients.
+
+| Check | Float32 CPU | MPS |
+| --- | --- | --- |
+| round trip (Float64 → Float32 → Float64) | 3.0e-8 | 3.0e-8 |
+| softmax rows sum to one | 1.3e-7 | 1.5e-7 |
+| agreement with `Block.run` | 2.6e-7 | 2.4e-7 |
+| permutation equivariance | 2.4e-7 | 2.4e-7 |
+| gradients vs the tape (relative) | 4.1e-7 | 3.5e-7 |
+| MPS block output vs Float32 CPU (relative) | | 1.5e-7 |
+
+At this size MPS is slower than the CPU: one block of 64 tokens takes about
+10 to 50 ms on MPS against 1 to 6 ms for Float64 on the CPU, since every operation is
+a separate kernel launch and the result is copied back.
 
 ## Literate pages: ProofFormer on libtorch, end to end
 
@@ -88,6 +114,4 @@ scripts/literate.sh                             # the HTML site (Linux)
 
 ## Next
 
-T6 runs the same backend on Apple's GPU (MPS). That needs a device parameter on
-`Torch`, and Float32, because MPS has no Float64. The checks would then use a
-Float32 tolerance.
+T8 compiles tileproof's kernels to Metal, the other Mac item on the roadmap.
