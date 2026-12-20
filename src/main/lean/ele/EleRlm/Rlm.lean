@@ -88,12 +88,14 @@ def typed (α : Type) [FromJson α] [JsonSchema α] (opts : GenOptions := {}) : 
 /-- A plain-text answer. -/
 def text (opts : GenOptions := {}) : Answer es String := subText opts
 
-/-- One leaf: a Search leaf answers with a `Finding` and contributes its
-answer or nothing; any other leaf answers in text. -/
-def leaf (opts : GenOptions) (op : ComposeOp) (si : String) (src : Input) (piece : String) : Pending es String :=
+/-- One leaf, chunk `i` of `n` (from 1): a Search leaf answers with a
+`Finding` and contributes its answer or nothing; any other leaf answers in
+text, told which chunk it reads when it reads the source (`n > 0`). -/
+def leaf (opts : GenOptions) (op : ComposeOp) (si : String) (src : Input) (piece : String)
+    (i n : Nat := 0) : Pending es String :=
   if op == .best then
     (subM Finding opts (systemFor (findingInstruction si) src) piece).bind fun f => pure (findingText f)
-  else subText opts (systemFor si src) piece
+  else subText opts (if src == .source && n > 0 then chunkSystem i n si else systemFor si src) piece
 
 /-! ## Task detection -/
 
@@ -103,16 +105,38 @@ def detect (prompt si : String) (opts : GenOptions := {}) : Pending es TaskType 
 
 /-! ## Φ -/
 
+/-- The first chunk (from 0) of each tree, the trees' leaves numbered in
+order from `start`. -/
+def starts (start : Nat) : List (Tree Char) → List Nat
+  | [] => []
+  | t :: ts => start :: starts (start + t.leaves.length) ts
+
+/-- The chunks (from 1) each tree covers, its leaves numbered from `start`. -/
+def spans (start : Nat) (ts : List (Tree Char)) : List (Nat × Nat) :=
+  (starts start ts).zip ts |>.map fun (s, t) => (s + 1, s + t.leaves.length)
+
+/-- How a node combines its children's results: REDUCE, except that a
+synthesis over the source puts each result under the chunks it covers
+(`labelParts`), out of `n` chunks in all. -/
+def combineAt (op : ComposeOp) (labelled : Bool) (n start : Nat) (cs : List (Tree Char))
+    (parts : List String) : String :=
+  if op == .synth && labelled then labelParts n (spans start cs) parts else reduce op parts
+
 /-- MAP and REDUCE over the recursion tree, as a tree of fibers: a leaf makes
 its call; a node runs its children through `par`, then REDUCEs them, and a
-synthesis node that fits `τ` makes one call. -/
-def mapTree (opts : GenOptions) (op : ComposeOp) (τ : Nat) (si : String) (src : Input) (par : Par es) :
-    Tree Char → Pending es String
-  | .leaf piece => leaf opts op si src (String.ofList piece)
+synthesis node that fits `τ` makes one call. Over the source (`n > 0`), the
+leaves are numbered from `start + 1` of `n`, so that each knows which chunk
+it reads and a synthesis knows what each result covers. -/
+def mapTree (opts : GenOptions) (op : ComposeOp) (τ : Nat) (si : String) (src : Input) (par : Par es)
+    (n : Nat) (start : Nat) : Tree Char → Pending es String
+  | .leaf piece => leaf opts op si src (String.ofList piece) (start + 1) n
   | .node cs => do
-    let parts ← par (cs.attach.map fun ⟨c, _⟩ => mapTree opts op τ si src par c)
-    let combined := reduce op parts
-    if op == .synth && combined.length ≤ τ then subText opts (systemFor si .evidence) combined
+    let parts ← par ((cs.attach.zip (starts start cs)).map fun (⟨c, _⟩, s) =>
+      mapTree opts op τ si src par n s c)
+    let labelled := src == .source && n > 0
+    let combined := combineAt op labelled n start cs parts
+    if op == .synth && combined.length ≤ τ then subText opts (synthesisInstruction si
+      (if labelled then .node (start + 1) (start + (Tree.node cs).leaves.length) n else .unlabelled)) combined
     else pure combined
 
 /-- Φ: the answer for `p`, read as `src`. -/
@@ -121,11 +145,17 @@ def phi (answer : Answer es α) (opts : GenOptions) (params : PlanParams) (si : 
   if p.length ≤ params.tau then answer (systemFor si src) p
   else do
     let children := (split params.k p.toList).map (build params.k params.tau)
-    let parts ← par (children.map (mapTree opts params.compose params.tau si src par))
-    let evidence := combine params.compose parts
+    -- Over the source, the leaves are the document's chunks, numbered 1 to n.
+    let n := if src == .source then (children.map (·.leaves.length)).sum else 0
+    let parts ← par ((children.zip (starts 0 children)).map fun (c, s) =>
+      mapTree opts params.compose params.tau si src par n s c)
+    let labelled := src == .source
+    let synth := params.compose == .synth
+    let evidence := if synth then combineAt .synth labelled n 0 children parts else combine params.compose parts
+    let system := if synth then synthesisInstruction si (if labelled then .root n else .unlabelled) else systemFor si .evidence
     if _h : params.tau < evidence.length ∧ evidence.length < p.length then
       phi answer opts params si par evidence .evidence
-    else answer (systemFor si .evidence) evidence
+    else answer system evidence
 termination_by p.length
 decreasing_by exact _h.2
 
