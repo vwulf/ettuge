@@ -196,6 +196,8 @@ jobs:
           cp src/main/md/pl/madhava-paper.pdf docs/FP/
           cp src/main/md/pl/bhaskara-paper.pdf docs/FP/
           cp src/main/md/pl/ele-paper.pdf docs/FP/
+          cp src/main/md/pl/eleai-paper.pdf docs/FP/
+          cp src/main/md/pl/eletts-paper.pdf docs/FP/
           cp src/main/md/pl/proofformer-paper.pdf docs/FP/
           # The ProofFormer paper's old address (it was the Funcformer paper until Dec 2026).
           cp src/main/md/pl/proofformer-paper.pdf docs/FP/funcformer-paper.pdf

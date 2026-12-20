@@ -1,0 +1,518 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{stmaryrd}
+\usepackage{mathpartir}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the Lean, pinned to one commit.
+%   \ele{Module}{line}  -> src/main/lean/ele/Ele/Module.lean#Lline
+%   \tts{Module}{line}  -> src/main/lean/ele/EleTts/Module.lean#Lline
+%   \med{Module}{line}  -> src/main/lean/ele/EleMedia/Module.lean#Lline
+%   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
+%   \nm{name}           -> a Lean name, in sans serif
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/d9976f8a45e28e560fd9b841cbba2c0f6521158a/src/main/lean/ele/}
+\newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\tts[2]{\href{\gh EleTts/#1.lean\#L#2}{\texttt{\scriptsize EleTts/#1:#2}}}
+\newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
+\newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
+\newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
+\newcommand\nm[1]{\textsf{#1}}
+\newcommand\leanref[1]{\hfill(#1)}
+
+% ---------------------------------------------------------------------------
+% Notation
+% ---------------------------------------------------------------------------
+\newcommand\Type{\mathsf{Type}}
+\newcommand\Sig{\mathsf{Sig}}
+\newcommand\Op{\mathsf{Op}}
+\newcommand\Rt{\mathsf{Ret}}
+\newcommand\U[1]{\mathcal{U}(#1)}
+\newcommand\R[1]{\mathcal{R}_{#1}}
+\newcommand\Pd[2]{\mathsf{P}_{#1}\,#2}
+\newcommand\pure{\mathsf{pure}}
+\newcommand\susp{\mathsf{susp}}
+\newcommand\bind{\mathbin{>\!\!>\!\!=}}
+\newcommand\then{\mathbin{>\!\!>}}
+\newcommand\send[2]{#1{!}#2}
+\newcommand\inl{\mathsf{inl}}
+\newcommand\inr{\mathsf{inr}}
+\newcommand\hit{\mathsf{hit}}
+\newcommand\miss{\mathsf{miss}}
+\newcommand\view{\mathsf{view}}
+\newcommand\inj{\mathsf{inj}}
+\newcommand\embed{\mathsf{embed}}
+\newcommand\cata[2]{\llparenthesis #1,\,#2 \rrparenthesis}
+\newcommand\cataS[3]{\llparenthesis #1,\,#2 \rrparenthesis^{#3}}
+\newcommand\rem[3]{#1 \in #2 \rightsquigarrow #3}
+\newcommand\mem[2]{#1 \in #2}
+\newcommand\lift{\mathsf{lift}}
+\newcommand\weaken{\mathsf{weaken}}
+\newcommand\Abort{\mathsf{Abort}}
+\newcommand\Env{\mathsf{Env}}
+\newcommand\Var{\mathsf{Var}}
+\newcommand\Emit{\mathsf{Emit}}
+\newcommand\Scope{\mathsf{Scope}}
+\newcommand\Async{\mathsf{Async}}
+\newcommand\Chan{\mathsf{Chan}}
+\newcommand\Http{\mathsf{Http}}
+\newcommand\Speech{\mathsf{Speech}}
+\newcommand\fail{\mathsf{fail}}
+\newcommand\run{\mathsf{run}}
+\newcommand\ok{\mathsf{ok}}
+\newcommand\err{\mathsf{error}}
+\newcommand\Except{\mathsf{Except}}
+\newcommand\Emp{\mathbf{0}}
+\newcommand\Unit{\mathbf{1}}
+\newcommand\Bool{\mathsf{Bool}}
+\newcommand\Nat{\mathbb{N}}
+\newcommand\absurd{\mathsf{absurd}}
+\newcommand\step{\mathsf{step}}
+\newcommand\some{\mathsf{some}}
+\newcommand\none{\mathsf{none}}
+\newcommand\IO{\mathsf{IO}}
+\newcommand\kw[1]{\mathsf{#1}}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{corollary}[definition]{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+\newtheorem*{example}{Example}
+
+\crefname{definition}{Definition}{Definitions}
+\crefname{theorem}{Theorem}{Theorems}
+\crefname{lemma}{Lemma}{Lemmas}
+\crefname{proposition}{Proposition}{Propositions}
+\crefname{corollary}{Corollary}{Corollaries}
+
+
+\title{EleTts: Voicing Podcast Scripts on an Effect System, with Proved Chunking\\[2pt]
+\large A Companion to \emph{Ele: Extensible Lean Effects}}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+EleTts is a command-line tool, written in Lean~4 on the effect system Ele,
+that voices podcast scripts: lines \texttt{Speaker:~text}, with a voice and a
+style for each speaker, become one WAV file. It has voiced a series of
+episodes, each in English and in Kannada. The program is written against
+EleAi's speech effect, so it never sees HTTP, a provider or a key, and any of
+Gemini, an OpenAI-compatible server or ElevenLabs can voice it. It splits a
+script into requests the provider takes, makes them in parallel lanes on
+Ele's fibers, keeps every finished chunk in a cache so that an interrupted
+run resumes, counts every request against the model's per-minute, hourly
+and daily limits across runs, and stops, rather than hangs, when a quota is
+spent. The parts with a specification are proved: the plan of requests
+keeps every turn exactly once, in order, with no empty request and no
+request holding more speakers than the provider allows (two for Gemini, one
+for the others), and the WAV file is its header plus the chunks and the
+silences between them, byte for byte. The program is tested against a fake
+speech effect and, through its handler, against a fake HTTP effect, with no
+network.
+\end{abstract}
+
+\paragraph{How to read the links.}
+The small \tts{Script}{330} tags link to the Lean source on GitHub, pinned to
+commit \texttt{d9976f8}; names in sans serif are the Lean names. Ele's
+definitions (rows $\rho$, computations $\Pd{\rho}{A}$, handlers, $\Abort$,
+$\Var$, fibers, $\Http$) are in its paper \cite{ele-paper}, and the speech
+effect and its providers in EleAi's \cite{eleai-paper}. EleTts is about
+1{,}700 lines with its tests. Every theorem depends on at most Lean's
+standard axioms (\cref{app:table}).
+
+\tableofcontents
+\bigskip
+
+%=============================================================================
+\section{Introduction}\label{sec:intro}
+%=============================================================================
+
+\texttt{ele-tts} began as the tool that voiced the Read the Verse episode on
+Pi\.{n}gala with Gemini's multi-speaker speech generation, and was the first
+program built on Ele \cite{ele-paper}. It has since voiced a series of
+podcast episodes on the \emph{Shannon speaks} show, panels of up to six
+speakers, each in English and in Kannada. A podcast is a long job against a
+service with quotas: tens of requests, some of which fail, against a daily
+limit that a run can use up part way. So the tool's design is about what
+happens around each request, and its effects say so:
+\[
+\kw{synthesize} : \Pd{[\Async, \Speech, \kw{Cache}, \kw{Slots}, \Abort\,\kw{TtsError}, \kw{Console}]}{\kw{Bytes}}
+\tag*{\tts{Speech}{102}, \tts{Speech}{126}}
+\]
+It parses the script, plans its requests, skips those already in the cache,
+makes the rest in parallel \emph{lanes}, and joins the audio, in order, into
+one WAV file. $\Speech$ is EleAi's speech effect \cite{eleai-paper}: a
+request is some turns with their voices and styles, and the answer is audio.
+Until recently the tool had its own speech effect, with Gemini as its only
+handler; the effect moved into EleAi so that other programs can speak, and
+the tool now runs on any of EleAi's speech providers.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item A plan of requests for any provider, proved to keep every turn once,
+  in order, and to respect the provider's limit on speakers per request
+  (\cref{sec:plan}).
+\item Parallel lanes, a resumable cache and request counting across runs,
+  as effects with pure handlers for tests (\cref{sec:program,sec:quotas}).
+\item A handler that makes speech through any provider, counted against the
+  model's quotas, which stops rather than waits out a spent quota
+  (\cref{sec:handler}).
+\item The audio assembly, proved byte for byte (\cref{sec:audio}).
+\end{itemize}
+
+%=============================================================================
+\section{Scripts}\label{sec:scripts}
+%=============================================================================
+
+A script is a list of turns, one per line, \texttt{Speaker:~text}; a line
+without a speaker continues the previous turn, and a line starting with
+\texttt{===} is a heading and is never spoken \tts{Script}{69}. Before the
+first turn, a script may have a header:
+\begin{center}\small
+\texttt{Speakers: Mira (voice Sulafat), Arjun (voice Sadaltager)}\\
+\texttt{Style instructions: Mira is warm. Arjun is dry. Both speak slowly.}
+\end{center}
+Each speaker's voice comes from the command line, then from the header, then
+from the provider's defaults in order of first appearance
+\eai{Speech}{182}. Each speaker's style is the sentences of the style line
+that start with their name, plus those that start with no speaker's name
+\tts{Script}{102}: a short style about one speaker keeps that voice from
+drifting. A turn is EleAi's $\kw{Speech.Turn}$ \tts{Script}{39}, so planned
+requests go to the speech effect as they are.
+
+%=============================================================================
+\section{A plan of requests}\label{sec:plan}
+%=============================================================================
+
+Requests should be small, so that they can run in parallel and a failure
+costs little, and they must fit the provider: Gemini takes at most two
+speakers in one request, OpenAI's speech endpoint and ElevenLabs one. Every
+speaker keeps one voice throughout, so audio made in pieces sounds like one
+conversation.
+
+\begin{definition}[Chunks \tts{Script}{127}, \tts{Script}{138}]
+A list of turns is $\kw{AtMostTwo}$ if no three of its turns have three
+different speakers. $\kw{chunk}_{\max} = \kw{go}([\,], 0)$, where
+$\kw{go}(\mathit{cur}, s, t :: ts)$ adds $t$ to the current chunk $\mathit{cur}$
+(kept newest first, of size $s$) if $\mathit{cur}$ is empty, or if
+$s + |t| \le \max$ and $\kw{AtMostTwo}(t :: \mathit{cur})$, and otherwise
+closes $\mathit{cur}$ and starts $[t]$; $\kw{go}(\mathit{cur}, s, [\,])$
+closes $\mathit{cur}$ if it is not empty.
+\end{definition}
+
+\begin{theorem}[Chunking \tts{Script}{159}, \tts{Script}{179}, \tts{Script}{221}]\label{thm:chunk}
+For all $\max$ and turns $ts$:
+(1) $\kw{flatten}(\kw{chunk}_{\max}\,ts) = ts$: every turn exactly once, in
+order; (2) no chunk is empty; (3) every chunk is $\kw{AtMostTwo}$.
+\leanref{\nm{chunk\_flatten}, \nm{chunk\_ne\_nil}, \nm{chunk\_atMostTwo}}
+\end{theorem}
+\begin{proof}
+Each by induction on the remaining turns, generalizing the current chunk and
+its size. (1) The invariant is $\kw{flatten}(\kw{go}(\mathit{cur}, s, ts)) =
+\kw{reverse}\,\mathit{cur} \cdot ts$; both branches of the step preserve it.
+(2) A closed chunk is $\kw{reverse}\,\mathit{cur}$ with $\mathit{cur}$ non-empty,
+since a turn is added only when $\mathit{cur}$ is empty or by the second
+condition, which keeps it non-empty, and the last chunk is closed only if
+non-empty. (3) The invariant is $\kw{AtMostTwo}(\mathit{cur})$: a single turn
+satisfies it; a turn is added to a non-empty chunk only if the result
+satisfies it; and $\kw{AtMostTwo}$ is stated by membership, so it is
+preserved by reversal.
+\end{proof}
+
+For a provider that takes one voice per request, each chunk is split further
+into runs of turns by one speaker.
+
+\begin{definition}[Runs \tts{Script}{231}, \tts{Script}{242}]
+A list of turns is $\kw{OneSpeaker}$ if any two of its turns have the same
+speaker. $\kw{runs} = \kw{go}([\,])$, where $\kw{go}(c :: cs, t :: ts)$
+adds $t$ to the current run if $t$'s speaker is $c$'s, and otherwise closes
+$c :: cs$ and starts $[t]$; $\kw{go}([\,], t :: ts) = \kw{go}([t], ts)$; and
+$\kw{go}(\mathit{cur}, [\,])$ closes $\mathit{cur}$ if it is not empty.
+\end{definition}
+
+\begin{definition}[Plan \tts{Script}{330}]
+For a provider that takes $k$ speakers per request,
+$\kw{plan}_{k,\max}\,ts = \kw{chunk}_{\max}\,ts$ if $2 \le k$, and otherwise
+$\kw{flatMap}\,\kw{runs}\,(\kw{chunk}_{\max}\,ts)$.
+\end{definition}
+
+\begin{theorem}[Plan \tts{Script}{339}]\label{thm:plan}
+For all $k$, $\max$ and turns $ts$:
+(1) $\kw{flatten}(\kw{runs}\,ts) = ts$, and every run is non-empty and
+$\kw{OneSpeaker}$;
+(2) $\kw{flatten}(\kw{plan}_{k,\max}\,ts) = ts$;
+(3) no request of the plan is empty;
+(4) if $2 \le k$, every request is $\kw{AtMostTwo}$, and otherwise every
+request is $\kw{OneSpeaker}$.
+\leanref{\nm{runs\_flatten} \tts{Script}{262}, \nm{runs\_one} \tts{Script}{319}, \nm{plan\_flatten} \tts{Script}{339},}\\
+\leanref{\nm{plan\_ne\_nil} \tts{Script}{346}, \nm{plan\_atMostTwo} \tts{Script}{355}, \nm{plan\_one} \tts{Script}{361}}
+\end{theorem}
+\begin{proof}
+(1) As for chunks, by induction on the remaining turns, generalizing the
+current run: the invariant for flattening is again
+$\kw{reverse}\,\mathit{cur} \cdot ts$, and the invariant for one speaker is
+$\kw{OneSpeaker}(\mathit{cur})$. When $t$ joins $c :: cs$ with
+$\mathit{speaker}(t) = \mathit{speaker}(c)$, every turn of $t :: c :: cs$
+has $c$'s speaker, since every turn of $c :: cs$ has, by the invariant; so
+any two have the same speaker. A closed run is the reverse of one that
+satisfies the invariant, and $\kw{OneSpeaker}$, stated by membership, is
+preserved by reversal.
+(2) If $2 \le k$, this is \cref{thm:chunk}(1). Otherwise,
+$\kw{flatten}(\kw{flatMap}\,\kw{runs}\,cs) = \kw{flatten}\,cs$, by induction
+on $cs$ and (1), and then \cref{thm:chunk}(1).
+(3) and (4): a request is a chunk, or a run of some chunk, and
+\cref{thm:chunk}(2, 3) and (1) apply.
+\end{proof}
+
+The provider's $\mathit{maxSpeakers}$ is passed as $k$. EleAi's handlers
+check every request against it again before sending \cite{eleai-paper}, so a
+plan made for the wrong provider fails with $\kw{unsupported}$ and sends
+nothing; a test checks that a two-speaker plan sent to a one-voice provider
+does exactly that.
+
+%=============================================================================
+\section{The program}\label{sec:program}
+%=============================================================================
+
+\paragraph{Lanes.}
+The planned requests not yet in the cache are shared round robin among $n$
+lanes \tts{Speech}{120}, $n$ the per-minute quota; each lane makes its
+requests one after another \tts{Speech}{109}, and the lanes run as fibers
+under Ele's $\kw{collectAll}$, whose results come back in order and whose
+first typed failure is raised once the other lanes have finished
+\cite{ele-paper}. Each request goes through
+$\kw{say}$ \tts{Speech}{32}, which asks $\Speech$ for the request's turns
+with the script's voices and styles and checks that the audio is $24$\,kHz
+mono, the format the chunks are joined in.
+
+\paragraph{A cache, for resuming.}
+A run that stops part way (a spent quota, a dead battery) should not pay for
+its finished chunks again. Each chunk's audio is stored under a key computed
+from its speakers and text \tts{Speech}{74}, through a small effect
+\[
+\kw{Cache} = \{\kw{get}(k) \mapsto \kw{Option}\,\kw{Bytes},\ \kw{put}(k, b) \mapsto \Unit\}
+\tag*{\tts{Speech}{51}}
+\]
+whose runtime handler keeps files, written to a temporary name and renamed
+so that a cut-off write leaves nothing half-written, in a directory per
+configuration (provider, model, voices and styles), so that a changed voice
+is not mixed with the old one. A later run with the same command reads the
+chunks it finds and makes only the rest. Tests use a cache given by a
+function, or none.
+
+\paragraph{Errors.}
+$\kw{TtsError}$ is EleAi's $\kw{SpeechError}$ \tts{Speech}{28}: a script with
+no turns is $\kw{input}$; the provider's refusal before sending,
+$\kw{unsupported}$; transport and provider failures, $\kw{http}$ and
+$\kw{badResponse}$; and a spent quota, $\kw{quota}$ or $\kw{limit}$
+(\cref{sec:quotas}). An $\kw{HttpError}$ prints with what the provider said
+and what to do \ele{HttpExplain}{220}: a wrong or missing key, an API not
+enabled for the key's project, a retired model, which quota ran out and when
+it resets, or, for a transport failure, whether it looks like DNS, a refused
+connection, a timeout or TLS. On a quota, the tool also says how many chunks
+are saved and the clock time to run again.
+
+%=============================================================================
+\section{Quotas}\label{sec:quotas}
+%=============================================================================
+
+Pacing each lane on its own keeps to a per-minute limit only roughly: lanes
+drift, retries add requests, and a run started soon after another does not
+know what that one sent. So every request, retries included, first performs
+$\kw{take}$ of a second domain effect, $\kw{Usage}$
+\tts{Usage}{139}, which counts the requests already sent against every limit
+of the model and answers either \emph{go}, recording the request, or how long
+until one may be sent and which limit is in the way \tts{Usage}{79}. The
+limits are per minute and per hour, as sliding windows (checked by
+simulation never to admit more than the limit in any window), and per day,
+Google's calendar day, which resets at midnight Pacific time. The runtime's
+handler keeps the log of sent requests in a file per model
+\tts{UsageIO}{91}, so the counts carry over between runs, and when a $429$
+states a quota's size it is remembered for later runs. The key itself
+cannot read its quota, so \texttt{ele-tts --check} asks Google Cloud's
+Quotas and Monitoring APIs, with the person's own \texttt{gcloud} login, for
+each limit and the day's usage \tts{Check}{180}.
+
+%=============================================================================
+\section{Speech through a provider, metered}\label{sec:handler}
+%=============================================================================
+
+EleAi's own handler of $\Speech$ retries and logs, but does not count. The
+tool's handler is reinterpretation in $\Http$ and $\kw{Usage}$, for any of
+EleAi's providers $p$:
+\[
+\kw{viaMetered}_{p} : \Pd{\rho}{A} \to \Pd{\Http :: \kw{Usage} :: \rho'}{A}
+\quad (\rem{\Speech}{\rho}{\rho'},\ \mem{\Async, \kw{Console}}{\rho'})
+\tag*{\tts{Metered}{143}}
+\]
+For each $\kw{speak}(q)$ \tts{Metered}{110}: a request the provider cannot
+take is refused at once, with nothing sent. Otherwise each attempt first
+asks $\kw{Usage}$, waiting for a slot of at most a set maximum, five minutes
+by default, and failing with $\kw{limit}$ otherwise, before anything is sent
+\tts{Metered}{81}. The answer is read as bytes and parsed by the provider. A
+transport or server error backs off from two seconds, doubling up to a
+minute; a rate limit waits the longer of a minute and the wait the provider
+asks for, Gemini's \texttt{retryDelay} in the body or a
+\texttt{Retry-After} header \tts{Metered}{58}, \tts{Metered}{66}. A rate
+limit that asks for more than the maximum, as Gemini's does once an hourly
+or daily quota is spent, is not waited out: the chunk fails with
+$\kw{quota}$, the other lanes finish, and the run stops with everything
+finished saved. Any quota size the answer names is told to $\kw{Usage}$
+\tts{Metered}{93}. $\kw{viaGemini}$ is this handler with Gemini, as the tool
+has always used \tts{Metered}{149}.
+
+The command line chooses the provider with \texttt{ELE\_TTS\_PROVIDER}
+(\texttt{gemini}, \texttt{openai}, \texttt{elevenlabs}), the model with
+\texttt{ELE\_TTS\_MODEL}, and another server with
+\texttt{ELE\_TTS\_BASE\_URL}, such as a local OpenAI-compatible one, which
+needs no key \tts{Main}{137}. Gemini's cache directories are named as they
+were before other providers came, so chunks saved then are still used.
+
+%=============================================================================
+\section{Audio}\label{sec:audio}
+%=============================================================================
+
+Every provider answers with 16-bit mono PCM at $24$\,kHz, Gemini as Base64
+in JSON and the others as raw bytes; a WAV answer is unwrapped
+\eai{Audio}{117}. The chunks are joined with $300$\,ms of silence between
+consecutive ones and given one WAV header \eai{Audio}{69}, \eai{Audio}{95}.
+
+\begin{theorem}[Audio \eai{Audio}{77}, \eai{Audio}{82}, \eai{Audio}{101}]\label{thm:audio}
+The WAV header is $44$ bytes; $|\kw{wav}(p)| = 44 + |p|$; and joining
+$n$ chunks with $g$ bytes of silence between consecutive ones gives
+$|\kw{join}_g(p_1,\dots,p_n)| = \sum_i |p_i| + g\,(n-1)$.
+\leanref{\nm{header\_length}, \nm{wav\_size}, \nm{join\_size}}
+\end{theorem}
+\begin{proof}
+The header is a fixed list of fields; its length is $44$ by computation, with
+the lengths of the little-endian fields stated separately so that the proof
+need not evaluate the bytes. The second follows from the length of an
+appended array. The third is by induction on the list, with the cases of
+none, one, and at least two chunks.
+\end{proof}
+
+%=============================================================================
+\section{How it was checked}\label{sec:checked}
+%=============================================================================
+
+The tests run at build time, as \texttt{\#guard}s, with every effect handled
+purely: no network, no key, deterministic. At the level of the program,
+$\Speech$ is a function: parsing, headers and headings, the plan for two
+speakers and for one, the lanes, the cache (some chunks found, all found), a
+failing chunk, and a quota of one a minute that makes chunks one at a time,
+in order. At the level of the handler, $\Http$ is a function: Gemini's and
+OpenAI's request formats, a $400$ not retried, a $429$ retried as many times
+as allowed, a daily quota that stops the run with no retries, a limit of our
+own count that stops it before sending, a response without audio, and a
+two-speaker request refused by a one-voice provider. Continuous integration
+also runs the tool against a fake speech server over the native libcurl
+transport, through the OpenAI-compatible provider (three one-voice requests
+for a three-turn, two-speaker script) and through Gemini's (one request),
+and checks the size of each WAV file to the byte.
+
+Live, the tool has voiced every episode of the series with Gemini. After the move onto EleAi's speech effect, a
+two-speaker, three-turn script was voiced live in one request, $6.7$\,s of
+audio, and the same command run again sent nothing and wrote the same file
+from the cache. OpenAI's and ElevenLabs' speech have been run only against
+fakes.
+
+%=============================================================================
+\section{Limitations and future work}\label{sec:future}
+%=============================================================================
+
+\begin{itemize}
+\item \textbf{Its own retry loop.} The metered handler retries with a loop
+  of its own, not with Ele's $\kw{Retry}$, because a wait depends on the
+  failure (a provider's \texttt{retryDelay}) and a long one stops the run.
+  $\kw{Retry}$ with a schedule that can read the failure would carry the
+  bound on attempts over \cite{ele-paper}.
+\item \textbf{Counts are this machine's.} $\kw{Usage}$ counts the requests
+  this machine sent; Google's count is the final word, and its $429$ is
+  still handled.
+\item \textbf{Providers.} Only Gemini has voiced a script live. One-voice
+  providers lose what Gemini's two-speaker requests give, the flow between
+  two voices in one request, and ElevenLabs has no field for styles.
+\item \textbf{More to prove.} That $\kw{synthesize}$'s output is the WAV of
+  the plan's audio in the plan's order, under any $\Speech$ handler and any
+  cache, should follow from \cref{thm:plan} and the laws of
+  $\kw{collectAll}$, once those are stated in general.
+\end{itemize}
+
+\appendix
+%=============================================================================
+\section{All results}\label{app:table}
+%=============================================================================
+
+Every result of the paper, with its Lean name and the axioms it depends on, as
+reported by \texttt{\#print axioms}: \textsf{p} is \nm{propext}, \textsf{q}
+\nm{Quot.sound} (function extensionality), \textsf{c} \nm{Classical.choice}
+(through the tactics \nm{simp} and \nm{omega} on decidable propositions); a
+dash means none.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Result & Lean & Ax.\\
+\midrule
+\ref{thm:chunk}(1--3) & \nm{chunk\_flatten}, \nm{chunk\_ne\_nil}, \nm{chunk\_atMostTwo} & pcq\\
+\ref{thm:plan}(1) & \nm{runs\_flatten} & p\\
+\ref{thm:plan}(1) & \nm{runs\_one}, \nm{runs\_ne\_nil} & pq\\
+\ref{thm:plan}(2--4) & \nm{plan\_flatten}, \nm{plan\_ne\_nil}, \nm{plan\_atMostTwo}, \nm{plan\_one} & pcq\\
+\ref{thm:audio} & \nm{header\_length} & --\\
+\ref{thm:audio} & \nm{wav\_size}, \nm{join\_size} & pq\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=============================================================================
+\section*{Declarations}
+%=============================================================================
+
+\paragraph{Code and checks.} The code is in the ettuge repository, under
+\texttt{src/main/lean/ele} (\texttt{EleTts/}, with its audio in
+\texttt{EleAi/Audio.lean}), with Lean~4.36.0 and no Mathlib. CI builds the
+package, which checks the proofs and runs every \texttt{\#guard}, and runs
+the tool against a fake speech server. Links point to one commit. The
+podcast scripts are in \texttt{src/main/podcasts}.
+
+\paragraph{Generative AI.} Claude (Anthropic), used through Claude Code,
+wrote the code, the proofs, the tests and this
+paper, following a plan agreed with the author. The author chose the
+direction (voicing the podcasts in Lean rather than Python, panels of any
+size, resuming and quotas, and a speech layer so that other providers can
+voice them) and reviewed and merged each change. The proofs cited are
+checked by Lean; the prose is not.
+
+\begin{thebibliography}{99}\small
+
+\bibitem{ele-paper} V.~Srinivasan.
+\newblock Ele: extensible Lean effects. A total model of row-typed effect
+handlers, with fibers, channels and resource safety, and machine-checked laws.
+\newblock Draft, 2026.
+\newblock \url{https://vwulf.github.io/ettuge/FP/ele-paper.pdf}.
+
+\bibitem{eleai-paper} V.~Srinivasan.
+\newblock EleAi: language models, tools, the Model Context Protocol and
+speech as effects in Lean.
+\newblock Draft, 2026.
+\newblock \url{https://vwulf.github.io/ettuge/FP/eleai-paper.pdf}.
+
+\end{thebibliography}
+\end{document}
