@@ -167,7 +167,8 @@ jobs:
           diff <(grep '^calls:' live.txt) <(grep '^calls:' replay.txt)
           for f in EleRlm/cassettes/*.jsonl; do
             echo "== $f"
-            ELE_CASSETTE_REPLAY=$f timeout 60 .lake/build/bin/ele-rlm | tee out.txt
+            task=; case $f in *-jev.jsonl) task=search;; esac   # Jev decided; its answer is not taped
+            RLM_TASK=$task ELE_CASSETTE_REPLAY=$f timeout 60 .lake/build/bin/ele-rlm | tee out.txt
             grep -q 'RESULT: needle found' out.txt
           done
 

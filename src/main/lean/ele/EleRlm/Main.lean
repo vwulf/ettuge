@@ -218,6 +218,11 @@ def main (args : List String) : IO UInt32 := do
       IO.println s!"calls: {made} (tight: {plan.totalCalls + detection}, bound: {bound})"
     else IO.println s!"calls: {made} (bound checked for search only)"
     let found := (answer.splitOn "7319-ALPHA").length > 1
+    -- Only a search for the needle has a known answer; any other question
+    -- (`RLM_QUESTION`) is reported, not judged.
+    if task != .search then
+      IO.println s!"RESULT: answered as {repr task} (only a search is checked)"
+      return 0
     IO.println (if found then "RESULT: needle found ✓" else "RESULT: needle NOT found ✗")
     if task == .search && made > bound then
       IO.println s!"BOUND BROKEN: {made} calls > {bound}"
