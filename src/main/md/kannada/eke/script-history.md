@@ -17,9 +17,9 @@ Kannada letters did not appear from nowhere. Every curve and stroke in the moder
 
 ## The Hybrid Origin Theory
 
-The prevailing scholarly view treats Brāhmī — the common ancestor of all modern Indic scripts including Kannada — as a *hybrid invention* rather than a pure indigenous creation or a simple borrowing. Karan Damodaram Pillai (2023) argues that Indian scholars around the 3rd century BCE deliberately synthesised a new script by selecting and adapting characters from Aramaic, Phoenician, and Greek, guided by Western Semitic maritime traders.
+This page presents one recent proposal: that Brāhmī, the common ancestor of all modern Indic scripts including Kannada, was a *hybrid invention* rather than a pure indigenous creation or a simple borrowing. It is not the consensus. The mainstream view (Salomon 1998; Falk 1993) still derives most Brāhmī letters from Aramaic, with Kharoṣṭhī's influence and any Greek or Phoenician input argued letter by letter. The hybrid thesis is Karan Damodaram Pillai's (2023), a new paper written for an MA in history at SOAS, and it has not yet had much scholarly response. Pillai argues that Indian scholars around the 3rd century BCE deliberately synthesised a new script by selecting and adapting characters from Aramaic, Phoenician, and Greek, guided by Western Semitic maritime traders.
 
-The trigger was political: the fall of the Persian Empire in 330 BCE caused the imperial Aramaic script to fragment into regional variants (Nabataean, Syriac, etc.). Indian linguists of that period, needing to represent the ~43 phonemes of Prakrit and Sanskrit — far more than the 22-letter Semitic abjads could handle — engineered a solution. They retained the *graphic skeletons* of Mediterranean characters while rebuilding the phonological architecture from scratch using Vedic linguistic principles.
+The trigger was political: the fall of the Persian Empire in 330 BCE caused the imperial Aramaic script to fragment into regional variants (Nabataean, Syriac, etc.). *A caution on dates:* Nabataean inscriptions are attested only from the 2nd century BCE and Syriac from the 1st century CE, after Aśoka's Brāhmī (c. 260 BCE). Where the tables below cite "Nabataean Aramaic", read it as a letterform of the late Aramaic cursive that Nabataean later continued, not as a script the Brāhmī designers could have copied. Indian linguists of that period, needing to represent the ~43 phonemes of Prakrit and Sanskrit — far more than the 22-letter Semitic abjads could handle — engineered a solution. They retained the *graphic skeletons* of Mediterranean characters while rebuilding the phonological architecture from scratch using Vedic linguistic principles.
 
 ### The Vedic framework beneath the foreign shapes
 
@@ -27,7 +27,8 @@ What makes Brāhmī remarkable is not its borrowed shapes but its *organisation*
 
 - **Place of articulation ordering:** Letters run systematically from gutturals (ಕ ಖ ಗ) through palatals, retroflexes, dentals, and labials (ಪ ಫ ಬ). No contemporary Semitic script did this.
 - **Aspiration pairing:** Each consonant has an aspirated twin (ಕ/ಖ, ಗ/ಘ, ಪ/ಫ…), marked by a systematic visual modifier.
-- **Vowel gradation (Pāṇini's guṇa/vṛddhi):** The visual evolution of vowels mirrors the grammatical strengthening rules in Pāṇini's *Aṣṭādhyāyī* (post-350 BCE) — long vowels extend their short counterparts; diphthongs add strokes to the base. The triangle of three dots for `i` (𑀇) was derived *from* the `e` triangle (𑀏) by a guṇa rule made visual.
+- **Vowel gradation (Pāṇini's guṇa/vṛddhi):** The visual evolution of vowels mirrors the grammatical strengthening rules in Pāṇini's *Aṣṭādhyāyī* (c. 4th century BCE, perhaps earlier) — long vowels extend their short counterparts; diphthongs add strokes to the base. Pillai derives the triangle of three dots for `i` (𑀇) *from* the `e` triangle (𑀏). That cannot be a guṇa rule made visual: in Pāṇini, guṇa strengthens `i` into `e` (and `u` into `o`), so a script designed on Pāṇini's model would build `e` from `i`, not the other way round. Treat the i–e link as shape history, not as grammar.
+- **Writing in Pāṇini's world:** Pāṇini knows the word *lipi*/*libi*, writing (3.2.21), itself a loan from Old Persian *dipi*. *Yavanānī*, read as the Greek script, comes from Kātyāyana's vārttika on 4.1.49, a generation or more later. So writing was known in the north-west in Pāṇini's time, and known as a Persian thing; that fits western letter shapes, but it does not show that Brāhmī's vowels were drawn from the *Aṣṭādhyāyī*.
 
 ---
 
@@ -41,7 +42,7 @@ The following tables trace each modern Kannada character back through Brāhmī t
 |---|---|---|---|---|---|
 | ಅ (a) | 𑀅 | 𐡀 | Standard Aramaic | 𓃾 Ox | Reversed for left-to-right direction; glottal stop [ʔ] → vowel [a] |
 | ಆ (ā) | 𑀆 | 𑀅 | Indic innovation | — | Midline horizontal extension added for length |
-| ಇ (i) | 𑀇 | 𑀏 | Indic innovation | — | Three-dot triangle derived from `e` via guṇa rule |
+| ಇ (i) | 𑀇 | 𑀏 | Indic innovation | — | Three-dot triangle; Pillai derives it from `e`, though Pāṇini's guṇa runs the other way (i → e) |
 | ಈ (ī) | 𑀈 | 𑀇 | Indic innovation | — | Fourth dot added for vowel length |
 | ಉ (u) | 𑀉 | 𐡅 | Nabataean Aramaic | 𓏲 Hook | Turned upside down; waw doubled as vowel [u] |
 | ಊ (ū) | 𑀊 | 𑀉 | Indic innovation | — | Horizontal line above baseline added for length |
@@ -119,7 +120,7 @@ The Brāhmī architects were not merely copying — they were engineering. Four 
 
 ## Contrarian Views
 
-The Hybrid Origin thesis presented above is the framework of Pillai (2023). Several competing positions exist, and none is settled:
+The Hybrid Origin thesis presented above is the framework of Pillai (2023), a recent proposal rather than the consensus. Several competing positions exist, and none is settled. These are the objections raised in the [ಅಕ್ಷರ](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) seminar episode:
 
 ### 1. Single-source Semitic derivation (traditional view)
 
@@ -127,7 +128,7 @@ Georg Bühler (1895) and the mainstream 19th-century consensus held that Brāhm�
 
 ### 2. Indigenous invention (no Semitic borrowing at all)
 
-A persistent minority view holds that Brāhmī was invented independently in India, with no foreign input. Championed periodically by scholars including G. R. Hunter and, more recently, by those who see connections to the undeciphered **Indus Valley Script**. Iravatham Mahadevan's work on the Indus corpus identified structural similarities to Brāhmī, though no consensus decipherment has been reached. **Objection:** the structural parallels between specific Brāhmī letterforms and specific Aramaic/Phoenician characters are too precise to dismiss as coincidence; the letter-by-letter derivations in Karan's paper are hard to explain under pure invention.
+A persistent minority view holds that Brāhmī was invented independently in India, with no foreign input. Championed periodically by scholars including G. R. Hunter and, more recently, by those who see connections to the undeciphered **Indus Valley Script**. Iravatham Mahadevan, who worked on both the Indus corpus and Tamil-Brāhmī, argued that the Indus language was Dravidian, but he did not derive Brāhmī from the Indus signs; no decipherment of the Indus script has been accepted. A related argument points to the scratched marks on the black-and-red pottery of the southern Iron Age, some of which resemble Indus signs, and the Keeladi report (2019) called them a possible bridge. **Objections:** (1) the gap: the Indus script stops being written around 1900 BCE and Brāhmī appears at the earliest around 400 BCE, with no inscribed object in between, although the Harappans wrote on clay, stone and copper, which survive; (2) an unread script can only be matched by shape, never by sound, so a match proves little until a sign's sound is shown; (3) many proposed matches are strokes, crosses and circles, too simple to be specific; (4) potters' marks are not writing: continuity of marks is possible, continuity of a script is not shown. And the precise parallels between some Brāhmī letters and Aramaic ones (ṭha and ṭēth, the three ṣade derivatives) are hard to explain under pure invention.
 
 ### 3. Southern priority — Tamil-Brāhmī and the common-ancestor model
 
@@ -135,30 +136,41 @@ A persistent minority view holds that Brāhmī was invented independently in Ind
 
 With that framing, the Tamil-Brāhmī record raises a pointed question: perhaps the sharpest challenge to a straightforward Ashokan-origin story comes from Tamil inscriptions showing features that *predate* or *bypass* the Ashokan convention:
 
-- **Short /e/ and short /o/** are Dravidian phonemes absent from Sanskrit and Prakrit. Ashokan Brāhmī had no short-e or short-o glyphs — there was nothing for Tamil adapters to *derive* from. These are original Tamil-Brāhmī additions.
-- **ai and au are written as sequences** (a+y, a+v) in Tamil-Brāhmī, not as the atomic diphthong glyphs 𑀐/𑀒 that Sanskrit convention treats as single units. The decomposed treatment reflects Dravidian phonological reality — and is exactly what Eke adopts (→ `ay`, `av`).
-- **The virama (puḷḷi) arrives late** in Tamil-Brāhmī. The earliest inscriptions assume bare consonants without any vowel-cancellation mark — the opposite of the Ashokan abugida convention where every consonant carries an inherent /a/ unless explicitly cancelled.
+- **Short /e/ and short /o/** are Dravidian phonemes absent from Sanskrit and Prakrit, and Ashokan Brāhmī had no way to mark them. But Tamil-Brāhmī did not invent new letters for them: one letter served for both short and long e (and o), and later a dot, the *puḷḷi*, marked the short one. Separate shapes for short and long e and o were fixed in the Tamil script only in the 18th century. The need was Dravidian; the solution came slowly.
+- **ai and au are sometimes written as sequences** (a+y, a+v) in Tamil-Brāhmī, rather than always as the atomic diphthong glyphs 𑀐/𑀒 that Sanskrit convention treats as single units. How often each spelling occurs has not been counted here against Mahadevan's corpus, so read this as "sometimes", not "always". The decomposed treatment reflects Dravidian phonological reality — and is exactly what Eke adopts (→ `ay`, `av`).
+- **The virama (puḷḷi) arrives late** in Tamil-Brāhmī. In the earliest inscriptions (Mahadevan's first stage), a consonant with no mark is read as a bare consonant and the vowel /a/ must be written explicitly — the opposite of the Ashokan abugida convention where every consonant carries an inherent /a/ unless explicitly cancelled. The puḷḷi comes in a later stage.
 - **The four vocalic syllabics** (ṛ ṝ ḷ ḹ) central to Pāṇini's framework are entirely absent from Tamil-Brāhmī.
 
-These features suggest a **common proto-script** — circulating in Jain and trading networks across the Deccan around the 4th–3rd century BCE — adapted simultaneously northward (gaining the Pāṇinian abugida architecture → Ashokan Brāhmī) and southward (retaining Dravidian phonotactics → Tamil-Brāhmī). The Ashokan edicts are the *northern crystallisation* of this shared source, not the origin point.
+**The dates.** Two finds put Brāhmī in the far south earlier than Aśoka. At Anuradhapura in Sri Lanka, Coningham, Allchin, Batt and Lucy (1996) dated sherds inscribed in Brāhmī to the beginning of the 4th century BCE. At Keeladi near Madurai, the Tamil Nadu archaeology department's 2019 report dated the site to at least the 6th century BCE, by AMS on six charcoal and seed samples; but critics (Bisnupriya Basak, Prabodh Shirvalkar, E. Harsha Vardhan) asked whether the inscribed sherds came from the same layers as the dated samples, and the summary report did not show it. A 6th-century Tamil-Brāhmī stays a hypothesis until an inscribed sherd is published with its sealed layer and its own date. Porunthal and Kodumanal have similar early claims and similar questions.
 
-### 4. The abugida architecture problem
+These features and dates are consistent with a **common proto-script**, a hypothesis rather than a finding (no example of it has been found) — circulating in Jain and trading networks across the Deccan around the 4th–3rd century BCE — adapted simultaneously northward (gaining the Pāṇinian abugida architecture → Ashokan Brāhmī) and southward (retaining Dravidian phonotactics → Tamil-Brāhmī). The Ashokan edicts are the *northern crystallisation* of this shared source, not the origin point.
+
+### 4. Did India write before Aśoka?
+
+The Western textbook view (Falk 1993, in its strongest form) holds that Brāhmī was a royal project of Aśoka's court around 260 BCE, and cites Megasthenes (c. 300 BCE) that the Indians had no written laws. Against a "no writing before Aśoka" reading:
+
+- **Nearchus**, Alexander's admiral (c. 325 BCE), as quoted by Strabo (*Geography* 15.1.67), says the Indians write letters on closely beaten cloth. Both Greeks can be right: no written law code, but people writing letters.
+- **Choosing not to write is not being unable to.** The Vedic schools kept the Veda in memory by choice; the *Pāṇinīya Śikṣā* lists the *likhitapāṭhaka*, one who recites from a written copy, among the six worst reciters.
+- **Two scripts on one stone.** At Brahmagiri, Siddāpura and Jaṭiṅga-Rāmeśvara in Chitradurga district (found by B. L. Rice in 1891), the engraver of Aśoka's minor rock edict signs his title, *lipikara*, in Kharoṣṭhī, the script of the north-west. In Aśoka's time the empire already had two Indian scripts and scribes who could write both and travel two thousand kilometres to do it.
+- **The southern dates** in section 3 (Anuradhapura, perhaps Keeladi) are the strongest archaeological challenge to an Aśokan invention, though they are not yet proof of Tamil priority.
+
+### 5. The abugida architecture problem
 
 Every theory of Brāhmī's letter-shape origin must answer a separate, harder question:
 
-> **None of the proposed sources — Aramaic, Phoenician, Greek, or Kharoṣṭhī — is a true abugida. Where did the abugida architecture come from?**
+> **None of the foreign sources — Aramaic, Phoenician or Greek — is an abugida. Where did the abugida architecture come from?**
 
-Aramaic and Phoenician are abjads (consonants only, vowels absent). Greek is an alphabet (vowels and consonants co-equal). Neither has the "consonant carries inherent /a/, other vowels are diacritics" structure.
+Aramaic and Phoenician are abjads (consonants only, vowels absent). Greek is an alphabet (vowels and consonants co-equal). None has the "consonant carries inherent /a/, other vowels are diacritics" structure. Kharoṣṭhī does have it, but Kharoṣṭhī was itself made in Gandhāra, by Indians, for an Indian language, on Aramaic letter shapes. So the inherent vowel is an Indian invention whichever script had it first; the open question is which Indians, and where.
 
-Falk (2014–2018) argues the inherent-vowel convention was adopted from **Kharoṣṭhī**, an earlier northwest Indian script already adapted for Gāndhārī Prakrit. Karan's paper accepts this partially. But Kharoṣṭhī's vowel marking is inconsistent — it explains the *idea* of an inherent vowel, not the *systematic diacritic-extension architecture* (why ā extends a, why i/ī are triangles derived from e, why all long vowels visually extend their short forms).
+Falk (2014–2018) argues the inherent-vowel convention was adopted from **Kharoṣṭhī**, an earlier northwest Indian script already adapted for Gāndhārī Prakrit. Karan's paper accepts this partially. But Kharoṣṭhī's vowel marking is loose (it usually does not mark vowel length at all) — it explains the *idea* of an inherent vowel, not the *systematic diacritic-extension architecture* (why ā extends a, why i and ī share the three-dot form, why all long vowels visually extend their short forms).
 
-The most compelling answer is that the abugida *system* is a **deliberately indigenous invention**, designed to embody Pāṇinian phonological structure: consonants as primary units (matching Pāṇini's pratyāhāras), inherent /a/ as the unmarked base vowel, diacritics as the guṇa/vṛddhi modification operations, virama as the zero-vowel state. The letter *shapes* may be foreign; the *system* is Indian. Pillai's paper is clearest on this separation — and it is the point where the Hybrid Origin thesis and the indigenist critique converge rather than conflict.
+The most compelling answer is that the abugida *system* is a **deliberately indigenous invention**, designed to embody Pāṇinian phonological structure: consonants as primary units (matching Pāṇini's pratyāhāras), inherent /a/ as the unmarked base vowel, diacritics as operations on that base, virama as the zero-vowel state. (The architecture fits Pāṇini's analysis even though the specific guṇa derivation of `i` from `e` above runs the wrong way.) The letter *shapes* may be foreign; the *system* is Indian. Pillai's paper is clearest on this separation — and it is the point where the Hybrid Origin thesis and the indigenist critique converge rather than conflict.
 
 ---
 
 ## A Thread to Eke
 
-The same vocalic ṛ that survived in Brāhmī as 𑀋 — and whose shape is strikingly close to a lowercase `x` — lives on in Eke as exactly that: `x` for ಋ/ೃ. A 2,300-year-old glyph, reinvented as a single ASCII character. See [Motivation](./motivation) for the full design rationale.
+The vocalic ṛ, written 𑀋 in the Brāhmī font, lives on in Eke as `x` for ಋ/ೃ. Whether the old letter really looks like an x is for the eye to judge: Brāhmī letters for the vocalic sounds are rare on the stones and their shapes vary, and a font is a copy of a copy. Either way, Eke's `x` is a design choice, not a descent. It is the same kind of choice the Brāhmī designers made: take a shape in front of you and reuse it for your sound. See [Motivation](./motivation) for the full design rationale.
 
 ---
 
@@ -171,6 +183,12 @@ The same vocalic ṛ that survived in Brāhmī as 𑀋 — and whose shape is st
 5. Wikipedia: [Greek alphabet](https://en.wikipedia.org/wiki/Greek_alphabet)
 6. Wikipedia: [Phoenician alphabet](https://en.wikipedia.org/wiki/Phoenician_alphabet)
 7. Mythic Society — AksharaBhandara: [Varṇamāle](https://mythicsociety.github.io/AksharaBhandara/#/learn/Varnamale) — interactive Kannada script learning resource
-8. Mahadevan, Iravatham (2003). *Early Tamil Epigraphy.* Harvard Oriental Series — Tamil-Brāhmī inscriptions and Dravidian additions to the script
+8. Mahadevan, Iravatham (2003; revised edition 2014). *Early Tamil Epigraphy.* Harvard Oriental Series — Tamil-Brāhmī inscriptions and Dravidian additions to the script
 9. Bühler, Georg (1895). *On the Origin of the Indian Brahma Alphabet.* — classic single-source Semitic derivation thesis
 10. Falk, Harry (2014–2018). Work on Kharoṣṭhī and the inherent-vowel convention — partial answer to the abugida origin question
+11. Salomon, Richard (1998). *Indian Epigraphy.* Oxford University Press — the standard handbook; Aramaic-derivation view
+12. Falk, Harry (1993). *Schrift im alten Indien: Ein Forschungsbericht mit Anmerkungen.* Gunter Narr — the case for an Aśokan-era Brāhmī
+13. Coningham, R. A. E., F. R. Allchin, C. M. Batt and D. Lucy (1996). "Passage to India? Anuradhapura and the Early Use of the Brahmi Script." *Cambridge Archaeological Journal* 6(1). [Cambridge Core](https://www.cambridge.org/core/journals/cambridge-archaeological-journal/article/abs/passage-to-india-anuradhapura-and-the-early-use-of-the-brahmi-script/DAAA2514FB08E1DDE3FAFF2171AB097B)
+14. Keeladi, 2019 report and its critics: [The Wire Science](https://science.thewire.in/?p=405957) (Basak, Shirvalkar, Harsha Vardhan on the link between dated samples and inscribed sherds)
+15. Strabo, *Geography* 15.1.67 (Nearchus on writing on cloth); Megasthenes, *Indika* (fragments) on unwritten laws
+16. Wikipedia: [Brahmagiri archaeological site](https://en.wikipedia.org/wiki/Brahmagiri_archaeological_site) — Rice 1891; see [Minor Rock Edicts](https://en.wikipedia.org/wiki/Minor_Rock_Edicts) for the engraver's signature
