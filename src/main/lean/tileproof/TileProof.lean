@@ -4,6 +4,7 @@ import TileProof.Interp
 import TileProof.Semantics
 import TileProof.Triton
 import TileProof.TTIR
+import TileProof.Metal
 import TileProof.Compile
 import TileProof.DSL
 import TileProof.DSLErrors

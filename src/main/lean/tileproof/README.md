@@ -1,6 +1,6 @@
-# tileproof: a tile language for GPU kernels, printed as Triton
+# tileproof: a tile language for GPU kernels, printed as Triton and Metal
 
-Roadmap phase **T7** on the Funcformer tensor path. Kernels are written in a
+Roadmap phases **T7** and **T8** on the Funcformer tensor path. Kernels are written in a
 small Lean IR in the style of Triton (one program per point of a launch grid,
 each working on blocks of a few matrices). A Lean interpreter gives the IR its
 meaning, the bounds theorems hold for every kernel at every shape, and an
@@ -8,7 +8,9 @@ emitter prints the kernels as Triton Python, which CI runs under Triton's CPU
 interpreter (`TRITON_INTERPRET=1`). A second emitter prints them as Triton IR
 (TTIR), which Triton compiles to a cubin with no Python kernel source; CI
 compiles every kernel that way and replays the cases on the IR Triton
-optimised. Correctness never needs a GPU.
+optimised. Correctness never needs a GPU. A third prints them as Metal
+Shading Language, which `tileproof-metal` runs on an Apple GPU from Lean
+([below](#metal-from-the-same-ir-t8)).
 
 Core Lean only. Like [proofformer-torch](../proofformer-torch), it compiles the
 ProofFormer modules it needs (the reference block and the `Flat` backend)
@@ -61,6 +63,10 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   `other = 0`); `rowSum`/`rowMax` are `tt.reduce` with `arith.addf`/`maxnumf`;
   a `for` is an `scf.for` whose `iter_args` are the tiles the body updates.
   Float constants print as their 64 bits, so any literal is exact.
+- `TileProof/Metal.lean`: the Metal Shading Language emitter (T8, below).
+  `TileProofMetal/Run.lean`, `native/tileproof-metal.m`, `MetalMain.lean`:
+  `tileproof-metal`, which compiles the printed kernels and runs them on an
+  Apple GPU from Lean.
 - `TileProof/Compile.lean`, `CompileMain.lean`: `tileproof-compile`, Triton's
   NVIDIA compiler driver in Lean (below), with `native/tileproof-llvm.cpp`.
 - `TileProof/DSL.lean`: `tile_kernel`, a command in the spirit of MiniLean's
@@ -262,6 +268,85 @@ LLVM built from source (`LLVM_PREFIX`, commit `b010a18d`, NVPTX and AMDGPU
 targets, lld, since `triton-opt` registers the AMD passes too) it takes about
 three hours on 4 cores.
 
+## Metal, from the same IR (T8)
+
+Triton has no Metal backend, so tileproof prints Metal Shading Language itself:
+`TileProof/Metal.lean` reads the same tile IR as the Triton and TTIR printers,
+one printer per target.
+
+- **One threadgroup per program.** A launch of grid `(g0, g1)` dispatches
+  `g0 × g1` threadgroups; `pid 0`, `pid 1` are the threadgroup's position. The
+  threads of a group share every tile operation: each is one loop over the
+  lanes of its result (thread `tid` takes lanes `tid, tid + nt, …`) followed by
+  a threadgroup barrier. So the result doesn't depend on the group's size, and
+  with one thread it is the interpreter's order exactly.
+- **Tiles in threadgroup memory**, an array per bound tile, with the `k`-th
+  temporary of every statement sharing one array. The printer adds them up and
+  refuses a kernel over 32 KiB (every Apple GPU from the M1 on has that much);
+  the largest here, `layerNorm` at `16 × 64`, needs 29 KiB.
+- A block access prints the address and the mask of `Mat.read`, as the other
+  printers do, so `offset_lt` covers it; a store writes only where the mask
+  holds and is followed by a device-memory barrier.
+- Everything else is written as the interpreter evaluates it: sums from the
+  first index up, `max` as `a < b ? b : a`, `relu` as `x < 0 ? 0 : x`, `exp`
+  and `sqrt` from `metal::precise`, compiled in Metal's safe math mode, so the
+  masked `-∞` padding behaves the same.
+- **Float32.** Metal has no 64-bit floats, so the matrices go to the GPU
+  rounded to `float` and come back widened; the check is
+  `|gpu - x| / max(1, |x|) ≤ 1e-5` against both the interpreter and the
+  reference.
+
+`tileproof-metal` compiles each printed kernel with Metal's runtime compiler
+(`newLibraryWithSource`, so only the Command Line Tools are needed, not Xcode)
+through a small Objective-C shim, `native/tileproof-metal.m`, called from Lean
+over the FFI. It replays every case's launches on the GPU, the same launches
+(`Launch.resolve`) the interpreter and Triton get:
+
+```
+scripts/build-metal-shim.sh                  # .lake/metal/libtileproofmetal.dylib
+lake build tileproof-metal
+.lake/build/bin/tileproof-metal 500 out      # SEEDS DIR [THREADS]; writes out/kernels.metal
+```
+
+Results on an M1 (8-core GPU), 500 seeds of every suite, 256 threads per
+threadgroup (and the same results with 1 and 32):
+
+| Suite | GPU vs Lean interpreter | GPU vs reference |
+| --- | --- | --- |
+| ProofFormer block | 1.3e-6 | 1.3e-6 |
+| vadd, axpy, relu2d, clamp, outer, transpose, diff | ≤ 1.4e-7 | ≤ 1.4e-7 |
+| matmul | 1.2e-6 | 1.2e-6 |
+| rowStats | 2.1e-7 | 2.1e-7 |
+| rowSoftmax, softmaxLoop | ≤ 7.2e-8 | ≤ 7.2e-8 |
+| layerNorm | 7.0e-7 | 7.0e-7 |
+| sqErr | 2.7e-7 | 2.7e-7 |
+| linearBiasRelu | 1.1e-6 | 1.1e-6 |
+| attentionRes | 1.5e-7 | 1.5e-7 |
+
+These are Float32 rounding (2⁻²⁴ ≈ 6e-8 a step). Mutation checks: letting the
+printed key mask through 16 more columns fails 155 comparisons over 24 seeds,
+up to 1.9 off; printing no threadgroup barriers (a race) failed 296 in one run, some by `∞`.
+
+Timings, the kernel on the GPU against the same computation as plain Lean
+loops over `FloatArray` on one CPU core (Float64):
+
+| Kernel | Shape | CPU | GPU, one dispatch | GPU with copies | Speed-up |
+| --- | --- | --- | --- | --- | --- |
+| vadd | N = 2²⁰ | 4.3 ms | 0.27 ms | 5.4 ms | 16× |
+| matmul | 512 × 512 × 512 | 480 ms | 2.3 ms | 7.0 ms | 207× |
+| softmaxLoop | 512 × 2048 | 26 ms | 0.85 ms | 3.4 ms | 31× |
+| attentionRes | N = M = 1024, K = D = 32 | 240 ms | 2.7 ms | 8.5 ms | 89× |
+
+"With copies" includes rounding the matrices to `float`, the shared buffers
+and the copy back. The CPU side is one core and 64-bit, so this is a
+sanity check that the kernels use the GPU, not a benchmark; the printer isn't
+tuned yet (below).
+
+What is checked where: on a Mac, `tileproof-metal` (compile, run, compare,
+time). In CI (Linux, no GPU), `tileproof-check` prints every kernel as Metal to
+`out/kernels.metal`, within the threadgroup-memory limit, and a build-time
+`#guard` prints two; nothing in CI compiles or runs the MSL.
+
 ## Not yet
 
 - **Speed.** Compiling ahead of time, loading the kernels as a torch custom op
@@ -276,4 +361,11 @@ three hours on 4 cores.
   what the farm's checks measure.
 - **Launching the cubins.** A CUDA driver shim (`cuModuleLoadData`,
   `cuLaunchKernel`) to run them from Lean needs an NVIDIA GPU to test.
-- **T8**, Metal from the same IR, needs the Mac.
+- **Fast Metal kernels.** The Metal printer is written for being plainly
+  right, not for speed: every tile is in threadgroup memory, every operation is
+  its own pass with a barrier, a statement's result is copied into its tile,
+  and `dot` is a scalar loop rather than `simdgroup_matrix`. Fusing elementwise
+  chains, keeping tiles in registers and using the 8 × 8 SIMD-group matrices
+  are the next steps.
+- **Metal in CI.** GitHub's macOS runners have no GPU to run on, so
+  `tileproof-metal` runs only on a Mac; CI checks that every kernel prints.
