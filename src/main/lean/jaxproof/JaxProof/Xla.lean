@@ -4,9 +4,11 @@ import JaxProof.StableHLO
 # Running StableHLO on XLA, from Lean
 
 `run` prints a program (`Hlo.print`), hands the text and the hoisted literals
-to XLA's CPU client through the PJRT C API, and reads the result back. The C
-side is `native/jaxproof-pjrt.c`; the client is OpenXLA's CPU plugin
-(`xla_cpu_pjrt.so`, fetched by `scripts/fetch-pjrt.sh`). No Python anywhere.
+to a PJRT plugin's client through the PJRT C API, and reads the result back.
+The C side is `native/jaxproof-pjrt.c`; the client is OpenXLA's CPU plugin
+(`xla_cpu_pjrt.so`) on Linux, or Apple's Metal plugin
+(`pjrt_plugin_metal_14.dylib`, from the `jax-metal` wheel) on a Mac, both
+fetched by `scripts/fetch-pjrt.sh`. No Python anywhere.
 
 `Xla` is the `Backend` whose tensors are programs and whose `toDense` runs them
 on XLA, so ProofFormer's backend suite (`TensorSuite.checkMany`) runs on XLA
@@ -14,8 +16,16 @@ unchanged. Its operations are the `Hlo` backend's, whose meaning
 `Hlo.eval_run_block` proves is the ProofFormer block; what XLA adds is its own
 summation order and the printer, which the checks test.
 
-The plugin path is `$JAXPROOF_PJRT`, or `.lake/pjrt/xla_cpu_pjrt.so` under the
-working directory.
+The plugin path is `$JAXPROOF_PJRT`, or under the working directory
+`.lake/pjrt/xla_cpu_pjrt.so` (Linux) or `.lake/pjrt/pjrt_plugin_metal_14.dylib`
+(macOS).
+
+**Precision.** Lean's side is always `Float` (f64). Metal has no f64, so with
+a Metal plugin (or `JAXPROOF_DTYPE=f32`) the printed program is in `f32`
+(`Printed.toF32`), and the shim rounds each argument to f32 on the way in and
+widens each result on the way out. The program and its meaning are unchanged;
+only the arithmetic XLA does it in is narrower, so the checks use wider
+tolerances.
 -/
 
 namespace JaxProof
@@ -24,29 +34,46 @@ open ProofFormer
 
 @[extern "jp_run"]
 opaque runRaw (plugin code : @& String) (args : @& Array FloatArray)
-  (dims : @& Array (Array UInt64)) : IO (Array FloatArray)
+  (dims : @& Array (Array UInt64)) (f32 : UInt8) : IO (Array FloatArray)
 
 @[extern "jp_api_version"]
 opaque apiVersionRaw (plugin : @& String) : IO String
 
+@[extern "jp_platform"]
+opaque platformRaw (plugin : @& String) : IO String
+
 def pluginPath : IO String := do
-  return (← IO.getEnv "JAXPROOF_PJRT").getD ".lake/pjrt/xla_cpu_pjrt.so"
+  let dflt := if System.Platform.isOSX then ".lake/pjrt/pjrt_plugin_metal_14.dylib"
+    else ".lake/pjrt/xla_cpu_pjrt.so"
+  return (← IO.getEnv "JAXPROOF_PJRT").getD dflt
+
+/-- Whether programs run in f32: `JAXPROOF_DTYPE=f32`, or a Metal plugin
+(Metal has no f64). -/
+def useF32 : IO Bool := do
+  match ← IO.getEnv "JAXPROOF_DTYPE" with
+  | some "f32" => return true
+  | some "f64" => return false
+  | _ => return ((← pluginPath).splitOn "metal").length > 1
 
 /-- The plugin's PJRT C API version. -/
 def apiVersion : IO String := do apiVersionRaw (← pluginPath)
 
-/-- Run a printed program; its one result, row-major. -/
-def runPrinted (p : Printed) : IO FloatArray := do
-  let dims := p.args.map fun (s, _) => s.toArray.map (·.toUInt64)
-  let outs ← runRaw (← pluginPath) p.text (p.args.map (·.2)) dims
-  match outs[0]? with
-  | some r => return r
-  | none => throw (IO.userError "the program returned nothing")
+/-- The client's platform name (`cpu`, `METAL`, …). -/
+def platform : IO String := do platformRaw (← pluginPath)
 
 /-- Run printed programs; every result, row-major. -/
 def runPrintedMany (p : Printed) : IO (Array FloatArray) := do
+  let f32 ← useF32
+  let p := if f32 then p.toF32 else p
   let dims := p.args.map fun (s, _) => s.toArray.map (·.toUInt64)
-  runRaw (← pluginPath) p.text (p.args.map (·.2)) dims
+  runRaw (← pluginPath) p.text (p.args.map (·.2)) dims (if f32 then 1 else 0)
+
+/-- Run a printed program; its one result, row-major. -/
+def runPrinted (p : Printed) : IO FloatArray := do
+  let outs ← runPrintedMany p
+  match outs[0]? with
+  | some r => return r
+  | none => throw (IO.userError "the program returned nothing")
 
 /-- Run a program on XLA. -/
 def run {s : List Nat} (h : Hlo Float s) : IO (Dense Float s) := do

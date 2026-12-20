@@ -24,7 +24,12 @@ lean_lib JaxProof where
 /-- The PJRT shim, built by `scripts/fetch-pjrt.sh` beside the plugin. -/
 def shimLinkArgs : Array String :=
   let dir := (__dir__ / ".lake" / "pjrt").toString
-  #[s!"-L{dir}", "-ljaxproofpjrt", s!"-Wl,-rpath,{dir}", "-Wl,--allow-shlib-undefined"]
+  if Platform.isOSX then
+    -- The shim's Lean symbols resolve against the executable at load time;
+    -- `-u` keeps the one Lean code never calls from being dead-stripped.
+    #[s!"-L{dir}", "-ljaxproofpjrt", s!"-Wl,-rpath,{dir}", "-Wl,-u,_lean_mk_io_user_error"]
+  else
+    #[s!"-L{dir}", "-ljaxproofpjrt", s!"-Wl,-rpath,{dir}", "-Wl,--allow-shlib-undefined"]
 
 /-- The block traced to StableHLO and run on XLA, against the reference.
 Run `scripts/fetch-pjrt.sh` first. -/

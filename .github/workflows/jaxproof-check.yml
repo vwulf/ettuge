@@ -58,5 +58,8 @@ jobs:
       - name: Check on XLA
         run: .lake/build/bin/jaxproof-check 500 out
 
+      - name: Check the f32 path (what Metal runs) on XLA's CPU client
+        run: JAXPROOF_DTYPE=f32 .lake/build/bin/jaxproof-check 100
+
       - name: The printed block
         run: cat out/block.mlir
