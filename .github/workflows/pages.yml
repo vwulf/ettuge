@@ -208,6 +208,7 @@ jobs:
           cp src/main/md/pl/tileproof-use-examples.md docs/FP/
           cp src/main/md/pl/lean-stack-why.md docs/FP/
           cp src/main/md/pl/tileproof-paper.pdf docs/FP/
+          cp src/main/md/pl/jaxproof-paper.pdf docs/FP/
           cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
