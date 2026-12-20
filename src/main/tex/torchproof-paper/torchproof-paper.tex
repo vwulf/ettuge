@@ -18,7 +18,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean or C name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/0a17761352513364b8859e9b3d8ef4bf16691033/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/0eeae7b2e33f1db31a1c4a778b4a9c25e05ee10b/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
@@ -239,9 +239,14 @@ by their shape, \nm{Backend}~\texttt{T}~$\alpha$ with
 reading back to the reference representation. The block is written once over
 it (\nm{BlockT.run}, \src{proofformer/ProofFormer/Tensor.lean}{104}).
 
-The libtorch instance (\src{proofformer-torch/ProofFormerTorch/Backend.lean}{63})
-takes \texttt{Torch s} to be a libtorch tensor that has shape \texttt{s}, in
-\texttt{Float64} on the CPU. Each operation is one libtorch call:
+The libtorch instance (\src{proofformer-torch/ProofFormerTorch/Backend.lean}{90})
+takes \texttt{TorchOn p s} to be a libtorch tensor that has shape
+\texttt{s} on a \emph{placement} \texttt{p}, a device and a dtype
+(\src{proofformer-torch/ProofFormerTorch/Backend.lean}{45}). \texttt{Torch}
+is \texttt{Float64} on the CPU, the placement of every check below unless
+said otherwise, and \texttt{TorchMps} is \texttt{Float32} on Apple's GPU;
+one instance serves every placement. Each operation is one libtorch call,
+keeping its inputs' device and dtype:
 \nm{F.linear}, \nm{matmul} with a transpose, \nm{matmul},
 \nm{softmax} of $x/\text{scale}$ on the last axis, and broadcast addition. The
 shapes in the types rule out the shape errors libtorch would otherwise report.
@@ -251,7 +256,7 @@ is called in \texttt{IO}. As in tch-rs, each operation makes a new tensor and
 none changes its arguments, so the result depends only on the inputs. The
 instance runs each call with \nm{run}, an \nm{opaque} function whose compiled
 implementation performs the \texttt{IO} action
-(\src{proofformer-torch/ProofFormerTorch/Backend.lean}{30}--39). Because it is
+(\src{proofformer-torch/ProofFormerTorch/Backend.lean}{31}--40). Because it is
 opaque, Lean's logic cannot unfold it, so nothing can be \emph{proved} about
 the libtorch backend; it can only be checked. If libtorch fails anyway, \nm{run}
 prints the error and exits, since a pure function has no way to return it.
@@ -327,7 +332,18 @@ block and input are run on two sides and the outputs compared entrywise.
   error of one block, torch's autograd and the tape agree on the loss, the
   output and all seven parameter gradients within a relative
   $7.7\times10^{-16}$ over 50 seeds
-  (\src{proofformer-torch/Main.lean}{28}).
+  (\src{proofformer-torch/Main.lean}{31}).
+\item Apple's GPU. MPS has no \texttt{Float64}, so the suite and the
+  gradient check run again in \texttt{Float32}, on the CPU and on MPS, with
+  tolerances of $10^{-6}$ (about eight \texttt{Float32} ulps on entries of
+  order one) and $10^{-5}$ relative for gradients, and MPS's block output is
+  compared with \texttt{Float32} on the CPU. On an Apple-silicon Mac
+  (macOS~15, torch 2.15.0), MPS agrees with \nm{Block.run} within
+  $2.4\times10^{-7}$, with the tape's gradients within a relative
+  $3.5\times10^{-7}$, and with \texttt{Float32} on the CPU within a relative
+  $1.5\times10^{-7}$. Linux CI has no MPS and reports the part as skipped. At
+  this size MPS is slower than the CPU, 10 to 50\,ms a block of 64 tokens
+  against 1 to 6\,ms, since every operation is its own kernel launch.
 \end{itemize}
 
 \paragraph{What this buys.} A checked link is evidence on the inputs tried,
@@ -771,21 +787,23 @@ standard axioms.
   proved.
 \item \nm{run} hides \texttt{IO} behind a pure interface. That is sound only
   because the operations it wraps allocate a fresh result and mutate nothing.
-\item The backend is \texttt{Float64} on the CPU. Apple's GPU (MPS) has no
-  \texttt{Float64}, so the next phase adds a device to \texttt{Torch} and
-  checks \texttt{Float32} against the reference with a looser tolerance. It
-  needs Apple hardware.
+\item The MPS checks run only on a Mac, by hand; CI covers \texttt{Float64}
+  and \texttt{Float32} on the CPU. CUDA is untested, for want of a GPU.
 \item The shim's C++ API is unstable; \texttt{tch} and libtorch are pinned
   together and must be bumped together.
 \end{itemize}
 
-The roadmap continues with a tile language that emits Triton kernels,
-checked against the same reference in Triton's CPU interpreter; Metal kernels
-from the same tile representation; and, as an option, a backend that traces the
-block to StableHLO and runs it through PJRT, which would reach TPUs. A
-separate track reproduces the outcomes of a traditional machine-learning
-course (data loading, linear algebra, optimisation, classic models, a small
-neural network) on this stack, checked against the course's own unit tests.
+Two steps of the roadmap that followed have their own write-ups. A tile
+language, tileproof \cite{tileproof}, writes the block's kernels with
+addresses and masks derived from the matrices' shapes, prints them as Triton
+and as Triton IR, checks them against the same reference in Triton's CPU
+interpreter, and compiles them to cubins from Lean. Coursework from two
+Coursera courses (linear algebra, calculus, regression, a two-layer network,
+sentiment analysis and word embeddings) is redone on torchproof as literate
+pages, each graded function checked against the grader's expected values
+while Lean elaborates the page. Still ahead are Metal kernels from the same
+tile representation and, as an option, a backend that traces the block to
+StableHLO and runs it through PJRT, which would reach TPUs.
 
 %=============================================================================
 \section{Related work}
@@ -832,6 +850,9 @@ each change. The proofs cited are checked by Lean; the prose is not.
   \url{https://vwulf.github.io/ettuge/FP/torchproof-proofs.pdf}
 \bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
   Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
+\bibitem{tileproof} V.~Srinivasan. \emph{tileproof: a Tile Language in Lean,
+  Printed as Triton}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/tileproof-paper.pdf}
 \bibitem{tch} L.~Mazare. \emph{tch-rs: Rust bindings for the C++ API of
   PyTorch}. \url{https://github.com/LaurentMazare/tch-rs}
 \bibitem{torchlean} LeanDojo. \emph{TorchLean}.
