@@ -1,0 +1,116 @@
+Speakers: Lokesh (voice Fenrir), Gowramma (voice Gacrux), Vani (voice Kore), Nandan (voice Iapetus)
+Style instructions: This is a recorded conversation, first on the verandah of an old house near Sagara in the Malenadu, then around a table in a small Bengaluru studio. Lokesh hosts: a Kannadiga software engineer from Mysuru, curious, quick, a little theatrical, who keeps coming back to his grandmother's words. Gowramma is his grandmother, a paddy farmer from near Sagara in her late seventies: slow, warm, dry humour, speaking English as a Malenadu elder would, unhurried and never in a hurry to agree. Vani is Dr. Vani Hegde, a linguist who works on D. N. Shankara Bhat's way of making native Kannada words: clear, lively, fond of examples, impatient with jargon. Nandan is Nandan Rao, a speech engineer who has built speech recognition systems for Indian languages: practical, sceptical of hype, fond of numbers, fair when he is shown to be wrong. Every voice speaks natural Indian English, the way educated Bengalureans speak it on the radio; clear, not exaggerated. Kannada words are pronounced as Kannada, exactly as written in the Kannada script, so ಕುಸುಬಲಕ್ಕಿ is kusubalakki. Pauses written as <short pause> are pauses, never read aloud.
+===== The grandmother's rice =====
+Gowramma: This is ಬತ್ತ, paddy. Cut from the field, threshed on the ಕಣ, the threshing floor, and brought home. See, the husk is still on.
+Lokesh: ಬತ್ತ. Okay, Ajji. And this light one?
+Gowramma: That is ಜೊಳ್ಳು. The ear never filled. Put it in the winnowing basket, toss it in the wind, and it flies away.
+Lokesh: And when does it become rice?
+Gowramma: Boil the paddy, dry it, pound it, and you get ಕುಸುಬಲಕ್ಕಿ. Pound it without boiling and it is ಬೆಳ್ತಿಗೆ. The grains that break while pounding are ನುಚ್ಚು. The outer husk is ಹೊಟ್ಟು, the powder inside it is ತವುಡು. Soak it, roast it, flatten it in the mortar, and it is ಅವಲಕ್ಕಿ. Roast it in hot sand and it is ಅರಳು. Once it is cooked it is ಅನ್ನ. And when the ಅನ್ನ is placed before the god, it has another name again.
+Lokesh: So many names for one grain!
+Gowramma: These are only the names inside the house, ಮಾರಾಯ. Go to the field and there are more. ಸಸಿ, ನಾಟಿ, ಪೈರು, ತೆನೆ, ಕೊಯ್ಲು. The names of the paddy varieties are another thing altogether. Which variety for which field, which rain to transplant in, that is a whole other story.
+Lokesh: Ajji, has anyone written all this down anywhere?
+Gowramma: Why write it? It is in our mouths. It was in my mother's mouth. And in her mother's.
+Lokesh: <short pause> That evening, on the bus back to Bengaluru, I took out my phone and searched. First on Kannada Wikipedia, then on English Wikipedia. For the names my grandmother had told me in a minute, I could not find one proper article. The English article on rice had world trade. It had botanical classification. It did not have a paddy field in the Malenadu. It did not have my grandmother.
+===== Today's conversation =====
+Lokesh: This is Shannon speaks. I'm Lokesh. Today we are talking about a piece on the ettuge site, called Kannada Knowledge Gap: Two Perspectives. In Ellara Kannada we would say ಅರಿವಿನ ಬಿಡುಕು, the gap left between two stones. Three people are with me. First, my grandmother, who took the bus to Bengaluru for this. Gowramma.
+Gowramma: I said no, he brought me anyway. There are no fields here. Only walls.
+Lokesh: Dr. Vani Hegde, a linguist. She works on making native Kannada words the way D. N. Shankara Bhat did.
+Vani: Hello. Ajji, I wrote down your list of rice. When we're done, you have to say it again.
+Gowramma: We'll see. If you give me coffee.
+Lokesh: And Nandan Rao. He builds speech recognition, systems that listen to speech and write it down, for Indian languages.
+Nandan: Hello. And let me say it up front. I know how big this problem is. But I think there is a simple answer too. English has everything. Translate it into Kannada, and you're done.
+Lokesh: Let's hold on to that, Nandan. We'll come back to it.
+===== How big is the gap =====
+Lokesh: Numbers first. Nandan, you read them.
+Nandan: English Wikipedia has about seven point one million articles. Kannada Wikipedia has about thirty four thousand. That is two hundred and nine English articles for every Kannada one. About sixty million people speak Kannada. The number of active editors on Kannada Wikipedia is about three hundred.
+Lokesh: Three hundred people, for sixty million.
+Nandan: And here is the number I like best. Take the whole text of Kannada Wikipedia and compress it, and it is about a hundred megabytes. English Wikipedia adds about eleven megabytes of text every day. So what Kannada built up over twenty two years, English adds in about ten days.
+Gowramma: Who writes that much in ten days? Don't they have fields to work in?
+Lokesh: <short pause> Ajji, there are lakhs of them.
+Vani: But the count is not the only problem. Try reading the Kannada that already exists. Shankara Bhat says that more than eighty percent of Kannada's scientific and technical vocabulary is borrowed from Sanskrit. One example. The school textbook word for photosynthesis is ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆ. Ajji, what does that mean?
+Gowramma: It sounds like somebody sneezed.
+Vani: Yes! And to a child who has been to school for ten years, it is still a sneeze. But all it means is that a leaf cooks its own food in the light. You could call it ಬೆಳಕಡುಗೆ, light-cooking. Ajji gets that at once.
+Gowramma: Cooking in the light. Yes, that is how the paddy leaf turns green in the sun.
+Vani: Exactly. So there is little written in Kannada, and much of what is written, ordinary speakers can't read. Two gaps, one on top of the other.
+===== Does English have everything =====
+Lokesh: Now back to Nandan's point. English has everything.
+Nandan: Right. All I'm saying is, English Wikipedia is a superset. It contains what every other language has, and more. The other languages are a small slice of it.
+Vani: People have measured that belief. In twenty ten, Hecht and Gergle compared all the Wikipedias. What they found was that seventy five percent of topics exist in only one language edition.
+Nandan: Seventy five?
+Vani: Seventy five. And there's more. English Wikipedia is missing sixty percent of the articles in the Ukrainian edition. A twenty twenty five paper, WikiGap, found that on average forty four percent of what a French article says is missing from the matching English article. And about a quarter of every Wikipedia is culturally specific, content you won't find in any other edition.
+Lokesh: So English is not a superset.
+Vani: No. It's one slice, like every other slice. The piece puts it like this. English Wikipedia is not a superset. It's a complement.
+Nandan: Fine. Numbers are numbers. My superset has collapsed. But that doesn't mean we don't need translation.
+Lokesh: It doesn't. The piece doesn't say that either. It lays out two paths. The first is yours, Nandan.
+===== Top down =====
+Nandan: The piece calls the first path top-down. Machine-translate English Wikipedia articles into Kannada. But with a clever twist. Build a lexicon first.
+Vani: This is where my work comes in. Do you know where machine translation stumbles? On technical words. It either leaves the English word as it is, or it reaches for a Sanskrit word like ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆ. So the first phase is Wiktionary. Use Shankara Bhat's rules for making words, and build a lexicon of two hundred and sixty five thousand entries from native Kannada roots.
+Nandan: And the cost, at the prices when the piece was written, depending on which model you use, is seventeen dollars to four hundred and thirty one dollars. The second phase translates Wikipedia using that lexicon. I like this. You know what goes in, you know what comes out. People have already done it for Hindi.
+Lokesh: And the weaknesses?
+Vani: First, Ajji's rice. Translate the English article on rice and what you get is the English point of view. World trade, botanical classification. You don't get transplanting in the Malenadu, you don't get the rice offered to the god, you don't get the dozen names between ಕುಸುಬಲಕ್ಕಿ and ನುಚ್ಚು. Translation doesn't just carry the content. It carries what English editors decided was important.
+Gowramma: Like threshing someone else's paddy on our floor.
+Vani: Ajji, I'm stealing that. Second, it still reads like translated text. The Hindi project ran into the same thing. It fills the gap, but it doesn't close it. Third, if the only Kannada Wikipedia content is translated English content, it makes the superset belief stronger. English becomes the root of all knowledge.
+Nandan: And the fourth is mine, because it's my job. Machine translation for Kannada is still poor. Even the automatic metrics we use to score translations don't work well for Kannada. A twenty twenty four evaluation found they agree with human judgments at a Kendall tau correlation of only zero point three two. In other words, when the machine said a translation was good, people often didn't agree.
+Lokesh: So the translation is bad, and the ruler that tells you it's bad is bad too.
+Nandan: Yes. That one keeps me up at night.
+===== Bottom up =====
+Lokesh: The second path. Bottom-up. This is where the piece really becomes different. Vani?
+Vani: A huge amount of Kannada knowledge exists only in speech. YouTube lectures, podcast conversations, recordings of temple discourses, farming talks on the radio, conversations about folk medicine, literary criticism, the histories of each town and village. None of it is indexed. You can't search it, you can't cite it. It's invisible to the structured knowledge web.
+Lokesh: The piece has a list. Yakshagana performance traditions. Malnad farming and its seasonal calendar. Virashaiva and Lingayat philosophical commentaries. The grammar of Havyaka Kannada. The ecology and ethnobotany of the Western Ghats. Karnataka's own traditions of temple architecture. The folk medicine of particular communities. Oral histories of the freedom movement in Karnataka.
+Gowramma: And which paddy for which rain.
+Lokesh: And which paddy for which rain. Ajji, you're on that list.
+Vani: This knowledge flows only one way. From Kannada to the world. It isn't in English, it isn't in any language. And it has to be captured before the people who carry it are gone.
+Gowramma: <short pause> Before they're gone. Yes. No need to be shy about saying it.
+Nandan: Then this is my job. The pipeline goes like this. Audio or video. Speech recognition writes it down. A large language model cleans up the text. Then you extract the facts into a structure. And at the end, encyclopedia entries.
+===== foreign foreign foreign =====
+Lokesh: And ettuge has already walked this path, in a small way.
+Vani: Yes, and it's one of my favourite stories. Malati Bhat has read Shankara Bhat's linguistics books aloud and put them on YouTube. ettuge tried to pull Bhat's word-making rules out of those readings. First it took the captions YouTube makes automatically.
+Nandan: And what did it get?
+Vani: foreign. foreign. foreign. <short pause> For an hour of Kannada speech, that's all YouTube wrote. foreign foreign foreign.
+Gowramma: To them, we are foreign.
+Nandan: <short pause> Ajji, that is the sharpest conclusion of this whole conversation.
+Vani: Then ettuge took the articles from Bhat's website by hand, used those as the source, and had a language model pull out the rules. What came out was a complete word-making guide. It had never existed in any structured form, in any language. Bottom-up, in miniature.
+Nandan: And YouTube's failure is not Kannada's failure. There are much better speech recognisers now. AI4Bharat's IndicVoices has released about twenty three thousand seven hundred hours of speech across twenty two Indian languages, for anyone to use, and there are Kannada models there. But village speech, technical words, speech mixed with English, that's where they still stumble.
+Lokesh: And the piece has one more example. Te Hiku Media in New Zealand.
+Nandan: I know that one. They built speech recognition for te reo Māori with ninety two percent accuracy. They built a living knowledge repository from recordings of their elders. And they didn't put it on YouTube. They built their own platform.
+Lokesh: Why?
+Nandan: Because the speech is theirs.
+===== The cost, and whose it is =====
+Lokesh: Now the number in the piece that made me jump. Nandan, you read it.
+Nandan: To transcribe ten thousand hours of Kannada YouTube, at the prices when the piece was written, about one thousand one hundred and eleven dollars. To structure that text with a language model, about fifteen dollars. Altogether, about one thousand one hundred and twenty six dollars.
+Lokesh: Ten thousand hours of knowledge, for less than a new phone. And that knowledge isn't written down anywhere, in any language.
+Nandan: Now it's my turn to spoil it. There's another line in that table. Human review. Its cost is written as zero, if volunteers do it. That is the real cost. The recogniser writes ten thousand hours in a week. Reading and correcting it takes Kannada-literate people years.
+Vani: Agreed. The piece calls it the curation bottleneck. And it names two more problems. One is copyright. The people who put things on YouTube own them. You have to ask their permission, or work only with creators who agree, or take only the facts, not the way they said them.
+Lokesh: And the other?
+Vani: Cultural sovereignty. Some oral knowledge belongs to one community. You shouldn't pour all of it onto the open web.
+Gowramma: May I ask something?
+Lokesh: Ask, Ajji.
+Gowramma: If the names of rice I told you go onto this web of yours, whose are they after that?
+Lokesh: <short pause>
+Nandan: That's exactly the right question, Ajji. Te Hiku Media asked it too.
+Gowramma: The names belong to nobody, ಮಾರಾಯ. They belong to the field. But my voice is mine. I won't give it to someone who will sell it. I'll give it so the children can read.
+Vani: Ajji, that's a good copyright rule. I'm stealing that one too.
+===== Where the two paths meet =====
+Lokesh: So we've seen both paths. In the end the piece doesn't pick one. It builds a house with three floors.
+Vani: The foundation is the vocabulary. Native Kannada words for every technical term, made in Shankara Bhat's way. Without it, both floors above stand on ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆ.
+Nandan: The middle floor is translated English Wikipedia, so Kannada speakers can reach the knowledge the whole world shares. The piece calls it the scaffold.
+Lokesh: And the top floor, the piece calls it the crown jewel. Kannada YouTube and oral knowledge, indexed. Knowledge that doesn't exist in English at all.
+Gowramma: Not a crown. Call it the ತೆನೆ. The ear sits at the top of the crop, and the grain is in it.
+Vani: The ear of grain. Ajji's word is better than the piece's.
+Lokesh: And the work goes in four phases. First the Wiktionary phase, a native Kannada vocabulary. Second, translate Wikipedia using that vocabulary. Third, transcribe Kannada speech from YouTube and index it. Fourth, write original Kannada Wikipedia articles from that oral knowledge, with people checking every step.
+===== Where the gap really is =====
+Lokesh: That brings us to the heart of the piece. Vani, you say it.
+Vani: Phases three and four are what make this more than another translation project. Every language can translate English Wikipedia. Only Kannada speakers can bring up the knowledge that lives in Kannada oral traditions, lectures and conversations.
+Nandan: When I came in, I said English has everything, translate it and you're done. I'll correct that now. We need translation. But it measures the gap in the wrong direction.
+Lokesh: The wrong direction?
+Nandan: We thought the gap ran from English to Kannada. The piece says the real gap runs from Kannada oral culture to the structured knowledge web. From Ajji's mouth to the index.
+Vani: That's where the real knowledge gap runs. Not from English to Kannada, but from Kannada oral culture to the structured knowledge web.
+Lokesh: Ajji, what do you think?
+Gowramma: I think only this. You said you searched on your phone and didn't find it. How would you find it? Nobody asked. Ask, and we'll tell.
+===== Closing =====
+Lokesh: So, Ajji, I'm asking. In front of this mic. From the beginning.
+Gowramma: From the beginning. <short pause> This is ಬತ್ತ. Cut from the field, threshed on the ಕಣ, brought home. Boil it, dry it, pound it, and it is ಕುಸುಬಲಕ್ಕಿ. What breaks while pounding is ನುಚ್ಚು. Soak it and flatten it, and it is ಅವಲಕ್ಕಿ.
+Vani: I'm writing it down, Ajji.
+Nandan: And I'm recording. This time it won't say foreign. I promise.
+Lokesh: This is Shannon speaks, from the ettuge piece Kannada Knowledge Gap: Two Perspectives. With me today were Dr. Vani Hegde, Nandan Rao, and my grandmother, Gowramma. The speakers are fictional, and the voices are AI-generated with EleTts. But the names of the rice are real. Ask your grandmother. Thank you for listening.
+Gowramma: Where's my coffee?

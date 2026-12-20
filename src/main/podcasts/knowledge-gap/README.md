@@ -1,13 +1,13 @@
 # ಅರಿವಿನ ಬಿಡುಕು: the knowledge gap
 
-A four-voice conversation in Ellara Kannada: Lokesh (host, Fenrir), his grandmother Gowramma (a paddy farmer from near Sagara, Gacrux), Dr. Vani Hegde (linguist working in D. N. Shankara Bhat's way of making native words, Kore) and Nandan Rao (speech recognition engineer, Iapetus).
+A four-voice conversation, in English and in Ellara Kannada: Lokesh (host, Fenrir), his grandmother Gowramma (a paddy farmer from near Sagara, Gacrux), Dr. Vani Hegde (linguist working in D. N. Shankara Bhat's way of making native words, Kore) and Nandan Rao (speech recognition engineer, Iapetus).
 
 Essay: [Kannada Knowledge Gap: Two Perspectives](https://vwulf.github.io/ettuge/kannaDa/dnsbhat/kannada-knowledge-gap-analysis), with the numbers from [Kannada Content on the Internet](https://vwulf.github.io/ettuge/kannaDa/dnsbhat/kannada-content-landscape).
 
 | | English | ಎಲ್ಲರಕನ್ನಡ |
 |---|---|---|
-| Script | not written yet | [knowledge-gap.kn.txt](knowledge-gap.kn.txt) |
-| Spotify | | not yet uploaded |
+| Script | [knowledge-gap.txt](knowledge-gap.txt) | [knowledge-gap.kn.txt](knowledge-gap.kn.txt) |
+| Spotify | not yet uploaded | not yet uploaded |
 
 ## Description
 
@@ -29,6 +29,6 @@ ettuge ತಾಣದ ಬರಹ "Kannada Knowledge Gap: Two Perspectives": https:/
 
 ## Notes
 
-- First voiced as the live test of the EleAi speech layer (EleTts on `EleAi.Speech`).
+- The Kannada script was written first; the English one follows it line for line, keeping Gowramma's Kannada names for rice. The Kannada script was first voiced as the live test of the EleAi speech layer (EleTts on `EleAi.Speech`).
 - Figures are the write-up's (dated Feb 23, 2026), including its cost estimates. The script reads "English adds about 11 MB a day, Kannada's whole text is about 100 MB" as "English adds Kannada's 22 years in about ten days"; the landscape page says "every single day", which its own numbers don't support.
 - Words coined for the script: [Podcast Scripts](https://vwulf.github.io/ettuge/kannaDa/wordcoining/podcasts).
