@@ -16,6 +16,7 @@ import TileProof.AgainstHlo
 import TileProof.AttentionExact
 import TileProof.SoftmaxExact
 import TileProof.AttentionHlo
+import TileProof.SoftmaxModel
 import TileProof.Examples
 import TileProof.Block
 import TileProof.Case

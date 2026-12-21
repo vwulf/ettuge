@@ -89,7 +89,11 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   [`../tileproof-proofs`](../tileproof-proofs)'s Mathlib theorem, stated about
   the kernel's own recurrence. Standard axioms only, pinned with
   `#print axioms`. With this, all four kernels of the block have whole-output
-  theorems against jaxproof.
+  theorems against jaxproof. `TileProof/SoftmaxModel.lean` shows the laws are
+  consistent (so the theorem is not vacuous): the four-element field `𝔽₄`,
+  with `{0, 1}` as the ordinary numbers and `ω` as `-∞`, is an
+  `ExactSoftmax`. Its two `Float` literal facts need `native_decide`; no
+  theorem uses that file.
 - `TileProof/Triton.lean`: the emitter. A block access prints the same address
   and mask as `Mat.read`; every other operation goes to its own line. Tiles are
   `tl.float64` and float scalars are annotated `tl.float64`.
