@@ -27,7 +27,7 @@ lean_lib ProofFormerCore where
 kernel theorems can be stated against the programs jaxproof runs on XLA. -/
 lean_lib JaxProofCore where
   srcDir := ".." / "jaxproof"
-  roots := #[`JaxProof.Hlo]
+  roots := #[`JaxProof.Hlo, `JaxProof.Faithful]
 
 /-- The IR, its bounds and coverage theorems, the interpreter, the Triton and
 TTIR emitters and the kernels. -/

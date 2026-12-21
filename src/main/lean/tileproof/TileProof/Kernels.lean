@@ -75,10 +75,22 @@ tile_kernel attentionRes [BM BN BK BD] (q : [N, K]) (k : [M, K]) (v : [M, D]) (r
   let o := acc / l_i + res[pid 0 * BM +: BM, 0 +: BD]
   out[pid 0 * BM +: BM, 0 +: BD] := o
 
-/-- The smallest power of two that is at least `n` and at least 16. -/
-def blockFor (n : Nat) : Nat := Id.run do
-  let mut b := 16
-  while b < n do b := 2 * b
-  return b
+/-- Double `b` while it is below `n`, at most `f` times. -/
+def blockForGo (n : Nat) : Nat → Nat → Nat
+  | 0, b => b
+  | f + 1, b => if b < n then blockForGo n f (2 * b) else b
+
+theorem le_blockForGo (n : Nat) : ∀ f b, 0 < b → n ≤ b + f → n ≤ blockForGo n f b
+  | 0, b, _, h => by simpa [blockForGo] using h
+  | f + 1, b, hb, h => by
+    unfold blockForGo
+    split
+    · exact le_blockForGo n f (2 * b) (by omega) (by omega)
+    · omega
+
+/-- The smallest `16 · 2ⁱ` that is at least `n` (`n` doublings always suffice). -/
+def blockFor (n : Nat) : Nat := blockForGo n n 16
+
+theorem le_blockFor (n : Nat) : n ≤ blockFor n := le_blockForGo n n 16 (by omega) (by omega)
 
 end TileProof.Kernels
