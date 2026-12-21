@@ -96,17 +96,52 @@ def headerVoices (script : String) : List (String × String) :=
     | [name, voice] => some (name.trimAscii.toString, ((voice.splitOn ")").headD "").trimAscii.toString)
     | _ => none
 
-/-- Each speaker's style, from the header: the sentences that start with their
-name, and those that start with no speaker's name. Short styles that are only
-about the speaker keep a voice from drifting. -/
+/-- Words that end in a full stop without ending a sentence: titles, and
+single letters (initials such as `D. N.`). -/
+def abbreviations : List String := ["Dr", "Mr", "Mrs", "Ms", "Prof", "St", "Sr", "Jr", "vs", "e.g", "i.e"]
+
+/-- Does this piece of text end in an abbreviation, so that the `. ` after it
+does not end the sentence? -/
+def endsInAbbreviation (piece : String) : Bool :=
+  let word := (piece.splitOn " ").getLastD ""
+  word.length == 1 || abbreviations.contains word
+
+/-- Split a style paragraph into sentences at `. `, except after an
+abbreviation (`Dr. Vani Hegde`, `D. N. Shankara Bhat` stay whole). -/
+def sentences (style : String) : List String :=
+  let pieces := style.splitOn ". "
+  let joined := pieces.foldl (fun acc piece =>
+    match acc with
+    | last :: rest => if endsInAbbreviation last then (last ++ ". " ++ piece) :: rest else piece :: acc
+    | [] => [piece]) []
+  joined.reverse
+
+/-- The words of a sentence: maximal runs of letters, digits, `-` and `'`. -/
+def words (sentence : String) : List String :=
+  let inWord (c : Char) := c.isAlphanum || c == '-' || c == '\'' || c.toNat > 127
+  let (done, cur) := sentence.toList.foldl (fun (done, cur) c =>
+    if inWord c then (done, cur.push c)
+    else if cur.isEmpty then (done, cur) else (cur :: done, "")) ([], "")
+  (if cur.isEmpty then done else cur :: done).reverse
+
+/-- Does the sentence name the speaker? A one-word name must be a whole word
+(`Vani` names Vani, `Vanishing` does not); a longer name is matched as text. -/
+def names (sentence name : String) : Bool :=
+  if name.contains ' ' then (sentence.splitOn name).length > 1
+  else (words sentence).any fun w => w == name || w == name ++ "'s"
+
+/-- Each speaker's style, from the header: the sentences that name them, and the
+sentences that name no speaker. A sentence about other speakers is left out, so
+each voice gets a short style that is only about itself; long, shared director's
+notes are what make a voice drift (Google's speech guide). -/
 def headerStyles (script : String) : List (String × String) :=
   match headerValue "style" script with
   | none => []
   | some style =>
-    let names := speakers (parse script)
-    names.map fun name =>
-      (name, ". ".intercalate <| (style.splitOn ". ").filter fun sentence =>
-        !(names.any fun n => n != name && sentence.startsWith (n ++ " ")))
+    let speakerNames := speakers (parse script)
+    speakerNames.map fun name =>
+      (name, ". ".intercalate <| (sentences style).filter fun sentence =>
+        names sentence name || !(speakerNames.any (names sentence)))
 
 /-- Fallback voices, in order of the speakers' first appearance. -/
 def defaultVoices : List String :=

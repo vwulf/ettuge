@@ -72,6 +72,21 @@ Arjun: Style: that is a word I would use.
 -- A speaker gets their own sentences and the shared ones.
 #guard headerStyles radio ==
   [("Mira", "Mira is warm. Both speak slowly."), ("Arjun", "Arjun is dry. Both speak slowly.")]
+-- A title or an initial does not end a sentence.
+#guard sentences "Vani is Dr. Vani Hegde, on D. N. Shankara Bhat. Raghav is calm" ==
+  ["Vani is Dr. Vani Hegde, on D. N. Shankara Bhat", "Raghav is calm"]
+-- A sentence goes to the speakers it names, wherever the name is; a sentence
+-- naming no one goes to all. `Lokesh, Vani speak…` once went to everyone.
+def stylePanel : String := "
+Speakers: Lokesh (voice Fenrir), Vani (voice Kore), Aiko (voice Autonoe)
+Style instructions: A calm panel. Lokesh is quick. Vani is Dr. Vani Hegde, a linguist. Lokesh and Vani speak Indian English. Aiko is wry.
+Lokesh: Hello.
+Vani: Hi.
+Aiko: Hi."
+#guard headerStyles stylePanel == [
+  ("Lokesh", "A calm panel. Lokesh is quick. Lokesh and Vani speak Indian English"),
+  ("Vani", "A calm panel. Vani is Dr. Vani Hegde, a linguist. Lokesh and Vani speak Indian English"),
+  ("Aiko", "A calm panel. Aiko is wry.")]
 -- A script without a header has neither.
 #guard headerVoices script == [] && headerStyles script == []
 -- After the first turn, `Speakers:` is a speaker like any other.
