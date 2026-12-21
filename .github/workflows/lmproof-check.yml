@@ -48,3 +48,6 @@ jobs:
 
       - name: Tokenizer
         run: .lake/build/bin/lmproof-tok
+
+      - name: safetensors
+        run: .lake/build/bin/lmproof-st
