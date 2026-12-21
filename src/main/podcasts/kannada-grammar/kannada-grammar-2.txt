@@ -87,7 +87,7 @@ Aiko: Something like it. Different century, different foreign language.
 Lokesh: Let me bring us back to Keśirāja. Last time, Vani, you said he gave Old Kannada three tenses. ದ, ದಪ, ವ. Past, present, future.
 Vani: And modern school grammar still teaches ಭೂತಕಾಲ, ವರ್ತಮಾನಕಾಲ, ಭವಿಷ್ಯತ್ಕಾಲ. Three tenses, with Sanskrit names, on a verb that has two. And then the English chart on top.
 Raghav: And the word ಕಾಲ itself.
-Vani: Yes. On the ettuge page about tense, aspect and mood, there's a small caution. Words like ಕಾಲ should stay out of a Kannada grammar of tense, because they carry the three-tense frame with them. The Ellara Kannada word in our tables is ಹೊತ್ತು. ಹಿಂಬೊತ್ತು for past, ಮುಂಬೊತ್ತು for non-past, ಈಪೊತ್ತು for the present of ಇರು. Aspect is ಎಸಕನೋಟ, how the event looks. Mood is ಒಳನಿಲುವು, where you stand inside.
+Vani: Yes. On the ಎತ್ತುಗೆ page about tense, aspect and mood, there's a small caution. Words like ಕಾಲ should stay out of a Kannada grammar of tense, because they carry the three-tense frame with them. The Ellara Kannada word in our tables is ಹೊತ್ತು. ಹಿಂಬೊತ್ತು for past, ಮುಂಬೊತ್ತು for non-past, ಈಪೊತ್ತು for the present of ಇರು. Aspect is ಎಸಕನೋಟ, how the event looks. Mood is ಒಳನಿಲುವು, where you stand inside.
 Lokesh: Which brings back Raghav's question from last time. Are we just swapping words?
 Vani: No, and this is the whole point of the two episodes. ಹಿಂಬೊತ್ತು and ಮುಂಬೊತ್ತು are good words because there are two of them. If you made three native words for past, present and future, you'd have done the coining and missed the grammar. The word has to follow the category, and the category has to come from the language.
 Raghav: I'll accept that. The Sanskrit grammarians would accept it too, I think. Pāṇini made his categories from Sanskrit. That is all Bhat asks for Kannada.
@@ -101,7 +101,7 @@ Lokesh: Let me sum up both episodes. Around eight fifty, at Mānyakheṭa, Kanna
 Vani: But Kannada's verb asks one question above all. Is it before now, or not? Two times. And that question runs everywhere: into participles, joining forms, verbal nouns. Aspect and mood are real, but they're helpers, built on top.
 Raghav: Sanskrit's verb, at least in its oldest form, asked a different question. Is it finished? And it put its moods inside the paradigm. Hindi kept the question. Kannada never asked it first.
 Aiko: And modern Japanese, after a thousand years of change, ended up asking Kannada's question. Classical Japanese asked about completion and about how you know.
-Lokesh: Two times, not nine. I want my marks back. <short pause> The sources for this episode are Bhat's The Prominence of Tense, Aspect and Mood, his Old Kannada book ನಿಜಕ್ಕೂ ಹಳೆಗನ್ನಡ ವ್ಯಾಕರಣ ಎಂತಹದು?, and the ettuge page Tense, Aspect, Mood: DNS Bhat vs Chomsky and Other Frameworks, which has the Japanese and Sanskrit case studies. Vani, Raghav, Aiko, thank you.
+Lokesh: Two times, not nine. I want my marks back. <short pause> The sources for this episode are Bhat's The Prominence of Tense, Aspect and Mood, his Old Kannada book ನಿಜಕ್ಕೂ ಹಳೆಗನ್ನಡ ವ್ಯಾಕರಣ ಎಂತಹದು?, and the ಎತ್ತುಗೆ page Tense, Aspect, Mood: DNS Bhat vs Chomsky and Other Frameworks, which has the Japanese and Sanskrit case studies. Vani, Raghav, Aiko, thank you.
 Raghav: Thank you.
 Aiko: ありがとうございました. ಧನ್ಯವಾದಗಳು.
 Vani: ಬನ್ನಿ, ಮತ್ತೆ ಸಿಗೋಣ.
