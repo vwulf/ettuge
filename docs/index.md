@@ -13,6 +13,7 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 ## Recent
 
+- **2026-12-21** · [BSD, finiteness of Sha and the Tate conjecture: OpenAI's other three Dec 19 papers, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20) · *Deep Dives*
 - **2026-12-20** · [RH for elliptic curves and their symmetric powers: OpenAI's Dec 19 paper, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19) · *Deep Dives*
 - **2026-12-20** · [ಅರಿವಿನ ಬಿಡುಕು](https://open.spotify.com/episode/6sj7nI2iGqRURYeT6rpkI6) and [The Kannada knowledge gap](https://open.spotify.com/episode/2ZuTZWS9xJFzwvmax5BGZj): a podcast in Ellara Kannada and English that builds up to the [Kannada Knowledge Gap](kannaDa/dnsbhat/kannada-knowledge-gap-analysis) write-up
 - **2026-12-19** · [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ: Bhāskara's 0/0 in Ellara Kannada](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) (podcast), and the English episode re-voiced from the panel script · *Read the Verse*
