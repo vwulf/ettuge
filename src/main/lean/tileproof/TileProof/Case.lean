@@ -20,8 +20,8 @@ open ProofFormer.TensorSuite
 
 /-- A matrix from a function of the row and column. -/
 def Mat.ofFn (rows cols : Nat) (f : Nat → Nat → Float) : Mat :=
-  ⟨rows, cols, ⟨Array.ofFn (n := rows * cols) fun i => f (i.val / cols) (i.val % cols)⟩,
-    by simp [FloatArray.size]⟩
+  ⟨rows, cols, Array.ofFn (n := rows * cols) fun i => f (i.val / cols) (i.val % cols),
+    by simp⟩
 
 /-- A random `rows × cols` matrix, entries in `[-1, 1)`. -/
 def randMat (g : Rng) (rows cols : Nat) : Mat × Rng :=

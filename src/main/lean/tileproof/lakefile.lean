@@ -23,6 +23,12 @@ lean_lib ProofFormerCore where
   globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Tensor,
     `ProofFormer.TensorSuite].map .one
 
+/-- jaxproof's StableHLO fragment and its meaning (`JaxProof.Hlo`), so the
+kernel theorems can be stated against the programs jaxproof runs on XLA. -/
+lean_lib JaxProofCore where
+  srcDir := ".." / "jaxproof"
+  roots := #[`JaxProof.Hlo]
+
 /-- The IR, its bounds and coverage theorems, the interpreter, the Triton and
 TTIR emitters and the kernels. -/
 @[default_target]

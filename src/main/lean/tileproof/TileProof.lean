@@ -10,6 +10,9 @@ import TileProof.Compile
 import TileProof.DSL
 import TileProof.DSLErrors
 import TileProof.Kernels
+import TileProof.Exact
+import TileProof.KernelsExact
+import TileProof.AgainstHlo
 import TileProof.Examples
 import TileProof.Block
 import TileProof.Case
