@@ -1,0 +1,986 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the code, pinned to one commit.
+%   \src{path}{line} -> src/main/lean/path#Lline
+%   \nm{name}        -> a Lean name, in sans serif
+%   \lean{name}{path}{line} -> the declaration proving the statement above
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/5fe94faecbc57f40b993ce2b64c2d9d25f1eaa30/src/main/lean/}
+\newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\nm[1]{\textsf{#1}}
+\newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
+\emergencystretch=4em
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{corollary}[definition]{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand\N{\mathbb{N}}
+\newcommand\R{\mathbb{R}}
+\newcommand\Fin[1]{[#1]}
+\newcommand\cdiv{\operatorname{cdiv}}
+\newcommand\rd{\operatorname{read}}
+\newcommand\wrt{\operatorname{write}}
+\newcommand\ld{\operatorname{load}}
+\newcommand\st{\operatorname{store}}
+\newcommand\lanes{\operatorname{lanes}}
+\newcommand\Rep{\operatorname{Rep}}
+\newcommand\fin{\operatorname{fin}}
+\newcommand\ninf{{-\infty}}
+\newcommand\ev{\operatorname{eval}}
+\newcommand\ok{\operatorname{ok}}
+\newcommand\T{{\top}}
+
+\title{The Proofs behind tileproof, in Mathematical Notation\\[2pt]
+\large A Companion to ``tileproof: a Tile Language in Lean, Printed as Triton and Metal''}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The tileproof paper \cite{tileproof} proves properties of a small tile
+language and of the kernels written in it, and states those theorems with
+links to Lean. This companion writes the proofs out in ordinary
+mathematical notation, so that they can be read without Lean. There are five
+parts. The first is about memory and holds for every shape: a masked access
+is in bounds, distinct lanes touch distinct entries, a grid or a loop covers
+each index exactly once, and loads and stores do what they say. The second
+proves, over any scalars in which addition is associative and commutative,
+that the three linear kernels of a transformer block compute $xw^\T$,
+$\mathrm{relu}(xw^\T+b)$ and $r+xw^\T+b$ at every shape and block size, and
+that these are the values of jaxproof's StableHLO programs for the same
+operations. The third does the same for fused attention, whose online softmax
+needs an exponential and $-\infty$: the kernel's loop is a recurrence, the
+recurrence is softmax, and a four-element field shows that the laws assumed
+are consistent. The fourth follows the block's six launches through the
+launch program and proves that they compute ProofFormer's transformer block.
+The fifth is the Mathlib proof, over $\R$, that the online softmax is
+softmax with every factor at most one. Every statement links to the Lean
+declaration that proves it, and an index lists every theorem in the files.
+\end{abstract}
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+Lean checks the proofs; this paper is for reading them. Each result is
+followed by the name of its Lean declaration and a link to it, pinned to one
+commit. The proofs follow the Lean proofs step for step, but at the level of
+detail of a mathematics paper: where Lean spends a line on unfolding a
+definition, the prose says ``by definition''. Many of the Lean proofs are
+tactic scripts of \texttt{simp} and \texttt{omega} calls, which say how a goal
+was closed and not why it is true; here the why is written down.
+
+\paragraph{Four settings.} \Cref{part:memory} is about natural numbers and
+about the interpreter's memory operations; its theorems hold for every scalar
+type, \texttt{Float} included. \Cref{part:linear,part:attention,part:block}
+are in core Lean, over any scalar type that satisfies a stated list of laws
+(\nm{Exact}, then \nm{ExactSoftmax}); \texttt{Float} satisfies none of them,
+because its addition is not associative, so these theorems say nothing
+directly about the \texttt{Float} runs, which the paper's checks test.
+\Cref{part:real} uses Mathlib and is over $\R$.
+
+\paragraph{Notation.} $\Fin n = \{0,\ldots,n-1\}$. Indices are zero-based, as
+in Lean and in Triton. For a list $L$ and a function $f$,
+$\sum_{l<n} f(l)$ means the left fold $(\cdots((0+f(0))+f(1))+\cdots)+f(n-1)$,
+which Lean calls \nm{sumTo}; over arbitrary scalars it is \emph{not} assumed
+to be reassociable until \cref{part:linear} adds the laws. $\cdiv(n,b) =
+\lfloor (n+b-1)/b\rfloor$ is the number of blocks of size $b$ needed to cover
+$n$. Results that compute something carry ``$=\ok(\cdot)$'': the interpreter
+returns a value or an error, and a theorem that it returns $\ok(v)$ says both
+that it succeeds and what it returns.
+
+%=============================================================================
+\part{Memory, for every shape}\label{part:memory}
+%=============================================================================
+
+\section{Definitions}
+
+\begin{definition}[Matrices and tiles]
+A matrix is a triple $(R,C,a)$ of a row count, a column count and an array
+$a$ of length exactly $RC$, read row-major
+(\src{tileproof/TileProof/Interp.lean}{63}). The \emph{masked read} and
+\emph{masked write} are
+\[
+\rd(m,r,c) = \begin{cases} a[rC+c] & r<R \wedge c<C\\ 0 & \text{otherwise,}\end{cases}
+\qquad
+\wrt(m,r,c,v) = \begin{cases} m \text{ with } a[rC+c]:=v & r<R \wedge c<C\\ m & \text{otherwise.}\end{cases}
+\]
+A tile is a triple $(r,c,d)$ with an array $d$, read by
+$\mathrm{get}(t,i,j)=d[ic+j]$; $\mathrm{ofFn}(r,c,f)$ is the tile whose
+$k$th entry is $f(\lfloor k/c\rfloor, k \bmod c)$.
+\end{definition}
+
+\begin{definition}[Blocks]
+A block load and store are
+(\src{tileproof/TileProof/Interp.lean}{229})
+\[
+\ld(m,r_0,c_0,b_r,b_c) = \mathrm{ofFn}\bigl(b_r,b_c,(i,j)\mapsto \rd(m,r_0+i,c_0+j)\bigr),
+\]
+\[
+\st(m,r_0,c_0,t) = \text{the left fold of } m'\mapsto \wr\bigl(m',r_0+i,c_0+j,\mathrm{get}(t,i,j)\bigr)
+\text{ over } (i,j)\in\lanes(t.r,t.c),
+\]
+where $\lanes(r,c)=\bigl((0,0),(0,1),\ldots,(r-1,c-1)\bigr)$ lists the lanes
+row by row. This is Triton's \texttt{tl.load(\ldots, mask, other=0.0)} and
+\texttt{tl.store(\ldots, mask)} with the mask \texttt{rows < R \& cols < C}.
+\end{definition}
+
+\section{Bounds and coverage}
+
+\begin{lemma}[In bounds]\label{lem:offset}
+If $r<R$ and $c<C$ then $rC+c<RC$.
+\lean{offset\_lt}{tileproof/TileProof/Bounds.lean}{29}
+\end{lemma}
+\begin{proof}
+$rC+c < rC+C = (r+1)C \le RC$.
+\end{proof}
+
+So the masked read and write index their array with a proof that the index is
+in range, and the interpreter cannot touch memory outside a matrix. The
+emitters print the address $rC+c$ and the mask $r<R\wedge c<C$ from the same
+block description.
+
+\begin{lemma}[Distinct lanes, distinct entries]
+If $c,c'<C$ and $rC+c = r'C+c'$, then $r=r'$ and $c=c'$.
+\lean{offset\_inj}{tileproof/TileProof/Bounds.lean}{42}
+\end{lemma}
+\begin{proof}
+$C>0$. Dividing $rC+c$ by $C$ gives $r$ since $c<C$, and likewise $r'$, so
+$r=r'$; subtracting $rC$ gives $c=c'$.
+\end{proof}
+
+\begin{theorem}[The grid covers each row once]\label{thm:covered}
+Let $b>0$ and $r<R$. There is exactly one $p<\cdiv(R,b)$ with
+$pb\le r<pb+b$, namely $p=\lfloor r/b\rfloor$.
+\lean{covered\_once}{tileproof/TileProof/Bounds.lean}{77}
+\end{theorem}
+\begin{proof}
+Existence: $\lfloor r/b\rfloor b\le r < \lfloor r/b\rfloor b+b$ by division
+with remainder (\nm{mem\_owner}), and $\lfloor r/b\rfloor<\cdiv(R,b)$ because
+$(\lfloor r/b\rfloor+1)b \le r+b \le R+b-1$, so $\lfloor r/b\rfloor+1 \le
+\lfloor (R+b-1)/b\rfloor$ (\nm{owner\_lt}). Uniqueness: if $qb\le r<qb+b$
+then $q = \lfloor r/b\rfloor$ by the characterisation of floor division
+(\nm{owner\_unique}).
+\end{proof}
+
+The same holds for columns, so in a two-dimensional grid of
+$\cdiv(N,B_M)\times\cdiv(O,B_N)$ programs, each output entry $(r,c)$ lies in
+the block of exactly one program. A further lemma (\nm{grid\_rows\_lt})
+says the lanes a program in the grid owns lie below $\cdiv(R,b)\,b$: the
+lanes past $R$ are exactly the padding the mask switches off.
+
+\section{What loads and stores do}
+
+\begin{lemma}[Tiles]
+For $i<r$ and $j<c$, $\mathrm{get}(\mathrm{ofFn}(r,c,f),i,j)=f(i,j)$; hence
+lane $(i,j)$ of $\ld(m,r_0,c_0,b_r,b_c)$ is $\rd(m,r_0+i,c_0+j)$ for $i<b_r$,
+$j<b_c$: the matrix's entry when it is inside, and $0$ when it is not.
+\lean{TileOf.get\_ofFn}{tileproof/TileProof/Semantics.lean}{36}
+\lean{loadFrom\_get}{tileproof/TileProof/Semantics.lean}{47}
+\end{lemma}
+\begin{proof}
+The entry of index $ic+j$, which is in range by \cref{lem:offset}, is
+$f(\lfloor (ic+j)/c\rfloor, (ic+j)\bmod c) = f(i,j)$ because $j<c$.
+\end{proof}
+
+\begin{lemma}[A write changes its own entry only]
+If $r<R$, $c<C$ then $\rd(\wrt(m,r,c,v),r,c)=v$; if $(r,c)\neq(r',c')$ then
+$\rd(\wrt(m,r,c,v),r',c')=\rd(m,r',c')$. Writes keep the shape.
+\lean{MatOf.write\_read\_self}{tileproof/TileProof/Semantics.lean}{54}
+\lean{MatOf.write\_read\_other}{tileproof/TileProof/Semantics.lean}{59}
+\end{lemma}
+\begin{proof}
+The first is reading the array at the index just set. For the second, if the
+write is masked off nothing changed; otherwise the two indices $rC+c$ and
+$r'C+c'$ differ when $(r',c')$ is inside, by the injectivity lemma, and when
+$(r',c')$ is outside both reads are $0$.
+\end{proof}
+
+\begin{lemma}[A list of writes]\label{lem:writes}
+Let $L$ be a list of writes $((r,c),w)$ and $p=(r,c)$ an entry inside $m$.
+If every write to $p$ in $L$ carries the same value $v$, then after
+performing $L$ in order, entry $p$ is $v$ if $p$ is written at all, and its
+old value otherwise.
+\lean{foldl\_writes\_read}{tileproof/TileProof/Semantics.lean}{78}
+\end{lemma}
+\begin{proof}
+Induction on $L$, generalising $m$. A write to $p$ sets it to $v$, which every
+later write to $p$ repeats; a write elsewhere leaves it alone by the previous
+lemma. The shape is unchanged throughout (\nm{foldl\_writes\_shape}), so $p$
+stays inside.
+\end{proof}
+
+\begin{theorem}[Stores]
+For $i<t.r$, $j<t.c$ with $(r_0+i,c_0+j)$ inside $m$,
+$\rd(\st(m,r_0,c_0,t),r_0+i,c_0+j)=\mathrm{get}(t,i,j)$; and an entry outside
+the block $[r_0,r_0+t.r)\times[c_0,c_0+t.c)$ is unchanged.
+\lean{storeInto\_read\_mem}{tileproof/TileProof/Semantics.lean}{133}
+\lean{storeInto\_read\_not\_mem}{tileproof/TileProof/Semantics.lean}{151}
+\end{theorem}
+\begin{proof}
+A store is a list of writes (\nm{storeInto\_eq}). Lane $(i,j)$ is the only one
+aimed at $(r_0+i,c_0+j)$, since $(i',j')\mapsto(r_0+i',c_0+j')$ is injective,
+so \cref{lem:writes} applies with $v=\mathrm{get}(t,i,j)$. An entry outside
+the block is the target of no write.
+\end{proof}
+
+\begin{theorem}[Loops cover each index once]\label{thm:range}
+Let $s>0$ and $lo\le c<hi$. There is exactly one $k<\cdiv(hi-lo,s)$ with
+$lo+ks\le c<lo+ks+s$.
+\lean{range\_covers}{tileproof/TileProof/Semantics.lean}{176}
+\end{theorem}
+\begin{proof}
+\Cref{thm:covered} applied to $c-lo < hi-lo$.
+\end{proof}
+
+With these, the property a blocked kernel is written for follows: each output
+entry is written by exactly one program, in exactly one lane, with the value
+that lane computed. \Cref{part:linear} says what the value is.
+
+%=============================================================================
+\part{The linear kernels, over exact arithmetic}\label{part:linear}
+%=============================================================================
+
+\section{Scalars, the interpreter and exact arithmetic}
+
+\begin{definition}[Scalars]
+The interpreter runs over any type $\alpha$ with
+$+,-,\times,/$, a zero, a comparison $<$ (for $\max$, $\min$ and
+$\mathrm{relu}$), $\exp$, $\sqrt{\cdot}$ and a reading of the IR's float
+literals $\mathrm{ofFloat}:\texttt{Float}\to\alpha$
+(\nm{Scalar}, \src{tileproof/TileProof/Interp.lean}{39}). \texttt{Float} is
+one instance. $\max(a,b)$ is $b$ if $a<b$ and $a$ otherwise;
+$\mathrm{relu}(x)$ is $0$ if $x<0$ and $x$ otherwise.
+\end{definition}
+
+The interpreter is total. A statement is executed by structural recursion
+(\src{tileproof/TileProof/Interp.lean}{269}), and a loop
+$\texttt{for } j \texttt{ in range}(lo,hi,s)$ with $s>0$ is the left fold, over
+$t<\cdiv(hi-lo,s)$, of running the body with $j=lo+ts$, restoring the
+enclosing loop counters after each iteration (\nm{exec\_loop},
+\src{tileproof/TileProof/KernelsExact.lean}{134}). A grid is a fold over the
+program ids $(p_0,p_1)$ in row-major order (\nm{runGrid},
+\src{tileproof/TileProof/Interp.lean}{310}), and running a kernel
+(\nm{Kernel.run}, \src{tileproof/TileProof/Interp.lean}{320}) checks its
+arguments' count and kinds, binds the sizes, checks every matrix against its
+declared shape, computes the grid from the sizes and runs it.
+
+\begin{definition}[Exact arithmetic]
+$\alpha$ is \emph{exact} (\nm{Exact}, \src{tileproof/TileProof/Exact.lean}{25})
+if $+$ is associative and commutative with unit $0$, $\times$ is commutative,
+$a\cdot 0=0$, and the literal \texttt{0.0} reads as $0$.
+\end{definition}
+
+The integers and the rationals are exact; \texttt{Float} is not.
+
+\section{Sums}
+
+\begin{lemma}[Sums]\label{lem:sums}
+For any scalars, $\sum_{l<n+1}f(l)=\sum_{l<n}f(l)+f(n)$, and sums of functions
+equal below $n$ are equal. Over exact scalars:
+\begin{enumerate}[nosep]
+\item $\sum_{l<a+b}f(l)=\sum_{l<a}f(l)+\sum_{l<b}f(a+l)$;
+\item $\sum_{l<TB}f(l)=\sum_{s<T}\sum_{l<B}f(sB+l)$;
+\item if $f(l)=0$ for $n\le l<m$ and $n\le m$, then $\sum_{l<m}f(l)=\sum_{l<n}f(l)$.
+\end{enumerate}
+\lean{sumTo\_succ}{tileproof/TileProof/Exact.lean}{48}
+\lean{sumTo\_congr}{tileproof/TileProof/Exact.lean}{51}
+\lean{sumTo\_add}{tileproof/TileProof/Exact.lean}{60}
+\lean{sumTo\_blocks}{tileproof/TileProof/Exact.lean}{67}
+\lean{sumTo\_trunc}{tileproof/TileProof/Exact.lean}{80}
+\end{lemma}
+\begin{proof}
+The first two are the definition of the left fold and induction on $n$.
+(1) by induction on $b$: the step is $\sum_{l<a+b+1} = \sum_{l<a+b}+f(a+b) =
+(\sum_{l<a}+\sum_{l<b}f(a+l))+f(a+b)$, then associativity. (2) by induction on
+$T$, using (1) with $a=TB$, $b=B$. (3) writes $m=n+k$, uses (1), and the second
+sum is a sum of zeros, which is $0$ by induction and $0+0=0$.
+\end{proof}
+
+\section{Tiles that represent functions}
+
+The kernels' tiles are built by many operations. One predicate tracks what a
+tile holds.
+
+\begin{definition}[Representation]
+$\Rep(t,r,c,f)$ says that $t$ is $r\times c$, its array has length $rc$, and
+$\mathrm{get}(t,i,j)=f(i,j)$ for $i<r$, $j<c$
+(\src{tileproof/TileProof/Exact.lean}{88}).
+\end{definition}
+
+\begin{lemma}[Tile operations]\label{lem:rep}
+\leavevmode
+\begin{enumerate}[nosep]
+\item $\Rep(\mathrm{ofFn}(r,c,f),r,c,f)$, and so a load represents
+  $(i,j)\mapsto\rd(m,r_0+i,c_0+j)$.
+\item If $\Rep(a,r,c,f)$ and $\Rep(b,r,c,g)$, the broadcast elementwise $a\circ b$
+  succeeds and represents $(i,j)\mapsto f(i,j)\circ g(i,j)$. If instead $b$ is a
+  $1\times c$ row (resp.\ an $r\times1$ column, a $1\times1$ scalar), it
+  represents $f(i,j)\circ g(0,j)$ (resp.\ $g(i,0)$, $g(0,0)$).
+\item If $\Rep(a,r,k,f)$ and $\Rep(b,c,k,g)$, then $\mathrm{dotT}(a,b)$ succeeds
+  and represents $(i,j)\mapsto\sum_{l<k}f(i,l)g(j,l)$; if $\Rep(b,k,c,g)$, then
+  $\mathrm{dot}(a,b)$ represents $\sum_{l<k}f(i,l)g(l,j)$.
+\item An elementwise map, a row fold
+  $\bigl((\cdots(\mathit{init}\circ f(i,0))\circ\cdots)\circ f(i,c-1)\bigr)$ as an
+  $r\times1$ tile, and the column mask
+  $f(i,j)$ if $c_0+j<\mathit{lim}$, else a fill value, represent what they say.
+\end{enumerate}
+\lean{rep\_ofFn}{tileproof/TileProof/Exact.lean}{95}
+\lean{rep\_zipWith}{tileproof/TileProof/Exact.lean}{123}
+\lean{rep\_zipWith\_row}{tileproof/TileProof/Exact.lean}{132}
+\lean{rep\_dotT}{tileproof/TileProof/Exact.lean}{145}
+\lean{rep\_dot}{tileproof/TileProof/AttentionExact.lean}{78}
+\lean{rep\_rowFold}{tileproof/TileProof/AttentionExact.lean}{68}
+\lean{rep\_maskCols}{tileproof/TileProof/AttentionExact.lean}{88}
+\end{lemma}
+\begin{proof}
+Each result is an $\mathrm{ofFn}$ (or, for the map, the array mapped), so
+(1) gives its entries in terms of $\mathrm{get}(a,\cdot,\cdot)$ and
+$\mathrm{get}(b,\cdot,\cdot)$, and the hypotheses turn those into $f$ and $g$.
+For broadcasting, the shapes agree or one is $1$, so the broadcast shape is
+$r\times c$ and the broadcast read of a dimension of size $1$ is at index $0$
+(\nm{Rep.bget}, \nm{Rep.bget\_row}, \nm{Rep.bget\_col}, \nm{Rep.bget\_one}).
+The dot products' checks on inner dimensions pass because the shapes are
+known, and the sums agree termwise (\cref{lem:sums}).
+\end{proof}
+
+\section{The accumulation loop}
+
+The three linear kernels share a prefix
+(\nm{accLoop}, \src{tileproof/TileProof/KernelsExact.lean}{45}): for
+program $(p_0,p_1)$,
+\begin{gather*}
+\mathit{acc}:=0_{B_M\times B_N};\\
+\texttt{for } k \texttt{ in range}(0,I,B_K):\quad \mathit{acc} := \mathit{acc} + \mathrm{dotT}\bigl(x[p_0B_M{+}:B_M,\,k{+}:B_K],\ w[p_1B_N{+}:B_N,\,k{+}:B_K]\bigr).
+\end{gather*}
+
+\begin{lemma}[The loop leaves the blocked sum]\label{lem:accloop}
+With $x$ and $w$ in memory, $I$ bound and $B_K>0$, the prefix succeeds,
+leaves the memory unchanged, and leaves in $\mathit{acc}$ a tile representing
+\[
+(i,j)\mapsto \sum_{s<\cdiv(I,B_K)}\ \sum_{l<B_K} \rd(x,p_0B_M+i,sB_K+l)\,\rd(w,p_1B_N+j,sB_K+l).
+\]
+\lean{step\_exec}{tileproof/TileProof/KernelsExact.lean}{73}
+\lean{loop\_fold}{tileproof/TileProof/KernelsExact.lean}{93}
+\lean{accLoop\_exec}{tileproof/TileProof/KernelsExact.lean}{146}
+\end{lemma}
+\begin{proof}
+One iteration with counter $k$ loads two blocks, takes their $\mathrm{dotT}$
+and adds it to $\mathit{acc}$; by \cref{lem:rep} the new tile represents the
+old function plus $\sum_{l<B_K}\rd(x,\ldots,k+l)\rd(w,\ldots,k+l)$
+(\nm{step\_exec}). By induction on the number of iterations $n$, after $n$
+iterations $\mathit{acc}$ represents the left fold of these terms over
+$s<n$ with $k=sB_K$, and the program ids, sizes and counters are as before
+(\nm{loop\_fold}). The loop runs $\cdiv(I-0,B_K)$ iterations
+(\nm{exec\_loop}); the start is $\mathrm{ofFn}$ of the literal $0.0$, which
+reads as $0$, and the fold from $0$ is the sum.
+\end{proof}
+
+\begin{lemma}[The blocked sum is the plain sum]\label{lem:blocked}
+If $x$ has $I$ columns and $B_K>0$,
+\[
+\sum_{s<\cdiv(I,B_K)}\sum_{l<B_K} \rd(x,a,sB_K+l)\,\rd(w,b,sB_K+l)
+= \sum_{l<I}\rd(x,a,l)\,\rd(w,b,l).
+\]
+\lean{blocked\_eq\_flat}{tileproof/TileProof/KernelsExact.lean}{168}
+\end{lemma}
+\begin{proof}
+By \cref{lem:sums}(2) the left side is $\sum_{l<\cdiv(I,B_K)B_K}$ of the
+same term. $I\le\cdiv(I,B_K)B_K$ (\nm{le\_cdiv\_mul}), and for $l\ge I$ the
+read of $x$ is outside the matrix, hence $0$, and $0\cdot y=0$; so
+\cref{lem:sums}(3) drops those terms.
+\end{proof}
+
+This is the one place the masked zeros matter for values: the last block
+along $I$ may run past the end, and its padding contributes nothing.
+
+\section{The grid}
+
+\begin{theorem}[A tiled grid]\label{thm:grid}
+Let $B_M,B_N>0$, and suppose that every program $(p_0,p_1)$ of the
+$\cdiv(N,B_M)\times\cdiv(O,B_N)$ grid, run on a memory in which the output
+is $o$, succeeds and leaves the memory with the output replaced by
+$\st(o,p_0B_M,p_1B_N,t)$ for some tile $t$ with
+$\Rep\bigl(t,B_M,B_N,(i,j)\mapsto F(p_0B_M+i,p_1B_N+j)\bigr)$. If $o$ is
+$N\times O$, the grid succeeds and leaves an $N\times O$ output whose entry
+$(r,c)$ is $F(r,c)$ for every $r<N$, $c<O$.
+\lean{runGrid\_eq}{tileproof/TileProof/KernelsExact.lean}{197}
+\lean{grid\_read}{tileproof/TileProof/KernelsExact.lean}{219}
+\lean{runGrid\_tiled}{tileproof/TileProof/KernelsExact.lean}{307}
+\end{theorem}
+\begin{proof}
+A store depends only on what $\Rep$ pins down (\nm{storeInto\_congr}), so
+each program's tile may be replaced by
+$T(p_0,p_1)=\mathrm{ofFn}(B_M,B_N,(i,j)\mapsto F(p_0B_M+i,p_1B_N+j))$, which
+does not depend on the output. The grid is then a fold of the programs
+(\nm{runGrid\_eq}, by induction through both loops, using the hypothesis only
+for programs inside the grid), and the fold of stores is one list of writes,
+the concatenation of every program's lanes (\nm{foldl\_flatMap'}). Every
+write to $(r,c)$ in that list comes from some program's lane $(i,j)$ with
+$(p_0B_M+i,p_1B_N+j)=(r,c)$, and carries $F(r,c)$; and $(r,c)$ is written, by
+program $(\lfloor r/B_M\rfloor,\lfloor c/B_N\rfloor)$ in lane
+$(r\bmod B_M, c\bmod B_N)$ (\cref{thm:covered}). \Cref{lem:writes} gives
+$F(r,c)$. Stores keep the shape (\nm{storeInto\_shape}, \nm{grid\_shape}).
+\end{proof}
+
+Note that the argument does not need the programs' blocks to be disjoint, only
+that overlapping writes agree, and here every write to an entry carries the
+specification's value there.
+
+\section{The three linear kernels}
+
+\begin{theorem}[The linear kernels]\label{thm:linear}
+Over exact scalars, for all $B_M,B_N,B_K>0$, $x$ of shape $N\times I$, $w$
+of shape $O\times I$, $b$ of shape $1\times O$, $r$ and an initial output of
+shape $N\times O$, the three kernels succeed, leave their inputs unchanged
+and an $N\times O$ output whose entry $(n,o)$, for $n<N$, $o<O$, is
+\[
+\textstyle \sum_{l<I}x_{nl}w_{ol},\qquad
+\mathrm{relu}\bigl(\sum_{l<I}x_{nl}w_{ol} + b_{0o}\bigr),\qquad
+r_{no} + \bigl(\sum_{l<I}x_{nl}w_{ol} + b_{0o}\bigr)
+\]
+respectively (\nm{linearSpec}, \nm{linearBiasReluSpec}, \nm{linearBiasResSpec}).
+\lean{linear\_run}{tileproof/TileProof/KernelsExact.lean}{354}
+\lean{linearBiasRelu\_run}{tileproof/TileProof/KernelsExact.lean}{428}
+\lean{linearBiasRes\_run}{tileproof/TileProof/KernelsExact.lean}{444}
+\end{theorem}
+\begin{proof}
+One program $(p_0,p_1)$ runs the prefix (\cref{lem:accloop}), so
+$\mathit{acc}$ represents the blocked sum, which is the plain sum by
+\cref{lem:blocked} (\nm{accLoop\_rep}). For the bias kernels, $\mathit{acc}+b$
+adds a $1\times B_N$ row, whose broadcast read is row $0$, then $\mathrm{relu}$
+is a map, or a loaded block of $r$ is added (\cref{lem:rep}). The final store
+writes the tile into the program's block of the output (\nm{exec\_store\_out}),
+so each program is as \cref{thm:grid} asks (\nm{linear\_program} and the two
+others), and \cref{thm:grid} gives the output. The kernel's own checks pass
+because the shapes are as declared, and the grid it computes is
+$\cdiv(N,B_M)\times\cdiv(O,B_N)$.
+\end{proof}
+
+Nothing is assumed of the shapes: partial blocks at every edge, and blocks
+larger than the matrix, are covered.
+
+\section{Against jaxproof's programs}
+
+jaxproof \cite{jaxproof} traces ProofFormer's tensor block to a shape-typed
+fragment of StableHLO, $\mathrm{Hlo}$, with a meaning
+$\ev:\mathrm{Hlo}\,\alpha\,s\to\mathrm{Dense}\,\alpha\,s$ defined by
+structural recursion. Its backend writes $\mathrm{linear}(w,x)$ as
+$\mathrm{transpose}(\mathrm{dotNT}(w,x))$, $\mathrm{addBias}(x,b)$ as
+$x+\mathrm{bcastRow}(b)$, $\mathrm{relu}(a)$ as $\max(a,\mathrm{splat}\,0)$.
+To compare, both sides run over the same $\alpha$, with the operations
+$\ev$ needs taken from the interpreter's (\nm{HloOps}), so that $\max$ and
+$\mathrm{relu}$ are literally the same functions. A matrix $m$ is read as a
+dense $N\times O$ array by $\mathrm{dense}(m)_{no}=\rd(m,n,o)$ and a
+$1\times O$ matrix as a vector by $\mathrm{row}(m)_o=\rd(m,0,o)$.
+
+\begin{theorem}[The linear kernels are jaxproof's programs]\label{thm:linhlo}
+Under the hypotheses of \cref{thm:linear}, the outputs, read as dense
+arrays, are
+\[
+\ev(\mathrm{linear}(w,x)),\qquad
+\ev\bigl(\mathrm{relu}(\mathrm{addBias}(\mathrm{linear}(w,x),b))\bigr),\qquad
+\ev\bigl(\mathrm{add}(r,\mathrm{addBias}(\mathrm{linear}(w,x),b))\bigr),
+\]
+with $x,w,b,r$ as literals.
+\lean{linear\_eq\_hlo}{tileproof/TileProof/AgainstHlo.lean}{82}
+\lean{linearBiasRelu\_eq\_hlo}{tileproof/TileProof/AgainstHlo.lean}{96}
+\lean{linearBiasRes\_eq\_hlo}{tileproof/TileProof/AgainstHlo.lean}{116}
+\end{theorem}
+\begin{proof}
+Dense arrays are equal when their entries are (\nm{dense\_ext}). Entry
+$(n,o)$ of $\ev(\mathrm{linear}(w,x))$ is $\sum_{l<I}w_{ol}x_{nl}$ by
+unfolding $\mathrm{transpose}$ and $\mathrm{dotNT}$, where jaxproof's sum is a
+fold over $\Fin I$ that equals \nm{sumTo} (\nm{sumFn\_eq\_sumTo},
+\nm{hlo\_linear\_get}). Commutativity turns $w_{ol}x_{nl}$ into
+$x_{nl}w_{ol}$, which is \cref{thm:linear}. The bias and $\mathrm{relu}$ are
+elementwise on both sides; the residual needs $(a+b)+r=r+(a+b)$.
+\end{proof}
+
+%=============================================================================
+\part{Fused attention}\label{part:attention}
+%=============================================================================
+
+\section{Exact arithmetic with an exponential and $-\infty$}
+
+The attention kernel starts its running maximum at $-\infty$, masks keys past
+the end to $-\infty$ and divides by the normaliser. Write
+$\ninf=\mathrm{ofFloat}(-\infty)$.
+
+\begin{definition}[\nm{ExactSoftmax}, \src{tileproof/TileProof/SoftmaxExact.lean}{28}]
+An exact $\alpha$ with a predicate $\fin$ (``ordinary number'') such that
+\begin{enumerate}[nosep]
+\item $\fin(0)$, and $\fin$ is closed under $+,-,\times,/,\exp$; $\neg\fin(\ninf)$;
+\item for ordinary $a$: $\ninf<a$ and $\neg(a<\ninf)$;
+\item for ordinary $a,b,c$: $e^{\ninf-a}=0$,\ $e^{a-b}e^{b-c}=e^{a-c}$,\ $e^a\ne0$;
+\item for all $a,b,c$: $a-0=a$, $(ab)c=a(bc)$, $(a+b)c=ac+bc$,
+  $(a+b)/c=a/c+b/c$, $0/c=0$, $ab/c=(a/c)b$, and $ca/(cb)=a/b$ if $c\ne0$.
+\end{enumerate}
+\end{definition}
+
+The intended model is $\R\cup\{-\infty\}$ with $x/0=0$, which needs Mathlib
+to build. The laws in (4) are asked of every element, $\ninf$ included, which
+makes consistency less obvious than it looks: distributivity over a value
+that absorbs addition fails. So the file gives a model.
+
+\begin{theorem}[A model]
+The field $\mathbb{F}_4=\{0,1,\omega,\omega^2\}$, with $\omega^2=\omega+1$,
+$x/0=0$, $\fin = \{0,1\}$, $\ninf=\omega$, $e^x=1$ on $\{0,1\}$ and $0$
+elsewhere, $x<y$ iff $x=\omega$ and $y\in\{0,1\}$, and
+$\mathrm{ofFloat}(f)=\omega$ if $f<0$ and $0$ otherwise, is an
+\nm{ExactSoftmax}.
+\lean{instance ExactSoftmax F4}{tileproof/TileProof/SoftmaxModel.lean}{68}
+\end{theorem}
+\begin{proof}
+The field laws hold in any field with $x/0:=0$ ($x/y = xy^{-1}$ with
+$0^{-1}:=0$ is distributive). $\{0,1\}$ is the prime field, closed under the
+operations, and $e$ maps it to $1\ne0$, with $1\cdot1=1$. For ordinary $a$,
+$\omega-a\in\{\omega,\omega^2\}$ is not ordinary, so $e^{\omega-a}=0$. Each
+law is checked by cases over the four elements. The two facts about
+\texttt{Float} literals, $\mathrm{ofFloat}(0.0)=0$ and
+$\mathrm{ofFloat}(-\infty)=\omega$, need \texttt{native\_decide}, because core
+Lean cannot evaluate \texttt{Float} comparisons inside a proof; this file is
+the only one that depends on the compiler, and no theorem uses it.
+\end{proof}
+
+\section{The kernel's loop as a recurrence}
+
+Fix $q$ ($N\times K$), $k$ ($M\times K$), $v$ ($M\times D$), the scale and
+block sizes $B_N$, $B_K$. For a query row $i$ and key block $t$, define
+(\src{tileproof/TileProof/AttentionExact.lean}{151}--178)
+\begin{align*}
+s_t(i,j) &= \begin{cases}\Bigl(\sum_{l<B_K} \rd(q,i,l)\,\rd(k,tB_N+j,l)\Bigr)/\mathit{scale} & tB_N+j<M,\\ \ninf & \text{otherwise,}\end{cases}\\
+\mu_t(i) &= \max\bigl(\cdots\max(\ninf,s_t(i,0))\cdots,s_t(i,B_N-1)\bigr),\\
+m_0(i)&=\ninf,\qquad m_{t+1}(i)=\max\bigl(m_t(i),\mu_t(i)\bigr),\\
+p_t(i,j) &= e^{s_t(i,j)-m_{t+1}(i)},\qquad \alpha_t(i)=e^{m_t(i)-m_{t+1}(i)},\\
+l_0(i)&=0,\qquad l_{t+1}(i)=l_t(i)\,\alpha_t(i)+\textstyle\sum_{j<B_N}p_t(i,j),\\
+a_0(i,d)&=0,\qquad a_{t+1}(i,d)=a_t(i,d)\,\alpha_t(i)+\textstyle\sum_{j<B_N}p_t(i,j)\,\rd(v,tB_N+j,d).
+\end{align*}
+These are lane $i$ (and $d$) of the kernel's \texttt{m\_i}, \texttt{l\_i}
+and \texttt{acc} after $t$ iterations. The kernel's result is
+$\mathrm{att}(r,d)=a_T(r,d)/l_T(r)+\rd(\mathit{res},r,d)$ with
+$T=\cdiv(M,B_N)$ (\nm{attOut}, \src{tileproof/TileProof/AttentionExact.lean}{305}).
+
+\begin{lemma}[Loop invariants]
+If an invariant $P(t,\cdot)$ of the environment holds before iteration $0$,
+and each iteration from an environment satisfying $P(t,\cdot)$ succeeds,
+keeps the memory, and leaves one satisfying $P(t+1,\cdot)$, then $n$
+iterations succeed and leave one satisfying $P(n,\cdot)$.
+\lean{loop\_inv}{tileproof/TileProof/AttentionExact.lean}{97}
+\end{lemma}
+\begin{proof}
+Induction on $n$, splitting the fold at its last element.
+\end{proof}
+
+\begin{lemma}[One iteration]\label{lem:loopstep}
+Let \nm{LoopInv} at $t$ (\src{tileproof/TileProof/AttentionExact.lean}{208})
+say: ids, sizes, scale and counters are the program's; \texttt{qb} is the
+query block; and \texttt{m\_i}, \texttt{l\_i}, \texttt{acc} represent
+$i\mapsto m_t(p_0B_M+i)$, $i\mapsto l_t(p_0B_M+i)$ and
+$(i,d)\mapsto a_t(p_0B_M+i,d)$ as $B_M\times1$, $B_M\times1$ and
+$B_M\times B_D$ tiles. Then one iteration of the loop body with $j=tB_N$
+succeeds, keeps the memory, and establishes \nm{LoopInv} at $t+1$.
+\lean{loop\_step}{tileproof/TileProof/AttentionExact.lean}{219}
+\end{lemma}
+\begin{proof}
+The seven statements of the body are followed with \cref{lem:rep}. The
+scores \texttt{s} are $\mathrm{dotT}$ of the query block and the key block at
+row $tB_N$, divided by the $1\times1$ scale tile, then column-masked at
+$tB_N$ against $M$: this represents $s_t(p_0B_M+i,j)$. \texttt{m\_new} is
+the elementwise $\max$ of \texttt{m\_i} with the row fold of $\max$ from
+$\ninf$ over \texttt{s}: $m_{t+1}$. \texttt{p} and \texttt{alpha} are
+$\exp$ of differences with the $B_M\times1$ column \texttt{m\_new}
+broadcast: $p_t$ and $\alpha_t$. \texttt{l\_i} and \texttt{acc} are updated by
+the recurrence (the row sum is the row fold of $+$ from $0$, which is
+\nm{sumTo}; the $\mathrm{dot}$ with the value block is the sum over $j$).
+Finally \texttt{m\_i := m\_new}. Tiles other than the one set are unchanged
+by each step (\nm{setTile\_lookup\_ne}).
+\end{proof}
+
+\begin{theorem}[The kernel computes the recurrence]\label{thm:attrun}
+For $B_M,B_N>0$, $0<D\le B_D$ and matching shapes ($q$: $N\times K$,
+$k$: $M\times K$, $v$: $M\times D$, $\mathit{res}$ and the initial output:
+$N\times D$), \nm{attentionRes} succeeds and leaves an $N\times D$ output
+whose entry $(r,d)$, for $r<N$, $d<D$, is $\mathrm{att}(r,d)$.
+\lean{program}{tileproof/TileProof/AttentionExact.lean}{309}
+\lean{attentionRes\_run}{tileproof/TileProof/AttentionExact.lean}{354}
+\end{theorem}
+\begin{proof}
+One program loads \texttt{qb}, sets \texttt{m\_i} to $\ninf$ and
+\texttt{l\_i}, \texttt{acc} to $0$ (the literal $0.0$ reads as $0$), which
+is \nm{LoopInv} at $0$. The loop runs $\cdiv(M,B_N)$ iterations, so by the two
+lemmas \nm{LoopInv} holds at $T$. Then \texttt{o := acc / l\_i + res-block}
+represents $\mathrm{att}(p_0B_M+i,d)$ and is stored at row $p_0B_M$, column
+$0$ (\nm{program}). The grid is $\cdiv(N,B_M)\times\cdiv(D,B_D)$, and
+$\cdiv(D,B_D)=1$ for $0<D\le B_D$ (\nm{cdiv\_eq\_one}), so only $p_1=0$
+occurs and \cref{thm:grid} applies.
+\end{proof}
+
+\section{The recurrence is softmax}
+
+Fix a row $r$ and write $\sigma_j$ for its plain score of key $j$,
+$\bigl(\sum_{l<B_K}\rd(q,r,l)\,\rd(k,j,l)\bigr)/\mathit{scale}$, and
+$\tilde\sigma_j=\sigma_j$ for $j<M$, $\ninf$ for $j\ge M$; then
+$s_t(r,j)=\tilde\sigma_{tB_N+j}$ (\nm{score\_eq}). Call $x$ \emph{admissible}
+if $x=\ninf$ or $\fin(x)$.
+
+\begin{lemma}[Maxima]\label{lem:max}
+The $\max$ of admissible values is admissible; $\max(a,b)$ is ordinary if
+$a$ is ordinary and $b$ admissible, or $a$ admissible and $b$ ordinary.
+Hence a running maximum from $\ninf$ over admissible values is admissible,
+and ordinary once any of them is.
+\lean{max\_fn}{tileproof/TileProof/SoftmaxExact.lean}{81}
+\lean{max\_fin\_left}{tileproof/TileProof/SoftmaxExact.lean}{85}
+\lean{foldl\_max\_fin}{tileproof/TileProof/SoftmaxExact.lean}{106}
+\end{lemma}
+\begin{proof}
+$\max(a,b)$ is $a$ or $b$. If $a$ is ordinary and $b=\ninf$ then $a<\ninf$
+fails and $\max(a,b)=a$; if $a=\ninf$ and $b$ is ordinary then $\ninf<b$ and
+$\max(a,b)=b$. Induction over the list for the fold.
+\end{proof}
+
+\begin{lemma}[Rescaling]\label{lem:rescale}
+If $x$ is admissible and $m,m'$ ordinary, $e^{x-m}e^{m-m'}=e^{x-m'}$.
+\lean{term\_rescale}{tileproof/TileProof/SoftmaxExact.lean}{143}
+\end{lemma}
+\begin{proof}
+If $x=\ninf$ both sides are $0$, by $e^{\ninf-a}=0$ and $0\cdot y=0$.
+Otherwise it is law (3).
+\end{proof}
+
+\begin{theorem}[The invariant]\label{thm:rowinv}
+Suppose $M>0$, $B_N>0$ and $\sigma_j$ ordinary for $j<M$. For every $t$,
+$m_{t+1}(r)$ is ordinary and
+\[
+l_{t+1}(r)=\sum_{j<(t+1)B_N}e^{\tilde\sigma_j-m_{t+1}(r)},\qquad
+a_{t+1}(r,d)=\sum_{j<(t+1)B_N}e^{\tilde\sigma_j-m_{t+1}(r)}\,\rd(v,j,d).
+\]
+\lean{row\_inv}{tileproof/TileProof/SoftmaxExact.lean}{155}
+\end{theorem}
+\begin{proof}
+Induction on $t$. For $t=0$: block $0$ contains key $0<M$, whose score is
+ordinary, so $\mu_0$ is ordinary by \cref{lem:max}, and so is
+$m_1=\max(\ninf,\mu_0)$. Since $l_0=a_0=0$, $l_1 = 0\cdot\alpha_0+\sum_{j<B_N}
+p_0(r,j)$, which is the claim because $0\cdot y=0$, $0+y=y$, and $p_0(r,j)=
+e^{\tilde\sigma_j-m_1}$; the same for $a_1$.
+For $t+1$: $\mu_{t+1}$ is admissible and $m_{t+1}$ ordinary, so $m_{t+2}$ is
+ordinary. Then
+\[
+l_{t+2}=l_{t+1}\alpha_{t+1}+\sum_{j<B_N}p_{t+1}
+=\sum_{j<(t+1)B_N}e^{\tilde\sigma_j-m_{t+1}}e^{m_{t+1}-m_{t+2}}+\sum_{j<B_N}e^{\tilde\sigma_{(t+1)B_N+j}-m_{t+2}},
+\]
+by the induction hypothesis and distributivity ($\sum f\cdot c=\sum fc$,
+\nm{sum\_mul}). Each term of the first sum is $e^{\tilde\sigma_j-m_{t+2}}$ by
+\cref{lem:rescale}, and \cref{lem:sums}(1) joins the two sums into one over
+$j<(t+2)B_N$. For $a_{t+2}$ the same, after
+$(e^{\tilde\sigma_j-m}v)\alpha = (e^{\tilde\sigma_j-m}\alpha)v$ by
+associativity and commutativity.
+\end{proof}
+
+This is the core-Lean form of \cref{part:real}'s invariant, stated about the
+kernel's own recurrence: the shift is whatever the running maximum happens to
+be, and the masked keys enter as $\ninf$.
+
+\begin{theorem}[Online softmax is softmax]\label{thm:attout}
+Under the same hypotheses,
+\[
+\mathrm{att}(r,d)=\sum_{j<M}\frac{e^{\sigma_j}}{\sum_{j'<M}e^{\sigma_{j'}}}\,\rd(v,j,d)+\rd(\mathit{res},r,d).
+\]
+\lean{attOut\_eq}{tileproof/TileProof/SoftmaxExact.lean}{192}
+\end{theorem}
+\begin{proof}
+$T=\cdiv(M,B_N)\ge1$, so $T=n+1$ and \cref{thm:rowinv} applies at $n$ with
+$m=m_T(r)$ ordinary. $M\le TB_N$, and for $j\ge M$,
+$e^{\tilde\sigma_j-m}=e^{\ninf-m}=0$, so both sums truncate to $j<M$
+(\cref{lem:sums}(3)). For $j<M$, $e^{\sigma_j-m}=e^{\sigma_j-0}e^{0-m}=
+e^{\sigma_j}c$ with $c=e^{0-m}$, using law (3) with $b=0$ and $a-0=a$; $c$ is
+ordinary, so $c\neq0$. Hence $a_T/l_T = (c\sum e^{\sigma_j}v_j)/(c\sum
+e^{\sigma_j}) = (\sum e^{\sigma_j}v_j)/\sum e^{\sigma_j}$ by
+$ca/(cb)=a/b$, and dividing the sum termwise ($(a+b)/c=a/c+b/c$,
+$ab/c=(a/c)b$) gives the right side.
+\end{proof}
+
+\section{Against jaxproof's attention}
+
+\begin{theorem}[Fused attention is jaxproof's program]
+Over \nm{ExactSoftmax} scalars, for $B_M,B_N>0$, $K\le B_K$, $0<D\le B_D$,
+$M>0$ and matching shapes, if $\mathit{scale}$ and every entry of $q$ and $k$
+are ordinary, the output of \nm{attentionRes} as a dense $N\times D$ array is
+\[
+\ev\bigl(\mathrm{add}(\mathit{res},\ \mathrm{mix}(\mathrm{softmaxRows}(\mathit{scale},\mathrm{scores}(q,k)),v))\bigr).
+\]
+\lean{attentionRes\_eq\_hlo}{tileproof/TileProof/AttentionHlo.lean}{45}
+\end{theorem}
+\begin{proof}
+Each score is ordinary: a sum of products of ordinary numbers is ordinary
+(\nm{fin\_sumTo}), and so is its quotient by $\mathit{scale}$. So
+\cref{thm:attrun,thm:attout} give entry $(r,d)$ as the softmax average plus
+the residual. Since $K\le B_K$, the kernel's score sum over $B_K$ is the plain
+sum over $K$, the reads past column $K$ being $0$ (\nm{sc\_eq}). jaxproof's
+$\mathrm{scores}$ is $\mathrm{dotNT}(q,k)$, $\mathrm{softmaxRows}$ divides
+$e^{x/\mathit{scale}}$ by its row sum, and $\mathrm{mix}$ is
+$\mathrm{dotNN}$; unfolding $\ev$ gives the same expression with jaxproof's
+sums over $\Fin K$ and $\Fin M$, which equal \nm{sumTo}, and
+$\mathrm{add}$ in the other order, which commutativity fixes.
+\end{proof}
+
+The hypotheses are what the kernel's shape assumes: one block spans each head
+width, and there is at least one key, or $l=0$ and the kernel divides by it.
+
+%=============================================================================
+\part{The whole block}\label{part:block}
+%=============================================================================
+
+\section{Six launches}
+
+The block runs as a program of six launches over named matrices
+(\nm{blockProgram}, \src{tileproof/TileProof/Block.lean}{115}):
+\[
+\begin{array}{lll}
+\mathrm{linear}: & x, w_q \to q_s & \\
+\mathrm{linear}: & x, w_k \to k_s & \\
+\mathrm{linear}: & x, w_v \to v_s & \\
+\mathrm{attentionRes}: & q_s,k_s,v_s,\ \mathit{res}=x \to y_s & (B_K=\mathrm{blockFor}(k),\ B_D=\mathrm{blockFor}(d))\\
+\mathrm{linearBiasRelu}: & y_s, w_1, b_1 \to \mathit{hid} &\\
+\mathrm{linearBiasRes}: & \mathit{hid}, w_2, b_2,\ \mathit{res}=y_s \to \mathit{out}. &
+\end{array}
+\]
+\nm{runProgram} (\src{tileproof/TileProof/Block.lean}{86}) runs them in
+order: for each launch it looks up the named matrices, reads every size off
+their shapes (checking that a size read twice agrees), passes the scalars,
+runs the kernel and writes each of the kernel's matrices back under its
+program name. \nm{blockFor}$(n)$ is the least $16\cdot2^i\ge n$, computed by
+at most $n$ doublings, and $n\le\mathrm{blockFor}(n)$ (\nm{le\_blockFor},
+\src{tileproof/TileProof/Kernels.lean}{94}: by induction on $f$, if
+$n\le b+f$ and $b>0$ then $f$ doublings from $b$, stopping once $b\ge n$,
+reach at least $n$, because doubling adds at least one).
+
+\begin{lemma}[One launch]
+Suppose the memory holds, under the launch's names, matrices of the shapes
+the kernel declares, and that the kernel's run on them returns $\ok(L)$ with
+$L$ its matrices, the output among them. Then running the launch and then the
+rest of the program equals running the rest from the memory with each of the
+launch's matrices replaced by its value in $L$. One such lemma is proved for
+each of the four kernels.
+\lean{step\_linear}{tileproof/TileProof/BlockExact.lean}{46}
+\lean{step\_attention}{tileproof/TileProof/BlockExact.lean}{72}
+\lean{step\_relu}{tileproof/TileProof/BlockExact.lean}{101}
+\lean{step\_res}{tileproof/TileProof/BlockExact.lean}{128}
+\end{lemma}
+\begin{proof}
+Argument resolution is a computation on the launch's names and the matrices'
+shapes: every lookup succeeds, every size read twice agrees (the shapes say
+so), and the arguments come out in the kernel's order (\nm{resolve\_linear}
+and the others). Then the kernel runs, by hypothesis, and the write-back sets
+each name.
+\end{proof}
+
+\begin{theorem}[The six launches are jaxproof's block]\label{thm:blockhlo}
+Over \nm{ExactSoftmax} scalars, let $n>0$ tokens, $d>0$, $k\le B_K$,
+$d\le B_D$, and let $x$ ($n\times d$), $w_q,w_k$ ($k\times d$), $w_v$
+($d\times d$), $w_1$ ($h\times d$), $b_1$ ($1\times h$), $w_2$ ($d\times h$),
+$b_2$ ($1\times d$) and the six intermediate matrices be of these shapes, with
+$x$, $w_q$, $w_k$ and $\mathit{scale}$ ordinary. Then the program succeeds,
+and the matrix under \texttt{out}, read densely, is $\ev$ of jaxproof's trace
+of $\mathrm{BlockT.run}$ with these weights as literals.
+\lean{block\_eq\_hlo}{tileproof/TileProof/BlockExact.lean}{171}
+\end{theorem}
+\begin{proof}
+\Cref{thm:linear} gives the three projections $q_s,k_s,v_s$ with their shapes.
+$q_s$ and $k_s$ are ordinary: inside, an entry is a sum of products of
+ordinary numbers, and outside it reads $0$ (\nm{fin\_linear}). So the
+attention theorems apply and give $y_s$, then \cref{thm:linear} gives
+$\mathit{hid}$ and $\mathit{out}$, each with its shape, as the next launch
+needs. The launch lemmas carry the program through the six steps, the lookups
+in each intermediate memory being computations on a list of fourteen named
+matrices. For the value, the kernel theorems against jaxproof give
+$\mathrm{dense}(\mathit{out})$ as $\ev$ of an expression in the literals
+$\mathrm{dense}(y_s)$, $\mathrm{dense}(\mathit{hid})$, and so on; rewriting
+each of those by its own theorem replaces $\mathrm{lit}(\mathrm{dense}(y_s))$
+by $\mathrm{lit}(\ev(E_{y}))$, and since $\ev(\mathrm{lit}\,a)=a$ and $\ev$
+is structural, $\ev$ of the result equals $\ev$ of the expression with $E_y$
+in place of the literal. The two sides are then equal by definition, which
+Lean checks by \texttt{rfl}.
+\end{proof}
+
+\begin{theorem}[The six launches are ProofFormer's block]
+Under the same hypotheses, with $B_K=\mathrm{blockFor}(k)$ and
+$B_D=\mathrm{blockFor}(d)$ as \nm{blockProgram} chooses them, the matrix
+under \texttt{out} is $\mathrm{Block.run}(\mathrm{softmax}(\mathit{scale}),
+\mathrm{relu})(x)$ for the ProofFormer block with these weights.
+\lean{block\_eq\_spec}{tileproof/TileProof/BlockExact.lean}{240}
+\lean{blockProgram\_eq\_spec}{tileproof/TileProof/BlockExact.lean}{264}
+\end{theorem}
+\begin{proof}
+The literals of \cref{thm:blockhlo} are, by definition, ProofFormer's
+$\mathrm{BlockT.ofBlock}$ of the block with these weights. jaxproof's
+\nm{eval\_run\_block} says $\ev$ of the traced $\mathrm{BlockT.run}$ is
+$\mathrm{Block.run}$ with softmax and ReLU, for any scalars. The block sizes
+satisfy $k\le\mathrm{blockFor}(k)$ and $d\le\mathrm{blockFor}(d)$.
+\end{proof}
+
+$\mathrm{Block.run}$ is the applicative block that ProofFormer's theorems are
+about \cite{proofformer}, so the tile kernels, as launched, meet the
+specification the other backends of the stack are tied to.
+
+%=============================================================================
+\part{Online softmax over the reals}\label{part:real}
+%=============================================================================
+
+\section{The algebra, with Mathlib}
+
+This part is in the separate package \texttt{tileproof-proofs}, which uses
+Mathlib, and is over $\R$ with values in any real vector space $V$. A row is a
+list of pairs $(s,v)$ of a score and a value. For a shift $m$,
+\[
+W_m(xs)=\sum_{(s,v)\in xs}e^{s-m},\qquad A_m(xs)=\sum_{(s,v)\in xs}e^{s-m}v.
+\]
+A state is $(m,l,\mathit{acc})$, and one step with block $\mathit{blk}$ and
+new shift $m'$ is $(m',\ \alpha l+W_{m'}(\mathit{blk}),\ \alpha\,\mathit{acc}+A_{m'}(\mathit{blk}))$
+with $\alpha=e^{m-m'}$ (\src{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{48}).
+
+\begin{lemma}[Shift]
+$e^{m-m'}W_m(xs)=W_{m'}(xs)$ and $e^{m-m'}A_m(xs)=A_{m'}(xs)$; and $W$, $A$
+are additive over concatenation.
+\lean{wsum\_shift}{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{68}
+\lean{vsum\_shift}{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{76}
+\end{lemma}
+\begin{proof}
+Termwise $e^{m-m'}e^{s-m}=e^{s-m'}$, by $e^{a+b}=e^ae^b$; induction on $xs$.
+\end{proof}
+
+\begin{theorem}[Invariant]
+Say $(m,l,\mathit{acc})$ represents $xs$ if $l=W_m(xs)$ and
+$\mathit{acc}=A_m(xs)$. The empty state $(m_0,0,0)$ represents the empty row
+for every $m_0$; if a state represents $xs$, its step with any $m'$ represents
+$xs\mathbin{+\!\!+}\mathit{blk}$; so a walk over blocks with any shifts
+represents their concatenation.
+\lean{init\_inv}{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{86}
+\lean{step\_inv}{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{90}
+\lean{run\_inv}{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{100}
+\end{theorem}
+\begin{proof}
+$\alpha l+W_{m'}(\mathit{blk}) = W_{m'}(xs)+W_{m'}(\mathit{blk}) =
+W_{m'}(xs\mathbin{+\!\!+}\mathit{blk})$ by the shift lemma and additivity;
+the same for $\mathit{acc}$. The walk is induction on the list of blocks.
+\end{proof}
+
+\begin{theorem}[Online softmax is softmax]
+Starting from $(m_0,0,0)$ and walking blocks with any shifts, the final
+$l^{-1}\mathit{acc}$ is $\sum_{(s,v)}\bigl(e^{s}/\sum_{(s',v')}e^{s'}\bigr)v$
+over all pairs seen.
+\lean{result\_shift\_free}{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{110}
+\lean{result\_eq\_softmax}{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{131}
+\end{theorem}
+\begin{proof}
+By the invariant $l=W_m$ and $\mathit{acc}=A_m$ for the final $m$. The shift
+lemma with $m'=0$ writes both as $e^{0-m}$ times the unshifted sums, and
+$e^{0-m}>0$ cancels in $l^{-1}\mathit{acc}$. Distributing the scalar over
+the sum gives the softmax average.
+\end{proof}
+
+\begin{theorem}[No factor exceeds one]
+If $m\le m'$ and every score of the block is at most $m'$, then
+$e^{m-m'}\le1$ and $e^{s-m'}\le1$ for every score $s$ of the block.
+\lean{factors\_le\_one}{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}{153}
+\end{theorem}
+\begin{proof}
+$e^x\le1$ iff $x\le0$.
+\end{proof}
+
+With the running maximum as the shift, which is what the kernel uses, the
+hypothesis holds, so the floating-point kernel never exponentiates a positive
+number and cannot overflow there. \Cref{part:attention} proves the same
+equality as this part, in core Lean and about the kernel itself, but over
+any \nm{ExactSoftmax} rather than $\R$, and without the bound.
+
+%=============================================================================
+\section*{What is not proved}
+%=============================================================================
+
+\begin{itemize}[nosep]
+\item \textbf{Floating-point rounding.} The value theorems are over exact
+  scalars. On \texttt{Float} the kernel adds in blocks and XLA in an order of
+  its own; their agreement is measured by the paper's checks, not proved, and
+  no theorem bounds the rounding error.
+\item \textbf{The emitters.} Nothing relates the printed Triton, TTIR or
+  Metal to the interpreter, beyond the reading that each emitter prints the
+  address and mask from the same block description; the printed kernels are
+  tested under Triton's CPU interpreter, as cubins and on an Apple GPU.
+\item \textbf{Index width.} The bounds are over $\N$; Triton computes
+  addresses in 32-bit integers.
+\item \textbf{The farm.} The fifteen example kernels beyond the block have
+  the memory theorems of \cref{part:memory}, but no theorem about their
+  values.
+\end{itemize}
+
+%=============================================================================
+\section*{Index of theorems}\label{sec:index}
+%=============================================================================
+
+Every theorem and lemma in the Lean files this companion draws on, with a link
+to it. Names in bold are stated in the text above; the others are the helper
+lemmas their proofs use. A name prefixed with a namespace in Lean is listed by
+its last component.
+
+{\footnotesize\raggedright
+\paragraph{\texttt{tileproof/TileProof/Bounds.lean}} \href{\gh tileproof/TileProof/Bounds.lean\#L29}{\textsf{\textbf{offset\_lt}}}, \href{\gh tileproof/TileProof/Bounds.lean\#L36}{\textsf{block\_offset\_lt}}, \href{\gh tileproof/TileProof/Bounds.lean\#L42}{\textsf{\textbf{offset\_inj}}}, \href{\gh tileproof/TileProof/Bounds.lean\#L56}{\textsf{\textbf{owner\_lt}}}, \href{\gh tileproof/TileProof/Bounds.lean\#L64}{\textsf{\textbf{mem\_owner}}}, \href{\gh tileproof/TileProof/Bounds.lean\#L68}{\textsf{\textbf{owner\_unique}}}, \href{\gh tileproof/TileProof/Bounds.lean\#L77}{\textsf{\textbf{covered\_once}}}, \href{\gh tileproof/TileProof/Bounds.lean\#L86}{\textsf{\textbf{grid\_rows\_lt}}}.
+
+\paragraph{\texttt{tileproof/TileProof/Semantics.lean}} \href{\gh tileproof/TileProof/Semantics.lean\#L36}{\textsf{\textbf{get\_ofFn}}}, \href{\gh tileproof/TileProof/Semantics.lean\#L47}{\textsf{\textbf{loadFrom\_get}}}, \href{\gh tileproof/TileProof/Semantics.lean\#L54}{\textsf{\textbf{write\_read\_self}}}, \href{\gh tileproof/TileProof/Semantics.lean\#L59}{\textsf{\textbf{write\_read\_other}}}, \href{\gh tileproof/TileProof/Semantics.lean\#L78}{\textsf{\textbf{foldl\_writes\_read}}}, \href{\gh tileproof/TileProof/Semantics.lean\#L107}{\textsf{\textbf{foldl\_writes\_shape}}}, \href{\gh tileproof/TileProof/Semantics.lean\#L120}{\textsf{mem\_lanes}}, \href{\gh tileproof/TileProof/Semantics.lean\#L127}{\textsf{\textbf{storeInto\_eq}}}, \href{\gh tileproof/TileProof/Semantics.lean\#L133}{\textsf{\textbf{storeInto\_read\_mem}}}, \href{\gh tileproof/TileProof/Semantics.lean\#L151}{\textsf{\textbf{storeInto\_read\_not\_mem}}}, \href{\gh tileproof/TileProof/Semantics.lean\#L176}{\textsf{\textbf{range\_covers}}}.
+
+\paragraph{\texttt{tileproof/TileProof/Exact.lean}} \href{\gh tileproof/TileProof/Exact.lean\#L36}{\textsf{add\_zero}}, \href{\gh tileproof/TileProof/Exact.lean\#L38}{\textsf{zero\_mul}}, \href{\gh tileproof/TileProof/Exact.lean\#L46}{\textsf{sumTo\_zero}}, \href{\gh tileproof/TileProof/Exact.lean\#L48}{\textsf{\textbf{sumTo\_succ}}}, \href{\gh tileproof/TileProof/Exact.lean\#L51}{\textsf{\textbf{sumTo\_congr}}}, \href{\gh tileproof/TileProof/Exact.lean\#L60}{\textsf{\textbf{sumTo\_add}}}, \href{\gh tileproof/TileProof/Exact.lean\#L67}{\textsf{\textbf{sumTo\_blocks}}}, \href{\gh tileproof/TileProof/Exact.lean\#L73}{\textsf{sumTo\_zeros}}, \href{\gh tileproof/TileProof/Exact.lean\#L80}{\textsf{\textbf{sumTo\_trunc}}}, \href{\gh tileproof/TileProof/Exact.lean\#L95}{\textsf{\textbf{rep\_ofFn}}}, \href{\gh tileproof/TileProof/Exact.lean\#L99}{\textsf{rep\_loadFrom}}, \href{\gh tileproof/TileProof/Exact.lean\#L104}{\textsf{\textbf{bget}}}, \href{\gh tileproof/TileProof/Exact.lean\#L115}{\textsf{\textbf{bget\_row}}}, \href{\gh tileproof/TileProof/Exact.lean\#L123}{\textsf{\textbf{rep\_zipWith}}}, \href{\gh tileproof/TileProof/Exact.lean\#L132}{\textsf{\textbf{rep\_zipWith\_row}}}, \href{\gh tileproof/TileProof/Exact.lean\#L145}{\textsf{\textbf{rep\_dotT}}}, \href{\gh tileproof/TileProof/Exact.lean\#L157}{\textsf{rep\_map}}.
+
+\paragraph{\texttt{tileproof/TileProof/KernelsExact.lean}} \href{\gh tileproof/TileProof/KernelsExact.lean\#L40}{\textsf{ok\_bind$'$}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L41}{\textsf{ok\_map$'$}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L52}{\textsf{execList\_append}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L63}{\textsf{setTile\_pids}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L65}{\textsf{setTile\_sizes}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L67}{\textsf{setTile\_counters}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L69}{\textsf{setTile\_lookup}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L73}{\textsf{\textbf{step\_exec}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L93}{\textsf{\textbf{loop\_fold}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L116}{\textsf{\textbf{le\_cdiv\_mul}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L123}{\textsf{execList\_cons}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L127}{\textsf{execList\_nil}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L130}{\textsf{exec\_set}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L134}{\textsf{\textbf{exec\_loop}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L146}{\textsf{\textbf{accLoop\_exec}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L168}{\textsf{\textbf{blocked\_eq\_flat}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L177}{\textsf{\textbf{exec\_store\_out}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L187}{\textsf{foldlM\_ok}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L197}{\textsf{\textbf{runGrid\_eq}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L211}{\textsf{\textbf{foldl\_flatMap$'$}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L219}{\textsf{\textbf{grid\_read}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L249}{\textsf{foldl\_congr\_mem}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L259}{\textsf{\textbf{storeInto\_congr}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L268}{\textsf{write\_rows}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L272}{\textsf{write\_cols}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L275}{\textsf{\textbf{storeInto\_shape}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L284}{\textsf{\textbf{grid\_shape}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L307}{\textsf{\textbf{runGrid\_tiled}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L329}{\textsf{\textbf{accLoop\_rep}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L334}{\textsf{\textbf{linear\_program}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L354}{\textsf{\textbf{linear\_run}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L376}{\textsf{linearBiasRelu\_program}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L400}{\textsf{linearBiasRes\_program}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L428}{\textsf{\textbf{linearBiasRelu\_run}}}, \href{\gh tileproof/TileProof/KernelsExact.lean\#L444}{\textsf{\textbf{linearBiasRes\_run}}}.
+
+\paragraph{\texttt{tileproof/TileProof/AgainstHlo.lean}} \href{\gh tileproof/TileProof/AgainstHlo.lean\#L56}{\textsf{\textbf{sumFn\_eq\_sumTo}}}, \href{\gh tileproof/TileProof/AgainstHlo.lean\#L67}{\textsf{\textbf{dense\_ext}}}, \href{\gh tileproof/TileProof/AgainstHlo.lean\#L74}{\textsf{\textbf{hlo\_linear\_get}}}, \href{\gh tileproof/TileProof/AgainstHlo.lean\#L82}{\textsf{\textbf{linear\_eq\_hlo}}}, \href{\gh tileproof/TileProof/AgainstHlo.lean\#L96}{\textsf{\textbf{linearBiasRelu\_eq\_hlo}}}, \href{\gh tileproof/TileProof/AgainstHlo.lean\#L116}{\textsf{\textbf{linearBiasRes\_eq\_hlo}}}.
+
+\paragraph{\texttt{tileproof/TileProof/AttentionExact.lean}} \href{\gh tileproof/TileProof/AttentionExact.lean\#L33}{\textsf{bget\_col}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L41}{\textsf{bget\_one}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L46}{\textsf{bdim\_one}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L49}{\textsf{rep\_zipWith\_col}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L59}{\textsf{rep\_zipWith\_one}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L68}{\textsf{\textbf{rep\_rowFold}}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L78}{\textsf{\textbf{rep\_dot}}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L88}{\textsf{\textbf{rep\_maskCols}}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L97}{\textsf{\textbf{loop\_inv}}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L115}{\textsf{lookup\_filter\_ne}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L130}{\textsf{\textbf{setTile\_lookup\_ne}}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L136}{\textsf{setTile\_scalars}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L185}{\textsf{congr}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L189}{\textsf{rep\_scalarTile}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L219}{\textsf{\textbf{loop\_step}}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L294}{\textsf{body\_eq}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L309}{\textsf{\textbf{program}}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L349}{\textsf{\textbf{cdiv\_eq\_one}}}, \href{\gh tileproof/TileProof/AttentionExact.lean\#L354}{\textsf{\textbf{attentionRes\_run}}}.
+
+\paragraph{\texttt{tileproof/TileProof/SoftmaxExact.lean}} \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L58}{\textsf{\textbf{sum\_mul}}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L63}{\textsf{mul\_sum}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L66}{\textsf{sum\_div}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L73}{\textsf{foldl\_add\_eq\_sumTo}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L81}{\textsf{\textbf{max\_fn}}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L85}{\textsf{\textbf{max\_fin\_left}}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L91}{\textsf{max\_fin\_right}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L99}{\textsf{foldl\_max\_fn}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L106}{\textsf{\textbf{foldl\_max\_fin}}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L134}{\textsf{\textbf{score\_eq}}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L138}{\textsf{sg\_fn}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L143}{\textsf{\textbf{term\_rescale}}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L149}{\textsf{blockMax\_fn}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L155}{\textsf{\textbf{row\_inv}}}, \href{\gh tileproof/TileProof/SoftmaxExact.lean\#L192}{\textsf{\textbf{attOut\_eq}}}.
+
+\paragraph{\texttt{tileproof/TileProof/AttentionHlo.lean}} \href{\gh tileproof/TileProof/AttentionHlo.lean\#L31}{\textsf{\textbf{fin\_sumTo}}}, \href{\gh tileproof/TileProof/AttentionHlo.lean\#L37}{\textsf{\textbf{sc\_eq}}}, \href{\gh tileproof/TileProof/AttentionHlo.lean\#L45}{\textsf{\textbf{attentionRes\_eq\_hlo}}}.
+
+\paragraph{\texttt{tileproof/TileProof/SoftmaxModel.lean}} \href{\gh tileproof/TileProof/SoftmaxModel.lean\#L63}{\textsf{ofFloat\_zero}}, \href{\gh tileproof/TileProof/SoftmaxModel.lean\#L64}{\textsf{ofFloat\_ninf}}, \href{\gh tileproof/TileProof/SoftmaxModel.lean\#L66}{\textsf{ninf\_eq}}.
+
+\paragraph{\texttt{tileproof/TileProof/BlockExact.lean}} \href{\gh tileproof/TileProof/BlockExact.lean\#L38}{\textsf{\textbf{resolve\_linear}}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L46}{\textsf{\textbf{step\_linear}}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L60}{\textsf{resolve\_attention}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L72}{\textsf{\textbf{step\_attention}}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L90}{\textsf{resolve\_relu}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L101}{\textsf{\textbf{step\_relu}}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L117}{\textsf{resolve\_res}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L128}{\textsf{\textbf{step\_res}}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L160}{\textsf{\textbf{fin\_linear}}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L171}{\textsf{\textbf{block\_eq\_hlo}}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L240}{\textsf{\textbf{block\_eq\_spec}}}, \href{\gh tileproof/TileProof/BlockExact.lean\#L264}{\textsf{\textbf{blockProgram\_eq\_spec}}}.
+
+\paragraph{\texttt{tileproof/TileProof/Interp.lean}} \href{\gh tileproof/TileProof/Interp.lean\#L104}{\textsf{read\_of\_lt}}, \href{\gh tileproof/TileProof/Interp.lean\#L109}{\textsf{read\_of\_not\_lt}}, \href{\gh tileproof/TileProof/Interp.lean\#L115}{\textsf{write\_of\_not\_lt}}, \href{\gh tileproof/TileProof/Interp.lean\#L121}{\textsf{write\_rows}}, \href{\gh tileproof/TileProof/Interp.lean\#L125}{\textsf{write\_cols}}.
+
+\paragraph{\texttt{tileproof/TileProof/Kernels.lean}} \href{\gh tileproof/TileProof/Kernels.lean\#L83}{\textsf{le\_blockForGo}}, \href{\gh tileproof/TileProof/Kernels.lean\#L94}{\textsf{\textbf{le\_blockFor}}}.
+
+\paragraph{\texttt{tileproof-proofs/TileProofProofs/OnlineSoftmax.lean}} \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L59}{\textsf{wsum\_append}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L63}{\textsf{vsum\_append}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L68}{\textsf{\textbf{wsum\_shift}}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L76}{\textsf{\textbf{vsum\_shift}}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L86}{\textsf{\textbf{init\_inv}}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L90}{\textsf{\textbf{step\_inv}}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L100}{\textsf{\textbf{run\_inv}}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L110}{\textsf{\textbf{result\_shift\_free}}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L120}{\textsf{smul\_vsum\_zero}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L131}{\textsf{\textbf{result\_eq\_softmax}}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L145}{\textsf{normalized\_shift\_free}}, \href{\gh tileproof-proofs/TileProofProofs/OnlineSoftmax.lean\#L153}{\textsf{\textbf{factors\_le\_one}}}.
+
+\par}
+
+\begin{thebibliography}{9}
+\bibitem{tileproof} V.~Srinivasan. \emph{tileproof: a Tile Language in Lean,
+  Printed as Triton and Metal}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/tileproof-paper.pdf}
+\bibitem{jaxproof} V.~Srinivasan. \emph{jaxproof: a Transformer Block Traced
+  to StableHLO and Run on XLA from Lean, with No Python}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/jaxproof-paper.pdf}
+\bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
+  Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
+\end{thebibliography}
+
+\end{document}
