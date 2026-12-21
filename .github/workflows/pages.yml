@@ -208,6 +208,7 @@ jobs:
           cp src/main/md/pl/torchproof-use-proofformer.md docs/FP/
           cp src/main/md/pl/torchproof-use-coursework.md docs/FP/
           cp src/main/md/pl/tileproof-use-examples.md docs/FP/
+          cp src/main/md/pl/transformer-torch-jax-triton.md docs/FP/
           cp src/main/md/pl/lean-stack-why.md docs/FP/
           cp src/main/md/pl/tileproof-paper.pdf docs/FP/
           cp src/main/md/pl/jaxproof-paper.pdf docs/FP/
@@ -1093,6 +1094,7 @@ jobs:
                   ('docs/FP/torchproof-use-proofformer.md', 'Use Case: ProofFormer on libtorch', 5),
                   ('docs/FP/torchproof-use-coursework.md',  'Use Case: Coursework on libtorch', 6),
                   ('docs/FP/tileproof-use-examples.md',     'Use Case: GPU Kernels with tileproof', 7),
+                  ('docs/FP/transformer-torch-jax-triton.md', 'One Block, Three Ways: torch, JAX, Triton', 8),
               ]),
           ]
 
