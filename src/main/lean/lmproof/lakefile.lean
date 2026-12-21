@@ -5,9 +5,19 @@ open Lake DSL System
 a byte-level BPE tokenizer, safetensors I/O, and a tiny Llama-style decoder
 trained from scratch on CPU with checkpoint and resume.
 
-Core Lean only. -/
+The model trains on ProofFormer's tape (`ProofFormer.AD`), compiled from
+`../proofformer` without its Mathlib proofs. Core Lean only. -/
 
 package lmproof
+
+/-- ProofFormer's core sources (its tape autodiff), listed by name so its Mathlib
+proofs are never built; the same arrangement as `jaxproof`. Not a default target:
+only what this package imports is built. -/
+lean_lib ProofFormerCore where
+  srcDir := ".." / "proofformer"
+  roots := #[`ProofFormer.Autodiff]
+  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Tensor,
+    `ProofFormer.Autodiff].map .one
 
 @[default_target]
 lean_lib LMProof where
@@ -24,3 +34,9 @@ refuses broken files, and writes a file for the Python reader to check. -/
 @[default_target]
 lean_exe «lmproof-st» where
   root := `StMain
+
+/-- The A1 decoder's gradients against finite differences, causality, RoPE's
+relative-position property and RMSNorm's scale invariance. -/
+@[default_target]
+lean_exe «lmproof-model» where
+  root := `ModelMain

@@ -7,8 +7,11 @@ in Lean and checked, starting on CPU.
 |---|---|---|
 | Byte-level BPE tokenizer | `LMProof.Bpe` | round trip **proved** (`decode_encode`), trained and checked by `lmproof-tok` |
 | safetensors read and write | `LMProof.Safetensors` | tested (`lmproof-st`), against files from Python's `safetensors` both ways |
+| A1 decoder: RMSNorm, RoPE, GQA, SwiGLU | `LMProof.Model` | tested (`lmproof-model`): gradients vs finite differences, causality, RoPE, RMSNorm, GQA |
 
-Core Lean only: no Mathlib, and no Python at build or check time.
+Core Lean only: no Mathlib, and no Python at build or check time. The model
+trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
+compiles from `../proofformer` without its Mathlib proofs (as `jaxproof` does).
 
 ## Tokenizer
 
@@ -67,3 +70,36 @@ treats as opaque. `lake exe lmproof-st`:
    every value and that BF16 rounding matches `ml_dtypes`. That passes; it is run
    by hand, not in CI. `scripts/make-fixture.py` with no arguments remakes the
    fixture.
+
+## A1 decoder
+
+The Llama-family block (Llama, Mistral, Qwen, SmolLM), sized by `Config`:
+
+```
+x = embed(tokens)
+repeat nLayers:
+  x = x + o_proj(attention(rope(q_proj(n)), rope(k_proj(n)), v_proj(n)))   n = rmsnorm(x)
+  x = x + down_proj(silu(gate_proj(n)) ⊙ up_proj(n))                         n = rmsnorm(x)
+logits = lm_head(rmsnorm(x))
+```
+
+RMSNorm without bias, RoPE in Hugging Face's rotate-half layout, causal
+grouped-query attention (`nHeads` query heads over `nKv` key/value heads), SwiGLU,
+no biases, an untied `lm_head`. `Config.specs` names and shapes the parameters as
+`LlamaForCausalLM` does (`model.layers.0.self_attn.q_proj.weight`, …), so
+checkpoints saved here have a public checkpoint's layout.
+
+Each operation is recorded on ProofFormer's tape with a hand-written
+vector–Jacobian product. Tested, not proved (floats are opaque to core Lean).
+`lake exe lmproof-model` checks, on tiny two-layer models:
+
+| Check | Result |
+|---|---|
+| every third parameter's gradient vs central differences (step 1e-5, 3 seeds), GQA 4/2 and MHA 4/4 | worst relative error 9.8e-7 (the worst cases are gradients near 1e-5, where the difference itself is noisy) |
+| change the last token: earlier logits | unchanged bit for bit, 20 seeds |
+| RoPE: q·k at positions (i+s, j+s) vs (i, j) | 5.4e-15 relative |
+| RMSNorm: a row scaled by 37.5 | output changes by 6.9e-18 |
+| GQA 4/2 vs the same weights copied into MHA 4/4 | logits identical |
+
+`greedyNext` and `generate` decode by recomputing the window; a KV cache is
+pipeline step 2.
