@@ -1069,29 +1069,29 @@ jobs:
           # (hub file, sidebar title, nav_order, redirect_from, [(article path, title, nav_order), ...])
           ESSAY_THREADS = [
               ('no-magic.md', 'No Magic: Lean All the Way Down', 1, [], [
-                  ('docs/FP/lean-no-magic.md',            'No Magic: Sum Formula to Kernel', 1),
+                  ('docs/FP/lean-no-magic.md',            'No Magic: Sum Formula to Kernel (WIP)', 1),
                   ('docs/FP/minilean.md',                 'MiniLean: No Magic in a Small Kernel', 2),
                   ('docs/FP/minilean-step-by-step.md',    'MiniLean, Step by Step', 3),
-                  ('docs/FP/minilean-validation.md',      'Validating MiniLean', 4),
+                  ('docs/FP/minilean-validation.md',      'Validating MiniLean (WIP)', 4),
                   ('docs/FP/lean-primer.md',              'A Short Primer: Lambda Calculus, Semantics, Types', 5),
-                  ('docs/FP/lean-type-theory-reading.md', "Lean's Type Theory: A Reading Outline", 6),
+                  ('docs/FP/lean-type-theory-reading.md', "Lean's Type Theory: A Reading Outline (WIP)", 6),
               ]),
               ('read-the-verse.md', 'Read the Verse: Indian Mathematics', 2,
                ['/FP/bucket-read-the-verse', '/FP/bucket-read-the-verse.html'], [
                   ('docs/FP/pingala-read-the-verse.md',   'Piṅgala: Sūtra to Lean Proof', 1),
                   ('docs/FP/virahanka-matra-meru.md',     'Virahāṅka: the Mātrā-meru', 2),
                   ('docs/FP/madhava-read-the-verse.md',   'Mādhava: the π Series', 3),
-                  ('docs/FP/bhaskara-read-the-verse.md',  'Bhāskara: the Kept Zero, Almost', 4),
-                  ('docs/FP/katapayadi-phrases.md',       'Kaṭapayādi Phrases: Double Meanings', 5),
-                  ('docs/FP/panini-semantics-survey.md',  'Semantics in Pāṇini and Number Encodings', 6),
+                  ('docs/FP/bhaskara-read-the-verse.md',  'Bhāskara: the Kept Zero, Almost (WIP)', 4),
+                  ('docs/FP/katapayadi-phrases.md',       'Kaṭapayādi Phrases: Double Meanings (WIP)', 5),
+                  ('docs/FP/panini-semantics-survey.md',  'Semantics in Pāṇini and Number Encodings (WIP)', 6),
               ]),
               # Articles of this thread stay under ಕನ್ನಡ › Eke; the hub links to them.
               ('scripts-and-numerals.md', 'Scripts and Numerals', 3, [], []),
               ('lean-stack.md', 'The Lean Stack: Effects to Tensors', 4, [], [
                   ('docs/FP/lean-stack-why.md',           'Why the Lean Stack', 1),
-                  ('docs/FP/ele-effects.md',              'Effects, Provably: Ele', 2),
+                  ('docs/FP/ele-effects.md',              'Effects, Provably: Ele (WIP)', 2),
                   ('docs/FP/torchproof-step-by-step.md',  'torchproof, Step by Step', 3),
-                  ('docs/FP/aten-model-step-by-step.md',  'A Lean Model of libtorch', 4),
+                  ('docs/FP/aten-model-step-by-step.md',  'A Lean Model of libtorch (WIP)', 4),
                   ('docs/FP/torchproof-use-proofformer.md', 'Use Case: ProofFormer on libtorch', 5),
                   ('docs/FP/torchproof-use-coursework.md',  'Use Case: Coursework on libtorch', 6),
                   ('docs/FP/tileproof-use-examples.md',     'Use Case: GPU Kernels with tileproof', 7),

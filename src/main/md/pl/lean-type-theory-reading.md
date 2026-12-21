@@ -16,7 +16,7 @@
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
 <!-- section-index:end -->
 
-> A reading plan for the papers behind Lean's kernel, to be expanded into deep-dive notes as each paper is read. It is the background for [No Magic](lean-no-magic.md) and [MiniLean](minilean.md); the terms are defined in [A Short Primer](lean-primer.md).
+> **Work in progress.** A reading plan for the papers behind Lean's kernel, to be expanded into deep-dive notes as each paper is read. It is the background for [No Magic](lean-no-magic.md) and [MiniLean](minilean.md); the terms are defined in [A Short Primer](lean-primer.md).
 
 The core path is Carneiro's 2019 thesis, then Lean4Lean, then MetaCoq; the Coq papers are optional background. Each section lists its sources and a short set of deep-dive topics. As each paper is read, its row in the reading tracker is updated and that section's topics grow into notes.
 

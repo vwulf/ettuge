@@ -1,6 +1,6 @@
 # A Lean Model of libtorch, Step by Step: Core ATen, Tiers M1 to M13
 
-*Started Dec 16, 2026 · Vishwas*
+*Started Dec 16, 2026 · Vishwas · work in progress*
 
 > The code is in [`src/main/lean/aten-model`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/aten-model). Every result on this page comes from `aten-model-check`, which CI runs on each change. The check fails the build if any operation disagrees with libtorch. The model builds on [torchproof](torchproof-step-by-step), the Lean binding to libtorch.
 

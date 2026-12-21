@@ -1,5 +1,5 @@
 ---
-title: "Zero Speculation: Other Roads to Zero"
+title: "Zero Speculation: Other Roads to Zero (WIP)"
 nav_order: 6
 ---
 
@@ -7,7 +7,7 @@ nav_order: 6
 
 *December 2026 · a second rebuttal of [Zero Speculation](zero-speculation); the first is [Checked Against the Stones](zero-speculation-rebuttal)*
 
-> The essay treats zero as a single South Indian invention with a Dravidian seed. This page sets out the rival and earlier claims the essay leaves out: placeholder zeros in Mesopotamia and Greek astronomy, the Maya, and Chinese counting rods and the abacus. It also covers two zeros in India before the digit, in Piṅgala and Pāṇini. Reading the primary texts for each is still to do.
+> **Work in progress.** The essay treats zero as a single South Indian invention with a Dravidian seed. This page sets out the rival and earlier claims the essay leaves out: placeholder zeros in Mesopotamia and Greek astronomy, the Maya, and Chinese counting rods and the abacus. It also covers two zeros in India before the digit, in Piṅgala and Pāṇini. Reading the primary texts for each is still to do.
 
 > **Listen:** [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr), a radio mystery built on these pages. It was recorded before two later findings: the Chandravalli dots turned out to be anusvāras, not virāmas ([eye-copy](zero-speculation-rebuttal#chandravalli)), and Soutif reads the K-127 date as Śaka 604, not 605 ([K-127](zero-speculation-rebuttal#k127)).
 >
