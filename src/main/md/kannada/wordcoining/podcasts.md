@@ -311,7 +311,7 @@ Sine, cosine, tangent and π keep the [Maths](maths) page's ನೇರಪಾಲ�
 | vernacular | ಆಡುನುಡಿ | ADunuDi | Book 31 |
 | prestige | ಮದಿಪು | madipu | Book 31 |
 | historian | ಹಿನ್ನಡವಳಿಯರಿಗ | hinnaDavaLiyariga | existing; ಹಿನ್ನಡವಳಿ (history) + ಅರಿಗ |
-| linguist, historian (woman) | ನುಡಿಯರಿಗಿತ್ತಿ, ಹಿನ್ನಡವಳಿಯರಿಗಿತ್ತಿ | nuDiyarigitti, hinnaDavaLiyarigitti | -ಗ is masculine, -ಗಿತ್ತಿ feminine, as ಬಾನರಿಗ / ಬಾನರಿಗಿತ್ತಿ (Vishwas) |
+| linguist, historian (woman) | ನುಡಿಯರಿಗಿತ್ತಿ, ಹಿನ್ನಡವಳಿಯರಿಗಿತ್ತಿ | nuDiyarigitti, hinnaDavaLiyarigitti | Bhat: -ಗ can mean a man and -ಗಿತ್ತಿ a woman (Book 07 vol 1 ch 2: ಬೇಡುಗಿತ್ತಿ, ಹಾಡುಗಿತ್ತಿ; Book 31: ಮರುಪಡೆಗಿತ್ತಿ heiress, ಬಿಡುಗಿತ್ತಿ nun). These two follow his rule; his dictionaries list only the -ಗ forms |
 | example (and this site's name) | ಎತ್ತುಗೆ | ettuge | native; said ಎತ್ತುಗೆ in the Kannada scripts |
 | Sanskrit cosmopolis | ಸಂಸ್ಕ್ರುತದ ಜಗದೂರು | samskxtada jagadUru | coined; ಜಗ (world) + ಊರು (town) |
 | noun / verb | ಹೆಸರುಪದ / ಎಸಕಪದ | hesarupada / esakapada | Book 31 |
