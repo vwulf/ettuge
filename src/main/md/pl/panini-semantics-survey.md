@@ -2,7 +2,7 @@
 
 *Started Dec 4, 2026 · Vishwas*
 
-> **Work in progress: a literature note** for the Read the Verse thread. Two questions: was Pāṇini's rigour about meaning as well as form, and do kaṭapayādi and word-numerals carry a second meaning? The Lean model of Pāṇini's sandhi machinery is [`src/main/lean/panini`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/panini); the phrase-by-phrase count is in [Kaṭapayādi phrases](katapayadi-phrases.md).
+> **A literature note** for the Read the Verse thread. Two questions: was Pāṇini's rigour about meaning as well as form, and do kaṭapayādi and word-numerals carry a second meaning? The Lean model of Pāṇini's sandhi machinery is [`src/main/lean/panini`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/panini); the phrase-by-phrase count is in [Kaṭapayādi phrases](katapayadi-phrases.md).
 
 <!-- section-index:begin -->
 ## Contents {#contents}

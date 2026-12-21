@@ -1,5 +1,5 @@
 ---
-title: "Zero Speculation: Checked Against the Stones (WIP)"
+title: "Zero Speculation: Checked Against the Stones"
 nav_order: 5
 ---
 
@@ -7,7 +7,7 @@ nav_order: 5
 
 *December 2026 · a rebuttal of [Zero Speculation](zero-speculation); the second, on Babylon, Greece, China and Piṅgala/Pāṇini, is [Other Roads to Zero](zero-other-origins)*
 
-> **Work in progress.** This page tests the April 2026 essay [Zero Speculation](zero-speculation) ([illustrated](zero-speculation-illustrated.html)) against the inscriptions and texts themselves. Revising the essay to address these points, and reading the sources listed under [Still to read](#to-read), are both work in progress.
+> This page tests the April 2026 essay [Zero Speculation](zero-speculation) ([illustrated](zero-speculation-illustrated.html)) against the inscriptions and texts themselves. Sources not yet read are listed under [Still to read](#to-read).
 
 > **Listen:** [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr), a radio mystery built on these pages. It was recorded before two later findings: the Chandravalli dots turned out to be anusvāras, not virāmas ([eye-copy](#chandravalli)), and Soutif reads the K-127 date as Śaka 604, not 605 ([K-127](#k127)).
 >

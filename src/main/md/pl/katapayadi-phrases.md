@@ -2,7 +2,7 @@
 
 *Started Dec 4, 2026 · Vishwas*
 
-> **Work in progress: a research note.** A first count of how often kaṭapayādi phrases mean something that fits what they encode. The ratings are one reader's, from dictionary readings. The decoder is checked in Lean in [`src/main/lean/katapayadi`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/katapayadi): CI checks that it matches 111 of the 114 printed values, with the three disagreements below pinned by name. The full 186-row table is [`data/phrases.csv`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/katapayadi/data/phrases.csv) there. Related: [Mādhava's word-numerals](madhava-read-the-verse.md), [Semantics in Pāṇini and in number encodings](panini-semantics-survey.md).
+> **A research note.** A first count of how often kaṭapayādi phrases mean something that fits what they encode. The ratings are one reader's, from dictionary readings. The decoder is checked in Lean in [`src/main/lean/katapayadi`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/katapayadi): CI checks that it matches 111 of the 114 printed values, with the three disagreements below pinned by name. The full 186-row table is [`data/phrases.csv`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/katapayadi/data/phrases.csv) there. Related: [Mādhava's word-numerals](madhava-read-the-verse.md), [Semantics in Pāṇini and in number encodings](panini-semantics-survey.md).
 
 <!-- section-index:begin -->
 ## Contents {#contents}

@@ -2,7 +2,7 @@
 
 *Placeholder · started Dec 12, 2026 · Vishwas*
 
-> **Work in progress.** This entry is the hub for the effects thread. The papers are written and the first is summarized below; the essays under *To come* are outlined and will be filled in.
+> This entry is the hub for the effects thread. The papers are written and the first is summarized below; the essays under *To come* are outlined and will be filled in.
 
 ## The papers
 

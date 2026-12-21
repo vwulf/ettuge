@@ -13,7 +13,7 @@ Original writing, grouped into threads that cross each other: the scripts carry 
 - **[No Magic: Lean all the way down](https://vwulf.github.io/ettuge/Essays/no-magic)**: 1 + 2 + … + n = n(n+1)/2 from a hand proof to Lean's kernel, then rebuilt in MiniLean, a kernel small enough to read
 - **[Read the Verse: Indian mathematics](https://vwulf.github.io/ettuge/Essays/read-the-verse)**: Piṅgala, Virahāṅka and Mādhava read from the verse, turned into algorithms, and proved correct in Lean
 - **[Scripts and Numerals](https://vwulf.github.io/ettuge/Essays/scripts-and-numerals)**: from older scripts to Brāhmī to ಕ, and the Dravidian case for zero
-- **[The Lean Stack: Effects to Tensors](https://vwulf.github.io/ettuge/Essays/lean-stack)** *(work in progress)*: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer and torchproof, a libtorch binding checked against its proofs
+- **[The Lean Stack: Effects to Tensors](https://vwulf.github.io/ettuge/Essays/lean-stack)**: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer and torchproof, a libtorch binding checked against its proofs
 
 ## [Deep Dives](https://vwulf.github.io/ettuge/Deep-Dives/)
 
@@ -33,7 +33,7 @@ Source: [`src/main/md/kannada`](src/main/md/kannada).
 - **[Dr. D. N. Shankara Bhat — digital archive](https://vwulf.github.io/ettuge/kannaDa/dnsbhat/)**: all 33 known works by the linguist whose central argument is that Kannada grammar must be built from Kannada's own structure. Transcripts, recovered blog posts and OCR'd books, each with structured Kannada text, Eke romanisation and an English summary. The [catalogue](src/main/md/kannada/dnsbhat/README.md) gives each book's status, and the [project recap](docs/dnsbhat/PROJECT-RECAP.md) documents the pipeline.
 - **[Eke — a romanisation for Kannada](https://vwulf.github.io/ettuge/kannaDa/eke/reference)**: a lightweight scheme between informal internet habits and Harvard-Kyoto, following Bhat's *Ellara Kannada* in dropping aspirates that natural Kannada speech doesn't have. Full specification: [`Eke.md`](src/main/md/kannada/Eke.md).
 - **[Grammar](https://vwulf.github.io/ettuge/kannaDa/grammar/)**: illustrated verb paradigms (ಮಾಡು, ಇರು, ಇಲ್ಲ) and Bhat's framework compared with others.
-- **[Zero Speculation](https://vwulf.github.io/ettuge/kannaDa/eke/zero-speculation)** *(work in progress)*: an essay linking the Tamil *puḷḷi*, the possible Dravidian etymology of *śūnya* and the K-127 Cambodia inscription (683 CE) to argue that the substrate for zero may be older and Dravidian. Rebuttal: **[Checked Against the Stones](https://vwulf.github.io/ettuge/kannaDa/eke/zero-speculation-rebuttal)** *(work in progress)* reads the inscriptions and finds most of its arguments do not hold, though a narrower South Indian thesis does.
+- **[Zero Speculation](https://vwulf.github.io/ettuge/kannaDa/eke/zero-speculation)**: an essay linking the Tamil *puḷḷi*, the possible Dravidian etymology of *śūnya* and the K-127 Cambodia inscription (683 CE) to argue that the substrate for zero may be older and Dravidian. Rebuttal: **[Checked Against the Stones](https://vwulf.github.io/ettuge/kannaDa/eke/zero-speculation-rebuttal)** reads the inscriptions and finds most of its arguments do not hold, though a narrower South Indian thesis does.
 
 ## [CS & AI](https://vwulf.github.io/ettuge/FP/)
 

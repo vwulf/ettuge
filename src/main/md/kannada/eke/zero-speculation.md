@@ -1,5 +1,5 @@
 ---
-title: Zero Speculation (WIP)
+title: Zero Speculation
 nav_order: 4
 ---
 
@@ -9,7 +9,7 @@ nav_order: 4
 
 Linking the *puḷḷi* (virama dot), *śūnya* etymology, and the K-127 Cambodia inscription.
 
-> **Work in progress.** This is the original April 2026 essay, text unchanged. [Zero Speculation, Checked Against the Stones](zero-speculation-rebuttal) tests its claims against the inscriptions: of 22 claims checked, 2 hold, 2 are half right, 2 are unverified and 16 are wrong, unsupported or self-contradicting. [Other Roads to Zero](zero-other-origins) adds the rival claims (Babylon, Greek astronomy, Chinese rods and the abacus) and the earlier Indian zeros in Piṅgala and Pāṇini. Revising the essay to address both is work in progress. The [illustrated version](zero-speculation-illustrated.html) has the same text.
+> This is the original April 2026 essay, text unchanged. [Zero Speculation, Checked Against the Stones](zero-speculation-rebuttal) tests its claims against the inscriptions: of 22 claims checked, 2 hold, 2 are half right, 2 are unverified and 16 are wrong, unsupported or self-contradicting. [Other Roads to Zero](zero-other-origins) adds the rival claims (Babylon, Greek astronomy, Chinese rods and the abacus) and the earlier Indian zeros in Piṅgala and Pāṇini. The [illustrated version](zero-speculation-illustrated.html) has the same text.
 
 ## Contents {#contents}
 

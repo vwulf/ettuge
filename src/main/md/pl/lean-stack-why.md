@@ -1,6 +1,6 @@
 # Why the Lean Stack: One Language Across the Layers
 
-*Dec 19, 2026 · Vishwas · work in progress*
+*Dec 19, 2026 · Vishwas*
 
 > This page is the motivation for [The Lean Stack](../Essays/lean-stack). It says what problem the stack is aimed at, and why it is written in Lean rather than in Rust, Haskell, Scala, Python, Bend, Unison, Mojo, AnTT or Rattle.
 
