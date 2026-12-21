@@ -16,9 +16,9 @@ prompts are ours, and their scopes can be proved:
 
 `synthScopes` lists the scopes of the synthesis calls Φ may make over the
 source, in the order `mapTree` makes them; `mapTree` builds each node's scope
-with the same `nodeScope`. That `mapTree`'s calls are exactly these is by
-construction, not proved here: the effectful executor is not yet related to
-the tree by a theorem.
+with the same `nodeScope`. `EleRlm.Calls` proves that the walk's synthesis
+calls are these, in order (skipping the nodes whose combination does not fit
+τ), so the theorems here are about the calls the executor makes.
 -/
 
 namespace EleRlm

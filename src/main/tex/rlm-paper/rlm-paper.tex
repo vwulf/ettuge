@@ -24,6 +24,9 @@
 % The coverage section (\cref{sec:coverage}) links to a later commit, the first with EleRlm/Coverage.lean.
 \newcommand\ghc{https://github.com/vwulf/ettuge/blob/626e19840cfec5ec707df613d0d1305aafac73ba/src/main/lean/ele/}
 \newcommand\rlmc[2]{\href{\ghc EleRlm/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+% The executor's calls (\cref{sec:calls}) link to the first commit with EleRlm/Calls.lean.
+\newcommand\ghd{https://github.com/vwulf/ettuge/blob/65cc4a2c411c55235c1bc581e9ddbb3ae26ac058/src/main/lean/ele/}
+\newcommand\rlmd[2]{\href{\ghd EleRlm/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize Ele/#1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
@@ -112,7 +115,9 @@ in the Scala reproduction; with it the same run takes five calls.
 A live summary of the same log named the range of one quarter as the
 whole log's; the fix scopes every synthesis to the chunks it reads, and a
 theorem proves that only the root's synthesis is scoped to the whole
-document. Every theorem below is extracted from the
+document. A last theorem ties the tree to the executor: the walk $\phi$ makes
+reads each chunk once, in order, and synthesises only where the tree says,
+with those scopes. Every theorem below is extracted from the
 Lean development and links to its source line.
 \end{abstract}
 
@@ -881,25 +886,120 @@ back: with $\kw{nodeScope}$ scoping every node to all $n$ chunks, three of
 the proofs above no longer go through.
 
 \paragraph{What is not proved.}
-That $\kw{mapTree}$ makes its synthesis calls with exactly these scopes holds
-by construction, since both recurse over the same tree with the same
-$\kw{nodeScope}$, but it is not a theorem over the $\LLM$ operations
-$\phi$ sends; it is the same gap as the call count's (\cref{sec:limits}).
-Nor is the text of the prompts proved to say what the scope means: that is
+That the executor makes its synthesis calls with these scopes is the
+subject of \cref{sec:calls}. The text of the prompts proved to say what the scope means: that is
 $\kw{synthesisInstruction}$ \rlmc{Combinators}{243}, read, not proved.
+
+%=============================================================================
+\section{The executor's calls}\label{sec:calls}
+%=============================================================================
+
+\Cref{sec:bound,sec:coverage} are about the tree: how many leaves it has,
+and how the synthesis calls it may make are scoped. The executor walks the
+tree and makes the calls. This section proves that the walk makes exactly the
+calls the tree predicts.
+
+\paragraph{The walk, with its calls abstract.} The walk is written once, in
+any monad, with the call sites as a parameter: $\kw{mapTreeWith}$
+\rlmd{Rlm}{158}, with $\kw{mapChildren}$ \rlmd{Rlm}{170} for a node's
+children, numbered one after another. A call is a value of
+\[
+\kw{Call} ::= \kw{leaf}(i, n, \mathit{piece}) \mid \kw{synth}(\mathit{scope}, \mathit{input})
+\quad\text{\rlmd{Rlm}{133}},
+\]
+what $\phi$ asks, before it is a prompt. $\phi$ runs the walk in $\kw{Pending}$
+with $\kw{siteCall}$ \rlmd{Rlm}{143}, which turns a leaf call into the leaf
+prompt of \cref{sec:coverage} and a synthesis call into $\kw{subText}$ with the
+scope's system message, so $\phi$'s behaviour is unchanged (the committed
+cassettes replay with the same calls).
+
+\paragraph{A recorder.} For the proof the walk runs in a state monad:
+$\kw{record}\;o\;c$ \rlmd{Calls}{57} appends the call $c$ to a log and
+answers it with $o(c)$, for an arbitrary oracle $o : \kw{Call}\to\kw{String}$,
+and the children run one after another. $\kw{execT}$ and $\kw{execL}$
+\rlmd{Calls}{71}, \rlmd{Calls}{84} compute the same answer and the same calls
+with no monad: a leaf is one call; a node's calls are its children's in order,
+then, if its combination fits $\tau$, one synthesis with
+$\kw{nodeScope}$ over the source and no scope otherwise.
+
+\begin{theorem}[The walk is $\kw{execT}$]\label{thm:walk}
+For every tree $t$, start $s$, oracle, operator, $\tau$, $n$ and log,
+running $\kw{mapTreeWith}$ with the recorder from the log returns
+$\kw{execT}$'s answer and appends exactly $\kw{execT}$'s calls to the log.
+\leanref{\nm{run\_mapTreeWith} \rlmd{Calls}{95}, \nm{run\_mapChildren} \rlmd{Calls}{114}}
+\end{theorem}
+\begin{proof}
+By mutual induction on the tree and the list of children, unfolding the
+state monad's \nm{bind}.
+\end{proof}
+
+\begin{theorem}[$\phi$'s calls match the tree]\label{thm:calls}
+Let $t$ be a tree whose leaves are numbered from $s+1$ of $n$, walked over
+the source. Then
+\begin{enumerate}[nosep]
+\item its leaf calls, in order, are $\kw{leaf}(s+1+j, n, p_j)$ for the
+  leaves $p_0, p_1, \dots$ of $t$: each leaf is read exactly once, in order,
+  told its chunk number;
+  \leanref{\nm{leafCalls\_execT} \rlmd{Calls}{142}}
+\item the scopes of its synthesis calls, in order, are a sublist of
+  $\kw{synthScopes}\;n\;s\;t$ of \cref{sec:coverage}: a node that makes a
+  call is scoped as there, and a node whose combination does not fit $\tau$
+  makes none;
+  \leanref{\nm{synthScopes\_execT\_sublist} \rlmd{Calls}{168}}
+\item so it makes at most $\len{\leaves(t)} + \len{\kw{synthScopes}\;n\;s\;t}$
+  calls, one per leaf and at most one per inner node.
+  \leanref{\nm{length\_execT} \rlmd{Calls}{201}}
+\end{enumerate}
+For a document $l$ with $\len l > \tb$ and the children $\phi$ builds, with
+$n$ their leaves: the walk $\phi$ makes reads chunks $1,\dots,n$ once each
+and in order, every synthesis it makes below the root is scoped to chunks
+$a$--$b$ of $n$ with $1\le a$, $b\le n$ and never $a=1\wedge b=n$, and it
+makes at most $n$ plus the inner nodes calls.
+\leanref{\nm{phi\_walk\_calls} \rlmd{Calls}{222}}
+\end{theorem}
+\begin{proof}
+(1) and (2) by mutual induction, with $\kw{leaves}$ of a node the
+concatenation of its children's (\nm{leaves\_node}) and the numbering of a
+concatenation split at the first part's length. (3): every call is a leaf or
+a synthesis, so the count is the sum of (1)'s and (2)'s lengths, and a
+sublist is no longer than the list. For $\phi$, (2) composes with
+\cref{thm:scopes}: a scope in a sublist of $\kw{synthScopesList}$ is in
+$\kw{synthScopesList}$.
+\end{proof}
+
+After the walk, $\phi$ makes its one root call, scoped to all $n$ chunks, as
+its definition shows directly. So the scopes of \cref{thm:scopes} are now the
+scopes of the calls $\phi$ makes, not only of the tree.
+
+On the demo's tree (four chunks, $\tau = 30$) with every call answered
+``ok'', the walk over the source makes the four leaf calls and no
+synthesis, since the chunk headings make each pair's combination longer than
+$\tau$; without headings it makes \texttt{leaf 1/4, leaf 2/4, synth,
+leaf 3/4, leaf 4/4, synth}, each synthesis right after its own leaves. Both
+are checked by evaluation \rlmd{Calls}{246}.
+
+\paragraph{What is not covered.} The theorem is about call sites. A real call
+is $\kw{subText}$ or $\kw{subM}$, and a typed call whose answer does not
+decode is retried, so one site may send more than one $\LLM$ operation; a
+proof down to the operations would count them through $\kw{AI.run}$'s
+handler for the conversation. And the recorder runs the children one after
+another, where $\phi$ runs them as fibers with $\kw{collectAll}$, which
+returns results by position: the answers and the calls are the same, in
+another order.
 
 %=============================================================================
 \section{Limitations and future work}\label{sec:limits}
 %=============================================================================
 
 \begin{itemize}
-\item \textbf{The executor's calls.} The leaf bound is proved for the tree,
-  and the executor's leaf calls are the tree's leaves by construction, but
-  that $\phi$ sends exactly $1 + \len{\leaves} + s + 1$ $\LLM$ operations is
-  checked on runs, not proved. A proof would count the operations of a
-  computation by a handler and use Ele's fusion law for handlers through the
-  recursion. The same proof would carry the synthesis scopes of
-  \cref{thm:scopes} from the tree to the calls.
+\item \textbf{The executor's calls.} \Cref{thm:calls} proves that the walk
+  makes one call per leaf, in order, and synthesises only at the tree's
+  nodes, with the scopes of \cref{thm:scopes}, at its call sites, run in
+  sequence. That $\phi$ sends exactly $1 + \len{\leaves} + s + 1$ $\LLM$
+  operations is still checked on runs, not proved: a typed call may take
+  several completions, and a proof would count the operations of
+  $\kw{subText}$ and $\kw{subM}$ through the conversation's handler, and
+  carry the result through $\kw{collectAll}$'s parallel fibers.
 \item \textbf{Real models.} The accuracy bound (the paper's Theorem~3)
   concerns real models and is not addressed; neither is the cost bound,
   beyond counting calls. One real model has been run, Gemini 3.5
@@ -1053,6 +1153,9 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{lem:within} & \nm{synthScopesList\_within} & pq & \ref{thm:scopes} & \nm{phi\_scopes} & pcq\\
 \S\ref{sec:coverage} & \nm{leaves\_length\_node} & pq & \ref{thm:scopes} & \nm{phi\_node\_scopes\_proper} & pcq\\
 \ref{thm:scopes} & \nm{two\_le\_length\_split} & pq & \ref{thm:scopes} & \nm{leaves\_ne\_nil\_of\_ne\_nil} & pq\\
+\ref{thm:walk} & \nm{run\_mapTreeWith} & pcq & \ref{thm:walk} & \nm{run\_mapChildren} & pcq\\
+\ref{thm:calls}(1) & \nm{leafCalls\_execT} & pcq & \ref{thm:calls}(2) & \nm{synthScopes\_execT\_sublist} & pcq\\
+\ref{thm:calls}(3) & \nm{length\_execT} & pcq & \ref{thm:calls} & \nm{phi\_walk\_calls} & pcq\\
 \bottomrule
 \end{tabular}
 \end{center}
