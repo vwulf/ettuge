@@ -18,7 +18,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/7344eb4fad7dc37515487ca1e3ee4ccd67bcfe8b/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/80cd917c1fb0061698ae8aae2b88e84f67fe76cb/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
@@ -61,8 +61,13 @@ again with other weights compiles once. A 250-line C shim runs the text on
 XLA's CPU client through the PJRT C API, with OpenXLA's CPU plugin as the only
 dependency. Over 500 seeds, XLA agrees with the proved block and with
 ProofFormer's flat backend to $6.5\times10^{-16}$ relative, and a printer that
-prints one operation wrong fails every seed. The paper says which link is
-proved, which is tested, and what neither covers.
+prints one operation wrong fails every seed. Gradients are programs too: the
+block's reverse pass, written out in the same fragment, runs on XLA as one
+program with the forward pass, and agrees with ProofFormer's tape to
+$7.8\times10^{-16}$; a whole AdamW step over a batch is one compiled program,
+and 400 steps of training on XLA follow the tape's run to $3.4\times10^{-16}$
+in the loss. The paper says which link is proved, which is tested, and what
+neither covers.
 \end{abstract}
 
 %=============================================================================
@@ -95,6 +100,9 @@ The contributions:
   (\cref{sec:print}).
 \item A PJRT shim that runs the text on XLA from Lean with no Python, and
   checks of XLA against the proved block (\cref{sec:run,sec:checks}).
+\item The block's gradients and an AdamW step as programs in the same
+  fragment, run on XLA and checked against ProofFormer's tape
+  (\cref{sec:grad}).
 \end{enumerate}
 
 %=============================================================================
@@ -123,7 +131,7 @@ most of it is a proof.
 \section{A StableHLO fragment, typed by shape}\label{sec:hlo}
 %=============================================================================
 
-\begin{definition}[\src{jaxproof/JaxProof/Hlo.lean}{37}]
+\begin{definition}[\src{jaxproof/JaxProof/Hlo.lean}{40}]
 \verb|Hlo α s| is the type of programs computing a tensor of shape $s$ with
 scalars in $\alpha$. Its constructors, one per StableHLO operation used:
 \end{definition}
@@ -142,6 +150,12 @@ Constructor & Type & StableHLO\\
 \nm{transpose} & $[n,m]\to[m,n]$ & \verb|transpose|, \verb|dims = [1, 0]|\\
 \nm{rowSum} & $[n,m]\to[n]$ & \verb|reduce| with \verb|add| over dimension 1\\
 \nm{bcastRow}, \nm{bcastCol} & $[o]\to[n,o]$, $[n]\to[n,m]$ & \verb|broadcast_in_dim|, \verb|dims = [1]|, \verb|[0]|\\
+\midrule
+\multicolumn{3}{@{}l}{\emph{For gradients and the optimiser (\cref{sec:grad}):}}\\
+\nm{mul}, \nm{sub} & $s\times s\to s$ & \verb|multiply|, \verb|subtract|\\
+\nm{sqrt} & $s\to s$ & \verb|sqrt|\\
+\nm{selectPos} $x$ $g$ & $s\times s\to s$ & \verb|compare GT| with $0$, then \verb|select|\\
+\nm{sum0} & $(n::s)\to s$ & \verb|reduce| with \verb|add| over dimension 0\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -149,7 +163,7 @@ Constructor & Type & StableHLO\\
 Shapes are type indices, so a program that type checks has operands of the
 shapes StableHLO requires; the printer never infers or checks one.
 
-\begin{definition}[\nm{Hlo.eval}, \src{jaxproof/JaxProof/Hlo.lean}{79}]
+\begin{definition}[\nm{Hlo.eval}, \src{jaxproof/JaxProof/Hlo.lean}{103}]
 The meaning of a program, over any $\alpha$ with $+$, $\times$, $0$, $/$,
 $\max$ and $\exp$, is a \nm{Dense} tensor. Elementwise operations map over
 entries; for the rest, with $x=\mathrm{eval}\,a$ and $y=\mathrm{eval}\,b$,
@@ -169,7 +183,7 @@ one place XLA's \texttt{Float} results can differ from \nm{eval}'s
 (\cref{sec:checks}).
 
 \paragraph{The tracing backend.} The instance \nm{Backend (Hlo α) α}
-(\src{jaxproof/JaxProof/Hlo.lean}{120}) makes every operation a small
+(\src{jaxproof/JaxProof/Hlo.lean}{150}) makes every operation a small
 program:
 \begin{lstlisting}
 linear w x        := transpose (dotNT w x)       -- (w xᵀ)ᵀ = x wᵀ
@@ -240,7 +254,7 @@ about \nm{Block.run} is a theorem about the meaning of the traced program.
 \section{Printing}\label{sec:print}
 %=============================================================================
 
-\nm{Hlo.print} (\src{jaxproof/JaxProof/StableHLO.lean}{132}) turns a program
+\nm{Hlo.print} (\src{jaxproof/JaxProof/StableHLO.lean}{166}) turns a program
 into one \verb|func.func @main| in the StableHLO dialect, the text PJRT
 compiles in its \verb|mlir| format. Every value is \verb|f64|. Three choices
 shape it.
@@ -304,7 +318,7 @@ options leave the replica count at zero, which XLA rejects with a failed
 check. The shim passes six bytes setting one replica and one partition
 (\src{jaxproof/native/jaxproof-pjrt.c}{96}).
 
-\nm{Xla} (\src{jaxproof/JaxProof/Xla.lean}{66}) wraps a program as a tensor.
+\nm{Xla} (\src{jaxproof/JaxProof/Xla.lean}{71}) wraps a program as a tensor.
 Its operations are the tracing backend's, and its \nm{toDense} prints the
 program and runs it on XLA. \nm{toDense} is pure in the interface, so the run
 goes through \verb|implemented_by| and \verb|unsafeIO|, as torchproof's
@@ -351,6 +365,125 @@ once and is excluded. At this size the trace and the copies dominate, so this
 says only that the path is not slow.
 
 %=============================================================================
+\section{Gradients as programs}\label{sec:grad}
+%=============================================================================
+
+StableHLO has no automatic differentiation. JAX differentiates a function
+before lowering it, so the program XLA receives already computes the
+gradients. jaxproof does the same by hand, once, for the block:
+\nm{Grad.lossAndGrad} (\src{jaxproof/JaxProof/Grad.lean}{57}) builds one
+program that computes the block's output, the mean squared error against a
+target, and the gradient of that loss with respect to each of the seven
+parameters. Its backward half is reverse mode written out: each step is the
+vector--Jacobian product of the forward step it undoes, the same products
+ProofFormer's tape records (\src{proofformer/ProofFormer/Autodiff.lean}{177}),
+in the same order.
+
+\paragraph{Five more constructors.} The forward block needs none of
+subtraction, products of two tensors, square roots, ReLU's derivative or a sum
+over the leading axis; the backward pass and the optimiser need all five
+(the second part of the table in \cref{sec:hlo}). Their meanings use a small
+class \nm{GradOps} (subtraction, square root, a test for $x>0$), so \nm{eval}
+stays generic in the scalar type, and \nm{Float} is an instance.
+\nm{selectPos}~$x$~$g$ is $g$ where $x>0$ and $0$ elsewhere, which StableHLO
+spells as a \verb|compare| into an \verb|i1| tensor and a \verb|select|.
+
+\paragraph{The reverse pass.} With $t$ the target, $e=y-t$ and the loss
+$\sum e^2/(nd)$, the program starts from $\partial y=2e/(nd)$ and walks back:
+\begin{lstlisting}
+-- y = ys + (hid w₂ᵀ + b₂)
+db₂ := sum0 dy           dw₂ := dyᵀ hid        dhid := dy w₂
+-- hid = relu a₁,  a₁ = ys w₁ᵀ + b₁
+da₁ := selectPos a₁ dhid db₁ := sum0 da₁       dw₁ := da₁ᵀ ys
+dys := dy + da₁ w₁
+-- ys = xs + p vs,  p = softmax(qs ksᵀ / scale) by rows
+dp  := dys vsᵀ           dvs := pᵀ dys
+ds  := p (dp - bcastCol (rowSum (dp p))) / scale        -- elementwise
+dqs := ds ks             dks := dsᵀ qs
+dwq := dqsᵀ xs           dwk := dksᵀ xs        dwv := dvsᵀ xs
+\end{lstlisting}
+where $a^\top b$ is \nm{dotNN} of a \nm{transpose}, and the softmax line is
+the usual $\partial s_{ij}=p_{ij}(\partial p_{ij}-\sum_l \partial p_{il}\,p_{il})/\mathit{sc}$.
+The forward values ($p$, $a_1$, $\mathit{hid}$, $\mathit{ys}$) are shared
+subterms, so the printer of \cref{sec:print} prints each once and the
+backward pass reuses them, as a tape would. All nine results (output, loss,
+seven gradients) come out of one \verb|func.func @main| with nine return
+values; the shim returns one \nm{FloatArray} per result.
+
+\begin{theorem}[\nm{eval\_lossAndGrad\_y}, \src{jaxproof/JaxProof/Grad.lean}{105}]
+The output whose loss \nm{lossAndGrad} differentiates means the proved block:
+for a ProofFormer block loaded as literals,
+$\mathrm{eval}\,(\mathrm{lossAndGrad}\ldots).y=\mathrm{blk.run}\;(\mathrm{softmax}\;\mathit{sc})\;\mathrm{relu}\;\mathit{xs}$.
+\end{theorem}
+\begin{proof}
+The forward half is literally \nm{BlockT.run} on the tracing backend, so
+\nm{lossAndGrad\_y} holds by \verb|rfl|
+(\src{jaxproof/JaxProof/Grad.lean}{100}), and \cref{thm:block} finishes it.
+\end{proof}
+
+That is all that is proved here. That the backward half is the derivative is
+tested, not proved; \cref{sec:proved} says against what.
+
+\paragraph{A training step is one program.} \nm{adamStep}
+(\src{jaxproof/JaxProof/Grad.lean}{159}) takes the parameters, AdamW's two
+moment estimates and a batch of $(\mathit{input},\mathit{target})$ pairs, and
+returns the batch's mean loss and the new parameters and moments: 22 results.
+The batch's losses and gradients are summed in batch order
+(\nm{batchLossAndGrad}), and the update is written in the order ProofFormer's
+trainer computes it,
+\[
+m'=\beta_1 m+(1-\beta_1)g,\quad v'=\beta_2 v+(1-\beta_2)g^2,\quad
+w'=w-\eta\Bigl(\frac{m'/c_1}{\sqrt{v'/c_2}+\varepsilon}+\lambda w\Bigr),
+\]
+with the bias corrections $c_1=1-\beta_1^t$ and $c_2=1-\beta_2^t$ passed in.
+Because every scalar is hoisted to an argument (\cref{sec:print}), the step
+count reaches the program only through $c_1$ and $c_2$, and every step prints
+the same text: XLA compiles the training step once, and each later step is a
+cache hit in the shim. A training loop on XLA is then a Lean loop that feeds
+each step's 22 results back in as the next step's arguments
+(\src{jaxproof/JaxProof/Check.lean}{153}); nothing is computed in Lean but
+$c_1$ and $c_2$.
+
+\paragraph{Checks.} \texttt{jaxproof-check} adds two parts, in CI with the
+rest; \cref{tab:grad} has the numbers.
+\begin{itemize}[nosep]
+\item Gradients at random widths (\src{jaxproof/JaxProof/Check.lean}{57}):
+  for 200 blocks with $d,k\le24$ and $h,n\le32$, XLA runs the program
+  \nm{lossAndGrad} builds, and the tape computes the same nine values on
+  ProofFormer's \nm{Flat} backend. The printer mutant of \cref{sec:checks}
+  (ReLU printed with \verb|minimum|) must fail here too, and fails 24 of 24
+  seeds.
+\item Training: the student--teacher run of ProofFormer's trainer
+  (16 sequences of 6 tokens, $d=4$, $k=3$, $h=8$, AdamW with learning rate
+  0.01, 400 steps), once on the tape and once with every step one XLA
+  program.
+\end{itemize}
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+Check & worst\\
+\midrule
+Output, loss and all seven gradients, XLA vs the tape (200 blocks) & $7.8\times10^{-16}$\\
+\quad printer mutant caught & 24 of 24\\
+Training, 400 AdamW steps: loss on XLA vs the tape, every logged step & $3.4\times10^{-16}$\\
+\quad final weights, XLA vs the tape & $8.0\times10^{-14}$\\
+\bottomrule
+\end{tabular}
+\caption{Gradients and training on XLA against ProofFormer's tape (cloud
+container, x86\_64). Differences are relative, as in \cref{tab:checks}.}\label{tab:grad}
+\end{table}
+
+On both runs the loss falls from 2.22 to 0.0205. The weights end further
+apart than the losses: each step's summation-order differences carry into
+the next, over 400 steps, and Adam's division by $\sqrt{v}$ can magnify them
+where $v$ is small. Spread over the run, $8\times10^{-14}$ is about
+$2\times10^{-16}$ a step. Each step on XLA (trace, print, run, read back)
+takes about 160\,ms at this size, with 16 sequences traced into one program;
+the time has not been broken down, and this is a check, not a benchmark.
+
+%=============================================================================
 \section{What is proved and what is tested}\label{sec:proved}
 %=============================================================================
 
@@ -364,6 +497,10 @@ Program shapes fit StableHLO's operand rules & type checked & \nm{Hlo}\\
 Traced program means \nm{Block.run}, any $\alpha$ & proved & \cref{thm:block}\\
 Printer prints each constructor as its operation & read, \verb|#guard|, mutation & \cref{sec:print,sec:checks}\\
 XLA computes \nm{eval} on \texttt{Float} & tested, 500 seeds & \cref{tab:checks}\\
+Gradient program's output is \nm{Block.run} & proved & \nm{eval\_lossAndGrad\_y}\\
+Gradient program's gradients are the tape's & tested, 200 blocks & \cref{tab:grad}\\
+The tape's gradients are the derivative & tested, finite differences & \cite{torchproof}\\
+AdamW step is the trainer's & tested, 400 steps & \cref{tab:grad}\\
 The shim and \verb|implemented_by| & trusted & \cref{sec:run}\\
 \bottomrule
 \end{tabular}
@@ -385,9 +522,14 @@ printer is faithful to it is possible in principle; here it is tested.
   particular, so the same printer and shim should drive XLA's CUDA plugin,
   TPUs and other PJRT plugins. Only the CPU plugin is checked here, and it is
   published for Linux only; on a Mac it would have to be built from source.
-\item[Training.] StableHLO has no automatic differentiation; JAX
-  differentiates before lowering. Gradients would be traced from
-  ProofFormer's tape as further programs.
+\item[Proved gradients.] The backward pass of \cref{sec:grad} is tested
+  against the tape, and the tape against central finite differences and
+  torch's autograd; neither is proved to be the derivative. A proof would
+  state the derivative over the reals, so it needs Mathlib, which this
+  package does not import. A second route is to derive the backward program
+  from the forward one by a source transformation on \nm{Hlo}, as JAX does,
+  and prove the transformation once, instead of writing one block's
+  reverse pass by hand.
 \item[Precision.] Everything is \verb|f64|. A \verb|bf16| or \verb|f32| path
   would need tolerances like tileproof's Metal checks.
 \item[Kernels.] tileproof's tile IR could also print StableHLO, as a loop over
@@ -416,13 +558,14 @@ proved gradients, closer to the semantics end than to the compiler end.
 \texttt{src/main/lean/jaxproof}, with Lean~4.36.0 and OpenXLA's
 \texttt{xla-cpu-pjrt} 0.0.1 (PJRT C API 0.81). CI builds the package, which
 checks the proofs and the printer's \verb|#guard|, and runs
-\texttt{jaxproof-check} with 500 seeds. Links point to one commit.
+\texttt{jaxproof-check} with 500 seeds (200 for the gradients) and the
+400-step training comparison. Links point to one commit.
 
 \paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude
-Code, wrote the language, the proofs, the printer, the shim, the checks and
-this draft, following a plan agreed with the author. The author chose the
+Code, wrote the language, the proofs, the printer, the shim, the checks, the
+gradient and training programs and this draft, following a plan agreed with the author. The author chose the
 direction (a JAX counterpart to torchproof on the roadmap, through StableHLO
-and PJRT, with no Python, using OpenXLA's published CPU plugin) and reviewed
+and PJRT, with no Python, using OpenXLA's published CPU plugin, and gradients as programs) and reviewed
 and merged each change. The proofs cited are checked by Lean; the prose is
 not.
 
