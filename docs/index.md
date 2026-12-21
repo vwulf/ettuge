@@ -7,6 +7,8 @@ nav_order: 1
 
 ettuge is a personal knowledge garden at the intersection of language, computation and close reading, held together by curiosity about how structure gives rise to meaning.
 
+The name is the Ellara Kannada word ಎತ್ತುಗೆ (*ettuge*), "example", as in "for example": the native word D. N. Shankara Bhat gives for "example" in his English–Kannada dictionary, where textbooks borrow the Sanskrit ಉದಾಹರಣೆ. Most of what is here works by example: a verse read line by line, a proof checked step by step, a word coined and then used.
+
 **Sections:** [Recent](#recent) · [Essays](#essays) · [Podcasts](#podcasts) · [Deep Dives](#deep-dives) · [ಕನ್ನಡ](#ಕನ್ನಡ--language-and-dns-bhat) · [CS & AI](#cs--ai) · [Books](#books) · [Karate](#karate) · [Reflection](#reflection) · [Tinkering](#tinkering) · [日本語](#日本語)
 
 ---
