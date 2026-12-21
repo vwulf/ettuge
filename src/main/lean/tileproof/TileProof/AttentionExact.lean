@@ -358,8 +358,8 @@ theorem attentionRes_run {BM BN BK BD N K M D : Nat} (hBM : 0 < BM) (hBN : 0 < B
     ∃ out, (Kernels.attentionRes BM BN BK BD).run
         [.mat q, .mat k, .mat v, .mat res, .mat out0, .size N, .size K, .size M, .size D, .scalar scale] =
         .ok [("q", q), ("k", k), ("v", v), ("res", res), ("out", out)] ∧
-      ∀ r d, r < N → d < D → out.read r d = attOut q k v res scale BN BK M r d := by
-  obtain ⟨out, h, hr⟩ := runGrid_tiled (N := N) (O := D) hBM (by omega : 0 < BD) (Kernels.attentionRes BM BN BK BD).body
+      (∀ r d, r < N → d < D → out.read r d = attOut q k v res scale BN BK M r d) ∧ out.rows = N ∧ out.cols = D := by
+  obtain ⟨out, h, hr, hR, hC⟩ := runGrid_tiled (N := N) (O := D) hBM (by omega : 0 < BD) (Kernels.attentionRes BM BN BK BD).body
     { pids := [0, 0], sizes := [("N", N), ("K", K), ("M", M), ("D", D)], scalars := [("scale", scale)] }
     (fun o => [("q", q), ("k", k), ("v", v), ("res", res), ("out", o)]) (attOut q k v res scale BN BK M)
     (fun p0 p1 o _ hp1 => by
@@ -367,7 +367,7 @@ theorem attentionRes_run {BM BN BK BD N K M D : Nat} (hBM : 0 < BM) (hBN : 0 < B
       subst this
       obtain ⟨T, e, he, hT⟩ := program (N := N) (K := K) (M := M) (D := D) (BD := BD) hBN q k v res scale p0 0 o
       exact ⟨T, e, by simpa using he, hT.congr fun _ _ _ _ => by simp⟩) out0 ho.1 ho.2
-  refine ⟨out, ?_, hr⟩
+  refine ⟨out, ?_, hr, hR, hC⟩
   have h1 := cdiv_eq_one hD hDB
   simp [Kernel.run, Kernels.attentionRes, Kernel.gridFor, IExpr.eval, lookup, List.lookup, hq, hk, hv, hres, ho]
   rw [h1] at h; exact h

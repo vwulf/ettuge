@@ -86,7 +86,7 @@ theorem linear_eq_hlo {BM BN BK N I O : Nat} (hBM : 0 < BM) (hBN : 0 < BN) (hBK 
         [.mat x, .mat w, .mat out0, .size N, .size I, .size O] = .ok [("x", x), ("w", w), ("out", out)] ∧
       MatOf.dense out N O =
         Hlo.eval (Backend.linear (T := Hlo α) (.lit (MatOf.dense w O I)) (.lit (MatOf.dense x N I))) := by
-  obtain ⟨out, h, hr⟩ := linear_run hBM hBN hBK x w out0 hx hw ho
+  obtain ⟨out, h, hr, -⟩ := linear_run hBM hBN hBK x w out0 hx hw ho
   refine ⟨out, h, dense_ext fun r c => ?_⟩
   rw [hlo_linear_get]
   simp only [MatOf.dense, Vec.get_ofFn]
@@ -102,7 +102,7 @@ theorem linearBiasRelu_eq_hlo {BM BN BK N I O : Nat} (hBM : 0 < BM) (hBN : 0 < B
       MatOf.dense out N O =
         Hlo.eval (Backend.relu (T := Hlo α) (Backend.addBias
           (Backend.linear (.lit (MatOf.dense w O I)) (.lit (MatOf.dense x N I))) (.lit (MatOf.row b O)))) := by
-  obtain ⟨out, h, hr⟩ := linearBiasRelu_run hBM hBN hBK x w b out0 hx hw hb ho
+  obtain ⟨out, h, hr, -⟩ := linearBiasRelu_run hBM hBN hBK x w b out0 hx hw hb ho
   refine ⟨out, h, dense_ext fun r c => ?_⟩
   have e := hlo_linear_get (I := I) x w r c
   simp only [Backend.relu, Backend.addBias, Backend.linear] at e ⊢
@@ -122,7 +122,7 @@ theorem linearBiasRes_eq_hlo {BM BN BK N I O : Nat} (hBM : 0 < BM) (hBN : 0 < BN
       MatOf.dense out N O =
         Hlo.eval (Backend.add (T := Hlo α) (.lit (MatOf.dense res N O)) (Backend.addBias
           (Backend.linear (.lit (MatOf.dense w O I)) (.lit (MatOf.dense x N I))) (.lit (MatOf.row b O)))) := by
-  obtain ⟨out, h, hr⟩ := linearBiasRes_run hBM hBN hBK x w b res out0 hx hw hb hres ho
+  obtain ⟨out, h, hr, -⟩ := linearBiasRes_run hBM hBN hBK x w b res out0 hx hw hb hres ho
   refine ⟨out, h, dense_ext fun r c => ?_⟩
   have e := hlo_linear_get (I := I) x w r c
   simp only [Backend.add, Backend.addBias, Backend.linear] at e ⊢

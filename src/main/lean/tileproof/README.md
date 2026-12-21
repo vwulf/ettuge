@@ -94,6 +94,18 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   with `{0, 1}` as the ordinary numbers and `ω` as `-∞`, is an
   `ExactSoftmax`. Its two `Float` literal facts need `native_decide`; no
   theorem uses that file.
+- `TileProof/BlockExact.lean`: **the whole block, proved.**
+  `blockProgram_eq_spec`: over any `ExactSoftmax` scalars, at every shape with
+  at least one token and ordinary inputs, `runProgram` of `blockProgram` (the
+  six launches, with arguments resolved by name and outputs written back) leaves
+  under `out` exactly ProofFormer's `Block.run` with softmax and ReLU. The
+  proof follows `runProgram` launch by launch (`step_linear`,
+  `step_attention`, `step_relu`, `step_res`), gets jaxproof's trace of
+  `BlockT.run` (`block_eq_hlo`, by `rfl` once each kernel's output is
+  rewritten) and ends with jaxproof's `eval_run_block`. For this, the launch
+  program (`LaunchOf`, `runProgram`) is generic in its scalars like the
+  interpreter, the kernel theorems also give the output's shape, and
+  `blockFor` is a bounded loop with `le_blockFor`.
 - `TileProof/Triton.lean`: the emitter. A block access prints the same address
   and mask as `Mat.read`; every other operation goes to its own line. Tiles are
   `tl.float64` and float scalars are annotated `tl.float64`.
@@ -459,8 +471,9 @@ accumulator in registers); nothing in CI compiles or runs the MSL.
 - **Index widths.** Addresses are computed in Triton's default `int32`, so
   matrices are limited to 2³¹ entries.
 - **Proofs about values.** The theorems are about memory (in bounds, covered
-  once, loads and stores), the four block kernels' whole outputs over exact
-  arithmetic (against jaxproof's `Hlo`), and, over ℝ, the online softmax
+  once, loads and stores), the four block kernels' whole outputs and the
+  six-launch block over exact arithmetic (against jaxproof's `Hlo` and
+  ProofFormer's `Block.run`), and, over ℝ, the online softmax
   algorithm. Nothing yet connects a `Float` result to a real-number
   specification with a rounding bound, and the farm's kernels have no
   whole-output theorems; that is what the farm's checks measure.

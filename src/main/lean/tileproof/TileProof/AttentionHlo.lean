@@ -55,7 +55,7 @@ theorem attentionRes_eq_hlo {BM BN BK BD N K M D : Nat} (hBM : 0 < BM) (hBN : 0 
         Hlo.eval (Backend.add (T := Hlo α) (.lit (MatOf.dense res N D))
           (Backend.mix (Backend.softmaxRows scale (Backend.scores (.lit (MatOf.dense q N K)) (.lit (MatOf.dense k M K))))
             (.lit (MatOf.dense v M D)))) := by
-  obtain ⟨out, h, hr⟩ := attentionRes_run hBM hBN hD hDB q k v res out0 scale hq hk hv hres ho
+  obtain ⟨out, h, hr, -⟩ := attentionRes_run hBM hBN hD hDB q k v res out0 scale hq hk hv hres ho
   refine ⟨out, h, dense_ext fun r d => ?_⟩
   have hfin : ∀ j, j < M → fin (sc q k scale BK r j) := fun j _ =>
     fin_div (fin_sumTo _ _ fun l _ => fin_mul (hqf _ _) (hkf _ _)) hsf
