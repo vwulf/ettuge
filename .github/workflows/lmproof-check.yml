@@ -56,3 +56,6 @@ jobs:
 
       - name: A1 decoder (gradients, causality, RoPE, RMSNorm, GQA)
         run: .lake/build/bin/lmproof-model
+
+      - name: Training (resume bit for bit, loss falls, wrong checkpoints refused)
+        run: .lake/build/bin/lmproof-train --check

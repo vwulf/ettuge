@@ -40,3 +40,9 @@ relative-position property and RMSNorm's scale invariance. -/
 @[default_target]
 lean_exe «lmproof-model» where
   root := `ModelMain
+
+/-- Trains a tiny A1 decoder from scratch on CPU with checkpoints; `--check`
+runs the resume and loss checks CI uses. -/
+@[default_target]
+lean_exe «lmproof-train» where
+  root := `TrainMain
