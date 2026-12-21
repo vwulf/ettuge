@@ -22,7 +22,8 @@ lists the literals it hoisted out as the function's arguments.
   starts from, prints as its 64 bits in hex (`dense<0x0000000000000000>`);
   arguments travel as bits. Nothing is rounded on the way.
 
-Every value is `f64`. The shapes come from the types; nothing is inferred.
+Every value is `f64` (`Printed.toF32` makes an `f32` copy for Metal). The
+shapes come from the types; nothing is inferred.
 
 Core Lean only.
 -/
@@ -162,6 +163,13 @@ def printMany (hs : List AnyHlo) (mutant : Bool := false) : Printed :=
     s!"    return {", ".intercalate rs} : {", ".intercalate tys}\n}\n"
   { text, args := st.args }
 
+/-- The same program in `f32`, for a device with no `f64` (Metal). Every type
+in the text is `tensor<…xf64>` and the only constants are zeros, so this is a
+rewrite of the text: element types to `f32`, the zeros' 64 bits to 32. The
+arguments stay `Float`; the shim rounds them as it copies them in. -/
+def Printed.toF32 (p : Printed) : Printed :=
+  { p with text := (p.text.replace "f64>" "f32>").replace s!"dense<{hexBits 0}>" "dense<0x00000000>" }
+
 /-- Print a program as a StableHLO module with one function, `@main`. -/
 def Hlo.print {s : List Nat} (h : Hlo Float s) (mutant : Bool := false) : Printed :=
   printMany [⟨s, h⟩] mutant
@@ -177,5 +185,17 @@ def Hlo.print {s : List Nat} (h : Hlo Float s) (mutant : Bool := false) : Printe
   "    %5 = stablehlo.broadcast_in_dim %4, dims = [0] : (tensor<2xf64>) -> tensor<2x3xf64>\n" ++
   "    %6 = stablehlo.divide %2, %5 : tensor<2x3xf64>\n" ++
   "    return %6 : tensor<2x3xf64>\n}\n"
+
+-- Its f32 copy, for Metal: the same operations, every type f32, the zero in 32 bits.
+#guard (softmaxRowsHlo (2 : Float) (.lit (s := [2, 3]) (Dense.ofList 0 [2, 3] [1, 2, 3, 4, 5, 6]))).print.toF32.text ==
+  "func.func @main(%arg0: tensor<2x3xf32>, %arg1: tensor<f32>) -> tensor<2x3xf32> {\n" ++
+  "    %0 = stablehlo.broadcast_in_dim %arg1, dims = [] : (tensor<f32>) -> tensor<2x3xf32>\n" ++
+  "    %1 = stablehlo.divide %arg0, %0 : tensor<2x3xf32>\n" ++
+  "    %2 = stablehlo.exponential %1 : tensor<2x3xf32>\n" ++
+  "    %3 = stablehlo.constant dense<0x00000000> : tensor<f32>\n" ++
+  "    %4 = stablehlo.reduce(%2 init: %3) applies stablehlo.add across dimensions = [1] : (tensor<2x3xf32>, tensor<f32>) -> tensor<2xf32>\n" ++
+  "    %5 = stablehlo.broadcast_in_dim %4, dims = [0] : (tensor<2xf32>) -> tensor<2x3xf32>\n" ++
+  "    %6 = stablehlo.divide %2, %5 : tensor<2x3xf32>\n" ++
+  "    return %6 : tensor<2x3xf32>\n}\n"
 
 end JaxProof

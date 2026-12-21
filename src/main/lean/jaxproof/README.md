@@ -77,6 +77,56 @@ from XLA's source (`//xla/pjrt/c:pjrt_c_api_cpu_plugin.so`). The script then
 builds the shim, `.lake/pjrt/libjaxproofpjrt.so`. `jaxlib`'s own library does
 not export `GetPjrtApi`, so it can't stand in.
 
+## On a Mac: Apple's Metal plugin
+
+On macOS (Apple silicon), `scripts/fetch-pjrt.sh` fetches Apple's PJRT plugin
+instead, `pjrt_plugin_metal_14.dylib` from the `jax-metal` 0.1.1 wheel on PyPI
+(MIT licence, pinned by sha256; the PJRT header comes from the CPU wheel), and
+builds the shim as a `.dylib`. Metal has no f64, so with a Metal plugin the
+printed program is rewritten to `f32` (`Printed.toF32`: types and the zero
+constants; the operations are unchanged), and the shim rounds the `Float`
+arguments to f32 on the way in and widens the results on the way out.
+`jaxproof-check` then uses f32 tolerances: 1e-5 relative on the forward
+checks, 1e-4 on gradients, the round trip within 2⁻²⁴, and for training only
+that the loss falls tenfold and ends within 5% of the tape's.
+
+Results on an M1 MacBook Air (macOS 15.4.1, 7-core GPU), `jaxproof-check 200`,
+PJRT C API 0.47, platform `METAL`: every check passes, and the plugin rejected
+no operation (`compare`/`select`, both `reduce`s, `dot_general` included).
+
+| Check, f32 on Metal (200 seeds) | Worst |
+| --- | --- |
+| round trip | 3.0e-8 |
+| softmax rows sum to 1 | 1.3e-7 |
+| vs `Block.run`, the proved code | 2.4e-7 |
+| permutation equivariance | 2.4e-7 |
+| random widths vs `Hlo.eval` and vs `Flat` | 3.1e-7 |
+| gradients vs the tape (200 blocks) | 2.1e-7 |
+| printer mutant caught (forward, gradients) | 24/24, 24/24 |
+| training loss vs the tape, 400 steps | 4.8e-7 |
+| … final weights | 1.3e-4 |
+
+The training run's loss falls from 2.22 to 0.0205, as on the tape; the final
+weights differ by 1.3e-4 because 400 f32 AdamW steps compound. A step takes
+about 160 ms (64 s for 400). Warm, a block of d=32 k=16 h=64 on 64 tokens takes
+about 6 ms on Metal against 3.3 ms on `Flat` (`jaxproof-check timing`); at
+that size tracing, printing and dispatch dominate, so this is not a benchmark.
+The first process after fetching spends about a minute loading the 160 MB
+plugin and warming Metal's shader cache. The plugin prints an absl warning
+that JAX's Apple GPU support is experimental.
+
+`JAXPROOF_DTYPE=f32` runs the same f32 path on any plugin; CI runs it on the
+CPU client, so the f32 printer and shim are checked on Linux too:
+
+| Check, f32 on XLA's CPU client (cloud, 20 seeds) | Worst |
+| --- | --- |
+| round trip | 3.0e-8 |
+| vs `Block.run` | 2.4e-7 |
+| random widths vs `Hlo.eval` | 3.4e-7 |
+| gradients vs the tape | 6.0e-7 |
+| training loss vs the tape, 400 steps | 5.7e-7 |
+| … final weights | 1.3e-4 |
+
 ## Running
 
 ```
@@ -110,8 +160,8 @@ and read back, takes about 4 ms on XLA (2 ms of it printing) against 4–5 ms on
 ## Not yet
 
 - **Other PJRT plugins.** The same shim and printer should drive any PJRT
-  plugin: CUDA (`jax-cuda12-pjrt` ships one), TPU (`libtpu`), Apple's Metal
-  plugin. Only the CPU plugin is checked here.
+  plugin: CUDA (`jax-cuda12-pjrt` ships one), TPU (`libtpu`). Only the CPU
+  plugin (Linux) and Apple's Metal plugin (macOS, below) are checked.
 - **Proved gradients.** The tape itself is checked against finite
   differences, not proved, and so are these programs; a proof that
   `lossAndGrad`'s gradients are the derivative would need Mathlib.

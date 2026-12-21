@@ -17,7 +17,10 @@ run on XLA's CPU client from Lean. Exits non-zero on a failure.
    program, against the same run on the tape.
 
 With `DIR`, writes `DIR/block.mlir`, the printed block at `d = 4, k = 3, h = 5,
-n = 6`. -/
+n = 6`, in the precision the backend runs (f32 on Metal).
+
+`jaxproof-check timing` runs only the timing: the first block (its one compile
+and a run), then the 50 blocks twice, with the executable cached. -/
 
 open ProofFormer ProofFormer.Backend ProofFormer.TensorSuite JaxProof
 
@@ -50,8 +53,23 @@ def widthsCase (seed : Nat) : IO (Float × Float × String) := do
 def main (args : List String) : IO UInt32 := do
   let seeds := (args.head? >>= String.toNat?).getD 200
   let dir := args[1]?
-  let tol : Float := 1e-12
-  IO.println s!"PJRT C API {← apiVersion}, XLA CPU plugin {← pluginPath}"
+  -- Tolerances. In f64 (XLA's CPU client) the only differences are summation
+  -- order. In f32 (Metal) every argument is rounded and every operation is f32,
+  -- against references in f64: 1e-5 relative on the forward checks (about 80
+  -- f32 ulps), 1e-4 on gradients, and for training only that the loss falls
+  -- tenfold and ends within 5% of the tape's (400 f32 steps compound).
+  let f32 ← useF32
+  let tol : Float := if f32 then 1e-5 else 1e-12
+  let gradTol : Float := if f32 then 1e-4 else 1e-11
+  IO.println s!"PJRT C API {← apiVersion}, platform {← platform}, plugin {← pluginPath}, {if f32 then "f32" else "f64"}"
+  if args.head? == some "timing" then
+    let t0 ← IO.monoMsNow
+    let _ ← timeBlock Xla 1
+    let t1 ← IO.monoMsNow
+    IO.println s!"\nfirst block of d=32 k=16 h=64 n=64 on XLA (compile and run): {t1 - t0} ms"
+    for i in [1:3] do
+      IO.println s!"timing {i}, 50 blocks: Flat {← timeBlock Flat 50} ms, XLA {← timeBlock Xla 50} ms"
+    return 0
   let mut ok := true
 
   -- 1. The backend suite.
@@ -61,7 +79,11 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"  softmax rows   {sci r.softmaxSum}"
   IO.println s!"  vs Block.run   {sci r.vsReference}"
   IO.println s!"  equivariance   {sci r.equivariance}"
-  if !r.ok tol then
+  -- In f32 the round trip rounds each entry (all in [-1, 1]) once: at most 2⁻²⁴.
+  let suiteOk := if f32 then
+      r.roundTrip ≤ 5.97e-8 && r.softmaxSum ≤ tol && r.vsReference ≤ tol && r.equivariance ≤ tol
+    else r.ok tol
+  if !suiteOk then
     IO.eprintln "  FAILED"
     ok := false
 
@@ -108,13 +130,13 @@ mutation (ReLU printed with minimum): {caught} of {mutSeeds} seeds caught"
     worstGrad := max worstGrad e
   IO.println s!"\ngradients on XLA vs ProofFormer's tape, {gradSeeds} blocks (d, k ≤ 24, h, n ≤ 32)"
   IO.println s!"  output, loss and every parameter's gradient  {sci worstGrad}  (worst at {worstGradAt})"
-  if worstGrad > 1e-11 then
+  if worstGrad > gradTol then
     IO.eprintln "  FAILED"
     ok := false
   let mut gradCaught := 0
   for s in [0:mutSeeds] do
     let (e, _) ← Check.gradCase s (mutant := true)
-    if e > 1e-11 then gradCaught := gradCaught + 1
+    if e > gradTol then gradCaught := gradCaught + 1
   IO.println s!"  mutation (ReLU printed with minimum): {gradCaught} of {mutSeeds} seeds caught"
   if gradCaught == 0 then
     IO.eprintln "  FAILED: the gradient checks did not notice a wrong printer"
@@ -137,7 +159,10 @@ mutation (ReLU printed with minimum): {caught} of {mutSeeds} seeds caught"
   IO.println s!"  losses agree to {sci worstLoss} relative; final weights to {sci worstW}; XLA run {t1 - t0} ms"
   let first := (xlaLog.head?.map (·.2)).getD 0
   let last := (xlaLog.getLast?.map (·.2)).getD 0
-  if worstLoss > 1e-8 || worstW > 1e-8 || !(last < first / 10) then
+  let tapeLast := (tapeLog.getLast?.map (·.2)).getD 0
+  let trainOk := if f32 then Float.abs (last - tapeLast) ≤ 0.05 * tapeLast
+    else worstLoss ≤ 1e-8 && worstW ≤ 1e-8
+  if !trainOk || !(last < first / 10) then
     IO.eprintln "  FAILED"
     ok := false
 
@@ -156,7 +181,9 @@ mutation (ReLU printed with minimum): {caught} of {mutSeeds} seeds caught"
     let prog := (BlockT.ofBlock (T := Hlo Float) blk).run (Float.sqrt 3)
       (ofDense (T := Hlo Float) (s := [6, 4]) xs)
     IO.FS.createDirAll d
-    IO.FS.writeFile (System.FilePath.mk d / "block.mlir") prog.print.text
+    -- The program as the backend gets it: f32 on Metal.
+    let p := if f32 then prog.print.toF32 else prog.print
+    IO.FS.writeFile (System.FilePath.mk d / "block.mlir") p.text
     IO.println s!"\nwrote {d}/block.mlir"
 
   if ok then

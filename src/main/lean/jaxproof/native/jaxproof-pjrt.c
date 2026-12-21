@@ -1,15 +1,20 @@
-// jaxproof's PJRT shim: compile a StableHLO module and run it on XLA's CPU
-// client, through the PJRT C API, for Lean's FFI (`JaxProof.Xla`).
+// jaxproof's PJRT shim: compile a StableHLO module and run it on a PJRT
+// plugin's client (XLA's CPU client, or Apple's Metal plugin), through the PJRT
+// C API, for Lean's FFI (`JaxProof.Xla`).
 //
-// The plugin (`xla_cpu_pjrt.so`) is loaded with dlopen the first time it is
+// The plugin (`xla_cpu_pjrt.so`, `pjrt_plugin_metal_14.dylib`) is loaded with dlopen the first time it is
 // needed, and stays loaded with one client. Compiled executables are cached by
 // their source text, so a program traced again with other literals (which the
 // printer hoists to arguments) compiles once.
 //
-// Everything is Float64; the arguments and results are row-major FloatArrays.
+// Lean's side is always Float64: the arguments and results are row-major
+// FloatArrays. With `f32` set (Metal has no f64), the program is in f32, and
+// the shim rounds each argument to float on the way in and widens each result
+// on the way out.
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,8 +79,13 @@ static int init(const char *plugin) {
              PJRT_API_MAJOR, PJRT_API_MINOR);
     return 1;
   }
-  PJRT_Plugin_Initialize_Args pi = {.struct_size = PJRT_Plugin_Initialize_Args_STRUCT_SIZE};
-  if (failed(api->PJRT_Plugin_Initialize(&pi), "initialising the plugin")) return 1;
+  // A plugin built against an older API has a shorter function table; only
+  // call what it has.
+  if (api->struct_size > offsetof(PJRT_Api, PJRT_Plugin_Initialize) &&
+      api->PJRT_Plugin_Initialize) {
+    PJRT_Plugin_Initialize_Args pi = {.struct_size = PJRT_Plugin_Initialize_Args_STRUCT_SIZE};
+    if (failed(api->PJRT_Plugin_Initialize(&pi), "initialising the plugin")) return 1;
+  }
   PJRT_Client_Create_Args cc = {.struct_size = PJRT_Client_Create_Args_STRUCT_SIZE};
   if (failed(api->PJRT_Client_Create(&cc), "creating the client")) return 1;
   PJRT_Client_AddressableDevices_Args ad = {
@@ -147,9 +157,9 @@ static int compile(const char *code, size_t len, PJRT_LoadedExecutable **exe, si
 }
 
 // jp_run (plugin code : @& String) (args : @& Array FloatArray)
-//        (dims : @& Array (Array UInt64)) : IO (Array FloatArray)
+//        (dims : @& Array (Array UInt64)) (f32 : UInt8) : IO (Array FloatArray)
 LEAN_EXPORT lean_obj_res jp_run(b_lean_obj_arg plugin, b_lean_obj_arg code, b_lean_obj_arg args,
-                                b_lean_obj_arg dims, lean_obj_arg world) {
+                                b_lean_obj_arg dims, uint8_t f32, lean_obj_arg world) {
   (void)world;
   if (init(lean_string_cstr(plugin))) return io_error(err_buf);
   size_t nargs = lean_array_size(args);
@@ -161,6 +171,7 @@ LEAN_EXPORT lean_obj_res jp_run(b_lean_obj_arg plugin, b_lean_obj_arg code, b_le
     return io_error(err_buf);
 
   PJRT_Buffer **in = calloc(nargs ? nargs : 1, sizeof *in);
+  float **narrow = calloc(nargs ? nargs : 1, sizeof *narrow);
   PJRT_Buffer **out = calloc(nout ? nout : 1, sizeof *out);
   lean_object *result = NULL;
   int bad = 0;
@@ -186,10 +197,17 @@ LEAN_EXPORT lean_obj_res jp_run(b_lean_obj_arg plugin, b_lean_obj_arg code, b_le
       bad = 1;
       break;
     }
+    const void *host = lean_float_array_cptr(a);
+    if (f32) {
+      const double *src = lean_float_array_cptr(a);
+      narrow[i] = malloc((numel ? numel : 1) * sizeof(float));
+      for (size_t j = 0; j < numel; j++) narrow[i][j] = (float)src[j];
+      host = narrow[i];
+    }
     PJRT_Client_BufferFromHostBuffer_Args bh = {
         .struct_size = PJRT_Client_BufferFromHostBuffer_Args_STRUCT_SIZE,
-        .client = client, .data = lean_float_array_cptr(a),
-        .type = PJRT_Buffer_Type_F64, .dims = shape, .num_dims = rank,
+        .client = client, .data = host,
+        .type = f32 ? PJRT_Buffer_Type_F32 : PJRT_Buffer_Type_F64, .dims = shape, .num_dims = rank,
         .host_buffer_semantics = PJRT_HostBufferSemantics_kImmutableUntilTransferCompletes,
         .device = device};
     bad = failed(api->PJRT_Client_BufferFromHostBuffer(&bh), "copying an argument in");
@@ -221,17 +239,27 @@ LEAN_EXPORT lean_obj_res jp_run(b_lean_obj_arg plugin, b_lean_obj_arg code, b_le
                                           .src = out[i]};
       bad = failed(api->PJRT_Buffer_ToHostBuffer(&th), "sizing a result");
       if (bad) break;
-      size_t n = th.dst_size / sizeof(double);
+      size_t n = th.dst_size / (f32 ? sizeof(float) : sizeof(double));
       lean_object *fa = lean_alloc_sarray(sizeof(double), n, n);
-      th.dst = lean_float_array_cptr(fa);
+      float *tmp = f32 ? malloc((n ? n : 1) * sizeof(float)) : NULL;
+      th.dst = f32 ? (void *)tmp : (void *)lean_float_array_cptr(fa);
       th.event = NULL;
       bad = failed(api->PJRT_Buffer_ToHostBuffer(&th), "copying a result out");
       if (!bad) bad = await_event(th.event, "copying a result out");
+      if (f32) {
+        double *dst = lean_float_array_cptr(fa);
+        for (size_t j = 0; j < n; j++) dst[j] = (double)tmp[j];
+        free(tmp);
+      }
       lean_array_set_core(result, i, fa);
     }
   }
 
-  for (size_t i = 0; i < nargs; i++) destroy_buffer(in[i]);
+  for (size_t i = 0; i < nargs; i++) {
+    destroy_buffer(in[i]);
+    free(narrow[i]);
+  }
+  free(narrow);
   for (size_t i = 0; i < nout; i++) destroy_buffer(out[i]);
   free(in);
   free(out);
@@ -249,5 +277,18 @@ LEAN_EXPORT lean_obj_res jp_api_version(b_lean_obj_arg plugin, lean_obj_arg worl
   char buf[64];
   snprintf(buf, sizeof buf, "%d.%d", api->pjrt_api_version.major_version,
            api->pjrt_api_version.minor_version);
+  return lean_io_result_mk_ok(lean_mk_string(buf));
+}
+
+// jp_platform (plugin : @& String) : IO String — the client's platform name
+// ("cpu", "METAL", ...).
+LEAN_EXPORT lean_obj_res jp_platform(b_lean_obj_arg plugin, lean_obj_arg world) {
+  (void)world;
+  if (init(lean_string_cstr(plugin))) return io_error(err_buf);
+  PJRT_Client_PlatformName_Args pn = {.struct_size = PJRT_Client_PlatformName_Args_STRUCT_SIZE,
+                                      .client = client};
+  if (failed(api->PJRT_Client_PlatformName(&pn), "reading the platform name")) return io_error(err_buf);
+  char buf[128];
+  snprintf(buf, sizeof buf, "%.*s", (int)pn.platform_name_size, pn.platform_name);
   return lean_io_result_mk_ok(lean_mk_string(buf));
 }
