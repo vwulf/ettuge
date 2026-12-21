@@ -8,6 +8,7 @@ in Lean and checked, starting on CPU.
 | Byte-level BPE tokenizer | `LMProof.Bpe` | round trip **proved** (`decode_encode`), trained and checked by `lmproof-tok` |
 | safetensors read and write | `LMProof.Safetensors` | tested (`lmproof-st`), against files from Python's `safetensors` both ways |
 | A1 decoder: RMSNorm, RoPE, GQA, SwiGLU | `LMProof.Model` | tested (`lmproof-model`): gradients vs finite differences, causality, RoPE, RMSNorm, GQA |
+| Training on CPU, checkpoint and resume | `LMProof.Train` | tested (`lmproof-train --check`): resume is bit for bit the uninterrupted run |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -103,3 +104,41 @@ vector–Jacobian product. Tested, not proved (floats are opaque to core Lean).
 
 `greedyNext` and `generate` decode by recomputing the window; a KV cache is
 pipeline step 2.
+
+## Training
+
+`lake exe lmproof-train` trains a tokenizer (256 merges) on the corpus, holds out
+the last tenth, and trains a 158,016-parameter A1 model from scratch: 2 layers,
+width 64, 4 query heads on 2 key/value heads of width 16, SwiGLU width 176,
+context 32, batch 8. AdamW (β 0.9/0.95, weight decay 0.1 except on norms),
+gradient clipping at 1, 20 warm-up steps then cosine decay from 3e-3 to 3e-4.
+
+Batch `t` is drawn from a generator seeded by the step number, so a resume needs
+no data-loader state. The checkpoint (`out/checkpoint.safetensors`, every 100
+steps and at the end) is one Float64 safetensors file: the weights under their
+Hugging Face names, AdamW's moments as `optimizer.m.*` and `optimizer.v.*`, and
+the step, model and training settings and the tokenizer's merges as metadata.
+`--resume <file>` refuses a checkpoint whose model, settings or tokenizer differ
+from the run asked for.
+
+A 600-step run on the default corpus (14,575 training tokens, 1,620 held out),
+on one core of the cloud container, at about 0.49 s per step (4 min 52 s):
+
+| step | 0 | 100 | 200 | 300 | 400 | 500 | 600 |
+|---|---|---|---|---|---|---|---|
+| held-out loss | 6.27 | 4.87 | 4.56 | 4.52 | 4.30 | 4.29 | 4.26 |
+
+Uniform over 512 tokens is 6.24. The training loss ends at 2.85, so the model is
+memorising a corpus this small, as expected. Its greedy continuation of "The Lean
+stack" is English-shaped but not sense ("… the stack is the seams are allib").
+
+`lmproof-train --check` (CI, about 4 s) trains a smaller model 40 steps straight,
+and again 20 steps, saves, loads and trains 20 more: weights, AdamW moments and all
+40 losses agree bit for bit. It also checks that held-out loss falls and that
+checkpoints for another model, other settings or another tokenizer are refused.
+
+**Against Hugging Face's Llama.** `scripts/llama-numpy.py` is
+`LlamaForCausalLM`'s forward pass transcribed in numpy. On the 600-step checkpoint,
+`lmproof-train --steps 600 --resume out/checkpoint.safetensors --logits out/logits.safetensors`
+and the script agree to 8.9e-15 on 23 tokens (logits up to 9.9). Run by hand;
+loading a real public checkpoint and matching PyTorch is pipeline step 2.
