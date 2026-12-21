@@ -1,0 +1,225 @@
+import Lean.Data.Json
+
+/-!
+# safetensors read and write (Roadmap 6, pipeline step 1)
+
+[safetensors](https://github.com/huggingface/safetensors) is the checkpoint format
+of Hugging Face models: an 8-byte little-endian header length `N`, then `N` bytes
+of JSON, then the raw tensor data.
+
+```
+{"__metadata__": {"step": "120"},
+ "model.norm.weight": {"dtype": "F32", "shape": [64], "data_offsets": [0, 256]}, …}
+```
+
+`data_offsets` are byte ranges into the data that follows the header. Values are
+little-endian. This module reads `F64`, `F32`, `BF16` and `F16` into `Float`
+(Float64) arrays and writes `F64`, `F32` and `BF16`. It checks what the format's
+own reader checks: the header length, that every tensor's byte range matches its
+shape and dtype, and that the ranges tile the data with no gaps or overlaps.
+
+Tested rather than proved: the work is byte shuffling and IEEE conversions, which
+core Lean treats as opaque. `lmproof-st` round-trips seeded tensors and reads a
+fixture written by the Python `safetensors` package (`test/fixture.safetensors`,
+made by `scripts/make-fixture.py`).
+
+Core Lean only.
+-/
+
+namespace LMProof.Safetensors
+
+open Lean (Json)
+
+inductive DType where
+  | f64 | f32 | bf16 | f16
+  deriving BEq, Repr, Inhabited
+
+def DType.name : DType → String
+  | .f64 => "F64" | .f32 => "F32" | .bf16 => "BF16" | .f16 => "F16"
+
+def DType.ofName? : String → Option DType
+  | "F64" => some .f64 | "F32" => some .f32 | "BF16" => some .bf16 | "F16" => some .f16
+  | _ => none
+
+def DType.bytes : DType → Nat
+  | .f64 => 8 | .f32 => 4 | .bf16 => 2 | .f16 => 2
+
+/-- A tensor: a dtype it is stored as, a shape, and its values in row-major
+order, held as Float64 whatever the dtype. -/
+structure Tensor where
+  dtype : DType
+  shape : List Nat
+  data : FloatArray
+
+instance : Inhabited Tensor := ⟨⟨.f64, [], .empty⟩⟩
+
+def numel (shape : List Nat) : Nat := shape.foldr (· * ·) 1
+
+/-! ## Scalars to and from bytes -/
+
+def pushLE (out : ByteArray) (x : UInt64) (k : Nat) : ByteArray := Id.run do
+  let mut out := out
+  for i in [0:k] do
+    out := out.push (x >>> (8 * i).toUInt64).toUInt8
+  return out
+
+def readLE (bs : ByteArray) (off k : Nat) : UInt64 := Id.run do
+  let mut x : UInt64 := 0
+  for i in [0:k] do
+    x := x ||| ((bs.get! (off + i)).toUInt64 <<< (8 * i).toUInt64)
+  return x
+
+/-- Float32 bits to bfloat16 bits, rounding to nearest even (what torch does). -/
+def bf16OfF32Bits (b : UInt32) : UInt16 :=
+  if (b &&& 0x7fffffff) > 0x7f800000 then 0x7fc0  -- NaN stays a quiet NaN
+  else ((b + (0x7fff : UInt32) + ((b >>> 16) &&& (1 : UInt32))) >>> 16).toUInt16
+
+/-- IEEE half precision bits to a Float. -/
+def f16ToFloat (h : UInt16) : Float :=
+  let sign : Float := if h &&& 0x8000 != 0 then -1 else 1
+  let e := ((h >>> 10) &&& 0x1f).toNat
+  let m := (h &&& 0x3ff).toNat.toFloat
+  if e == 0 then sign * m * Float.ofScientific 1 true 0 / 16777216  -- m · 2⁻²⁴
+  else if e == 31 then (if m == 0 then sign / 0 else (0 : Float) / 0)
+  else sign * (1 + m / 1024) * Float.pow 2 (e.toFloat - 15)
+
+def encodeValue (out : ByteArray) : DType → Float → ByteArray
+  | .f64, x => pushLE out x.toBits 8
+  | .f32, x => pushLE out x.toFloat32.toBits.toUInt64 4
+  | .bf16, x => pushLE out (bf16OfF32Bits x.toFloat32.toBits).toUInt64 2
+  | .f16, _ => out  -- not written; `save` refuses F16
+
+def decodeValue (bs : ByteArray) (off : Nat) : DType → Float
+  | .f64 => Float.ofBits (readLE bs off 8)
+  | .f32 => (Float32.ofBits (readLE bs off 4).toUInt32).toFloat
+  | .bf16 => (Float32.ofBits ((readLE bs off 2).toUInt32 <<< 16)).toFloat
+  | .f16 => f16ToFloat (readLE bs off 2).toUInt16
+
+/-- The value as it will be read back after a round trip through `dtype`. -/
+def roundTo (dtype : DType) (x : Float) : Float :=
+  decodeValue (encodeValue .empty dtype x) 0 dtype
+
+/-! ## Writing -/
+
+/-- Serialize tensors (stored in the order given) and string metadata. The header
+is padded with spaces to a multiple of 8 bytes, as the Python writer does, so the
+data is aligned. -/
+def serialize (tensors : List (String × Tensor)) (metadata : List (String × String) := []) :
+    Except String ByteArray := do
+  let mut entries : List (String × Json) := []
+  let mut data := ByteArray.empty
+  for (name, t) in tensors do
+    if t.dtype == .f16 then throw s!"{name}: writing F16 is not supported"
+    if t.data.size != numel t.shape then
+      throw s!"{name}: {t.data.size} values for shape {t.shape}"
+    let start := data.size
+    for x in t.data do
+      data := encodeValue data t.dtype x
+    entries := entries ++ [(name, Json.mkObj [
+      ("dtype", Json.str t.dtype.name),
+      ("shape", Json.arr (t.shape.map (fun n : Nat => (n : Json))).toArray),
+      ("data_offsets", Json.arr #[(start : Json), (data.size : Json)])])]
+  let metaEntry := if metadata.isEmpty then [] else
+    [("__metadata__", Json.mkObj (metadata.map fun (k, v) => (k, Json.str v)))]
+  let header := (Json.mkObj (metaEntry ++ entries)).compress
+  let hb := header.toUTF8
+  let pad := (8 - hb.size % 8) % 8
+  let hb := (List.replicate pad (32 : UInt8)).foldl ByteArray.push hb
+  return pushLE .empty hb.size.toUInt64 8 ++ hb ++ data
+
+def save (path : System.FilePath) (tensors : List (String × Tensor))
+    (metadata : List (String × String) := []) : IO Unit := do
+  match serialize tensors metadata with
+  | .ok bs => IO.FS.writeBinFile path bs
+  | .error e => throw (IO.userError e)
+
+/-! ## Reading -/
+
+structure File where
+  /-- Tensors in the order of their data, which is the order they were written. -/
+  tensors : Array (String × Tensor)
+  metadata : List (String × String)
+
+def File.get? (f : File) (name : String) : Option Tensor :=
+  (f.tensors.find? (·.1 == name)).map (·.2)
+
+def File.meta? (f : File) (key : String) : Option String :=
+  (f.metadata.find? (·.1 == key)).map (·.2)
+
+private def natOf (j : Json) : Except String Nat := do
+  match j.getNat? with
+  | .ok n => pure n
+  | .error _ => throw s!"expected a natural number, got {j.compress}"
+
+def parse (bs : ByteArray) : Except String File := do
+  if bs.size < 8 then throw "file shorter than its 8-byte header length"
+  let n := (readLE bs 0 8).toNat
+  if n > 100000000 then throw s!"header length {n} is over 100 MB"
+  if 8 + n > bs.size then throw s!"header length {n} runs past the end of the file"
+  let headerBytes := bs.extract 8 (8 + n)
+  let some header := String.fromUTF8? headerBytes | throw "header is not UTF-8"
+  let json ← Json.parse header
+  let .ok fields := json.getObj? | throw "header is not a JSON object"
+  let dataStart := 8 + n
+  let dataLen := bs.size - dataStart
+  let mut metadata := []
+  let mut ranges : Array (Nat × Nat × String × DType × List Nat) := #[]
+  for ⟨key, v⟩ in fields.toArray do
+    if key == "__metadata__" then
+      let .ok m := v.getObj? | throw "__metadata__ is not an object"
+      for ⟨k, s⟩ in m.toArray do
+        let .ok s := s.getStr? | throw s!"metadata {k} is not a string"
+        metadata := metadata ++ [(k, s)]
+      continue
+    let .ok dn := (v.getObjVal? "dtype" >>= Json.getStr?) | throw s!"{key}: no dtype"
+    let some dt := DType.ofName? dn | throw s!"{key}: unsupported dtype {dn}"
+    let .ok shapeJ := (v.getObjVal? "shape" >>= Json.getArr?) | throw s!"{key}: no shape"
+    let shape ← shapeJ.toList.mapM natOf
+    let .ok offs := (v.getObjVal? "data_offsets" >>= Json.getArr?) | throw s!"{key}: no data_offsets"
+    let #[b, e] := offs | throw s!"{key}: data_offsets is not a pair"
+    let b ← natOf b
+    let e ← natOf e
+    if e < b || e > dataLen then throw s!"{key}: data_offsets [{b}, {e}] out of range"
+    if e - b != numel shape * dt.bytes then
+      throw s!"{key}: {e - b} bytes for shape {shape} in {dn}"
+    ranges := ranges.push (b, e, key, dt, shape)
+  let sorted := ranges.qsort (fun x y => x.1 < y.1 || (x.1 == y.1 && x.2.1 < y.2.1))
+  let mut pos := 0
+  let mut tensors := #[]
+  for (b, e, key, dt, shape) in sorted do
+    if b != pos then throw s!"{key}: data starts at {b}, expected {pos} (gap or overlap)"
+    let mut data := FloatArray.emptyWithCapacity (numel shape)
+    for i in [0:numel shape] do
+      data := data.push (decodeValue bs (dataStart + b + i * dt.bytes) dt)
+    tensors := tensors.push (key, ⟨dt, shape, data⟩)
+    pos := e
+  if pos != dataLen then throw s!"{dataLen - pos} bytes of data belong to no tensor"
+  return { tensors, metadata }
+
+def load (path : System.FilePath) : IO File := do
+  match parse (← IO.FS.readBinFile path) with
+  | .ok f => return f
+  | .error e => throw (IO.userError s!"{path}: {e}")
+
+/-! ## Checks that run while this file compiles -/
+
+#guard roundTo .f32 0.1 == (0.1 : Float).toFloat32.toFloat
+#guard roundTo .bf16 1.0 == 1.0 && roundTo .bf16 (-2.5) == -2.5
+#guard roundTo .bf16 1.00390625 == 1.0      -- 1 + 2⁻⁸ is a tie: rounds to even
+#guard roundTo .bf16 1.01171875 == 1.015625 -- 1 + 3·2⁻⁸ is a tie: rounds to even
+#guard f16ToFloat 0x3c00 == 1.0 && f16ToFloat 0xc000 == -2.0 && f16ToFloat 0x0001 == 5.960464477539063e-8
+#guard f16ToFloat 0x7bff == 65504.0
+
+private def tiny : List (String × Tensor) :=
+  [("a", ⟨.f64, [2, 2], ⟨#[1, -2, 3.25, 1e-300]⟩⟩), ("b", ⟨.f32, [3], ⟨#[0.5, 2, -8]⟩⟩),
+   ("c", ⟨.bf16, [], ⟨#[3]⟩⟩)]
+
+#guard match serialize tiny [("k", "v")] >>= parse with
+  | .ok f => f.tensors.map (fun (n, t) => (n, t.shape, t.data.toList)) ==
+      #[("a", [2, 2], [1, -2, 3.25, 1e-300]), ("b", [3], [0.5, 2, -8]), ("c", [], [3])] &&
+      f.meta? "k" == some "v"
+  | .error _ => false
+#guard match serialize tiny with | .ok bs => (readLE bs 0 8).toNat % 8 == 0 | .error _ => false
+#guard (serialize [("x", ⟨.f32, [2], ⟨#[1]⟩⟩)]).toOption.isNone
+
+end LMProof.Safetensors
