@@ -19,6 +19,9 @@
 %   \nm{name}        -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
 \newcommand\gh{https://github.com/vwulf/ettuge/blob/80cd917c1fb0061698ae8aae2b88e84f67fe76cb/src/main/lean/}
+% The Metal section (\cref{sec:metal}) links to the commit that added the f32 path.
+\newcommand\ghm{https://github.com/vwulf/ettuge/blob/a5b4c0b78b17255c2c7c28053736c3e3f3a066d0/src/main/lean/jaxproof/}
+\newcommand\mtl[2]{\href{\ghm #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
@@ -66,7 +69,8 @@ block's reverse pass, written out in the same fragment, runs on XLA as one
 program with the forward pass, and agrees with ProofFormer's tape to
 $7.8\times10^{-16}$; a whole AdamW step over a batch is one compiled program,
 and 400 steps of training on XLA follow the tape's run to $3.4\times10^{-16}$
-in the loss. The paper says which link is proved, which is tested, and what
+in the loss. The same programs run in \verb|f32| on Apple's GPU through
+Metal's PJRT plugin, within $3.1\times10^{-7}$. The paper says which link is proved, which is tested, and what
 neither covers.
 \end{abstract}
 
@@ -484,6 +488,73 @@ takes about 160\,ms at this size, with 16 sequences traced into one program;
 the time has not been broken down, and this is a check, not a benchmark.
 
 %=============================================================================
+\section{Apple's GPU, through Metal's PJRT plugin}\label{sec:metal}
+%=============================================================================
+
+The shim speaks PJRT, so another device is another plugin. Apple publishes
+one for its GPUs, \texttt{pjrt\_plugin\_metal\_14.dylib} in the
+\texttt{jax-metal} wheel (0.1.1, MIT licence), which JAX loads on a Mac. On
+macOS the fetch script takes the plugin from that wheel, pinned by its
+SHA-256, and builds the shim as a dynamic library; nothing else changes on
+the Lean side but the plugin's path (\mtl{JaxProof/Xla.lean}{45}).
+
+\paragraph{No \texttt{f64}.} Metal has no 64-bit floats, and the plugin
+rejects an \verb|f64| program. The printed text is rewritten to \verb|f32|
+(\nm{Printed.toF32}, \mtl{JaxProof/StableHLO.lean}{170}): every type in it is a
+\verb|tensor<...xf64>| and its only constants are zeros, so the rewrite
+changes the element types and the zeros' width and nothing else; a
+\verb|#guard| pins the \verb|f32| text of the row softmax. The program, and
+so \cref{thm:block}, are unchanged: only the arithmetic XLA does it in is
+narrower. The shim rounds each \nm{Float} argument to \verb|f32| on the way
+in and widens each result on the way out (\mtl{native/jaxproof-pjrt.c}{201}).
+A Metal plugin, or \verb|JAXPROOF_DTYPE=f32| on any plugin, selects this
+path (\mtl{JaxProof/Xla.lean}{52}); CI runs it on the CPU client too, so the
+\verb|f32| printer and shim are checked on Linux on every change.
+
+The plugin is older than the header the shim is built against (PJRT C API
+0.47 against 0.81). The API grows by appending to its table of functions, so
+the shim calls only functions inside the table the plugin reports, and skips
+\verb|PJRT_Plugin_Initialize| if it is not there
+(\mtl{native/jaxproof-pjrt.c}{84}).
+
+\paragraph{Tolerances.} The references stay in \texttt{Float64}, so in
+\verb|f32| every check carries rounding: the round trip must be within
+$2^{-24}$ (each entry, in $[-1,1]$, is rounded once), the forward checks
+within $10^{-5}$ relative, the gradients within $10^{-4}$, and the training
+run must lower the loss tenfold and end within 5\% of the tape's loss.
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+Check, \texttt{f32} on Metal, Apple M1 (200 seeds) & worst\\
+\midrule
+Round trip & $3.0\times10^{-8}$\\
+Rows of \nm{softmaxRows} sum to 1 & $1.3\times10^{-7}$\\
+Block vs \nm{Block.run}; reversed tokens & $2.4\times10^{-7}$\\
+Random widths, XLA vs \nm{Hlo.eval} and vs \nm{Flat} & $3.1\times10^{-7}$\\
+Gradients vs the tape (200 blocks) & $2.1\times10^{-7}$\\
+Printer mutant caught, forward and gradients & 24 and 24 of 24\\
+Training, 400 AdamW steps: loss vs the tape & $4.8\times10^{-7}$\\
+\quad final weights & $1.3\times10^{-4}$\\
+\bottomrule
+\end{tabular}
+\caption{XLA on Apple's GPU through the Metal plugin (macOS 15.4.1, PJRT
+platform \texttt{METAL}), against the proved block and the tape.}\label{tab:metal}
+\end{table}
+
+Every check passes, and the plugin compiled every operation of the fragment,
+including \verb|compare| and \verb|select| and both \verb|reduce|s. The
+errors are those of \verb|f32| rounding, a few units in the last place of
+entries of order one. The final weights differ more because 400 steps
+compound each step's rounding, as in \cref{sec:grad} at \verb|f64|; the
+losses along the run agree to $4.8\times10^{-7}$ and fall from 2.22 to
+0.0205 on both. A warm block at $d=32$, $k=16$, $h=64$ on 64 tokens takes
+about 6\,ms on Metal against 3.3\,ms on \nm{Flat}; at that size tracing,
+printing and dispatch dominate. The first process after fetching spends
+about a minute loading the 160\,MB plugin and warming Metal's shader cache.
+
+%=============================================================================
 \section{What is proved and what is tested}\label{sec:proved}
 %=============================================================================
 
@@ -497,6 +568,7 @@ Program shapes fit StableHLO's operand rules & type checked & \nm{Hlo}\\
 Traced program means \nm{Block.run}, any $\alpha$ & proved & \cref{thm:block}\\
 Printer prints each constructor as its operation & read, \verb|#guard|, mutation & \cref{sec:print,sec:checks}\\
 XLA computes \nm{eval} on \texttt{Float} & tested, 500 seeds & \cref{tab:checks}\\
+\quad and in \texttt{f32} on Apple's GPU & tested, 200 seeds & \cref{tab:metal}\\
 Gradient program's output is \nm{Block.run} & proved & \nm{eval\_lossAndGrad\_y}\\
 Gradient program's gradients are the tape's & tested, 200 blocks & \cref{tab:grad}\\
 The tape's gradients are the derivative & tested, finite differences & \cite{torchproof}\\
@@ -518,10 +590,9 @@ printer is faithful to it is possible in principle; here it is tested.
 %=============================================================================
 
 \begin{description}[nosep,font=\normalfont\itshape]
-\item[Other devices.] The shim speaks PJRT, not XLA's CPU client in
-  particular, so the same printer and shim should drive XLA's CUDA plugin,
-  TPUs and other PJRT plugins. Only the CPU plugin is checked here, and it is
-  published for Linux only; on a Mac it would have to be built from source.
+\item[Other devices.] The same printer and shim drive XLA's CPU client and
+  Apple's Metal plugin (\cref{sec:metal}); XLA's CUDA plugin and TPUs should
+  work the same way, but are not checked here.
 \item[Proved gradients.] The backward pass of \cref{sec:grad} is tested
   against the tape, and the tape against central finite differences and
   torch's autograd; neither is proved to be the derivative. A proof would
@@ -530,8 +601,9 @@ printer is faithful to it is possible in principle; here it is tested.
   from the forward one by a source transformation on \nm{Hlo}, as JAX does,
   and prove the transformation once, instead of writing one block's
   reverse pass by hand.
-\item[Precision.] Everything is \verb|f64|. A \verb|bf16| or \verb|f32| path
-  would need tolerances like tileproof's Metal checks.
+\item[Precision.] The CPU runs are \verb|f64| and the Metal runs \verb|f32|
+  (\cref{sec:metal}). A \verb|bf16| path would need its own tolerances, and
+  neither narrower path has a rounding analysis behind its tolerances.
 \item[Kernels.] tileproof's tile IR could also print StableHLO, as a loop over
   programs with dynamic slices, but that is not how XLA wants to see a
   computation; the whole-array trace is.
