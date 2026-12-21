@@ -19,6 +19,9 @@
 % ---------------------------------------------------------------------------
 \newcommand\gh{https://github.com/vwulf/ettuge/blob/2fce08a13bbd4e6174d36740ef783d40d4c7d1dc/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+% Links for the whole-kernel proofs (\cref{sec:exact}), pinned to the commit that added them.
+\newcommand\ghx{https://github.com/vwulf/ettuge/blob/210f74d0c222844a395964a97d4a3c511ba5a362/src/main/lean/}
+\newcommand\srx[2]{\href{\ghx #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
 
@@ -78,7 +81,11 @@ references to $1.3\times10^{-6}$ or better. The one
 algorithmic idea in the kernels that is not a loop over indices, the online
 softmax of fused attention, is proved over $\mathbb{R}$ with Mathlib: whatever
 shifts the blocks use, the result is the softmax average, and with the running
-maximum no factor exceeds one. The paper says which properties are proved,
+maximum no factor exceeds one. With the interpreter made total and generic
+in its scalars, the three linear kernels of the block are proved, for every
+shape and block size and over any scalars with exact arithmetic, to compute
+exactly what jaxproof's StableHLO programs for the same operations compute.
+The paper says which properties are proved,
 which are tested, and what neither covers.
 \end{abstract}
 
@@ -124,6 +131,9 @@ The paper's contributions:
   launcher, checked on an Apple GPU (\cref{sec:metal}).
 \item A Mathlib proof that the online softmax computes softmax
   (\cref{sec:softmax}).
+\item Whole-kernel proofs: over exact arithmetic, the block's three linear
+  kernels compute the StableHLO programs jaxproof runs on XLA
+  (\cref{sec:exact}).
 \end{enumerate}
 The proofs were written after the code, by reading what each kernel relies
 on: that masked lanes are harmless, that programs never write the same place,
@@ -727,6 +737,104 @@ All nine theorems depend only on the standard axioms \nm{propext},
 \verb|#print axioms|.
 
 %=============================================================================
+\section{Whole kernels, over exact arithmetic}\label{sec:exact}
+%=============================================================================
+
+The theorems so far are about the pieces every kernel is made of. To state
+one about a kernel's output, the interpreter has to be a function Lean can
+reason about, and its arithmetic has to be one in which a blocked sum is the
+plain sum. Both changes were made without changing what the checks run.
+
+\paragraph{A total, generic interpreter.} The interpreter now runs over any
+scalar type with the operations the IR names
+(\nm{Scalar}, \srx{tileproof/TileProof/Interp.lean}{39}: $+,-,\times,/$, a
+comparison, $\exp$, $\sqrt{\cdot}$, zero and the reading of a float
+literal). \texttt{Float} is one instance, and the names every caller used
+(\nm{Mat}, \nm{Tile}, \nm{Env}, \nm{Arg}) are its abbreviations. A loop
+\texttt{for j in range(lo, hi, step)} is a fold over
+$t<\lceil(hi-lo)/step\rceil$ with $j=lo+t\cdot step$, which is what the
+\texttt{while} loop it replaces did, and statements recurse structurally
+(\srx{tileproof/TileProof/Interp.lean}{269}), so \nm{Kernel.run} is total.
+As with the store rewrite of \cref{sec:semantics}, the evidence that the
+proved function is the tested one is that nothing changed: the 500-seed
+checks, the gallery and all 384 printed cases came out bit for bit as before.
+
+\paragraph{Exact arithmetic.} \nm{Exact}
+(\srx{tileproof/TileProof/Exact.lean}{25}) asks that $+$ be associative and
+commutative with unit $0$, that $\times$ be commutative with $0$ absorbing,
+and that the literal \texttt{0.0} read as $0$. The integers and the
+rationals obey these; \texttt{Float} does not.
+
+\begin{theorem}[the linear kernels, \srx{tileproof/TileProof/KernelsExact.lean}{310},
+\srx{tileproof/TileProof/KernelsExact.lean}{384},
+\srx{tileproof/TileProof/KernelsExact.lean}{400}]
+Let the scalars be \nm{Exact}, $BM,BN,BK>0$, and $x$, $w$, $b$, $res$ be
+matrices of shapes $N\times I$, $O\times I$, $1\times O$ and $N\times O$.
+Then \nm{linear}, \nm{linearBiasRelu} and \nm{linearBiasRes}, run with block
+sizes $BM\times BN\times BK$, succeed, and for every $r<N$, $c<O$ the output
+holds
+\[
+\textstyle\sum_{l<I} x_{rl}\,w_{cl},\qquad
+\mathrm{relu}\bigl(\sum_{l<I} x_{rl}\,w_{cl}+b_{0c}\bigr),\qquad
+\bigl(\sum_{l<I} x_{rl}\,w_{cl}+b_{0c}\bigr)+res_{rc}
+\]
+respectively, the sum running from $l=0$ upwards.
+\end{theorem}
+\begin{proof}
+Four steps, each a lemma. (1) The inner loop leaves in the accumulator, at
+lane $(i,j)$ of program $(p_0,p_1)$, the blocked sum
+$\sum_{s<\lceil I/BK\rceil}\sum_{l<BK} x_{p_0BM+i,\,s\,BK+l}\,w_{p_1BN+j,\,s\,BK+l}$
+(\nm{loop\_fold}, \nm{accLoop\_exec}), by induction over the iterations, with
+the lemmas of \cref{sec:semantics} for each load and a predicate \nm{Rep}
+($t$ is $r\times c$ with entry $(i,j)$ equal to $f(i,j)$) carried through
+broadcasting, $ab^\top$ and the elementwise operations. (2) That is the
+plain sum (\nm{blocked\_eq\_flat}): regrouping a sum of
+$\lceil I/BK\rceil\cdot BK$ terms into blocks needs associativity, and the
+terms with $l\ge I$ are $0\cdot w=0$ because $x$'s masked reads give $0$
+(\nm{read\_of\_not\_lt}). (3) One program stores, into its own block of the
+output, a tile that holds the specification at its entries
+(\nm{linear\_program}). (4) A grid of such programs leaves the
+specification everywhere (\nm{runGrid\_tiled},
+\srx{tileproof/TileProof/KernelsExact.lean}{266}): the whole grid is one
+sequence of writes, entry $(r,c)$ is written by program
+$(\lfloor r/BM\rfloor,\lfloor c/BN\rfloor)$ (\nm{covered\_once}), and every
+write to it carries the same value, so \nm{foldl\_writes\_read} applies.
+\end{proof}
+
+Nothing is assumed about the shapes: partial blocks at every edge, a block
+larger than the matrix, $I<BK$ and $I=0$ are all covered.
+
+\paragraph{The same programs as jaxproof.} jaxproof \cite{jaxproof} traces the
+ProofFormer block to \nm{Hlo}, a shape-typed fragment of StableHLO, and runs
+it on XLA; its backend writes \nm{linear} $w\,x$ as
+\verb|transpose (dotNT w x)|, \nm{addBias} as \verb|add x (bcastRow b)| and
+\nm{relu} as \verb|max a (splat 0)|. tileproof now compiles jaxproof's
+\texttt{Hlo.lean} and states the theorem against those programs, over the
+same scalars (\srx{tileproof/TileProof/AgainstHlo.lean}{82},
+\srx{tileproof/TileProof/AgainstHlo.lean}{96},
+\srx{tileproof/TileProof/AgainstHlo.lean}{116}): the kernels' outputs, as
+dense tensors, are
+\[
+\nm{Hlo.eval}\bigl(\nm{linear}\ w\ x\bigr),\quad
+\nm{Hlo.eval}\bigl(\nm{relu}(\nm{addBias}(\nm{linear}\ w\ x)\ b)\bigr),\quad
+\nm{Hlo.eval}\bigl(\nm{add}\ res\ (\nm{addBias}(\nm{linear}\ w\ x)\ b)\bigr).
+\]
+The last is the residual step of the block's MLP as \nm{BlockT.run} writes
+it. From the previous theorem the remaining steps are
+$\nm{Vec.sumFn}=\nm{sumTo}$, $x_{rl}w_{cl}=w_{cl}x_{rl}$ and, for the
+residual, $(a+b)+r=r+(a+b)$; $\mathrm{relu}$ is the interpreter's on both
+sides. All three theorems use only \nm{propext}, \nm{Classical.choice} and
+\nm{Quot.sound}, which the build checks with \verb|#print axioms|, and a
+build-time \verb|#guard| runs \nm{linearBiasRes} on the integers at ragged
+shapes and compares with \nm{Hlo.eval} exactly.
+
+On \texttt{Float} the kernel adds in blocks and XLA in an order of its own, so
+the two sides agree only to rounding, which is what \cref{sec:kernels} and
+jaxproof's checks measure. \nm{attentionRes} is not yet covered: its online
+softmax needs $\exp(a+b)=\exp a\exp b$, division and $-\infty$, which
+\cref{sec:softmax} has over $\mathbb{R}$ but \nm{Exact} does not ask for.
+
+%=============================================================================
 \section{What is proved and what is tested}\label{sec:proved}
 %=============================================================================
 
@@ -741,6 +849,7 @@ Distinct lanes write distinct entries & proved & \nm{offset\_inj}\\
 Grid and loops cover each index once & proved & \nm{covered\_once}, \nm{range\_covers}\\
 Loads read the entry or 0; stores only their block & proved & \texttt{Semantics.lean}\\
 Online softmax computes softmax; no factor $>1$ & proved over $\mathbb{R}$ & \texttt{OnlineSoftmax.lean}\\
+The three linear kernels $=$ jaxproof's \nm{Hlo} & proved, exact arithmetic & \cref{sec:exact}\\
 Names and shapes of a kernel & checked at build time & \nm{tile\_kernel}, 11 pinned errors\\
 Each kernel's values vs its reference & tested, 500 seeds & \cref{tab:farm}\\
 The printed Triton does what the interpreter does & tested, 384 cases, CPU & \cref{tab:farm}\\
@@ -757,9 +866,10 @@ The emitters are not verified. The argument that \nm{offset\_lt} covers a
 printed kernel is that each emitter prints the address and the mask from the
 same block and shape that \nm{Mat.read} uses, which is a reading of code
 (178 lines for Triton, one function, \nm{blockLane}, for Metal), backed by
-the Triton and Metal runs. The interpreter's statement and kernel
-runners are \verb|partial| functions, so there is no theorem about a whole
-kernel's output; the theorems are about the pieces every kernel is made of.
+the Triton and Metal runs. The interpreter is total, and three of the four
+block kernels have whole-output theorems over exact arithmetic
+(\cref{sec:exact}); \nm{attentionRes} and the farm have theorems only about
+their pieces.
 
 %=============================================================================
 \section{Limitations and next steps}\label{sec:limits}
@@ -774,10 +884,11 @@ kernel's output; the theorems are about the pieces every kernel is made of.
   so matrices are limited to $2^{31}$ entries ($2^{32}$ in the Metal printer,
   which uses \verb|uint|). The bounds theorem is over $\mathbb{N}$ and does
   not see this.
-\item[Values.] Nothing connects a whole kernel's \texttt{Float} result to a
-  real-number specification. Doing so would need a total semantics of
-  statements and a rounding model; the online softmax theorem is the
-  algorithmic part of that, without the rounding.
+\item[Values.] The linear kernels' outputs are proved over exact arithmetic,
+  and \nm{attentionRes} is next: it needs the exponential's laws and
+  $-\infty$, as in \cref{sec:softmax}. Nothing yet connects a
+  \texttt{Float} result to a real-number specification; that needs a
+  rounding model on top of the exact theorems.
 \item[The emitters.] A proof would relate the printed program's semantics to
   the interpreter's, which needs a model of Triton's own semantics; for the
   TTIR printer that model would be of MLIR dialects rather than Python.
@@ -843,6 +954,9 @@ by Lean; the prose is not.
   \url{https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf}
 \bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
   Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
+\bibitem{jaxproof} V.~Srinivasan. \emph{jaxproof: a Transformer Block Traced
+  to StableHLO and Run on XLA from Lean, with No Python}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/jaxproof-paper.pdf}
 \bibitem{triton} P.~Tillet, H.~T.~Kung and D.~Cox. Triton: an intermediate
   language and compiler for tiled neural network computations. \emph{MAPL},
   2019.

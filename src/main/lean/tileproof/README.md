@@ -46,12 +46,34 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   online softmax of `attentionRes` and `softmaxLoop`, written over ℝ, computes
   softmax whatever shifts the blocks use, and with the running maximum never
   exponentiates a positive number.
-- `TileProof/Interp.lean`: the interpreter. `Mat` carries the proof that its
-  buffer holds `rows * cols` floats, and `Mat.read` and `Mat.write`, the only
-  functions that touch a buffer, index it with `offset_lt`. So the type checker
-  has accepted every memory access the interpreter can make. A masked-off lane
-  reads `0` and writes nothing (`read_of_not_lt`, `write_of_not_lt`), as
-  `tl.load(…, mask, other=0.0)` and `tl.store(…, mask)` do.
+- `TileProof/Interp.lean`: the interpreter, total (loops run
+  `cdiv (hi - lo) step` iterations, statements recurse structurally) and
+  generic in the scalar type: anything with the operations the IR names
+  (`Scalar`: `+ - * /`, a comparison, `exp`, `sqrt`, zero, float literals).
+  `Float` is the instance every check runs (`Mat`, `Tile`, `Env`, `Mem`, `Arg`
+  are its versions); the 500-seed checks, the gallery and all 384 printed
+  cases came out bit for bit the same after the change. `MatOf` carries the
+  proof that its buffer holds `rows * cols` entries, and `read` and `write`,
+  the only functions that touch a buffer, index it with `offset_lt`. So the
+  type checker has accepted every memory access the interpreter can make. A
+  masked-off lane reads `0` and writes nothing (`read_of_not_lt`,
+  `write_of_not_lt`), as `tl.load(…, mask, other=0.0)` and `tl.store(…, mask)` do.
+- `TileProof/Exact.lean`, `TileProof/KernelsExact.lean`,
+  `TileProof/AgainstHlo.lean`: **whole kernels, proved.** Over any scalar type
+  with exact arithmetic (`Exact`: `+` associative and commutative with unit
+  `0`, `*` commutative with `0` absorbing), `linear`, `linearBiasRelu` and
+  `linearBiasRes` compute `x Wᵀ`, `relu(x Wᵀ + b)` and `res + (x Wᵀ + b)`
+  at every entry, for every shape and every block size (`linear_run`, …):
+  the inner loop leaves the blocked sum in the accumulator, the blocks past
+  the inner dimension add the masked zeros, and every output entry is stored
+  by its owner program with that value. `AgainstHlo` states the same results
+  against [jaxproof](../jaxproof)'s `Hlo` programs for those operations, the
+  ones it runs on XLA: `MatOf.dense out N O = Hlo.eval (linear w x)`, and so
+  on (`linear_eq_hlo`, `linearBiasRelu_eq_hlo`, `linearBiasRes_eq_hlo`; the
+  build pins their axioms with `#print axioms`). A `#guard` runs
+  `linearBiasRes` on the integers at ragged shapes and compares with
+  `Hlo.eval` exactly. On `Float` the kernel and XLA add in different orders,
+  so there the agreement stays tested.
 - `TileProof/Triton.lean`: the emitter. A block access prints the same address
   and mask as `Mat.read`; every other operation goes to its own line. Tiles are
   `tl.float64` and float scalars are annotated `tl.float64`.
@@ -417,8 +439,10 @@ accumulator in registers); nothing in CI compiles or runs the MSL.
 - **Index widths.** Addresses are computed in Triton's default `int32`, so
   matrices are limited to 2³¹ entries.
 - **Proofs about values.** The theorems are about memory (in bounds, covered
-  once, loads and stores) and, over ℝ, the online softmax algorithm. Nothing
-  connects a whole kernel's Float result to a real-number specification; that is
+  once, loads and stores), the three linear kernels' whole outputs over exact
+  arithmetic, and, over ℝ, the online softmax algorithm. `attentionRes` as a
+  whole kernel is next (it needs `exp` laws and `-∞`), and nothing connects a
+  `Float` result to a real-number specification with a rounding bound; that is
   what the farm's checks measure.
 - **Launching the cubins.** A CUDA driver shim (`cuModuleLoadData`,
   `cuLaunchKernel`) to run them from Lean needs an NVIDIA GPU to test.
