@@ -74,6 +74,22 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   `linearBiasRes` on the integers at ragged shapes and compares with
   `Hlo.eval` exactly. On `Float` the kernel and XLA add in different orders,
   so there the agreement stays tested.
+- `TileProof/AttentionExact.lean`, `TileProof/SoftmaxExact.lean`,
+  `TileProof/AttentionHlo.lean`: **the fused attention kernel, proved.**
+  `attentionRes_eq_hlo`: over any scalar type with exact arithmetic, an
+  exponential and `-∞` (`ExactSoftmax`: an `fin` predicate for ordinary
+  numbers, `exp (-∞ - a) = 0`, `exp (a - b) exp (b - c) = exp (a - c)`, and
+  the field laws that cancel `exp (-m)`), for every shape and block size with
+  `K ≤ BK`, `0 < D ≤ BD` and at least one key, `attentionRes` computes
+  jaxproof's `add res (mix (softmaxRows scale (scores q k)) v)`, which
+  exponentiates the scores with no shift and no mask. The proof is in two
+  halves: the kernel's run is a per-row recurrence (`attentionRes_run`), and
+  the recurrence, whatever maxima the blocks raise, is softmax
+  (`row_inv`, `attOut_eq`), the core-Lean counterpart of
+  [`../tileproof-proofs`](../tileproof-proofs)'s Mathlib theorem, stated about
+  the kernel's own recurrence. Standard axioms only, pinned with
+  `#print axioms`. With this, all four kernels of the block have whole-output
+  theorems against jaxproof.
 - `TileProof/Triton.lean`: the emitter. A block access prints the same address
   and mask as `Mat.read`; every other operation goes to its own line. Tiles are
   `tl.float64` and float scalars are annotated `tl.float64`.
@@ -439,11 +455,11 @@ accumulator in registers); nothing in CI compiles or runs the MSL.
 - **Index widths.** Addresses are computed in Triton's default `int32`, so
   matrices are limited to 2³¹ entries.
 - **Proofs about values.** The theorems are about memory (in bounds, covered
-  once, loads and stores), the three linear kernels' whole outputs over exact
-  arithmetic, and, over ℝ, the online softmax algorithm. `attentionRes` as a
-  whole kernel is next (it needs `exp` laws and `-∞`), and nothing connects a
-  `Float` result to a real-number specification with a rounding bound; that is
-  what the farm's checks measure.
+  once, loads and stores), the four block kernels' whole outputs over exact
+  arithmetic (against jaxproof's `Hlo`), and, over ℝ, the online softmax
+  algorithm. Nothing yet connects a `Float` result to a real-number
+  specification with a rounding bound, and the farm's kernels have no
+  whole-output theorems; that is what the farm's checks measure.
 - **Launching the cubins.** A CUDA driver shim (`cuModuleLoadData`,
   `cuLaunchKernel`) to run them from Lean needs an NVIDIA GPU to test.
 - **Faster Metal still.** The fast printer's block sizes and thread counts are
