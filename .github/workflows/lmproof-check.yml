@@ -1,0 +1,50 @@
+name: lmproof — tokenizer, safetensors and a tiny decoder in Lean (CPU)
+
+# Builds src/main/lean/lmproof (the proofs and #guard checks run as it compiles)
+# and runs its checks. Core Lean only.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/lmproof/**"
+      - ".github/workflows/lmproof-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/lmproof/**"
+      - ".github/workflows/lmproof-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean/lmproof
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/lmproof
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Build (proofs, #guard checks)
+        run: lake build
+
+      - name: Tokenizer
+        run: .lake/build/bin/lmproof-tok
