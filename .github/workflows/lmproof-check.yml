@@ -8,10 +8,12 @@ on:
     branches: ["master"]
     paths:
       - "src/main/lean/lmproof/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
       - ".github/workflows/lmproof-check.yml"
   pull_request:
     paths:
       - "src/main/lean/lmproof/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
       - ".github/workflows/lmproof-check.yml"
   workflow_dispatch:
 
@@ -51,3 +53,6 @@ jobs:
 
       - name: safetensors
         run: .lake/build/bin/lmproof-st
+
+      - name: A1 decoder (gradients, causality, RoPE, RMSNorm, GQA)
+        run: .lake/build/bin/lmproof-model
