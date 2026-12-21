@@ -94,7 +94,8 @@ exactly what jaxproof's StableHLO programs for the same operations compute;
 for fused attention that includes the online softmax again, now in core Lean
 and about the kernel's own loop. Chained through the launch program that runs
 them, the six launches of the block compute ProofFormer's block itself.
-The paper says which properties are proved,
+A companion \cite{tileproofproofs} writes every proof out in
+mathematical notation. The paper says which properties are proved,
 which are tested, and what neither covers.
 \end{abstract}
 
@@ -1082,6 +1083,9 @@ by Lean; the prose is not.
   \url{https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf}
 \bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
   Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
+\bibitem{tileproofproofs} V.~Srinivasan. \emph{The Proofs behind tileproof, in
+  Mathematical Notation}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/tileproof-proofs.pdf}
 \bibitem{jaxproof} V.~Srinivasan. \emph{jaxproof: a Transformer Block Traced
   to StableHLO and Run on XLA from Lean, with No Python}. Draft, 2026.
   \url{https://vwulf.github.io/ettuge/FP/jaxproof-paper.pdf}

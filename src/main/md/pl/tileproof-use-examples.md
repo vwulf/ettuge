@@ -2,7 +2,7 @@
 
 *Dec 19, 2026 · Vishwas*
 
-> The code is in [`src/main/lean/tileproof`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/tileproof), and every example below, with the Triton it prints to and its results, is in the generated [gallery](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof/GALLERY.md). The paper is [tileproof: a Tile Language in Lean, Printed as Triton and Metal](tileproof-paper.pdf) (PDF, draft). The two earlier use cases ran on libtorch's kernels: [ProofFormer on libtorch](torchproof-use-proofformer) and [Coursework on libtorch](torchproof-use-coursework). This one writes the kernels.
+> The code is in [`src/main/lean/tileproof`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/tileproof), and every example below, with the Triton it prints to and its results, is in the generated [gallery](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof/GALLERY.md). The paper is [tileproof: a Tile Language in Lean, Printed as Triton and Metal](tileproof-paper.pdf) (PDF, draft), and its proofs are written out in mathematical notation in [a companion](tileproof-proofs.pdf) (PDF, draft). The two earlier use cases ran on libtorch's kernels: [ProofFormer on libtorch](torchproof-use-proofformer) and [Coursework on libtorch](torchproof-use-coursework). This one writes the kernels.
 
 ## Summary {#summary}
 
