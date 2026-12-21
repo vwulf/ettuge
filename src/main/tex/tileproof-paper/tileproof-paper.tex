@@ -22,6 +22,9 @@
 % Links for the whole-kernel proofs (\cref{sec:exact}), pinned to the commit that added them.
 \newcommand\ghx{https://github.com/vwulf/ettuge/blob/210f74d0c222844a395964a97d4a3c511ba5a362/src/main/lean/}
 \newcommand\srx[2]{\href{\ghx #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+% Links for the attention proof (\cref{sec:exactatt}).
+\newcommand\ghy{https://github.com/vwulf/ettuge/blob/d78f8b575cdee948e00f7aa70d6d08736562a2ca/src/main/lean/}
+\newcommand\sry[2]{\href{\ghy #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
 
@@ -82,9 +85,11 @@ algorithmic idea in the kernels that is not a loop over indices, the online
 softmax of fused attention, is proved over $\mathbb{R}$ with Mathlib: whatever
 shifts the blocks use, the result is the softmax average, and with the running
 maximum no factor exceeds one. With the interpreter made total and generic
-in its scalars, the three linear kernels of the block are proved, for every
+in its scalars, all four kernels of the block are proved, for every
 shape and block size and over any scalars with exact arithmetic, to compute
-exactly what jaxproof's StableHLO programs for the same operations compute.
+exactly what jaxproof's StableHLO programs for the same operations compute;
+for fused attention that includes the online softmax again, now in core Lean
+and about the kernel's own loop.
 The paper says which properties are proved,
 which are tested, and what neither covers.
 \end{abstract}
@@ -131,9 +136,9 @@ The paper's contributions:
   launcher, checked on an Apple GPU (\cref{sec:metal}).
 \item A Mathlib proof that the online softmax computes softmax
   (\cref{sec:softmax}).
-\item Whole-kernel proofs: over exact arithmetic, the block's three linear
-  kernels compute the StableHLO programs jaxproof runs on XLA
-  (\cref{sec:exact}).
+\item Whole-kernel proofs: over exact arithmetic, the block's four
+  kernels, fused attention included, compute the StableHLO programs jaxproof
+  runs on XLA (\cref{sec:exact,sec:exactatt}).
 \end{enumerate}
 The proofs were written after the code, by reading what each kernel relies
 on: that masked lanes are harmless, that programs never write the same place,
@@ -830,9 +835,83 @@ shapes and compares with \nm{Hlo.eval} exactly.
 
 On \texttt{Float} the kernel adds in blocks and XLA in an order of its own, so
 the two sides agree only to rounding, which is what \cref{sec:kernels} and
-jaxproof's checks measure. \nm{attentionRes} is not yet covered: its online
-softmax needs $\exp(a+b)=\exp a\exp b$, division and $-\infty$, which
-\cref{sec:softmax} has over $\mathbb{R}$ but \nm{Exact} does not ask for.
+jaxproof's checks measure.
+
+\subsection{Fused attention}\label{sec:exactatt}
+
+\nm{attentionRes} needs more than \nm{Exact}: its online softmax divides,
+exponentiates and starts from $-\infty$. \nm{ExactSoftmax}
+(\sry{tileproof/TileProof/SoftmaxExact.lean}{28}) extends \nm{Exact} with a
+predicate $\mathrm{fin}$ for the ordinary numbers, closed under the five
+operations and not holding of $-\infty$ (the literal \texttt{-inf}); with
+$-\infty<a$ for ordinary $a$; with $e^{-\infty-a}=0$,
+$e^{a-b}e^{b-c}=e^{a-c}$ and $e^a\neq0$ for ordinary $a,b,c$; and with the
+field laws the cancellation uses ($\times$ associative and distributive over
+$+$, $(a+b)/c=a/c+b/c$, $0/c=0$, $ab/c=(a/c)b$, $ca/(cb)=a/b$ for $c\neq0$, and
+$a-0=a$). $\mathbb{R}\cup\{-\infty\}$ is the intended model, but building it
+needs Mathlib. To show the laws are consistent, so that the theorem below is
+not vacuous, the four-element field $\mathbb{F}_4=\{0,1,\omega,\omega^2\}$ is
+made an instance (\sry{tileproof/TileProof/SoftmaxModel.lean}{68}), with
+$\{0,1\}$ ordinary, $\omega$ as $-\infty$, $e^x=1$ on $\{0,1\}$ and $0$
+elsewhere, and $x/0=0$. Its laws are checked by cases; the two facts about
+\texttt{Float} literals ($0.0\mapsto0$, $-\infty\mapsto\omega$) need
+\verb|native_decide|, since core Lean cannot evaluate \texttt{Float}
+comparisons in a proof, and no theorem uses that file.
+
+The proof has two halves. First, the kernel's run is a recurrence over the
+key block $t$, one row at a time
+(\sry{tileproof/TileProof/AttentionExact.lean}{151}): block $t$'s scores
+$s_{tj}=\sum_{l<BK}q_{il}k_{t\cdot BN+j,l}/\mathit{scale}$ for
+$t\cdot BN+j<M$ and $-\infty$ beyond, its maximum folded from $-\infty$, the
+running maximum $m_{t+1}=\max(m_t,\max_j s_{tj})$, and
+\[
+l_{t+1}=l_t\,e^{m_t-m_{t+1}}+\sum_{j<BN}e^{s_{tj}-m_{t+1}},\qquad
+\mathit{acc}_{t+1,d}=\mathit{acc}_{t,d}\,e^{m_t-m_{t+1}}+\sum_{j<BN}e^{s_{tj}-m_{t+1}}\,v_{t\cdot BN+j,d}.
+\]
+A loop invariant (\nm{LoopInv},
+\sry{tileproof/TileProof/AttentionExact.lean}{208}) says that after $t$
+iterations the tiles \verb|m_i|, \verb|l_i| and \verb|acc| hold rows
+$p_0BM+i$ of $m_t$, $l_t$ and $\mathit{acc}_t$, and with the grid lemmas of
+the linear kernels
+\begin{theorem}[\nm{attentionRes\_run}, \sry{tileproof/TileProof/AttentionExact.lean}{354}]
+For all $BM,BN>0$, $0<D\le BD$ and matching shapes, \nm{attentionRes} runs to
+completion and entry $(r,d)$ of its output is
+$\mathit{acc}_{T,d}/l_T+\mathit{res}_{rd}$ for row $r$, with
+$T=\lceil M/BN\rceil$.
+\end{theorem}
+Second, the recurrence is softmax
+(\nm{row\_inv}, \sry{tileproof/TileProof/SoftmaxExact.lean}{155}): if every
+score of row $r$ is ordinary and $M>0$, then after $t+1$ blocks $m_{t+1}$ is
+ordinary, $l_{t+1}=\sum_{j<(t+1)BN}e^{\sigma_j-m_{t+1}}$ and
+$\mathit{acc}_{t+1,d}=\sum_{j<(t+1)BN}e^{\sigma_j-m_{t+1}}v_{jd}$, where
+$\sigma_j$ is the $j$th score of the whole row, $-\infty$ for $j\ge M$. This is
+\cref{sec:softmax}'s invariant stated about the kernel's own recurrence.
+The first block lifts $m$ off $-\infty$, because its first key exists; after
+that each step rescales by $e^{m_t-m_{t+1}}$ with both ends ordinary, and a
+masked key's term is $e^{-\infty-m}=0$. Cancelling $e^{-m_T}$ from
+$\mathit{acc}/l$ gives (\nm{attOut\_eq},
+\sry{tileproof/TileProof/SoftmaxExact.lean}{192})
+$\sum_{j<M}\bigl(e^{\sigma_j}/\sum_{j'<M}e^{\sigma_{j'}}\bigr)v_{jd}+\mathit{res}_{rd}$,
+with no shift and no mask, which is how jaxproof's \nm{softmaxRowsHlo} writes
+it.
+
+\begin{theorem}[\nm{attentionRes\_eq\_hlo}, \sry{tileproof/TileProof/AttentionHlo.lean}{45}]
+Over any \nm{ExactSoftmax} scalars, for all $BM,BN>0$, $K\le BK$,
+$0<D\le BD$, $M>0$ and matching shapes, if $\mathit{scale}$ and every entry
+of $q$ and $k$ are ordinary, then the output of \nm{attentionRes} as a
+dense $N\times D$ array is
+\[
+\nm{Hlo.eval}\bigl(\nm{add}\ \mathit{res}\ (\nm{mix}\ (\nm{softmaxRows}\ \mathit{scale}\ (\nm{scores}\ q\ k))\ v)\bigr),
+\]
+the attention step of \nm{BlockT.run}.
+\end{theorem}
+The extra hypotheses are what the kernel's shape assumes: one block spans
+the head widths $K$ and $D$, and there is at least one key, or $l=0$ and
+the kernel divides by it. Like the others, the theorem uses only the
+standard three axioms, pinned with \verb|#print axioms|. With it, each of
+the six launches of \nm{BlockT.run} is, over exact arithmetic, jaxproof's
+program for its step; a theorem that composes them into the whole block is
+not yet written.
 
 %=============================================================================
 \section{What is proved and what is tested}\label{sec:proved}
@@ -849,7 +928,7 @@ Distinct lanes write distinct entries & proved & \nm{offset\_inj}\\
 Grid and loops cover each index once & proved & \nm{covered\_once}, \nm{range\_covers}\\
 Loads read the entry or 0; stores only their block & proved & \texttt{Semantics.lean}\\
 Online softmax computes softmax; no factor $>1$ & proved over $\mathbb{R}$ & \texttt{OnlineSoftmax.lean}\\
-The three linear kernels $=$ jaxproof's \nm{Hlo} & proved, exact arithmetic & \cref{sec:exact}\\
+The block's four kernels $=$ jaxproof's \nm{Hlo} & proved, exact arithmetic & \cref{sec:exact,sec:exactatt}\\
 Names and shapes of a kernel & checked at build time & \nm{tile\_kernel}, 11 pinned errors\\
 Each kernel's values vs its reference & tested, 500 seeds & \cref{tab:farm}\\
 The printed Triton does what the interpreter does & tested, 384 cases, CPU & \cref{tab:farm}\\
@@ -866,10 +945,10 @@ The emitters are not verified. The argument that \nm{offset\_lt} covers a
 printed kernel is that each emitter prints the address and the mask from the
 same block and shape that \nm{Mat.read} uses, which is a reading of code
 (178 lines for Triton, one function, \nm{blockLane}, for Metal), backed by
-the Triton and Metal runs. The interpreter is total, and three of the four
-block kernels have whole-output theorems over exact arithmetic
-(\cref{sec:exact}); \nm{attentionRes} and the farm have theorems only about
-their pieces.
+the Triton and Metal runs. The interpreter is total, and the four block
+kernels have whole-output theorems over exact arithmetic
+(\cref{sec:exact,sec:exactatt}); the rest of the farm has theorems only
+about its pieces.
 
 %=============================================================================
 \section{Limitations and next steps}\label{sec:limits}
@@ -884,9 +963,9 @@ their pieces.
   so matrices are limited to $2^{31}$ entries ($2^{32}$ in the Metal printer,
   which uses \verb|uint|). The bounds theorem is over $\mathbb{N}$ and does
   not see this.
-\item[Values.] The linear kernels' outputs are proved over exact arithmetic,
-  and \nm{attentionRes} is next: it needs the exponential's laws and
-  $-\infty$, as in \cref{sec:softmax}. Nothing yet connects a
+\item[Values.] The block kernels' outputs are proved over exact
+  arithmetic, with the softmax laws for attention; the other farm kernels'
+  are tested only. Nothing yet connects a
   \texttt{Float} result to a real-number specification; that needs a
   rounding model on top of the exact theorems.
 \item[The emitters.] A proof would relate the printed program's semantics to

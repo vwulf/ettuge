@@ -185,23 +185,26 @@ theorem exec_store_out {BM BN p0 p1 : Nat} {o : MatOf α} {t : TileOf α} {f : N
 
 omit [Scalar α] in
 theorem foldlM_ok {β γ : Type} (L : List β) (f : MemOf α → β → Except String (MemOf α))
-    (step : γ → β → γ) (memOf : γ → MemOf α) (h : ∀ b o, f (memOf o) b = .ok (memOf (step o b))) (o : γ) :
+    (step : γ → β → γ) (memOf : γ → MemOf α) (h : ∀ b ∈ L, ∀ o, f (memOf o) b = .ok (memOf (step o b))) (o : γ) :
     L.foldlM f (memOf o) = .ok (memOf (L.foldl step o)) := by
   induction L generalizing o with
   | nil => rfl
-  | cons b L ih => simp [List.foldlM_cons, h, ih]
+  | cons b L ih =>
+    simp only [List.foldlM_cons, h b (by simp), ok_bind']
+    exact ih (fun b hb => h b (List.mem_cons_of_mem _ hb)) _
 
 /-- A grid whose every program replaces one matrix by `blk p0 p1` of it. -/
 theorem runGrid_eq (body : List Stmt) (env0 : EnvOf α) (g0 g1 : Nat) (memOf : MatOf α → MemOf α)
     (blk : Nat → Nat → MatOf α → MatOf α)
-    (h : ∀ p0 p1 o, ∃ e, Stmt.execList body { env0 with pids := [p0, p1] } (memOf o) = .ok (e, memOf (blk p0 p1 o)))
+    (h : ∀ p0 p1 o, p0 < g0 → p1 < g1 →
+      ∃ e, Stmt.execList body { env0 with pids := [p0, p1] } (memOf o) = .ok (e, memOf (blk p0 p1 o)))
     (o : MatOf α) :
     runGrid body env0 g0 g1 (memOf o) =
       .ok (memOf ((List.range g0).foldl (fun o p0 => (List.range g1).foldl (fun o p1 => blk p0 p1 o) o) o)) := by
   unfold runGrid
-  refine foldlM_ok _ _ _ memOf (fun p0 o => ?_) o
-  refine foldlM_ok _ _ (fun o p1 => blk p0 p1 o) memOf (fun p1 o => ?_) o
-  obtain ⟨e, he⟩ := h p0 p1 o
+  refine foldlM_ok _ _ _ memOf (fun p0 hp0 o => ?_) o
+  refine foldlM_ok _ _ (fun o p1 => blk p0 p1 o) memOf (fun p1 hp1 o => ?_) o
+  obtain ⟨e, he⟩ := h p0 p1 o (List.mem_range.mp hp0) (List.mem_range.mp hp1)
   simp [he]
 
 omit [Scalar α] in
@@ -265,7 +268,7 @@ theorem storeInto_congr {t t' : TileOf α} {r c : Nat} {f : Nat → Nat → α} 
 that holds `F` there, leaves `F` in that matrix. -/
 theorem runGrid_tiled {BM BN N O : Nat} (hBM : 0 < BM) (hBN : 0 < BN) (body : List Stmt) (env0 : EnvOf α)
     (memOf : MatOf α → MemOf α) (F : Nat → Nat → α)
-    (h : ∀ p0 p1 o, ∃ t e, Stmt.execList body { env0 with pids := [p0, p1] } (memOf o) =
+    (h : ∀ p0 p1 o, p0 < cdiv N BM → p1 < cdiv O BN → ∃ t e, Stmt.execList body { env0 with pids := [p0, p1] } (memOf o) =
         .ok (e, memOf (Block.storeInto o (p0 * BM) (p1 * BN) t)) ∧
       Rep t BM BN (fun i j => F (p0 * BM + i) (p1 * BN + j)))
     (o : MatOf α) (hro : o.rows = N) (hco : o.cols = O) :
@@ -274,8 +277,8 @@ theorem runGrid_tiled {BM BN N O : Nat} (hBM : 0 < BM) (hBN : 0 < BN) (body : Li
   let T : Nat → Nat → TileOf α := fun p0 p1 => TileOf.ofFn BM BN fun i j => F (p0 * BM + i) (p1 * BN + j)
   have hT : ∀ p0 p1, Rep (T p0 p1) BM BN (fun i j => F (p0 * BM + i) (p1 * BN + j)) := fun _ _ => rep_ofFn _ _ _
   refine ⟨_, runGrid_eq body env0 _ _ memOf (fun p0 p1 o => Block.storeInto o (p0 * BM) (p1 * BN) (T p0 p1))
-    (fun p0 p1 o => ?_) o, fun r c hr hc => grid_read hBM hBN T F hT o hr hc (by omega) (by omega)⟩
-  obtain ⟨t, e, he, ht⟩ := h p0 p1 o
+    (fun p0 p1 o hp0 hp1 => ?_) o, fun r c hr hc => grid_read hBM hBN T F hT o hr hc (by omega) (by omega)⟩
+  obtain ⟨t, e, he, ht⟩ := h p0 p1 o hp0 hp1
   exact ⟨e, by rw [he, storeInto_congr ht (hT p0 p1)]⟩
 
 /-- `x wᵀ`, entry by entry. -/
@@ -316,7 +319,7 @@ theorem linear_run [Exact α] {BM BN BK N I O : Nat} (hBM : 0 < BM) (hBN : 0 < B
   obtain ⟨out, h, hr⟩ := runGrid_tiled (N := N) (O := O) hBM hBN (Kernels.linear BM BN BK).body
     { pids := [0, 0], sizes := [("N", N), ("I", I), ("O", O)], scalars := [] }
     (fun o => [("x", x), ("w", w), ("out", o)]) (linearSpec x w I)
-    (fun p0 p1 o => linear_program hBK hx.2 p0 p1 o) out0 ho.1 ho.2
+    (fun p0 p1 o _ _ => linear_program hBK hx.2 p0 p1 o) out0 ho.1 ho.2
   refine ⟨out, ?_, hr⟩
   simp [Kernel.run, Kernels.linear, Kernel.gridFor, IExpr.eval, lookup, List.lookup, hx, hw, ho]
   exact h
@@ -391,7 +394,7 @@ theorem linearBiasRelu_run [Exact α] {BM BN BK N I O : Nat} (hBM : 0 < BM) (hBN
   obtain ⟨out, h, hr⟩ := runGrid_tiled (N := N) (O := O) hBM hBN (Kernels.linearBiasRelu BM BN BK).body
     { pids := [0, 0], sizes := [("N", N), ("I", I), ("O", O)], scalars := [] }
     (fun o => [("x", x), ("w", w), ("b", b), ("out", o)]) (linearBiasReluSpec x w b I)
-    (fun p0 p1 o => linearBiasRelu_program hBK hx.2 p0 p1 o) out0 ho.1 ho.2
+    (fun p0 p1 o _ _ => linearBiasRelu_program hBK hx.2 p0 p1 o) out0 ho.1 ho.2
   refine ⟨out, ?_, hr⟩
   simp [Kernel.run, Kernels.linearBiasRelu, Kernel.gridFor, IExpr.eval, lookup, List.lookup, hx, hw, hb, ho]
   exact h
@@ -407,7 +410,7 @@ theorem linearBiasRes_run [Exact α] {BM BN BK N I O : Nat} (hBM : 0 < BM) (hBN 
   obtain ⟨out, h, hr⟩ := runGrid_tiled (N := N) (O := O) hBM hBN (Kernels.linearBiasRes BM BN BK).body
     { pids := [0, 0], sizes := [("N", N), ("I", I), ("O", O)], scalars := [] }
     (fun o => [("x", x), ("w", w), ("b", b), ("res", res), ("out", o)]) (linearBiasResSpec x w b res I)
-    (fun p0 p1 o => linearBiasRes_program hBK hx.2 p0 p1 o) out0 ho.1 ho.2
+    (fun p0 p1 o _ _ => linearBiasRes_program hBK hx.2 p0 p1 o) out0 ho.1 ho.2
   refine ⟨out, ?_, hr⟩
   simp [Kernel.run, Kernels.linearBiasRes, Kernel.gridFor, IExpr.eval, lookup, List.lookup, hx, hw, hb, hres, ho]
   exact h
