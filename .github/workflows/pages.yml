@@ -1088,7 +1088,7 @@ jobs:
               # Articles of this thread stay under ಕನ್ನಡ › Eke; the hub links to them.
               ('scripts-and-numerals.md', 'Scripts and Numerals', 3, [], []),
               ('lean-stack.md', 'The Lean Stack: Effects to Tensors', 4, [], [
-                  ('docs/FP/lean-stack-why.md',           'Why the Lean Stack (WIP)', 1),
+                  ('docs/FP/lean-stack-why.md',           'Why the Lean Stack', 1),
                   ('docs/FP/ele-effects.md',              'Effects, Provably: Ele (WIP)', 2),
                   ('docs/FP/torchproof-step-by-step.md',  'torchproof, Step by Step', 3),
                   ('docs/FP/aten-model-step-by-step.md',  'A Lean Model of libtorch (WIP)', 4),

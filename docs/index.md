@@ -65,7 +65,7 @@ Original writing, grouped into threads that cross each other: the scripts carry 
 - **[No Magic: Lean all the way down](Essays/no-magic)**: 1 + 2 + … + n = n(n+1)/2 from a hand proof to Lean's kernel, then rebuilt in MiniLean, a kernel small enough to read
 - **[Read the Verse: Indian mathematics](Essays/read-the-verse)**: Piṅgala, Virahāṅka and Mādhava read from the verse, turned into algorithms, and proved correct in Lean
 - **[Scripts and Numerals](Essays/scripts-and-numerals)**: from older scripts to Brāhmī to ಕ, and the Dravidian case for zero
-- **[The Lean Stack: Effects to Tensors](Essays/lean-stack)** *(work in progress)*: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer and torchproof, a libtorch binding checked against its proofs
+- **[The Lean Stack: Effects to Tensors](Essays/lean-stack)**: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer and torchproof, a libtorch binding checked against its proofs
 
 ---
 
