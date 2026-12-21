@@ -22,6 +22,7 @@ Each Kannada script says the technical term in English first, then "ಅಂದರ
 | ಅಕ್ಷರ | [akshara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/akshara/akshara.txt) | [akshara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/akshara/akshara.kn.txt) | [ಅಕ್ಷರ (Akshara)](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) | [ಅಕ್ಷರ](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) | [Scripts and Numerals](../../Essays/scripts-and-numerals) |
 | Bhāskara's 0/0 | [bhaskara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.txt) | [bhaskara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.kn.txt) | [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) | [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) | [Read the Verse](../../Essays/read-the-verse) |
 | ಅರಿವಿನ ಬಿಡುಕು | [knowledge-gap.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/knowledge-gap/knowledge-gap.txt) | [knowledge-gap.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/knowledge-gap/knowledge-gap.kn.txt) | [The Kannada knowledge gap](https://open.spotify.com/episode/2ZuTZWS9xJFzwvmax5BGZj) | [ಅರಿವಿನ ಬಿಡುಕು](https://open.spotify.com/episode/6sj7nI2iGqRURYeT6rpkI6) | [Kannada Knowledge Gap](../dnsbhat/kannada-knowledge-gap-analysis) |
+| Kannada grammar | [part 1](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/kannada-grammar/kannada-grammar-1.txt), [part 2](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/kannada-grammar/kannada-grammar-2.txt) | [part 1](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/kannada-grammar/kannada-grammar-1.kn.txt), [part 2](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/kannada-grammar/kannada-grammar-2.kn.txt) | not voiced yet | not voiced yet | [Tense, Aspect, Mood](../grammar/tense-aspect-mood) |
 
 The first four Kannada episodes were voiced with EleTts on 2026-12-16, and Mādhava's Pi in both languages by 2026-12-17, and Bhāskara's 0/0 (a four-person panel: an expert presents the surreal reading, three critics push back) in both languages on 2026-12-19. Each podcast's scripts, descriptions in English and Ellara Kannada, and Spotify links are in [`src/main/podcasts`](https://github.com/vwulf/ettuge/tree/master/src/main/podcasts). Sonne still has the 605 date and the open Chandravalli question, like the English episode.
 
@@ -295,3 +296,54 @@ Sine, cosine, tangent and π keep the [Maths](maths) page's ನೇರಪಾಲ�
 | photosynthesis | ಬೆಳಕಡುಗೆ | beLakaDuge | coined; light-cooking, against the textbook's ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆ |
 | scaffold | ಚವುಕಟ್ಟು | cavukaTTu | native (frame) |
 | crown jewel | ತೆನೆ | tene | the grandmother's word in the script: the ear of grain at the top of the crop |
+
+## Kannada grammar: the borrowed mirror, then and not yet
+
+| English | Kannada | Eke | Source / breakdown |
+|---------|---------|-----|--------------------|
+| grammar | ಸೊಲ್ಲರಿಮೆ | sollarime | Book 31 |
+| grammarian | ಸೊಲ್ಲರಿಗ | sollariga | Bhat |
+| poetics | ಕಟ್ಟೊರೆಯರಿಮೆ | kaTToreyarime | Book 31 |
+| court (royal) | ಓಲಗ | Olaga | native |
+| capital | ಪೆರ್ಪೊಳಲು | perpoLalu | Book 31 |
+| emperor | ಪೇರರಸು | pErarasu | Book 31 |
+| inscription | ಕಲ್ಬರಹ | kalbaraha | Book 31 |
+| vernacular | ಆಡುನುಡಿ | ADunuDi | Book 31 |
+| prestige | ಮದಿಪು | madipu | Book 31 |
+| historian | ಹಿನ್ನಡವಳಿಯರಿಗ | hinnaDavaLiyariga | existing; ಹಿನ್ನಡವಳಿ (history) + ಅರಿಗ |
+| Sanskrit cosmopolis | ಸಂಸ್ಕ್ರುತದ ಜಗದೂರು | samskxtada jagadUru | coined; ಜಗ (world) + ಊರು (town) |
+| noun / verb | ಹೆಸರುಪದ / ಎಸಕಪದ | hesarupada / esakapada | Book 31 |
+| adjective | ಪರಿಚೆಪದ | paricepada | Bhat |
+| participle | ಪರಿಚೆರೂಪ | paricerUpa | Bhat (Book 07) |
+| converb | ಜೋಡಿಸುವ ರೂಪ | jODisuva rUpa | Bhat (Book 07) |
+| verbal noun | ಉದು-ಹೆಸರು | udu-hesaru | Bhat (Book 07) |
+| plural | ಹಲವೆಣಿಕೆ | halaveNike | Book 31 |
+| gender (masc./fem./neuter) | ಗುರ್ತ (ಗಂಡುಗುರ್ತ / ಹೆಣ್ಣುಗುರ್ತ / ಉಳಿಕೆಗುರ್ತ) | gurta (ganDugurta / heNNugurta / uLikegurta) | Book 31 |
+| rational / non-rational | ತಿಳಿವುಳ್ಳವು / ತಿಳಿವಿಲ್ಲದವು | tiLivuLLavu / tiLivilladavu | coined; having / lacking understanding |
+| suffix / prefix | ಹಿನ್ನೊಟ್ಟು / ಮುನ್ನೊಟ್ಟು | hinnoTTu / munnoTTu | Book 31 |
+| case (suffix) | ವಿಬಕ್ತಿ, ಪಾಂಗುಹಿನ್ನೊಟ್ಟು | vibakti, pAnguhinnoTTu | the script keeps ವಿಬಕ್ತಿ for the Sanskrit category; ಪಾಂಗುಹಿನ್ನೊಟ್ಟು coined, role + suffix |
+| semantic role (kāraka) | ಪಾಂಗು | pAngu | Bhat |
+| insertion / elision / substitute (āgama, lopa, ādeśa) | ಸೆಕ್ಕೆ / ಕಳೆತ / ಬದಲಿಕೆ | sekke / kaLeta / badalike | Book 31 (ಸೆಕ್ಕೆ, ಕಳೆತ); ಬದಲಿಕೆ native |
+| patchwork | ತೇಪೆಕೆಲಸ | tEpekelasa | Bhat |
+| paradigm | ಪಾಂಗುಪಟ್ಟಿ | pAngupaTTi | Book 31 |
+| person (grammatical) | ಮಾತಾಳು | mAtALu | Book 31 |
+| pronoun | ಆಡುಗಪದ | ADugapada | Book 31 |
+| event / state | ಆಗುಹ / ಇರವು | Aguha / iravu | Book 31 |
+| tense | ಹೊತ್ತು (ಹಿಂಬೊತ್ತು / ಮುಂಬೊತ್ತು / ಈಪೊತ್ತು) | hottu (himbottu / mumbottu / Ipottu) | TAM page; Book 31 gives ಪೊತ್ತು |
+| aspect | ಎಸಕನೋಟ | esakanOTa | TAM page; Book 31 gives ತೋರ್ಕೆ / ನೋಟ |
+| mood | ಒಳನಿಲುವು | oLaniluvu | TAM page; Book 31 gives ಅನಿಸಿಕೆ |
+| prominence | ಮುಂಚೂಣಿ | muncUNi | TAM page |
+| backbone | ಬೆನ್ನೆಲುಬು | bennelubu | Book 31 |
+| vector verb | ಬೆನ್ನೆಸಕ | bennesaka | TAM page |
+| auxiliary (helper) | ಒತ್ತಾಸೆ | ottAse | Book 31 (ಒತ್ತಾಸೆಯ) |
+| obligatory / optional | ಕಡ್ಡಾಯದ / ಆಯ್ಕೆಯಿರುವ | kaDDAyada / Ayke-iruva | Book 31 |
+| test, criterion | ಒರೆಗಲ್ಲು | oregallu | native (touchstone) |
+| clause | ಕಿರುಸೊಲ್ಲು | kirusollu | Book 31 |
+| particle | ಕಿರುತುಣುಕು | kirutuNuku | Book 31 |
+| evidential | ನೋಟಕ-ಕೇಳಿಕೆಯ ಒಳನಿಲುವು | nOTaka-kELikeya oLaniluvu | coined from Book 31's ನೋಟಕ (witness) + ಕೇಳಿಕೆ (hearsay) |
+| prescriptive / descriptive grammar | ಅಪ್ಪಣೆಯ / ಕೊಗೆಯುವ ಸೊಲ್ಲರಿಮೆ | appaNeya / kogeyuva sollarime | coined / Book 31 |
+| typology / typologist | ನುಡಿಬಗೆಯರಿಮೆ / ನುಡಿಬಗೆಯರಿಗ | nuDibageyarime / nuDibageyariga | coined; ನುಡಿ + ಬಗೆ (kind) + ಅರಿಮೆ |
+| language family | ನುಡಿಮನೆತನ | nuDimanetana | coined; ನುಡಿ + ಮನೆತನ (family, Book 31) |
+| word order | ಪದವರಸೆ | padavarase | coined; ಪದ + ವರಸೆ (sequence, turn) |
+| register (of speech) | ಮಾತಿನ ಮಟ್ಟ | mAtina maTTa | native |
+| Sanskrit's chair (the court seat) | ಸಂಸ್ಕ್ರುತದ ಗದ್ದುಗೆ | samskxtada gadduge | Book 31 (throne: ಗದ್ದುಗೆ) |

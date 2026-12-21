@@ -1,0 +1,108 @@
+Speakers: Lokesh (voice Fenrir), Vani (voice Kore), Raghav (voice Rasalgethi), Aiko (voice Autonoe)
+Style instructions: A relaxed panel of four friends around one studio table, the second evening of a two-part series. Lokesh is quick, curious and a little theatrical. Vani is lively and clear, fond of examples. Raghav is courteous, deliberate and firm when Sanskrit is misread. Aiko is precise, warm and wry, quietly delighted by every parallel. Kannada words are read exactly as written in the Kannada script; Japanese words are said as Japanese.
+===== Opening: nine tenses =====
+Lokesh: When I was in school, in Mysuru, our Kannada grammar book had a chart. Nine tenses. Simple past, past continuous, past perfect. Simple present, present continuous, present perfect. Simple future, future continuous, future perfect. Nine boxes, and a Kannada sentence in each. <short pause> I got full marks.
+Vani: Congratulations. Kannada has two.
+Lokesh: That's what you said last time. Two, not three, and certainly not nine. So tonight I want to know where the other seven went.
+Lokesh: Last episode, we told the story of how Kannada became a language of the royal court, around eight fifty, and how its grammarians, from Nāgavarma and Keśirāja onwards, described it as if it were Sanskrit. Tonight, modern Kannada. How it handles time. Why that makes it so unlike Sanskrit and English. And why, to my great surprise, it makes it look like modern Japanese. Vani and Raghav are back. And we have a new guest.
+Aiko: Aiko Mori. I'm a linguist from Kyoto. I work on the history of the Japanese verb, and I've lived in Bengaluru for ten years. ನನಗೆ ಸ್ವಲ್ಪ ಕನ್ನಡ ಬರುತ್ತೆ.
+Lokesh: A little Kannada. That's more than my cousins in California.
+Aiko: When Vani told me what this episode was about, I said yes immediately. Because the first time I learned Kannada verbs, I thought, I know this. This is Japanese.
+===== Segment 1: Three ways to talk about time =====
+Lokesh: Vani, set it up. What are we comparing?
+Vani: There are three different things a verb can tell you about time. Bhat names them in his Old Kannada book. The first is where the event sits compared with the moment of speaking. Before now, or not before now. Linguists call that tense. The second is the shape of the event from the inside. Is it finished or still going? Once, or again and again? That's aspect. The third is the speaker's attitude to the event. Did it really happen? Did I see it, or did I hear about it? Must it happen? Can it? That's mood.
+Lokesh: Tense, aspect, mood.
+Vani: In nineteen ninety-nine Bhat wrote a book in English called The Prominence of Tense, Aspect and Mood. And his claim is simple and quite radical. Languages don't treat these three equally. Each language picks one as its backbone, and builds the rest of its verb around that choice. Kannada, and the Dravidian languages generally, picked tense. Many others picked aspect: Russian, Mandarin, and, Bhat says, Hindi and Marathi. And some picked mood. Burmese, Ladakhi, many languages of New Guinea.
+Raghav: How does one decide which is the backbone? Every language can say all three things somehow.
+Vani: Right, and Bhat has four tests. One, is it carried by the grammar, by suffixes, rather than by optional extra words? Two, is it obligatory? Can a verb leave it out? Three, is it a closed, regular system? And four, is it everywhere? Does it show up not just on the main verb, but in participles, in joining forms, in verbal nouns? The category that wins on all four is the prominent one.
+===== Segment 2: Two times in modern Kannada =====
+Lokesh: Okay, Kannada. Show me.
+Vani: Take ಮಾಡು. ನಾನು ಮಾಡಿದೆ. I did it. ನಾನು ಮಾಡುತ್ತೇನೆ. I do it, or I'll do it. That's it. Two forms. Past, and non-past.
+Lokesh: But ಮಾಡುತ್ತೇನೆ is the future. ನಾಳೆ ಮಾಡುತ್ತೇನೆ. I'll do it tomorrow.
+Vani: And ದಿನಾ ಮಾಡುತ್ತೇನೆ? I do it every day. Same form. ನಾಳೆ makes it future, ದಿನಾ makes it habitual. The verb doesn't care. It only says, not past. In our paradigm tables we call them ಹಿಂಬೊತ್ತು and ಮುಂಬೊತ್ತು. The behind time and the ahead time.
+Lokesh: And ಇದೆ? ಪುಸ್ತಕ ಇದೆ. That's present.
+Vani: Good catch. ಇರು, to be, the state verb, has a third form. ಇದೆ, ಇವೆ. That's the one real present in Kannada, and it belongs to a state, not an event. It's the descendant of the pattern from last time, where the Old Kannada state verbs ಉಳ್ and ಬಲ್ behaved differently from event verbs.
+Vani: Now the second test. Obligatory. Every finite Kannada verb has to be past or non-past. You can't say ಮಾಡ್ and stop. And the third test, systematic. In Bhat's reference grammar, ಮಾಡು has thirty-six forms, and the whole paradigm is organized around those two times crossed with person, number and gender. ಮಾಡಿದನು, ಮಾಡಿದಳು, ಮಾಡಿತು. ಮಾಡುತ್ತಾನೆ, ಮಾಡುತ್ತಾಳೆ, ಮಾಡುತ್ತದೆ.
+Vani: And the fourth test, pervasive, is where Kannada really shows off. Tense isn't only on the main verb. The relative participles are tensed. ಮಾಡಿದ ಕೆಲಸ, the work that was done. ಮಾಡುವ ಕೆಲಸ, the work that is to be done, or that is done regularly. The verbal nouns are tensed. ಮಾಡಿದ್ದು, ಮಾಡುವುದು. And the joining forms, the converbs, carry time too, but relative to the other verb. ಊಟ ಮಾಡಿ ಬಂದೆ. I ate and came, eating first. ಹಾಡುತ್ತ ಬಂದೆ. I came singing, at the same time. ಓದಲು ಬಂದೆ. I came to read, reading afterwards.
+Lokesh: Before, during, after.
+Vani: Before, during, after. Bhat calls that non-deictic tense: time measured from another event instead of from now. So time runs through the whole verb system. That's what tense-prominent means.
+Lokesh: But hang on. I would never say ನಾನು ಊಟ ಮಾಡುತ್ತೇನೆ if someone asked me what I'm doing right now. I'd say ಊಟ ಮಾಡುತ್ತಿದ್ದೇನೆ. That's a present continuous. My textbook was right.
+Vani: You're right that you'd say it, and this is a fair challenge. But look at how it's built. ಮಾಡುತ್ತ, the during converb, plus ಇರು, to be. I am in the state of doing. It's two verbs glued together, and the tense is on the second one, ಇದ್ದೇನೆ. The same with ಮಾಡಿದ್ದೇನೆ. ಮಾಡಿ plus ಇರು. I am in the state of having done. These are aspect, built on top of the tense system, out of ordinary verbs. They're not new tenses.
+Raghav: But if everybody uses them, every day, are they not grammar?
+Vani: They're becoming grammar. That's the honest answer. There's a well-known finding from the typologists, Joan Bybee and her colleagues, that this kind of construction tends to grow more obligatory over time. Today's optional periphrasis is tomorrow's suffix. Kannada may be on that road. But the core system is still two times. Everything else is built on it.
+Vani: And there's a whole set of these helper verbs. Bhat's term for one kind is vector verb. ಮಾಡಿಬಿಡು, just do it, get it done. ಮಾಡಿಕೊ, do it for yourself. ಮಾಡಿಕೊಡು, do it for someone. ಮಾಡಿಹಾಕು, finish it off. They paint the shape of the event. That's aspect, and it's all optional.
+Lokesh: And mood?
+Vani: Mood is also outside the core. ಮಾಡಬೇಕು, must do. ಮಾಡಬಹುದು, may do. ಮಾಡಬಲ್ಲೆ, I can do. ಮಾಡಲಾರೆ, I can't bring myself to do it. ಮಾಡಲೊಲ್ಲೆ, I won't. Each is a separate helper attached to the verb. None of them is one of the two times.
+===== Segment 3: English and the nine boxes =====
+Lokesh: So where did my nine tenses come from?
+Vani: From English. Somebody took the English grammar chart, three times three, and filled each box with a Kannada sentence. Bhat has an image for this. If you look at the world through red glass, everything looks red. A grammarian who looks at Kannada through English glass sees English tenses.
+Lokesh: But English is also tense-based, no? Walk, walked.
+Vani: In its suffixes, English has only two tenses as well. Walk and walked. The future is a helper, will, like ಬೇಕು. So in that sense English and Kannada are not far apart. The difference is what English forces you to choose. Suppose someone calls you and asks, what are you doing? In English you cannot say, I eat. You must say, I am eating. The progressive is not optional for something going on right now.
+Lokesh: True.
+Vani: And English forces the perfect on you in places Kannada doesn't. Have you eaten? In Kannada, ಊಟ ಆಯ್ತಾ? Did eating happen? Plain past. Or, I have been to Mysuru. Kannada has ನಾನು ಮಯ್ಸೂರಿಗೆ ಹೋಗಿದ್ದೇನೆ, but look at it: ಹೋಗಿ plus ಇರು again, a helper construction, not a separate tense. English grammar teaching makes those aspect choices into tenses, twelve or nine depending on the book. And then the chart got copied onto Kannada.
+Raghav: So the school chart is a second borrowed mirror. First Sanskrit's three, then English's nine.
+Vani: Exactly. And neither is Kannada's two.
+===== Segment 4: Sanskrit's verb =====
+Lokesh: Raghav, you promised to defend Sanskrit's verbs.
+Raghav: I did. Let me first agree with half of what Vani said last time. In the oldest Sanskrit, the language of the Veda, the main division in the verb is not past against present. It is between three stems. The present stem, the aorist stem, and the perfect stem. Western scholars say these were mainly aspectual: ongoing, simple completed event, and completed state. Time is added by the augment. And alongside these, the Vedic verb has a very rich system of moods. Indicative, subjunctive, injunctive, optative, imperative.
+Lokesh: Five moods.
+Raghav: Five, in the Veda. By Pāṇini's time, the subjunctive is almost gone, and the system is the ten lakāras. Laṭ, liṭ, luṭ, lṛṭ, leṭ, loṭ, laṅ, liṅ, luṅ, lṛṅ. And here is the thing I want Lokesh to notice. Inside those ten, there are tenses, and there are also moods. Loṭ is the imperative. Liṅ is the optative, may it happen, should it happen. They sit in the same paradigm as the present and the past, with the same kind of endings.
+Vani: And that's the contrast with Kannada. In Sanskrit, should and may are verb forms on a par with past and present. In Kannada, ಬೇಕು and ಬಹುದು are helpers outside the two times. A grammar shaped like the lakāras will list Kannada's ಮಾಡಬೇಕು as if it were a tense. Bhat's paradigm keeps it out.
+Raghav: So by Bhat's four tests, what is Sanskrit?
+Vani: Applying his tests, Vedic Sanskrit looks aspect-prominent with a strong mood system. Classical Sanskrit is harder to classify, because by then it was learned from books, and the fine distinctions had faded. And look at what the daughter languages did. Hindi built its past out of a Sanskrit participle, the one in ta, kṛta, done. Hindi kiyā. And that participle carries aspect. Completed. Hindi āyā means came, or has come; ātā means coming. You add hai or thā for the time.
+Raghav: Whereas Kannada's participles stayed tensed.
+Vani: ಮಾಡಿದ, ಮಾಡುವ. Done, and to be done. The participle story runs in opposite directions in the two families.
+Raghav: May I add one thing that goes the other way? Sanskrit has the gerund in tvā. Kṛtvā, having done. Gatvā, having gone. It does almost exactly what ಮಾಡಿ does. Kṛtvā āgataḥ. Having done it, he came. ಮಾಡಿ ಬಂದ.
+Vani: That's a lovely point. And Bhat discusses tvā in the clause-joining chapter of his Old Kannada book. Some linguists have even argued that the heavy use of this gerund in later Sanskrit is partly an Indian areal feature, spread by contact with Dravidian, though that is argued about. So the languages did meet. They just meet at the edges, not at the backbone.
+===== Segment 5: Japanese, then and now =====
+Lokesh: Aiko. You said, I know this, this is Japanese. Show me.
+Aiko: Let me just say Japanese sentences and you tell me what's Kannada. Tabeta. Ate. Taberu. Eat, or will eat. Ashita taberu, I'll eat tomorrow. Mainichi taberu, I eat every day. Two forms, past and non-past, and there is no future suffix at all.
+Lokesh: That's ಮಾಡಿದೆ, ಮಾಡುತ್ತೇನೆ. ನಾಳೆ, ದಿನಾ.
+Aiko: Tabeta hito. The person who ate. Taberu hito. The person who eats, or will eat. The tense goes on the relative clause, before the noun.
+Vani: ತಿಂದ ಹುಡುಗ, ತಿನ್ನುವ ಹುಡುಗ.
+Aiko: Tabete kita. I ate and came. Tabenagara kita. I came eating. Tabe ni kita. I came to eat.
+Lokesh: Before, during, after! ತಿಂದು ಬಂದೆ, ತಿನ್ನುತ್ತ ಬಂದೆ, ತಿನ್ನಲು ಬಂದೆ.
+Aiko: Tabete iru. Is eating, or has eaten, the te form plus iru, to be. Tabete shimau. Eat it all up, finish it, sometimes with regret. Tabete ageru, eat for someone, do it as a favour.
+Vani: ತಿನ್ನುತ್ತಿದ್ದಾನೆ. ತಿಂದುಬಿಡು. ಮಾಡಿಕೊಡು. Converb plus helper verb.
+Aiko: Tabetara. If you eat, built on the past form. ತಿಂದರೆ, also built on the past. Tabete mo, even if you eat. ತಿಂದರೂ. Taberu koto, the act of eating, a tensed verbal noun. ತಿನ್ನುವುದು. And the modals sit outside, like yours. Tabenakereba naranai, must eat. Tabete mo ii, may eat. Taberu kamoshirenai, might eat.
+Lokesh: This is uncanny.
+Aiko: It is. But now let me tell you the surprising part. Classical Japanese did not work like this at all.
+Lokesh: Go on.
+Aiko: The language of the Heian court, a thousand years ago, the language of The Tale of Genji. It had a whole set of past and perfect markers. Ki was a past you remembered directly. Keri was a past you had heard about, or just realized. Tsu and nu marked completed events, with different shades. Tari and ri marked a state resulting from an event. These were not two times. They were aspect, and something like evidential mood: how do I know this happened?
+Raghav: Like Pāṇini's liṭ. The past beyond the speaker's sight.
+Aiko: Yes, exactly that flavour. The old tales open with keri. Ise Monogatari. Mukashi, otoko arikeri. Long ago, there was a man, so it is told. The Bamboo Cutter's tale opens the same way, arikeri. It's the voice of a story you did not see yourself.
+Vani: And then?
+Aiko: And then they almost all died. Ki, keri, tsu, nu, all gone from the modern language. And one survived and changed. Tari, which comes from te plus ari, te plus to be, a resultative, shrank to ta. And ta became the plain past. So Japanese went from an aspect and evidential system to a two-way tense system. Old Japanese was not like Kannada. Modern Japanese is.
+Vani: And this is exactly the direction the typologists predict. Aspect markers grow into tense markers, not the other way round. And it's why Bhat's argument isn't about word order. People like to say Kannada and Japanese are both SOV, so of course they're alike. Bhat doesn't like that label, by the way; he thinks subject and object are European categories. But classical Japanese also put the verb last. Same word order, different backbone. Word order doesn't predict which of tense, aspect or mood a language chooses.
+Lokesh: Is Japanese as tense-prominent as Kannada, then?
+Aiko: Not quite, and I want to be honest about where the parallel breaks. First, our adjectives. Takai, expensive. Takakatta, was expensive. Japanese adjectives take tense like verbs. Kannada adjectives never change, as you said last time.
+Vani: ದುಬಾರಿ. Always ದುಬಾರಿ.
+Aiko: Second, stories. In a Japanese novel, the narrator can switch between ta and ru for past events, for vividness, all the time. Third, we have no person agreement. Tabeta is I ate, you ate, she ate. Kannada marks person, number and gender on every finite verb. And fourth, some Japanese linguists argue that ta is not really a tense at all, at least in subordinate clauses. That it's still partly a marker of completion. So modern Japanese is tense-prominent by Bhat's tests, but a little less firmly than Kannada. And its tense is young. It grew out of aspect within the last thousand years.
+Raghav: And Kannada's?
+Vani: As far back as we can see. Old Kannada already has the two times. That's what Bhat found in Pampa.
+Aiko: There is one more parallel, from the first episode. Japan also had a foreign classical language at court. Chinese. For centuries official writing was in Chinese, and Japanese was written in Chinese characters, and Chinese texts were read aloud rearranged into Japanese order. The scholars who first studied Japanese grammar on its own terms, people like Motoori Norinaga in the eighteenth century, did it partly to get out from under Chinese. Norinaga wrote about the little particles that classical Chinese has no use for, and found real rules in them.
+Lokesh: So Japan had its own Keśirāja problem.
+Aiko: Something like it. Different century, different foreign language.
+===== Segment 6: Back to the mirror =====
+Lokesh: Let me bring us back to Keśirāja. Last time, Vani, you said he gave Old Kannada three tenses. ದ, ದಪ, ವ. Past, present, future.
+Vani: And modern school grammar still teaches ಭೂತಕಾಲ, ವರ್ತಮಾನಕಾಲ, ಭವಿಷ್ಯತ್ಕಾಲ. Three tenses, with Sanskrit names, on a verb that has two. And then the English chart on top.
+Raghav: And the word ಕಾಲ itself.
+Vani: Yes. On the ettuge page about tense, aspect and mood, there's a small caution. Words like ಕಾಲ should stay out of a Kannada grammar of tense, because they carry the three-tense frame with them. The Ellara Kannada word in our tables is ಹೊತ್ತು. ಹಿಂಬೊತ್ತು for past, ಮುಂಬೊತ್ತು for non-past, ಈಪೊತ್ತು for the present of ಇರು. Aspect is ಎಸಕನೋಟ, how the event looks. Mood is ಒಳನಿಲುವು, where you stand inside.
+Lokesh: Which brings back Raghav's question from last time. Are we just swapping words?
+Vani: No, and this is the whole point of the two episodes. ಹಿಂಬೊತ್ತು and ಮುಂಬೊತ್ತು are good words because there are two of them. If you made three native words for past, present and future, you'd have done the coining and missed the grammar. The word has to follow the category, and the category has to come from the language.
+Raghav: I'll accept that. The Sanskrit grammarians would accept it too, I think. Pāṇini made his categories from Sanskrit. That is all Bhat asks for Kannada.
+Vani: That's the nicest thing anyone has said about Bhat in this studio.
+Lokesh: What's still open? What don't we know?
+Vani: Three things. One, Bhat's four tests have no scoring sheet. He applies them through examples. Someone should make them precise and test them against the big world surveys. Two, our notes on his nineteen ninety-nine book come from a summary, not the full text. He may classify Japanese himself in his chapter six, and we haven't checked. Three, Old Kannada against modern Kannada. Are the helper verbs, the ಬಿಡು and ಕೊ and ಇರು, eating their way into the core? If they are, Kannada is slowly growing an aspect system on top of its tense backbone.
+Aiko: Japan did the opposite. Aspect turned into tense. It would be fun if Kannada were walking the other way.
+Vani: The typologists would say that's the harder road. Let's check in a few centuries.
+===== Closing =====
+Lokesh: Let me sum up both episodes. Around eight fifty, at Mānyakheṭa, Kannada was promoted into Sanskrit's seat at the court, and for a thousand years its grammar was written as if it were Sanskrit. Three genders by form. Eight cases. The plural as an insertion. And three tenses.
+Vani: But Kannada's verb asks one question above all. Is it before now, or not? Two times. And that question runs everywhere: into participles, joining forms, verbal nouns. Aspect and mood are real, but they're helpers, built on top.
+Raghav: Sanskrit's verb, at least in its oldest form, asked a different question. Is it finished? And it put its moods inside the paradigm. Hindi kept the question. Kannada never asked it first.
+Aiko: And modern Japanese, after a thousand years of change, ended up asking Kannada's question. Classical Japanese asked about completion and about how you know.
+Lokesh: Two times, not nine. I want my marks back. <short pause> The sources for this episode are Bhat's The Prominence of Tense, Aspect and Mood, his Old Kannada book ನಿಜಕ್ಕೂ ಹಳೆಗನ್ನಡ ವ್ಯಾಕರಣ ಎಂತಹದು?, and the ettuge page Tense, Aspect, Mood: DNS Bhat vs Chomsky and Other Frameworks, which has the Japanese and Sanskrit case studies. Vani, Raghav, Aiko, thank you.
+Raghav: Thank you.
+Aiko: ありがとうございました. ಧನ್ಯವಾದಗಳು.
+Vani: ಬನ್ನಿ, ಮತ್ತೆ ಸಿಗೋಣ.
+Lokesh: This has been the second of two episodes on Kannada grammar. The panelists are fictional, and their voices are AI-generated.
