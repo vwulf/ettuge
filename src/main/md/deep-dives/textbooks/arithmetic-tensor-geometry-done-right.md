@@ -7,7 +7,7 @@ PDF page = printed page. **What this book is.** An unofficial, pseudonymous text
 
 **What changed in version 4.** The book grew from 102 to 125 pages; apart from the prologue, the chapters and sections are the same. New: a prologue, Chapter 0, that previews the whole theory; a goal box, proof-strategy notes and prediction prompts in every chapter, plus reading paths. Several results that were cited are now proved: copying a readable label (Ch. 6), why a shared bit on a triangle costs half the perimeter (Ch. 6), asymptotic restriction from a spectral gap (Ch. 5), the adelic inequality for integer matrices and the placewise choice (Ch. 13). Chapter 10 adds an outline of how the modular spectral plane is built. Page numbers here follow version 4; the earlier version is still in Drive ([earlier version PDF](https://drive.google.com/file/d/1o5iuq50oLe_yiseWr7Ym3aZkacmatbRY/view)).
 
-**New after the book (Dec 19).** OpenAI's *The Riemann hypothesis for elliptic curves over ℚ and their symmetric powers* runs this machinery at research strength to copy Weil's proof of RH for curves over ℚ, without ever building the surface Spec ℤ ×_𝔽₁ Spec ℤ. See [Beyond the book](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19).
+**New after the book (Dec 19).** Four OpenAI papers (family 386) run this machinery at research strength: [RH for elliptic curves and their symmetric powers](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19), which copies Weil's proof without ever building the surface Spec ℤ ×_𝔽₁ Spec ℤ; the [BSD rank conjecture over ℚ](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20); [finiteness of Tate–Shafarevich groups](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21) of abelian varieties over number fields; and the [Tate conjecture for divisors in characteristic p](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch22), with full BSD over function fields.
 
 ## The book in one paragraph
 
@@ -34,6 +34,9 @@ A prologue first shows the whole plan in miniature: three readers sharing bits p
 17. [16. The Riemann hypothesis](ch17): RH, as a guide to [RH]'s treatment of ℚ: an off-line zero would bias prime counts in progressions enough that revealing extra base-q digits of the relevant integers becomes almost free, while the tensor geometry forces a gain that grows with the number of digits.
 18. [17. Schanuel's conjecture and odd zeta values](ch18): Schanuel and odd zeta values, as a guide to [MO], [SC], [OZ]: a polynomial relation at a period matrix persists on its monodromy orbit, so orbit dimension bounds transcendence degree; comparing filtrations by order of vanishing simultaneously, and the fixed-line test for logarithms, complete the argument.
 19. [Beyond the book: RH for elliptic curves and their symmetric powers](ch19): OpenAI's Dec 19 manuscript, which uses this machinery to build a synthetic intersection theory on the 'arithmetic square' Spec ℤ ×_𝔽₁ Spec ℤ and copy Weil's proof for curves: the idea, the 12 chapters, and how it relates to the book.
+20. [Beyond the book: the BSD rank conjecture over ℚ](ch20): OpenAI's Dec 19 proof that rank E(ℚ) equals the order of vanishing of L(E, s) at 1, both inequalities via synthetic intersections of Frobenius graphs.
+21. [Beyond the book: finiteness of Tate–Shafarevich groups](ch21): OpenAI's Dec 19 proof that Ш is finite for every abelian variety over a number field, a metric pigeonhole on a cone of filtrations.
+22. [Beyond the book: the Tate conjecture for divisors in characteristic p](ch22): OpenAI's Dec 19 proof via Brauer classes, rank drops and a communication lower bound from the asymptotic spectrum; full BSD over function fields. Ends with a table of how the four papers fit together.
 
 
 ---
@@ -538,7 +541,7 @@ Algebraic independence of ζ(3), ζ(5), …: orbit bound plus identifying the ac
 
 > OpenAI · *The Riemann hypothesis for elliptic curves over ℚ and their symmetric powers* · December 19, 2026 · 988 pages, 12 chapters in three parts · [paper PDF on GitHub](https://github.com/openai/math/blob/main/preprints/The-Riemann-hypothesis-for-elliptic-curves-over-Q-and-their-symmetric-powers-December-19-2026/paper.pdf) · [manuscript page](https://github.com/openai/math/tree/main/preprints/The-Riemann-hypothesis-for-elliptic-curves-over-Q-and-their-symmetric-powers-December-19-2026) · [family 386](https://github.com/openai/math/blob/main/CONTENTS.md#family-386) · [Lean scope](https://github.com/openai/math/blob/main/lean/docs/386.md)
 
-PDF page = printed page. **Why it is here.** This manuscript is not part of the book: it came out four days after version 4, in the same OpenAI family as the claimed proofs of the Birch and Swinnerton-Dyer rank conjecture and finiteness of Tate–Shafarevich groups, which both "use estimates developed here". It belongs on this page because its whole first part is the book's machinery at research strength. It cites the Euclidean-tensor paper [ET], *Arithmetic tensor geometry* [AR], *Adelic comparison* [AH], *Simultaneous adelic comparison* [SA] and OpenAI's ERH paper as inputs, and its Chapter 3 opens with placed tensors, restriction by a linear map at each point and a value of s·log(rank) for a matrix at distance s: Chapters 1, 5 and 13 of the book. **Status.** An OpenAI preprint, not peer-reviewed. OpenAI's Lean guide says the case m = 1 (every zero of Λ(E, s) has real part 1) is proved in Lean as part of the BSD rank argument, and that the symmetric powers m ≥ 2 are *not* formalized. We have not built the Lean code. The page went round on X as a screenshot of p. 4 captioned "The Definition™ wants to reveal itself…"; that page is the core idea below. Summaries are in our own words.
+PDF page = printed page. **Why it is here.** This manuscript is not part of the book: it came out four days after version 4, in the same OpenAI family as the claimed proofs of the [Birch and Swinnerton-Dyer rank conjecture](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20) and [finiteness of Tate–Shafarevich groups](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21), which both "use estimates developed here", and the [Tate conjecture for divisors](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch22). It belongs on this page because its whole first part is the book's machinery at research strength. It cites the Euclidean-tensor paper [ET], *Arithmetic tensor geometry* [AR], *Adelic comparison* [AH], *Simultaneous adelic comparison* [SA] and OpenAI's ERH paper as inputs, and its Chapter 3 opens with placed tensors, restriction by a linear map at each point and a value of s·log(rank) for a matrix at distance s: Chapters 1, 5 and 13 of the book. **Status.** An OpenAI preprint, not peer-reviewed. OpenAI's Lean guide says the case m = 1 (every zero of Λ(E, s) has real part 1) is proved in Lean as part of the BSD rank argument, and that the symmetric powers m ≥ 2 are *not* formalized. We have not built the Lean code. The page went round on X as a screenshot of p. 4 captioned "The Definition™ wants to reveal itself…"; that page is the core idea below. Summaries are in our own words.
 
 **The claim.** For every elliptic curve E over ℚ and every m ≥ 1, all zeros of the completed L-function of Sym^m E lie on Re s = (m+1)/2 (Theorem 1.3; m = 1 is Theorem 1.1, the critical line Re s = 1). For E itself it also recovers the analytic rank at s = 1 as a limit of arithmetic degrees, without using BSD (Theorem 1.10). A practical corollary the paper names: the effective Sato–Tate count of Rouse–Thorner for non-CM curves of square-free conductor, which assumed RH for every symmetric power, no longer needs that hypothesis.
 
@@ -604,3 +607,189 @@ PDF page = printed page. **Why it is here.** This manuscript is not part of the 
 - **Two routes to RH.** The book's Chapter 16 follows [RH]'s treatment of ℚ, where an off-line zero makes extra base-q digits nearly free while tensor geometry forces a gain that grows with the digits. This paper takes the other classical route, Weil's for curves: a positivity (energy ≥ 0) on the square versus local intersection counts. Both end in an upper bound against a lower bound on one quantity, the book's four-step template (Chapter 0).
 - **ERH is an input.** The scalar prime sum and the divisibility packets use the extended Riemann hypothesis for Dedekind zeta functions (Lemma 3.20), so this result sits downstream of the Dec 11–12 papers in [Math ch7](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-map). It stands or falls with them.
 - **"The Definition™".** The paper's success depends on whether the lattice-built evaluation maps and their congruences really behave like intersection theory (Theorem 6.50, Theorem 9.1, Theorem 10.19). Those are the three places to read first if you want to test it.
+- **Shtukas?** The X post that circulated this family (Przemek Chojecki, with the p. 4 screenshot) read the proofs as alluding "to shtukas over Spec(ℤ)… computing heights on 'Spec ℤ × Spec ℤ'". That is the poster's interpretation: none of the four papers mentions shtukas, Drinfeld or Lafforgue (we searched the text). The analogy is still apt. A shtuka over a curve X/𝔽_q is a bundle on X × S together with an identification, away from finitely many "legs", with its pullback by Frobenius; it is data living on the graph of Frobenius in a product. These papers work with exactly such graphs on C × C, and over ℚ replace the missing product Spec ℤ ×_𝔽₁ Spec ℤ by one copy of Spec ℤ plus evaluation maps and congruences. The [Sha paper](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21) puts it as "the square is synthetic… without assuming the existence of a product over a field with one element".
+
+
+---
+
+<a id="ch20"></a>
+## Beyond the book: the BSD rank conjecture over ℚ (Dec 19)
+
+> OpenAI · *On the Birch and Swinnerton-Dyer Conjecture for elliptic curves over ℚ* · December 19, 2026 · 896 pages, 16 chapters in two parts · [paper PDF on GitHub](https://github.com/openai/math/blob/main/preprints/On-the-Birch-and-Swinnerton-Dyer-Conjecture-for-elliptic-curves-over-Q-December-19-2026/paper.pdf) · [manuscript page](https://github.com/openai/math/tree/main/preprints/On-the-Birch-and-Swinnerton-Dyer-Conjecture-for-elliptic-curves-over-Q-December-19-2026) · [family 386](https://github.com/openai/math/blob/main/CONTENTS.md#family-386) · [Lean scope](https://github.com/openai/math/blob/main/lean/docs/386.md)
+
+PDF page = printed page. **Why it is here.** This is the headline paper of family 386, the one the X post calls "establishing BSD". It is built on top of the [RH paper](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19) (its prefix "I" in Part II refers to that paper) and borrows the packing and simultaneous-interpolation theorems of the [Tate–Shafarevich paper](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21). Its restriction families "use arithmetic tensor geometry", citing *Arithmetic tensor geometry* (Theorem 5.8) and *Simultaneous adelic comparison* (Theorem 1.3), and ERH for Dedekind zeta functions enters through the RH paper. It says explicitly that neither direction uses finiteness of Sha. **Status.** An OpenAI preprint, not peer-reviewed. OpenAI's Lean guide lists the rank equality as formalized (comparator statement BSD.lean). We have not built the Lean code. Summaries are in our own words.
+
+**The claim.** For every elliptic curve E over ℚ, rank E(ℚ) = ord_{s=1} L(E, s) (Theorem 1.1), the rank conjecture in Wiles's Millennium Prize formulation. It is proved as two separate inequalities: m independent points force a zero of order at least m (Theorem 1.2, r_alg ≤ r_an), and a zero of order r yields r independent points (Theorem 1.3, r_an ≤ r_alg). The leading coefficient (periods, regulator, Tamagawa numbers, #Sha) is *not* determined in general; OpenAI's Oct 7 low-Selmer-corank paper gives the full formula only in coranks 0 and 1. Applications in Chapter 16: Tunnell's congruent-number criterion becomes unconditional in the sufficient direction, and Stein's stopping rule for computing Mordell–Weil groups always terminates.
+
+### The idea: points and zeros as intersections
+
+*PDF pp. 3–11* · [paper PDF](https://github.com/openai/math/blob/main/preprints/On-the-Birch-and-Swinnerton-Dyer-Conjecture-for-elliptic-curves-over-Q-December-19-2026/paper.pdf)
+
+**Independence from an intersection matrix.** Over a function field, a rational point on E is a section of the elliptic surface, hence a curve on a surface, and a nonsingular matrix of intersection numbers certifies that divisor classes are independent. Example 1.4: on a surface, prescribing a section's restrictions to two transverse curves C₁, C₂ costs exactly C₁·C₂ extra linear conditions, one for each crossing where the two restrictions must agree. For the diagonal and a Frobenius graph that number is a point count. The difficulty is that Frobenius graphs at different primes live on different surfaces; in the RH paper's synthetic intersection theory they share one source (a bundle of sections over Spec ℤ), and "agreement at an intersection point becomes a congruence between two evaluations", so congruences at many primes can be imposed on the same space of sections.  
+*Terms:* elliptic surface, section as curve, intersection matrix, joint restriction, common source  
+→ PDF pp. 3–4
+
+**Point counts as conditions on sections.** On C × C for the reduction C of E at a good prime, (Γ₀ − H − V)·(Γ_j − pʲH − V) = −A(pʲ), where A(pʲ) = 1 + pʲ − #C(𝔽_{pʲ}) is the coefficient in L′/L (Example 1.5). Viewed over the second factor, joint evaluation f ↦ (f(Y), f(FʲY)) has a cokernel of length one at each fixed point. The explicit formula turns the order of vanishing into a weighted prime sum: T_L = −(2/L²) Σ A(pʲ) log p / pʲ · (L − j log p) → r_an (RH paper, Corollary 1.4). The weight L − j log p is a *triangular weight*: the overlap of an interval I of length L with its translate by j log p, the arithmetic stand-in for "M − j pairs of consecutive Frobenius graphs".  
+*Terms:* Frobenius graph, fiber classes, explicit formula, T_L, triangular weight, frequency, common quotient (Definition 1.6)  
+→ PDF pp. 5–6
+
+**Points ⇒ vanishing (Part I).** Take m independent points. On a plane cubic, the linear forms vanishing at Q form a plane W_Q whose height is ½ log(x² + y² + z²); translating the vanishing condition from Q to Q + Pᵢ changes that height. Translate many conditions at once, in an orthonormal basis for the canonical height pairing, by a length t; the total change is Σ‖teᵢ‖² = mt². Arrange the changes in a table (rows = short intervals, columns = rounds of translation). Down a column, comparison with one global flag gives an upper bound m + Q, where Q collects coincidences of local conditions modulo primes. Along a row, an extra copy of each flag forces a lower bound 2m. So Q ≥ m. Averaging over auxiliary choices, the mean of Q tends to T_L, hence m ≤ r_an. The two-step correlation calculation is pleasing: with aₚ = 2√p cos θₚ, the normalized rates Uᵢ satisfy U_{i+2} − 2cos θₚ U_{i+1} + Uᵢ = 0, so E[UᵢU_{i+j}] = 2 cos(jθₚ) = p^{−j/2}A(pʲ), and the common quotient supplies the other p^{−j/2}.  
+*Terms:* height of a space of sections, translation of flags, canonical height pairing, row and column bounds, 2m ≤ m + Q, simultaneous interpolation and packing  
+→ PDF pp. 6–8
+
+**Zeros ⇒ points (Part II).** Assume r_an = r > 0. On C × C, imposing vanishing to orders a, b along Δ and a Frobenius graph contributes ab(Δ·Γ) to ½(aΔ + bΓ)², so a point count is a coefficient of a quadratic form in orders of vanishing. The arithmetic analogue uses tensor products of two bundles of sections and a quaternionic phase γ (as in the RH paper); for a profile with mixed degree q, the limiting dimension is w₁w₂ − r|q|², so *r appears as a loss of dimension on coupling two variables*. Varying two mixed degrees together gives inner products, hence a random Gram matrix of rank ≤ 4r; a second-moment estimate (Lemma 10.80) shows rank exactly 4r with positive probability, and two commuting quaternion actions (ℍ ⊗ ℍ^op ≅ M₄(ℝ)) cut out r orthonormal directions.  
+*Terms:* coupling loss, mixed degree, Gram matrix, second moment, ℍ ⊗ ℍ^op, orthonormal translation directions  
+→ PDF pp. 8–10
+
+**Recognizing and finding a point.** A real direction has no Weierstrass coordinates, so the paper identifies a point through functionals: a functional on H⁰(E, L) depending only on the first k Taylor coefficients at P, with 2k < deg L, determines P. A packing theorem (from the Sha paper) finds large translations returning near the origin at one prime p. At a second prime ℓ, comparing two variables with a third along the diagonal turns u(X) = u(Y)^ℓ into u(Z) = u(Z)^ℓ, forcing u(Z) ∈ 𝔽_ℓ; a test kills 98% of the local length. Injectivity failures then single out a point Pᵢ; 0.98d places of degree one above every large ℓ force its field of definition to be ℚ; orthogonality plus a height inequality proves the r points independent.  
+*Terms:* Taylor-coefficient functionals, return at p, Frobenius test at ℓ, 98% bound, rationality from split places, independence by orthogonality  
+→ PDF pp. 10–11
+
+### Chapter by chapter
+
+| Chapter | PDF pages | What it does |
+| --- | --- | --- |
+| 1. Introduction | 1–12 | Statements, earlier results in low rank (Gross–Zagier–Kolyvagin, Kato, Skinner, Zhang, Bhargava–Skinner–Zhang), and the sketch above |
+| **Part I. From rational points to central vanishing** | | |
+| 2. The analytic rank as a limit of prime sums | 13–20 | Joint law of two filtrations (Definition 2.1); the mean of Q tends to T_L |
+| 3. Two estimates for the change in height | 21–117 | Reduces the lower bound to comparing heights (Proposition 3.1); the prime-power contribution (Lemma 3.87) |
+| 4. The canonical height and translation of flags | 118–298 | Translating flags by division points over a common number field |
+| 5. Translated flags on a common space of sections | 299–352 | Putting all translated flags on one bundle of sections |
+| 6. Comparing translated flags at a prime | 353–416 | The local contributions at each prime |
+| 7. The upper bound for the Mordell–Weil rank | 417–505 | Both height estimates for the same flags; Theorem 1.2 |
+| **Part II. From a central zero to rational points** | | |
+| 8. The order of vanishing in a count of sections | 506–556 | Coupling loss w₁w₂ − r\|q\|² (Definition 8.9) |
+| 9. Recovering degrees by varying the vanishing conditions | 557–615 | Inner products from varying two conditions together |
+| 10. Counting independent translations on an auxiliary elliptic curve | 616–730 | The Gram-matrix rank 4r (Lemma 10.80) |
+| 11. Translation of vanishing conditions on the elliptic curve | 731–755 | Moving from the auxiliary curve back to E |
+| 12. A basis compatible with Frobenius | 756–792 | r orthonormal vectors in one quaternionic summand (Theorem 12.1) |
+| 13. The cost of translating several variables together | 793–827 | Slopes as minima of quadratic forms (Theorem 13.6) |
+| 14. Local conditions for recovering a point | 828–871 | Return near the origin at p (Theorem 14.3) |
+| 15. Construction of independent rational points | 872–888 | The Frobenius tests, rationality and independence (Theorem 15.1); Theorem 1.3 |
+| 16. Applications of the rank formula | 889–893 | Weighted point counts (Corollary 16.1), twists, Selmer coranks, congruent numbers |
+
+### How it relates to the book
+
+- **Heights everywhere.** The book's Chapter 13 (heights, product formula, adelic comparison; [here](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch14)) is the daily currency of Part I: every bound is a change in the height of a subspace or flag.
+- **The four-step template again.** An upper bound (m + Q from the column comparison) against a lower bound (2m from the extra copy) on one quantity, exactly the shape the book's prologue ([Chapter 0](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch1)) promises.
+- **Downstream of everything.** It needs the RH paper (which needs ERH and adelic comparison) and the Sha paper's packing theorem. It stands or falls with them.
+
+
+---
+
+<a id="ch21"></a>
+## Beyond the book: finiteness of Tate–Shafarevich groups (Dec 19)
+
+> OpenAI · *Finiteness of Tate–Shafarevich groups of abelian varieties over number fields* · December 19, 2026 · 606 pages, 30 chapters in four parts · [paper PDF on GitHub](https://github.com/openai/math/blob/main/preprints/Finiteness-of-Tate-Shafarevich-groups-of-abelian-varieties-over-number-fields-December-19-2026/paper.pdf) · [manuscript page](https://github.com/openai/math/tree/main/preprints/Finiteness-of-Tate-Shafarevich-groups-of-abelian-varieties-over-number-fields-December-19-2026) · [family 386](https://github.com/openai/math/blob/main/CONTENTS.md#family-386) · [Lean scope](https://github.com/openai/math/blob/main/lean/docs/386.md)
+
+PDF page = printed page. **Why it is here.** It says outright: "we use arithmetic tensor geometry to represent each multiple by a point in a metric cone of filtrations", citing *Arithmetic tensor geometry* and *Simultaneous adelic comparison*, plus the arithmetic tensor product formula (Theorem 3.5) of the RH paper and ERH for auxiliary Dedekind zeta functions. Notably it needs *no information about the L-function of A*. Its §1.4 is titled "The two directions on the arithmetic square", the same synthetic square as the RH paper. **Status.** An OpenAI preprint, not peer-reviewed. OpenAI's Lean guide lists finiteness for abelian varieties over number fields as formalized (ShaAV.lean), and also that the ℓ-primary Selmer corank equals the Mordell–Weil rank. We have not built the Lean code.
+
+**The claim.** For every number field k and every abelian variety A/k, Ш(A/k) is finite (Theorem 1.1), the conjecture of Tate and Shafarevich. Consequences: the divisible part of every ℓ^∞-Selmer group is A(K) ⊗ ℚ_ℓ/ℤ_ℓ, so Selmer corank = rank (Corollary 1.8); the Cassels–Tate pairing is perfect, so the Brauer–Manin obstruction is the only one for torsors, and a locally soluble torsor of period m > 1 carries a single algebraic Brauer class whose invariants sum to 1/m (Corollary 1.10).
+
+### The idea: a metric pigeonhole
+
+*PDF pp. 3–14* · [paper PDF](https://github.com/openai/math/blob/main/preprints/Finiteness-of-Tate-Shafarevich-groups-of-abelian-varieties-over-number-fields-December-19-2026/paper.pdf)
+
+**The function-field model.** Over 𝔽_q(B), Sha of a Jacobian is the Brauer group of a surface, so finiteness follows from the Tate conjecture (the [fourth paper](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch22)). There, a Brauer class of large order lets you add labels, y ↦ y + a, almost for free, and two additions, a subtraction and a sign change would swap two long messages with too little communication. Over a number field there is no surface, so the paper only tries to detect *one digit*.  
+*Terms:* Artin–Grothendieck comparison, Ш ≅ Br(Y), translation as communication, exchanging messages  
+→ PDF pp. 2, 4
+
+**Many multiples, few labels.** Suppose Ш is infinite; reduce to A geometrically simple and principally polarized. Pick ξ of huge order M and look at 0, ξ, …, (n − 1)ξ, indexed by vertices of a cube {0,1}^{m₀}. Every difference still has order ≥ M/n. Make a table: a row per multiple, a column per place above a fixed prime p, and as entry a torsion label in A[D]. Each row's labels impose congruences on one space of sections and give one *filtration*, a point in a metric cone where distance is root-mean-square difference of levels. Since each column has fewer labels than rows, a *packing theorem* (Theorem 4.4) finds two rows with nearby filtrations, even though the coinciding pair varies with the place.  
+*Terms:* period of a torsor, cube of multiples, torsion labels, metric cone of filtrations, Gaussian flags, packing theorem, mean flag Φ  
+→ PDF pp. 3–9
+
+**Large period pushes every pair apart.** On the torsor T_e of any nonzero difference, the large period lets you cut out, with g equations of small height, a Galois orbit of points whose conjugates reduce to *two prescribed marks* s_e and s_e + τ at p. (If the equations had a common zero, its degree would bound the period polynomially in P = log p, but the period is larger than every power of P.) Subtracting conjugates turns the two reductions into a translation by bτ for a random digit b. A one-bit lemma (Example 1.7: y and y − b are independent fair bits that together determine b) plus superadditivity of the pairing gives a gain ≥ c/P per revealed digit.  
+*Terms:* small sections, index and period, two prescribed reductions, digit b, increment δ_e on adjoining a digit, superadditivity  
+→ PDF pp. 9–12
+
+**The contradiction.** Packing gives some pair with |δ_e| ≤ P⁻⁴; the period argument gives δ_e ≥ c_{A,k}/P for every pair (1.3). For large P (which grows with M) these are incompatible, so the orders in Ш are bounded, and finite descent finishes.  
+*Terms:* two incompatible estimates, (1.3), finite descent  
+→ PDF pp. 8, 12
+
+**Two directions on the arithmetic square.** On 𝐏¹_u × 𝐏¹_t you can take a Harder–Narasimhan filtration along one factor and recover it from dimensions of pushed-forward sections on the other; the delay w + (w − 2)₊ records the difference of slopes. Over K, the arithmetic curve plays both lines: local conditions at v | p on the "vertical" copy, values at embeddings K ↪ ℚ_p on the "horizontal" one. Multiplication by a prime shifts digits as t shifts coefficients. The resulting "register" carries a vertical HN filtration, and slots carry its realizations. "In this sense the square is synthetic. We can work on the base without assuming the existence of a product over a field with one element." Part III (300+ pages) proves this square exists.  
+*Terms:* vertical Harder–Narasimhan filtration, register, slots, synthetic square, 𝔽₁  
+→ PDF pp. 12–13
+
+### Chapter by chapter
+
+| Part | Chapters | PDF pages | What it does |
+| --- | --- | --- | --- |
+| Introduction | 1 | 1–15 | Earlier work, reduction to the principally polarized case, the sketch, the arithmetic square, Brauer–Manin corollaries |
+| **I. Comparing multiples of a Tate–Shafarevich class** | 2–4 | 16–71 | A Galois orbit of small height meeting two residue classes (Ch. 2); pairings and distances between flags (Ch. 3); the sharp packing theorem (Ch. 4) |
+| **II. From local conditions to a global filtration** | 5–7 | 72–165 | How local conditions change spaces of sections; the Harder–Narasimhan filtration; an existence theorem for the arithmetic square (Ch. 7) |
+| **III. Constructing the arithmetic square** | 8–20 | 166–515 | Simultaneous congruences, compatible heights, entropy to lengths, rank bounds from sampling, flags on graphs, Gaussian scores, minimax degree bounds, ramified primes; proof of the existence theorem (Ch. 20) |
+| **IV. Bounding the order of a Tate–Shafarevich class** | 21–30 | 516–603 | Mean flags, packing, Taylor expansions at torsion points, complex places, two reductions to a translation, the gain per digit (Ch. 29), proof of finiteness (Ch. 30) |
+
+### How it relates to the book
+
+- **Tensor geometry in the open.** The metric on filtrations, Gaussian flags and "revealing one digit" are the book's language: compare the RH chapter's "revealing extra base-q digits becomes almost free" ([Chapter 16](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch17)) and the abc chapter's hidden marker ([Chapter 15](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch16)).
+- **Pigeonhole with a metric.** Packing (upper bound for one pair) against period (lower bound for every pair) is the book's template again.
+- **Feeds BSD.** The BSD paper uses this paper's packing and interpolation theorems (Theorems 4.4, 17.5, 18.5).
+
+
+---
+
+<a id="ch22"></a>
+## Beyond the book: the Tate conjecture for divisors in characteristic p (Dec 19)
+
+> OpenAI · *The Tate conjecture for divisors in positive characteristic* · December 19, 2026 · 79 pages, 14 chapters in three parts · [paper PDF on GitHub](https://github.com/openai/math/blob/main/preprints/The-Tate-conjecture-for-divisors-in-positive-characteristic-December-19-2026/paper.pdf) · [manuscript page](https://github.com/openai/math/tree/main/preprints/The-Tate-conjecture-for-divisors-in-positive-characteristic-December-19-2026) · [family 386](https://github.com/openai/math/blob/main/CONTENTS.md#family-386) · [Lean scope](https://github.com/openai/math/blob/main/lean/docs/386.md)
+
+PDF page = printed page. **Why it is here.** The shortest of the four and the most directly "tensor": its sketch opens "Our proof uses arithmetic tensor geometry", and its contradiction is a lower bound from Strassen's asymptotic spectrum of tensors (the book's [Chapter 5](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch6)) via the Euclidean-tensor paper. It uses no ERH. **Status.** An OpenAI preprint, not peer-reviewed. OpenAI's Lean guide lists as formalized: the full BSD formula and finiteness of Sha over global function fields, and Tate for divisors on smooth projective schemes of dimension ≤ 2 over finite fields with ℚ_ℓ and ℤ_ℓ coefficients. The extension to arbitrary dimension over finitely generated fields is *outside* the Lean scope. We have not built the Lean code.
+
+**The claim.** For Y smooth proper over a finitely generated field K of characteristic p > 0 and ℓ ≠ p, the cycle map Pic(Y) ⊗ ℚ_ℓ → H²(Y_K̄, ℚ_ℓ(1))^Gal is surjective, integrally (ℤ_ℓ) when K is finite (Main Theorem). It all comes from surfaces over finite fields (Theorem 1.1), with de Jong–Morrow and Ambrosi supplying the reduction to surfaces. Consequence: for every abelian variety over a global function field, Ш is finite (including its p-part), the rank equals ord_{s=1} L(A, s), and the full leading-coefficient formula holds (Theorem 1.2). That is the whole BSD conjecture, but over function fields, not ℚ.
+
+### The idea: a Tate class would make communication too cheap
+
+*PDF pp. 2–7* · [paper PDF](https://github.com/openai/math/blob/main/preprints/The-Tate-conjecture-for-divisors-in-positive-characteristic-December-19-2026/paper.pdf)
+
+**Step 1. Tate class ⇒ Brauer classes of growing order.** A Frobenius-fixed class γ not in the span of divisors gives, via the Kummer sequence, Brauer classes β_t whose orders grow like ℓᵗ. The label x of xβ_t satisfies x = j ⇔ (x − j)β_t = 0. "This is the key point at which we use the fact that we started with a nonalgebraic Tate class."  
+*Terms:* Kummer sequence, Brauer group, labels and guesses  
+→ PDF p. 3
+
+**Step 2. Brauer class ⇒ drop in rank.** Blow up so that two curves H₁, H₂ meet at one point z. A nonzero Brauer twist obstructs a twisted *line* bundle. Build bundles L₊, L₋ with opposite twists ±θ that become ordinary on a thickening D of H₁ ∪ H₂ (sections on D are sections on the two thickened curves that agree on the overlap at z). If both had sections, s₊ ⊗ s₋ would produce a line bundle with twist θ, impossible; so one of them loses all sections. In a complex computing cohomology, losing h⁰ shows up as a rank drop in d₁. Rank fraction: ≥ 1 − t⁻¹⁰ for the right guess, ≤ 1 − δ for wrong guesses.  
+*Terms:* twisted bundle, gluing cocycle, opposite charge, thickened cross, rank fraction  
+→ PDF pp. 4–5
+
+**Step 3. Tensor power trick.** Tensor r ≈ t² such matrices: ranks multiply, so the right guess keeps rank fraction → 1 and the ℓᵗ wrong guesses together drop to ℓᵗ(1 − δ)^r → 0 (Figure 1.3: adding 3 mod 5, the wrong shifts drop from 2 to 1/8).  
+*Terms:* tensor power trick, multiplicativity of rank, amplification  
+→ PDF p. 5
+
+**Step 4. Too-cheap message exchange.** Σⱼ Pⱼ(x) ⊗ Sⱼ ≈ P_x(x) ⊗ S_x implements y ↦ y + x up to small rank; three additions with Fourier changes of basis swap two messages. Comparing with a *Hermitian surface* Σuᵢ^{a+1} = 0 (Brauer group zero, so everything there is divisorial) through a pencil approximates the gluing matrices by small blocks from a short list, so specifying the algorithm costs o(s²t) bits while the messages carry s² log mₜ bits. Strassen's asymptotic spectrum says no bounded number of such operations can exchange the messages. Contradiction.  
+*Terms:* shift operators, approximate exchange, Hermitian surface, pencil, communication lower bound, asymptotic spectrum  
+→ PDF pp. 6–7
+
+### Chapter by chapter
+
+| Chapter | PDF pages | What it does |
+| --- | --- | --- |
+| 1. Introduction | 1–7 | Statements, previous work (de Jong, Morrow, Ambrosi, Madapusi Pera, Charles), the four-step sketch |
+| **Part I. Testing sums by matrix rank** | | |
+| 2. Detecting a sum by matrix rank | 8–16 | The communication lower bound (Lemma 2.12) and message exchange |
+| 3. Transition matrices at the intersection of two curves | 17–21 | Gluing data at the crossing z |
+| 4. Uniform estimates for twisted bundles | 22–24 | Estimates for the twisted bundles that hold uniformly as the order of the Brauer class grows |
+| 5. Sections of opposite charge on the cross | 25–28 | One of L₊\|_D, L₋\|_D has no sections (Lemma 5.5) |
+| 6. Restriction to Frobenius graphs | 29–34 | Restrictions to a product of Frobenius graphs, and the rank drop in d₁ |
+| 7. Constructing the square matrix for the rank test | 35–39 | The matrices T(x, j) |
+| **Part II. The geometric construction and the proof for surfaces** | | |
+| 8. A semistable model of a pencil of surfaces | 40–44 | The pencil to a Hermitian surface (Br = 0 there, §8.1) |
+| 9–12. Curves with ample sum, transport, frames, interpolation and rounding | 45–61 | Carrying the small-block approximation back to X; proof of Theorem 1.1 |
+| **Part III. The BSD formula and the Main Theorem** | | |
+| 13. From divisors to the Birch and Swinnerton-Dyer formula | 62–73 | Theorem 1.2 over global function fields |
+| 14. Proof of the main theorem and the case of one-cycles | 74–75 | Any dimension, finitely generated fields, integral coefficients |
+
+### How it relates to the book
+
+- **Asymptotic spectrum as the referee.** The book's [Chapter 5](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch6) (monotone, additive, multiplicative functionals) is exactly what proves the message-exchange lower bound here; the prologue's three readers sharing labels ([Chapter 0](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch1)) is the same kind of cost.
+- **Complexity as pigeonhole.** The paper's own framing: "computational complexity can be viewed as a refinement of the pigeonhole principle", the same move as abc (marking one of m tensor factors too cheaply) and Schanuel.
+- **The model for the number-field case.** The Sha paper copies this argument but, lacking a surface, detects one digit at a time.
+
+### How the four papers fit together
+
+| Paper | Over | Proves | Uses |
+| --- | --- | --- | --- |
+| [RH for elliptic curves](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19) | ℚ | RH for Sym^m E, all m; r_an as a limit of degrees | ERH, adelic comparison, arithmetic tensor geometry |
+| [BSD rank](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20) | ℚ | rank E(ℚ) = ord_{s=1} L(E, s) | RH paper, Sha paper's packing and interpolation |
+| [Sha finiteness](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21) | number fields | Ш(A/k) finite for every abelian variety | RH paper's tensor product formula, ERH, arithmetic tensor geometry |
+| Tate for divisors (this section) | char p | Tate for divisors; full BSD over function fields | Strassen's asymptotic spectrum, Euclidean-tensor paper |
+
+Over ℚ the full BSD formula (leading coefficient with #Ш) still does not follow in general: Sha is finite and the ranks agree, but the special-value formula is proved only in Selmer corank ≤ 1 (Oct 7 papers) and over function fields (this paper).
