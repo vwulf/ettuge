@@ -32,36 +32,7 @@ open ProofFormer JaxProof TileProof.AgainstHlo TileProof.AgainstHlo.HloOps TileP
 
 variable {α : Type} [Scalar α]
 
-/-! ## Following `runProgram`: lookups and one step per kernel -/
-
-omit [Scalar α] in
-theorem lookup_set_ne (m : MemOf α) {k j : String} (v : MatOf α) (h : j ≠ k) :
-    (m.set k v).lookup j = m.lookup j := by
-  induction m with
-  | nil => rfl
-  | cons p m ih =>
-    obtain ⟨a, b⟩ := p
-    simp only [MemOf.set, List.map_cons, beq_iff_eq] at ih ⊢
-    by_cases hak : a = k
-    · subst hak
-      have : (j == a) = false := by simpa using h
-      simp [List.lookup, this, ih]
-    · simp only [hak, ↓reduceIte]; simp only [List.lookup]
-      cases j == a <;> simp [ih]
-
-omit [Scalar α] in
-theorem lookup_set_self (m : MemOf α) {k : String} {w : MatOf α} (v : MatOf α) (h : m.lookup k = some w) :
-    (m.set k v).lookup k = some v := by
-  induction m with
-  | nil => simp [List.lookup] at h
-  | cons p m ih =>
-    obtain ⟨a, b⟩ := p
-    simp only [MemOf.set, List.map_cons, beq_iff_eq] at ih ⊢
-    by_cases hak : a = k
-    · subst hak; simp [List.lookup]
-    · have : (k == a) = false := beq_eq_false_iff_ne.mpr (Ne.symm hak)
-      simp only [List.lookup, this] at h
-      simp only [hak, ↓reduceIte]; simp only [List.lookup, this]; exact ih h
+/-! ## Following `runProgram`: one step per kernel -/
 
 omit [Scalar α] in
 theorem resolve_linear {BM BN BK N I O : Nat} (mem : MemOf α) (xn wn on : String) {x w o : MatOf α}
