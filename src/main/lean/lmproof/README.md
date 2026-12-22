@@ -99,12 +99,16 @@ logits = lm_head(rmsnorm(x))
 
 RMSNorm without bias, RoPE in Hugging Face's rotate-half layout, causal
 grouped-query attention (`nHeads` query heads over `nKv` key/value heads), SwiGLU,
-no biases, an untied `lm_head`. `Config.specs` names and shapes the parameters as
+no biases, an untied `lm_head`. `Config.params` lists the parameters as a
+`Param` (`.proj 0 .q`, `.attnNorm 3`, `.head`, …), named and shaped as
 `LlamaForCausalLM` does (`model.layers.0.self_attn.q_proj.weight`, …), so
-checkpoints saved here have a public checkpoint's layout.
+checkpoints saved here have a public checkpoint's layout; code reaches a weight
+by name, `ps[c.index (.proj i .q)]!`.
 
-Each operation is recorded on ProofFormer's tape with a hand-written
-vector–Jacobian product. Tested, not proved (floats are opaque to core Lean).
+The arithmetic of each operation is in `LMProof.Kernels` (plain arrays, no
+tape), shared with the KV cache. `LMProof.Model` records each kernel on
+ProofFormer's tape together with its hand-written vector–Jacobian product,
+which sits beside it as a separate function (`rmsnormVjp`, `attentionVjp`, …). Tested, not proved (floats are opaque to core Lean).
 `lake exe lmproof-model` checks, on tiny two-layer models:
 
 | Check | Result |
@@ -222,9 +226,9 @@ weights load in 2.4 s; a 10-token forward pass takes about 7 s on one core.
 
 `LMProof.Decode.Cache.step` feeds one token: it keeps each layer's rotated keys
 and values, so a new token costs one row through each layer plus attention over
-the cache. It does the arithmetic of `Model.forward` in the same order (same
-kernels, same sums, same RoPE angles), so its logits are **bit for bit** those of
-recomputing the whole sequence. `sample` is greedy at temperature 0, otherwise
+the cache. It calls the same kernels as `Model.forward` (`LMProof.Kernels`: the
+same `rmsnormRows`, `matNT`, `rotate`, `attendHead`, `swigluArr`), one row at a
+time, so its logits are **bit for bit** those of recomputing the whole sequence. `sample` is greedy at temperature 0, otherwise
 softmax at the temperature over the `topK` most likely tokens, cut to the
 smallest set reaching `topP`, drawn with a seeded generator.
 

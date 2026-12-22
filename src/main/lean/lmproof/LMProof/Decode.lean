@@ -8,10 +8,12 @@ import LMProof.Model
 far, so a new token costs one row through each layer plus attention over the
 cache.
 
-`Cache.step` does the same arithmetic in the same order as `Model.forward` for
-that row: the same kernels, the same summation order, the same RoPE angles. So a
-cached run's logits equal the full recomputation's **bit for bit**
-(`lmproof-decode` checks this on random models, `lmproof-smol` on SmolLM2).
+`Cache.step` runs one row through the same kernels (`LMProof.Kernels`) that
+`Model.forward` records on the tape: `embedRows`, `rmsnormRows`, `matNT`,
+`rotate` with `ropeTablesFrom` at the row's position, `attendHead` over the
+cached rows and `swigluArr`. So a cached run's logits equal the full
+recomputation's **bit for bit** (`lmproof-decode` checks this on random models,
+`lmproof-smol` on SmolLM2).
 
 `sample` picks the next token from one row of logits: greedy at temperature 0,
 otherwise softmax at the temperature, restricted to the `topK` most likely
@@ -34,101 +36,47 @@ structure Cache where
 def Cache.empty (c : Config) : Cache :=
   { keys := Array.replicate c.nLayers .empty, values := Array.replicate c.nLayers .empty, len := 0 }
 
-/-! ## One row of the model's kernels -/
-
-def rmsRow (eps : Float) (x w : FloatArray) : FloatArray := Id.run do
-  let d := x.size
-  let mut ss := 0.0
-  for i in [0:d] do ss := ss + x[i]! * x[i]!
-  let k := 1 / Float.sqrt (ss / d.toFloat + eps)
-  let mut y := FloatArray.emptyWithCapacity d
-  for i in [0:d] do y := y.push (x[i]! * k * w[i]!)
-  return y
+/-! ## One token through the model -/
 
 def appendRow (a b : FloatArray) : FloatArray := b.foldl (·.push ·) a
 
-def addRow (a b : FloatArray) : FloatArray := Id.run do
-  let mut y := FloatArray.emptyWithCapacity a.size
-  for i in [0:a.size] do y := y.push (a[i]! + b[i]!)
-  return y
-
-/-- RoPE for one row at position `p`: the angles `Model.ropeTables` computes. -/
-def ropeRow (theta : Float) (p heads hd : Nat) (x : FloatArray) : FloatArray := Id.run do
-  let half := hd / 2
-  let mut y := x
-  for i in [0:half] do
-    let f := 1 / Float.pow theta ((2 * i).toFloat / hd.toFloat)
-    let a := p.toFloat * f
-    let c := Float.cos a
-    let s := Float.sin a
-    for h in [0:heads] do
-      let j₁ := h * hd + i
-      let j₂ := j₁ + half
-      y := y.set! j₁ (x[j₁]! * c - x[j₂]! * s)
-      y := y.set! j₂ (x[j₂]! * c + x[j₁]! * s)
-  return y
-
 /-- Attention of one query row over `len` cached rows, causal by construction:
 the cache holds only positions up to this one. -/
-def attendRow (nh nkv hd len : Nat) (q : FloatArray) (K V : FloatArray) : FloatArray := Id.run do
-  let group := nh / nkv
-  let kw := nkv * hd
+def attendRow (nh nkv hd len : Nat) (q K V : FloatArray) : FloatArray := Id.run do
   let scale := 1 / Float.sqrt hd.toFloat
   let mut out := zeros (nh * hd)
-  let mut probs := zeros len
   for h in [0:nh] do
-    let kh := h / group
-    let qi := h * hd
-    let mut mx := -1.0e300
-    for j in [0:len] do
-      let kj := j * kw + kh * hd
-      let mut s := 0.0
-      for l in [0:hd] do s := s + q[qi + l]! * K[kj + l]!
-      probs := probs.set! j (s * scale)
-      if s * scale > mx then mx := s * scale
-    let mut z := 0.0
-    for j in [0:len] do
-      let e := Float.exp (probs[j]! - mx)
-      probs := probs.set! j e
-      z := z + e
-    for j in [0:len] do
-      let p := probs[j]! / z
-      let vj := j * kw + kh * hd
-      for l in [0:hd] do
-        out := out.set! (qi + l) (out[qi + l]! + p * V[vj + l]!)
+    let (_, o) := attendHead q (h * hd) K V 0 (nkv * hd) (h / (nh / nkv) * hd) len hd scale
+    for l in [0:hd] do
+      out := out.set! (h * hd + l) o[l]!
   return out
 
 /-- Feed one token: extend the cache and return the logits for the next token. -/
 def Cache.step (c : Config) (ps : Params) (cache : Cache) (token : Nat) : FloatArray × Cache := Id.run do
   let d := c.dModel
   let pos := cache.len
-  let E := ps[0]!
-  let mut x := FloatArray.emptyWithCapacity d
-  for i in [0:d] do x := x.push E[token * d + i]!
+  let W := fun (p : Param) => ps[c.index p]!
+  let tbl := ropeTablesFrom c.ropeTheta pos 1 c.headDim
+  let rope := fun heads x => rotate tbl 1 1 1 heads c.headDim x
+  let norm := fun p x => (rmsnormRows c.eps 1 d x (W p)).1
+  let mut x := embedRows d #[token] (W .embed)
   let mut keys := cache.keys
   let mut values := cache.values
-  for li in [0:c.nLayers] do
-    let p := fun j => ps[1 + 9 * li + j]!
-    let h := rmsRow c.eps x (p 0)
-    let q := ropeRow c.ropeTheta pos c.nHeads c.headDim (matNT 1 c.qDim d h (p 1))
-    let k := ropeRow c.ropeTheta pos c.nKv c.headDim (matNT 1 c.kvDim d h (p 2))
-    let v := matNT 1 c.kvDim d h (p 3)
-    let K := appendRow keys[li]! k
-    let V := appendRow values[li]! v
-    keys := keys.set! li K
-    values := values.set! li V
+  for i in [0:c.nLayers] do
+    let proj := fun p o inp x => matNT 1 o inp x (W (.proj i p))
+    let h := norm (.attnNorm i) x
+    let q := rope c.nHeads (proj .q c.qDim d h)
+    let K := appendRow keys[i]! (rope c.nKv (proj .k c.kvDim d h))
+    let V := appendRow values[i]! (proj .v c.kvDim d h)
+    keys := keys.set! i K
+    values := values.set! i V
     let a := attendRow c.nHeads c.nKv c.headDim (pos + 1) q K V
-    x := addRow x (matNT 1 d c.qDim a (p 4))
-    let h := rmsRow c.eps x (p 5)
-    let g := matNT 1 c.ffn d h (p 6)
-    let u := matNT 1 c.ffn d h (p 7)
-    let mut m := FloatArray.emptyWithCapacity c.ffn
-    for i in [0:c.ffn] do m := m.push (g[i]! * sigmoid g[i]! * u[i]!)
-    x := addRow x (matNT 1 d c.ffn m (p 8))
-  let last := 1 + 9 * c.nLayers
-  let y := rmsRow c.eps x ps[last]!
-  let head := if c.tied then ps[0]! else ps[last + 1]!
-  (matNT 1 c.vocab d y head, { keys, values, len := pos + 1 })
+    x := ProofFormer.AD.addArr x (proj .o d c.qDim a)
+    let h := norm (.mlpNorm i) x
+    let m := swigluArr (proj .gate c.ffn d h) (proj .up c.ffn d h)
+    x := ProofFormer.AD.addArr x (proj .down d c.ffn m)
+  let y := norm .finalNorm x
+  (matNT 1 c.vocab d y (W .head), { keys, values, len := pos + 1 })
 
 /-- Feed a prompt; the logits after each of its tokens, and the cache. -/
 def prefill (c : Config) (ps : Params) (tokens : Array Nat) : Array FloatArray × Cache := Id.run do
