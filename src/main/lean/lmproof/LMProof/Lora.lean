@@ -59,18 +59,15 @@ structure Target where
   inp : Nat
   deriving Repr, Inhabited
 
-/-- The adapted projections, in `Config.specs` order. -/
+/-- The adapted projections, in `Config.params` order. -/
 def targets (c : Config) (l : LoraConfig) : Array Target := Id.run do
-  let specs := c.specs
   let mut out := #[]
-  for j in [0:specs.size] do
-    let (name, shape) := specs[j]!
-    if name.startsWith "model.layers." && name.endsWith ".weight" then
-      let module := name.dropEnd ".weight".length |>.toString
-      let leafName := (module.splitOn ".").getLast!
-      if l.targets.contains leafName then
-        if let [o, i] := shape then
-          out := out.push { index := j, module, out := o, inp := i }
+  for p in c.params do
+    if let .proj _ x := p then
+      if l.targets.contains x.name then
+        if let [o, i] := c.shape p then
+          out := out.push { index := c.index p, module := (p.name.dropEnd ".weight".length).toString,
+                            out := o, inp := i }
   return out
 
 /-- Adapter tensors' PEFT names and shapes: `lora_A` then `lora_B` for each
@@ -120,12 +117,8 @@ def linearConst (rows o i : Nat) (W : FloatArray) (x : Var []) : Tape (Var []) :
   record (matNT rows o i X W) #[x.id] fun dy => #[matNN rows o i dy W]
 
 /-- Embedding rows from a constant table: no gradient at all. -/
-def embedConst (d : Nat) (ids : Array Nat) (E : FloatArray) : Tape (Var []) := do
-  let mut y := FloatArray.emptyWithCapacity (ids.size * d)
-  for t in ids do
-    for c in [0:d] do
-      y := y.push E[t * d + c]!
-  record y #[] fun _ => #[]
+def embedConst (d : Nat) (ids : Array Nat) (E : FloatArray) : Tape (Var []) :=
+  record (embedRows d ids E) #[] fun _ => #[]
 
 def scaleArr (k : Float) (a : FloatArray) : FloatArray := Id.run do
   let mut out := FloatArray.emptyWithCapacity a.size

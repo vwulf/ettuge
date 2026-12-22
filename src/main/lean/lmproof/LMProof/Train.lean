@@ -126,7 +126,7 @@ def adamStep (s : Settings) (decay : Nat → Float) (st : State) (g : Params) : 
 
 /-- One AdamW step for the whole model: no weight decay on norm weights. -/
 def adamw (c : Config) (s : Settings) (st : State) (g : Params) : State :=
-  adamStep s (fun i => if (c.specs[i]!.1).endsWith "norm.weight" then 0 else s.weightDecay) st g
+  adamStep s (fun i => if c.params[i]!.isNorm then 0 else s.weightDecay) st g
 
 /-- Train from `st` until step `upTo`, calling `report` after every step with the
 new state, the step's training loss and its gradient norm. -/
