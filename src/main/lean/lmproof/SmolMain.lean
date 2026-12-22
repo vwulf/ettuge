@@ -1,5 +1,6 @@
 import LMProof.Hf
 import LMProof.HfTokenizer
+import LMProof.Decode
 
 /-!
 `lake exe lmproof-smol [dir]`: run SmolLM2-135M (from `scripts/fetch-smollm2.sh`,
@@ -10,17 +11,41 @@ model, as recorded in `test/smollm2-logits.safetensors` by
 For each recorded prompt: the tokenizer must give the recorded ids; the logits
 at the recorded vocabulary entries (the first 256 and every position's top 20)
 and every position's log-sum-exp over the whole vocabulary are compared with
-PyTorch in float64 (with Hugging Face's two float32 casts removed) and in
-float32 as shipped; and every position's most likely next token must be
-PyTorch's.
+PyTorch in float64 (with Hugging Face's float32 casts removed) and in float32
+as shipped; every position's most likely next token must be PyTorch's; the KV
+cache must give the same logits bit for bit; and greedy decoding with the cache
+must continue the prompt exactly as PyTorch's greedy decoding did.
+
+`lmproof-smol --generate "text" [tokens] [temperature] [top-k] [top-p] [seed]`
+instead continues a prompt of your own.
 -/
 
-open LMProof LMProof.Model
+open LMProof LMProof.Model LMProof.Decode
 
 def maxAbs (a : FloatArray) (b : Array Float) : Float :=
   (List.range b.size).foldl (fun m i => max m (a[i]! - b[i]!).abs) 0
 
+def generateMode (args : List String) : IO UInt32 := do
+  let dir := ".lake/smollm2"
+  let c ← Hf.loadConfig s!"{dir}/config.json"
+  let tok ← HfTokenizer.load s!"{dir}/tokenizer.json"
+  let ps ← Hf.loadWeights c s!"{dir}/model.safetensors"
+  let text := args.getD 0 "The Lean stack"
+  let num (i : Nat) (d : Float) : Float :=
+    ((args[i]? >>= fun a => (Lean.Json.parse a).toOption >>= (·.getNum?.toOption)).map (·.toFloat)).getD d
+  let count := (args[1]? >>= String.toNat?).getD 40
+  let s : Sampling := { temperature := num 2 0, topK := (args[3]? >>= String.toNat?).getD 0, topP := num 4 1 }
+  let seed := (args[5]? >>= String.toNat?).getD 0
+  let some ids := tok.encode text | throw (IO.userError "prompt does not encode")
+  let a ← IO.monoMsNow
+  let out := generate c ps ids.toArray count s seed [0]
+  let b ← IO.monoMsNow
+  IO.println s!"{repr s}, seed {seed}: {out.size} tokens in {b - a} ms"
+  IO.println ((tok.decodeString? (ids ++ out.toList)).getD "<not UTF-8>")
+  return 0
+
 def main (args : List String) : IO UInt32 := do
+  if args.head? == some "--generate" then return ← generateMode args.tail
   let dir := args.getD 0 ".lake/smollm2"
   let c ← Hf.loadConfig s!"{dir}/config.json"
   let tok ← HfTokenizer.load s!"{dir}/tokenizer.json"
@@ -77,6 +102,23 @@ def main (args : List String) : IO UInt32 := do
     if d64 > 1e-9 || l64 > 1e-9 then IO.println "FAIL: float64 logits"; failures := failures + 1
     if d32 > 1e-3 then IO.println "FAIL: float32 logits"; failures := failures + 1
     if arg.toList != refArg then IO.println "FAIL: argmax"; failures := failures + 1
+    -- The KV cache: prefill gives the same rows bit for bit, and greedy decoding
+    -- continues as PyTorch's did.
+    let (rows, _) := prefill c ps want
+    let same := (List.range n).all fun r =>
+      (List.range c.vocab).all fun v => rows[r]![v]!.toBits == ls[r * c.vocab + v]!.toBits
+    IO.println s!"  KV-cache prefill logits equal the full forward pass bit for bit: {same}"
+    if !same then IO.println "FAIL: cache"; failures := failures + 1
+    let ref64 := (← get s!"p{k}.f64.greedy").map (·.toUInt64.toNat)
+    let ref32 := (← get s!"p{k}.f32.greedy").map (·.toUInt64.toNat)
+    let newTokens := ref64.size - n
+    let a ← IO.monoMsNow
+    let out := generate c ps want newTokens
+    let b ← IO.monoMsNow
+    let full := want ++ out
+    IO.println s!"  greedy, {newTokens} tokens with the cache ({b - a} ms, prefill included): {repr ((tok.decodeString? (out.toList)).getD "?")}"
+    IO.println s!"  same tokens as PyTorch float64: {full == ref64}, float32: {full == ref32}"
+    if full != ref64 || full != ref32 then IO.println "FAIL: greedy continuation"; failures := failures + 1
     k := k + 1
   if k == 0 then IO.println "FAIL: no prompts in the fixture"; failures := failures + 1
   if failures == 0 then IO.println "all SmolLM2 checks pass"; return 0

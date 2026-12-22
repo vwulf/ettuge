@@ -58,3 +58,9 @@ first). -/
 @[default_target]
 lean_exe «lmproof-smol» where
   root := `SmolMain
+
+/-- KV-cache decoding against full recomputation (bit for bit) and sampling
+checks, on small random models. -/
+@[default_target]
+lean_exe «lmproof-decode» where
+  root := `DecodeMain
