@@ -1,5 +1,6 @@
 import LMProofJax.Ops
 import LMProof.BertLower
+import LMProof.VitLower
 
 /-!
 # BERT (A5) as StableHLO
@@ -11,8 +12,10 @@ same program as `Lower.Ops`.
 * `layerNorm`: mean and biased variance by `reduce`, `rsqrt` of `var + eps`.
 * `gelu`: `x · (1 + erf(x/√2)) / 2` with CHLO's `erf`, which XLA lowers.
 * `attentionBi`: `attention`'s program without the causal mask.
+* ViT (A6, `Lower.VitOps`): `catRows` is `concatenate` along dimension 0,
+  `view` is `reshape`.
 
-Forward only: every result is recorded as `noGrad`, so `grad` through a BERT
+Forward only: every result is recorded as `noGrad`, so `grad` through a BERT or ViT
 panics instead of returning a wrong gradient.
 -/
 
@@ -50,5 +53,9 @@ instance encOps : Lower.EncOps B Val where
     let p ← div e (← bcast (← sum e [3]) [0, 1, 2] s)
     let o ← dot p vt [0, 1] [0, 1] [3] [2]
     noGradBert (← reshape (← transpose o [0, 2, 1, 3]) [batch * n, nh * hd])
+
+instance vitOps : Lower.VitOps B Val where
+  catRows _ _ _ a b := do noGradBert (← concat a b 0)
+  view rows cols x := do noGradBert (← reshape x [rows, cols])
 
 end LMProof.Jax

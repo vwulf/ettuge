@@ -4,6 +4,7 @@ import LMProof.Safetensors
 import LMProof.Moe
 import LMProof.Mla
 import LMProof.Bert
+import LMProof.Vit
 import Std.Data.HashMap
 
 /-!
@@ -218,6 +219,65 @@ def bertTiny (dir : String) (fwd : Bert.Config → Std.HashMap String FloatArray
   let mpos := (ids.findIdx? (· == 103)).getD 0
   let top := (Moe.topK ((Array.range c.vocab).map fun t => l[mpos * c.vocab + t]!) 5).map (·.1)
   return some (worstL / scale, worstLse, top.toArray == (get "top5").data.map (·.toUInt64.toNat))
+
+/-- A small random ViT (A6): 8 × 8 images, patches of 2 or 4, 1 or 3 channels, 1 to 3 heads. -/
+def tinyVit (seed : Nat) : Vit.Config :=
+  let H := 1 + seed % 3
+  { imageSize := 8, patch := if seed % 2 == 0 then 4 else 2, channels := if seed % 4 < 2 then 3 else 1,
+    dModel := 4 * H, nLayers := 2, nHeads := H, ffn := 20, eps := 1e-12,
+    labels := (Array.range 7).map toString }
+
+def randVitWeights (c : Vit.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
+  let mut g : Rng := ⟨seed.toUInt64 * 7919 + 5⟩
+  let mut w : Std.HashMap String FloatArray := {}
+  for (name, shape) in c.specs do
+    let n := shape.foldl (· * ·) 1
+    let ln := (name.splitOn "layernorm").length > 1 && (name.splitOn ".weight").length > 1
+    let mut a := FloatArray.emptyWithCapacity n
+    for _ in [0:n] do
+      let (u, g') := g.uniform
+      g := g'
+      a := a.push (if ln then 0.5 + u else 0.8 * (2 * u - 1))
+    w := w.insert name a
+  return w
+
+/-- A backend's ViT on random models, two images each: the worst relative
+difference of its logits from `Vit.logits`. The pixels are `C·H·W` per image,
+the same numbers as the `(batch·C·H·Gw) × p` matrix `Lower.forwardVit` reads. -/
+def vitRandom (fwd : Vit.Config → Std.HashMap String FloatArray → Nat → FloatArray → IO FloatArray)
+    (seeds : Nat := 6) : IO Float := do
+  let mut worst := 0.0
+  for seed in [0:seeds] do
+    let c := tinyVit seed
+    let w := randVitWeights c seed
+    let g := c.grid
+    let mut r : Rng := ⟨seed.toUInt64 + 31⟩
+    let mut px := FloatArray.emptyWithCapacity (2 * g.C * g.H * g.W)
+    for _ in [0:2 * g.C * g.H * g.W] do
+      let (u, r') := r.uniform
+      r := r'
+      px := px.push (2 * u - 1)
+    let ref := Vit.logits c (fun nm => w.getD nm .empty) 2 px
+    worst := max worst (relDiff (← fwd c w 2 px) ref)
+  return worst
+
+/-- ViT-Tiny (`dir/.lake/vittiny`) on a backend against PyTorch's float64 run
+(`dir/test/vittiny.safetensors`): the logits (relative) and whether the top 5
+match. `none` when the checkpoint is not fetched. -/
+def vitTiny (dir : String) (fwd : Vit.Config → Std.HashMap String FloatArray → Nat → FloatArray → IO FloatArray) :
+    IO (Option (Float × Bool)) := do
+  if !(← System.FilePath.pathExists s!"{dir}/.lake/vittiny/model.safetensors") then return none
+  let c ← Vit.loadConfig s!"{dir}/.lake/vittiny/config.json"
+  let file ← Safetensors.load s!"{dir}/.lake/vittiny/model.safetensors"
+  let mut w : Std.HashMap String FloatArray := {}
+  for (nm, _) in c.specs do
+    let some t := file.get? nm | throw (IO.userError s!"ViT-Tiny: missing {nm}")
+    w := w.insert nm t.data
+  let fx ← Safetensors.load s!"{dir}/test/vittiny.safetensors"
+  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let l ← fwd c w 1 (Vit.normalize (get "pixels"))
+  let top := (Moe.topK l.data 5).map (·.1)
+  return some (relDiff l (get "logits"), top.toArray == (get "top5").data.map (·.toUInt64.toNat))
 
 structure ArcResult where
   questions : Nat

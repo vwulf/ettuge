@@ -2,6 +2,7 @@ import TileProof.Examples
 import TileProof.Encoder
 import LMProofTile.Ops
 import LMProof.BertLower
+import LMProof.VitLower
 
 /-!
 # BERT (A5) as tileproof kernel launches
@@ -15,7 +16,9 @@ import LMProof.BertLower
 | the erf GELU | `Encoder.gelu` (series and continued fraction blended by masks) |
 | attention with no mask, per sequence and head | `Decoder.causalAttention` with an all-zero mask |
 
-The projections are `Kernels.linear` through `ops`, as in the decoder.
+The projections are `Kernels.linear` through `ops`, as in the decoder. For
+ViT (A6, `Lower.VitOps`), stacking rows and viewing a matrix as another shape
+only move data, so they stay on the host, as the gathers do.
 -/
 
 namespace LMProof.Tile
@@ -49,5 +52,9 @@ instance encOps : Lower.EncOps (Except String) FloatArray where
            ("out", Mat.zeros n hd)] "out" [("scale", 1 / Float.sqrt hd.toFloat)]
         out := paste out (nh * hd) (b * n) (h * hd) n hd o
     return out
+
+instance vitOps : Lower.VitOps (Except String) FloatArray where
+  catRows _ _ _ a b := pure ⟨a.data ++ b.data⟩
+  view _ _ x := pure x
 
 end LMProof.Tile

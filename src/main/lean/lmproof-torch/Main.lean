@@ -8,6 +8,7 @@ import LMProof.BackendCheck
 import LMProof.Moe
 import LMProof.MlaLower
 import LMProof.BertLower
+import LMProof.VitLower
 
 /-!
 `lmproof-torch-check`: lmproof's models on libtorch (`LMProof.Torch.ops`)
@@ -22,7 +23,9 @@ against lmproof's own kernels. Exits non-zero on a failure.
    random DeepSeek-style models against `Mla.logits`, and the tiny
    DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek` exists;
    and **BERT** (A5): random encoders against `Bert.mlmLogits`, and BERT-Tiny
-   against PyTorch when `../lmproof/.lake/berttiny` exists.
+   against PyTorch when `../lmproof/.lake/berttiny` exists; and **ViT** (A6):
+   random models against `Vit.logits`, and ViT-Tiny against PyTorch when
+   `../lmproof/.lake/vittiny` exists.
 4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
    prompt against lmproof's forward pass, and both timed.
 5. **TinyMixtral-4x248M-MoE**, when `../lmproof/.lake/tinymixtral` exists (it
@@ -140,6 +143,23 @@ def main : IO UInt32 := do
     IO.println s!"BERT-Tiny on libtorch vs PyTorch float64: logits {sci lg} (relative), log-sum-exp {sci lse}; top 5 at [MASK] the same: {top}"
     if !(lg < 1e-12 && lse < 1e-11 && top) then IO.println "FAIL: BERT-Tiny on libtorch"; failures := failures + 1
   | none => IO.println "BERT-Tiny: skipped (run ../lmproof/scripts/fetch-berttiny.sh to fetch it)"
+  -- ViT (A6): random models and ViT-Tiny.
+  let vitFwd := fun (c : Vit.Config) (w : Std.HashMap String FloatArray) (batch : Nat) (px : FloatArray) => do
+    let mut ts : Std.HashMap String Tensor := {}
+    for (nm, shape) in Lower.lowerSpecs c do
+      ts := ts.insert nm (← Torch.ofArr (w.getD nm .empty) shape.toArray)
+    let g := c.grid
+    let pt ← Torch.ofArr px #[batch * g.C * g.H * g.Gw, g.p]
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    (← Lower.forwardVit c (fun nm => ts.getD nm z) batch pt).toFloatArray
+  let worstVit ← vitRandom vitFwd
+  IO.println s!"ViT (A6) on libtorch vs lmproof, 6 random models: logits {sci worstVit} (relative)"
+  if !(worstVit < 1e-12) then IO.println "FAIL: ViT on libtorch"; failures := failures + 1
+  match ← vitTiny "../lmproof" vitFwd with
+  | some (lg, top) =>
+    IO.println s!"ViT-Tiny on libtorch vs PyTorch float64: logits {sci lg} (relative); top 5 the same: {top}"
+    if !(lg < 1e-12 && top) then IO.println "FAIL: ViT-Tiny on libtorch"; failures := failures + 1
+  | none => IO.println "ViT-Tiny: skipped (run ../lmproof/scripts/fetch-vittiny.sh to fetch it)"
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

@@ -18,3 +18,4 @@ import LMProof.MlaLower
 import LMProof.Bert
 import LMProof.BertLower
 import LMProof.Vit
+import LMProof.VitLower

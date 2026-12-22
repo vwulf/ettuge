@@ -19,7 +19,11 @@ kernels. Exits non-zero on a failure.
    `Mla.logits`, and the tiny DeepSeek-V3.1 against PyTorch when
    `../lmproof/.lake/tinydeepseek` exists (two greedy tokens: the interpreter is slow);
    and **BERT** (A5): random encoders against `Bert.mlmLogits`, and BERT-Tiny
-   against PyTorch when `../lmproof/.lake/berttiny` exists.
+   against PyTorch when `../lmproof/.lake/berttiny` exists; and **ViT** (A6):
+   random models against `Vit.logits`, and ViT-Tiny against PyTorch when
+   `../lmproof/.lake/vittiny` exists and `LMPROOF_TILE_VITTINY=1` is set (197
+   tokens through 12 layers take about 18 minutes in the interpreter, so CI
+   leaves it out).
 3. When `../lmproof/.lake/smollm2` exists: **SmolLM2-135M**'s logits on a
    short prompt, timed (about a minute: the interpreter is a model of the
    kernels, not a fast way to run them).
@@ -110,6 +114,19 @@ def main : IO UInt32 := do
     IO.println s!"BERT-Tiny as tileproof kernels vs PyTorch float64: logits {sci lg} (relative), log-sum-exp {sci lse}; top 5 at [MASK] the same: {top} ({(← IO.monoMsNow) - t0} ms)"
     if !(lg < 1e-12 && lse < 1e-11 && top) then IO.println "FAIL: BERT-Tiny as tileproof kernels"; failures := failures + 1
   | none => IO.println "BERT-Tiny: skipped (run ../lmproof/scripts/fetch-berttiny.sh to fetch it)"
+  -- ViT (A6): random models and ViT-Tiny.
+  let vitFwd := fun (c : Vit.Config) (w : Std.HashMap String FloatArray) (batch : Nat) (px : FloatArray) =>
+    ok (Lower.forwardVit (m := Except String) c (fun nm => w.getD nm .empty) batch px)
+  let worstVit ← vitRandom vitFwd
+  IO.println s!"ViT (A6) as tileproof kernels vs lmproof, 6 random models: logits {sci worstVit} (relative)"
+  if !(worstVit < 1e-12) then IO.println "FAIL: ViT as tileproof kernels"; failures := failures + 1
+  let t0 ← IO.monoMsNow
+  let wantVit := (← IO.getEnv "LMPROOF_TILE_VITTINY") == some "1"
+  match ← (if wantVit then vitTiny "../lmproof" vitFwd else pure none) with
+  | some (lg, top) =>
+    IO.println s!"ViT-Tiny as tileproof kernels vs PyTorch float64: logits {sci lg} (relative); top 5 the same: {top} ({(← IO.monoMsNow) - t0} ms)"
+    if !(lg < 1e-12 && top) then IO.println "FAIL: ViT-Tiny as tileproof kernels"; failures := failures + 1
+  | none => IO.println "ViT-Tiny: skipped (fetch it with ../lmproof/scripts/fetch-vittiny.sh and set LMPROOF_TILE_VITTINY=1; about 18 minutes)"
   -- 3: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   do
