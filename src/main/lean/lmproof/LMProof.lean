@@ -13,3 +13,4 @@ import LMProof.Eval
 import LMProof.Bert
 import LMProof.Vit
 import LMProof.Clip
+import LMProof.Mamba
