@@ -138,10 +138,18 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
     the online softmax (running row maximum and denominator, the output
     rescaled when the maximum grows), so the score matrix is never stored. Keys
     past the end are masked to `-∞`.
+- `TileProof/Decoder.lean`: the kernels a Llama-style decoder needs beyond
+  `linear`: `rmsnorm` (a row per block), `rope` (the "rotate half" layout,
+  a program per head, two loads at the head's halves), `causalAttention`
+  (one head, the online softmax with a `0`/`-∞` mask matrix added to the
+  scores, since the IR masks only by column), `swiglu`, `addMat`, `scaleMat`.
+  They are in the farm, so CI prints and checks them like every other kernel,
+  and [`../lmproof-tile`](../lmproof-tile) runs lmproof's whole decoder (A1,
+  LoRA, SmolLM2-135M) as launches of them.
 - `TileProof/Examples.lean`, `TileProof/Farm.lean`: the example farm, fifteen
   small kernels, one idea each (vector add, a 2-D grid, broadcasting, transpose,
   shifted loads, matmul, row reductions, softmax in one block and across blocks,
-  layer norm, …), each with a reference written as plain Lean loops and a
+  layer norm, …) plus the six decoder kernels, each with a reference written as plain Lean loops and a
   generator of random shapes. [GALLERY.md](GALLERY.md) shows each kernel's
   source, the Triton it prints to and its results; it is generated, and CI
   checks it is current.
