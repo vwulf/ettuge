@@ -8,6 +8,7 @@ import LMProof.Vit
 import LMProof.Clip
 import LMProof.Mamba
 import LMProof.Qwen35
+import LMProof.Dit
 import Std.Data.HashMap
 import Std.Data.HashSet
 
@@ -542,5 +543,81 @@ def qwen35Prefix (dir : String) (fwd : Qwen35.Config → Array (String × List N
   let picked : FloatArray := ⟨(Array.range (ids.size * cols.size)).map fun i =>
     l[(i / cols.size) * c.vocab + cols[i % cols.size]!]!⟩
   return some (relDiff picked (get "logits"))
+
+/-! ## Stable Diffusion 3's transformer (A10) -/
+
+/-- A backend's SD3 transformer with its weights loaded: the velocity for a
+square `H × H` latent, and classifier-free guidance (`Dit.guided`) on the
+backend. -/
+structure DitRun where
+  /-- `H x t ctx pooled ↦ v`. -/
+  velocity : Nat → FloatArray → Float → FloatArray → FloatArray → IO FloatArray
+  /-- `H g x t ctxU pooledU ctxC pooledC ↦ v_u + g (v_c − v_u)`. -/
+  guided : Nat → Float → FloatArray → Float → FloatArray → FloatArray → FloatArray → FloatArray → IO FloatArray
+
+/-- `Dit.forward` and `Dit.guided` as a `DitRun`. -/
+def ditReference (c : Dit.Config) (w : String → FloatArray) : DitRun where
+  velocity H x t ctx pooled := pure (Dit.forward c w H H x t ctx pooled)
+  guided H g x t cU pU cC pC := pure (Dit.guided c w H H g #[t] cU pU cC pC 0 x)
+
+/-- A model's three checks against the fixture's `name.*` entries
+(`scripts/make-dit-fixtures.py`, diffusers in float64): one velocity, 4 Euler
+steps with guidance 3 from the fixture's noise (`Dit.sampleM`, on the host),
+and the flow-matching loss at `σ = 0.3`. All relative. -/
+def ditCheck (run : DitRun) (c : Dit.Config) (fx : Safetensors.File) (name : String) (H : Nat) :
+    IO (Float × Float × Float) := do
+  let get := fun k => ((fx.get? s!"{name}.{k}").map (·.data)).getD .empty
+  let x := get "x"
+  let ctx := get "ctx"
+  let pooled := get "pooled"
+  let half := ctx.size / 2
+  let ctxU : FloatArray := ⟨ctx.data.extract 0 half⟩
+  let ctxC : FloatArray := ⟨ctx.data.extract half ctx.size⟩
+  let pU : FloatArray := ⟨pooled.data.extract 0 c.pooledDim⟩
+  let pC : FloatArray := ⟨pooled.data.extract c.pooledDim (2 * c.pooledDim)⟩
+  let sig := (get "sigmas").data.toList
+  let ts := (get "timesteps").data
+  let v0 ← run.velocity H x ts[0]! ctxC pC
+  let s ← Dit.sampleM Dit.axpyF (fun i x => run.guided H 3.0 x ts[i]! ctxU pU ctxC pC) 0 x sig
+  let x0 := get "x0"
+  let e := get "eps"
+  let xs : FloatArray := ⟨(Array.range x0.size).map fun i => (1 - 0.3 : Float) * x0[i]! + 0.3 * e[i]!⟩
+  let p ← run.velocity H xs (0.3 * 1000) ctxC pC
+  let loss := Dit.fmLoss (fun _ => p) x0 e 0.3
+  let want := (get "loss")[0]!
+  return (relDiff v0 (get "v0"), relDiff s (get "sample"), (loss - want).abs / want.abs)
+
+/-- The random 3-layer SD3 transformer of `test/sd3-random.safetensors`. -/
+def ditRandomConfig : Dit.Config :=
+  { patch := 2, inC := 4, outC := 4, nLayers := 3, nHeads := 2, headDim := 8,
+    jointDim := 12, pooledDim := 10, posMax := 12 }
+
+/-- A diffusers SD3 transformer's weights, every one checked against `c.specs`. -/
+def ditWeights (c : Dit.Config) (path : System.FilePath) : IO (Std.HashMap String FloatArray) := do
+  let file ← Safetensors.load path
+  let mut out : Std.HashMap String FloatArray := {}
+  for (nm, shape) in c.specs do
+    match file.get? nm with
+    | some t =>
+      if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
+      out := out.insert nm t.data
+    | none => throw (IO.userError s!"{path}: missing {nm}")
+  return out
+
+/-- A backend's run on the random 3-layer model and on tiny-sd3-pipe
+(`dir/.lake/sd3tiny`, if fetched), each against diffusers' float64 fixture
+(`dir/test/dit.safetensors`). -/
+def ditModels (dir : String) (mk : Dit.Config → Std.HashMap String FloatArray → IO DitRun) :
+    IO (Array (String × Float × Float × Float)) := do
+  let fx ← Safetensors.load s!"{dir}/test/dit.safetensors"
+  let cR := ditRandomConfig
+  let wR ← ditWeights cR s!"{dir}/test/sd3-random.safetensors"
+  let mut out := #[("a random 3-layer SD3 transformer", ← ditCheck (← mk cR wR) cR fx "random" 8)]
+  let td := s!"{dir}/.lake/sd3tiny"
+  if ← System.FilePath.pathExists s!"{td}/diffusion_pytorch_model.safetensors" then
+    let c ← Dit.loadConfig s!"{td}/config.json"
+    let w ← ditWeights c s!"{td}/diffusion_pytorch_model.safetensors"
+    out := out.push ("hf-internal-testing/tiny-sd3-pipe's transformer", ← ditCheck (← mk c w) c fx "tiny" 8)
+  return out
 
 end LMProof.BackendCheck
