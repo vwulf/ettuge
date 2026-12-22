@@ -64,3 +64,9 @@ checks, on small random models. -/
 @[default_target]
 lean_exe «lmproof-decode» where
   root := `DecodeMain
+
+/-- LoRA: adapter gradients, merge and fine-tuning checks (`--check`), a
+fine-tune of `lmproof-train`'s model, and `--smol` against Hugging Face PEFT. -/
+@[default_target]
+lean_exe «lmproof-lora» where
+  root := `LoraMain

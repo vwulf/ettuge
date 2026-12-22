@@ -63,6 +63,9 @@ jobs:
       - name: KV-cache decoding and sampling (small random models)
         run: .lake/build/bin/lmproof-decode
 
+      - name: LoRA (adapter gradients, merge, fine-tuning, resume, PEFT format)
+        run: .lake/build/bin/lmproof-lora --check
+
       - name: Restore SmolLM2-135M
         uses: actions/cache@v6
         with:
@@ -77,3 +80,6 @@ jobs:
 
       - name: SmolLM2-135M in Lean against PyTorch (logits, KV cache, greedy decoding)
         run: .lake/build/bin/lmproof-smol
+
+      - name: LoRA on SmolLM2-135M against Hugging Face PEFT (loss, logits, gradients, merge)
+        run: .lake/build/bin/lmproof-lora --smol

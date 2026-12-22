@@ -12,6 +12,7 @@ in Lean and checked, starting on CPU.
 | Hugging Face `tokenizer.json` (GPT-2-style byte-level BPE) | `LMProof.HfTokenizer` | round trip **proved** (`decode_encode`); ids identical to `tokenizers` on SmolLM2's (`lmproof-hf-tok`) |
 | Hugging Face Llama checkpoints (`config.json`, `model.safetensors`) | `LMProof.Hf` | tested (`lmproof-smol`): SmolLM2-135M's logits match PyTorch float64 to 2.6e-13 |
 | KV-cache decoding, temperature / top-k / top-p sampling | `LMProof.Decode` | tested (`lmproof-decode`, `lmproof-smol`): cache equals recompute bit for bit; greedy equals PyTorch's |
+| LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -247,3 +248,83 @@ lake exe lmproof-smol --generate "The Lean theorem prover" 30 0.8 50 0.95 7
 
 A 135M-parameter base model invents freely; the point is that Lean runs it
 exactly as PyTorch does.
+
+## LoRA: fine-tuning with merge (pipeline step 3)
+
+`LMProof.Lora` adds low-rank adapters to any of the seven projections
+(`q_proj` … `down_proj`): `y = x Wᵀ + (α/r) · (x Aᵀ) Bᵀ`, with `A` uniform in
+`±1/√in` and `B = 0` at the start, as PEFT does. The decoder now reads its
+weights through `Model.Weights` (`forwardWith`); plain training keeps every
+weight a tape variable, and LoRA keeps the base as constants, so the base gets
+no gradient and no memory for one. `merge` folds the adapters in,
+`W' = W + (α/r) · B A`, and the result is an ordinary checkpoint that `forward`,
+the KV cache and `lmproof-train` run as is. Adapters are saved under PEFT's names
+(`base_model.model.model.layers.0.self_attn.q_proj.lora_A.weight`) with an
+`adapter_config.json`; fine-tuning checkpoints also carry AdamW's moments and
+resume exactly. No adapter dropout.
+
+`lake exe lmproof-lora --check` (CI, 14 s, no download):
+
+| Check | Result |
+|---|---|
+| Adapter gradients vs fourth-order finite differences (q,v and all seven projections, tied and untied heads, 2 seeds each) | worst 2.6e-9 of the largest gradient entry |
+| Fresh adapters (`B = 0`) | logits equal the base model's bit for bit |
+| Merged model vs adapters, and the KV cache on the merged weights | 6.0e-14 (relative) |
+| 40 adapter steps on a new page, on a base trained 60 steps on another | held-out 6.03 → 5.84; base weights untouched |
+| Stop halfway, save, load, resume | adapters, moments and all 40 losses identical bit for bit |
+| PEFT adapter directory | reads back bit for bit; a checkpoint for another rank is refused |
+
+**Against PEFT on SmolLM2-135M.** `scripts/make-lora-fixtures.py record` (peft
+0.22.0, transformers 5.27.1, torch 2.16.0, float64 with Hugging Face's float32
+casts removed) puts a rank-8, α 16 adapter on `q_proj` and `v_proj` (PEFT's
+default targets for Llama; 460,800 parameters) with every entry, `B` included,
+drawn from `LMProof.Model.Rng` (the script reimplements it, so the adapter is
+not stored), runs one 18-token sentence, and records the loss, logits, four of
+the 120 gradient tensors entry by entry plus the global gradient norm, and the
+logits after `merge_and_unload` (`test/smollm2-lora.safetensors`, 263 KB).
+`lake exe lmproof-lora --smol` (CI, 45 s on one core):
+
+| | Lean vs PEFT |
+|---|---|
+| loss (5.425938) | 7.1e-15 |
+| logits with adapters (18 × 467 entries) | 2.5e-13 |
+| gradients (4 tensors, entry by entry) | 3.2e-14 of each tensor's largest entry; global norms equal to 7 digits |
+| merged model vs `merge_and_unload` | 4.1e-13 |
+
+The other direction also holds: `--smol` writes its adapter to `out/smol-lora/`,
+and `scripts/make-lora-fixtures.py read out/smol-lora` loads it with
+`PeftModel.from_pretrained`; its logits equal the fixture's bit for bit.
+
+**Fine-tuning the step-1 model.** `lake exe lmproof-lora` loads the model
+`lmproof-train` trained (158,016 parameters, 600 steps on `lean-stack-why.md`) and
+fine-tunes rank-8 adapters on all seven projections (18,688 parameters, 11.8%) on
+another page, `madhava-read-the-verse.md`, for 300 steps:
+
+| | Held-out loss, new page | Held-out loss, base page |
+|---|---|---|
+| base model | 5.25 | 4.26 |
+| LoRA, merged (469 ms a step) | 3.84 | 4.51 |
+| full fine-tune, same steps and schedule (477 ms a step) | 2.80 | 4.78 |
+
+At this size LoRA saves memory, not time: each step still runs the whole base
+forward and backward. It learns the new page less well than training every
+weight, and forgets the old one less. The merged model's logits match the
+adapters' to 1.1e-14.
+
+**Fine-tuning SmolLM2-135M on CPU.** `lake exe lmproof-lora --smol-tune 20`
+trains PEFT's default adapter (rank 8 on `q_proj`, `v_proj`) on one 49-token
+sentence about this package, then merges it and continues the prompt "The
+lmproof package" with the KV cache. Twenty steps took 19 minutes on one core
+(about 57 s a step, forward and backward); the loss on the sentence fell from
+5.61 to 0.77:
+
+> before: The lmproof package **is a package that provides a set of functions for
+> the lmtest package.**
+
+> after: The lmproof package **trains, fine-tunes, and serves Llama-style models in
+> Lean 4 with no Python: its**
+
+That is memorising one sentence, not learning anything general; it shows the
+whole loop (load a public checkpoint, train adapters, merge, decode) running in
+Lean on a real model.
+

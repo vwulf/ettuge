@@ -94,8 +94,8 @@ def lrAt (s : Settings) (t : Nat) : Float :=
 def gradNorm (g : Params) : Float :=
   Float.sqrt <| g.foldl (fun acc a => a.foldl (fun acc x => acc + x * x) acc) 0
 
-/-- One AdamW step from gradients `g`. -/
-def adamw (c : Config) (s : Settings) (st : State) (g : Params) : State := Id.run do
+/-- One AdamW step from gradients `g`; `decay i` is parameter `i`'s weight decay. -/
+def adamStep (s : Settings) (decay : Nat → Float) (st : State) (g : Params) : State := Id.run do
   let t := st.step + 1
   let lr := lrAt s st.step
   let gn := gradNorm g
@@ -106,7 +106,7 @@ def adamw (c : Config) (s : Settings) (st : State) (g : Params) : State := Id.ru
   let mut ms := #[]
   let mut vs := #[]
   for i in [0:st.params.size] do
-    let decay := if (c.specs[i]!.1).endsWith "norm.weight" then 0 else s.weightDecay
+    let wd := decay i
     let p := st.params[i]!
     let mut p' := FloatArray.emptyWithCapacity p.size
     let mut m' := FloatArray.emptyWithCapacity p.size
@@ -116,13 +116,17 @@ def adamw (c : Config) (s : Settings) (st : State) (g : Params) : State := Id.ru
       let mj := s.beta1 * st.m[i]![j]! + (1 - s.beta1) * gj
       let vj := s.beta2 * st.v[i]![j]! + (1 - s.beta2) * gj * gj
       let upd := (mj / bc1) / (Float.sqrt (vj / bc2) + s.adamEps)
-      p' := p'.push (p[j]! - lr * (upd + decay * p[j]!))
+      p' := p'.push (p[j]! - lr * (upd + wd * p[j]!))
       m' := m'.push mj
       v' := v'.push vj
     ps := ps.push p'
     ms := ms.push m'
     vs := vs.push v'
   return { step := t, params := ps, m := ms, v := vs }
+
+/-- One AdamW step for the whole model: no weight decay on norm weights. -/
+def adamw (c : Config) (s : Settings) (st : State) (g : Params) : State :=
+  adamStep s (fun i => if (c.specs[i]!.1).endsWith "norm.weight" then 0 else s.weightDecay) st g
 
 /-- Train from `st` until step `upTo`, calling `report` after every step with the
 new state, the step's training loss and its gradient norm. -/
