@@ -1,5 +1,6 @@
 import LMProof.Model
 import LMProof.Check
+import LMProof.Ops
 
 /-!
 `lake exe lmproof-model`: checks on the A1 decoder.
@@ -129,6 +130,18 @@ def main : IO UInt32 := do
     worstGqa := (List.range a.size).foldl (fun w i => max w ((a[i]! - b[i]!).abs)) worstGqa
   IO.println s!"gqa: nKv 2 vs the same weights copied into nKv 4, worst logit difference {sci worstGqa}"
   if worstGqa > 1e-12 then IO.println "FAIL: gqa"; failures := failures + 1
+  -- 6. The decoder written over `Lower.Ops`, on the reference instance, is the tape's.
+  let mut sameRef := true
+  for seed in [0:5] do
+    let cfg := tiny (if seed % 2 == 0 then 2 else 4)
+    let cfg := { cfg with tied := seed == 4 }
+    let ps := randParams cfg seed
+    let ids := randTokens seed 12 cfg.vocab
+    let a := logits cfg ps 2 6 ids
+    let b : FloatArray := LMProof.Lower.forward (m := Id) cfg (LMProof.Lower.Net.ofParams cfg ps) 2 6 ids
+    sameRef := sameRef && sameArr a b
+  IO.println s!"Lower.forward over the reference kernels equals the tape's logits bit for bit: {sameRef}"
+  if !sameRef then IO.println "FAIL: Lower.forward"; failures := failures + 1
   if failures == 0 then
     IO.println "all model checks pass"; return 0
   else
