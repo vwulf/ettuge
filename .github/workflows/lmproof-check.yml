@@ -86,3 +86,18 @@ jobs:
 
       - name: Evals on SmolLM2-135M against PyTorch (ARC-Easy log-likelihoods, acc, acc_norm, bits per byte)
         run: .lake/build/bin/lmproof-eval 20
+
+      - name: BERT (A5), equivariance on integers, erf against PyTorch
+        run: .lake/build/bin/lmproof-bert
+
+      - name: Restore BERT-Tiny
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/berttiny
+          key: berttiny-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-berttiny.sh') }}
+
+      - name: Fetch BERT-Tiny (pinned revision, SHA-256 checked)
+        run: scripts/fetch-berttiny.sh
+
+      - name: BERT-Tiny in Lean against PyTorch (WordPiece, equivariance on Float, hidden states, masked-LM logits)
+        run: .lake/build/bin/lmproof-bert
