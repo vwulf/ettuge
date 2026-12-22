@@ -25,7 +25,7 @@ def config (vocab : Nat) : Config :=
   { vocab, dModel := 64, nLayers := 2, nHeads := 4, nKv := 2, headDim := 16, ffn := 176 }
 
 structure Opts where
-  corpus : String := "../../md/pl/lean-stack-why.md"
+  corpus : String := "test/corpus/lean-stack-why.md"
   merges : Nat := 256
   out : String := "out"
   steps : Nat := 600

@@ -9,7 +9,7 @@ code that the proof is about, on real text, and reports how much it compresses.
 
 open LMProof.Bpe
 
-def defaultCorpus : String := "../../md/pl/lean-stack-why.md"
+def defaultCorpus : String := "test/corpus/lean-stack-why.md"
 
 /-- A seeded byte string, for round trips on input that is not text. -/
 def randomBytes (seed len : Nat) : List UInt8 := Id.run do

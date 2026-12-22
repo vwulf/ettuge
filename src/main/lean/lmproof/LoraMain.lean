@@ -215,6 +215,6 @@ continue a prompt with the KV cache, before and after. -/
 def main (args : List String) : IO UInt32 := do
   match args with
   | [] | ["--check"] =>
-    checks "../../md/pl/lean-stack-why.md" "../../md/pl/madhava-read-the-verse.md" "out"
+    checks "test/corpus/lean-stack-why.md" "test/corpus/madhava-read-the-verse.md" "out"
   | "--smol" :: rest => smol (rest.headD ".lake/smollm2")
   | _ => IO.eprintln "usage: lmproof-lora [--check | --smol [dir]]"; return 2
