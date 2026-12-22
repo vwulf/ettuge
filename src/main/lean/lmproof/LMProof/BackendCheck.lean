@@ -1,6 +1,8 @@
 import LMProof.Check
 import LMProof.Eval
 import LMProof.Safetensors
+import LMProof.Moe
+import Std.Data.HashMap
 
 /-!
 # Helpers for checking a backend against lmproof's kernels
@@ -41,6 +43,24 @@ def randParams (c : Config) (seed : Nat) : Params := Id.run do
       a := a.push (if p.isNorm then 0.5 + u else 0.6 * (2 * u - 1))
     out := out.push a
   return out
+
+/-- A small Mixtral: `experts` experts of width 24, top `k`, on `tiny nKv`, with
+random weights by Hugging Face name (norms near 1, routers wide enough that
+rows prefer different experts). -/
+def tinyMoe (nKv experts k seed : Nat) : Moe.Config × Std.HashMap String FloatArray := Id.run do
+  let c : Moe.Config := { base := tiny nKv false, experts, topK := k, auxCoef := 0.02 }
+  let mut g : Rng := ⟨seed.toUInt64 * 104729 + 7⟩
+  let mut w : Std.HashMap String FloatArray := {}
+  for (name, shape) in c.specs do
+    let norm := name.endsWith "norm.weight"
+    let s := if (name.splitOn "gate.weight").length > 1 then 2.0 else 0.6
+    let mut a := FloatArray.emptyWithCapacity (numel shape)
+    for _ in [0:numel shape] do
+      let (u, g') := g.uniform
+      g := g'
+      a := a.push (if norm then 0.5 + u else s * (2 * u - 1))
+    w := w.insert name a
+  return (c, w)
 
 structure ArcResult where
   questions : Nat

@@ -309,6 +309,23 @@ structure Config where
 
 def layerPrefix (i : Nat) : String := s!"model.layers.{i}."
 
+/-- Every weight of a Mixtral model, by Hugging Face name, with its shape. -/
+def Config.specs (c : Config) : Array (String × List Nat) := Id.run do
+  let b := c.base
+  let mut out := #[("model.embed_tokens.weight", [b.vocab, b.dModel])]
+  for i in [0:b.nLayers] do
+    let p := layerPrefix i
+    out := out ++ #[(p ++ "input_layernorm.weight", [b.dModel]),
+      (p ++ "self_attn.q_proj.weight", [b.qDim, b.dModel]), (p ++ "self_attn.k_proj.weight", [b.kvDim, b.dModel]),
+      (p ++ "self_attn.v_proj.weight", [b.kvDim, b.dModel]), (p ++ "self_attn.o_proj.weight", [b.dModel, b.qDim]),
+      (p ++ "post_attention_layernorm.weight", [b.dModel]),
+      (p ++ "block_sparse_moe.gate.weight", [c.experts, b.dModel])]
+    for e in [0:c.experts] do
+      let q := p ++ s!"block_sparse_moe.experts.{e}."
+      out := out ++ #[(q ++ "w1.weight", [b.ffn, b.dModel]), (q ++ "w3.weight", [b.ffn, b.dModel]),
+        (q ++ "w2.weight", [b.dModel, b.ffn])]
+  return out ++ #[("model.norm.weight", [b.dModel]), ("lm_head.weight", [b.vocab, b.dModel])]
+
 /-- Logits for `batch` sequences of `n` tokens, and every layer's router logits.
 `w` gives a weight by its Hugging Face name. -/
 def logits (c : Config) (w : String → FloatArray) (batch n : Nat) (ids : Array Nat) :

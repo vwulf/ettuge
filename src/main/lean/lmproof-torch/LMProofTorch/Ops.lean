@@ -16,7 +16,11 @@ another device, by `Placement`):
 * `attention`: queries and keys as `[batch, heads, n, hd]`, key/value heads
   repeated `nh / nkv` times (`repeat_interleave`), `q kᵀ / √hd`, the upper
   triangle masked to `-∞`, `softmax`, `@ v`;
-* `swiglu`: `silu(g) * u`; `crossEntropy`: `cross_entropy` with mean reduction.
+* `swiglu`: `silu(g) * u`; `crossEntropy`: `cross_entropy` with mean reduction;
+* `moe`: as Hugging Face's Mixtral: `softmax` of the router logits, `topk`,
+  renormalised; then for each expert, `index_select` of its rows, the SwiGLU,
+  times the rows' weights, `index_add` into the output. Which rows go to which
+  expert is read back from `topk`'s indices; the weights stay in the graph.
 
 Every result keeps torch's autograd graph, so `backward` on the loss gives
 gradients for any leaf that requires them.
@@ -39,6 +43,39 @@ def ofIds (ids : Array Nat) : IO Tensor := do
   (← ofArr ⟨ids.map (·.toFloat)⟩ #[ids.size]).toKind int64Code
 
 def i64 (n : Nat) : Int64 := n.toInt64
+
+/-- An expert's weights, or an error. -/
+def expert (w1 w3 w2 : Array Tensor) (e : Nat) : IO (Tensor × Tensor × Tensor) :=
+  match w1[e]?, w3[e]?, w2[e]? with
+  | some a, some b, some c => pure (a, b, c)
+  | _, _, _ => throw (IO.userError s!"no weights for expert {e}")
+
+/-- The MoE layer (see the module doc). -/
+def moeLayer (rows E k : Nat) (h router : Tensor) (w1 w3 w2 : Array Tensor) : IO (Tensor × Tensor) := do
+  let logits ← Tensor.linear h router
+  let probs ← Ops.softmax logits 1 (-1)
+  let (vals, idx) ← Ops.topk probs (i64 k) 1 true true
+  let wts ← Ops.div vals (← Ops.sum_dim_intlist vals (some #[1]) true (-1))
+  let wts ← Ops.reshape wts #[i64 (rows * k)]
+  let chosen ← (← idx.toKind 7).toFloatArray
+  let mut out ← Ops.zeros_like h
+  for e in [0:E] do
+    -- The rows routed to `e` and their slots, slot-major as Hugging Face's `torch.where`.
+    let mut toks := #[]
+    let mut slots := #[]
+    for j in [0:k] do
+      for r in [0:rows] do
+        if chosen[r * k + j]!.toUInt64.toNat == e then
+          toks := toks.push r
+          slots := slots.push (r * k + j)
+    if toks.isEmpty then continue
+    let (a, b, c) ← expert w1 w3 w2 e
+    let ti ← ofIds toks
+    let x ← Ops.index_select h 0 ti
+    let y ← Tensor.linear (← Tensor.mul (← Ops.silu (← Tensor.linear x a)) (← Tensor.linear x b)) c
+    let ws ← Ops.reshape (← Ops.index_select wts 0 (← ofIds slots)) #[i64 toks.size, 1]
+    out ← Ops.index_add out 0 ti (← Tensor.mul y ws)
+  return (out, logits)
 
 instance ops : Ops IO Tensor where
   embed _ ids E := do Ops.embedding E (← ofIds ids) (-1) false false
@@ -72,6 +109,7 @@ instance ops : Ops IO Tensor where
   scale k x := Tensor.mulScalar x k
   crossEntropy _ _ targets l := do
     Ops.reshape (← Ops.cross_entropy_loss l (← ofIds targets) none 1 (-100) 0.0) #[1]
+  moe rows _ _ E k h router w1 w3 w2 := moeLayer rows E k h router w1 w3 w2
 
 /-- Every parameter as a Float64 tensor of its shape, requiring gradients if
 asked. -/
