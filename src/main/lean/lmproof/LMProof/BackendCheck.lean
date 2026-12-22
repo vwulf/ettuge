@@ -11,6 +11,7 @@ import LMProof.Qwen35
 import LMProof.Dit
 import LMProof.Fno
 import LMProof.Egnn
+import LMProof.Evoformer
 import Std.Data.HashMap
 import Std.Data.HashSet
 
@@ -694,5 +695,30 @@ def egnnModels (dir : String) (fwd : EgnnFwd) : IO (Array (String × Float)) := 
     ("virtual-node positions", relDiff o.posV (get "pos_gn_out")),
     ("virtual-node features", relDiff o.xV (get "x_gn_out")),
     ("confidence logits", relDiff o.confidence (get "confidence"))]
+
+/-! ## The Evoformer block (A13) -/
+
+/-- A backend's Evoformer block: the weights as `Lower.evoWeights` prepares
+them, the number of residues, the residue and pair states; returns both new states. -/
+abbrev EvoFwd := Array (String × List Nat × FloatArray) → Nat → FloatArray → FloatArray → IO (FloatArray × FloatArray)
+
+/-- A backend's run of ESMFold's first trunk block (`dir/.lake/esmfold`, if
+fetched) on the 10 residues of `dir/test/evoformer.safetensors`, against
+transformers' float64 output. -/
+def evoModels (dir : String) (prep : Evoformer.Config → (String → FloatArray) → Array (String × List Nat × FloatArray))
+    (fwd : EvoFwd) : IO (Array (String × Float)) := do
+  let path := s!"{dir}/.lake/esmfold/block0.safetensors"
+  unless ← System.FilePath.pathExists path do return #[]
+  let c := Evoformer.esmfold
+  let file ← Safetensors.load path
+  for (nm, shape) in c.specs do
+    match file.get? nm with
+    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
+    | none => throw (IO.userError s!"missing {nm}")
+  let w := fun nm => ((file.get? nm).map (·.data)).getD .empty
+  let fx ← Safetensors.load s!"{dir}/test/evoformer.safetensors"
+  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let (s, z) ← fwd (prep c w) 10 (get "s") (get "z")
+  return #[("residue state", relDiff s (get "s_out")), ("pair state", relDiff z (get "z_out"))]
 
 end LMProof.BackendCheck

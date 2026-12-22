@@ -1,6 +1,6 @@
 # lmproof-torch: lmproof's models on libtorch
 
-lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP, A8 Mamba, A9 Gated DeltaNet, A10 SD3's diffusion transformer, A11 the Fourier neural operator, A12 owkin's VN-EGNN) lowered onto
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP, A8 Mamba, A9 Gated DeltaNet, A10 SD3's diffusion transformer, A11 the Fourier neural operator, A12 owkin's VN-EGNN, A13 an Evoformer block) lowered onto
 libtorch through [torchproof](../torchproof), and checked against
 [lmproof](../lmproof)'s own kernels.
 
@@ -37,6 +37,7 @@ the cloud container (one process, CPU):
 | Flow-matching training (A10) on autograd: the loss's gradient vs finite differences of `Dit.forward`; 100 SGD steps on 4 latents | 8.8e-12 (relative to the largest); loss 1.03 → 0.30 |
 | FNO (A11), a small random one and The Well's FNO-turbulent_radiative_layer_2D vs neuraloperator float64 | 9.4e-16; 1.9e-15 (`rfftn`, `einsum` over the kept modes, `irfftn`) |
 | owkin's VN-EGNN (A12), on a made-up 32-residue protein vs owkin's code float64 | 3.6e-16 binding-site logits, 7.6e-16 virtual-node positions, 1.8e-15 features, 3.6e-15 confidence (the means over edges by `index_add`) |
+| ESMFold's first trunk block (A13, the Evoformer), 10 residues vs transformers float64 | residue state 7.6e-17, pair state 5.8e-16 (attention batched with `matmul`, the triangle products as a batched `matmul` over channels) |
 | SmolLM2-135M, 10 tokens: logits vs lmproof | 8.9e-15 relative; lmproof 5.8 s, libtorch 0.06–0.09 s |
 | ARC-Easy, 100 questions on libtorch vs PyTorch's recorded scores | acc 0.58, acc_norm 0.52, log-likelihoods 1.3e-13; 1–2.5 min (lmproof: 12 min on 4 cores) |
 | TinyMixtral-4x248M-MoE, 12 tokens, vs PyTorch float64 (local only, ~12 GB) | router logits 4.4e-16, logits 1.0e-15, log-sum-exp 1.1e-14 in 0.24 s; 12 greedy tokens the same |

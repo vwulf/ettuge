@@ -7,3 +7,4 @@ import LMProofJax.DeltaNet
 import LMProofJax.Dit
 import LMProofJax.Fno
 import LMProofJax.Egnn
+import LMProofJax.Evoformer

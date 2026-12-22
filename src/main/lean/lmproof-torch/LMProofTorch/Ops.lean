@@ -7,6 +7,7 @@ import LMProof.Qwen35Lower
 import LMProof.DitLower
 import LMProof.FnoLower
 import LMProof.EgnnLower
+import LMProof.EvoformerLower
 import TorchProof
 
 /-!
@@ -400,5 +401,39 @@ def egnnForward (ws : Array (String × List Nat × FloatArray)) (na nv : Nat) (x
     (← ofArr xv #[nv, c.inputC]) (← ofArr pv #[nv, 3]) aa
   return { segmentation := ← o.segmentation.toFloatArray, posV := ← o.posV.toFloatArray,
            xV := ← o.xV.toFloatArray, confidence := ← o.confidence.toFloatArray }
+
+/-! ## The Evoformer block (A13) -/
+
+/-- Attention batched as `[G, H, n, D]` with `matmul` and the bias as
+`[H, n, n]` broadcast; the triangle product as a batched `matmul` over the
+channels. -/
+instance evoOps : EvoOps IO Tensor where
+  mul a b := Ops.mul a b
+  relu x := Ops.relu x
+  attendBias G n H D scale q k v bias := do
+    let heads (t : Tensor) : IO Tensor := do
+      Ops.permute (← Ops.reshape t #[i64 G, i64 n, i64 H, i64 D]) #[0, 2, 1, 3]
+    let qh ← Ops.mul_scalar (← heads q) scale
+    let kt ← Ops.transpose (← heads k) 2 3
+    let b ← Ops.permute (← Ops.reshape bias #[i64 n, i64 n, i64 H]) #[2, 0, 1]
+    let p ← Tensor.softmax (← Tensor.add (← Ops.matmul qh kt) b) (-1)
+    let o ← Ops.permute (← Ops.matmul p (← heads v)) #[0, 2, 1, 3]
+    Ops.reshape (← Ops.contiguous o) #[i64 (G * n), i64 (H * D)]
+  triProduct n C outgoing a b := do
+    let ch (t : Tensor) : IO Tensor := do
+      Ops.permute (← Ops.reshape t #[i64 n, i64 n, i64 C]) #[2, 0, 1]
+    let (x, y) ← if outgoing then pure (← ch a, ← Ops.transpose (← ch b) 1 2)
+      else pure (← Ops.transpose (← ch a) 1 2, ← ch b)
+    let p ← Ops.permute (← Ops.matmul x y) #[1, 2, 0]
+    Ops.reshape (← Ops.contiguous p) #[i64 (n * n), i64 C]
+
+/-- `Lower.blockEvo` on libtorch. -/
+def evoForward (ws : Array (String × List Nat × FloatArray)) (n : Nat) (s z : FloatArray) : IO (FloatArray × FloatArray) := do
+  let mut ts : Std.HashMap String Tensor := {}
+  for (nm, shape, v) in ws do ts := ts.insert nm (← ofArr v shape.toArray)
+  let zero ← ofArr ⟨#[0]⟩ #[1]
+  let c := LMProof.Evoformer.esmfold
+  let (s2, z2) ← Lower.blockEvo c (fun nm => ts.getD nm zero) n (← ofArr s #[n, c.seqDim]) (← ofArr z #[n * n, c.pairDim])
+  return (← s2.toFloatArray, ← z2.toFloatArray)
 
 end LMProof.Torch

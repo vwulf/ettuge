@@ -1094,3 +1094,24 @@ block in float64 on random states for 10 residues.
 | --- | --- |
 | ESMFold's first trunk block, 10 residues, vs transformers float64 | residue state 2.0e-15, pair state 4.4e-15 relative; 0.8 s |
 | the block on residues listed in another order vs the reordered output | 3.1e-16, 1.2e-15 relative |
+
+### The Evoformer block on the three frameworks
+
+`LMProof.EvoformerLower` writes `Evoformer.block` once over `Ops` (`linear`,
+`add`, `scale`, and `embed` to reorder rows: the transposed pair state, and
+the two residues of each pair), `EncOps` (`bias`, `layerNorm`),
+`MlaOps.narrow` and `concat`, `DeltaOps.sigmoidMul` for every gate, and four
+more operations, `EvoOps`: an entrywise product, ReLU, attention with a
+per-head bias shared by groups of rows, and the triangle product.
+`evoWeights` splits the residue attention's fused projection into `q`, `k`
+and `v` on the host. The reference instance is `Evoformer.block` bit for
+bit (`lmproof-evoformer`).
+
+| Backend | Attention and the triangle products | residue state | pair state |
+| --- | --- | --- | --- |
+| lmproof (reference instance) | loops | bit for bit | bit for bit |
+| libtorch | `matmul` batched over groups and heads; a batched `matmul` over the channels | 7.6e-17 | 5.8e-16 |
+| XLA | `dot_general`s batched the same way | 6.1e-16 | 2.8e-15 |
+| tileproof | `Decoder.causalAttention` per group and head, the bias as its mask; `Examples.matmul` per channel; the new `Evoformer.mulMat` | 1.1e-15 | 2.3e-15 (11 s) |
+
+All against transformers in float64, relative, on 10 residues.
