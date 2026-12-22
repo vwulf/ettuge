@@ -374,29 +374,53 @@ def crossEntropy (rows vocab : Nat) (targets : Array Nat) (logits : Var []) : Ta
 
 instance : Inhabited (Var s) := ⟨⟨0⟩⟩
 
+/-- How the decoder reaches its parameters, by their index in `Config.specs`.
+`forward` uses tape variables throughout; LoRA (`LMProof.Lora`) keeps the base
+weights as constants and adds adapters to some projections. -/
+structure Weights where
+  /-- The embedding rows for `ids`. -/
+  embed : Array Nat → Tape (Var [])
+  /-- Parameter `j` as a norm weight. -/
+  norm : Nat → Tape (Var [])
+  /-- `x` through parameter `j` as a `rows × i → rows × o` projection. -/
+  linear : Nat → (rows o i : Nat) → Var [] → Tape (Var [])
+
+/-- Every parameter a tape variable (training from scratch). -/
+def Weights.ofVars (d : Nat) (ps : Array (Var [])) : Weights where
+  embed ids := LMProof.Model.embed d ids ps[0]!
+  norm j := pure ps[j]!
+  linear j rows o i x := LMProof.Model.linear rows o i ps[j]! x
+
+/-- The index in `Config.specs` of the output head's weight. -/
+def Config.headIndex (c : Config) : Nat := if c.tied then 0 else 2 + 9 * c.nLayers
+
 /-- The decoder on `batch` sequences of `n` tokens (`ids` row-major), returning
-the `(batch · n) × vocab` logits. `ps` are the parameters' tape variables, in
-`Config.specs` order. -/
-def forward (c : Config) (ps : Array (Var [])) (batch n : Nat) (ids : Array Nat) :
+the `(batch · n) × vocab` logits. -/
+def forwardWith (c : Config) (w : Weights) (batch n : Nat) (ids : Array Nat) :
     Tape (Var []) := do
   let rows := batch * n
   let d := c.dModel
   let tbl := ropeTables c.ropeTheta n c.headDim
-  let mut x ← embed d ids ps[0]!
+  let mut x ← w.embed ids
   for i in [0:c.nLayers] do
-    let p := fun j => ps[1 + 9 * i + j]!
-    let h ← rmsnorm c.eps rows d x (p 0)
-    let q ← rope tbl rows n c.nHeads c.headDim (← linear rows c.qDim d (p 1) h)
-    let k ← rope tbl rows n c.nKv c.headDim (← linear rows c.kvDim d (p 2) h)
-    let v ← linear rows c.kvDim d (p 3) h
+    let j := 1 + 9 * i
+    let h ← rmsnorm c.eps rows d x (← w.norm j)
+    let q ← rope tbl rows n c.nHeads c.headDim (← w.linear (j + 1) rows c.qDim d h)
+    let k ← rope tbl rows n c.nKv c.headDim (← w.linear (j + 2) rows c.kvDim d h)
+    let v ← w.linear (j + 3) rows c.kvDim d h
     let a ← attention batch n c.nHeads c.nKv c.headDim q k v
-    x ← add x (← linear rows d c.qDim (p 4) a)
-    let h ← rmsnorm c.eps rows d x (p 5)
-    let m ← swiglu (← linear rows c.ffn d (p 6) h) (← linear rows c.ffn d (p 7) h)
-    x ← add x (← linear rows d c.ffn (p 8) m)
-  let last := 1 + 9 * c.nLayers
-  let y ← rmsnorm c.eps rows d x ps[last]!
-  linear rows c.vocab d (if c.tied then ps[0]! else ps[last + 1]!) y
+    x ← add x (← w.linear (j + 4) rows d c.qDim a)
+    let h ← rmsnorm c.eps rows d x (← w.norm (j + 5))
+    let m ← swiglu (← w.linear (j + 6) rows c.ffn d h) (← w.linear (j + 7) rows c.ffn d h)
+    x ← add x (← w.linear (j + 8) rows d c.ffn m)
+  let y ← rmsnorm c.eps rows d x (← w.norm (1 + 9 * c.nLayers))
+  w.linear c.headIndex rows c.vocab d y
+
+/-- `forwardWith` with every parameter a tape variable; `ps` in `Config.specs`
+order. -/
+def forward (c : Config) (ps : Array (Var [])) (batch n : Nat) (ids : Array Nat) :
+    Tape (Var []) :=
+  forwardWith c (.ofVars c.dModel ps) batch n ids
 
 def leaves (params : Params) : Tape (Array (Var [])) :=
   params.mapM fun a => record a #[] fun _ => #[]
