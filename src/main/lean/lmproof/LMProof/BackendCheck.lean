@@ -9,6 +9,7 @@ import LMProof.Clip
 import LMProof.Mamba
 import LMProof.Qwen35
 import LMProof.Dit
+import LMProof.Fno
 import Std.Data.HashMap
 import Std.Data.HashSet
 
@@ -618,6 +619,46 @@ def ditModels (dir : String) (mk : Dit.Config → Std.HashMap String FloatArray 
     let c ← Dit.loadConfig s!"{td}/config.json"
     let w ← ditWeights c s!"{td}/diffusion_pytorch_model.safetensors"
     out := out.push ("hf-internal-testing/tiny-sd3-pipe's transformer", ← ditCheck (← mk c w) c fx "tiny" 8)
+  return out
+
+/-! ## The Fourier neural operator (A11) -/
+
+/-- A backend's FNO: the config, the weights as `Lower.fnoWeights` prepares
+them, the grid `N × M`, and the input `inC × (N·M)`; returns `outC × (N·M)`. -/
+abbrev FnoFwd := Fno.Config → Array (String × List Nat × FloatArray) → Nat → Nat → FloatArray → IO FloatArray
+
+/-- The small random FNO of `test/fno-random.safetensors`. -/
+def fnoSmallConfig : Fno.Config :=
+  { inC := 3, outC := 2, width := 8, liftC := 16, projC := 16, layers := 3, m1 := 6, m2 := 6 }
+
+/-- An FNO's weights from a safetensors file, every one checked against `c.specs`
+(names after `pre`). -/
+def fnoWeightsOf (c : Fno.Config) (path : System.FilePath) (pre : String := "") : IO (String → FloatArray) := do
+  let file ← Safetensors.load path
+  for (nm, shape) in c.specs do
+    match file.get? (pre ++ nm) with
+    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
+    | none => throw (IO.userError s!"{path}: missing {pre ++ nm}")
+  return fun nm => ((file.get? (pre ++ nm)).map (·.data)).getD .empty
+
+/-- A backend's run of the small random FNO (16 × 20) and, if fetched and
+`big`, The Well's FNO (`dir/.lake/fno`, 32 × 48), each against
+neuraloperator's float64 output (`dir/test/fno.safetensors`). -/
+def fnoModels (dir : String) (prep : Fno.Config → (String → FloatArray) → Array (String × List Nat × FloatArray))
+    (fwd : FnoFwd) (big : Bool := true) : IO (Array (String × Float)) := do
+  let fx ← Safetensors.load s!"{dir}/test/fno.safetensors"
+  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let c := fnoSmallConfig
+  let w ← fnoWeightsOf c s!"{dir}/test/fno-random.safetensors"
+  let mut out := #[("a small random FNO, 16 × 20", relDiff (← fwd c (prep c w) 16 20 (get "random.x")) (get "random.y"))]
+  let fd := s!"{dir}/.lake/fno"
+  if big && (← System.FilePath.pathExists s!"{fd}/model.safetensors") then
+    let cfg ← match Lean.Json.parse (← IO.FS.readFile s!"{fd}/config.json") >>= Fno.ofWell with
+      | .ok c => pure c
+      | .error e => throw (IO.userError e)
+    let wt ← fnoWeightsOf cfg s!"{fd}/model.safetensors" "model."
+    out := out.push ("The Well's FNO-turbulent_radiative_layer_2D, 32 × 48",
+      relDiff (← fwd cfg (prep cfg wt) 32 48 (get "trl.x")) (get "trl.y"))
   return out
 
 end LMProof.BackendCheck

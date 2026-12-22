@@ -1,6 +1,6 @@
 # lmproof-tile: lmproof's models as tileproof kernels
 
-lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP, A8 Mamba, A9 Gated DeltaNet, A10 SD3's diffusion transformer) run as launches
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP, A8 Mamba, A9 Gated DeltaNet, A10 SD3's diffusion transformer, A11 the Fourier neural operator) run as launches
 of [tileproof](../tileproof)'s kernels, the tile language that prints to
 Triton, TTIR and Metal, and checked against [lmproof](../lmproof)'s own kernels.
 
@@ -37,6 +37,7 @@ Results on the cloud container (one process, CPU, f64):
 | Mamba (A8), 6 random models vs `Mamba.logits`; Mamba-130M vs PyTorch float64 | 1.0e-15; 5.0e-15 (about 2 min; `TileProof.Ssm`: a chunked scan, softplus by an `artanh` series) |
 | Gated DeltaNet (A9), 6 random Qwen3.5-style models vs `Qwen35.logits`; Qwen3.5-0.8B-Base's first 4 layers vs PyTorch float64 | 1.7e-14; 2.2e-15 (about 5 min; `TileProof.Delta`: the rule chunked, one head per program) |
 | SD3's transformer (A10), a random 3-layer model and tiny-sd3-pipe vs diffusers float64: velocity, 4 guided Euler steps, loss | 8.5e-16, 7.8e-15, 5.8e-16; 4.4e-16, 4.0e-16, 6.4e-16 (2.3 s; `TileProof.Dit`: `modulate`, `geluTanh`) |
+| FNO (A11), a small random one and The Well's FNO-turbulent_radiative_layer_2D vs neuraloperator float64 | 1.3e-15; 2.0e-15 (the DFT's matrices as `Examples.matmul`, one product per mode; The Well's takes 15 min, so CI runs only the random one) |
 | SmolLM2-135M, 5 tokens: logits vs lmproof | 1.8e-14 relative; lmproof 3.4 s, interpreter 72 s |
 | the six decoder kernels, 500 shapes each, interpreter vs reference | `rmsnorm`, `rope`, `swiglu`, `addMat`, `scaleMat` bit for bit; `causalAttention` 3.3e-16 |
 | the same under Triton 3.9's CPU interpreter | at most 6.7e-16 |

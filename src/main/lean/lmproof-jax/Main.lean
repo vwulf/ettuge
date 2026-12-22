@@ -10,6 +10,7 @@ import LMProof.ClipLower
 import LMProofJax.Mamba
 import LMProofJax.DeltaNet
 import LMProofJax.Dit
+import LMProofJax.Fno
 
 /-!
 `lmproof-jax-check`: lmproof's models traced to StableHLO (`LMProof.Jax.ops`)
@@ -34,6 +35,8 @@ a failure.
    Qwen3.5-0.8B-Base against PyTorch when `../lmproof/.lake/qwen35` exists;
    **SD3's transformer** (A10): a random 3-layer model and tiny-sd3-pipe
    against diffusers' float64 run (velocity, 4 guided steps, loss);
+   the **FNO** (A11): a small random one and The Well's trained one against
+   neuraloperator's float64 run, the DFT as matrices for the kept modes;
    and **MLA** (A4): random DeepSeek-style models against `Mla.logits`, and
    the tiny DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek`
    exists (forward only).
@@ -234,6 +237,10 @@ def main : IO UInt32 := do
   for (what, eV, eSm, eL) in ← ditModels "../lmproof" fun c w => pure (Jax.ditRun c w) do
     IO.println s!"{what} on XLA vs diffusers float64: velocity {sci eV}, 4 guided Euler steps {sci eSm}, flow-matching loss {sci eL} (relative)"
     if !(eV < 1e-12 && eSm < 1e-12 && eL < 1e-12) then IO.println s!"FAIL: {what} on XLA"; failures := failures + 1
+  -- The FNO (A11), against neuraloperator.
+  for (what, e) in ← fnoModels "../lmproof" Lower.fnoWeights Jax.fnoFwd do
+    IO.println s!"FNO (A11) on XLA, {what}, vs neuraloperator float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: FNO on XLA ({what})"; failures := failures + 1
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

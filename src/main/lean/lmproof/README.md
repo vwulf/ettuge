@@ -23,7 +23,7 @@ in Lean and checked, starting on CPU.
 | Mamba (Roadmap 6, A8): selective state space, causal convolution, constant-state decoding | `LMProof.Mamba` | the parallel (divide and conquer) scan equals the sequential recurrence, **proved** over any commutative semiring (`scanDC_states`, from `comb_assoc`); tested (`lmproof-mamba`): exact on integers, 1e-15 on Float, and Mamba-130M's logits match PyTorch float64 to 1e-14 with both scans, token-by-token decoding bit for bit, 8 greedy tokens the same |
 | Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers`; lowered to libtorch, XLA and tileproof (chunked kernels), its first 4 layers within 2.2e-15 of PyTorch on each |
 | Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32; on libtorch, XLA and tileproof (`LMProof.DitLower`) to 1e-14, and trained on libtorch's autograd |
-| Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16 |
+| Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16; on libtorch (real FFT), XLA and tileproof (`LMProof.FnoLower`) to 2.4e-15 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -959,3 +959,23 @@ complex128.
 | a random FNO (3 blocks of 8 channels, 6 × 6 modes), 16 × 20 grid | 1.3e-15 relative |
 | The Well's FNO, 32 × 48 grid | 2.2e-15 relative; 15 s |
 | a band-limited function's spectral convolution on 16 × 20 and on 32 × 40, at the shared points | 3.8e-16 relative |
+
+### FNO on the three frameworks
+
+`LMProof.FnoLower` writes `Fno.forward` once over `Ops` (`linear`, `add`),
+`EncOps` (`bias`, `gelu`), `MlaOps.transpose`, and one more operation,
+`FnoOps.spectral`. Activations are points × channels, so every 1 × 1
+convolution is a `linear`. `fnoWeights` prepares the weights on the host: the
+1 × 1 weights as matrices, and the spectral bias split by block. The
+reference instance is `Fno.forward` bit for bit (`lmproof-fno`).
+
+| Backend | The spectral convolution | random FNO, 16 × 20 | The Well's FNO, 32 × 48 |
+| --- | --- | --- | --- |
+| lmproof (reference instance) | sums over the grid for the kept modes | bit for bit | bit for bit |
+| libtorch | `rfftn`, `index_select` and `narrow` of the kept modes, `einsum`, `irfftn` | 9.4e-16 | 1.9e-15 |
+| XLA | `dot_general`s with the DFT's matrices for the kept modes, the contraction batched over modes | 1.2e-15 | 2.4e-15 |
+| tileproof | `Examples.matmul` with the same matrices, one product per mode | 1.3e-15 | 2.0e-15 (15 min, `LMPROOF_TILE_FNO=1`; CI runs the random one) |
+
+All against neuraloperator float64, relative. libtorch uses a real FFT. XLA
+and tileproof use the DFT as matrices; StableHLO's `fft` would need complex
+types, which the tracer does not have yet.

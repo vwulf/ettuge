@@ -1,6 +1,6 @@
 # lmproof-torch: lmproof's models on libtorch
 
-lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP, A8 Mamba, A9 Gated DeltaNet, A10 SD3's diffusion transformer) lowered onto
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP, A8 Mamba, A9 Gated DeltaNet, A10 SD3's diffusion transformer, A11 the Fourier neural operator) lowered onto
 libtorch through [torchproof](../torchproof), and checked against
 [lmproof](../lmproof)'s own kernels.
 
@@ -35,6 +35,7 @@ the cloud container (one process, CPU):
 | Gated DeltaNet (A9), 6 random Qwen3.5-style models vs `Qwen35.logits`; Qwen3.5-0.8B-Base's first 4 layers vs PyTorch float64 | 8.5e-15; 1.3e-15 (the rule as a log-depth doubling scan of affine steps, batched `matmul`s of `dk × dk` and `dk × dv` matrices) |
 | SD3's transformer (A10), a random 3-layer model and tiny-sd3-pipe vs diffusers float64: velocity, 4 guided Euler steps, loss | 8.5e-16, 6.6e-15, 2.9e-16; 3.5e-16, 3.3e-16, 6.4e-16 |
 | Flow-matching training (A10) on autograd: the loss's gradient vs finite differences of `Dit.forward`; 100 SGD steps on 4 latents | 8.8e-12 (relative to the largest); loss 1.03 → 0.30 |
+| FNO (A11), a small random one and The Well's FNO-turbulent_radiative_layer_2D vs neuraloperator float64 | 9.4e-16; 1.9e-15 (`rfftn`, `einsum` over the kept modes, `irfftn`) |
 | SmolLM2-135M, 10 tokens: logits vs lmproof | 8.9e-15 relative; lmproof 5.8 s, libtorch 0.06–0.09 s |
 | ARC-Easy, 100 questions on libtorch vs PyTorch's recorded scores | acc 0.58, acc_norm 0.52, log-likelihoods 1.3e-13; 1–2.5 min (lmproof: 12 min on 4 cores) |
 | TinyMixtral-4x248M-MoE, 12 tokens, vs PyTorch float64 (local only, ~12 GB) | router logits 4.4e-16, logits 1.0e-15, log-sum-exp 1.1e-14 in 0.24 s; 12 greedy tokens the same |
