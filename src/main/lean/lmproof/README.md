@@ -10,6 +10,7 @@ in Lean and checked, starting on CPU.
 | A1 decoder: RMSNorm, RoPE, GQA, SwiGLU | `LMProof.Model` | tested (`lmproof-model`): gradients vs finite differences, causality, RoPE, RMSNorm, GQA |
 | Training on CPU, checkpoint and resume | `LMProof.Train` | tested (`lmproof-train --check`): resume is bit for bit the uninterrupted run |
 | Hugging Face `tokenizer.json` (GPT-2-style byte-level BPE) | `LMProof.HfTokenizer` | round trip **proved** (`decode_encode`); ids identical to `tokenizers` on SmolLM2's (`lmproof-hf-tok`) |
+| Hugging Face Llama checkpoints (`config.json`, `model.safetensors`) | `LMProof.Hf` | tested (`lmproof-smol`): SmolLM2-135M's logits match PyTorch float64 to 2.6e-13 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -176,3 +177,32 @@ By hand, on 110 files of this repository (CS essays, Kannada pages, Lean sources
 python3 -I scripts/make-hf-fixtures.py files /tmp/ids.json FILE...
 lake exe lmproof-hf-tok .lake/smollm2/tokenizer.json /tmp/ids.json
 ```
+
+## A public checkpoint: SmolLM2-135M against PyTorch (pipeline step 2)
+
+`LMProof.Hf` reads a `LlamaForCausalLM` `config.json` into a `Config` and its
+`model.safetensors` into `Params` (refusing biases, RoPE scaling and other
+variants rather than ignoring them). `Config.tied` covers checkpoints whose head
+is the embedding table. SmolLM2-135M (HuggingFaceTB, Apache 2.0): 134,515,008
+parameters, 30 layers, width 576, 9 query heads on 3 key/value heads of 64,
+SwiGLU 1536, vocabulary 49,152, RoPE θ 100,000, BF16 weights.
+
+`scripts/make-hf-fixtures.py logits` records what Hugging Face's own model
+computes (transformers 5.27.1, torch 2.16.0) for two prompts into
+`test/smollm2-logits.safetensors` (143 KB): logits at the first 256 vocabulary
+entries and every position's top 20, every position's log-sum-exp over the whole
+vocabulary, and a 24-token greedy continuation. It does so twice: in float32 as
+shipped, and in float64 with Hugging Face's float32 casts removed (its RMSNorm,
+RoPE cos/sin and eager softmax cast to float32 even in a float64 model; the
+script patches the first two and uses SDPA attention).
+
+`lake exe lmproof-smol` (CI, after `scripts/fetch-smollm2.sh` downloads the pinned
+revision) runs the model in Lean's Float64:
+
+| Prompt | Tokens | vs PyTorch float64: logits, log-sum-exp | vs PyTorch float32 | argmax |
+|---|---|---|---|---|
+| "The Lean theorem prover is a programming language and" | 10 | 2.0e-13, 5.7e-14 | 3.3e-5 | same at every position |
+| "Kannada is a Dravidian language spoken in" | 11 | 2.6e-13, 8.9e-14 | 1.0e-4 | same at every position |
+
+Logits reach 31 in size, so the float64 agreement is about 1e-14 relative. The
+weights load in 2.4 s; a 10-token forward pass takes about 7 s on one core.

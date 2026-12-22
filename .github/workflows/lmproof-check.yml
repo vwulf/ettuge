@@ -60,7 +60,17 @@ jobs:
       - name: Training (resume bit for bit, loss falls, wrong checkpoints refused)
         run: .lake/build/bin/lmproof-train --check
 
-      - name: Hugging Face tokenizer (SmolLM2-135M's tokenizer.json, pinned)
-        run: |
-          scripts/fetch-smollm2.sh --tokenizer-only
-          .lake/build/bin/lmproof-hf-tok
+      - name: Restore SmolLM2-135M
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/smollm2
+          key: smollm2-135m-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-smollm2.sh') }}
+
+      - name: Fetch SmolLM2-135M (pinned revision, SHA-256 checked)
+        run: scripts/fetch-smollm2.sh
+
+      - name: Hugging Face tokenizer (SmolLM2's tokenizer.json)
+        run: .lake/build/bin/lmproof-hf-tok
+
+      - name: SmolLM2-135M in Lean against PyTorch's logits
+        run: .lake/build/bin/lmproof-smol

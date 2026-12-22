@@ -52,3 +52,9 @@ lean_exe «lmproof-train» where
 @[default_target]
 lean_exe «lmproof-hf-tok» where
   root := `HfTokMain
+
+/-- SmolLM2-135M in Lean against PyTorch's logits (run `scripts/fetch-smollm2.sh`
+first). -/
+@[default_target]
+lean_exe «lmproof-smol» where
+  root := `SmolMain

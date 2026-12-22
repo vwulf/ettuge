@@ -19,7 +19,8 @@ logits = lm_head(rmsnorm(x))
   `pos · θ^(-2i/headDim)`, the "rotate half" layout Hugging Face's Llama uses.
 * **GQA**: `nHeads` query heads share `nKv` key/value heads, `nHeads / nKv` each.
 * **SwiGLU**: `silu(gate) ⊙ up`, then `down`.
-* Causal attention, no biases anywhere, an untied `lm_head`.
+* Causal attention, no biases anywhere, and an untied `lm_head` unless
+  `tied` (the embedding table doubles as the head, as in SmolLM2).
 
 Parameters are named and shaped as in Hugging Face's `LlamaForCausalLM`
 (`model.layers.0.self_attn.q_proj.weight`, …), so a checkpoint saved here has the
@@ -48,6 +49,9 @@ structure Config where
   ffn : Nat
   ropeTheta : Float := 10000
   eps : Float := 1e-5
+  /-- The output head reuses the embedding table (`tie_word_embeddings`, as
+  SmolLM2 does); there is then no `lm_head.weight`. -/
+  tied : Bool := false
   deriving Repr
 
 def Config.qDim (c : Config) : Nat := c.nHeads * c.headDim
@@ -72,7 +76,9 @@ def Config.specs (c : Config) : Array (String × List Nat) := Id.run do
       (p ++ "mlp.gate_proj.weight", [c.ffn, d]),
       (p ++ "mlp.up_proj.weight", [c.ffn, d]),
       (p ++ "mlp.down_proj.weight", [d, c.ffn])]
-  return out ++ #[("model.norm.weight", [d]), ("lm_head.weight", [c.vocab, d])]
+  out := out.push ("model.norm.weight", [d])
+  if !c.tied then out := out.push ("lm_head.weight", [c.vocab, d])
+  return out
 
 def numel (s : List Nat) : Nat := s.foldr (· * ·) 1
 
@@ -390,7 +396,7 @@ def forward (c : Config) (ps : Array (Var [])) (batch n : Nat) (ids : Array Nat)
     x ← add x (← linear rows d c.ffn (p 8) m)
   let last := 1 + 9 * c.nLayers
   let y ← rmsnorm c.eps rows d x ps[last]!
-  linear rows c.vocab d ps[last + 1]! y
+  linear rows c.vocab d (if c.tied then ps[0]! else ps[last + 1]!) y
 
 def leaves (params : Params) : Tape (Array (Var [])) :=
   params.mapM fun a => record a #[] fun _ => #[]
