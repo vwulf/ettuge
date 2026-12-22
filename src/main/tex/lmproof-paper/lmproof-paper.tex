@@ -1,0 +1,636 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the code, pinned to one commit.
+%   \src{path}{line} -> src/main/lean/path#Lline
+%   \nm{name}        -> a Lean name, in sans serif
+%   \lean{name}{path}{line} -> the declaration the statement above is about
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/02b2333f0ea6564ee004eeb6efa3bada53383ac7/src/main/lean/}
+\newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\nm[1]{\textsf{#1}}
+\newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
+\newcommand\lm{lmproof/LMProof}
+\emergencystretch=4em
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{lemma}[definition]{Lemma}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand\N{\mathbb{N}}
+\newcommand\R{\mathbb{R}}
+\newcommand\Fin[1]{[#1]}
+\newcommand\T{{\top}}
+\newcommand\rms{\operatorname{rmsnorm}}
+\newcommand\rope{\operatorname{rope}}
+\newcommand\silu{\operatorname{silu}}
+\newcommand\sm{\operatorname{softmax}}
+\newcommand\CE{\operatorname{CE}}
+\newcommand\attn{\operatorname{attn}}
+\newcommand\diag{\operatorname{diag}}
+\newcommand\fl{\operatorname{fl}}
+
+\title{The Models of lmproof, in Mathematical Notation\\[2pt]
+\large A Llama-Style Decoder, SmolLM2-135M and LoRA, Read off the Lean}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+lmproof is a small language-model pipeline written in core Lean: tokenizers,
+the safetensors checkpoint format, a Llama-style decoder with hand-written
+gradients, training with AdamW and exact resume, a KV cache with sampling,
+loading a public checkpoint, and LoRA fine-tuning with merge. This paper
+writes out, in ordinary mathematical notation, what the Lean code computes for
+each model it covers: the A1 decoder trained from scratch, SmolLM2-135M loaded
+from Hugging Face, and LoRA adapters on either. Each section gives the forward
+pass, the vector--Jacobian products the tape uses, and the checks that tie the
+Lean to PyTorch and PEFT, with every definition linked to the Lean declaration
+it is read from. The model code is tested, not proved: floating point is opaque
+to core Lean. A companion paper \cite{core} covers what the models share and
+what is proved: the BPE core with both tokenizers' round-trip theorems, the
+kernels as exact sequences of floating-point operations, the tape, and the
+checkpoint format.
+\end{abstract}
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+The Lean is the source of truth and this paper is a reading of it. Each
+definition is followed by the name of the Lean declaration it describes and a
+link to it, pinned to one commit. Where the Lean spends a loop on an index
+computation, the paper writes the formula the loop computes; where the order of
+floating-point operations matters (it does, for the KV cache), the companion
+\cite{core} writes the order out.
+
+\paragraph{What is proved and what is tested.} Nothing in this paper is a
+theorem about the models. Lean's \texttt{Float} is IEEE binary64 and core Lean
+has no laws for it, so a statement such as ``the gradient is the derivative of
+the loss'' cannot be proved about the code as written. The statements below
+are therefore of two kinds: \emph{definitions}, which say exactly what the code
+computes (read with real numbers, they are the usual formulas), and
+\emph{checks}, which say what was compared with what and how closely. The
+proved results of lmproof are about tokenizers and are in the companion.
+
+\paragraph{Notation.} Indices are zero-based. Matrices are row-major arrays;
+an $n\times i$ matrix $x$ has entries $x_{r,l}$ at position $ri + l$. A
+projection weight $W$ is stored $o\times i$, as in PyTorch's \texttt{F.linear},
+and applied as $xW^\T$. For a model, $V$ is the vocabulary size, $d$ the width,
+$L$ the number of layers, $h$ the number of query heads, $g$ the number of
+key/value heads ($h$ a multiple of $g$), $e$ the head width ($e$ even), $f$ the
+SwiGLU width, $\theta$ the RoPE base and $\varepsilon$ the RMSNorm constant.
+$\sigma(x) = 1/(1+e^{-x})$ and $\silu(x) = x\,\sigma(x)$. $\odot$ is the entrywise
+product.
+
+%=============================================================================
+\section{The A1 decoder}\label{sec:a1}
+%=============================================================================
+
+A1 is the decoder of Llama, Mistral, Qwen and SmolLM: pre-norm residual blocks
+of grouped-query attention with rotary positions and a SwiGLU MLP, no biases.
+
+\subsection{Configuration and parameters}
+
+\begin{definition}[Configuration]
+A configuration is $(V,d,L,h,g,e,f,\theta,\varepsilon,\mathit{tied})$ with
+defaults $\theta = 10^4$, $\varepsilon = 10^{-5}$, $\mathit{tied} = $ false.
+Write $q_D = he$ and $k_D = ge$ for the widths of the query and key/value
+projections.
+\lean{Config}{\lm/Model.lean}{48}
+\end{definition}
+
+\begin{definition}[Parameters]\label{def:params}
+The parameters are, in storage order: the embedding table $E\in\R^{V\times d}$;
+for each layer $i<L$ the input norm weight $a^{(i)}\in\R^d$, the projections
+$W_q^{(i)}\in\R^{q_D\times d}$, $W_k^{(i)},W_v^{(i)}\in\R^{k_D\times d}$,
+$W_o^{(i)}\in\R^{d\times q_D}$, the post-attention norm weight
+$m^{(i)}\in\R^d$, and $W_\mathrm{gate}^{(i)},W_\mathrm{up}^{(i)}\in\R^{f\times d}$,
+$W_\mathrm{down}^{(i)}\in\R^{d\times f}$; the final norm weight $n\in\R^d$; and,
+unless tied, the head $H\in\R^{V\times d}$. When tied, $H = E$. Each has its
+Hugging Face name (\texttt{model.layers.$i$.self\_attn.q\_proj.weight}, \dots),
+so a checkpoint written here has the layout of a public one. The parameter
+with name $p$ is reached by its index $\iota(p)$: $\iota(E) = 0$,
+$\iota(a^{(i)}) = 1+9i$, the seven projections of layer $i$ at $1+9i+\{1,2,3,4,6,7,8\}$,
+$\iota(m^{(i)}) = 1+9i+5$, $\iota(n) = 1+9L$, and $\iota(H) = 2+9L$, or $0$ when tied.
+\lean{Param, Config.params, Config.index}{\lm/Model.lean}{92}
+\end{definition}
+
+That $\iota$ is the position in the storage order is checked at compile time on
+two small configurations, one tied (\nm{Config.indexOk}, \src{\lm/Model.lean}{154}).
+The number of parameters is
+\begin{equation}\label{eq:count}
+  P = Vd\,(2 - [\mathit{tied}]) + L\bigl(2d + 2dq_D + 2dk_D + 3df\bigr) + d .
+\end{equation}
+
+\begin{definition}[Initialisation]
+Norm weights start at $1$. Every other entry is drawn from $\mathcal N(0,s^2)$
+with $s = 0.02$, except $W_o^{(i)}$ and $W_\mathrm{down}^{(i)}$, which write back
+into the residual stream and use $s = 0.02/\sqrt{2L}$, as GPT-2 does. Normals
+come from Box--Muller on a 64-bit linear congruential generator
+($s' = 6364136223846793005\,s + 1442695040888963407 \bmod 2^{64}$, output
+$s'\oplus(s'\gg 29)$, uniform $((x\gg 11)+\tfrac12)/2^{53}$), seeded from the
+run's seed, so an initialisation is a function of the seed alone.
+\lean{Config.init, Rng}{\lm/Model.lean}{193}
+\end{definition}
+
+\subsection{The forward pass}
+
+\begin{definition}[RMSNorm]\label{def:rms}
+For a row $x\in\R^d$ and weight $w\in\R^d$,
+\[
+  \rms_\varepsilon(x;w) = \kappa\, x\odot w,\qquad \kappa = \Bigl(\tfrac1d\textstyle\sum_c x_c^2 + \varepsilon\Bigr)^{-1/2},
+\]
+applied to every row. No mean is subtracted and there is no bias. The forward
+pass also returns each row's $\kappa$, which the gradient uses.
+\lean{rmsnormRows}{\lm/Kernels.lean}{50}
+\end{definition}
+
+\begin{definition}[RoPE]\label{def:rope}
+At position $p$, pair $j<e/2$ of every head is rotated by the angle
+$\phi_{p,j} = p\cdot\theta^{-2j/e}$, in the ``rotate half'' layout of Hugging
+Face's Llama, which pairs dimension $j$ with $j+e/2$:
+\[
+  \begin{pmatrix} y_j\\ y_{j+e/2}\end{pmatrix}
+  = \begin{pmatrix}\cos\phi_{p,j} & -\sin\phi_{p,j}\\ \sin\phi_{p,j} & \cos\phi_{p,j}\end{pmatrix}
+    \begin{pmatrix} x_j\\ x_{j+e/2}\end{pmatrix}.
+\]
+Row $r$ of a batch of sequences of length $n$ is at position $r \bmod n$. The
+tables of $\cos\phi$ and $\sin\phi$ are computed once per call, for positions
+$p_0,\ldots,p_0+n-1$.
+\lean{ropeAngle, ropeTablesFrom, rotate}{\lm/Kernels.lean}{67}
+\end{definition}
+
+\begin{definition}[Causal grouped-query attention]\label{def:attn}
+Let $q_t^{(\eta)}\in\R^e$ be head $\eta<h$ of query row $t$, and $k_t^{(\gamma)},
+v_t^{(\gamma)}$ head $\gamma<g$ of key and value row $t$. Query head $\eta$ reads
+key/value head $\gamma(\eta) = \lfloor \eta/(h/g)\rfloor$. Within one sequence,
+\[
+  s_{tj} = \frac{q_t^{(\eta)}\cdot k_j^{(\gamma(\eta))}}{\sqrt e},\qquad
+  P_{tj} = \frac{\exp(s_{tj} - \max_{j'\le t} s_{tj'})}{\sum_{j'\le t}\exp(s_{tj'}-\max_{j''\le t} s_{tj''})}\quad(j\le t),
+\]
+$P_{tj} = 0$ for $j>t$, and head $\eta$ of output row $t$ is
+$\sum_{j\le t} P_{tj}\, v_j^{(\gamma(\eta))}$. Sequences in a batch do not see
+each other. The forward pass also returns $P$.
+\lean{attendHead, attentionRows}{\lm/Kernels.lean}{113}
+\end{definition}
+
+\begin{definition}[The decoder]\label{def:forward}
+On $B$ sequences of $n$ tokens, $\mathit{ids}\in\Fin V^{Bn}$, with $N = Bn$ rows:
+\begin{align*}
+  x &= E[\mathit{ids}] \in \R^{N\times d},\\
+  \intertext{and for each layer $i<L$, with the layer's weights,}
+  u &= \rms_\varepsilon(x; a), \quad Q = \rope(uW_q^\T),\quad K = \rope(uW_k^\T),\quad V' = uW_v^\T,\\
+  x &\leftarrow x + \attn(Q,K,V')\,W_o^\T,\\
+  u &= \rms_\varepsilon(x; m),\quad x \leftarrow x + \bigl(\silu(uW_\mathrm{gate}^\T)\odot uW_\mathrm{up}^\T\bigr)W_\mathrm{down}^\T,\\
+  \intertext{and finally}
+  \ell &= \rms_\varepsilon(x;n)\,H^\T \in \R^{N\times V}.
+\end{align*}
+$\ell$ are the logits: row $r$ scores the token after $\mathit{ids}_r$.
+\lean{forwardWith}{\lm/Model.lean}{384}
+\end{definition}
+
+The forward pass is written once, against an interface \nm{Weights} with
+three operations: the embedding rows for given ids, parameter $j$ as a norm
+weight, and $x$ through parameter $j$ as a projection
+(\src{\lm/Model.lean}{368}). Training from scratch supplies tape variables for
+all of them (\nm{Weights.ofVars}); LoRA (\cref{sec:lora}) supplies constants
+for the base and adds adapters to some projections.
+
+\begin{definition}[Loss]
+For targets $\tau\in\Fin V^N$ (row $r$'s target is the token that follows
+$\mathit{ids}_r$), the loss is the mean cross-entropy
+\[
+  \CE(\ell,\tau) = \frac1N\sum_{r<N}\Bigl(\mu_r + \log\sum_{c<V} e^{\ell_{rc}-\mu_r} - \ell_{r\tau_r}\Bigr),\qquad \mu_r = \max_c \ell_{rc},
+\]
+which is $-\frac1N\sum_r\log\sm(\ell_r)_{\tau_r}$ written stably. It also returns
+$\pi = \sm(\ell_r)$ for each row.
+\lean{crossEntropyRows}{\lm/Kernels.lean}{176}
+\end{definition}
+
+\subsection{Gradients}\label{sec:vjp}
+
+Training runs on ProofFormer's tape \cite{proofformer}: each operation records
+its value, the nodes it read and a function from the gradient of its output to
+the gradients of its inputs (its vector--Jacobian product, VJP); \nm{backward}
+seeds the last node with $1$ and walks the tape from the end, adding each
+VJP's results into its parents' gradients (\src{proofformer/ProofFormer/Autodiff.lean}{133};
+the companion states the tape precisely). The VJPs are written by hand. Each
+one below is the derivative of the forward formula over $\R$; that the code
+computes it is checked, not proved (\cref{sec:a1checks}). Let $\bar y$ denote
+the gradient arriving at an output $y$.
+
+\begin{definition}[Linear map, embedding, residual]\label{def:vjp-lin}
+For $y = xW^\T$ with $x\in\R^{N\times i}$, $W\in\R^{o\times i}$:
+$\bar W = \bar y^\T x$ and $\bar x = \bar yW$
+(\nm{matTN}, \nm{matNN}, \src{\lm/Model.lean}{218}). For $y = E[\mathit{ids}]$:
+$\bar E_{t} = \sum_{r:\,\mathit{ids}_r = t}\bar y_r$, a scatter-add into the
+token rows (\nm{embedVjp}, \src{\lm/Model.lean}{238}). For $y = x + z$:
+$\bar x = \bar z = \bar y$ (\src{proofformer/ProofFormer/Autodiff.lean}{106}).
+\end{definition}
+
+\begin{definition}[RMSNorm]\label{def:vjp-rms}
+With $\kappa$ from the forward pass and $\sigma_r = \sum_c \bar y_{rc} w_c x_{rc}$,
+\[
+  \bar x_{rc} = \kappa_r\,\bar y_{rc}\,w_c - \frac{\kappa_r^3\, x_{rc}\,\sigma_r}{d},\qquad
+  \bar w_c = \sum_r \bar y_{rc}\,x_{rc}\,\kappa_r .
+\]
+This is the derivative of $\kappa x\odot w$, using
+$\partial\kappa/\partial x_c = -\kappa^3 x_c/d$.
+\lean{rmsnormVjp}{\lm/Model.lean}{247}
+\end{definition}
+
+\begin{definition}[RoPE]\label{def:vjp-rope}
+RoPE is a rotation of each pair, so its Jacobian is orthogonal and its
+transpose is its inverse: $\bar x = \rope^{-1}(\bar y)$, the same function with
+$\sin\phi$ negated (\nm{rotate} with sign $-1$).
+\lean{rope}{\lm/Model.lean}{340}
+\end{definition}
+
+\begin{definition}[Attention]\label{def:vjp-attn}
+For one query row $t$ of one head, with $P$ from the forward pass and $\bar o$
+the gradient of that head's output row,
+\[
+  \delta_j = \bar o\cdot v_j,\qquad
+  \bar s_j = P_{tj}\Bigl(\delta_j - \sum_{j'\le t}P_{tj'}\delta_{j'}\Bigr)\quad (j\le t),
+\]
+and then, summing over all query rows and heads,
+\[
+  \bar q_t \mathrel{+}= \tfrac{1}{\sqrt e}\textstyle\sum_{j\le t}\bar s_j\, k_j,\qquad
+  \bar k_j \mathrel{+}= \tfrac{1}{\sqrt e}\,\bar s_j\, q_t,\qquad
+  \bar v_j \mathrel{+}= P_{tj}\,\bar o .
+\]
+The first line is the softmax VJP, $\bar s = P\odot(\delta - (P\cdot\delta)\mathbf 1)$;
+key/value heads shared by $h/g$ query heads collect the gradients of all of
+them.
+\lean{attentionVjp}{\lm/Model.lean}{264}
+\end{definition}
+
+\begin{definition}[SwiGLU and the loss]\label{def:vjp-swiglu}
+For $y = \silu(G)\odot U$ entrywise,
+$\bar G = \bar y\odot U\odot\sigma(G)\odot(1 + G\odot(1-\sigma(G)))$ and
+$\bar U = \bar y\odot G\odot\sigma(G)$, since $\silu'(x) = \sigma(x)(1+x(1-\sigma(x)))$
+(\nm{swigluVjp}, \src{\lm/Model.lean}{300}). For the mean cross-entropy with
+incoming scalar gradient $\bar{\mathcal L}$,
+$\bar\ell_{rc} = \frac{\bar{\mathcal L}}{N}(\pi_{rc} - [c = \tau_r])$
+(\nm{crossEntropyVjp}, \src{\lm/Model.lean}{311}).
+\end{definition}
+
+\subsection{Training}\label{sec:train}
+
+\begin{definition}[Data]
+The corpus is tokenized once into $\mathit{tok}$. Batch $t$ is $B$ windows of
+$n+1$ tokens at offsets $o_b = x_b \bmod (|\mathit{tok}| - n - 1)$, where the
+$x_b$ are drawn from a generator seeded by $(\mathit{seed}, t)$; inputs are a
+window's first $n$ tokens and targets its last $n$. A batch is a function of
+the step number alone.
+\lean{batchAt}{\lm/Train.lean}{60}
+\end{definition}
+
+\begin{definition}[Schedule]
+With peak rate $\eta$, floor $\eta_{\min}$, $W$ warm-up steps and $S$ steps,
+\[
+  \eta_t = \begin{cases}
+    \eta\,(t+1)/W & t < W,\\
+    \eta_{\min} + \tfrac12(\eta-\eta_{\min})\bigl(1 + \cos(\pi\min(1,p_t))\bigr),\quad p_t = \frac{t-W}{\max(1,S-W)} & t\ge W.
+  \end{cases}
+\]
+\lean{lrAt}{\lm/Train.lean}{88}
+\end{definition}
+
+\begin{definition}[AdamW]\label{def:adamw}
+A training state is $(t, \Theta, M, U)$: the step, the parameters and the two
+moment estimates. From gradients $\Gamma$, with global norm
+$\|\Gamma\| = (\sum \Gamma^2)^{1/2}$ over all tensors and clip $C$, one step
+computes, entry by entry,
+\begin{align*}
+  \hat g &= \min\bigl(1, C/\|\Gamma\|\bigr)\,\Gamma,\qquad
+  M' = \beta_1 M + (1-\beta_1)\hat g,\qquad U' = \beta_2 U + (1-\beta_2)\hat g^2,\\
+  \Theta' &= \Theta - \eta_t\Bigl(\frac{M'/(1-\beta_1^{t+1})}{\sqrt{U'/(1-\beta_2^{t+1})} + \epsilon} + \lambda_j\,\Theta\Bigr),
+\end{align*}
+and moves to step $t+1$. The weight decay $\lambda_j$ is decoupled (multiplied
+by $\eta_t$, not added to the gradient) and chosen per tensor: for the whole
+model $\lambda_j = 0$ on norm weights and $\lambda$ elsewhere
+(\nm{adamw}, \src{\lm/Train.lean}{128}); for LoRA, $\lambda$ on every adapter (\src{\lm/Lora.lean}{192}).
+Defaults: $\beta = (0.9, 0.95)$, $\epsilon = 10^{-8}$, $\lambda = 0.1$, $C = 1$,
+$\eta = 3\cdot10^{-3}$, $\eta_{\min} = 3\cdot 10^{-4}$, $W = 20$.
+\lean{adamStep}{\lm/Train.lean}{98}
+\end{definition}
+
+\begin{proposition}[Resume is exact]\label{prop:resume}
+A run is a function of its state: step $t$ reads the batch for $t$, the
+learning rate for $t$ and the state, and nothing else. A checkpoint stores the
+whole state, $(t,\Theta,M,U)$, in binary64 with no rounding, together with the
+model and training settings and the tokenizer's merges; loading refuses a
+checkpoint whose settings differ from the run's. So a run stopped at step $t$,
+saved and resumed computes the same states, bit for bit, as the run that never
+stopped.
+\lean{saveState, loadState}{\lm/Train.lean}{161}
+\end{proposition}
+
+This is an argument about the code, not a Lean theorem: it rests on the
+safetensors writer and reader being lossless for binary64, which is tested
+(the companion, \S5). \texttt{lmproof-train --check} tests the conclusion: it
+trains, stops, saves, loads and continues, and compares every parameter and
+moment bit for bit with the uninterrupted run.
+
+\subsection{Checks and results}\label{sec:a1checks}
+
+\texttt{lmproof-model} checks the gradients and the structure of the forward
+pass:
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.6\textwidth}p{0.36\textwidth}@{}}
+\toprule
+Check & Result\\
+\midrule
+every third parameter's gradient vs central differences, GQA 4/2 and MHA 4/4, 3 seeds & worst relative error $9.8\cdot10^{-7}$\\
+change the last token: earlier logits (causality) & unchanged bit for bit, 20 seeds\\
+RoPE: $q\cdot k$ at positions $(i+s,j+s)$ vs $(i,j)$ & $5.4\cdot10^{-15}$ relative\\
+RMSNorm: a row scaled by $37.5$ & output changes by $6.9\cdot10^{-18}$\\
+GQA 4/2 vs the same weights copied into MHA 4/4 & logits identical\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The model trained from scratch has $V = 512$ (a 256-merge byte-level BPE
+tokenizer, \cite{core}), $d = 64$, $L = 2$, $h = 4$, $g = 2$, $e = 16$,
+$f = 176$, untied: by \eqref{eq:count},
+$P = 2\cdot 512\cdot 64 + 2(128 + 8192 + 4096 + 33792) + 64 = 158{,}016$. On
+14,575 training tokens of this repository's prose, with $n = 32$, $B = 8$, 600
+steps of AdamW take the held-out loss (1,620 tokens) from $6.27$ to $4.26$, at
+about $0.49$\,s a step on one CPU core.
+
+%=============================================================================
+\section{SmolLM2-135M}\label{sec:smol}
+%=============================================================================
+
+SmolLM2-135M (Hugging Face, Apache 2.0) is an A1 model: \nm{LMProof.Hf} reads
+its \texttt{config.json} into a configuration and its \texttt{model.safetensors}
+into parameters, and the code of \cref{sec:a1} runs it unchanged.
+
+\begin{definition}[Reading a Hugging Face configuration]
+A \texttt{config.json} is accepted only if its architecture is
+\texttt{LlamaForCausalLM}, it has no attention or MLP biases, no RoPE scaling
+and the activation is SiLU; a variant is refused rather than misread. The
+fields map as $V = $ \texttt{vocab\_size}, $d = $ \texttt{hidden\_size},
+$L = $ \texttt{num\_hidden\_layers}, $h = $ \texttt{num\_attention\_heads},
+$g = $ \texttt{num\_key\_value\_heads} (default $h$), $e = $ \texttt{head\_dim}
+(default $d/h$), $f = $ \texttt{intermediate\_size}, $\theta = $
+\texttt{rope\_theta} (default $10^4$), $\varepsilon = $ \texttt{rms\_norm\_eps}
+(default $10^{-6}$), $\mathit{tied} = $ \texttt{tie\_word\_embeddings}.
+Weights load by name; BF16, F16 and F32 widen exactly to binary64.
+\lean{config, weights}{\lm/Hf.lean}{21}
+\end{definition}
+
+SmolLM2-135M has $V = 49{,}152$, $d = 576$, $L = 30$, $h = 9$, $g = 3$,
+$e = 64$, $f = 1536$, $\theta = 10^5$ and a tied head, so by
+\eqref{eq:count}
+\[
+  P = 49152\cdot 576 + 30\,(1152 + 663{,}552 + 221{,}184 + 2{,}654{,}208) + 576 = 134{,}515{,}008,
+\]
+which is the count of its checkpoint. Its tokenizer is a Hugging Face
+\texttt{tokenizer.json}, which lmproof reads and whose round trip is proved
+(\cite{core}, \S3).
+
+\paragraph{The reference.} The checks compare with Hugging Face's own model
+(transformers 5.27.1, torch 2.16.0) run twice: in float32 as shipped, and in
+float64. A float64 Llama in transformers still casts RMSNorm, the RoPE tables
+and eager softmax to float32; the fixture script patches the first two and
+uses SDPA attention, so that the float64 reference is float64 throughout.
+lmproof computes in binary64 only.
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.36\textwidth}lp{0.2\textwidth}ll@{}}
+\toprule
+Prompt & Tokens & vs float64: logits, log-sum-exp & vs float32 & argmax\\
+\midrule
+``The Lean theorem prover is a programming language and'' & 10 & $2.0\cdot10^{-13}$, $5.7\cdot10^{-14}$ & $3.3\cdot10^{-5}$ & same\\
+``Kannada is a Dravidian language spoken in'' & 11 & $2.6\cdot10^{-13}$, $8.9\cdot10^{-14}$ & $1.0\cdot10^{-4}$ & same\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Logits reach $31$ in size, so the float64 agreement is about
+$10^{-14}$ relative. The weights load in 2.4\,s and a 10-token forward pass takes
+about 7\,s on one core.
+
+%=============================================================================
+\section{Decoding with a KV cache, and sampling}\label{sec:decode}
+%=============================================================================
+
+The forward pass of \cref{def:forward} recomputes every position for every new
+token. Decoding with a cache keeps, for each layer, the rotated keys and the
+values of the positions seen so far.
+
+\begin{definition}[One step]\label{def:step}
+A cache holds, for each layer $i$, matrices $K^{(i)},V^{(i)}$ with $p$ rows
+(the positions $0,\ldots,p-1$). Feeding token $w$ at position $p$:
+$x = E_w$; for each layer, $u = \rms(x;a)$, $q = \rope_p(uW_q^\T)$; append the
+row $\rope_p(uW_k^\T)$ to $K^{(i)}$ and $uW_v^\T$ to $V^{(i)}$; then
+$x \leftarrow x + \attn_p(q, K^{(i)}, V^{(i)})W_o^\T$ where $\attn_p$ attends to
+all $p+1$ cached rows; then the MLP as in \cref{def:forward}. The step returns
+the logits $\rms(x;n)H^\T$ and the cache with $p+1$ rows. \nm{prefill} feeds a
+prompt token by token.
+\lean{Cache.step, prefill}{\lm/Decode.lean}{55}
+\end{definition}
+
+\begin{proposition}[The cache is the recomputation]\label{prop:cache}
+For one sequence $w_0,\ldots,w_{n-1}$, the logits that \nm{prefill} returns
+after $w_t$ equal row $t$ of the forward pass on the whole sequence, bit for
+bit.
+\end{proposition}
+
+The reason is that both are made of the same kernels, called on the same
+numbers in the same order. Each kernel but attention works row by row, and
+row $t$ of the forward pass sees only row $t$ of its input; the RoPE angle of
+position $t$ is the same expression whether the table starts at $0$ or at $t$;
+and row $t$ of the forward pass's attention is one call of the per-query kernel
+\nm{attendHead} over key rows $0,\ldots,t$, which is exactly the call the cached
+step makes over its $t+1$ rows (\nm{attendRow}, \src{\lm/Decode.lean}{45}).
+The companion writes the kernels as sequences of floating-point operations.
+This is an argument, not a Lean proof; \texttt{lmproof-decode} checks the
+conclusion on GQA, MHA and tied MQA models (10 seeds each), and
+\texttt{lmproof-smol} on SmolLM2-135M.
+
+\begin{definition}[Sampling]\label{def:sample}
+From one row of logits $\ell$, at temperature $T = 0$ the next token is
+$\arg\max_c \ell_c$ (the smallest such $c$). Otherwise order the tokens by
+decreasing $\ell_c$, ties by smaller $c$; keep the first $k$ (all if $k = 0$);
+weight them $e^{(\ell_c - \ell_{\max})/T}$ and normalise to $\pi$; keep the
+shortest prefix whose probabilities sum to at least $p$ (nucleus); normalise
+again. Draw $u$ uniform in $(0,1)$ and return the first kept token at which the
+running sum of probabilities exceeds $u$.
+\lean{candidates, sample}{\lm/Decode.lean}{111}
+\end{definition}
+
+\texttt{lmproof-decode} checks that greedy and top-$k$ 1 give the argmax, that
+seeds repeat, that top-$k$ and top-$p$ keep the right sets, and that 40,000
+draws at $T = 0.7$ land within 1.6 standard errors of every probability. On
+SmolLM2-135M, 24 greedy tokens from each prompt above are exactly the tokens
+PyTorch's greedy decoding produces, in float64 and in float32, at about 0.7\,s a
+token on one core.
+
+%=============================================================================
+\section{LoRA}\label{sec:lora}
+%=============================================================================
+
+LoRA \cite{lora} freezes a model and learns, for some of its projections
+$W\in\R^{o\times i}$, a pair $A\in\R^{r\times i}$, $B\in\R^{o\times r}$ with $r$
+small.
+
+\begin{definition}[Adapted projection]\label{def:lora}
+With rank $r$ (default 8), scale $s = \alpha/r$ (default $\alpha = 16$) and a set
+of target modules (default $\{\texttt{q\_proj}, \texttt{v\_proj}\}$), a target
+projection computes
+\[
+  y = xW^\T + s\,(xA^\T)B^\T,
+\]
+and every other parameter is used as in \cref{def:forward}. The base weights
+are constants, not tape variables: they get no gradient and no memory for one.
+\lean{weights}{\lm/Lora.lean}{133}
+\end{definition}
+
+\begin{definition}[Initialisation]
+$A$ is uniform in $\pm 1/\sqrt i$ and $B = 0$. This is PEFT's
+\texttt{kaiming\_uniform\_} with $a = \sqrt5$, whose bound is
+$\sqrt{6/((1+a^2)\,i)} = 1/\sqrt i$.
+\lean{init}{\lm/Lora.lean}{84}
+\end{definition}
+
+With $B = 0$ the adapter adds zero, so a fresh adapter leaves the model's
+logits unchanged; in floating point too, since $xA^\T$ is finite and every
+product with a zero entry of $B$ is zero (checked bit for bit).
+
+\begin{definition}[Adapter gradients]
+Writing $z = xA^\T$ and $\bar y$ for the gradient at the projection's output,
+the tape's VJPs (\cref{def:vjp-lin}, and a scaling by $s$) give
+\[
+  \bar B = s\,\bar y^\T z,\qquad \bar A = s\,(\bar yB)^\T x,\qquad
+  \bar x = \bar yW + s\,\bar yBA .
+\]
+At initialisation $\bar A = 0$, so the first step moves only $B$; the gradient
+still flows through $x$ to earlier layers, where it reaches their adapters.
+\lean{lossAndGrad}{\lm/Lora.lean}{154}
+\end{definition}
+
+\begin{definition}[Merge]\label{def:merge}
+$W' = W + s\,BA$ for every target, and every other parameter unchanged.
+\lean{merge}{\lm/Lora.lean}{175}
+\end{definition}
+
+Over $\R$, $(xA^\T)B^\T = x(BA)^\T$, so the merged model computes the adapted
+one. The merged model is a plain A1 model: the forward pass, the KV cache and
+the checkpoint format run it with no cost per token. In floating point the two
+association orders round differently; the checks measure by how much.
+
+\paragraph{Formats.} Adapters are stored under PEFT's names
+(for layer 0's query projection,
+\[\texttt{base\_model.model.model.layers.0.self\_attn.q\_proj.lora\_A.weight}\]
+and likewise \texttt{lora\_B}) in \texttt{adapter\_model.safetensors}, with an
+\texttt{adapter\_config.json} that \texttt{PeftModel.from\_pretrained} reads
+(\src{\lm/Lora.lean}{216}). Fine-tuning reuses \cref{def:adamw} with the
+adapters as $\Theta$, and its checkpoints reuse \cref{prop:resume}'s format.
+
+\paragraph{Checks.} \texttt{lmproof-lora} (in CI):
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.6\textwidth}p{0.36\textwidth}@{}}
+\toprule
+Check & Result\\
+\midrule
+adapter gradients vs fourth-order differences (q,v and all seven projections, tied and untied, 2 seeds) & worst $2.6\cdot10^{-9}$ of the largest entry\\
+fresh adapters ($B = 0$) & logits equal the base model's bit for bit\\
+merged model vs adapters, and the KV cache on the merged weights & $6.0\cdot10^{-14}$ relative\\
+stop halfway, save, load, resume & adapters, moments and all losses identical bit for bit\\
+PEFT adapter directory & reads back bit for bit; another rank is refused\\
+\midrule
+\multicolumn{2}{@{}l}{\emph{SmolLM2-135M against PEFT 0.22.0, random adapters on q and v:}}\\
+loss ($5.425938$) & $7.1\cdot10^{-15}$\\
+logits with adapters ($18\times467$ entries) & $2.5\cdot10^{-13}$\\
+gradients (4 tensors, entry by entry) & $3.2\cdot10^{-14}$ of each tensor's largest entry\\
+merged model vs \texttt{merge\_and\_unload} & $4.1\cdot10^{-13}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The finite-difference check needed care: with base weights twenty
+times larger than the default initialisation and adapters on the MLP, a
+two-point difference at step $10^{-5}$ is off by about $10^{-2}$ from curvature
+alone, so the check uses the five-point stencil
+$f'(x)\approx\frac{-f(x+2h)+8f(x+h)-8f(x-h)+f(x-2h)}{12h}$ at $h = 10^{-6}$ and
+measures errors against the largest gradient entry.
+
+\paragraph{A small fine-tune.} The A1 model of \cref{sec:a1checks}, trained 600
+steps on one page, gets rank-8 adapters on all seven projections (18,688
+parameters, 11.8\% of the model) trained 300 steps on another page. The
+held-out loss on the new page falls from $5.25$ to $3.84$ (full fine-tuning
+with the same schedule: $2.80$), while the loss on the base page moves from
+$4.26$ to $4.51$ (full fine-tuning: $4.78$): LoRA learns the new page less well
+and forgets the old one less. A step costs about the same either way (469 and
+477\,ms), since each still runs the whole base forward and backward; at this
+size LoRA saves memory, not time. On SmolLM2-135M, 20 steps on one 49-token
+sentence take the training loss from $5.61$ to $0.77$ at about 57\,s a step on
+one core.
+
+%=============================================================================
+\section*{What is not proved}
+%=============================================================================
+
+Everything in this paper is tested, not proved. In particular:
+\begin{itemize}[nosep]
+\item that the hand-written VJPs are the derivatives of the forward pass
+  (\cref{sec:vjp}), which the finite-difference checks test;
+\item that the cached decode equals recomputation (\cref{prop:cache}) and that
+  resume is exact (\cref{prop:resume}), which are arguments about the code,
+  tested bit for bit;
+\item that the forward pass computes what PyTorch's \texttt{LlamaForCausalLM}
+  computes, and that LoRA computes what PEFT does, which the fixtures test to
+  about $10^{-13}$.
+\end{itemize}
+A proof of the first would need the forward pass over a scalar type with laws,
+as tileproof does for its kernels \cite{tileproof}, and a differentiation
+theory, which core Lean does not have; the dead-end rule of the roadmap was to
+ship these tested rather than stall on them.
+
+\section*{Declarations}
+
+The Lean sources are in the ettuge repository under
+\texttt{src/main/lean/lmproof}, built with Lean~4.36.0 and no Mathlib; every
+link points to commit \texttt{02b2333}. Claude Opus~5.5 (Anthropic), through
+Claude Code, wrote the Lean code and this paper, which follows it; the author
+set the scope and the order of the work and reviews each change. The numbers
+are from the checks' output at that commit.
+
+\begin{thebibliography}{9}
+\bibitem{core} V.~Srinivasan. \emph{The Shared Core of lmproof, in Mathematical
+  Notation}. Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/lmproof-core.pdf}
+\bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
+  Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
+\bibitem{tileproof} V.~Srinivasan. \emph{tileproof: a Tile Language in Lean,
+  Printed as Triton and Metal}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/tileproof-paper.pdf}
+\bibitem{lora} E.~J.~Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang,
+  L.~Wang, W.~Chen. \emph{LoRA: Low-Rank Adaptation of Large Language Models}.
+  ICLR 2022. \url{https://arxiv.org/abs/2106.09685}
+\end{thebibliography}
+
+\end{document}

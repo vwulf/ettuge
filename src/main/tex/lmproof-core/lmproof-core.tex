@@ -1,0 +1,635 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the code, pinned to one commit.
+%   \src{path}{line} -> src/main/lean/path#Lline
+%   \nm{name}        -> a Lean name, in sans serif
+%   \lean{name}{path}{line} -> the declaration proving the statement above
+% ---------------------------------------------------------------------------
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/02b2333f0ea6564ee004eeb6efa3bada53383ac7/src/main/lean/}
+\newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\nm[1]{\textsf{#1}}
+\newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
+\newcommand\lm{lmproof/LMProof}
+\emergencystretch=4em
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{corollary}[definition]{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand\N{\mathbb{N}}
+\newcommand\R{\mathbb{R}}
+\newcommand\B{\mathbb{B}}
+\newcommand\T{{\top}}
+\newcommand\cat{\mathbin{+\!\!+}}
+\renewcommand\flat{\operatorname{flat}}
+\newcommand\mergeP{\operatorname{merge}}
+\newcommand\bpe{\operatorname{bpe}}
+\newcommand\best{\operatorname{best}}
+\newcommand\cut{\operatorname{cut}}
+\newcommand\catMap{\operatorname{catMap}}
+\newcommand\concat{\operatorname{concat}}
+\newcommand\some{\operatorname{some}}
+\newcommand\none{\operatorname{none}}
+\newcommand\enc{\operatorname{encode}}
+\newcommand\dec{\operatorname{decode}}
+\newcommand\bytes{\operatorname{bytes}}
+\newcommand\fadd{\oplus}
+\newcommand\fmul{\otimes}
+
+\title{The Shared Core of lmproof, in Mathematical Notation\\[2pt]
+\large A Companion to ``The Models of lmproof, in Mathematical Notation''}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The models of lmproof \cite{models} share one tokenizer core, one set of
+kernels, one tape and one checkpoint format. This companion writes those
+pieces out. The first part is proved: a byte-pair-encoding loop that makes a
+merge only when the merged token spells its two parts keeps the bytes, for
+every rank function and every table, and the round trip
+$\dec(\enc(x)) = x$ of both tokenizers, the one trained here and the one that
+reads Hugging Face's \texttt{tokenizer.json}, is assembled from that and from
+three lemmas about cutting a list into pieces. The proofs are written in
+prose, step for step with the Lean. The second part writes the kernels that the
+decoder's training forward pass and its KV cache both call as exact sequences
+of floating-point operations, which is why the cache's logits equal the full
+recomputation's bit for bit. The third states the reverse-mode tape, and the
+fourth the parameter names and the checkpoint format. An index lists every
+theorem in lmproof.
+\end{abstract}
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+The refactoring of lmproof left one copy of each thing the models share:
+\nm{LMProof.BpeCore} for both tokenizers, \nm{LMProof.Kernels} for the
+decoder's forward pass and its KV cache, ProofFormer's tape for every
+gradient, and \nm{Train.saveState}/\nm{loadState} for both kinds of checkpoint.
+This companion reads those pieces. Each result is followed by the name of its
+Lean declaration and a link pinned to one commit.
+
+\paragraph{Two settings.} \Cref{part:tok} is about lists of natural numbers and
+bytes, and its theorems are proved in core Lean (axioms \nm{propext},
+\nm{Classical.choice} and \nm{Quot.sound}; the second enters through
+\nm{Std.HashMap}). \Cref{part:kernels,part:tape,part:ckpt} are about
+\texttt{Float}, IEEE binary64, for which core Lean has no laws; there the
+paper writes down what is computed and says what is tested.
+
+\paragraph{Notation.} Lists are written $[x_0,\ldots,x_{n-1}]$, $\cat$ is
+concatenation, and $x :: xs$ puts $x$ in front. For a list of lists,
+$\concat$ joins them ($\concat[[1],[2,3]] = [1,2,3]$). For $f$ from elements
+to lists, $\mathrm{flatMap}\,f\,xs = \concat(\mathrm{map}\,f\,xs)$. An optional
+value is $\some(v)$ or $\none$. $\B$ is the set of bytes $\{0,\ldots,255\}$.
+
+%=============================================================================
+\part{Tokenizers (proved)}\label{part:tok}
+%=============================================================================
+
+\section{The BPE core}\label{sec:core}
+
+A tokenizer maps text to a list of ids, each of which stands for a string of
+bytes. The core is generic in which bytes an id stands for: a \emph{table} is
+any function $\tau:\N\to\B^*$.
+
+\begin{definition}[Spelling]
+The bytes of a list of ids are $\flat_\tau(xs) = \mathrm{flatMap}\,\tau\,xs
+= \tau(x_0)\cat\cdots\cat\tau(x_{n-1})$.
+\lean{flat}{\lm/BpeCore.lean}{39}
+\end{definition}
+
+\begin{definition}[One merge]
+$\mergeP_{a,b\to c}$ replaces every non-overlapping occurrence of the adjacent
+pair $a,b$, left to right, by $c$:
+\begin{align*}
+  \mergeP_{a,b\to c}[\,] &= [\,], \qquad \mergeP_{a,b\to c}[x] = [x],\\
+  \mergeP_{a,b\to c}(x :: y :: r) &=
+  \begin{cases} c :: \mergeP_{a,b\to c}(r) & x = a \text{ and } y = b,\\
+                x :: \mergeP_{a,b\to c}(y :: r) & \text{otherwise.}\end{cases}
+\end{align*}
+\lean{mergePair}{\lm/BpeCore.lean}{32}
+\end{definition}
+
+\begin{theorem}[A merge that spells its parts keeps the bytes]\label{thm:merge}
+If $\tau(c) = \tau(a)\cat\tau(b)$ then $\flat_\tau(\mergeP_{a,b\to c}\,xs) = \flat_\tau(xs)$ for every list $xs$.
+\lean{flat\_mergePair}{\lm/BpeCore.lean}{42}
+\end{theorem}
+\begin{proof}
+By induction following the definition of $\mergeP$ (Lean's functional
+induction principle \nm{mergePair.induct}), one case per equation. The empty
+and one-element lists are unchanged. If $xs = a :: b :: r$, the left side is
+$\tau(c)\cat\flat_\tau(\mergeP\,r) = \tau(a)\cat\tau(b)\cat\flat_\tau(r)$ by the
+hypothesis and induction, which is $\flat_\tau(a::b::r)$. Otherwise
+$xs = x :: y :: r$ with $(x,y)\ne(a,b)$, the left side is
+$\tau(x)\cat\flat_\tau(\mergeP(y :: r))$, and induction on $y :: r$ makes it
+$\tau(x)\cat\flat_\tau(y :: r) = \flat_\tau(xs)$.
+\end{proof}
+
+\begin{definition}[Lowest rank first]\label{def:bpe}
+A \emph{rank function} $\rho:\N\times\N\to\mathrm{Option}(\N\times\N)$ gives,
+for a pair $a,b$ that merges, its rank and the merged id. $\best_\rho(xs)$ is
+the adjacent pair of $xs$ with the lowest rank, the first such pair on ties,
+returned with its merged id, or $\none$ when no adjacent pair merges
+(\nm{bestPair}, \src{\lm/BpeCore.lean}{62}). BPE with fuel $k$ is
+\[
+  \bpe^0(xs) = xs,\qquad
+  \bpe^{k+1}(xs) = \begin{cases}
+     \bpe^k(\mergeP_{a,b\to c}\,xs) & \best_\rho(xs) = (\_,a,b,c)\text{ and } \tau(c) = \tau(a)\cat\tau(b),\\
+     xs & \text{otherwise.}\end{cases}
+\]
+Each merge shortens the list, so fuel equal to the length suffices. The test
+$\tau(c) = \tau(a)\cat\tau(b)$ is made at run time; a rank function that
+proposes a merge that does not spell its parts stops the loop.
+\lean{bpe}{\lm/BpeCore.lean}{75}
+\end{definition}
+
+This is the rule GPT-2 and Hugging Face's \texttt{tokenizers} use: repeatedly
+merge, everywhere, the pair whose merge was learned earliest.
+
+\begin{theorem}[BPE keeps the bytes]\label{thm:bpe}
+For every rank function $\rho$, table $\tau$, fuel $k$ and list $xs$,
+$\flat_\tau(\bpe^k_{\rho,\tau}(xs)) = \flat_\tau(xs)$.
+\lean{flat\_bpe}{\lm/BpeCore.lean}{83}
+\end{theorem}
+\begin{proof}
+Induction on $k$. With no fuel, $\bpe$ returns $xs$. With fuel $k+1$, if no
+pair merges, or the proposed merge does not spell its parts, $\bpe$ returns
+$xs$. Otherwise it returns $\bpe^k(\mergeP_{a,b\to c}\,xs)$ with
+$\tau(c) = \tau(a)\cat\tau(b)$; by induction its bytes are those of
+$\mergeP_{a,b\to c}\,xs$, which by \cref{thm:merge} are those of $xs$.
+\end{proof}
+
+The theorem needs nothing about $\rho$: which pair is merged, and whether
+$\best$ is right about ranks, does not matter for the bytes. That is what lets
+one loop serve both tokenizers, whose rank functions come from different
+places.
+
+\begin{definition}[Cutting and concatenating]\label{def:cut}
+$\cut(ns, xs)$ cuts $xs$ into pieces of the lengths $ns$, with whatever is left
+as a last piece:
+$\cut([\,],[\,]) = [\,]$, $\cut([\,],xs) = [xs]$ for $xs\ne[\,]$, and
+$\cut(n :: ns, xs) = \mathrm{take}_n(xs) :: \cut(ns, \mathrm{drop}_n(xs))$
+(\nm{splitLens}, \src{\lm/BpeCore.lean}{98}). For a function $f$ that may fail,
+$\catMap_f[\,] = \some[\,]$ and $\catMap_f(x :: xs) = \some(a\cat b)$ when
+$f(x) = \some(a)$ and $\catMap_f(xs) = \some(b)$, and $\none$ otherwise
+(\src{\lm/BpeCore.lean}{111}).
+\end{definition}
+
+\begin{lemma}[Cutting loses nothing]\label{lem:cut}
+$\concat(\cut(ns, xs)) = xs$ for all $ns$ and $xs$.
+\lean{flatten\_splitLens}{\lm/BpeCore.lean}{103}
+\end{lemma}
+\begin{proof}
+Induction on $ns$. With no lengths left, the result is $[\,]$ or $[xs]$, which
+concatenate to $xs$. Otherwise the result concatenates to
+$\mathrm{take}_n(xs)\cat\concat(\cut(ns,\mathrm{drop}_n(xs)))$, which by
+induction is $\mathrm{take}_n(xs)\cat\mathrm{drop}_n(xs) = xs$.
+\end{proof}
+
+The lengths need not add up to $|xs|$, may be zero, and may run past the end:
+the lemma holds for any $ns$. So a pre-tokenizer only has to propose lengths,
+and nothing about it has to be proved for the round trip.
+
+\begin{lemma}[Pieces that spell themselves]\label{lem:catmap}
+Let $g$ give each piece its bytes, and suppose that whenever $f(x) = \some(ids)$,
+$\flat_\tau(ids) = g(x)$. Then $\catMap_f(xs) = \some(ids)$ implies
+$\flat_\tau(ids) = \mathrm{flatMap}\,g\,xs$.
+\lean{flat\_catMap}{\lm/BpeCore.lean}{118}
+\end{lemma}
+\begin{proof}
+Induction on $xs$. For $[\,]$, $ids = [\,]$ and both sides are empty. For
+$x :: xs$, success means $f(x) = \some(a)$, $\catMap_f(xs) = \some(b)$ and
+$ids = a\cat b$; $\flat$ distributes over $\cat$, the hypothesis gives
+$\flat_\tau(a) = g(x)$, and induction gives $\flat_\tau(b) =
+\mathrm{flatMap}\,g\,xs$.
+\end{proof}
+
+\begin{lemma}[The same, for an encoder that cannot fail]\label{lem:flatmap}
+If $\flat_\tau(f(x)) = g(x)$ for every $x$ then $\flat_\tau(\mathrm{flatMap}\,f\,xs) = \mathrm{flatMap}\,g\,xs$.
+\lean{flat\_flatMap}{\lm/BpeCore.lean}{136}
+\end{lemma}
+\begin{proof}
+$\flat_\tau(\mathrm{flatMap}\,f\,xs) = \mathrm{flatMap}\,(\flat_\tau\circ f)\,xs$
+by associativity of $\mathrm{flatMap}$, and the hypothesis rewrites
+$\flat_\tau\circ f$ to $g$.
+\end{proof}
+
+%-----------------------------------------------------------------------------
+\section{The tokenizer trained here}\label{sec:bpe}
+
+\begin{definition}[Words]
+Bytes fall in three classes: whitespace (space, newline, tab, carriage return);
+``word'' bytes (ASCII letters and digits, and every byte $\ge 128$, so that the
+bytes of a UTF-8 character, Kannada for instance, are never split); and the
+rest. A new word starts at a byte $y$ after $x$ when $y$ is whitespace, or when
+the class changes and $x$ is not whitespace; so a space joins the word after
+it. $\mathrm{chunks}$ cuts bytes into words at these boundaries.
+\lean{byteClass, boundary, chunks}{\lm/Bpe.lean}{42}
+\end{definition}
+
+\begin{lemma}\label{lem:chunks}
+$\concat(\mathrm{chunks}(bs)) = bs$.
+\lean{flatten\_chunks}{\lm/Bpe.lean}{63}
+\end{lemma}
+\begin{proof}
+Induction on $bs$. $\mathrm{chunks}(x :: xs)$ looks at $\mathrm{chunks}(xs)$:
+if it is empty the result is $[[x]]$; otherwise, with first word $c$, it either
+starts a new word $[x]$ in front of $c$, or puts $x$ at the front of $c$ (and
+an empty first word, which does not occur, is handled like the first case). In
+each case the concatenation is $x$ followed by $\concat(\mathrm{chunks}(xs))$,
+which is $x :: xs$ by induction.
+\end{proof}
+
+\begin{definition}[The tokenizer]\label{def:tok}
+A tokenizer is a list of merges $m_r = (a_r, b_r)$, $r = 0,1,\ldots$, with the
+proof that each refers only to ids that exist: $a_r, b_r < 256 + r$ (\nm{wf}).
+Ids $0,\ldots,255$ are bytes, and merge $r$ makes id $256+r$. The table is
+built by folding over the merges:
+\[
+  T_{255} = ([0],[1],\ldots,[255]),\qquad
+  T_{256+r} = T_{255+r} \text{ extended by } T(a_r)\cat T(b_r),
+\]
+read with default $[\,]$ for an index past the end (\nm{table},
+\nm{tableFn}). Ranks: $\rho(a,b) = \some(r, 256+r)$ for the first $r$ with
+$m_r = (a,b)$ (\nm{ranks}, a hash map). Then
+\[
+  \enc(bs) = \mathrm{flatMap}\ \bigl(w\mapsto \bpe^{|w|}_{\rho,T}(w)\bigr)\ \mathrm{chunks}(bs),
+  \qquad \dec(xs) = \flat_T(xs),
+\]
+where a word $w$ enters $\bpe$ as its bytes read as ids.
+\lean{Tokenizer, table, ranks, encode, decode}{\lm/Bpe.lean}{88}
+\end{definition}
+
+\begin{lemma}[Folding pushes keeps the entries already there]\label{lem:push}
+If $i$ is below the size of an array $A$, then entry $i$ of the array obtained
+by pushing, for each merge in turn, the concatenation of two entries, is
+$A_i$.
+\lean{getD\_foldl\_push}{\lm/Bpe.lean}{139}
+\end{lemma}
+\begin{proof}
+Induction on the merges, generalising over $A$. Pushing one entry keeps $A_i$
+and grows the array, so $i$ is still in range for the rest of the fold.
+\end{proof}
+
+\begin{lemma}[Bytes spell themselves]\label{lem:byte}
+For every byte $b$, $T(b) = [b]$, and so $\flat_T(w) = w$ for every list of
+bytes $w$ read as ids.
+\lean{tableFn\_byte, flat\_bytes}{\lm/Bpe.lean}{151}
+\end{lemma}
+\begin{proof}
+Entry $b<256$ of the initial array is $[b]$, and by \cref{lem:push} the fold
+over the merges keeps it. The second claim follows by induction on $w$.
+\end{proof}
+
+\begin{theorem}[Round trip]\label{thm:bpe-rt}
+For every tokenizer and every byte string $bs$, $\dec(\enc(bs)) = bs$.
+\lean{decode\_encode}{\lm/Bpe.lean}{163}
+\end{theorem}
+\begin{proof}
+For one word $w$, $\flat_T(\bpe(w)) = \flat_T(w) = w$ by \cref{thm:bpe} and
+\cref{lem:byte}. By \cref{lem:flatmap} with $g$ the identity,
+$\flat_T(\enc(bs)) = \concat(\mathrm{chunks}(bs))$, which is $bs$ by
+\cref{lem:chunks}.
+\end{proof}
+
+The proof uses neither \nm{wf} nor anything about how the ranks were built:
+the check inside $\bpe$ carries the argument. Merges that name ids out of range
+would make the table spell them as $[\,]$, the check would refuse them, and
+the round trip would still hold.
+
+\begin{remark}[Training, and what is tested]
+Training counts adjacent pairs inside words, weighted by each word's count;
+merges the most frequent pair, ties to the smallest $(a,b)$, so training is
+deterministic; and stops when no pair occurs twice
+(\nm{pairCounts}, \nm{best}, \nm{trainMerges}, \src{\lm/Bpe.lean}{173}). That
+the lowest-rank-first loop gives the same ids as applying the merges one by one
+in the order learned is tested, not proved: \texttt{lmproof-tok} compares the
+two on the corpus and on 200 random byte strings. (It holds because the pair of
+rank $q$ is made of ids older than $256+q$.)
+\end{remark}
+
+%-----------------------------------------------------------------------------
+\section{Hugging Face tokenizers}\label{sec:hf}
+
+\nm{LMProof.HfTokenizer} reads a \texttt{tokenizer.json} of the GPT-2 family
+(GPT-2, SmolLM, Qwen, Llama~3): a vocabulary of byte strings, ranked merges,
+special tokens and pre-tokenizers.
+
+\begin{definition}[The tokenizer]\label{def:hf}
+A tokenizer has: the bytes $\tau(i)$ of each id (\nm{pieces}, read with default
+$[\,]$); for each byte $b$, possibly an id $\beta(b)$ (a vocabulary may lack some
+bytes: SmolLM2's has 235 of the 256); a rank function $\rho$ from the ranked
+merges; special tokens, each a string with an id, longest first; and whether
+the \texttt{Digits} pre-tokenizer runs. For characters, $\bytes(cs)$ is their
+UTF-8 encoding, character by character.
+\lean{Tokenizer, bytesOf}{\lm/HfTokenizer.lean}{104}
+\end{definition}
+
+\begin{definition}[Encoding]\label{def:hf-enc}
+\begin{enumerate}[nosep]
+\item \emph{Special tokens.} $\mathrm{specialLens}$ scans the text and proposes
+  lengths that cut before and after each occurrence of a special token (the
+  longest at each position); the text is cut by \cref{def:cut}.
+\item \emph{Segments.} A segment equal to a special token's text $s$ with id
+  $i$ encodes to $[i]$, provided $\tau(i) = \bytes(s)$, and fails otherwise.
+  Any other segment is pre-tokenized and each piece encoded, by $\catMap$.
+\item \emph{Pre-tokenizing.} If \texttt{Digits} is on, cut so that every
+  number character is its own piece; then cut each piece at the matches of
+  GPT-2's pattern
+  \begin{center}\small
+  \texttt{'s|'t|'re|'ve|'m|'ll|'d| ?\textbackslash p\{L\}+| ?\textbackslash p\{N\}+|}\\
+  \texttt{\ ?[\textasciicircum\textbackslash s\textbackslash p\{L\}\textbackslash p\{N\}]+|\textbackslash s+(?!\textbackslash S)|\textbackslash s+}
+  \end{center}
+  which \nm{gpt2Match} computes by hand, as the length of the match at each
+  position (\nm{pretok}).
+\item \emph{A piece.} Map its UTF-8 bytes to ids by $\beta$, failing if a byte
+  has no id or its id does not spell it ($\tau(\beta(b))\ne[b]$); then run
+  $\bpe_{\rho,\tau}$ with fuel the number of ids.
+\end{enumerate}
+$\dec(ids) = \flat_\tau(ids)$.
+\lean{encodeChars, encodeSegment, pretok, encodePiece}{\lm/HfTokenizer.lean}{156}
+\end{definition}
+
+\begin{lemma}[Byte ids]\label{lem:byteids}
+If mapping bytes $bs$ to ids succeeds with $ids$, then $\flat_\tau(ids) = bs$.
+\lean{flat\_byteIds}{\lm/HfTokenizer.lean}{133}
+\end{lemma}
+\begin{proof}
+Induction on $bs$. The empty list maps to $[\,]$. For $b :: bs$, success means
+$\beta(b) = i$ with $\tau(i) = [b]$ and the rest maps to some $r$ with
+$ids = i :: r$; then $\flat_\tau(ids) = [b]\cat\flat_\tau(r) = b :: bs$ by
+induction.
+\end{proof}
+
+\begin{lemma}[A piece]\label{lem:piece}
+If a piece $cs$ encodes to $ids$ then $\flat_\tau(ids) = \bytes(cs)$.
+\lean{flat\_encodePiece}{\lm/HfTokenizer.lean}{161}
+\end{lemma}
+\begin{proof}
+The ids are $\bpe(r)$ where the bytes of $cs$ map to $r$. By \cref{thm:bpe} they
+spell what $r$ spells, which is $\bytes(cs)$ by \cref{lem:byteids}.
+\end{proof}
+
+\begin{lemma}[Pre-tokenizing loses nothing]\label{lem:pretok}
+$\concat(\mathrm{pretok}(cs)) = cs$.
+\lean{flatten\_pretok}{\lm/HfTokenizer.lean}{184}
+\end{lemma}
+\begin{proof}
+First, for any function $L$ proposing lengths and any list of pieces $ps$,
+cutting each piece by $L$ and concatenating everything gives $\concat(ps)$
+(\nm{flatten\_flatMap\_split}, \src{\lm/HfTokenizer.lean}{177}): by induction on
+$ps$, using \cref{lem:cut} on the first piece. The outer cut is either
+$\cut(\mathrm{digitLens}(cs), cs)$, which concatenates to $cs$ by
+\cref{lem:cut}, or $[cs]$.
+\end{proof}
+
+\begin{lemma}[UTF-8 of pieces]\label{lem:bytesof}
+$\bytes(a\cat b) = \bytes(a)\cat\bytes(b)$, and so
+$\mathrm{flatMap}\,\bytes\,ps = \bytes(\concat(ps))$.
+\lean{bytesOf\_append, flatMap\_bytesOf}{\lm/HfTokenizer.lean}{199}
+\end{lemma}
+\begin{proof}
+$\bytes$ is a $\mathrm{flatMap}$ over characters, which distributes over
+$\cat$; the second claim is induction on $ps$.
+\end{proof}
+
+\begin{lemma}[A segment]\label{lem:segment}
+If a segment $cs$ encodes to $ids$ then $\flat_\tau(ids) = \bytes(cs)$.
+\lean{flat\_encodeSegment}{\lm/HfTokenizer.lean}{207}
+\end{lemma}
+\begin{proof}
+If $cs$ is a special token's text with id $i$, success means
+$\tau(i) = \bytes(cs)$ and $ids = [i]$. Otherwise $ids$ comes from
+$\catMap$ of the piece encoder over $\mathrm{pretok}(cs)$, and
+\cref{lem:catmap} with \cref{lem:piece} gives
+$\flat_\tau(ids) = \mathrm{flatMap}\,\bytes\,(\mathrm{pretok}(cs))$, which is
+$\bytes(\concat(\mathrm{pretok}(cs))) = \bytes(cs)$ by \cref{lem:bytesof,lem:pretok}.
+\end{proof}
+
+\begin{theorem}[Round trip]\label{thm:hf-rt}
+For every tokenizer and every text $s$, if $\enc(s) = \some(ids)$ then
+$\dec(ids)$ is the UTF-8 encoding of $s$, character by character.
+\lean{decode\_encodeChars, decode\_encode}{\lm/HfTokenizer.lean}{253}
+\end{theorem}
+\begin{proof}
+The text is cut by $\mathrm{specialLens}$ and the segments encoded by
+$\catMap$. \Cref{lem:catmap} with \cref{lem:segment} makes $\dec(ids)$ the
+$\mathrm{flatMap}$ of $\bytes$ over the segments, which is the bytes of their
+concatenation (\cref{lem:bytesof}), which is the text (\cref{lem:cut}).
+\end{proof}
+
+Nothing about the file is assumed: the vocabulary, the merges and the special
+tokens can be anything, because every place where the encoder relies on an id
+spelling something is a check at run time. Encoding fails only on a byte the
+vocabulary lacks. That character-by-character UTF-8 equals Lean's
+\texttt{String.toUTF8} is checked by \texttt{lmproof-hf-tok}, not proved.
+
+\paragraph{What is tested.} That the ids are the ones Hugging Face's
+\texttt{tokenizers} (0.23.3) produces: identical on 20 recorded texts
+(English, contractions, numbers, whitespace runs, code, five Indic scripts,
+Japanese, emoji, special tokens inside text) and, by hand, on 110 files of this
+repository (651,527 tokens). The hand-written pattern matcher and the
+$\mathrm{specialLens}$ scan are what this tests; the round trip does not depend
+on them.
+
+%=============================================================================
+\part{The kernels, as floating-point programs}\label{part:kernels}
+%=============================================================================
+
+\section{Exact sequences of operations}\label{sec:kernels}
+
+Floating-point addition is not associative, so a kernel's value depends on the
+order of its operations. Write $\fadd,\fmul,\oslash$ for binary64 addition,
+multiplication and division, $\sqrt{\cdot}$, $\exp$, $\log$, $\cos$, $\sin$
+and $\mathrm{pow}$ for Lean's \texttt{Float} functions, and
+$\bigoplus_{l<n} t_l = (\cdots((0\fadd t_0)\fadd t_1)\cdots)\fadd t_{n-1}$ for a
+left fold from zero. Products associate to the left as written. Every kernel of
+\nm{LMProof.Kernels} computes, exactly:
+
+\begin{description}[style=nextline,leftmargin=1.5em,nosep]
+\item[\nm{matNT} (\src{\lm/Kernels.lean}{26})] $y_{rc} = \bigoplus_{l<i} x_{rl}\fmul w_{cl}$.
+\item[\nm{embedRows} (\src{\lm/Kernels.lean}{38})] $y_{rc} = E_{\mathit{ids}_r,c}$ (a copy).
+\item[\nm{rmsnormRows} (\src{\lm/Kernels.lean}{50})]
+  $\kappa_r = 1\oslash\sqrt{(\bigoplus_{c<d}x_{rc}\fmul x_{rc})\oslash d\fadd\varepsilon}$, \quad $y_{rc} = (x_{rc}\fmul\kappa_r)\fmul w_c$.
+\item[\nm{ropeAngle} (\src{\lm/Kernels.lean}{67})] $\phi_{p,j} = p\fmul(1\oslash\mathrm{pow}(\theta, 2j\oslash e))$.
+\item[\nm{rotate} (\src{\lm/Kernels.lean}{90})] with $c = \cos\phi$, $s = \sin\phi$ (negated for the gradient):
+  $y_j = x_j\fmul c\ominus x_{j+e/2}\fmul s$, \quad $y_{j+e/2} = x_{j+e/2}\fmul c\fadd x_j\fmul s$.
+\item[\nm{attendHead} (\src{\lm/Kernels.lean}{113})] for one query $q$ and key/value rows $0,\ldots,\ell-1$:
+  $\sigma_j = (\bigoplus_{l<e} q_l\fmul k_{jl})\fmul\lambda$ with $\lambda = 1\oslash\sqrt e$;
+  $\mu = $ the running maximum of the $\sigma_j$, from $-10^{300}$;
+  $\epsilon_j = \exp(\sigma_j\ominus\mu)$, $Z = \bigoplus_j \epsilon_j$, $P_j = \epsilon_j\oslash Z$;
+  $o_l = \bigoplus_{j<\ell} P_j\fmul v_{jl}$.
+\item[\nm{attentionRows} (\src{\lm/Kernels.lean}{143})] row $t$ of sequence $b$, head $\eta$: \nm{attendHead} on that query against rows $bn,\ldots,bn+t$ of key/value head $\lfloor\eta/(h/g)\rfloor$.
+\item[\nm{swigluArr} (\src{\lm/Kernels.lean}{168})] $y = (G\fmul\sigma(G))\fmul U$, with $\sigma(x) = 1\oslash(1\fadd\exp(-x))$.
+\item[\nm{crossEntropyRows} (\src{\lm/Kernels.lean}{176})]
+  $\mu_r = \max_c\ell_{rc}$, $Z_r = \bigoplus_c\exp(\ell_{rc}\ominus\mu_r)$, loss $(\bigoplus_r (\mu_r\fadd\log Z_r)\ominus\ell_{r\tau_r})\oslash N$.
+\end{description}
+
+Over $\R$ these are the formulas of the models paper \cite{models}, \S2.2.
+
+\begin{proposition}[Row locality]\label{prop:local}
+Every kernel except \nm{attentionRows} computes output row $r$ from input row
+$r$ alone, by the same operations for every $r$. \nm{attentionRows} computes
+output row $t$ of a sequence from its query row $t$ and its key/value rows
+$0,\ldots,t$, by one call of \nm{attendHead} per head, whose operations depend
+only on those rows and on $\ell = t+1$.
+\end{proposition}
+
+This is read off the definitions above; it is not a Lean theorem. It is the
+reason the KV cache (\nm{Cache.step}, \src{\lm/Decode.lean}{55}) reproduces the
+full forward pass bit for bit: the cached step at position $t$ runs every
+kernel on one row, with the RoPE table started at $t$ (the same expression
+$\phi_{t,j}$), and calls \nm{attendHead} on the cached rows $0,\ldots,t$, so it
+performs the same operations on the same operands as row $t$ of the full pass.
+The residual additions are entrywise in both (\nm{addArr}). Tested on random
+GQA, MHA and tied MQA models and on SmolLM2-135M (\texttt{lmproof-decode},
+\texttt{lmproof-smol}).
+
+\begin{remark}[Why one copy matters]
+Before the refactoring, the cache had its own copies of these loops. Two
+copies of a kernel that differ only in summation order agree to rounding, not
+to the bit, and the bit-for-bit test would have caught the difference only if
+the orders happened to diverge on the test inputs. With one copy, equality is
+a matter of reading \nm{Cache.step} against \nm{forwardWith}.
+\end{remark}
+
+%=============================================================================
+\part{The tape}\label{part:tape}
+%=============================================================================
+
+\section{Reverse mode on a tape}\label{sec:tape}
+
+\begin{definition}[Tape]
+A node is a value $v\in\R^m$ (a flat array), the indices of the nodes it read,
+and a VJP: a function from a gradient $\bar v\in\R^m$ to one gradient per
+parent. A tape is a list of nodes; \nm{record} appends one and returns its
+index, so a node's parents always come before it. Leaves (inputs and
+parameters) are nodes with no parents.
+\lean{Node, record}{proofformer/ProofFormer/Autodiff.lean}{40}
+\end{definition}
+
+\begin{definition}[Backward]
+Given a tape of $T$ nodes whose last node is a scalar loss, start with
+$\bar v_{T-1} = [1]$ and $\bar v_i = 0$ otherwise. For $i = T-1,\ldots,0$, apply
+node $i$'s VJP to $\bar v_i$ and add the $k$-th result into $\bar v_{p_k}$ for
+its $k$-th parent $p_k$.
+\lean{backward}{proofformer/ProofFormer/Autodiff.lean}{133}
+\end{definition}
+
+Because parents precede children, $\bar v_i$ is complete when node $i$ is
+reached: every node that read node $i$ has a larger index and has already
+added its contribution. Over $\R$, if each VJP is the transpose of its
+operation's Jacobian, $\bar v_i$ is then the gradient of the loss with
+respect to $v_i$, by the chain rule summed over paths; a value read twice
+(the residual stream, a key/value head shared by several query heads) collects
+both contributions by the addition. The VJPs of the decoder's operations are in
+the models paper, \S2.3, and are tested against finite differences.
+
+%=============================================================================
+\part{Names and checkpoints}\label{part:ckpt}
+%=============================================================================
+
+\section{Named parameters and the checkpoint format}\label{sec:names}
+
+\begin{definition}[Names]
+A parameter is one of: the embedding; layer $i$'s input norm, post-attention
+norm, or one of its seven projections $\{q,k,v,o,\mathrm{gate},\mathrm{up},\mathrm{down}\}$;
+the final norm; the head. Their Hugging Face names are
+\begin{center}\small\ttfamily
+\begin{tabular}{@{}l@{}}
+model.embed\_tokens.weight\\
+model.layers.$i$.input\_layernorm.weight\\
+model.layers.$i$.self\_attn.\{q,k,v,o\}\_proj.weight\\
+model.layers.$i$.post\_attention\_layernorm.weight\\
+model.layers.$i$.mlp.\{gate,up,down\}\_proj.weight\\
+model.norm.weight\\
+lm\_head.weight
+\end{tabular}
+\end{center} Code reaches a
+parameter by its name, through the index $\iota$ of the models paper
+(\S2.1), never by position arithmetic.
+\lean{Proj, Param, Param.name}{\lm/Model.lean}{70}
+\end{definition}
+
+\begin{definition}[safetensors]
+A file is an 8-byte little-endian length $N$, then $N$ bytes of JSON, then the
+data. The JSON maps each tensor's name to its dtype (\texttt{F64},
+\texttt{F32}, \texttt{BF16}, \texttt{F16}), shape and byte range in the data,
+and \texttt{\_\_metadata\_\_} to string pairs. lmproof writes the header padded
+with spaces to a multiple of 8, and the reader refuses a header past the end
+of the file, a byte range that does not match its shape and dtype, and ranges
+that leave gaps, overlap or leave bytes over. BF16 is written by rounding
+through float32 to nearest even, as torch does.
+\lean{serialize, parse}{\lm/Safetensors.lean}{107}
+\end{definition}
+
+\begin{definition}[Training checkpoints]
+A training state $(t,\Theta,M,U)$ is written as one file: each tensor of
+$\Theta$ under its name, the moments under \texttt{optimizer.m.}\emph{name}
+and \texttt{optimizer.v.}\emph{name}, all \texttt{F64}, and in the metadata the
+format (\texttt{lmproof-a1} for a whole model, \texttt{lmproof-lora} for
+adapters), the step, and settings that must match on load (the model's sizes,
+the training settings, the tokenizer's merges, the LoRA rank and targets).
+Loading refuses a file of another format, a setting that differs, or a tensor
+of the wrong shape.
+\lean{saveState, loadState}{\lm/Train.lean}{161}
+\end{definition}
+
+Binary64 written as \texttt{F64} reads back bit for bit, which makes resume
+exact (models paper, \S2.4). That is tested, not proved: \texttt{lmproof-st}
+reads a fixture written by Python's \texttt{safetensors} and compares every
+value bit for bit, round-trips 900 seeded tensors, and refuses 7 broken files.
+
+%=============================================================================
+\section*{Index of theorems}\label{sec:index}
+%=============================================================================
+
+Every theorem in \texttt{src/main/lean/lmproof} at the pinned commit (19), each
+linked; all are stated in the text above.
+
+{\small
+\paragraph{\texttt{lmproof/LMProof/BpeCore.lean}} \href{\gh lmproof/LMProof/BpeCore.lean\#L42}{\textsf{flat\_mergePair}} (\cref{thm:merge}), \href{\gh lmproof/LMProof/BpeCore.lean\#L83}{\textsf{flat\_bpe}} (\cref{thm:bpe}), \href{\gh lmproof/LMProof/BpeCore.lean\#L103}{\textsf{flatten\_splitLens}} (\cref{lem:cut}), \href{\gh lmproof/LMProof/BpeCore.lean\#L118}{\textsf{flat\_catMap}} (\cref{lem:catmap}), \href{\gh lmproof/LMProof/BpeCore.lean\#L136}{\textsf{flat\_flatMap}} (\cref{lem:flatmap}).
+
+\paragraph{\texttt{lmproof/LMProof/Bpe.lean}} \href{\gh lmproof/LMProof/Bpe.lean\#L63}{\textsf{flatten\_chunks}} (\cref{lem:chunks}), \href{\gh lmproof/LMProof/Bpe.lean\#L139}{\textsf{getD\_foldl\_push}} (\cref{lem:push}), \href{\gh lmproof/LMProof/Bpe.lean\#L151}{\textsf{tableFn\_byte}}, \href{\gh lmproof/LMProof/Bpe.lean\#L156}{\textsf{flat\_bytes}} (\cref{lem:byte}), \href{\gh lmproof/LMProof/Bpe.lean\#L163}{\textsf{decode\_encode}} (\cref{thm:bpe-rt}).
+
+\paragraph{\texttt{lmproof/LMProof/HfTokenizer.lean}} \href{\gh lmproof/LMProof/HfTokenizer.lean\#L133}{\textsf{flat\_byteIds}} (\cref{lem:byteids}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L161}{\textsf{flat\_encodePiece}} (\cref{lem:piece}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L177}{\textsf{flatten\_flatMap\_split}}, \href{\gh lmproof/LMProof/HfTokenizer.lean\#L184}{\textsf{flatten\_pretok}} (\cref{lem:pretok}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L199}{\textsf{bytesOf\_append}}, \href{\gh lmproof/LMProof/HfTokenizer.lean\#L202}{\textsf{flatMap\_bytesOf}} (\cref{lem:bytesof}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L207}{\textsf{flat\_encodeSegment}} (\cref{lem:segment}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L253}{\textsf{decode\_encodeChars}}, \href{\gh lmproof/LMProof/HfTokenizer.lean\#L261}{\textsf{decode\_encode}} (\cref{thm:hf-rt}).
+}
+
+\section*{Declarations}
+
+The Lean sources are in the ettuge repository under
+\texttt{src/main/lean/lmproof} (and the tape in
+\texttt{src/main/lean/proofformer}), built with Lean~4.36.0 and no Mathlib;
+every link points to commit \texttt{02b2333}. Claude Opus~5.5 (Anthropic),
+through Claude Code, wrote the Lean code and proofs and this companion, which
+follows them; the author asked for the shared core to be a companion of its
+own and reviews each change. Lean checks the proofs; the prose here is not
+checked.
+
+\begin{thebibliography}{9}
+\bibitem{models} V.~Srinivasan. \emph{The Models of lmproof, in Mathematical
+  Notation}. Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf}
+\end{thebibliography}
+
+\end{document}

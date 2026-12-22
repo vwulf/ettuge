@@ -212,6 +212,8 @@ jobs:
           cp src/main/md/pl/lean-stack-why.md docs/FP/
           cp src/main/md/pl/tileproof-paper.pdf docs/FP/
           cp src/main/md/pl/tileproof-proofs.pdf docs/FP/
+          cp src/main/md/pl/lmproof-paper.pdf docs/FP/
+          cp src/main/md/pl/lmproof-core.pdf docs/FP/
           cp src/main/md/pl/jaxproof-paper.pdf docs/FP/
           cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
