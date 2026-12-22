@@ -1,4 +1,5 @@
 import LMProof.Qwen35
+import LMProof.Qwen35Lower
 import LMProof.Check
 import LMProof.Safetensors
 import LMProof.HfTokenizer
@@ -22,10 +23,16 @@ import LMProof.BackendCheck
    with the chunked rule against the recurrence; decoding token by token
    (constant-size DeltaNet states, a KV cache for the attention layers)
    against the whole sequence; and 8 greedy tokens.
+4. **The lowering** (`Lower.forwardQwen35`, the form libtorch, XLA and
+   tileproof run): on the reference instance it is `Qwen35.logits` bit for
+   bit, on 6 random models and on Qwen3.5-0.8B-Base; and the model's first 4
+   layers (3 Gated DeltaNet, 1 gated attention) through it match PyTorch's
+   float64 logits of the same truncated model (`test/qwen35-4layers.safetensors`),
+   the check the backends repeat.
 -/
 
 open LMProof LMProof.Check LMProof.DeltaNet
-open LMProof.BackendCheck (relDiff)
+open LMProof.BackendCheck (relDiff qwenRandom qwen35Prefix tinyQwen randQwenWeights)
 open LMProof.Model (Rng sci)
 
 /-- `n` uniform numbers in `[lo, hi)`. -/
@@ -88,6 +95,18 @@ def main : IO UInt32 := do
     worstH := max worstH (relDiff ch seq)
   IO.println s!"the gated delta rule on 30 random heads: chunked (dense steps) vs token by token (rank-one updates): {sci worstH} (relative)"
   if !(worstH < 1e-12) then IO.println "FAIL: delta rule"; failures := failures + 1
+  -- 4a: the lowering on the reference instance, random models.
+  let sameArr := fun (a b : FloatArray) => a.size == b.size && (Array.range a.size).all fun i => a[i]!.toBits == b[i]!.toBits
+  let mut lowerRand := true
+  for seed in [0:6] do
+    let c := tinyQwen seed
+    let w := randQwenWeights c seed
+    let get := fun nm => w.getD nm .empty
+    let ids := (Array.range 7).map fun t => (t * 5 + seed * 3) % c.vocab
+    let pw := Std.HashMap.ofList ((Lower.qwenWeights c get).toList.map fun (nm, _, v) => (nm, v))
+    lowerRand := lowerRand && sameArr (Lower.forwardQwen35 (m := Id) c (fun nm => pw.getD nm .empty) ids) (Qwen35.logits c get ids)
+  IO.println s!"Lower.forwardQwen35 on the reference instance = Qwen35.logits, 6 random models, bit for bit: {lowerRand}"
+  if !lowerRand then IO.println "FAIL: Qwen3.5 lowering"; failures := failures + 1
   -- 3: Qwen3.5-0.8B-Base.
   let dir := ".lake/qwen35"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
@@ -138,8 +157,20 @@ def main : IO UInt32 := do
     let eStep := relDiff lStep l
     let wantG := (get "greedy").data.map (·.toUInt64.toNat)
     IO.println s!"  token by token (constant-size DeltaNet states, a KV cache for the attention layers) vs the whole sequence: {sci eStep} (relative); 8 greedy tokens the same as Hugging Face's: {gen == wantG} ({repr ((tok.decodeString? gen.toList).getD "?")}); {msStep} ms for 13 steps"
-    if !(ids == want && eL < 1e-12 && worstLse < 1e-11 && eCh < 1e-12 && eStep < 1e-12 && gen == wantG) then
+    let pw := Std.HashMap.ofList ((Lower.qwenWeights c w).toList.map fun (nm, _, v) => (nm, v))
+    let lowerSame := sameArr (Lower.forwardQwen35 (m := Id) c (fun nm => pw.getD nm .empty) want) l
+    IO.println s!"  Lower.forwardQwen35 on the reference instance = Qwen35.logits, bit for bit: {lowerSame}"
+    if !(ids == want && eL < 1e-12 && worstLse < 1e-11 && eCh < 1e-12 && eStep < 1e-12 && gen == wantG && lowerSame) then
       IO.println "FAIL: Qwen3.5-0.8B-Base"; failures := failures + 1
   else IO.println "Qwen3.5-0.8B-Base: skipped (run scripts/fetch-qwen35.sh to fetch it)"
+  -- 4b: the first 4 layers through the lowering vs PyTorch.
+  let refFwd := fun (c : Qwen35.Config) (pw : Array (String × List Nat × FloatArray)) (ids : Array Nat) => do
+    let m := Std.HashMap.ofList (pw.toList.map fun (nm, _, v) => (nm, v))
+    return Lower.forwardQwen35 (m := Id) c (fun nm => m.getD nm .empty) ids
+  match ← qwen35Prefix "." refFwd Lower.qwenWeights with
+  | some e =>
+    IO.println s!"Qwen3.5-0.8B-Base, first 4 layers, through the lowering vs PyTorch float64: logits {sci e} (relative)"
+    if !(e < 1e-12) then IO.println "FAIL: Qwen3.5 first 4 layers"; failures := failures + 1
+  | none => IO.println "Qwen3.5 first 4 layers: skipped (run scripts/fetch-qwen35.sh to fetch it)"
   if failures == 0 then IO.println "all Gated DeltaNet checks pass" else IO.println s!"{failures} failures"
   return if failures == 0 then 0 else 1

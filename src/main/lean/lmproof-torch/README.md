@@ -1,6 +1,6 @@
 # lmproof-torch: lmproof's models on libtorch
 
-lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP, A8 Mamba) lowered onto
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP, A8 Mamba, A9 Gated DeltaNet) lowered onto
 libtorch through [torchproof](../torchproof), and checked against
 [lmproof](../lmproof)'s own kernels.
 
@@ -32,6 +32,7 @@ the cloud container (one process, CPU):
 | ViT (A6), 6 random models vs `Vit.logits`; ViT-Tiny vs PyTorch float64 | 8.8e-16; logits 1.2e-15, top 5 the same |
 | CLIP (A7), both towers of 6 random models vs `Clip`'s; TinyCLIP vs PyTorch float64 | 6.1e-16, 9.8e-16; image 1.1e-15, text 7.8e-16, logits 8.5e-16, loss 2.4e-13, captions right |
 | Mamba (A8), 6 random models vs `Mamba.logits`; Mamba-130M vs PyTorch float64 | 1.2e-15; 4.5e-15 (`conv1d` with `groups = di`, `softplus`, and a log-depth doubling scan over the whole `n × di × N` state) |
+| Gated DeltaNet (A9), 6 random Qwen3.5-style models vs `Qwen35.logits`; Qwen3.5-0.8B-Base's first 4 layers vs PyTorch float64 | 8.5e-15; 1.3e-15 (the rule as a log-depth doubling scan of affine steps, batched `matmul`s of `dk × dk` and `dk × dv` matrices) |
 | SmolLM2-135M, 10 tokens: logits vs lmproof | 8.9e-15 relative; lmproof 5.8 s, libtorch 0.06–0.09 s |
 | ARC-Easy, 100 questions on libtorch vs PyTorch's recorded scores | acc 0.58, acc_norm 0.52, log-likelihoods 1.3e-13; 1–2.5 min (lmproof: 12 min on 4 cores) |
 | TinyMixtral-4x248M-MoE, 12 tokens, vs PyTorch float64 (local only, ~12 GB) | router logits 4.4e-16, logits 1.0e-15, log-sum-exp 1.1e-14 in 0.24 s; 12 greedy tokens the same |
