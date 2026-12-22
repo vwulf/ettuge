@@ -501,6 +501,24 @@ which Hugging Face keeps in float32, and uses SDPA attention.
 
 A forward pass takes 0.14 s. Mutations of the YaRN scale, the RoPE layout and
 the router bias each make the checkpoint check fail. The random weights are
-small, so the failures show up near 1e-3, not near 1. Next come latent-cache
-decoding, which caches `cⱼ` and `krⱼ` only, and MLA on the three frameworks.
+small, so the failures show up near 1e-3, not near 1.
+
+**On the three frameworks.** In its absorbed form, MLA is causal attention with
+a single key/value head over the latents. Keys are `[cⱼ, krⱼ]`, values are
+`cⱼ`, and each head's query is `[qnₕ W_UKₕ, qrₕ]`. So a backend needs no MLA
+kernel. `LMProof.MlaLower` writes the DeepSeek-V3 decoder once
+(`Lower.forwardMla`). It uses `Ops` plus `MlaOps`: column slices, joins,
+transposes, RoPE from given tables, attention with its own key and value
+widths, and DeepSeek's MoE. `W_UKₕ` and `W_UVₕ` are slices of
+`kv_b_proj`'s transpose, taken inside the program. On the reference instance,
+it is 1.8e-15 from `Mla.logits`.
+
+| Backend | MoE routing | random MLA models vs `Mla.logits` | tiny DeepSeek-V3.1 vs PyTorch (router, logits, greedy) |
+| --- | --- | --- | --- |
+| [libtorch](../lmproof-torch) | as Hugging Face (`sigmoid`, group `topk`, `scatter` mask, `topk`, `gather`) | 2.2e-15 | 1.2e-15, 6.4e-16; 12 tokens the same |
+| [XLA](../lmproof-jax) | one dense program, every choice a rank from `compare` and `reduce` | 2.9e-15 | 1.8e-15, 1.1e-15; 12 tokens the same |
+| [tile kernels](../lmproof-tile) | host (`routeDs`), experts as launches | 1.5e-15 | 1.3e-15, 5.7e-16; 2 tokens the same (interpreter: 2.6 min) |
+
+Next come latent-cache decoding, which caches `cⱼ` and `krⱼ` only, and MLA
+gradients (XLA panics through `MlaOps` rather than return a wrong gradient).
 
