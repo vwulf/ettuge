@@ -60,6 +60,9 @@ jobs:
       - name: Training (resume bit for bit, loss falls, wrong checkpoints refused)
         run: .lake/build/bin/lmproof-train --check
 
+      - name: KV-cache decoding and sampling (small random models)
+        run: .lake/build/bin/lmproof-decode
+
       - name: Restore SmolLM2-135M
         uses: actions/cache@v6
         with:
@@ -72,5 +75,5 @@ jobs:
       - name: Hugging Face tokenizer (SmolLM2's tokenizer.json)
         run: .lake/build/bin/lmproof-hf-tok
 
-      - name: SmolLM2-135M in Lean against PyTorch's logits
+      - name: SmolLM2-135M in Lean against PyTorch (logits, KV cache, greedy decoding)
         run: .lake/build/bin/lmproof-smol

@@ -11,6 +11,7 @@ in Lean and checked, starting on CPU.
 | Training on CPU, checkpoint and resume | `LMProof.Train` | tested (`lmproof-train --check`): resume is bit for bit the uninterrupted run |
 | Hugging Face `tokenizer.json` (GPT-2-style byte-level BPE) | `LMProof.HfTokenizer` | round trip **proved** (`decode_encode`); ids identical to `tokenizers` on SmolLM2's (`lmproof-hf-tok`) |
 | Hugging Face Llama checkpoints (`config.json`, `model.safetensors`) | `LMProof.Hf` | tested (`lmproof-smol`): SmolLM2-135M's logits match PyTorch float64 to 2.6e-13 |
+| KV-cache decoding, temperature / top-k / top-p sampling | `LMProof.Decode` | tested (`lmproof-decode`, `lmproof-smol`): cache equals recompute bit for bit; greedy equals PyTorch's |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -206,3 +207,43 @@ revision) runs the model in Lean's Float64:
 
 Logits reach 31 in size, so the float64 agreement is about 1e-14 relative. The
 weights load in 2.4 s; a 10-token forward pass takes about 7 s on one core.
+
+## KV-cache decoding and sampling (pipeline step 2)
+
+`LMProof.Decode.Cache.step` feeds one token: it keeps each layer's rotated keys
+and values, so a new token costs one row through each layer plus attention over
+the cache. It does the arithmetic of `Model.forward` in the same order (same
+kernels, same sums, same RoPE angles), so its logits are **bit for bit** those of
+recomputing the whole sequence. `sample` is greedy at temperature 0, otherwise
+softmax at the temperature over the `topK` most likely tokens, cut to the
+smallest set reaching `topP`, drawn with a seeded generator.
+
+`lake exe lmproof-decode` (no download, 0.1 s) checks cache against recompute bit
+for bit on GQA, MHA and tied MQA models (10 seeds each), and checks sampling:
+greedy and top-k 1 give the argmax, seeds repeat, top-k and top-p keep the right
+sets, and 40,000 draws at temperature 0.7 land within 1.6 standard errors of every
+probability.
+
+On SmolLM2-135M, `lmproof-smol` also checks that the cached prefill equals the
+full forward pass bit for bit, and that 24 greedy tokens with the cache are
+exactly the tokens PyTorch's greedy decoding produced (in float64 and float32
+alike), for both prompts; about 0.7 s a token on one core:
+
+> The Lean theorem prover is a programming language and **a tool for the analysis
+> of Lean software. It is a powerful tool for the analysis of Lean software. It is a**
+
+> Kannada is a Dravidian language spoken in **the state of Karnataka. It is a member
+> of the Dravidian family of languages. It is the official language of**
+
+To continue a prompt of your own (here temperature 0.8, top-k 50, top-p 0.95,
+seed 7):
+
+```
+lake exe lmproof-smol --generate "The Lean theorem prover" 30 0.8 50 0.95 7
+```
+
+> The Lean theorem prover**, which is an extension of the STL prover, can help you to
+> verify and test your programs. It was developed by the Lean Programming Team**
+
+A 135M-parameter base model invents freely; the point is that Lean runs it
+exactly as PyTorch does.
