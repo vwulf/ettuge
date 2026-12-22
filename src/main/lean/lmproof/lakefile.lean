@@ -94,3 +94,9 @@ SmolLM2-135M, against PyTorch. -/
 @[default_target]
 lean_exe «lmproof-eval» where
   root := `EvalMain
+
+/-- A5, BERT: permutation equivariance on integers and Float, erf, and BERT-Tiny's
+WordPiece ids, hidden states and masked-LM logits against PyTorch when fetched. -/
+@[default_target]
+lean_exe «lmproof-bert» where
+  root := `BertMain
