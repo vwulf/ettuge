@@ -116,6 +116,7 @@ jobs:
 
       - name: Tiny DeepSeek-V3.1 in Lean against PyTorch (MLA both ways, routing, logits, greedy)
         run: .lake/build/bin/lmproof-mla
+
       - name: BERT (A5), equivariance on integers, erf against PyTorch
         run: .lake/build/bin/lmproof-bert
 

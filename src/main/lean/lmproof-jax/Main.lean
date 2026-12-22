@@ -5,6 +5,7 @@ import LMProof.HfTokenizer
 import LMProof.BackendCheck
 import LMProof.Moe
 import LMProof.MlaLower
+import LMProofJax.Bert
 
 /-!
 `lmproof-jax-check`: lmproof's models traced to StableHLO (`LMProof.Jax.ops`)
@@ -17,6 +18,8 @@ a failure.
 3. **LoRA**: logits with adapters and the adapters' gradients against
    `Lora.logits` and `Lora.lossAndGrad`; then **MoE** (A3): small random
    Mixtrals' logits and router logits against `Moe.logits` (forward only);
+   **BERT** (A5): random encoders against `Bert.mlmLogits` and BERT-Tiny
+   against PyTorch when `../lmproof/.lake/berttiny` exists;
    and **MLA** (A4): random DeepSeek-style models against `Mla.logits`, and
    the tiny DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek`
    exists (forward only).
@@ -127,6 +130,22 @@ def main : IO UInt32 := do
     if !(rl < 1e-12 && lg < 1e-12 && lse < 1e-11 && same) then
       IO.println "FAIL: tiny DeepSeek on XLA"; failures := failures + 1
   | none => IO.println "tiny DeepSeek-V3.1: skipped (run ../lmproof/scripts/fetch-tinydeepseek.sh to fetch it)"
+  -- BERT (A5): random encoders and BERT-Tiny.
+  let bertFwd := fun (c : Bert.Config) (w : Std.HashMap String FloatArray) (batch n : Nat) (ids : Array Nat) => do
+    let outs ← run do
+      let mut vs : Std.HashMap String Val := {}
+      for (nm, shape) in c.specs do
+        vs := vs.insert nm (← arg shape (w.getD nm .empty))
+      return [← Lower.forwardBert c (fun nm => vs.getD nm default) batch n ids]
+    return outs.getD 0 .empty
+  let worstBert ← bertRandom bertFwd
+  IO.println s!"BERT (A5) on XLA vs lmproof, 6 random encoders: masked-LM logits {sci worstBert} (relative)"
+  if !(worstBert < 1e-12) then IO.println "FAIL: BERT on XLA"; failures := failures + 1
+  match ← bertTiny "../lmproof" bertFwd with
+  | some (lg, lse, top) =>
+    IO.println s!"BERT-Tiny on XLA vs PyTorch float64: logits {sci lg} (relative), log-sum-exp {sci lse}; top 5 at [MASK] the same: {top}"
+    if !(lg < 1e-12 && lse < 1e-11 && top) then IO.println "FAIL: BERT-Tiny on XLA"; failures := failures + 1
+  | none => IO.println "BERT-Tiny: skipped (run ../lmproof/scripts/fetch-berttiny.sh to fetch it)"
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

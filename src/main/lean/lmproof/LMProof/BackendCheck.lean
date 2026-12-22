@@ -3,6 +3,7 @@ import LMProof.Eval
 import LMProof.Safetensors
 import LMProof.Moe
 import LMProof.Mla
+import LMProof.Bert
 import Std.Data.HashMap
 
 /-!
@@ -148,6 +149,75 @@ def tinyDeepseek (dir : String) (fwd : Mla.Config → Std.HashMap String FloatAr
       if l[r * c.vocab + v]! > l[r * c.vocab + best]! then best := v
     seq := seq.push best
   return some (rl, worstL / scale, worstLse, seq == target)
+
+/-- A small random BERT (A5): 2 layers, 1 to 3 heads. -/
+def tinyBert (seed : Nat) : Bert.Config :=
+  let H := 1 + seed % 3
+  { vocab := 41, dModel := 4 * H, nLayers := 2, nHeads := H, ffn := 20, maxPos := 16, typeVocab := 2, eps := 1e-12 }
+
+def randBertWeights (c : Bert.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
+  let mut g : Rng := ⟨seed.toUInt64 * 6151 + 11⟩
+  let mut w : Std.HashMap String FloatArray := {}
+  for (name, shape) in c.specs do
+    let n := shape.foldl (· * ·) 1
+    let ln := (name.splitOn "LayerNorm.weight").length > 1
+    let mut a := FloatArray.emptyWithCapacity n
+    for _ in [0:n] do
+      let (u, g') := g.uniform
+      g := g'
+      a := a.push (if ln then 0.5 + u else 0.8 * (2 * u - 1))
+    w := w.insert name a
+  return w
+
+/-- A backend's BERT on random models: the worst relative difference of its
+masked-LM logits from `Bert.mlmLogits`. -/
+def bertRandom (fwd : Bert.Config → Std.HashMap String FloatArray → Nat → Nat → Array Nat → IO FloatArray)
+    (seeds : Nat := 6) : IO Float := do
+  let mut worst := 0.0
+  for seed in [0:seeds] do
+    let c := tinyBert seed
+    let w := randBertWeights c seed
+    let ids := randTokens seed 14 c.vocab
+    let ref := Bert.mlmLogits c (fun nm => w.getD nm .empty) 2 7 ids
+    worst := max worst (relDiff (← fwd c w 2 7 ids) ref)
+  return worst
+
+/-- BERT-Tiny (`dir/.lake/berttiny`) on a backend against PyTorch's float64 run
+(`dir/test/berttiny.safetensors`): the logits at the recorded entries
+(relative), the worst log-sum-exp difference, and whether the top 5 at
+`[MASK]` match. `none` when the checkpoint is not fetched. -/
+def bertTiny (dir : String) (fwd : Bert.Config → Std.HashMap String FloatArray → Nat → Nat → Array Nat →
+    IO FloatArray) : IO (Option (Float × Float × Bool)) := do
+  if !(← System.FilePath.pathExists s!"{dir}/.lake/berttiny/model.safetensors") then return none
+  let c ← Bert.loadConfig s!"{dir}/.lake/berttiny/config.json"
+  let file ← Safetensors.load s!"{dir}/.lake/berttiny/model.safetensors"
+  let mut w : Std.HashMap String FloatArray := {}
+  for (nm, _) in c.specs do
+    let some t := file.get? nm | throw (IO.userError s!"BERT-Tiny: missing {nm}")
+    w := w.insert nm t.data
+  let fx ← Safetensors.load s!"{dir}/test/berttiny.safetensors"
+  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let ids := (get "ids").data.map (·.toUInt64.toNat)
+  let n := ids.size
+  let l ← fwd c w 1 n ids
+  let cols := (get "cols").data.map (·.toUInt64.toNat)
+  let want := get "logits"
+  let lse := get "lse"
+  let mut worstL := 0.0
+  let mut scale := 1e-300
+  let mut worstLse := 0.0
+  for r in [0:n] do
+    for (col, j) in cols.zipIdx do
+      worstL := max worstL (l[r * c.vocab + col]! - want[r * cols.size + j]!).abs
+      scale := max scale want[r * cols.size + j]!.abs
+    let mut mx := -1e300
+    for t in [0:c.vocab] do mx := max mx l[r * c.vocab + t]!
+    let mut z := 0.0
+    for t in [0:c.vocab] do z := z + Float.exp (l[r * c.vocab + t]! - mx)
+    worstLse := max worstLse ((mx + Float.log z) - lse[r]!).abs
+  let mpos := (ids.findIdx? (· == 103)).getD 0
+  let top := (Moe.topK ((Array.range c.vocab).map fun t => l[mpos * c.vocab + t]!) 5).map (·.1)
+  return some (worstL / scale, worstLse, top.toArray == (get "top5").data.map (·.toUInt64.toNat))
 
 structure ArcResult where
   questions : Nat

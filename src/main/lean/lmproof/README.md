@@ -17,7 +17,7 @@ in Lean and checked, starting on CPU.
 | Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 | Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
 | Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
-| BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
+| BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -522,6 +522,7 @@ it is 1.8e-15 from `Mla.logits`.
 
 Next come latent-cache decoding, which caches `cⱼ` and `krⱼ` only, and MLA
 gradients (XLA panics through `MlaOps` rather than return a wrong gradient).
+
 ## BERT (Roadmap 6, A5)
 
 `LMProof.Bert` is BERT as Hugging Face's `BertForMaskedLM` computes it. The
@@ -564,7 +565,27 @@ nothing is patched.
 | hidden states, logits (377 entries), log-sum-exp, 9 tokens | 1.2e-15, 2.6e-15 relative, 4.6e-14 |
 | "The capital of France is [MASK]." top 5 | france, spain, germany, algeria, canada (the same) |
 
-A forward pass takes 0.4 s. Next comes BERT on the three frameworks. It needs
-LayerNorm, biases, GELU and unmasked attention, which the `Ops` interface
-does not have yet.
+A forward pass takes 0.4 s.
+
+**On the three frameworks.** An encoder needs four operations the decoder
+did not: a bias row, LayerNorm, the erf GELU and attention with no mask.
+`LMProof.BertLower` names them (`class EncOps`) and writes
+`Lower.forwardBert` once against `Ops` and `EncOps`; over the reference
+instance it equals `Bert.mlmLogits` bit for bit (checked in `lmproof-bert`).
+libtorch has all four (`add`, `layer_norm`, `gelu`, `softmax`). XLA's `erf`
+comes from CHLO. tileproof's IR has neither `erf` nor a select, so its new
+`Encoder.gelu` kernel runs both of `Bert.erf`'s formulas (the series and the
+continued fraction, as loops) on every entry and blends them with 0/1 masks
+made of `relu` and `min`. LayerNorm is tileproof's example kernel
+`Examples.layerNorm`, and unmasked attention is `Decoder.causalAttention`
+with an all-zero mask.
+
+| Backend | 6 random encoders vs `Bert.mlmLogits` | BERT-Tiny vs PyTorch (logits, log-sum-exp, top 5 at [MASK]) |
+| --- | --- | --- |
+| libtorch | 2.3e-15 | 1.2e-15, 2.5e-14, the same |
+| XLA (CPU) | 3.3e-15 | 1.5e-15, 2.8e-14, the same |
+| tileproof (interpreter) | 3.8e-15 | 1.8e-15, 3.9e-14, the same (11 s) |
+
+The BERT ops are forward only: XLA panics through them rather than return a
+wrong gradient.
 

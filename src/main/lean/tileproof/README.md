@@ -146,10 +146,16 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   They are in the farm, so CI prints and checks them like every other kernel,
   and [`../lmproof-tile`](../lmproof-tile) runs lmproof's whole decoder (A1,
   LoRA, SmolLM2-135M) as launches of them.
+- `TileProof/Encoder.lean`: what a BERT encoder adds: `addRow` (a bias row)
+  and `gelu`, the erf GELU with no `erf` and no select in the IR: the series
+  and the continued fraction both run as loops on every entry, on clamped
+  inputs, and are blended by 0/1 masks built from `relu` and `min`. In the
+  farm too; `lmproof-tile` runs BERT with them, `Examples.layerNorm` and
+  `causalAttention` with an all-zero mask.
 - `TileProof/Examples.lean`, `TileProof/Farm.lean`: the example farm, fifteen
   small kernels, one idea each (vector add, a 2-D grid, broadcasting, transpose,
   shifted loads, matmul, row reductions, softmax in one block and across blocks,
-  layer norm, …) plus the six decoder kernels, each with a reference written as plain Lean loops and a
+  layer norm, …) plus the six decoder kernels and the two encoder kernels, each with a reference written as plain Lean loops and a
   generator of random shapes. [GALLERY.md](GALLERY.md) shows each kernel's
   source, the Triton it prints to and its results; it is generated, and CI
   checks it is current.
