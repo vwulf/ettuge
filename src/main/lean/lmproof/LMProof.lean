@@ -11,3 +11,4 @@ import LMProof.Lora
 import LMProof.Check
 import LMProof.Eval
 import LMProof.Bert
+import LMProof.Vit

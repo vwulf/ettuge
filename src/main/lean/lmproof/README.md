@@ -15,6 +15,7 @@ in Lean and checked, starting on CPU.
 | LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
 | Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
+| Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -434,3 +435,40 @@ A forward pass takes 0.4 s. Next comes BERT on the three frameworks. It needs
 LayerNorm, biases, GELU and unmasked attention, which the `Ops` interface
 does not have yet.
 
+## Vision Transformer (Roadmap 6, A6)
+
+`LMProof.Vit` is ViT as Hugging Face's `ViTForImageClassification` computes
+it. An image of `C × (Gh·p) × (Gw·p)` pixels becomes `Gh·Gw` tokens of
+`C·p·p` numbers each; the patch embedding (a `p × p` convolution with stride
+`p`) is then one linear map per token. A class token goes first, position
+embeddings are added, and a pre-LN encoder of BERT's pieces follows
+(LayerNorm, attention over every token, residual; LayerNorm, GELU MLP,
+residual). The class token's final state, LayerNormed, is classified.
+
+**Patchify is a bijection, proved.** `Grid.toPatch` sends pixel
+`(c·H + y)·W + x` to token `(y/p)·Gw + x/p` and feature
+`(c·p + y%p)·p + x%p`; `Grid.ofPatch` sends a (token, feature) pair back.
+`ofPatch_toPatch` and `toPatch_ofPatch` prove each undoes the other (for
+`p, Gw > 0`), `toPatch_lt` and `ofPatch_lt` that both stay in range, and on
+arrays `unpatchify_patchify` and `patchify_unpatchify` follow. Core Lean,
+`Nat` division lemmas only; the axioms are pinned with `#guard_msgs`.
+
+The checkpoint is [ViT-Tiny](https://huggingface.co/WinKawaks/vit-tiny-patch16-224)
+(`WinKawaks/vit-tiny-patch16-224`, revision `77d1485`, Apache 2.0: timm's
+ViT-Ti/16, ImageNet-21k then ImageNet-1k, 12 layers, 192 wide, 3 heads,
+22.9 MB). The test photo is a puppy (picsum.photos id 237, Unsplash licence),
+from the copy transformers' own tests use. `scripts/fetch-vittiny.sh` fetches
+both; `scripts/make-vit-fixtures.py` resizes the photo as
+`ViTImageProcessor` does and stores its 8-bit pixels (so Lean needs no JPEG
+decoder) with Hugging Face's float64 run in `test/vittiny.safetensors`.
+Hugging Face's eager ViT attention takes its softmax in float32, so the
+fixture uses SDPA.
+
+| Check (`lmproof-vit`) | Result |
+| --- | --- |
+| `patchify` vs the convolution's layout as six loops; both round trips, 200 random grids | equal, exact |
+| embeddings (class token and three patches) | 5.7e-16 relative |
+| final class-token state, all 1000 logits | 7.5e-15, 4.5e-15 relative |
+| top 5 | flat-coated retriever, Labrador retriever, kelpie, groenendael, curly-coated retriever (the same) |
+
+A forward pass of the 197 tokens takes 19 s on one core.

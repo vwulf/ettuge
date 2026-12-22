@@ -88,3 +88,10 @@ WordPiece ids, hidden states and masked-LM logits against PyTorch when fetched. 
 @[default_target]
 lean_exe «lmproof-bert» where
   root := `BertMain
+
+/-- The Vision Transformer (A6): patchify against the convolution's layout and
+both round trips, then ViT-Tiny's embeddings, class token and logits against
+PyTorch when fetched. -/
+@[default_target]
+lean_exe «lmproof-vit» where
+  root := `VitMain
