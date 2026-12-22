@@ -4,6 +4,7 @@ import LMProof.Hf
 import LMProof.HfTokenizer
 import LMProof.Check
 import LMProof.Eval
+import LMProof.BackendCheck
 
 /-!
 `lmproof-torch-check`: lmproof's models on libtorch (`LMProof.Torch.ops`)
@@ -18,33 +19,7 @@ against lmproof's own kernels. Exits non-zero on a failure.
    prompt against lmproof's forward pass, and both timed.
 -/
 
-open LMProof LMProof.Model LMProof.Check TorchProof
-
-/-- The largest entrywise difference, relative to the largest entry of `b`. -/
-def relDiff (a b : FloatArray) : Float := Id.run do
-  let mut d : Float := 0
-  let mut m : Float := 1e-300
-  for i in [0:b.size] do
-    d := max d (Float.abs (a[i]! - b[i]!))
-    m := max m (Float.abs b[i]!)
-  return if a.size == b.size then d / m else 1e300
-
-def tiny (nKv : Nat) (tied : Bool) : Config :=
-  { vocab := 37, dModel := 16, nLayers := 2, nHeads := 4, nKv, headDim := 4, ffn := 24,
-    ropeTheta := 10000, eps := 1e-5, tied }
-
-/-- Random parameters, norm weights near 1 so norms matter. -/
-def randParams (c : Config) (seed : Nat) : Params := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 * 7919 + 13⟩
-  let mut out := #[]
-  for (p, (_, shape)) in c.params.zip c.specs do
-    let mut a := FloatArray.emptyWithCapacity (numel shape)
-    for _ in [0:numel shape] do
-      let (u, g') := g.uniform
-      g := g'
-      a := a.push (if p.isNorm then 0.5 + u else 0.6 * (2 * u - 1))
-    out := out.push a
-  return out
+open LMProof LMProof.Model LMProof.Check LMProof.BackendCheck TorchProof
 
 /-- The plain `Net` over torch tensors. -/
 def netOf (c : Config) (ts : Array Tensor) (z : Tensor) : Lower.Net IO Tensor :=
@@ -124,34 +99,11 @@ def main : IO UInt32 := do
     IO.println s!"SmolLM2-135M on libtorch, {ids.size} tokens: logits vs lmproof {sci d} (relative); lmproof {t1 - t0} ms, libtorch {t3 - t2} ms"
     if !(d < 1e-12) then IO.println "FAIL: SmolLM2 on libtorch"; failures := failures + 1
     -- 5: the ARC-Easy eval on libtorch, against PyTorch's recorded scores.
-    let items ← Eval.loadItems "../lmproof/test/evals/arc-easy-100.jsonl"
-    let fx ← Safetensors.load "../lmproof/test/evals/smollm2-scores.safetensors"
-    let some want := (fx.get? "loglik").map (·.data) | throw (IO.userError "no loglik")
     let z ← Torch.ofArr ⟨#[0]⟩ #[1]
-    let t4 ← IO.monoMsNow
-    let mut off := 0
-    let mut worstLl := 0.0
-    let mut acc := 0
-    let mut accNorm := 0
-    for it in items do
-      let some ctx := tok.encode it.context | throw (IO.userError "context does not encode")
-      let mut lls := #[]
-      for ch in it.choices do
-        let some whole := tok.encode (it.context ++ ch) | throw (IO.userError "choice does not encode")
-        let whole := whole.toArray
-        let ls ← (← Lower.forward c (netOf c ts z) 1 whole.size whole).toFloatArray
-        let mut ll := 0.0
-        for k in [ctx.length:whole.size] do
-          ll := ll + Eval.logProb ⟨ls.data.extract ((k - 1) * c.vocab) (k * c.vocab)⟩ whole[k]!
-        lls := lls.push ll
-      for (a, j) in lls.zipIdx do worstLl := max worstLl (a - want[off + j]!).abs
-      off := off + lls.size
-      let (a, b) := Eval.judge it lls
-      if a then acc := acc + 1
-      if b then accNorm := accNorm + 1
-    let t5 ← IO.monoMsNow
-    IO.println s!"ARC-Easy, {items.size} questions on libtorch: acc {fmt (acc.toFloat / items.size.toFloat)}, acc_norm {fmt (accNorm.toFloat / items.size.toFloat)}, log-likelihoods vs PyTorch {sci worstLl}, in {t5 - t4} ms"
-    if !(worstLl < 1e-9) then IO.println "FAIL: eval on libtorch"; failures := failures + 1
+    let r ← arcEasy c tok "../lmproof" fun batch n ids => do
+      (← Lower.forward c (netOf c ts z) batch n ids).toFloatArray
+    IO.println (r.summary "libtorch")
+    if !(r.worstLl < 1e-9) then IO.println "FAIL: eval on libtorch"; failures := failures + 1
   else
     IO.println "SmolLM2-135M: skipped (run ../lmproof/scripts/fetch-smollm2.sh to fetch it)"
   if failures == 0 then IO.println "all lmproof-torch checks pass" else IO.println s!"{failures} failures"
