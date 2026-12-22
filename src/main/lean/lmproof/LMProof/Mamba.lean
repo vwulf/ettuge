@@ -185,49 +185,57 @@ def runScan (s : Scan) (steps : List (Float × Float)) : List Float :=
   | .seq => seqScan 0 steps
   | .dc => (scanDC steps).map (apply · 0)
 
-/-- The mixer on `n` tokens (`n × d`, already normalised): `n × d`. -/
-def mixer (c : Config) (w : String → FloatArray) (p : String) (n : Nat) (x : FloatArray) (scan : Scan) :
-    FloatArray := Id.run do
-  let di := c.dInner
-  let N := c.nState
-  let R := c.dtRank
-  let K := c.convK
-  let xz := matNT n (2 * di) c.dModel x (w (p ++ "in_proj.weight"))
-  let cw := w (p ++ "conv1d.weight")
-  let cb := w (p ++ "conv1d.bias")
-  -- Causal depthwise convolution, then SiLU.
-  let mut u := FloatArray.emptyWithCapacity (n * di)
+/-- The causal depthwise convolution of `x` (`n × di`) with `cw` (`di × K`) and
+bias `cb`: `out[t, c] = cb[c] + Σ_k cw[c, k] · x[t + k + 1 − K, c]`, rows before
+the first counting as zero. -/
+def causalConv (n di K : Nat) (x cw cb : FloatArray) : FloatArray := Id.run do
+  let mut out := FloatArray.emptyWithCapacity (n * di)
   for t in [0:n] do
     for ch in [0:di] do
       let mut acc := cb[ch]!
       for k in [0:K] do
-        if t + k + 1 ≥ K then acc := acc + cw[ch * K + k]! * xz[(t + k + 1 - K) * (2 * di) + ch]!
-      u := u.push (silu acc)
-  let dbc := matNT n (R + 2 * N) di u (w (p ++ "x_proj.weight"))
-  let mut dtIn := FloatArray.emptyWithCapacity (n * R)
-  for t in [0:n] do
-    for r in [0:R] do dtIn := dtIn.push dbc[t * (R + 2 * N) + r]!
-  let dtW := matNT n di R dtIn (w (p ++ "dt_proj.weight"))
-  let dtB := w (p ++ "dt_proj.bias")
-  let dt : FloatArray := ⟨(Array.range (n * di)).map fun i => softplus (dtW[i]! + dtB[i % di]!)⟩
-  let aLog := w (p ++ "A_log")
-  let D := w (p ++ "D")
-  let mut y := FloatArray.emptyWithCapacity (n * di)
-  y := ⟨Array.replicate (n * di) 0⟩
+        if t + k + 1 ≥ K then acc := acc + cw[ch * K + k]! * x[(t + k + 1 - K) * di + ch]!
+      out := out.push acc
+  return out
+
+/-- The selective scan on `n` tokens: inputs `u` and step sizes `dt` (`n × di`),
+`A_log` (`di × N`), `B` and `C` (`n × N`), skip `D` (`di`). For every channel and
+state, the recurrence from zero by `scan`; returns `y + D ⊙ u` (`n × di`). -/
+def selectiveScan (scan : Scan) (n di N : Nat) (u dt aLog B C D : FloatArray) : FloatArray := Id.run do
+  let mut y : FloatArray := ⟨Array.replicate (n * di) 0⟩
   for ch in [0:di] do
     for s in [0:N] do
       let A := -Float.exp aLog[ch * N + s]!
       let steps := (List.range n).map fun t =>
         let d := dt[t * di + ch]!
-        (Float.exp (d * A), d * dbc[t * (R + 2 * N) + R + s]! * u[t * di + ch]!)
+        (Float.exp (d * A), d * B[t * N + s]! * u[t * di + ch]!)
       let hs := (runScan scan steps).toArray
       for t in [0:n] do
-        y := y.set! (t * di + ch) (y[t * di + ch]! + hs[t]! * dbc[t * (R + 2 * N) + R + N + s]!)
-  let mut g := FloatArray.emptyWithCapacity (n * di)
-  for t in [0:n] do
-    for ch in [0:di] do
-      g := g.push ((y[t * di + ch]! + D[ch]! * u[t * di + ch]!) * silu xz[t * (2 * di) + di + ch]!)
-  return matNT n c.dModel di g (w (p ++ "out_proj.weight"))
+        y := y.set! (t * di + ch) (y[t * di + ch]! + hs[t]! * C[t * N + s]!)
+  return ⟨(Array.range (n * di)).map fun i => y[i]! + D[i % di]! * u[i]!⟩
+
+/-- Columns `c₀ … c₀ + k − 1` of a `rows × w` matrix. -/
+def cols (rows w c₀ k : Nat) (x : FloatArray) : FloatArray :=
+  ⟨(Array.range (rows * k)).map fun i => x[(i / k) * w + c₀ + i % k]!⟩
+
+/-- The mixer on `n` tokens (`n × d`, already normalised): `n × d`. -/
+def mixer (c : Config) (w : String → FloatArray) (p : String) (n : Nat) (x : FloatArray) (scan : Scan) :
+    FloatArray :=
+  let di := c.dInner
+  let N := c.nState
+  let R := c.dtRank
+  let xz := matNT n (2 * di) c.dModel x (w (p ++ "in_proj.weight"))
+  let u : FloatArray := ⟨(causalConv n di c.convK (cols n (2 * di) 0 di xz) (w (p ++ "conv1d.weight"))
+    (w (p ++ "conv1d.bias"))).data.map silu⟩
+  let dbc := matNT n (R + 2 * N) di u (w (p ++ "x_proj.weight"))
+  let dtW := matNT n di R (cols n (R + 2 * N) 0 R dbc) (w (p ++ "dt_proj.weight"))
+  let dtB := w (p ++ "dt_proj.bias")
+  let dt : FloatArray := ⟨(Array.range (n * di)).map fun i => softplus (dtW[i]! + dtB[i % di]!)⟩
+  let y := selectiveScan scan n di N u dt (w (p ++ "A_log")) (cols n (R + 2 * N) R N dbc)
+    (cols n (R + 2 * N) (R + N) N dbc) (w (p ++ "D"))
+  let z := cols n (2 * di) di di xz
+  let g : FloatArray := ⟨(Array.range (n * di)).map fun i => y[i]! * silu z[i]!⟩
+  matNT n c.dModel di g (w (p ++ "out_proj.weight"))
 
 /-- The last hidden states (after `norm_f`), `n × d`. -/
 def hidden (c : Config) (w : String → FloatArray) (ids : Array Nat) (scan : Scan := .seq) : FloatArray := Id.run do

@@ -726,3 +726,17 @@ keeps float64 through all three for a true float64 reference.
 | token by token with the constant-size state | the whole-sequence logits, bit for bit |
 | 8 greedy tokens | " a good example of a theorem that is" (the same) |
 A forward pass of 7 tokens takes 4.5 s on one core.
+
+### Mamba on the three frameworks
+
+`LMProof.MambaLower` writes `Mamba.logits` once over `Ops`, `EncOps.bias`,
+`MlaOps.narrow` and `MambaOps` (`conv`, `silu`, `softplus`, `scan`); the
+reference instance is `Mamba.logits` bit for bit (`lmproof-mamba`). Each
+backend picks its own scan order, which only moves the rounding:
+
+| Backend | The scan | 6 random models | Mamba-130M vs PyTorch float64 |
+| --- | --- | --- | --- |
+| libtorch | log-depth doubling over the whole `n × di × N` state | 1.2e-15 | 4.5e-15 |
+| XLA | the same, traced to StableHLO | 1.3e-15 | 6.5e-15 |
+| tileproof | chunked (`TileProof.Ssm`: local scans, totals, fix-up) | 1.0e-15 | 5.0e-15 (about 2 min) |
+

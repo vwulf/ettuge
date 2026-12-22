@@ -152,6 +152,17 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   inputs, and are blended by 0/1 masks built from `relu` and `min`. In the
   farm too; `lmproof-tile` runs BERT with them, `Examples.layerNorm` and
   `causalAttention` with an all-zero mask.
+- `TileProof/Ssm.lean`: what Mamba adds. `causalConv` (a loop over the taps),
+  `silu`, and `softplus` with no `log`: `relu x + 2 artanh(e/(2 + e))`,
+  `e = e^{−|x|}`, by 30 series terms, masked to `x` past the threshold.
+  `ssmSteps` makes one state's steps; the recurrence `h_t = a_t h_{t−1} + b_t`
+  is a chunked scan, the shape of lmproof's proved `Mamba.scanDC`:
+  `scanChunk` scans each chunk of steps from zero and writes its total,
+  `scanExcl` scans the totals in order, and `scanFix` composes the state
+  before each chunk onto its prefixes. The farm's `scanFix` case runs all
+  three against the step-by-step recurrence (8.9e-16, Triton the same).
+  `addMulRow` and `mulCol` read the states out. `lmproof-tile` runs
+  Mamba-130M with them.
 - `TileProof/Examples.lean`, `TileProof/Farm.lean`: the example farm, fifteen
   small kernels, one idea each (vector add, a 2-D grid, broadcasting, transpose,
   shifted loads, matmul, row reductions, softmax in one block and across blocks,

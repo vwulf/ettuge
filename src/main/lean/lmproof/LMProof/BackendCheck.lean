@@ -6,6 +6,7 @@ import LMProof.Mla
 import LMProof.Bert
 import LMProof.Vit
 import LMProof.Clip
+import LMProof.Mamba
 import Std.Data.HashMap
 
 /-!
@@ -415,5 +416,62 @@ def arcEasy (c : Config) (tok : HfTokenizer.Tokenizer) (dir : String)
 def ArcResult.summary (r : ArcResult) (on : String) : String :=
   s!"ARC-Easy, {r.questions} questions on {on}: acc {fmt r.acc}, acc_norm {fmt r.accNorm}, \
     log-likelihoods vs PyTorch {sci r.worstLl}, in {r.ms} ms"
+
+
+/-! ## Mamba (A8) -/
+
+/-- A small random Mamba: 2 layers, 6 wide, 1 to 3 states, convolution of
+width 2 to 4, step rank 1 or 2. -/
+def tinyMamba (seed : Nat) : Mamba.Config :=
+  { vocab := 19, dModel := 6, nLayers := 2, dInner := 8 + 2 * (seed % 3), nState := 1 + seed % 3,
+    dtRank := 1 + seed % 2, convK := 2 + seed % 3, eps := 1e-5 }
+
+def randMambaWeights (c : Mamba.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
+  let mut g : Rng := ⟨seed.toUInt64 * 6151 + 11⟩
+  let mut w : Std.HashMap String FloatArray := {}
+  for (name, shape) in c.specs do
+    let n := shape.foldl (· * ·) 1
+    let norm := name.endsWith "norm.weight" || name.endsWith "norm_f.weight"
+    let mut a := FloatArray.emptyWithCapacity n
+    for _ in [0:n] do
+      let (u, g') := g.uniform
+      g := g'
+      a := a.push (if norm then 0.5 + u else if name.endsWith "A_log" then 2 * u - 1 else 0.8 * (2 * u - 1))
+    w := w.insert name a
+  return w
+
+/-- A backend's Mamba (`ids ↦ logits`) on random models, 7 tokens each: the
+worst relative difference from `Mamba.logits`. -/
+def mambaRandom (fwd : Mamba.Config → Std.HashMap String FloatArray → Array Nat → IO FloatArray)
+    (seeds : Nat := 6) : IO Float := do
+  let mut worst := 0.0
+  for seed in [0:seeds] do
+    let c := tinyMamba seed
+    let w := randMambaWeights c seed
+    let ids := (Array.range 7).map fun t => (t * 7 + seed * 3) % c.vocab
+    let ref := Mamba.logits c (fun nm => w.getD nm .empty) ids
+    worst := max worst (relDiff (← fwd c w ids) ref)
+  return worst
+
+/-- Mamba-130M (`dir/.lake/mamba130m`) on a backend against PyTorch's float64
+logits (`dir/test/mamba130m.safetensors`, `cols` of each row), relative.
+`none` when the checkpoint is not fetched. -/
+def mamba130m (dir : String) (fwd : Mamba.Config → Std.HashMap String FloatArray → Array Nat → IO FloatArray) :
+    IO (Option Float) := do
+  if !(← System.FilePath.pathExists s!"{dir}/.lake/mamba130m/model.safetensors") then return none
+  let c ← Mamba.loadConfig s!"{dir}/.lake/mamba130m/config.json"
+  let file ← Safetensors.load s!"{dir}/.lake/mamba130m/model.safetensors"
+  let mut w : Std.HashMap String FloatArray := {}
+  for (nm, _) in c.specs do
+    let some t := file.get? nm | throw (IO.userError s!"Mamba-130M: missing {nm}")
+    w := w.insert nm t.data
+  let fx ← Safetensors.load s!"{dir}/test/mamba130m.safetensors"
+  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let ids := (get "ids").data.map (·.toUInt64.toNat)
+  let cols := (get "cols").data.map (·.toUInt64.toNat)
+  let l ← fwd c w ids
+  let picked : FloatArray := ⟨(Array.range (ids.size * cols.size)).map fun i =>
+    l[(i / cols.size) * c.vocab + cols[i % cols.size]!]!⟩
+  return some (relDiff picked (get "logits"))
 
 end LMProof.BackendCheck
