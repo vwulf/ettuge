@@ -79,5 +79,6 @@ lean_exe «lmproof-lora-demo» where
 
 /-- Evals: ARC-Easy log-likelihoods, acc and acc_norm, and bits per byte for
 SmolLM2-135M, against PyTorch. -/
+@[default_target]
 lean_exe «lmproof-eval» where
   root := `EvalMain
