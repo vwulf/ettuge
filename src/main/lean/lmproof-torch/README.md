@@ -1,0 +1,33 @@
+# lmproof-torch: lmproof's models on libtorch
+
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA) lowered onto
+libtorch through [torchproof](../torchproof), and checked against
+[lmproof](../lmproof)'s own kernels.
+
+- `LMProof.Lower` (in lmproof, core Lean): the decoder written once against
+  `Ops m T`, the operations it needs on tensors `T` in a monad `m` (embedding,
+  linear, RMSNorm, RoPE, causal grouped-query attention, SwiGLU, add, scale,
+  cross-entropy), with `Net.withAdapters` for LoRA. Its `reference` instance
+  is lmproof's kernels over `FloatArray`, and `lmproof-model` checks that
+  `Lower.forward` over it equals the tape's logits bit for bit.
+- `LMProofTorch/Ops.lean`: `Ops IO Tensor`, each operation as libtorch calls
+  in Float64 on the CPU. RoPE is Hugging Face's `rotate_half` on a
+  `[batch, n, heads, hd]` view; attention repeats key/value heads
+  (`repeat_interleave`), masks the upper triangle to `-∞` and takes `softmax`.
+  Results keep torch's autograd graph.
+- `Main.lean`: `lmproof-torch-check`.
+
+Run `../torchproof/scripts/build-shim.sh` from `../torchproof` first, and
+`scripts/fetch-smollm2.sh` from `../lmproof` for the SmolLM2 checks. Results on
+the cloud container (one process, CPU):
+
+| Check | Result |
+| --- | --- |
+| A1 on 12 random models (MHA, GQA, MQA, tied): logits, loss | 3.1e-15, 3.3e-16 relative |
+| gradients of every parameter, torch autograd vs lmproof's tape | 1.2e-14 relative |
+| LoRA (q,v and all seven projections, tied and untied): logits, adapter gradients | 1.6e-15, 7.5e-15 relative |
+| SmolLM2-135M, 10 tokens: logits vs lmproof | 8.9e-15 relative; lmproof 5.8 s, libtorch 0.06–0.09 s |
+| ARC-Easy, 100 questions on libtorch vs PyTorch's recorded scores | acc 0.58, acc_norm 0.52, log-likelihoods 1.3e-13; 61 s (lmproof: 12 min on 4 cores) |
+
+The eval here recomputes each choice from scratch, with no KV cache: libtorch
+is fast enough that it doesn't matter at this size.
