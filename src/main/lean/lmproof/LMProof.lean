@@ -10,3 +10,4 @@ import LMProof.BpeCore
 import LMProof.Lora
 import LMProof.Check
 import LMProof.Eval
+import LMProof.Moe
