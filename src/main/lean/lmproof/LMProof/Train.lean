@@ -153,43 +153,51 @@ def settingsMeta (s : Settings) : List (String × String) :=
    ("lr", toString s.lr), ("min_lr", toString s.minLr), ("warmup", toString s.warmup),
    ("steps", toString s.steps), ("weight_decay", toString s.weightDecay)]
 
-def save (path : System.FilePath) (c : Config) (s : Settings) (tok : Tokenizer) (st : State) :
-    IO Unit := do
-  let specs := c.specs
-  let mut ts : List (String × Tensor) := []
-  for i in [0:specs.size] do
-    let (name, shape) := specs[i]!
-    ts := ts ++ [(name, ⟨.f64, shape, st.params[i]!⟩)]
-  for i in [0:specs.size] do
-    let (name, shape) := specs[i]!
-    ts := ts ++ [("optimizer.m." ++ name, ⟨.f64, shape, st.m[i]!⟩),
-                 ("optimizer.v." ++ name, ⟨.f64, shape, st.v[i]!⟩)]
-  let md := [("format", "lmproof-a1"), ("step", toString st.step), ("merges", tok.toText)] ++
-    configMeta c ++ settingsMeta s
-  LMProof.Safetensors.save path ts md
+/-- Write a training state: each tensor of `specs` under its name, AdamW's
+moments under `optimizer.m.<name>` and `optimizer.v.<name>`, and in
+`__metadata__` the `format`, the step and `extra`. Float64 throughout, so a
+resume is exact. Used for whole-model checkpoints (`save`) and LoRA ones
+(`LMProof.Lora.save`). -/
+def saveState (path : System.FilePath) (format : String) (specs : Array (String × List Nat))
+    (st : State) (extra : List (String × String)) : IO Unit := do
+  let tensors (pre : String) (ps : Params) : List (String × Tensor) :=
+    (List.range specs.size).map fun i => (pre ++ specs[i]!.1, ⟨.f64, specs[i]!.2, ps[i]!⟩)
+  LMProof.Safetensors.save path
+    (tensors "" st.params ++ tensors "optimizer.m." st.m ++ tensors "optimizer.v." st.v)
+    ([("format", format), ("step", toString st.step)] ++ extra)
 
-/-- Load a checkpoint written by `save` for this model, these settings and this
-tokenizer; refuse it if any of them differ. -/
-def load (path : System.FilePath) (c : Config) (s : Settings) (tok : Tokenizer) : IO State := do
+/-- Read a state written by `saveState`, refusing it unless its format is
+`format`, every pair of `expected` is in its metadata, and every tensor has the
+shape `specs` gives. -/
+def loadState (path : System.FilePath) (format : String) (specs : Array (String × List Nat))
+    (expected : List (String × String)) : IO State := do
   let f ← LMProof.Safetensors.load path
   let fail {α} (msg : String) : IO α := throw (IO.userError s!"{path}: {msg}")
-  if f.meta? "format" != some "lmproof-a1" then fail "not an lmproof-a1 checkpoint"
-  for (k, v) in configMeta c ++ settingsMeta s do
-    if f.meta? k != some v then fail s!"{k} is {(f.meta? k).getD "missing"}, expected {v}"
-  if f.meta? "merges" != some tok.toText then fail "trained with a different tokenizer"
+  if f.meta? "format" != some format then fail s!"not an {format} checkpoint"
+  for (k, v) in expected do
+    if f.meta? k != some v then
+      let shown := fun (x : String) => if x.length ≤ 40 then x else "a different value"
+      fail s!"{k} is {((f.meta? k).map shown).getD "missing"}, expected {shown v}"
   let some step := (f.meta? "step").bind String.toNat? | fail "no step"
   let get (name : String) (shape : List Nat) : IO FloatArray := do
     match f.get? name with
     | some t => if t.shape == shape then pure t.data else fail s!"{name} has shape {t.shape}"
     | none => fail s!"missing {name}"
-  let mut ps := #[]
-  let mut ms := #[]
-  let mut vs := #[]
-  for (name, shape) in c.specs do
-    ps := ps.push (← get name shape)
-    ms := ms.push (← get ("optimizer.m." ++ name) shape)
-    vs := vs.push (← get ("optimizer.v." ++ name) shape)
+  let ps ← specs.mapM fun (n, sh) => get n sh
+  let ms ← specs.mapM fun (n, sh) => get ("optimizer.m." ++ n) sh
+  let vs ← specs.mapM fun (n, sh) => get ("optimizer.v." ++ n) sh
   return { step, params := ps, m := ms, v := vs }
+
+/-- A whole-model checkpoint: the weights under their Hugging Face names, the
+model and training settings, and the tokenizer's merges. -/
+def save (path : System.FilePath) (c : Config) (s : Settings) (tok : Tokenizer) (st : State) :
+    IO Unit :=
+  saveState path "lmproof-a1" c.specs st ([("merges", tok.toText)] ++ configMeta c ++ settingsMeta s)
+
+/-- Load a checkpoint written by `save` for this model, these settings and this
+tokenizer; refuse it if any of them differ. -/
+def load (path : System.FilePath) (c : Config) (s : Settings) (tok : Tokenizer) : IO State :=
+  loadState path "lmproof-a1" c.specs ([("merges", tok.toText)] ++ configMeta c ++ settingsMeta s)
 
 def sameBits (a b : Params) : Bool :=
   a.size == b.size && (a.zip b).all fun (x, y) =>

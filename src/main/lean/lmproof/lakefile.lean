@@ -65,8 +65,14 @@ checks, on small random models. -/
 lean_exe «lmproof-decode» where
   root := `DecodeMain
 
-/-- LoRA: adapter gradients, merge and fine-tuning checks (`--check`), a
-fine-tune of `lmproof-train`'s model, and `--smol` against Hugging Face PEFT. -/
+/-- LoRA checks: adapter gradients, merge, fine-tuning and resume (`--check`),
+and `--smol` against Hugging Face PEFT on SmolLM2-135M. -/
 @[default_target]
 lean_exe «lmproof-lora» where
   root := `LoraMain
+
+/-- LoRA demos: fine-tune `lmproof-train`'s model on a new page, or SmolLM2-135M
+on one sentence (`--smol-tune`), and merge. -/
+@[default_target]
+lean_exe «lmproof-lora-demo» where
+  root := `LoraDemoMain

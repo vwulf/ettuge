@@ -242,40 +242,17 @@ def loadAdapter (path : System.FilePath) (c : Config) (l : LoraConfig) : IO Para
                 else throw (IO.userError s!"{path}: {name} has shape {t.shape}, expected {shape}")
     | none => throw (IO.userError s!"{path}: missing {name}")
 
-/-- A resumable fine-tuning checkpoint: adapters, AdamW moments, the step and
-the settings. -/
+/-- A resumable fine-tuning checkpoint (`Train.saveState`): adapters, AdamW
+moments, the step, and the LoRA, model and training settings. -/
 def save (path : System.FilePath) (c : Config) (l : LoraConfig) (s : Train.Settings)
-    (st : Train.State) : IO Unit := do
-  let sp := specs c l
-  let mut ts : List (String × Tensor) := []
-  for i in [0:sp.size] do
-    let (name, shape) := sp[i]!
-    ts := ts ++ [(name, ⟨.f64, shape, st.params[i]!⟩),
-                 ("optimizer.m." ++ name, ⟨.f64, shape, st.m[i]!⟩),
-                 ("optimizer.v." ++ name, ⟨.f64, shape, st.v[i]!⟩)]
-  let md := [("format", "lmproof-lora"), ("step", toString st.step)] ++ configMeta l ++
-    Train.configMeta c ++ Train.settingsMeta s
-  LMProof.Safetensors.save path ts md
+    (st : Train.State) : IO Unit :=
+  Train.saveState path "lmproof-lora" (specs c l) st
+    (configMeta l ++ Train.configMeta c ++ Train.settingsMeta s)
 
+/-- Load a checkpoint written by `save`; refuse it if any setting differs. -/
 def load (path : System.FilePath) (c : Config) (l : LoraConfig) (s : Train.Settings) :
-    IO Train.State := do
-  let f ← LMProof.Safetensors.load path
-  let fail {α} (msg : String) : IO α := throw (IO.userError s!"{path}: {msg}")
-  if f.meta? "format" != some "lmproof-lora" then fail "not an lmproof-lora checkpoint"
-  for (k, v) in configMeta l ++ Train.configMeta c ++ Train.settingsMeta s do
-    if f.meta? k != some v then fail s!"{k} is {(f.meta? k).getD "missing"}, expected {v}"
-  let some step := (f.meta? "step").bind String.toNat? | fail "no step"
-  let get (name : String) (shape : List Nat) : IO FloatArray := do
-    match f.get? name with
-    | some t => if t.shape == shape then pure t.data else fail s!"{name} has shape {t.shape}"
-    | none => fail s!"missing {name}"
-  let mut ps := #[]
-  let mut ms := #[]
-  let mut vs := #[]
-  for (name, shape) in specs c l do
-    ps := ps.push (← get name shape)
-    ms := ms.push (← get ("optimizer.m." ++ name) shape)
-    vs := vs.push (← get ("optimizer.v." ++ name) shape)
-  return { step, params := ps, m := ms, v := vs }
+    IO Train.State :=
+  Train.loadState path "lmproof-lora" (specs c l)
+    (configMeta l ++ Train.configMeta c ++ Train.settingsMeta s)
 
 end LMProof.Lora
