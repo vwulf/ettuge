@@ -51,10 +51,10 @@ of token ids per line.
 
 ```
 lake build
-lake exe lmproof-tok [corpus] [merges] [out]   # default: ../../md/pl/lean-stack-why.md, 256
+lake exe lmproof-tok [corpus] [merges] [out]   # default: test/corpus/lean-stack-why.md, 256
 ```
 
-On the default corpus (33,748 bytes) 256 merges train in about 0.1 s and give
+The default corpus is `test/corpus/lean-stack-why.md`, a frozen copy of the essay of that name (and `test/corpus/madhava-read-the-verse.md` for fine-tuning), so that edits to the live pages cannot move the checks' numbers. On it (33,748 bytes) 256 merges train in about 0.1 s and give
 2.08 bytes per token. The run checks the round trip on the corpus, on 200 seeded
 random byte strings and on Kannada and Japanese text, that training is
 deterministic, and that saved merges load back.

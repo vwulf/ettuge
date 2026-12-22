@@ -36,7 +36,7 @@ def baseConfig (vocab : Nat) : Config :=
   { vocab, dModel := 64, nLayers := 2, nHeads := 4, nKv := 2, headDim := 16, ffn := 176 }
 
 def demo (corpus out : String) (steps rank : Nat) : IO UInt32 := do
-  let (tok, _, baseVal) ← Check.corpus "../../md/pl/lean-stack-why.md" 256
+  let (tok, _, baseVal) ← Check.corpus "test/corpus/lean-stack-why.md" 256
   let c := baseConfig tok.vocabSize
   let ckpt := out ++ "/checkpoint.safetensors"
   let base := (← Train.load ckpt c { steps := 600 } tok).params
@@ -115,7 +115,7 @@ def main (args : List String) : IO UInt32 := do
   match args with
   | "--smol-tune" :: rest => smolTune ".lake/smollm2" ((rest.head? >>= String.toNat?).getD 20)
   | _ =>
-    let corpus := args.getD 0 "../../md/pl/madhava-read-the-verse.md"
+    let corpus := args.getD 0 "test/corpus/madhava-read-the-verse.md"
     let steps := (args[1]? >>= String.toNat?).getD 300
     let rank := (args[2]? >>= String.toNat?).getD 8
     demo corpus "out" steps rank
