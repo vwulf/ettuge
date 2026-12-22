@@ -131,3 +131,8 @@ lean_exe «lmproof-deltanet» where
 @[default_target]
 lean_exe «lmproof-dit» where
   root := `DitMain
+
+/-- The Fourier neural operator (A11) against neuraloperator. -/
+@[default_target]
+lean_exe «lmproof-fno» where
+  root := `FnoMain
