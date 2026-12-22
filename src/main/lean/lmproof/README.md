@@ -1032,3 +1032,24 @@ on a Fibonacci sphere. `scripts/make-egnn-fixtures.py` runs owkin's own
 | virtual-node features | 4.0e-15 relative |
 | virtual-node confidence logits | 8.1e-15 relative; the forward takes 0.8 s |
 | E(3) equivariance in Float: positions reflected, rotated and shifted; logits and features unchanged, virtual nodes moved | 2.5e-15 relative at worst |
+
+### VN-EGNN on the three frameworks
+
+`LMProof.EgnnLower` writes `Egnn.forward` once over `Ops` (`embed` gathers the
+rows at each end of the edges, `linear`, `add`, `scale`), `EncOps.bias`,
+`MlaOps.concat`, `MambaOps.silu`, and four more operations, `EgnnOps`: the
+graph-wide LayerNorm, row lengths, `CoorsNorm` times the position weight,
+and the mean over each destination's incoming edges. The reference instance
+is `Egnn.forward` bit for bit (`lmproof-egnn`).
+
+| Backend | The mean over edges | worst of the four outputs |
+| --- | --- | --- |
+| lmproof (reference instance) | sums in edge order, then `/ deg` | bit for bit |
+| libtorch | `index_add`, divided by the counts | 3.6e-15 |
+| XLA | `dot_general` with an `Nd × E` matrix of `1/deg` (`Lower.meanMatrix`) | 9.1e-14 |
+| tileproof | `Examples.matmul` with the same matrix; `Egnn.graphNorm`, `rowNorm` and `coors` are new kernels | 9.5e-14 (14 s) |
+
+All against owkin's code in float64, relative, on the made-up protein. XLA
+and tileproof are 25 times further off than libtorch, but well inside the
+1e-12 bound. The `1/deg` weights are not the cause: the reference instance
+with the same weights stays at 8e-15. I have not found the cause yet.

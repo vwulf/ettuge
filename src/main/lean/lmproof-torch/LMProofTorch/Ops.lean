@@ -6,6 +6,7 @@ import LMProof.MambaLower
 import LMProof.Qwen35Lower
 import LMProof.DitLower
 import LMProof.FnoLower
+import LMProof.EgnnLower
 import TorchProof
 
 /-!
@@ -367,5 +368,37 @@ def spectralConv (Ci Co N M m1 kc : Nat) (w x : Tensor) : IO Tensor := do
 
 instance fnoOps : FnoOps IO Tensor where
   spectral Ci Co N M m1 kc w x := spectralConv Ci Co N M m1 kc w x
+
+/-! ## The VN-EGNN (A12) -/
+
+/-- `torch_geometric`'s graph-mode `LayerNorm`, `scatter` as `index_add` and
+a count of each destination's edges, `CoorsNorm` with `clamp_min`. -/
+instance egnnOps : EgnnOps IO Tensor where
+  graphNorm _ x w b := do
+    let c ← Ops.sub x (← Ops.mean x (-1))
+    let sd ← Ops.add_scalar (← Ops.std_correction c none 0 false) 1e-5
+    Tensor.add (← Ops.mul (← Ops.div c sd) w) b
+  rowNorm _ _ x := do
+    Ops.sqrt (← Ops.sum_dim_intlist (← Ops.mul x x) (some #[1]) true (-1))
+  coors _ dir dist w scale := do
+    Ops.mul (← Ops.mul (← Ops.div dir (← Ops.clamp_min dist 1e-8)) scale) w
+  scatterMean Nd F dst x := do
+    let idx ← ofIds dst
+    let sum ← Ops.index_add (← ofArr ⟨Array.replicate (Nd * F) 0⟩ #[Nd, F]) 0 idx x
+    let deg ← Ops.index_add (← ofArr ⟨Array.replicate Nd 0⟩ #[Nd, 1]) 0 idx
+      (← ofArr ⟨Array.replicate dst.size 1⟩ #[dst.size, 1])
+    Ops.div sum (← Ops.clamp_min deg 1)
+
+/-- `Lower.forwardEgnn` on libtorch. -/
+def egnnForward (ws : Array (String × List Nat × FloatArray)) (na nv : Nat) (xa pa xv pv : FloatArray)
+    (aa : LMProof.Egnn.Edges) : IO LMProof.Egnn.Out := do
+  let mut ts : Std.HashMap String Tensor := {}
+  for (nm, shape, v) in ws do ts := ts.insert nm (← ofArr v shape.toArray)
+  let z ← ofArr ⟨#[0]⟩ #[1]
+  let c := LMProof.Egnn.apholo
+  let o ← Lower.forwardEgnn c (fun nm => ts.getD nm z) na nv (← ofArr xa #[na, c.inputC]) (← ofArr pa #[na, 3])
+    (← ofArr xv #[nv, c.inputC]) (← ofArr pv #[nv, 3]) aa
+  return { segmentation := ← o.segmentation.toFloatArray, posV := ← o.posV.toFloatArray,
+           xV := ← o.xV.toFloatArray, confidence := ← o.confidence.toFloatArray }
 
 end LMProof.Torch

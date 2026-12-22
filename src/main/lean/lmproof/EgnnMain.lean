@@ -1,4 +1,4 @@
-import LMProof.Egnn
+import LMProof.EgnnLower
 import LMProof.Check
 import LMProof.Safetensors
 import LMProof.BackendCheck
@@ -15,6 +15,8 @@ checkpoint is missing.
 2. **E(3) equivariance in Float**: the same protein rotated (and reflected)
    by an orthogonal matrix and shifted; the logits and features stay, the
    virtual nodes move with it (to rounding: the proof is over a field).
+3. **The lowering**: `Lower.forwardEgnn` on the reference instances is
+   `Egnn.forward`, bit for bit.
 -/
 
 open LMProof LMProof.Check LMProof.Egnn
@@ -82,5 +84,11 @@ def main : IO UInt32 := do
     let e := relDiff a b
     IO.println s!"E(3) equivariance (a reflection and rotation, then a shift): {nm}, moved input vs moved output: {sci e} (relative)"
     if !(e < 1e-12) then IO.println s!"FAIL: equivariance of {nm}"; failures := failures + 1
+  -- 3: the lowering on the reference instances.
+  let r := Lower.referenceEgnnForward c w na nv xa pa xv pv aa
+  let same := fun (a b : FloatArray) => a.size == b.size && (Array.range a.size).all fun i => a[i]!.toBits == b[i]!.toBits
+  let exact := same r.segmentation o.segmentation && same r.posV o.posV && same r.xV o.xV && same r.confidence o.confidence
+  IO.println s!"the lowering (Lower.forwardEgnn) on the reference instances vs Egnn.forward, bit for bit: {exact}"
+  if !exact then IO.println "FAIL: the lowering"; failures := failures + 1
   if failures == 0 then IO.println "all EGNN checks pass" else IO.println s!"{failures} failures"
   return if failures == 0 then 0 else 1

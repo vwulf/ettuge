@@ -10,6 +10,7 @@ import LMProof.Mamba
 import LMProof.Qwen35
 import LMProof.Dit
 import LMProof.Fno
+import LMProof.Egnn
 import Std.Data.HashMap
 import Std.Data.HashSet
 
@@ -660,5 +661,38 @@ def fnoModels (dir : String) (prep : Fno.Config → (String → FloatArray) → 
     out := out.push ("The Well's FNO-turbulent_radiative_layer_2D, 32 × 48",
       relDiff (← fwd cfg (prep cfg wt) 32 48 (get "trl.x")) (get "trl.y"))
   return out
+
+/-! ## The VN-EGNN (A12) -/
+
+/-- A backend's VN-EGNN: the weights, the numbers of atoms and virtual nodes,
+their features and positions, the atom-atom edges; returns the binding-site
+logits, the virtual nodes' positions and features, and their confidence. -/
+abbrev EgnnFwd := Array (String × List Nat × FloatArray) → Nat → Nat → FloatArray → FloatArray →
+  FloatArray → FloatArray → Egnn.Edges → IO Egnn.Out
+
+/-- A backend's run of owkin/apholo8-egnn (`dir/.lake/egnn`, if fetched) on
+the made-up protein of `dir/test/egnn.safetensors`, each output against
+owkin's float64 code. -/
+def egnnModels (dir : String) (fwd : EgnnFwd) : IO (Array (String × Float)) := do
+  let fd := s!"{dir}/.lake/egnn"
+  unless ← System.FilePath.pathExists s!"{fd}/model.safetensors" do return #[]
+  let c := Egnn.apholo
+  let file ← Safetensors.load s!"{fd}/model.safetensors"
+  let mut ws := #[]
+  for (nm, shape) in c.specs do
+    match file.get? nm with
+    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
+                else ws := ws.push (nm, shape, t.data)
+    | none => throw (IO.userError s!"missing {nm}")
+  let fx ← Safetensors.load s!"{dir}/test/egnn.safetensors"
+  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let e2 := get "edge_aa"
+  let E := e2.size / 2
+  let aa : Egnn.Edges := (Array.range E).map fun k => (e2[k]!.toUInt64.toNat, e2[E + k]!.toUInt64.toNat)
+  let o ← fwd ws 32 8 (get "x_atom") (get "pos_atom") (get "x_gn") (get "pos_gn") aa
+  return #[("binding-site logits", relDiff o.segmentation (get "segmentation")),
+    ("virtual-node positions", relDiff o.posV (get "pos_gn_out")),
+    ("virtual-node features", relDiff o.xV (get "x_gn_out")),
+    ("confidence logits", relDiff o.confidence (get "confidence"))]
 
 end LMProof.BackendCheck

@@ -253,44 +253,53 @@ def catCols (rows p q : Nat) (a b : FloatArray) : FloatArray := Id.run do
 def mlp (w : String → FloatArray) (nm : String) (rows i h o : Nat) (x : FloatArray) : FloatArray :=
   Dit.lin w s!"{nm}.3" rows o h (Bert.mapArr Dit.silu (Dit.lin w s!"{nm}.0" rows h i x))
 
-/-- One `EGNNLayer` (`p` = its weight prefix) from `Ns` sources (features `xs`,
+/-- `‖row‖` of each row of a `rows × d` array: `rows × 1`. -/
+def rowNorm (rows d : Nat) (x : FloatArray) : FloatArray := Id.run do
+  let mut out := FloatArray.emptyWithCapacity rows
+  for r in [0:rows] do
+    let mut s := 0.0
+    for a in [0:d] do s := s + x[r * d + a]! * x[r * d + a]!
+    out := out.push (Float.sqrt s)
+  return out
+
+/-- `CoorsNorm(dir) · w` on `rows` rows of 3: `dir / max(‖dir‖, 10⁻⁸) · scale · w`,
+with `dist` = `‖dir‖` (`rows × 1`), `w` `rows × 1`, `scale` one entry. -/
+def coors (rows : Nat) (dir dist w scale : FloatArray) : FloatArray := Id.run do
+  let mut out := FloatArray.emptyWithCapacity (rows * 3)
+  for r in [0:rows] do
+    let nrm := max dist[r]! 1e-8
+    for a in [0:3] do out := out.push (dir[r * 3 + a]! / nrm * scale[0]! * w[r]!)
+  return out
+
+/-- Row `i` of the result is the mean of the rows `e` of `x` (`E × F`) with
+`dst[e] = i`, or zero if there are none: `Nd × F`. -/
+def scatterMean (Nd F : Nat) (dst : Array Nat) (x : FloatArray) : FloatArray := Id.run do
+  let mut acc := Array.replicate (Nd * F) 0.0
+  let mut deg := Array.replicate Nd 0.0
+  for e in [0:dst.size] do
+    let i := dst[e]!
+    deg := deg.modify i (· + 1)
+    for c in [0:F] do acc := acc.modify (i * F + c) (· + x[e * F + c]!)
+  return ⟨(Array.range (Nd * F)).map fun k => if deg[k / F]! > 0 then acc[k]! / deg[k / F]! else 0⟩
+
+/-- One `EGNNLayer` (`p` = its weight prefix) from sources (features `xs`,
 positions `ps`) to `Nd` destinations (`xd`, `pd`) over `edges`: returns the
 destinations' new features and positions. -/
 def egnnLayer (w : String → FloatArray) (p : String) (F Nd : Nat) (edges : Edges)
-    (xs ps xd pd : FloatArray) : FloatArray × FloatArray := Id.run do
+    (xs ps xd pd : FloatArray) : FloatArray × FloatArray :=
   let E := edges.size
+  let src := edges.map (·.1)
+  let dst := edges.map (·.2)
   let nw := w s!"{p}.node_norm.weight"
   let nb := w s!"{p}.node_norm.bias"
-  let xi := graphNorm F nw nb (gather F xd (edges.map (·.2)))
-  let xj := graphNorm F nw nb (gather F xs (edges.map (·.1)))
-  let mut dir := FloatArray.emptyWithCapacity (E * 3)
-  let mut dist := FloatArray.emptyWithCapacity E
-  for (j, i) in edges do
-    let mut s := 0.0
-    for a in [0:3] do
-      let d := pd[i * 3 + a]! - ps[j * 3 + a]!
-      dir := dir.push d
-      s := s + d * d
-    dist := dist.push (Float.sqrt s)
+  let xi := graphNorm F nw nb (gather F xd dst)
+  let xj := graphNorm F nw nb (gather F xs src)
+  let dir := ProofFormer.AD.addArr (gather 3 pd dst) ⟨(gather 3 ps src).data.map (-1 * ·)⟩
+  let dist := rowNorm E 3 dir
   let m := mlp w s!"{p}.message_net" E (2 * F + 1) F F (catCols E (2 * F) 1 (catCols E F F xi xj) dist)
-  let pw := mlp w s!"{p}.pos_net" E F F 1 m
-  let scale := (w s!"{p}.coors_norm.scale")[0]!
-  -- Mean over each destination's incoming edges.
-  let mut aggM := Array.replicate (Nd * F) 0.0
-  let mut aggP := Array.replicate (Nd * 3) 0.0
-  let mut deg := Array.replicate Nd 0.0
-  for e in [0:E] do
-    let i := edges[e]!.2
-    deg := deg.modify i (· + 1)
-    for c in [0:F] do aggM := aggM.modify (i * F + c) (· + m[e * F + c]!)
-    let nrm := max dist[e]! 1e-8
-    for a in [0:3] do aggP := aggP.modify (i * 3 + a) (· + dir[e * 3 + a]! / nrm * scale * pw[e]!)
-  let agg : FloatArray := ⟨(Array.range (Nd * F)).map fun k => if deg[k / F]! > 0 then aggM[k]! / deg[k / F]! else 0⟩
-  let upd := mlp w s!"{p}.update_net" Nd (2 * F) F F (catCols Nd F F xd agg)
-  let x' : FloatArray := ⟨(Array.range (Nd * F)).map fun k => upd[k]! + xd[k]!⟩
-  let p' : FloatArray := ⟨(Array.range (Nd * 3)).map fun k =>
-    pd[k]! + (if deg[k / 3]! > 0 then aggP[k]! / deg[k / 3]! else 0)⟩
-  return (x', p')
+  let pm := coors E dir dist (mlp w s!"{p}.pos_net" E F F 1 m) (w s!"{p}.coors_norm.scale")
+  let upd := mlp w s!"{p}.update_net" Nd (2 * F) F F (catCols Nd F F xd (scatterMean Nd F dst m))
+  (ProofFormer.AD.addArr upd xd, ProofFormer.AD.addArr pd (scatterMean Nd 3 dst pm))
 
 /-- What `VNEGNN.forward` returns. -/
 structure Out where

@@ -1,6 +1,6 @@
 # lmproof-jax: lmproof's models on XLA
 
-lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP, A8 Mamba, A9 Gated DeltaNet, A10 SD3's diffusion transformer, A11 the Fourier neural operator) traced to
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP, A8 Mamba, A9 Gated DeltaNet, A10 SD3's diffusion transformer, A11 the Fourier neural operator, A12 owkin's VN-EGNN) traced to
 **StableHLO** and run on **XLA**'s CPU client through the PJRT C API, with the
 shim from [jaxproof](../jaxproof), and checked against [lmproof](../lmproof)'s
 own kernels. No Python: Lean prints the program and the shim hands it to XLA.
@@ -45,6 +45,7 @@ the cloud container (one process, CPU, f64):
 | Gated DeltaNet (A9), 6 random Qwen3.5-style models vs `Qwen35.logits`; Qwen3.5-0.8B-Base's first 4 layers vs PyTorch float64 | 2.6e-15; 1.9e-15 (the rule as a doubling scan of affine steps by batched `dot_general`; forward only) |
 | SD3's transformer (A10), a random 3-layer model and tiny-sd3-pipe vs diffusers float64: velocity, 4 guided Euler steps, loss | 8.5e-16, 6.9e-15, 2.9e-16; 4.4e-16, 4.0e-16, 6.4e-16 (forward only) |
 | FNO (A11), a small random one and The Well's FNO-turbulent_radiative_layer_2D vs neuraloperator float64 | 1.2e-15; 2.4e-15 (the DFT's matrices for the kept modes as `dot_general`s; forward only) |
+| owkin's VN-EGNN (A12), on a made-up 32-residue protein vs owkin's code float64 | 2.0e-14 binding-site logits, 2.6e-14 virtual-node positions, 9.1e-14 features, 8.7e-14 confidence (the means over edges as `dot_general`s with a `1/deg` matrix; forward only) |
 | SmolLM2-135M, 10 tokens: logits vs lmproof | 1.3e-14 relative; lmproof 6.1 s, XLA 1.1 s with compiling, 0.66 s compiled |
 | ARC-Easy, 100 questions on XLA vs PyTorch's recorded scores | acc 0.58, acc_norm 0.52, log-likelihoods 1.4e-13; 5.4 min |
 
