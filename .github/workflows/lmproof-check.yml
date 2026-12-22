@@ -116,3 +116,18 @@ jobs:
 
       - name: ViT-Tiny in Lean against PyTorch (embeddings, class token, logits, top 5)
         run: .lake/build/bin/lmproof-vit
+
+      - name: CLIP (A7), the swap on Float
+        run: .lake/build/bin/lmproof-clip
+
+      - name: Restore TinyCLIP
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/tinyclip
+          key: tinyclip-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-tinyclip.sh') }}
+
+      - name: Fetch TinyCLIP (pinned revision, SHA-256 checked)
+        run: scripts/fetch-tinyclip.sh
+
+      - name: TinyCLIP in Lean against PyTorch (both towers, logits, contrastive loss)
+        run: .lake/build/bin/lmproof-clip

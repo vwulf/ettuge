@@ -12,3 +12,4 @@ import LMProof.Check
 import LMProof.Eval
 import LMProof.Bert
 import LMProof.Vit
+import LMProof.Clip

@@ -95,3 +95,9 @@ PyTorch when fetched. -/
 @[default_target]
 lean_exe «lmproof-vit» where
   root := `VitMain
+
+/-- CLIP (A7): the swap on Float bit for bit, then TinyCLIP's embeddings,
+logits and contrastive loss against PyTorch when fetched. -/
+@[default_target]
+lean_exe «lmproof-clip» where
+  root := `ClipMain

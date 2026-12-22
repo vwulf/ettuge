@@ -13,7 +13,7 @@ of JSON, then the raw tensor data.
 ```
 
 `data_offsets` are byte ranges into the data that follows the header. Values are
-little-endian. This module reads `F64`, `F32`, `BF16` and `F16` into `Float`
+little-endian. This module reads `F64`, `F32`, `BF16`, `F16` and `I64` into `Float`
 (Float64) arrays and writes `F64`, `F32` and `BF16`. It checks what the format's
 own reader checks: the header length, that every tensor's byte range matches its
 shape and dtype, and that the ranges tile the data with no gaps or overlaps.
@@ -31,18 +31,19 @@ namespace LMProof.Safetensors
 open Lean (Json)
 
 inductive DType where
-  | f64 | f32 | bf16 | f16
+  | f64 | f32 | bf16 | f16 | i64
   deriving BEq, Repr, Inhabited
 
 def DType.name : DType → String
-  | .f64 => "F64" | .f32 => "F32" | .bf16 => "BF16" | .f16 => "F16"
+  | .f64 => "F64" | .f32 => "F32" | .bf16 => "BF16" | .f16 => "F16" | .i64 => "I64"
 
 def DType.ofName? : String → Option DType
   | "F64" => some .f64 | "F32" => some .f32 | "BF16" => some .bf16 | "F16" => some .f16
+  | "I64" => some .i64
   | _ => none
 
 def DType.bytes : DType → Nat
-  | .f64 => 8 | .f32 => 4 | .bf16 => 2 | .f16 => 2
+  | .f64 => 8 | .f32 => 4 | .bf16 => 2 | .f16 => 2 | .i64 => 8
 
 /-- A tensor: a dtype it is stored as, a shape, and its values in row-major
 order, held as Float64 whatever the dtype. -/
@@ -88,12 +89,14 @@ def encodeValue (out : ByteArray) : DType → Float → ByteArray
   | .f32, x => pushLE out x.toFloat32.toBits.toUInt64 4
   | .bf16, x => pushLE out (bf16OfF32Bits x.toFloat32.toBits).toUInt64 2
   | .f16, _ => out  -- not written; `save` refuses F16
+  | .i64, _ => out  -- not written; `save` refuses I64
 
 def decodeValue (bs : ByteArray) (off : Nat) : DType → Float
   | .f64 => Float.ofBits (readLE bs off 8)
   | .f32 => (Float32.ofBits (readLE bs off 4).toUInt32).toFloat
   | .bf16 => (Float32.ofBits ((readLE bs off 2).toUInt32 <<< 16)).toFloat
   | .f16 => f16ToFloat (readLE bs off 2).toUInt16
+  | .i64 => Float.ofInt (readLE bs off 8).toInt64.toInt  -- exact below 2⁵³ (position ids)
 
 /-- The value as it will be read back after a round trip through `dtype`. -/
 def roundTo (dtype : DType) (x : Float) : Float :=
@@ -110,6 +113,7 @@ def serialize (tensors : List (String × Tensor)) (metadata : List (String × St
   let mut data := ByteArray.empty
   for (name, t) in tensors do
     if t.dtype == .f16 then throw s!"{name}: writing F16 is not supported"
+    if t.dtype == .i64 then throw s!"{name}: writing I64 is not supported"
     if t.data.size != numel t.shape then
       throw s!"{name}: {t.data.size} values for shape {t.shape}"
     let start := data.size
@@ -209,6 +213,7 @@ def load (path : System.FilePath) : IO File := do
 #guard roundTo .bf16 1.01171875 == 1.015625 -- 1 + 3·2⁻⁸ is a tie: rounds to even
 #guard f16ToFloat 0x3c00 == 1.0 && f16ToFloat 0xc000 == -2.0 && f16ToFloat 0x0001 == 5.960464477539063e-8
 #guard f16ToFloat 0x7bff == 65504.0
+#guard decodeValue (pushLE .empty 0xFFFFFFFFFFFFFFFE 8) 0 .i64 == -2.0 && decodeValue (pushLE .empty 196 8) 0 .i64 == 196
 
 private def tiny : List (String × Tensor) :=
   [("a", ⟨.f64, [2, 2], ⟨#[1, -2, 3.25, 1e-300]⟩⟩), ("b", ⟨.f32, [3], ⟨#[0.5, 2, -8]⟩⟩),
