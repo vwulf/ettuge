@@ -18,6 +18,8 @@ Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
 compiles from `../proofformer` without its Mathlib proofs (as `jaxproof` does).
 
+The mathematics of this package is written out in two papers (drafts): [The Models of lmproof](https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf) (the A1 decoder, SmolLM2-135M, KV cache, LoRA; source `src/main/tex/lmproof-paper`) and its companion [The Shared Core of lmproof](https://vwulf.github.io/ettuge/FP/lmproof-core.pdf) (the tokenizer proofs, the kernels, the tape, checkpoints; source `src/main/tex/lmproof-core`).
+
 ## Tokenizer
 
 Tokens `0 … 255` are bytes; merge `r` makes token `256 + r` from two older tokens
