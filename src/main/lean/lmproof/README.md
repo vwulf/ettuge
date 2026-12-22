@@ -13,6 +13,7 @@ in Lean and checked, starting on CPU.
 | Hugging Face Llama checkpoints (`config.json`, `model.safetensors`) | `LMProof.Hf` | tested (`lmproof-smol`): SmolLM2-135M's logits match PyTorch float64 to 2.6e-13 |
 | KV-cache decoding, temperature / top-k / top-p sampling | `LMProof.Decode` | tested (`lmproof-decode`, `lmproof-smol`): cache equals recompute bit for bit; greedy equals PyTorch's |
 | LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
+| Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -344,3 +345,44 @@ That is memorising one sentence, not learning anything general; it shows the
 whole loop (load a public checkpoint, train adapters, merge, decode) running in
 Lean on a real model.
 
+
+## Evals (pipeline step 4)
+
+`LMProof.Eval` computes the two measurements most benchmarks reduce to, as
+EleutherAI's lm-evaluation-harness does:
+
+* **Multiple choice**: each choice is a continuation of the context, scored by
+  the summed log-probability of its tokens. `acc` counts the questions whose
+  best choice is the answer; `acc_norm` divides each score by the choice's
+  length in characters first. Tokenized as the harness does:
+  `whole = encode (context ++ choice)`, and the continuation is `whole` after
+  `|encode context|` tokens.
+* **Bits per byte** of a text: the negative log-likelihood of every token after
+  the first, in bits, over the text's UTF-8 length.
+
+The context runs through the model once (`Decode.prefill`), and each choice
+continues from that KV cache, so a choice costs only its own tokens; questions
+are scored in parallel, one task each.
+
+`scripts/make-eval-fixtures.py` takes the first 100 questions of the ARC-Easy
+test split (allenai/ai2_arc, CC BY-SA 4.0) in the harness's `arc_easy` format
+(`"Question: {q}\nAnswer:"`, choices `" {text}"`) into
+`test/evals/arc-easy-100.jsonl`, and records SmolLM2-135M's scores in PyTorch
+float64 (Hugging Face's float32 casts removed) into
+`test/evals/smollm2-scores.safetensors`. `lake exe lmproof-eval [n]` scores the
+first `n` questions in Lean and gates on: every choice's log-likelihood within
+1e-9 of PyTorch's, the same questions right and wrong (for both `acc` and
+`acc_norm`), and the text's log-likelihood within 1e-9. CI runs the first 20.
+
+All 100 questions (399 choices), 12 minutes on the cloud container's 4 cores:
+
+| | Lean | PyTorch float64 |
+|---|---|---|
+| ARC-Easy acc (100 questions) | 0.58 | 0.58 |
+| ARC-Easy acc_norm | 0.52 | 0.52 |
+| worst log-likelihood difference | 2.1e-13 | |
+| questions judged differently | 0 | |
+| bits per byte, 235-byte text | 0.6023 | nll differs by 1.4e-13 |
+
+These are 100 questions, not the full 2,376-question test split, so they are a
+check of the harness, not a benchmark score for SmolLM2.
