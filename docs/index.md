@@ -15,6 +15,7 @@ The name is the Ellara Kannada word ಎತ್ತುಗೆ (*ettuge*), "example",
 
 ## Recent
 
+- **2026-12-22** · Arithmetic Tensor Geometry in two volumes, broken down by chapter and section: [I. Multilinear algebra and Diophantine approximation](Deep-Dives/textbooks/arithmetic-tensor-geometry-1-multilinear-algebra) and [II. The modular plane](Deep-Dives/textbooks/arithmetic-tensor-geometry-2-modular-plane) · *Deep Dives*
 - **2026-12-21** · [BSD, finiteness of Sha and the Tate conjecture: OpenAI's other three Dec 19 papers, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20) · *Deep Dives*
 - **2026-12-20** · [RH for elliptic curves and their symmetric powers: OpenAI's Dec 19 paper, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19) · *Deep Dives*
 - **2026-12-20** · [ಅರಿವಿನ ಬಿಡುಕು](https://open.spotify.com/episode/6sj7nI2iGqRURYeT6rpkI6) and [The Kannada knowledge gap](https://open.spotify.com/episode/2ZuTZWS9xJFzwvmax5BGZj): a podcast in Ellara Kannada and English that builds up to the [Kannada Knowledge Gap](kannaDa/dnsbhat/kannada-knowledge-gap-analysis) write-up

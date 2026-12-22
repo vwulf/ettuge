@@ -654,5 +654,21 @@
   "Arithmetic Tensor Geometry Done Right",
   "@perelman020306",
   "Unofficial undergraduate textbook on the tensor geometry behind OpenAI's abc, ERH and Schanuel manuscripts: cut rank, Strassen's spectrum, half-perimeter costs, the two-error theorem, adelic comparison, with guided applications."
+ ],
+ [
+  "arithmetic-tensor-geometry-1-multilinear-algebra",
+  "atg1",
+  "Mathematics",
+  "Arithmetic Tensor Geometry I: Multilinear Algebra and Diophantine Approximation",
+  "\"GPT-6.3 Astra\"",
+  "Graduate text on the machinery behind OpenAI's arithmetic tensor geometry preprints, with proofs and solved problems: restriction and cut rank, costs in the plane, approximation with two errors, field traces, adelic comparison."
+ ],
+ [
+  "arithmetic-tensor-geometry-2-modular-plane",
+  "atg2",
+  "Mathematics",
+  "Arithmetic Tensor Geometry II: The Modular Plane",
+  "\"GPT-6.3 Astra\"",
+  "One theorem, proved by contradiction over some 340 pages: the modular plane exists over ℚ. Nonpositive curvature, tensor network compression, permutation routing and a self-reading program."
  ]
 ]
