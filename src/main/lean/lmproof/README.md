@@ -274,7 +274,8 @@ no gradient and no memory for one. `merge` folds the adapters in,
 the KV cache and `lmproof-train` run as is. Adapters are saved under PEFT's names
 (`base_model.model.model.layers.0.self_attn.q_proj.lora_A.weight`) with an
 `adapter_config.json`; fine-tuning checkpoints also carry AdamW's moments and
-resume exactly. No adapter dropout.
+resume exactly; they share one format with whole-model checkpoints
+(`Train.saveState` / `loadState`). No adapter dropout.
 
 `lake exe lmproof-lora --check` (CI, 14 s, no download):
 
@@ -308,7 +309,7 @@ The other direction also holds: `--smol` writes its adapter to `out/smol-lora/`,
 and `scripts/make-lora-fixtures.py read out/smol-lora` loads it with
 `PeftModel.from_pretrained`; its logits equal the fixture's bit for bit.
 
-**Fine-tuning the step-1 model.** `lake exe lmproof-lora` loads the model
+**Fine-tuning the step-1 model.** `lake exe lmproof-lora-demo` loads the model
 `lmproof-train` trained (158,016 parameters, 600 steps on `lean-stack-why.md`) and
 fine-tunes rank-8 adapters on all seven projections (18,688 parameters, 11.8%) on
 another page, `madhava-read-the-verse.md`, for 300 steps:
@@ -324,7 +325,7 @@ forward and backward. It learns the new page less well than training every
 weight, and forgets the old one less. The merged model's logits match the
 adapters' to 1.1e-14.
 
-**Fine-tuning SmolLM2-135M on CPU.** `lake exe lmproof-lora --smol-tune 20`
+**Fine-tuning SmolLM2-135M on CPU.** `lake exe lmproof-lora-demo --smol-tune 20`
 trains PEFT's default adapter (rank 8 on `q_proj`, `v_proj`) on one 49-token
 sentence about this package, then merges it and continues the prompt "The
 lmproof package" with the KV cache. Twenty steps took 19 minutes on one core
