@@ -1,4 +1,5 @@
 import LMProof.Train
+import LMProof.Check
 
 /-!
 `lake exe lmproof-train [options]`: train a tiny A1 decoder from scratch on CPU.
@@ -18,7 +19,7 @@ and the same losses; the loss must fall; and a checkpoint for other settings mus
 be refused.
 -/
 
-open LMProof.Model LMProof.Train LMProof.Bpe
+open LMProof.Model LMProof.Train LMProof.Bpe LMProof.Check
 
 def config (vocab : Nat) : Config :=
   { vocab, dModel := 64, nLayers := 2, nHeads := 4, nKv := 2, headDim := 16, ffn := 176 }
@@ -51,17 +52,7 @@ def parseOpts : List String → Opts → Except String Opts
     | _ => throw s!"unknown option {k}"
   | [k], _ => throw s!"unknown option {k}"
 
-def fmt (x : Float) : String :=
-  let r := (Float.round (x * 10000)).toUInt64.toNat
-  s!"{r / 10000}.{(toString (10000 + r % 10000)).drop 1}"
-
-def prepare (o : Opts) : IO (Tokenizer × Array Nat × Array Nat) := do
-  let text ← IO.FS.readFile o.corpus
-  let bytes := text.toUTF8.toList
-  let tok := train bytes o.merges
-  let ids := (tok.encode bytes).toArray
-  let cut := ids.size * 9 / 10
-  return (tok, ids.extract 0 cut, ids.extract cut ids.size)
+def prepare (o : Opts) : IO (Tokenizer × Array Nat × Array Nat) := corpus o.corpus o.merges
 
 def checks (o : Opts) : IO UInt32 := do
   let (tok, trainIds, valIds) ← prepare o

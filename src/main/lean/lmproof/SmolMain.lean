@@ -1,6 +1,7 @@
 import LMProof.Hf
 import LMProof.HfTokenizer
 import LMProof.Decode
+import LMProof.Check
 
 /-!
 `lake exe lmproof-smol [dir]`: run SmolLM2-135M (from `scripts/fetch-smollm2.sh`,
@@ -20,10 +21,7 @@ must continue the prompt exactly as PyTorch's greedy decoding did.
 instead continues a prompt of your own.
 -/
 
-open LMProof LMProof.Model LMProof.Decode
-
-def maxAbs (a : FloatArray) (b : Array Float) : Float :=
-  (List.range b.size).foldl (fun m i => max m (a[i]! - b[i]!).abs) 0
+open LMProof LMProof.Model LMProof.Decode LMProof.Check
 
 def generateMode (args : List String) : IO UInt32 := do
   let dir := ".lake/smollm2"
@@ -84,9 +82,9 @@ def main (args : List String) : IO UInt32 := do
       for v in [0:c.vocab] do z := z + Float.exp (ls[r * c.vocab + v]! - mx)
       lse := lse.push (mx + Float.log z)
       arg := arg.push best
-    let d64 := maxAbs sub (← get s!"p{k}.f64.logits")
-    let d32 := maxAbs sub (← get s!"p{k}.f32.logits")
-    let l64 := maxAbs lse (← get s!"p{k}.f64.lse")
+    let d64 := maxDiff sub ⟨← get s!"p{k}.f64.logits"⟩
+    let d32 := maxDiff sub ⟨← get s!"p{k}.f32.logits"⟩
+    let l64 := maxDiff lse ⟨← get s!"p{k}.f64.lse"⟩
     let ref := ← get s!"p{k}.f64.logits"
     let refArg := (List.range n).map fun r => Id.run do
       let mut best := 0

@@ -6,4 +6,6 @@ import LMProof.Unicode
 import LMProof.HfTokenizer
 import LMProof.Hf
 import LMProof.Decode
+import LMProof.BpeCore
 import LMProof.Lora
+import LMProof.Check

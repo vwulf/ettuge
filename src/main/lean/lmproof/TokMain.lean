@@ -1,4 +1,5 @@
 import LMProof.Bpe
+import LMProof.BpeCore
 
 /-!
 `lake exe lmproof-tok [corpus] [merges] [out]`: train the BPE tokenizer and check
@@ -18,6 +19,16 @@ def randomBytes (seed len : Nat) : List UInt8 := Id.run do
     s := s * 6364136223846793005 + 1442695040888963407
     out := out.push (s >>> 56).toUInt8
   return out.toList
+
+/-- A second encoder, as a reference: apply the merges to each word in the order
+they were learned, each everywhere it occurs. `encode` instead merges the
+lowest-ranked pair first; the two must give the same ids. -/
+def encodeInOrder (t : Tokenizer) (bs : List UInt8) : List Nat :=
+  (chunks bs).flatMap fun w => Id.run do
+    let mut xs := w.map (·.toNat)
+    for (m, r) in t.merges.zip (List.range t.merges.length) do
+      xs := LMProof.BpeCore.mergePair m.a m.b (256 + r) xs
+    return xs
 
 def main (args : List String) : IO UInt32 := do
   let path := args.getD 0 defaultCorpus
@@ -40,10 +51,15 @@ def main (args : List String) : IO UInt32 := do
     IO.println "FAIL: corpus round trip as a string"; failures := failures + 1
   if ids.any (· ≥ tok.vocabSize) then
     IO.println "FAIL: token out of range"; failures := failures + 1
+  if encodeInOrder tok bytes != ids then
+    IO.println "FAIL: corpus ids differ from applying the merges in order"; failures := failures + 1
   for seed in [0:200] do
     let bs := randomBytes seed (seed * 7 % 300)
     if tok.decode (tok.encode bs) != bs then
       IO.println s!"FAIL: random bytes, seed {seed}"; failures := failures + 1
+    if tok.encode bs != encodeInOrder tok bs then
+      IO.println s!"FAIL: random bytes, seed {seed}: ids differ from applying the merges in order"
+      failures := failures + 1
   for s in ["ಕನ್ನಡ ನುಡಿ, ಏಕೆ?", "Lean 4: theorem decode_encode …", "", "\n\n  \t", "日本語"] do
     if tok.decodeString? (tok.encodeString s) != some s then
       IO.println s!"FAIL: {s}"; failures := failures + 1

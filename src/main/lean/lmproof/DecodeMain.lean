@@ -1,4 +1,5 @@
 import LMProof.Decode
+import LMProof.Check
 
 /-!
 `lake exe lmproof-decode`: KV-cache decoding and sampling on small random models
@@ -13,16 +14,7 @@ import LMProof.Decode
    probability.
 -/
 
-open LMProof.Model LMProof.Decode
-
-def tokens (seed count vocab : Nat) : Array Nat := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 + 7⟩
-  let mut out := #[]
-  for _ in [0:count] do
-    let (x, g') := g.next
-    out := out.push (x % vocab.toUInt64).toNat
-    g := g'
-  return out
+open LMProof.Model LMProof.Decode LMProof.Check
 
 def main : IO UInt32 := do
   let mut failures := 0
@@ -36,7 +28,7 @@ def main : IO UInt32 := do
     for seed in [0:10] do
       let ps := (c.init seed).map fun a => ProofFormer.Flat.map (· * 25) a
       let n := 9
-      let ids := tokens seed n c.vocab
+      let ids := randTokens seed n c.vocab (salt := 7)
       let full := logits c ps 1 n ids
       let (rows, cache) := prefill c ps ids
       if cache.len != n then same := false

@@ -1,5 +1,5 @@
 import Lean.Data.Json
-import LMProof.Bpe
+import LMProof.BpeCore
 import LMProof.Unicode
 
 /-!
@@ -23,7 +23,9 @@ text's UTF-8 bytes. The cutting steps only choose where to cut, and cutting
 never loses or adds anything (`flatten_splitLens`). Each merge is made only if
 the merged token spells its two parts (a check against the vocabulary at run
 time, so the theorem needs no assumption about the file), and `flat_mergePair`
-from `LMProof.Bpe` says such a merge keeps the bytes.
+from `LMProof.BpeCore` says such a merge keeps the bytes. The merge loop,
+the cutting and the concatenation are `LMProof.BpeCore`'s, shared with
+`LMProof.Bpe`.
 
 That the ids are the *same* ids the `tokenizers` library produces is tested,
 not proved (`lmproof-hf-tok`, against ids recorded from `tokenizers`).
@@ -33,24 +35,10 @@ Core Lean only.
 
 namespace LMProof.HfTokenizer
 
-open LMProof.Bpe (mergePair flat flat_mergePair)
+open LMProof.BpeCore (mergePair flat flat_mergePair bpe flat_bpe splitLens flatten_splitLens catMap
+  flat_catMap utf8?)
 open LMProof.Unicode
 open Lean (Json)
-
-/-! ## Cutting a list into pieces -/
-
-/-- Cut `xs` into pieces of the given lengths; whatever is left is the last piece. -/
-def splitLens {α} : List Nat → List α → List (List α)
-  | [], [] => []
-  | [], xs => [xs]
-  | n :: ns, xs => xs.take n :: splitLens ns (xs.drop n)
-
-theorem flatten_splitLens {α} : ∀ (ns : List Nat) (xs : List α), (splitLens ns xs).flatten = xs
-  | [], [] => rfl
-  | [], _ :: _ => by simp [splitLens]
-  | n :: ns, xs => by
-    simp only [splitLens, List.flatten_cons, flatten_splitLens ns]
-    exact List.take_append_drop n xs
 
 /-! ## Pre-tokenizers, as piece lengths -/
 
@@ -110,32 +98,6 @@ def gpt2Lens (cs : Array Char) : List Nat := Id.run do
     i := i + k
   return out.toList
 
-/-! ## Concatenating results that may fail -/
-
-/-- `f` on every element, concatenated; `none` if any is `none`. -/
-def catMap {α} (f : α → Option (List Nat)) : List α → Option (List Nat)
-  | [] => some []
-  | x :: xs =>
-    match f x, catMap f xs with
-    | some a, some b => some (a ++ b)
-    | _, _ => none
-
-theorem flat_catMap {α} (tbl : Nat → List UInt8) (f : α → Option (List Nat)) (g : α → List UInt8)
-    (hf : ∀ x ids, f x = some ids → LMProof.Bpe.flat tbl ids = g x) :
-    ∀ (xs : List α) (ids : List Nat), catMap f xs = some ids → LMProof.Bpe.flat tbl ids = xs.flatMap g
-  | [], ids, h => by simp [catMap] at h; subst h; rfl
-  | x :: xs, ids, h => by
-    simp only [catMap] at h
-    split at h
-    · next a b ha hb =>
-      simp only [Option.some.injEq] at h
-      subst h
-      have h1 := hf x a ha
-      have h2 := flat_catMap tbl f g hf xs b hb
-      simp only [LMProof.Bpe.flat, List.flatMap_append, List.flatMap_cons] at *
-      rw [h1, h2]
-    · simp at h
-
 /-! ## The tokenizer -/
 
 /-- The UTF-8 bytes of one character. -/
@@ -159,39 +121,6 @@ structure Tokenizer where
 def Tokenizer.vocabSize (t : Tokenizer) : Nat := t.pieces.size
 
 def Tokenizer.tbl (t : Tokenizer) (i : Nat) : List UInt8 := t.pieces.getD i []
-
-/-- The adjacent pair with the lowest rank, if any pair has a merge. -/
-def Tokenizer.bestPair (t : Tokenizer) : List Nat → Option (Nat × Nat × Nat × Nat)
-  | a :: b :: rest =>
-    let here := (t.merges.get? (a, b)).map fun (r, c) => (r, a, b, c)
-    match here, t.bestPair (b :: rest) with
-    | some h, some o => some (if o.1 < h.1 then o else h)
-    | some h, none => some h
-    | none, o => o
-  | _ => none
-
-/-- BPE on a list of ids: merge the lowest-ranked pair everywhere it occurs, and
-repeat. A merge is made only if the merged token spells its parts; at most
-`fuel` rounds. -/
-def Tokenizer.bpe (t : Tokenizer) : Nat → List Nat → List Nat
-  | 0, xs => xs
-  | fuel + 1, xs =>
-    match t.bestPair xs with
-    | some (_, a, b, c) =>
-      if t.tbl c = t.tbl a ++ t.tbl b then t.bpe fuel (mergePair a b c xs) else xs
-    | none => xs
-
-theorem flat_bpe (t : Tokenizer) : ∀ (fuel : Nat) (xs : List Nat),
-    flat t.tbl (t.bpe fuel xs) = flat t.tbl xs
-  | 0, _ => rfl
-  | fuel + 1, xs => by
-    unfold Tokenizer.bpe
-    split
-    · next a b c _ =>
-      split
-      · next h => rw [flat_bpe t fuel, flat_mergePair _ _ _ _ h]
-      · rfl
-    · rfl
 
 /-- The byte tokens of a piece, if every byte's token spells that byte. -/
 def Tokenizer.byteIds (t : Tokenizer) : List UInt8 → Option (List Nat)
@@ -227,7 +156,7 @@ theorem flat_byteIds (t : Tokenizer) : ∀ (bs : List UInt8) (ids : List Nat),
 def Tokenizer.encodePiece (t : Tokenizer) (cs : List Char) : Option (List Nat) := do
   let bs := bytesOf cs
   let ids ← t.byteIds bs
-  return t.bpe ids.length ids
+  return bpe (fun a b => t.merges.get? (a, b)) t.tbl ids.length ids
 
 theorem flat_encodePiece (t : Tokenizer) (cs : List Char) (ids : List Nat)
     (h : t.encodePiece cs = some ids) : flat t.tbl ids = bytesOf cs := by
@@ -319,7 +248,7 @@ def Tokenizer.encode (t : Tokenizer) (s : String) : Option (List Nat) := t.encod
 def Tokenizer.decode (t : Tokenizer) (ids : List Nat) : List UInt8 := flat t.tbl ids
 
 def Tokenizer.decodeString? (t : Tokenizer) (ids : List Nat) : Option String :=
-  String.fromUTF8? ⟨(t.decode ids).toArray⟩
+  utf8? (t.decode ids)
 
 theorem decode_encodeChars (t : Tokenizer) (cs : List Char) (ids : List Nat)
     (h : t.encodeChars cs = some ids) : t.decode ids = bytesOf cs := by

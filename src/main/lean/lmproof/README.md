@@ -27,15 +27,24 @@ characters are never split by the cut), and merges never cross a word.
 
 * `train bytes n` learns up to `n` merges: count adjacent pairs inside words,
   merge the most frequent, ties to the smallest pair, so it is deterministic.
-* `encode` applies the merges in the order learned. That is the usual
-  "lowest-ranked pair first" rule, since a pair of rank `q` is built from tokens
-  older than `256 + q`.
+* `encode` runs the "lowest-ranked pair first" BPE loop of `LMProof.BpeCore`, the
+  same one the Hugging Face tokenizer below uses, with merge `r` at rank `r`.
+  That gives the ids of applying the merges in the order learned, since a pair
+  of rank `q` is built from tokens older than `256 + q`; `lmproof-tok` checks
+  the two agree on the corpus and on 200 random byte strings.
 * `decode` looks each token's bytes up in a table.
 
 `decode_encode : t.decode (t.encode bs) = bs` holds for every tokenizer and every
-byte string (axioms: `propext`, `Quot.sound`). A `Tokenizer` carries the proof
-that each merge only names tokens that already exist; `Tokenizer.ofMerges?`
-checks it when merges are loaded. Merges save as `merges.txt`, one `a b` pair
+byte string (axioms: `propext`, `Classical.choice`, `Quot.sound`; the second
+enters through `Std.HashMap`, which `encode` uses for the merge ranks). It rests on
+`BpeCore.flat_bpe` (a merge is made only if the merged token spells its parts)
+and on tokens `0 … 255` spelling their bytes. A `Tokenizer` also carries the
+proof that each merge only names tokens that already exist; `Tokenizer.ofMerges?`
+checks it when merges are loaded.
+
+`LMProof.BpeCore` holds what the two tokenizers share: `mergePair`, the BPE loop
+and its proof, cutting into pieces (`splitLens`) and concatenating encodings
+that may fail (`catMap`), with their proofs. Merges save as `merges.txt`, one `a b` pair
 of token ids per line.
 
 ```
