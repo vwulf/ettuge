@@ -35,7 +35,8 @@ characters are never split by the cut), and merges never cross a word.
 * `decode` looks each token's bytes up in a table.
 
 `decode_encode : t.decode (t.encode bs) = bs` holds for every tokenizer and every
-byte string (axioms: `propext`, `Classical.choice`, `Quot.sound`). It rests on
+byte string (axioms: `propext`, `Classical.choice`, `Quot.sound`; the second
+enters through `Std.HashMap`, which `encode` uses for the merge ranks). It rests on
 `BpeCore.flat_bpe` (a merge is made only if the merged token spells its parts)
 and on tokens `0 … 255` spelling their bytes. A `Tokenizer` also carries the
 proof that each merge only names tokens that already exist; `Tokenizer.ofMerges?`

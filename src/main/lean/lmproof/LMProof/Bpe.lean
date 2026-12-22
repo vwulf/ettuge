@@ -162,12 +162,10 @@ theorem flat_bytes (ms : List Merge) (w : List UInt8) : flat (tableFn ms) (w.map
 tokenizer and any input. -/
 theorem decode_encode (t : Tokenizer) (bs : List UInt8) : t.decode (t.encode bs) = bs := by
   have hw : ∀ w, flat (tableFn t.merges) (encodeWord (tableFn t.merges) (ranks t.merges) w) = w :=
-    fun w => by rw [encodeWord, flat_bpe, flat_bytes]
+    fun w => (flat_bpe _ _ _ _).trans (flat_bytes _ w)
   have h := flat_flatMap _ _ id hw (chunks bs)
-  have e : (chunks bs).flatMap id = bs := by
-    rw [← List.flatten_eq_flatMap]; exact flatten_chunks bs
-  rw [e] at h
-  exact h
+  have e : (chunks bs).flatMap id = bs := List.flatten_eq_flatMap.symm.trans (flatten_chunks bs)
+  exact h.trans e
 
 /-! ## Training -/
 
