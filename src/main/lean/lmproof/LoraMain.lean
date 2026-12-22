@@ -1,4 +1,5 @@
 import LMProof.Lora
+import LMProof.Check
 import LMProof.Hf
 import LMProof.Decode
 import LMProof.HfTokenizer
@@ -38,29 +39,8 @@ logits and adapter gradients of a seeded adapter, and the logits after PEFT's
 CPU, and shows a greedy continuation before and after the merge.
 -/
 
-open LMProof LMProof.Model LMProof.Lora LMProof.Bpe
+open LMProof LMProof.Model LMProof.Lora LMProof.Bpe LMProof.Check
 open LMProof.Train (Settings State batchAt evalLoss sameBits gradNorm)
-
-def fmt (x : Float) : String :=
-  let r := (Float.round (x * 10000)).toUInt64.toNat
-  s!"{r / 10000}.{(toString (10000 + r % 10000)).drop 1}"
-
-def randTokens (seed count vocab : Nat) : Array Nat := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 + 99⟩
-  let mut out := #[]
-  for _ in [0:count] do
-    let (x, g') := g.next
-    out := out.push (x % vocab.toUInt64).toNat
-    g := g'
-  return out
-
-def maxDiff (a b : FloatArray) : Float :=
-  (List.range (min a.size b.size)).foldl (fun m i => max m (a[i]! - b[i]!).abs) 0
-
-def maxAbs (a : FloatArray) : Float := a.foldl (fun m x => max m x.abs) 0
-
-def sameArr (a b : FloatArray) : Bool :=
-  a.size == b.size && (List.range a.size).all fun i => a[i]!.toBits == b[i]!.toBits
 
 /-! ## CI checks -/
 
@@ -94,13 +74,6 @@ def gradCheck (c : Config) (l : LoraConfig) (seed : Nat) : Float := Id.run do
       let an := g[pi]![j]!
       worst := max worst ((an - fd).abs / gmax)
   return worst
-
-def prepare (path : String) (merges : Nat) : IO (Tokenizer × Array Nat × Array Nat) := do
-  let bytes := (← IO.FS.readFile path).toUTF8.toList
-  let tok := train bytes merges
-  let ids := (tok.encode bytes).toArray
-  let cut := ids.size * 9 / 10
-  return (tok, ids.extract 0 cut, ids.extract cut ids.size)
 
 def checks (corpus newCorpus out : String) : IO UInt32 := do
   let mut failures := 0
@@ -143,7 +116,7 @@ def checks (corpus newCorpus out : String) : IO UInt32 := do
   IO.println s!"merge: merged model vs adapters, worst logit difference {sci mWorst} (relative); KV cache on merged weights {sci cacheWorst}"
   if mWorst > 1e-13 || cacheWorst > 1e-13 then IO.println "FAIL: merge"; failures := failures + 1
   -- 4. Fine-tuning: a small base trained briefly on one page, adapters on another.
-  let (tok, baseIds, _) ← prepare corpus 256
+  let (tok, baseIds, _) ← Check.corpus corpus 256
   let c : Config := { vocab := tok.vocabSize, dModel := 32, nLayers := 2, nHeads := 4, nKv := 2,
                       headDim := 8, ffn := 88 }
   let sb : Settings := { batch := 4, n := 16, steps := 60, warmup := 5 }
@@ -198,7 +171,7 @@ def baseConfig (vocab : Nat) : Config :=
   { vocab, dModel := 64, nLayers := 2, nHeads := 4, nKv := 2, headDim := 16, ffn := 176 }
 
 def demo (corpus out : String) (steps rank : Nat) : IO UInt32 := do
-  let (tok, _, baseVal) ← prepare "../../md/pl/lean-stack-why.md" 256
+  let (tok, _, baseVal) ← Check.corpus "../../md/pl/lean-stack-why.md" 256
   let c := baseConfig tok.vocabSize
   let ckpt := out ++ "/checkpoint.safetensors"
   let base := (← Train.load ckpt c { steps := 600 } tok).params

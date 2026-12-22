@@ -1,4 +1,5 @@
 import Std.Data.HashMap
+import LMProof.BpeCore
 
 /-!
 # A byte-level BPE tokenizer (Roadmap 6, pipeline step 1)
@@ -14,21 +15,25 @@ character remapping.
 * `train` learns merges from a corpus: count adjacent pairs inside words, merge the
   most frequent (ties go to the smallest pair, so training is deterministic),
   repeat.
-* `encode` applies the merges to each word in the order they were learned.
-  Applying them in order is the usual "lowest-ranked pair first" rule: a pair of
-  rank `q` is made of tokens older than `256 + q`, so once merge `r` has run no
-  pair of rank below `r` can appear again.
+* `encode` runs `LMProof.BpeCore.bpe` on each word, the "lowest-ranked pair
+  first" loop the Hugging Face tokenizer uses too, with merge `r` at rank `r`.
+  It gives the same ids as applying the merges in the order they were learned
+  (a pair of rank `q` is made of tokens older than `256 + q`, so once merge `r`
+  has run no pair of rank below `r` can appear again); `lmproof-tok` checks the
+  two agree on its corpus and on random bytes.
 * `decode` replaces every token by its bytes.
 
 **Proved** (`decode_encode`): for every tokenizer and every byte string,
-`decode (encode bs) = bs`. A tokenizer carries the proof that each merge only
-refers to tokens that already exist, and `Tokenizer.ofMerges?` checks that when
-merges are loaded from a file.
+`decode (encode bs) = bs`, from `BpeCore.flat_bpe` and the fact that tokens
+`0 … 255` spell their bytes. `Tokenizer.ofMerges?` also checks that each merge
+only refers to tokens that already exist when merges are loaded from a file.
 
 Core Lean only.
 -/
 
 namespace LMProof.Bpe
+
+open LMProof.BpeCore (mergePair flat bpe flat_bpe flat_flatMap utf8?)
 
 /-! ## Pre-splitting into words -/
 
@@ -67,32 +72,6 @@ theorem flatten_chunks (bs : List UInt8) : (chunks bs).flatten = bs := by
       · simp_all
       · simp only; split <;> simp_all
 
-/-! ## One merge -/
-
-/-- Replace every non-overlapping occurrence of `a, b`, left to right, by `c`. -/
-def mergePair (a b c : Nat) : List Nat → List Nat
-  | [] => []
-  | [x] => [x]
-  | x :: y :: rest =>
-    if x = a ∧ y = b then c :: mergePair a b c rest else x :: mergePair a b c (y :: rest)
-
-/-- The bytes of a list of tokens, given each token's bytes. -/
-def flat (tbl : Nat → List UInt8) (xs : List Nat) : List UInt8 := xs.flatMap tbl
-
-/-- A merge keeps the bytes the same, as long as `c` spells `a` then `b`. -/
-theorem flat_mergePair (tbl : Nat → List UInt8) (a b c : Nat) (h : tbl c = tbl a ++ tbl b)
-    (xs : List Nat) : flat tbl (mergePair a b c xs) = flat tbl xs := by
-  induction xs using mergePair.induct a b with
-  | case1 => rfl
-  | case2 => rfl
-  | case3 x y rest hxy ih =>
-    obtain ⟨rfl, rfl⟩ := hxy
-    simp_all [mergePair, flat]
-  | case4 x y rest hxy ih =>
-    simp only [mergePair, hxy, ite_false]
-    simp only [flat, List.flatMap_cons] at ih ⊢
-    rw [ih]
-
 /-! ## The tokenizer -/
 
 /-- A merge: the tokens `a` and `b`, side by side, become one. -/
@@ -122,45 +101,39 @@ def table (ms : List Merge) : Array (List UInt8) :=
   ms.foldl (fun acc m => acc.push (acc.getD m.a [] ++ acc.getD m.b []))
     ((List.range 256).map (fun i => [i.toUInt8])).toArray
 
-/-- Apply merges `r, r+1, …` to one word, in order. -/
-def applyMerges : Nat → List Merge → List Nat → List Nat
-  | _, [], xs => xs
-  | r, m :: ms, xs => applyMerges (r + 1) ms (mergePair m.a m.b (256 + r) xs)
+/-- The ranks of the merges: merge `r` joins `a, b` into token `256 + r` (the first
+merge of a pair wins if the list repeats one). -/
+def ranks (ms : List Merge) : Std.HashMap (Nat × Nat) (Nat × Nat) :=
+  (ms.zip (List.range ms.length)).foldl
+    (fun m (mg, r) => if m.contains (mg.a, mg.b) then m else m.insert (mg.a, mg.b) (r, 256 + r)) {}
 
-def Tokenizer.encodeWord (t : Tokenizer) (w : List UInt8) : List Nat :=
-  applyMerges 0 t.merges (w.map (·.toNat))
+/-- The bytes table of `table`, as a function. -/
+def tableFn (ms : List Merge) (i : Nat) : List UInt8 := (table ms).getD i []
+
+/-- One word: its bytes as tokens, then BPE (`tbl` and `rk` are the tokenizer's
+`tableFn` and `ranks`, built once per call to `encode`). -/
+def encodeWord (tbl : Nat → List UInt8) (rk : Std.HashMap (Nat × Nat) (Nat × Nat))
+    (w : List UInt8) : List Nat :=
+  bpe (fun a b => rk.get? (a, b)) tbl w.length (w.map (·.toNat))
 
 /-- Bytes to tokens. -/
 def Tokenizer.encode (t : Tokenizer) (bs : List UInt8) : List Nat :=
-  (chunks bs).flatMap t.encodeWord
+  let tbl := table t.merges
+  (chunks bs).flatMap (encodeWord (fun i => tbl.getD i []) (ranks t.merges))
 
 /-- Tokens to bytes. -/
 def Tokenizer.decode (t : Tokenizer) (xs : List Nat) : List UInt8 :=
-  flat (fun i => (table t.merges).getD i []) xs
+  let tbl := table t.merges
+  flat (fun i => tbl.getD i []) xs
 
 def Tokenizer.encodeString (t : Tokenizer) (s : String) : List Nat := t.encode s.toUTF8.toList
 
 /-- Tokens to text; bytes that are not valid UTF-8 (a cut in the middle of a
 character) come back as `none`. -/
 def Tokenizer.decodeString? (t : Tokenizer) (xs : List Nat) : Option String :=
-  String.fromUTF8? ⟨(t.decode xs).toArray⟩
+  utf8? (t.decode xs)
 
 /-! ## Round trip -/
-
-/-- What `decode` needs from the table, merge by merge. -/
-def Consistent (tbl : Nat → List UInt8) : Nat → List Merge → Prop
-  | _, [] => True
-  | r, m :: ms => tbl (256 + r) = tbl m.a ++ tbl m.b ∧ Consistent tbl (r + 1) ms
-
-theorem flat_applyMerges (tbl : Nat → List UInt8) :
-    ∀ (r : Nat) (ms : List Merge) (xs : List Nat), Consistent tbl r ms →
-      flat tbl (applyMerges r ms xs) = flat tbl xs
-  | _, [], _, _ => rfl
-  | r, m :: ms, xs, ⟨h, hs⟩ => by
-    rw [applyMerges, flat_applyMerges tbl (r + 1) ms _ hs, flat_mergePair tbl _ _ _ h]
-
-/-- The bytes table of `table`, as a function. -/
-def tableFn (ms : List Merge) (i : Nat) : List UInt8 := (table ms).getD i []
 
 /-- Folding pushes onto an array keeps the entries already there. -/
 theorem getD_foldl_push (ms : List Merge) (acc : Array (List UInt8)) (i : Nat)
@@ -174,61 +147,26 @@ theorem getD_foldl_push (ms : List Merge) (acc : Array (List UInt8)) (i : Nat)
     rw [ih _ (by simp; omega)]
     simp [Array.getD, Array.getElem_push, hi] <;> omega
 
-theorem size_foldl_push (ms : List Merge) (acc : Array (List UInt8)) :
-    (ms.foldl (fun acc m => acc.push (acc.getD m.a [] ++ acc.getD m.b [])) acc).size =
-      acc.size + ms.length := by
-  induction ms generalizing acc with
-  | nil => rfl
-  | cons m ms ih => simp only [List.foldl_cons, ih, Array.size_push, List.length_cons]; omega
-
-/-- The general form: folding the rest of the merges onto a table that already
-holds the first `r` merged tokens. -/
-theorem consistent_foldl (acc : Array (List UInt8)) :
-    ∀ (r : Nat) (ms : List Merge), acc.size = 256 + r → wf r ms = true →
-      Consistent
-        (fun i => (ms.foldl (fun acc m => acc.push (acc.getD m.a [] ++ acc.getD m.b [])) acc).getD i [])
-        r ms
-  | _, [], _, _ => trivial
-  | r, m :: ms, hs, hw => by
-    simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at hw
-    obtain ⟨⟨ha, hb⟩, hw⟩ := hw
-    let acc' := acc.push (acc.getD m.a [] ++ acc.getD m.b [])
-    have hs' : acc'.size = 256 + (r + 1) := by simp [acc', hs]; omega
-    refine ⟨?_, ?_⟩
-    · simp only [List.foldl_cons]
-      have h1 := getD_foldl_push ms acc' (256 + r) (by simp [acc', hs])
-      have h2 := getD_foldl_push ms acc' m.a (by simp [acc', hs]; omega)
-      have h3 := getD_foldl_push ms acc' m.b (by simp [acc', hs]; omega)
-      rw [h1, h2, h3]
-      have ha' : m.a < 256 + r + 1 := by omega
-      have hb' : m.b < 256 + r + 1 := by omega
-      simp [acc', Array.getD, Array.getElem_push, hs, ha, hb, ha', hb']
-    · exact consistent_foldl acc' (r + 1) ms hs' hw
-
-theorem consistent_table (t : Tokenizer) : Consistent (tableFn t.merges) 0 t.merges :=
-  consistent_foldl _ 0 t.merges (by simp) t.wf_merges
-
 /-- Bytes `0 … 255` decode to themselves. -/
 theorem tableFn_byte (ms : List Merge) (b : UInt8) : tableFn ms b.toNat = [b] := by
   unfold tableFn table
   rw [getD_foldl_push _ _ _ (by simp; exact b.toNat_lt)]
   simp [Array.getD, b.toNat_lt]
 
+theorem flat_bytes (ms : List Merge) (w : List UInt8) : flat (tableFn ms) (w.map (·.toNat)) = w := by
+  induction w with
+  | nil => rfl
+  | cons b w ih => simp_all [flat, tableFn_byte]
+
 /-- **Round trip**: decoding what was encoded gives back the same bytes, for any
 tokenizer and any input. -/
 theorem decode_encode (t : Tokenizer) (bs : List UInt8) : t.decode (t.encode bs) = bs := by
-  have hw : ∀ w : List UInt8, flat (tableFn t.merges) (t.encodeWord w) = w := by
-    intro w
-    rw [Tokenizer.encodeWord, flat_applyMerges _ 0 _ _ (consistent_table t)]
-    induction w with
-    | nil => rfl
-    | cons b w ih => simp_all [flat, tableFn_byte]
-  have e : t.decode (t.encode bs) = (chunks bs).flatMap fun w => flat (tableFn t.merges) (t.encodeWord w) := by
-    simp only [Tokenizer.decode, Tokenizer.encode, flat, List.flatMap_assoc]; rfl
-  rw [e]
-  simp only [hw]
-  have h := flatten_chunks bs
-  rw [List.flatten_eq_flatMap] at h
+  have hw : ∀ w, flat (tableFn t.merges) (encodeWord (tableFn t.merges) (ranks t.merges) w) = w :=
+    fun w => by rw [encodeWord, flat_bpe, flat_bytes]
+  have h := flat_flatMap _ _ id hw (chunks bs)
+  have e : (chunks bs).flatMap id = bs := by
+    rw [← List.flatten_eq_flatMap]; exact flatten_chunks bs
+  rw [e] at h
   exact h
 
 /-! ## Training -/

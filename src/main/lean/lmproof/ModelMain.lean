@@ -1,4 +1,5 @@
 import LMProof.Model
+import LMProof.Check
 
 /-!
 `lake exe lmproof-model`: checks on the A1 decoder.
@@ -15,19 +16,10 @@ import LMProof.Model
    query heads' slots of an `nKv = nHeads` model gives the same logits.
 -/
 
-open LMProof.Model ProofFormer.AD
+open LMProof.Model ProofFormer.AD LMProof.Check
 
 def tiny (nKv : Nat) : Config :=
   { vocab := 11, dModel := 8, nLayers := 2, nHeads := 4, nKv, headDim := 4, ffn := 12 }
-
-def tokens (seed count vocab : Nat) : Array Nat := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 + 99⟩
-  let mut out := #[]
-  for _ in [0:count] do
-    let (x, g') := g.next
-    out := out.push (x % vocab.toUInt64).toNat
-    g := g'
-  return out
 
 /-- Larger weights than `init`, so every path carries signal. -/
 def randParams (c : Config) (seed : Nat) : Params :=
@@ -36,8 +28,8 @@ def randParams (c : Config) (seed : Nat) : Params :=
 
 def gradCheck (c : Config) (seed : Nat) : IO Float := do
   let (batch, n) := (2, 5)
-  let ids := tokens seed (batch * n) c.vocab
-  let tgt := tokens (seed + 1) (batch * n) c.vocab
+  let ids := randTokens seed (batch * n) c.vocab
+  let tgt := randTokens (seed + 1) (batch * n) c.vocab
   let ps := randParams c seed
   let (_, g) := lossAndGrad c ps batch n ids tgt
   let h := 1e-5
@@ -69,7 +61,7 @@ def main : IO UInt32 := do
   let n := 7
   for seed in [0:20] do
     let ps := randParams c seed
-    let ids := tokens seed n c.vocab
+    let ids := randTokens seed n c.vocab
     let ids' := ids.set! (n - 1) ((ids[n - 1]! + 1) % c.vocab)
     let a := logits c ps 1 n ids
     let b := logits c ps 1 n ids'
@@ -131,7 +123,7 @@ def main : IO UInt32 := do
     let ps' := ps.mapIdx fun i a =>
       let nm := g.specs[i]!.1
       if nm.endsWith "k_proj.weight" || nm.endsWith "v_proj.weight" then dup a else a
-    let ids := tokens seed 6 g.vocab
+    let ids := randTokens seed 6 g.vocab
     let a := logits g ps 1 6 ids
     let b := logits m ps' 1 6 ids
     worstGqa := (List.range a.size).foldl (fun w i => max w ((a[i]! - b[i]!).abs)) worstGqa
