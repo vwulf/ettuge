@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import LMProof.HfJson
 import LMProof.Model
 import LMProof.Safetensors
 
@@ -19,14 +20,10 @@ open LMProof.Model
 open Lean (Json)
 
 def config (j : Json) : Except String Config := do
-  let arch ← (j.getObjVal? "architectures" >>= Json.getArr?)
-  if arch.toList.map (·.getStr?.toOption) != [some "LlamaForCausalLM"] then
-    throw s!"architectures {j.getObjVal? "architectures" |>.toOption |>.map (·.compress)}, expected LlamaForCausalLM"
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let num (k : String) : Except String Float := do
-    let n ← (j.getObjVal? k >>= Json.getNum?).mapError (s!"{k}: " ++ ·)
-    return n.toFloat
-  let flag (k : String) (dflt : Bool) : Bool := ((j.getObjVal? k >>= Json.getBool?).toOption).getD dflt
+  HfJson.expectArch j "LlamaForCausalLM"
+  let nat := HfJson.nat j
+  let num := HfJson.num j
+  let flag := HfJson.flag j
   if flag "attention_bias" false || flag "mlp_bias" false then throw "biases are not supported"
   if let .ok s := j.getObjVal? "rope_scaling" then
     if !s.isNull then throw s!"rope_scaling {s.compress} is not supported"
@@ -43,10 +40,7 @@ def config (j : Json) : Except String Config := do
   if !c.ok then throw s!"inconsistent sizes {repr c}"
   return c
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 /-- The weights of `c`, by name and shape, from a safetensors file. -/
 def weights (c : Config) (f : Safetensors.File) : Except String Params :=

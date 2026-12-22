@@ -62,7 +62,7 @@ instance evoOps : Lower.EvoOps (Except String) FloatArray where
 
 /-- `Lower.blockEvo` as launches. -/
 def evoFwd : BackendCheck.EvoFwd := fun ws n s z => do
-  let get := fun nm => ((ws.find? (·.1 == nm)).map (·.2.2)).getD .empty
+  let get := BackendCheck.lookup ws
   IO.ofExcept (blockEvo (m := Except String) LMProof.Evoformer.esmfold get n s z)
 
 end LMProof.Tile

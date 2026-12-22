@@ -96,7 +96,6 @@ def main : IO UInt32 := do
   IO.println s!"the gated delta rule on 30 random heads: chunked (dense steps) vs token by token (rank-one updates): {sci worstH} (relative)"
   if !(worstH < 1e-12) then IO.println "FAIL: delta rule"; failures := failures + 1
   -- 4a: the lowering on the reference instance, random models.
-  let sameArr := fun (a b : FloatArray) => a.size == b.size && (Array.range a.size).all fun i => a[i]!.toBits == b[i]!.toBits
   let mut lowerRand := true
   for seed in [0:6] do
     let c := tinyQwen seed
@@ -112,15 +111,10 @@ def main : IO UInt32 := do
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
     let c ← Qwen35.loadConfig s!"{dir}/config.json"
     let t0 ← IO.monoMsNow
-    let file ← Safetensors.load s!"{dir}/model.safetensors"
-    for (nm, shape) in c.specs do
-      match file.get? nm with
-      | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-      | none => throw (IO.userError s!"{dir}: missing {nm}")
-    let w := fun nm => ((file.get? nm).map (·.data)).getD .empty
+    let w ← Safetensors.loadWeights s!"{dir}/model.safetensors" c.specs
     let tLoad := (← IO.monoMsNow) - t0
     let fx ← Safetensors.load "test/qwen35.safetensors"
-    let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+    let get := fx.data
     let want := (get "ids").data.map (·.toUInt64.toNat)
     let tok ← HfTokenizer.load s!"{dir}/tokenizer.json"
     let ids := ((tok.encode "The Lean theorem prover is").getD []).toArray

@@ -92,14 +92,9 @@ def main : IO UInt32 := do
   let dir := ".lake/vittiny"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
     let c ← Vit.loadConfig s!"{dir}/config.json"
-    let file ← Safetensors.load s!"{dir}/model.safetensors"
-    for (nm, shape) in c.specs do
-      match file.get? nm with
-      | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-      | none => throw (IO.userError s!"{dir}: missing {nm}")
-    let w := fun nm => ((file.get? nm).map (·.data)).getD .empty
+    let w ← Safetensors.loadWeights s!"{dir}/model.safetensors" c.specs
     let fx ← Safetensors.load "test/vittiny.safetensors"
-    let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+    let get := fx.data
     let px := normalize (get "pixels")
     let t0 ← IO.monoMsNow
     let emb := embed c w 1 px

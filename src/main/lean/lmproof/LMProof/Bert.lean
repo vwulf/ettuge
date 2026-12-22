@@ -1,3 +1,4 @@
+import LMProof.HfJson
 import LMProof.Kernels
 import LMProof.Hf
 import Std.Data.HashMap
@@ -257,11 +258,6 @@ def dense (rows o i : Nat) (x W b : FloatArray) : FloatArray := Id.run do
     for j in [0:o] do out := out.push (y[r * o + j]! + b[j]!)
   return out
 
-def mapArr (f : Float → Float) (a : FloatArray) : FloatArray := Id.run do
-  let mut out := FloatArray.emptyWithCapacity a.size
-  for v in a do out := out.push (f v)
-  return out
-
 /-- Bidirectional multi-head attention over `batch` sequences of `n` tokens
 (every token sees every token of its sequence): softmax of `q kᵀ/√hd`, `@ v`. -/
 def attention (batch n H hd : Nat) (q k v : FloatArray) : FloatArray := Id.run do
@@ -357,12 +353,12 @@ open Lean (Json)
 /-- A BERT `config.json` (`model_type` `bert`, `gelu` activation, absolute
 positions). -/
 def config (j : Json) : Except String Config := do
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let str (k : String) : Option String := (j.getObjVal? k >>= Json.getStr?).toOption
-  if str "model_type" != some "bert" then throw "expected model_type bert"
+  let nat := HfJson.nat j
+  let str := HfJson.str? j
+  HfJson.expectType j "bert"
   if (str "hidden_act").getD "gelu" != "gelu" then throw "only the erf GELU is supported"
   if (str "position_embedding_type").getD "absolute" != "absolute" then throw "only absolute positions"
-  let eps := ((j.getObjVal? "layer_norm_eps" >>= Json.getNum?).toOption.map (·.toFloat)).getD 1e-12
+  let eps := HfJson.numD j "layer_norm_eps" 1e-12
   let vocab ← nat "vocab_size"
   let dModel ← nat "hidden_size"
   let nLayers ← nat "num_hidden_layers"
@@ -374,10 +370,7 @@ def config (j : Json) : Except String Config := do
   if c.dModel % c.nHeads != 0 then throw "hidden_size is not a multiple of the heads"
   return c
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 /-! ## WordPiece -/
 

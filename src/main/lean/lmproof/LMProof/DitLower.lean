@@ -70,37 +70,33 @@ def unpatchRows (C Gh Gw p : Nat) : Array Nat := Id.run do
 
 variable [Monad m] [Ops m T] [EncOps m T] [MlaOps m T] [VitOps m T] [MambaOps m T] [DitOps m T]
 
-/-- `x Wᵀ + b`, the weights named `nm.weight`, `nm.bias`. -/
-def ditLin (w : String → T) (nm : String) (rows o i : Nat) (x : T) : m T := do
-  EncOps.bias rows o (← Ops.linear rows o i (w (nm ++ ".weight")) x) (w (nm ++ ".bias"))
-
 /-- One joint block (`Dit.block`); `sc = SiLU(c)`. -/
 def ditBlock (c : Dit.Config) (w : String → T) (i n mt : Nat) (last : Bool) (sc x e : T) : m (T × T) := do
   let D := c.dim
   let p := s!"transformer_blocks.{i}."
-  let mo ← ditLin w (p ++ "norm1.linear") 1 (6 * D) D sc
+  let mo ← linearB w (p ++ "norm1.linear") 1 (6 * D) D sc
   let ch (k : Nat) : m T := MlaOps.narrow 1 (6 * D) (k * D) D mo
   let nx ← DitOps.modulate n D x (← ch 1) (← ch 0)
   let wc := if last then 2 * D else 6 * D
-  let mc ← ditLin w (p ++ "norm1_context.linear") 1 wc D sc
+  let mc ← linearB w (p ++ "norm1_context.linear") 1 wc D sc
   let cc (k : Nat) : m T := MlaOps.narrow 1 wc (k * D) D mc
   let ne ← if last then DitOps.modulate mt D e (← cc 0) (← cc 1)
     else DitOps.modulate mt D e (← cc 1) (← cc 0)
   let a := p ++ "attn."
   let both (img txt : String) : m T := do
-    VitOps.catRows n mt D (← ditLin w (a ++ img) n D D nx) (← ditLin w (a ++ txt) mt D D ne)
+    VitOps.catRows n mt D (← linearB w (a ++ img) n D D nx) (← linearB w (a ++ txt) mt D D ne)
   let q ← both "to_q" "add_q_proj"
   let k ← both "to_k" "add_k_proj"
   let v ← both "to_v" "add_v_proj"
   let att ← EncOps.attentionBi 1 (n + mt) c.nHeads c.headDim q k v
-  let ax ← ditLin w (a ++ "to_out.0") n D D (← Ops.embed D (Array.range n) att)
+  let ax ← linearB w (a ++ "to_out.0") n D D (← Ops.embed D (Array.range n) att)
   let x ← DitOps.gated n D x (← ch 2) ax
   let ff (nm : String) (rows : Nat) (h : T) : m T := do
-    ditLin w (nm ++ ".net.2") rows D (4 * D)
-      (← DitOps.geluTanh (← ditLin w (nm ++ ".net.0.proj") rows (4 * D) D h))
+    linearB w (nm ++ ".net.2") rows D (4 * D)
+      (← DitOps.geluTanh (← linearB w (nm ++ ".net.0.proj") rows (4 * D) D h))
   let x ← DitOps.gated n D x (← ch 5) (← ff (p ++ "ff") n (← DitOps.modulate n D x (← ch 4) (← ch 3)))
   if last then return (x, e)
-  let ae ← ditLin w (a ++ "to_add_out") mt D D (← Ops.embed D ((Array.range mt).map (n + ·)) att)
+  let ae ← linearB w (a ++ "to_add_out") mt D D (← Ops.embed D ((Array.range mt).map (n + ·)) att)
   let e ← DitOps.gated mt D e (← cc 2) ae
   let e ← DitOps.gated mt D e (← cc 5) (← ff (p ++ "ff_context") mt (← DitOps.modulate mt D e (← cc 4) (← cc 3)))
   return (x, e)
@@ -115,21 +111,21 @@ def forwardDit (c : Dit.Config) (w : String → T) (H W mt : Nat) (x temb ctx po
   let n := g.N
   let te := "time_text_embed.timestep_embedder."
   let tx := "time_text_embed.text_embedder."
-  let ta ← ditLin w (te ++ "linear_2") 1 D D (← MambaOps.silu (← ditLin w (te ++ "linear_1") 1 D 256 temb))
-  let tb ← ditLin w (tx ++ "linear_2") 1 D D
-    (← MambaOps.silu (← ditLin w (tx ++ "linear_1") 1 D c.pooledDim pooled))
+  let ta ← linearB w (te ++ "linear_2") 1 D D (← MambaOps.silu (← linearB w (te ++ "linear_1") 1 D 256 temb))
+  let tb ← linearB w (tx ++ "linear_2") 1 D D
+    (← MambaOps.silu (← linearB w (tx ++ "linear_1") 1 D c.pooledDim pooled))
   let cond ← Ops.add ta tb
   let sc ← MambaOps.silu cond
   let toks ← VitOps.view n g.F (← Ops.embed p (patchRows g 1) x)
-  let mut h ← Ops.add (← ditLin w "pos_embed.proj" n D g.F toks)
+  let mut h ← Ops.add (← linearB w "pos_embed.proj" n D g.F toks)
     (← Ops.embed D (posRows c g.Gh g.Gw) (w "pos_embed.pos_embed"))
-  let mut e ← ditLin w "context_embedder" mt D c.jointDim ctx
+  let mut e ← linearB w "context_embedder" mt D c.jointDim ctx
   for i in [0:c.nLayers] do
     let (h', e') ← ditBlock c w i n mt (i + 1 == c.nLayers) sc h e
     h := h'
     e := e'
-  let mo ← ditLin w "norm_out.linear" 1 (2 * D) D sc
-  let y ← ditLin w "proj_out" n (p * p * c.outC) D
+  let mo ← linearB w "norm_out.linear" 1 (2 * D) D sc
+  let y ← linearB w "proj_out" n (p * p * c.outC) D
     (← DitOps.modulate n D h (← MlaOps.narrow 1 (2 * D) 0 D mo) (← MlaOps.narrow 1 (2 * D) D D mo))
   let yt ← MlaOps.transpose (n * p * p) c.outC (← VitOps.view (n * p * p) c.outC y)
   let rows ← Ops.embed p (unpatchRows c.outC g.Gh g.Gw p) (← VitOps.view (c.outC * n * p) p yt)
@@ -145,7 +141,7 @@ def guidedDit (c : Dit.Config) (w : String → T) (H W mt : Nat) (g : Float) (x 
 instance referenceDit : DitOps Id FloatArray where
   modulate rows d x s sh := Dit.modulate rows d x s sh
   gated rows d x g y := Dit.gated rows d x g y
-  geluTanh x := Bert.mapArr Dit.geluTanh x
+  geluTanh x := Model.mapArr Dit.geluTanh x
 
 /-- `Dit.forward` through the lowering on arrays (the reference instances). -/
 def referenceDitForward (c : Dit.Config) (w : String → FloatArray) (H W : Nat) (x : FloatArray) (t : Float)

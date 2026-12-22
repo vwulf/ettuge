@@ -74,18 +74,17 @@ def forwardVit (c : Vit.Config) (w : String → T) (batch : Nat) (pixels : T) : 
   for i in [0:c.nLayers] do
     let p := s!"vit.encoder.layer.{i}."
     let lin (nm : String) (o inp : Nat) (h : T) : m T := do
-      EncOps.bias rows o (← Ops.linear rows o inp (w (p ++ nm ++ ".weight")) h) (w (p ++ nm ++ ".bias"))
-    let h ← EncOps.layerNorm c.eps rows d x (w (p ++ "layernorm_before.weight")) (w (p ++ "layernorm_before.bias"))
+      linearB w (p ++ nm) rows o inp h
+    let h ← layerNormB c.eps w (p ++ "layernorm_before") rows d x
     let q ← lin "attention.attention.query" d d h
     let k ← lin "attention.attention.key" d d h
     let v ← lin "attention.attention.value" d d h
     x ← Ops.add (← lin "attention.output.dense" d d (← EncOps.attentionBi batch n c.nHeads c.headDim q k v)) x
-    let h ← EncOps.layerNorm c.eps rows d x (w (p ++ "layernorm_after.weight")) (w (p ++ "layernorm_after.bias"))
+    let h ← layerNormB c.eps w (p ++ "layernorm_after") rows d x
     x ← Ops.add (← lin "output.dense" d c.ffn (← EncOps.gelu (← lin "intermediate.dense" c.ffn d h))) x
-  let y ← EncOps.layerNorm c.eps rows d x (w "vit.layernorm.weight") (w "vit.layernorm.bias")
+  let y ← layerNormB c.eps w "vit.layernorm" rows d x
   let cls ← Ops.embed d ((Array.range batch).map (· * n)) y
-  EncOps.bias batch c.labels.size (← Ops.linear batch c.labels.size d (w "classifier.weight") cls)
-    (w "classifier.bias")
+  linearB w "classifier" batch c.labels.size d cls
 
 instance referenceVit : VitOps Id FloatArray where
   catRows _ _ _ a b := ⟨a.data ++ b.data⟩

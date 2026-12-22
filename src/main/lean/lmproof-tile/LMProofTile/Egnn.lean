@@ -42,7 +42,7 @@ instance egnnOps : Lower.EgnnOps (Except String) FloatArray where
 
 /-- `Lower.forwardEgnn` as launches. -/
 def egnnFwd : BackendCheck.EgnnFwd := fun ws na nv xa pa xv pv aa => do
-  let get := fun nm => ((ws.find? (·.1 == nm)).map (·.2.2)).getD .empty
+  let get := BackendCheck.lookup ws
   let o ← IO.ofExcept (forwardEgnn (m := Except String) LMProof.Egnn.apholo get na nv xa pa xv pv aa)
   return { segmentation := o.segmentation, posV := o.posV, xV := o.xV, confidence := o.confidence }
 

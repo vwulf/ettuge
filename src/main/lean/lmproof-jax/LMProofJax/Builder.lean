@@ -1,3 +1,4 @@
+import Std.Data.HashMap
 /-!
 # Building StableHLO programs from Lean
 
@@ -87,6 +88,17 @@ def arg (s : List Nat) (data : FloatArray) : B Val := do
 
 def record (out : Val) (how : Rec) (inputs : List Val) : B Unit :=
   modify fun st => { st with tape := st.tape.push ⟨out, how, inputs⟩ }
+
+/-- Record `v` as a result with no gradient rule: `what` runs forward only. -/
+def noGradAs (what : String) (v : Val) : B Val := do
+  record v (.noGrad what) []
+  return v
+
+/-- Every weight as a program argument, in order, looked up by name. -/
+def argsOf (ws : Array (String × List Nat × FloatArray)) : B (String → Val) := do
+  let mut vs : Std.HashMap String Val := {}
+  for (nm, shape, v) in ws do vs := vs.insert nm (← arg shape v)
+  return fun nm => vs.getD nm default
 
 /-! ## Operations -/
 

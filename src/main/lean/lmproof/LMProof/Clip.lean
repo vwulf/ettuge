@@ -1,3 +1,4 @@
+import LMProof.HfJson
 import LMProof.Vit
 
 /-!
@@ -113,7 +114,7 @@ def layers (t : Tower) (w : String → FloatArray) (pre : String) (batch n : Nat
       else Bert.attention batch n t.nHeads t.headDim q k v
     x := ProofFormer.AD.addArr (lin "self_attn.out_proj" d d a) x
     let h := Bert.layerNorm t.eps rows d x (w (p ++ "layer_norm2.weight")) (w (p ++ "layer_norm2.bias"))
-    x := ProofFormer.AD.addArr (lin "mlp.fc2" d t.ffn (Bert.mapArr (act t) (lin "mlp.fc1" t.ffn d h))) x
+    x := ProofFormer.AD.addArr (lin "mlp.fc2" d t.ffn (Model.mapArr (act t) (lin "mlp.fc1" t.ffn d h))) x
   return x
 
 /-- `x Wᵀ` (no bias). -/
@@ -185,7 +186,7 @@ def normRows (rows d : Nat) (x : FloatArray) : FloatArray := Id.run do
 /-- Logits of `nt` captions against `ni` pictures, `nt × ni`:
 `exp(logit_scale)` times the normalised embeddings' dot products. -/
 def logitsPerText (scale : Float) (nt ni dim : Nat) (txt img : FloatArray) : FloatArray :=
-  Bert.mapArr (· * Float.exp scale) (matNT nt ni dim (normRows nt dim txt) (normRows ni dim img))
+  Model.mapArr (· * Float.exp scale) (matNT nt ni dim (normRows nt dim txt) (normRows ni dim img))
 
 /-- Mean cross-entropy of the rows of an `n × n` matrix against the diagonal. -/
 def ceRows (n : Nat) (S : Nat → Nat → Float) : Float := Id.run do
@@ -234,7 +235,7 @@ def tower (j : Json) (what : String) : Except String Tower := do
   let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{what}.{k}: " ++ ·)
   let actName := ((j.getObjVal? "hidden_act" >>= Json.getStr?).toOption).getD "quick_gelu"
   if actName != "gelu" && actName != "quick_gelu" then throw s!"{what}: activation {actName}"
-  let eps := ((j.getObjVal? "layer_norm_eps" >>= Json.getNum?).toOption.map (·.toFloat)).getD 1e-5
+  let eps := HfJson.numD j "layer_norm_eps" 1e-5
   let dModel ← nat "hidden_size"
   let nLayers ← nat "num_hidden_layers"
   let nHeads ← nat "num_attention_heads"
@@ -244,12 +245,12 @@ def tower (j : Json) (what : String) : Except String Tower := do
 /-- A CLIP `config.json` (`model_type` `clip`) and `preprocessor_config.json`
 (the per-channel mean and std). -/
 def config (j pre : Json) : Except String Config := do
-  if (j.getObjVal? "model_type" >>= Json.getStr?).toOption != some "clip" then throw "expected model_type clip"
+  HfJson.expectType j "clip"
   let tj ← (j.getObjVal? "text_config").mapError ("text_config: " ++ ·)
   let vj ← (j.getObjVal? "vision_config").mapError ("vision_config: " ++ ·)
   let text ← tower tj "text_config"
   let vision ← tower vj "vision_config"
-  let nat (o : Json) (k : String) : Except String Nat := (o.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
+  let nat := HfJson.nat
   let vocab ← nat tj "vocab_size"
   let maxPos ← nat tj "max_position_embeddings"
   let imageSize ← nat vj "image_size"

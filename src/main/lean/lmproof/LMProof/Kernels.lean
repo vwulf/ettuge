@@ -164,6 +164,15 @@ def attentionRows (batch n nh nkv hd : Nat) (Q K V : FloatArray) : FloatArray ×
 
 def sigmoid (x : Float) : Float := 1 / (1 + Float.exp (-x))
 
+def silu (x : Float) : Float := x * sigmoid x
+
+/-- `f` on every entry. -/
+def mapArr (f : Float → Float) (a : FloatArray) : FloatArray := ⟨a.data.map f⟩
+
+/-- `f` on matching entries of `a` and `b` (as long as `a`). -/
+def zipArr (f : Float → Float → Float) (a b : FloatArray) : FloatArray :=
+  ⟨(Array.range a.size).map fun k => f a[k]! b[k]!⟩
+
 /-- `silu(g) ⊙ u`, entrywise. -/
 def swigluArr (G U : FloatArray) : FloatArray := Id.run do
   let mut y := FloatArray.emptyWithCapacity G.size

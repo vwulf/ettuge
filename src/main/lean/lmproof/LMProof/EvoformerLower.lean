@@ -51,28 +51,21 @@ def evoWeights (c : Evoformer.Config) (w : String → FloatArray) : Array (Strin
 
 variable [Monad m] [Ops m T] [EncOps m T] [MlaOps m T] [DeltaOps m T] [EvoOps m T]
 
-/-- `x Wᵀ + b` for `nm`. -/
-def evoLin (w : String → T) (nm : String) (rows o i : Nat) (x : T) : m T := do
-  EncOps.bias rows o (← Ops.linear rows o i (w s!"{nm}.weight") x) (w s!"{nm}.bias")
-
-def evoLn (w : String → T) (nm : String) (rows d : Nat) (x : T) : m T :=
-  EncOps.layerNorm Evoformer.eps rows d x (w s!"{nm}.weight") (w s!"{nm}.bias")
-
 def evoMlp (w : String → T) (nm : String) (rows d : Nat) (x : T) : m T := do
-  let h ← EvoOps.relu (← evoLin w s!"{nm}.mlp.1" rows (4 * d) d (← evoLn w s!"{nm}.mlp.0" rows d x))
-  Ops.add x (← evoLin w s!"{nm}.mlp.3" rows d (4 * d) h)
+  let h ← EvoOps.relu (← linearB w s!"{nm}.mlp.1" rows (4 * d) d (← layerNormB Evoformer.eps w s!"{nm}.mlp.0" rows d x))
+  Ops.add x (← linearB w s!"{nm}.mlp.3" rows d (4 * d) h)
 
 /-- The rows of the transposed pair state. -/
 def pairT (n : Nat) : Array Nat := (Array.range (n * n)).map fun r => (r % n) * n + r / n
 
 def evoTriMul (w : String → T) (nm : String) (n C : Nat) (outgoing : Bool) (z : T) : m T := do
   let P := n * n
-  let zn ← evoLn w s!"{nm}.layer_norm_in" P C z
+  let zn ← layerNormB Evoformer.eps w s!"{nm}.layer_norm_in" P C z
   let gp (g p : String) : m T := do
-    DeltaOps.sigmoidMul (← evoLin w s!"{nm}.{p}" P C C zn) (← evoLin w s!"{nm}.{g}" P C C zn)
+    DeltaOps.sigmoidMul (← linearB w s!"{nm}.{p}" P C C zn) (← linearB w s!"{nm}.{g}" P C C zn)
   let x ← EvoOps.triProduct n C outgoing (← gp "linear_a_g" "linear_a_p") (← gp "linear_b_g" "linear_b_p")
-  let y ← evoLin w s!"{nm}.linear_z" P C C (← evoLn w s!"{nm}.layer_norm_out" P C x)
-  DeltaOps.sigmoidMul y (← evoLin w s!"{nm}.linear_g" P C C zn)
+  let y ← linearB w s!"{nm}.linear_z" P C C (← layerNormB Evoformer.eps w s!"{nm}.layer_norm_out" P C x)
+  DeltaOps.sigmoidMul y (← linearB w s!"{nm}.linear_g" P C C zn)
 
 def evoTriAtt (w : String → T) (nm : String) (c : Evoformer.Config) (n : Nat) (starting : Bool) (z : T) : m T := do
   let C := c.pairDim
@@ -80,13 +73,13 @@ def evoTriAtt (w : String → T) (nm : String) (c : Evoformer.Config) (n : Nat) 
   let D := c.pairHead
   let P := n * n
   let z ← if starting then pure z else Ops.embed C (pairT n) z
-  let x ← evoLn w s!"{nm}.layer_norm" P C z
+  let x ← layerNormB Evoformer.eps w s!"{nm}.layer_norm" P C z
   let tb ← Ops.linear P H C (w s!"{nm}.linear.weight") x
   let q ← Ops.linear P (H * D) C (w s!"{nm}.mha.linear_q.weight") x
   let k ← Ops.linear P (H * D) C (w s!"{nm}.mha.linear_k.weight") x
   let v ← Ops.linear P (H * D) C (w s!"{nm}.mha.linear_v.weight") x
   let o ← EvoOps.attendBias n n H D (1 / Float.sqrt D.toFloat) q k v tb
-  let y ← evoLin w s!"{nm}.mha.linear_o" P C (H * D) (← DeltaOps.sigmoidMul o (← evoLin w s!"{nm}.mha.linear_g" P (H * D) C x))
+  let y ← linearB w s!"{nm}.mha.linear_o" P C (H * D) (← DeltaOps.sigmoidMul o (← linearB w s!"{nm}.mha.linear_g" P (H * D) C x))
   if starting then pure y else Ops.embed C (pairT n) y
 
 /-- `Evoformer.block`: the residue state `n × seqDim`, the pair state `(n·n) × pairDim`. -/
@@ -96,21 +89,21 @@ def blockEvo (c : Evoformer.Config) (w : String → T) (n : Nat) (s z : T) : m (
   let P := n * n
   let H := S / c.seqHead
   let D := c.seqHead
-  let bias ← Ops.linear P H C (w "pair_to_sequence.linear.weight") (← evoLn w "pair_to_sequence.layernorm" P C z)
-  let y ← evoLn w "layernorm_1" n S s
+  let bias ← Ops.linear P H C (w "pair_to_sequence.linear.weight") (← layerNormB Evoformer.eps w "pair_to_sequence.layernorm" P C z)
+  let y ← layerNormB Evoformer.eps w "layernorm_1" n S s
   let q ← Ops.linear n S S (w "seq_attention.q.weight") y
   let k ← Ops.linear n S S (w "seq_attention.k.weight") y
   let v ← Ops.linear n S S (w "seq_attention.v.weight") y
   let att ← EvoOps.attendBias 1 n H D (Float.pow D.toFloat (-0.5)) q k v bias
-  let gated ← DeltaOps.sigmoidMul att (← evoLin w "seq_attention.g_proj" n S S y)
-  let s ← Ops.add s (← evoLin w "seq_attention.o_proj" n S S gated)
+  let gated ← DeltaOps.sigmoidMul att (← linearB w "seq_attention.g_proj" n S S y)
+  let s ← Ops.add s (← linearB w "seq_attention.o_proj" n S S gated)
   let s ← evoMlp w "mlp_seq" n S s
-  let p ← evoLin w "sequence_to_pair.proj" n C S (← evoLn w "sequence_to_pair.layernorm" n S s)
+  let p ← linearB w "sequence_to_pair.proj" n C S (← layerNormB Evoformer.eps w "sequence_to_pair.layernorm" n S s)
   let half := C / 2
   let qj ← Ops.embed half ((Array.range P).map (· % n)) (← MlaOps.narrow n C 0 half p)
   let ki ← Ops.embed half ((Array.range P).map (· / n)) (← MlaOps.narrow n C half half p)
   let pq ← MlaOps.concat P half half (← EvoOps.mul qj ki) (← Ops.add qj (← Ops.scale (-1) ki))
-  let mut z ← Ops.add z (← evoLin w "sequence_to_pair.o_proj" P C C pq)
+  let mut z ← Ops.add z (← linearB w "sequence_to_pair.o_proj" P C C pq)
   z ← Ops.add z (← evoTriMul w "tri_mul_out" n C true z)
   z ← Ops.add z (← evoTriMul w "tri_mul_in" n C false z)
   z ← Ops.add z (← evoTriAtt w "tri_att_start" c n true z)
@@ -119,8 +112,8 @@ def blockEvo (c : Evoformer.Config) (w : String → T) (n : Nat) (s z : T) : m (
   return (s, z)
 
 instance referenceEvo : EvoOps Id FloatArray where
-  mul := Evoformer.zipArr (· * ·)
-  relu := Bert.mapArr (fun t => max t 0)
+  mul := Model.zipArr (· * ·)
+  relu := Model.mapArr (fun t => max t 0)
   attendBias G n H D scale q k v bias := Id.run do
     let W := H * D
     let mut out := FloatArray.emptyWithCapacity (G * n * W)
