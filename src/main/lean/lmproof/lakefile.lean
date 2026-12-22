@@ -46,3 +46,9 @@ runs the resume and loss checks CI uses. -/
 @[default_target]
 lean_exe «lmproof-train» where
   root := `TrainMain
+
+/-- Loads a Hugging Face tokenizer.json (SmolLM2's by default, from
+`scripts/fetch-smollm2.sh`) and matches ids recorded from `tokenizers`. -/
+@[default_target]
+lean_exe «lmproof-hf-tok» where
+  root := `HfTokMain

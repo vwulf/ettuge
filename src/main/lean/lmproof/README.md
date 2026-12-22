@@ -9,6 +9,7 @@ in Lean and checked, starting on CPU.
 | safetensors read and write | `LMProof.Safetensors` | tested (`lmproof-st`), against files from Python's `safetensors` both ways |
 | A1 decoder: RMSNorm, RoPE, GQA, SwiGLU | `LMProof.Model` | tested (`lmproof-model`): gradients vs finite differences, causality, RoPE, RMSNorm, GQA |
 | Training on CPU, checkpoint and resume | `LMProof.Train` | tested (`lmproof-train --check`): resume is bit for bit the uninterrupted run |
+| Hugging Face `tokenizer.json` (GPT-2-style byte-level BPE) | `LMProof.HfTokenizer` | round trip **proved** (`decode_encode`); ids identical to `tokenizers` on SmolLM2's (`lmproof-hf-tok`) |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -142,3 +143,36 @@ checkpoints for another model, other settings or another tokenizer are refused.
 `lmproof-train --steps 600 --resume out/checkpoint.safetensors --logits out/logits.safetensors`
 and the script agree to 8.9e-15 on 23 tokens (logits up to 9.9). Run by hand;
 loading a real public checkpoint and matching PyTorch is pipeline step 2.
+
+## Hugging Face tokenizers (pipeline step 2)
+
+`LMProof.HfTokenizer.load` reads a `tokenizer.json` of the GPT-2 family (a
+byte-level BPE vocabulary and ranked merges) and encodes as the `tokenizers`
+library does: special tokens are cut out first, then the `Digits` pre-tokenizer
+(when the file has it), then GPT-2's pre-split regex
+`'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+`, written
+out by hand, then lowest-rank-first BPE on each piece's bytes. `\p{L}` and `\p{N}`
+come from `LMProof.Unicode`, range tables generated from Unicode 15.1 by
+`scripts/gen-unicode.py`.
+
+**Proved** (`decode_encode`, axioms `propext`, `Classical.choice`, `Quot.sound`):
+whenever `encode` succeeds, `decode` returns the text's UTF-8 bytes, for any
+`tokenizer.json`. The pre-tokenizers only choose where to cut, and cutting loses
+nothing; a merge is made only if the merged token spells its two parts, checked
+against the vocabulary as it runs, so the theorem needs no assumption about the
+file. Encoding fails only on a byte the vocabulary lacks (SmolLM2's has 235 of
+the 256 single bytes; the missing ones are control bytes).
+
+**Tested**: that the ids are the ones `tokenizers` gives. `scripts/fetch-smollm2.sh`
+downloads SmolLM2-135M's `tokenizer.json` (Apache 2.0, pinned revision and
+SHA-256), and `lake exe lmproof-hf-tok` compares with `test/smollm2-tokens.json`,
+ids recorded from `tokenizers` 0.23.3 for 20 texts: English, contractions,
+numbers, whitespace runs, code, Kannada, Devanagari, Tamil, Telugu, Malayalam,
+Japanese, emoji, special tokens inside text. All identical, and all decode back.
+By hand, on 110 files of this repository (CS essays, Kannada pages, Lean sources;
+651,527 tokens), the ids are identical too, encoded in 3.7 s:
+
+```
+python3 -I scripts/make-hf-fixtures.py files /tmp/ids.json FILE...
+lake exe lmproof-hf-tok .lake/smollm2/tokenizer.json /tmp/ids.json
+```
