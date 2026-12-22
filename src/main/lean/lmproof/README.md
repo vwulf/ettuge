@@ -24,6 +24,10 @@ in Lean and checked, starting on CPU.
 | Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers`; lowered to libtorch, XLA and tileproof (chunked kernels), its first 4 layers within 2.2e-15 of PyTorch on each |
 | Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32; on libtorch, XLA and tileproof (`LMProof.DitLower`) to 1e-14, and trained on libtorch's autograd |
 | Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16; on libtorch (real FFT), XLA and tileproof (`LMProof.FnoLower`) to 2.4e-15 |
+| Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers` |
+| Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32 |
+| Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16 |
+| E(n)-equivariant graph network (Roadmap 6, A12): messages from features and squared distances, points moved along differences, virtual nodes (VN-EGNN), owkin's binding-site model | `LMProof.Egnn` | E(n) equivariance **proved** over any field for any orthogonal map and shift, for a VN-EGNN of any depth and any message, weight and update functions (`conv_equivariant`, `run_equivariant`); tested (`lmproof-egnn`): E(3) equivariance in Float to 2.5e-15, and owkin's trained VN-EGNN matches owkin's code float64 to 8.1e-15 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -979,3 +983,52 @@ reference instance is `Fno.forward` bit for bit (`lmproof-fno`).
 All against neuraloperator float64, relative. libtorch uses a real FFT. XLA
 and tileproof use the DFT as matrices; StableHLO's `fft` would need complex
 types, which the tracer does not have yet.
+
+## E(n)-equivariant graph network (Roadmap 6, A12)
+
+An EGNN passes messages over a graph of points, each with features and a
+position. A message depends on the two features and the squared distance
+between the points. Each point moves along its differences to its
+neighbours, each weighted by a function of the message. The features update
+from the messages. A VN-EGNN adds a few **virtual nodes** with positions of
+their own. Each layer passes messages atoms → atoms, atoms → virtual nodes,
+then virtual nodes → atoms. `Egnn.forward` is owkin's VN-EGNN as
+`torch_geometric` runs it: a graph-wide LayerNorm of the features at each end
+of the edges, the distance (not squared) into the message MLP, `CoorsNorm` (the
+unit direction times a learnt scale), mean aggregation and a residual.
+
+**E(n) equivariance is proved.** Over any field, take any orthogonal `Q`
+(`QᵀQ = 1`, so rotations and reflections) and any shift `t`. Moving every
+input point by `x ↦ Q x + t` leaves every message unchanged and moves every
+output point by the same map (`conv_equivariant`). This holds whatever the
+message, weight and update functions are, provided they see the positions
+only through squared distances. The orthogonal map keeps lengths
+(`sqNorm_act`) and commutes with the weighted sums (`act_sum`). So a
+VN-EGNN of any depth is equivariant (`run_equivariant`): rotate, reflect or
+shift a protein and the features stay put while the virtual nodes move with
+it. The proof is core Lean with `grind` over `Lean.Grind.Field`. Its axioms
+are `propext`, `Classical.choice` and `Quot.sound`. The proof does not cover
+Float rounding. The square root, `max(‖v‖, ε)` and the LayerNorm sit inside
+the functions, so the proof covers them as they are.
+
+The checkpoint is
+[owkin/apholo8-egnn](https://huggingface.co/owkin/apholo8-egnn) (revision
+`aebac72`, MIT). It is trained on scPDB and CryptoBench to find protein binding
+sites: 5 layers, 100 features, 8 virtual nodes that end on the pockets.
+Its input is a residue's Cα position (divided by 5, as owkin's predictor
+does) plus 2581 features: ESM-2 3B's 2560 and a one-hot residue type.
+The check runs it on a made-up protein of 32 residues: a noisy α-helix,
+random residue types and random stand-ins for the ESM-2 embeddings, which
+would need a 3B-parameter model. The graph has each residue's 10 nearest
+residues within 10 Å, and joins all residues both ways to 8 virtual nodes
+on a Fibonacci sphere. `scripts/make-egnn-fixtures.py` runs owkin's own
+`VNEGNN` (from [owkin/apholo-egnn](https://github.com/owkin/apholo-egnn) at
+`f668b79`) in float64 on it.
+
+| Check (`lmproof-egnn`) | Result |
+| --- | --- |
+| per-residue binding-site logits, vs owkin's code | 2.3e-15 relative |
+| virtual-node positions | 2.1e-15 relative |
+| virtual-node features | 4.0e-15 relative |
+| virtual-node confidence logits | 8.1e-15 relative; the forward takes 0.8 s |
+| E(3) equivariance in Float: positions reflected, rotated and shifted; logits and features unchanged, virtual nodes moved | 2.5e-15 relative at worst |

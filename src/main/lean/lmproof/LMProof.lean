@@ -30,3 +30,4 @@ import LMProof.Dit
 import LMProof.DitLower
 import LMProof.Fno
 import LMProof.FnoLower
+import LMProof.Egnn
