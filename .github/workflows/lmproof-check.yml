@@ -212,3 +212,15 @@ jobs:
 
       - name: The Fourier neural operator (A11) against neuraloperator
         run: .lake/build/bin/lmproof-fno
+
+      - name: Restore owkin's VN-EGNN
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/egnn
+          key: egnn-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-egnn.sh') }}
+
+      - name: Fetch owkin's VN-EGNN (pinned revision, SHA-256 checked)
+        run: scripts/fetch-egnn.sh
+
+      - name: An E(n)-equivariant graph network (A12) against owkin's code, and E(3) equivariance
+        run: .lake/build/bin/lmproof-egnn
