@@ -126,3 +126,8 @@ Qwen3.5-0.8B-Base against PyTorch when fetched. -/
 @[default_target]
 lean_exe «lmproof-deltanet» where
   root := `DeltaNetMain
+
+/-- Stable Diffusion 3's transformer and the flow-matching sampler (A10) against diffusers. -/
+@[default_target]
+lean_exe «lmproof-dit» where
+  root := `DitMain

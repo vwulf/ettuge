@@ -19,10 +19,10 @@ in Lean and checked, starting on CPU.
 | Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 | Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit`, `LMProof.VitLower` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
-| BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 | CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip`, `LMProof.ClipLower` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
 | Mamba (Roadmap 6, A8): selective state space, causal convolution, constant-state decoding | `LMProof.Mamba` | the parallel (divide and conquer) scan equals the sequential recurrence, **proved** over any commutative semiring (`scanDC_states`, from `comb_assoc`); tested (`lmproof-mamba`): exact on integers, 1e-15 on Float, and Mamba-130M's logits match PyTorch float64 to 1e-14 with both scans, token-by-token decoding bit for bit, 8 greedy tokens the same |
 | Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers`; lowered to libtorch, XLA and tileproof (chunked kernels), its first 4 layers within 2.2e-15 of PyTorch on each |
+| Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -827,3 +827,57 @@ and the head, against PyTorch float64 on the same truncated model
 | XLA | the same, traced to StableHLO | 2.6e-15 | 1.9e-15 |
 | tileproof | chunked (`TileProof.Delta`: chunks from zero, carry, fix-up) | 1.7e-14 | 2.2e-15 (about 5 min) |
 
+## Diffusion transformer with flow matching (Roadmap 6, A10)
+
+Flow matching joins a data point `x₀` to noise `ε` by the straight path
+`x_σ = (1 − σ) x₀ + σ ε`, whose velocity is `ε − x₀` all along it. A model
+learns that velocity (the loss `‖v(x_σ, σ) − (ε − x₀)‖²`, `fmLoss`), and
+sampling runs the learned field from noise at `σ = 1` to `σ = 0` with Euler
+steps `x ← x + (σ' − σ) v(x, σ)`, diffusers' `FlowMatchEulerDiscreteScheduler`.
+
+**The sampler step is the Euler step of the field, proved exact on the
+path.** `Dit.sample` is written once, generic in the state and the field, and
+the Float sampler is that same function. Over any commutative ring, one Euler
+step along the exact velocity lands on the path between any two noise levels
+(`euler_on_path`). So for any schedule the sampler ends on the path
+(`sample_exact`), and from pure noise it reaches `x₀` itself
+(`sample_exact_to_data`). Euler's method makes no error on a straight line;
+a learned field is only as good as its fit. Core Lean (`grind`).
+
+`Dit.forward` is diffusers' `SD3Transformer2DModel`, the multimodal DiT of
+Stable Diffusion 3:
+
+- `p × p` patches embedded linearly, plus 2-D sine-cosine position
+  embeddings cropped from the centre of a larger table;
+- a conditioning vector from the timestep's sinusoidal embedding and the
+  pooled text embedding, each through an MLP;
+- blocks that run image and text tokens with their own weights through one
+  joint attention;
+- adaLN-Zero: unweighted LayerNorms shifted and scaled, and residual branches
+  gated, by linear maps of `SiLU(c)`; the last block reads the text but does
+  not update it;
+- an adaptive LayerNorm, a linear map, and patches back to a latent.
+
+`guided` is classifier-free guidance, `v_u + g (v_c − v_u)`. `schedule`
+reproduces the scheduler's noise levels, including its quirk of shifting the
+lowest level twice.
+
+No small trained SD3 transformer is published in diffusers' format. The
+checkpoint is the transformer of
+[hf-internal-testing/tiny-sd3-pipe](https://huggingface.co/hf-internal-testing/tiny-sd3-pipe)
+(revision `309fbef`), the random-weight pipeline diffusers tests its SD3 code
+against. It has one layer, which is the last, context-free kind. So
+`scripts/make-dit-fixtures.py` also saves a 3-layer random model
+(`test/sd3-random.safetensors`, 140 KB, patch 2) that has two full joint
+blocks. diffusers computes the timestep embedding in float32; the fixture
+script patches it to float64.
+
+| Check (`lmproof-dit`) | Result |
+| --- | --- |
+| the schedule, 4 steps, shift 3 | diffusers' float32 sigmas to 2.2e-8 |
+| the sampler along the exact field, 1 to 8 steps | `x₀` to 2.2e-16 (exact over rings) |
+| random 3-layer SD3 transformer: velocity, 4 guided Euler steps, loss at σ = 0.3 | 8.5e-16, 8.2e-15, 7.3e-16 relative |
+| tiny-sd3-pipe's transformer: the same | 4.4e-16, 5.3e-16, 6.4e-16 |
+
+Not done yet: training the velocity field (the loss is checked, its gradient
+is not), and a VAE to turn latents into pixels.
