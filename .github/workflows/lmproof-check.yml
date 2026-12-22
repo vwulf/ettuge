@@ -59,3 +59,8 @@ jobs:
 
       - name: Training (resume bit for bit, loss falls, wrong checkpoints refused)
         run: .lake/build/bin/lmproof-train --check
+
+      - name: Hugging Face tokenizer (SmolLM2-135M's tokenizer.json, pinned)
+        run: |
+          scripts/fetch-smollm2.sh --tokenizer-only
+          .lake/build/bin/lmproof-hf-tok
