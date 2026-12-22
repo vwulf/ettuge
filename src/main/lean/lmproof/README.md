@@ -28,6 +28,7 @@ in Lean and checked, starting on CPU.
 | Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32 |
 | Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16 |
 | E(n)-equivariant graph network (Roadmap 6, A12): messages from features and squared distances, points moved along differences, virtual nodes (VN-EGNN), owkin's binding-site model | `LMProof.Egnn` | E(n) equivariance **proved** over any field for any orthogonal map and shift, for a VN-EGNN of any depth and any message, weight and update functions (`conv_equivariant`, `run_equivariant`); tested (`lmproof-egnn`): E(3) equivariance in Float to 2.5e-15, and owkin's trained VN-EGNN matches owkin's code float64 to 8.1e-15 |
+| Evoformer (Roadmap 6, A13), as ESMFold's folding trunk: residue attention with a pair bias, sequence to pair, triangle multiplicative updates (outgoing, incoming), triangle attention (starting, ending node), transitions | `LMProof.Evoformer` | independence of the residues' order **proved** over any commutative ring for any block of pointwise steps and sums over the residues (`sumL_perm`, `run_perm`); tested (`lmproof-evoformer`): ESMFold's first trunk block matches transformers float64 to 4.4e-15, and relabelling the residues reorders the output to 1.2e-15 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -1053,3 +1054,43 @@ All against owkin's code in float64, relative, on the made-up protein. XLA
 and tileproof are 25 times further off than libtorch, but well inside the
 1e-12 bound. The `1/deg` weights are not the cause: the reference instance
 with the same weights stays at 8e-15. I have not found the cause yet.
+## Evoformer (Roadmap 6, A13)
+AlphaFold 2's Evoformer keeps two states: one for each residue and a **pair
+representation** for each pair of residues. A block lets each state update
+the other. In the pair state it passes information around triangles of
+residues. A triangle multiplicative update combines the edges `ik` and `jk`
+(outgoing) or `ki` and `kj` (incoming) into `ij`. Triangle attention lets
+`ij` attend over the `ik` with a bias from `jk` (around the starting node),
+or over the `kj` (around the ending node). ESMFold runs the block on one
+sequence instead of an alignment. The MSA stack becomes attention over the
+residues with a bias from the pair state, and the outer product mean becomes
+`SequenceToPair`. `Evoformer.block` is transformers'
+`EsmFoldTriangularSelfAttentionBlock` with no mask.
+**Order independence is proved.** Every step of the block is pointwise in a
+residue or a pair, except for sums over all residues `k`: attention's
+numerators and normalisers, and the triangle products. Over any commutative
+ring, a sum over a list does not depend on the list's order (`sumL_perm`, by
+induction on `List.Perm`). So a block built from such steps (`Stage`: any
+pointwise functions of the state and of sums over the residues) gives every
+residue and pair the same state whatever order the residues are listed in
+(`run_perm`). In other words, the block is equivariant under relabelling
+the residues. The proof is core Lean with `grind`. Its axioms are `propext`,
+`Classical.choice` and `Quot.sound`. The link from the Float block to
+`Stage` is by construction, not proved. The Float softmax also subtracts the
+maximum, which is likewise a function of the whole list. `lmproof-evoformer`
+checks the relabelling numerically with ESMFold's weights.
+The checkpoint is the first of the 48 blocks of
+[biohub/esmfold_v1](https://huggingface.co/biohub/esmfold_v1)'s trunk
+(formerly facebook/esmfold_v1, revision `75a3841`, MIT): 1024-wide residue
+states with 32 heads, and 128-wide pair states with 4 heads, 57 MB. The
+checkpoint is one 8.4 GB PyTorch zip, so `scripts/fetch-esmfold.sh` downloads
+only that block's byte ranges. They are listed in
+`scripts/esmfold-block0.ranges`, and the script writes them after the header
+`scripts/esmfold-block0.json` as a safetensors file, SHA-256 checked. The
+ranges came from the zip's central directory and `data.pkl`, read once with a
+restricted unpickler. `scripts/make-evoformer-fixtures.py` runs transformers'
+block in float64 on random states for 10 residues.
+| Check (`lmproof-evoformer`) | Result |
+| --- | --- |
+| ESMFold's first trunk block, 10 residues, vs transformers float64 | residue state 2.0e-15, pair state 4.4e-15 relative; 0.8 s |
+| the block on residues listed in another order vs the reordered output | 3.1e-16, 1.2e-15 relative |

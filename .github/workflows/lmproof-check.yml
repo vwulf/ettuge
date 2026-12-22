@@ -224,3 +224,15 @@ jobs:
 
       - name: An E(n)-equivariant graph network (A12) against owkin's code, and E(3) equivariance
         run: .lake/build/bin/lmproof-egnn
+
+      - name: Restore ESMFold's first trunk block
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/esmfold
+          key: esmfold-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-esmfold.sh', 'src/main/lean/lmproof/scripts/esmfold-block0.*') }}
+
+      - name: Fetch ESMFold's first trunk block (byte ranges of a pinned revision, SHA-256 checked)
+        run: scripts/fetch-esmfold.sh
+
+      - name: An Evoformer block (A13), ESMFold's, against transformers, and relabelling
+        run: .lake/build/bin/lmproof-evoformer
