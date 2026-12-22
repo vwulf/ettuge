@@ -101,3 +101,18 @@ jobs:
 
       - name: TinyMixtral-4x248M-MoE in Lean against PyTorch (router, experts, logits, load-balancing loss, greedy)
         run: .lake/build/bin/lmproof-moe
+
+      - name: Multi-head latent attention (A4), absorbed vs expanded, routing
+        run: .lake/build/bin/lmproof-mla
+
+      - name: Restore the tiny DeepSeek-V3.1
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/tinydeepseek
+          key: tinydeepseek-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-tinydeepseek.sh') }}
+
+      - name: Fetch yujiepan/deepseek-v3.1-tiny-random (pinned revision, SHA-256 checked)
+        run: scripts/fetch-tinydeepseek.sh
+
+      - name: Tiny DeepSeek-V3.1 in Lean against PyTorch (MLA both ways, routing, logits, greedy)
+        run: .lake/build/bin/lmproof-mla

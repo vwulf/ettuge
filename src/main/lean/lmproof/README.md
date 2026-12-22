@@ -15,6 +15,7 @@ in Lean and checked, starting on CPU.
 | LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
 | Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 | Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
+| Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -427,4 +428,60 @@ router's softmax removed and the experts run eagerly. Results (12 tokens):
 
 A forward pass over 12 tokens takes about 20 s on one core. Gradients and
 training for MoE, and the layer on torchproof, jaxproof and tileproof, come next.
+
+## Multi-head latent attention (Roadmap 6, A4)
+
+`LMProof.Mla` is DeepSeek's multi-head latent attention, in a DeepSeek-V3
+decoder. Keys and values come from a small per-token latent
+`cⱼ = RMSNorm(W_DKV hⱼ)` (`kv_lora_rank` wide): `kⱼ = [W_UK cⱼ, krⱼ]` and
+`vⱼ = W_UV cⱼ` per head, where `krⱼ` is one RoPE key shared by all heads. A
+cache need only hold `cⱼ` and `krⱼ`.
+
+**Absorption, proved.** Since `q · (W_UK c) = (qᵀ W_UK) · c` and
+`W_UV (Σ pⱼ cⱼ) = Σ pⱼ (W_UV cⱼ)`, a head can fold `W_UK` into its query,
+attend over the latents and apply `W_UV` once, never forming keys or values.
+`headAbsorbed_eq` proves the two forms of one head equal. It holds for any
+query, latents and RoPE keys, any map from scores to weights (softmax, masked
+or not), and over any `Lean.Grind.CommSemiring`. It is core Lean, using
+`grind`'s ring normaliser, with the axioms pinned by `#guard_msgs`. `Float` is
+not a semiring, so on `Float` the two forms are tested.
+
+**The decoder** follows Hugging Face's `DeepseekV3ForCausalLM`:
+- an optional query rank (`q_a_proj`, RMSNorm, `q_b_proj`);
+- RoPE on interleaved pairs, with YaRN's blended frequencies and attention
+  factor;
+- softmax scale `1/√(nope + rope) · mscale²`;
+- dense SwiGLU layers first, then DeepSeek's MoE. Its router takes sigmoid
+  scores and adds a correction bias for choosing only. It keeps the best
+  `topk_group` of `n_group` groups by their top-two sum and takes the top `k`
+  experts in them. Their unbiased scores are renormalised and scaled. Shared
+  experts are added, and `Moe.dispatch` combines.
+
+`attendExpanded` is the attention as Hugging Face computes it, and
+`attendAbsorbed` is the absorbed form.
+
+The checkpoint is [yujiepan/deepseek-v3.1-tiny-random](https://huggingface.co/yujiepan/deepseek-v3.1-tiny-random)
+at revision `d3186cb`. It has 2 layers, hidden size 8, 4 heads, query rank 32,
+latent rank 384, and 32 experts with the top 8 chosen in 4 of 8 groups.
+`scripts/fetch-tinydeepseek.sh` fetches it (9.9 MB, SHA-256 checked).
+**Its weights are random.** No trained MLA model this small exists in the
+stock Hugging Face format, so this checks the architecture, not a trained
+model. (yujiepan/deepseek-v3-tiny-random was tried first, but its router bias
+is all NaN.) `scripts/make-mla-fixtures.py` records Hugging Face's float64 run
+in `test/tinydeepseek.safetensors`. It patches RMSNorm, YaRN and the router,
+which Hugging Face keeps in float32, and uses SDPA attention.
+
+| Check (`lmproof-mla`) | Result |
+| --- | --- |
+| absorbed = expanded head, 200 random integer heads (exact arithmetic) | equal |
+| absorbed vs expanded, 12 random MLA models (with and without a query rank, YaRN, interleave; dense and MoE layers) | 1.8e-15 relative |
+| DeepSeek routing: `k` distinct experts in at most `topk_group` groups, weights summing to the routed scale | true |
+| tiny DeepSeek-V3.1 vs PyTorch float64: router logits, experts, weights | 1.1e-15 relative, the same, 1.7e-16 |
+| logits (323 entries) and log-sum-exp, expanded / absorbed | 7.1e-16 / 8.9e-16 relative, 1.6e-14 |
+| greedy, 12 tokens, absorbed attention | the same (smallest top-two gap 1.3e-6) |
+
+A forward pass takes 0.14 s. Mutations of the YaRN scale, the RoPE layout and
+the router bias each make the checkpoint check fail. The random weights are
+small, so the failures show up near 1e-3, not near 1. Next come latent-cache
+decoding, which caches `cⱼ` and `krⱼ` only, and MLA on the three frameworks.
 
