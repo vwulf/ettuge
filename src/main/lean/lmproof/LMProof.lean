@@ -28,3 +28,4 @@ import LMProof.Qwen35
 import LMProof.Dit
 import LMProof.Fno
 import LMProof.Egnn
+import LMProof.Evoformer
