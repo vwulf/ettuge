@@ -5,6 +5,7 @@ import LMProof.Moe
 import LMProof.Mla
 import LMProof.Bert
 import LMProof.Vit
+import LMProof.Clip
 import Std.Data.HashMap
 
 /-!
@@ -278,6 +279,90 @@ def vitTiny (dir : String) (fwd : Vit.Config → Std.HashMap String FloatArray �
   let l ← fwd c w 1 (Vit.normalize (get "pixels"))
   let top := (Moe.topK l.data 5).map (·.1)
   return some (relDiff l (get "logits"), top.toArray == (get "top5").data.map (·.toUInt64.toNat))
+
+/-- A backend's CLIP towers: image embeddings of `batch` pictures, text
+embeddings of `nt` captions of `n` tokens. -/
+abbrev ClipFwd := Clip.Config → Std.HashMap String FloatArray → Nat → FloatArray → Nat → Nat → Array Nat →
+  IO (FloatArray × FloatArray)
+
+/-- A small random CLIP (A7): 8 × 8 pictures, patches of 2 or 4, towers 1 to 3 heads wide. -/
+def tinyClip (seed : Nat) : Clip.Config :=
+  let hv := 1 + seed % 3
+  let ht := 1 + (seed + 1) % 3
+  { vision := { dModel := 4 * hv, nLayers := 2, nHeads := hv, ffn := 16, eps := 1e-5, quick := false },
+    text := { dModel := 4 * ht, nLayers := 2, nHeads := ht, ffn := 12, eps := 1e-5, quick := false },
+    vocab := 30, maxPos := 9, imageSize := 8, patch := if seed % 2 == 0 then 4 else 2, channels := 3,
+    projDim := 5, mean := #[0.4, 0.5, 0.6], std := #[0.2, 0.3, 0.25] }
+
+def randClipWeights (c : Clip.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
+  let mut g : Rng := ⟨seed.toUInt64 * 104729 + 3⟩
+  let mut w : Std.HashMap String FloatArray := {}
+  for (name, shape) in c.specs do
+    let n := shape.foldl (· * ·) 1
+    let ln := ((name.splitOn "norm").length > 1) && (name.splitOn ".weight").length > 1
+    let mut a := FloatArray.emptyWithCapacity n
+    for _ in [0:n] do
+      let (u, g') := g.uniform
+      g := g'
+      a := a.push (if ln then 0.5 + u else 0.8 * (2 * u - 1))
+    w := w.insert name a
+  return w
+
+/-- A backend's CLIP towers on random models (two pictures, three captions of
+seven tokens): the worst relative differences of the image and text
+embeddings from `Clip.imageEmbeds` and `Clip.textEmbed`. -/
+def clipRandom (fwd : ClipFwd) (seeds : Nat := 6) : IO (Float × Float) := do
+  let mut worstI := 0.0
+  let mut worstT := 0.0
+  for seed in [0:seeds] do
+    let c := tinyClip seed
+    let w := randClipWeights c seed
+    let g := c.grid
+    let mut r : Rng := ⟨seed.toUInt64 + 17⟩
+    let mut px := FloatArray.emptyWithCapacity (2 * g.C * g.H * g.W)
+    for _ in [0:2 * g.C * g.H * g.W] do
+      let (u, r') := r.uniform
+      r := r'
+      px := px.push (2 * u - 1)
+    let ids := randTokens seed 21 c.vocab
+    let wf := fun nm => w.getD nm .empty
+    let refI := Clip.imageEmbeds c wf 2 px
+    let mut refT := FloatArray.empty
+    for b in [0:3] do refT := ⟨refT.data ++ (Clip.textEmbed c wf (ids.extract (b * 7) ((b + 1) * 7))).data⟩
+    let (i, t) ← fwd c w 2 px 3 7 ids
+    worstI := max worstI (relDiff i refI)
+    worstT := max worstT (relDiff t refT)
+  return (worstI, worstT)
+
+/-- TinyCLIP (`dir/.lake/tinyclip`) on a backend against PyTorch's float64 run
+(`dir/test/tinyclip.safetensors`): image and text embeddings, logits (all
+relative), the loss's relative difference, and whether each picture picks
+its caption. `none` when the checkpoint is not fetched. -/
+def clipTiny (dir : String) (fwd : ClipFwd) : IO (Option (Float × Float × Float × Float × Bool)) := do
+  if !(← System.FilePath.pathExists s!"{dir}/.lake/tinyclip/model.safetensors") then return none
+  let c ← Clip.loadConfig s!"{dir}/.lake/tinyclip"
+  let file ← Safetensors.load s!"{dir}/.lake/tinyclip/model.safetensors"
+  let mut w : Std.HashMap String FloatArray := {}
+  for (nm, _) in c.specs do
+    let some t := file.get? nm | throw (IO.userError s!"TinyCLIP: missing {nm}")
+    w := w.insert nm t.data
+  let fx ← Safetensors.load s!"{dir}/test/tinyclip.safetensors"
+  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let ids := (get "ids").data.map (·.toUInt64.toNat)
+  let lens := (get "lens").data.map (·.toUInt64.toNat)
+  let n := lens[0]!
+  if !(lens.all (· == n)) then throw (IO.userError "TinyCLIP: captions of different lengths")
+  let (img, txt) ← fwd c w 2 (Clip.normalize c 2 (get "pixels")) lens.size n ids
+  let lg := Clip.logitsPerText (w.getD "logit_scale" .empty)[0]! lens.size 2 c.projDim txt img
+  let l := Clip.loss 2 ⟨lg.data.extract 0 4⟩
+  let wantL := (get "loss")[0]!
+  let best := fun (j : Nat) => Id.run do
+    let mut b := 0
+    for i in [0:lens.size] do
+      if lg[i * 2 + j]! > lg[b * 2 + j]! then b := i
+    return b
+  return some (relDiff img (get "image_embeds"), relDiff txt (get "text_embeds"), relDiff lg (get "logits_per_text"),
+    (l - wantL).abs / wantL.abs, best 0 == 0 && best 1 == 1)
 
 structure ArcResult where
   questions : Nat

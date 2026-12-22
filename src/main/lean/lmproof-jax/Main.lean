@@ -6,6 +6,7 @@ import LMProof.BackendCheck
 import LMProof.Moe
 import LMProof.MlaLower
 import LMProofJax.Bert
+import LMProof.ClipLower
 
 /-!
 `lmproof-jax-check`: lmproof's models traced to StableHLO (`LMProof.Jax.ops`)
@@ -21,7 +22,9 @@ a failure.
    **BERT** (A5): random encoders against `Bert.mlmLogits` and BERT-Tiny
    against PyTorch when `../lmproof/.lake/berttiny` exists; **ViT** (A6):
    random models against `Vit.logits` and ViT-Tiny against PyTorch when
-   `../lmproof/.lake/vittiny` exists;
+   `../lmproof/.lake/vittiny` exists; **CLIP** (A7): both towers of random
+   models against `Clip`'s and TinyCLIP against PyTorch when
+   `../lmproof/.lake/tinyclip` exists;
    and **MLA** (A4): random DeepSeek-style models against `Mla.logits`, and
    the tiny DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek`
    exists (forward only).
@@ -166,6 +169,26 @@ def main : IO UInt32 := do
     IO.println s!"ViT-Tiny on XLA vs PyTorch float64: logits {sci lg} (relative); top 5 the same: {top}"
     if !(lg < 1e-12 && top) then IO.println "FAIL: ViT-Tiny on XLA"; failures := failures + 1
   | none => IO.println "ViT-Tiny: skipped (run ../lmproof/scripts/fetch-vittiny.sh to fetch it)"
+  -- CLIP (A7): random models and TinyCLIP.
+  let clipFwd : ClipFwd := fun c w batch px nt n ids => do
+    let outs ← run do
+      let mut vs : Std.HashMap String Val := {}
+      for (nm, shape) in Lower.clipLowerSpecs c do
+        vs := vs.insert nm (← arg shape (w.getD nm .empty))
+      let g := c.grid
+      let pv ← arg [batch * g.C * g.H * g.Gw, g.p] px
+      let wf := fun nm => vs.getD nm default
+      return [← Lower.imageTower c wf batch pv, ← Lower.textTower c wf nt n ids]
+    return (outs.getD 0 .empty, outs.getD 1 .empty)
+  let (wi, wt) ← clipRandom clipFwd
+  IO.println s!"CLIP (A7) on XLA vs lmproof, 6 random models: image embeddings {sci wi}, text embeddings {sci wt} (relative)"
+  if !(wi < 1e-12 && wt < 1e-12) then IO.println "FAIL: CLIP on XLA"; failures := failures + 1
+  match ← clipTiny "../lmproof" clipFwd with
+  | some (ei, et, el, eloss, picks) =>
+    IO.println s!"TinyCLIP on XLA vs PyTorch float64: image embeddings {sci ei}, text embeddings {sci et}, logits {sci el} (relative), loss {sci eloss} relative; each picture picks its caption: {picks}"
+    if !(ei < 1e-12 && et < 1e-12 && el < 1e-12 && eloss < 1e-9 && picks) then
+      IO.println "FAIL: TinyCLIP on XLA"; failures := failures + 1
+  | none => IO.println "TinyCLIP: skipped (run ../lmproof/scripts/fetch-tinyclip.sh to fetch it)"
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

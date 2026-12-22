@@ -20,3 +20,4 @@ import LMProof.BertLower
 import LMProof.Vit
 import LMProof.VitLower
 import LMProof.Clip
+import LMProof.ClipLower

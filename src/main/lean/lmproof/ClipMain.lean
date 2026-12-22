@@ -1,4 +1,5 @@
 import LMProof.Clip
+import LMProof.ClipLower
 import LMProof.Check
 import LMProof.Safetensors
 
@@ -104,7 +105,18 @@ def main : IO UInt32 := do
     let picks := #[pick 0, pick 1]
     IO.println s!"TinyCLIP (image tower {c.vision.nLayers} layers, text tower {c.text.nLayers}) vs PyTorch float64, 2 pictures and 3 captions: image embeddings {sci eI}, text embeddings {sci eT}, logits {sci eL} (relative), loss {sci l} ({sci eLoss} relative); {ms} ms"
     IO.println s!"  best caption for the puppy, the car: {picks} (0 = \"a photo of a dog\", 1 = \"a photo of a car\")"
-    if !(eI < 1e-12 && eT < 1e-12 && eL < 1e-12 && eLoss < 1e-9 && picks == #[0, 1]) then
+    let px := normalize c 2 (get "pixels")
+    let imgL : FloatArray := Lower.imageTower (m := Id) c w 2 px
+    let txtL : FloatArray := Id.run do
+      let mut out := FloatArray.empty
+      let mut off := 0
+      for len in lens do
+        out := ⟨out.data ++ (Lower.textTower (m := Id) c w 1 len (allIds.extract off (off + len))).data⟩
+        off := off + len
+      return out
+    let lowerSame := sameArr imgL img && sameArr txtL txt
+    IO.println s!"  Lower.imageTower, Lower.textTower on the reference instance = Clip's towers, bit for bit: {lowerSame}"
+    if !(lowerSame && eI < 1e-12 && eT < 1e-12 && eL < 1e-12 && eLoss < 1e-9 && picks == #[0, 1]) then
       IO.println "FAIL: TinyCLIP"; failures := failures + 1
   else IO.println "TinyCLIP: skipped (run scripts/fetch-tinyclip.sh to fetch it)"
   if failures == 0 then IO.println "all CLIP checks pass" else IO.println s!"{failures} failures"
