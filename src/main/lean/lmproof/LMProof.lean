@@ -26,3 +26,4 @@ import LMProof.Mamba
 import LMProof.DeltaNet
 import LMProof.Qwen35
 import LMProof.Dit
+import LMProof.Fno
