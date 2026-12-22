@@ -176,3 +176,21 @@ jobs:
 
       - name: Mamba-130M in Lean against PyTorch (logits, both scans, constant-state decoding, greedy)
         run: .lake/build/bin/lmproof-mamba
+
+      - name: Gated DeltaNet (A9), the chunked form against the recurrence
+        run: .lake/build/bin/lmproof-deltanet
+
+      - name: Restore Qwen3.5-0.8B-Base
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/qwen35
+          key: qwen35-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-qwen35.sh') }}
+
+      - name: Fetch Qwen3.5-0.8B-Base (pinned revision, SHA-256 checked)
+        run: scripts/fetch-qwen35.sh
+
+      - name: Qwen's tokenizer in Lean against tokenizers (28k tokens, Kannada and other scripts)
+        run: .lake/build/bin/lmproof-hf-tok .lake/qwen35/tokenizer.json test/qwen35-tokens.json
+
+      - name: Qwen3.5-0.8B-Base in Lean against PyTorch (logits, chunked rule, recurrent decoding, greedy)
+        run: .lake/build/bin/lmproof-deltanet
