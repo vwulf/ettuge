@@ -22,4 +22,4 @@ pdflatex lmproof-paper.tex && pdflatex lmproof-paper.tex
 cp lmproof-paper.pdf ../../md/pl/lmproof-paper.pdf
 ```
 
-The source links are pinned in five macros: `\gh` (the A1 family, `02b2333`), `\ghl` (the lowering, `33070a8`), `\gha` (the architectures, `0325024`) `\ght` (TAMEV-Micro, `9389338`) and `\ghe` (the evals, `263bd76`). After the Lean changes, repin and recheck the line numbers.
+The source links are pinned in five macros: `\gh` (the A1 family, `02b2333`), `\ghl` (the lowering, `33070a8`), `\gha` (the architectures, `0325024`), `\ght` (TAMEV-Micro, `9389338`) and `\ghe` (the evals, `263bd76`). After the Lean changes, repin and recheck the line numbers.
