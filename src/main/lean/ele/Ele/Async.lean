@@ -242,15 +242,18 @@ def Sched.result (s : Sched es α) : Option α := s.res <|> s.queue.findSome? fu
   | .pure a => if f.id = 0 then some a else none
   | _ => none
 
-/-- Pass over a front fiber that is blocked: it goes to the back. If every
-fiber is blocked, time moves to the next waking time instead; if none is
-asleep, nothing can ever happen again (`none`). `parked` are fibers waiting
-outside the queue (on channels, in `Chan.run`). -/
-def Sched.pass [Remove Async es es'] (parked : List (Fiber es α)) (s : Sched es α) (f : Fiber es α)
-    (rest : List (Fiber es α)) : Option (Sched es α) :=
-  if s.queue.all (·.blocked s.now (s.queue ++ parked)) then
-    (s.queue.filterMap (·.wake)).min?.map fun t => { s with now := max s.now t }
-  else some { s with queue := rest ++ [f] }
+/-- `Sched.pass`, given all fibers that have not ended. -/
+def Sched.passAmong [Remove Async es es'] (all : List (Fiber es α)) (s : Sched es α) : Option (Sched es α) :=
+  match s.queue.dropWhile (·.blocked s.now all) with
+  | [] => (s.queue.filterMap (·.wake)).min?.map fun t => { s with now := max s.now t }
+  | g :: post => some { s with queue := g :: post ++ s.queue.takeWhile (·.blocked s.now all) }
+
+/-- Pass over the fibers at the front that are blocked: they go to the back, in
+their order. If every fiber is blocked, time moves to the next waking time
+instead; if none is asleep, nothing can ever happen again (`none`). `parked` are
+fibers waiting outside the queue (on channels, in `Chan.run`). -/
+def Sched.pass [Remove Async es es'] (parked : List (Fiber es α)) (s : Sched es α) : Option (Sched es α) :=
+  s.passAmong (s.queue ++ parked)
 
 /-- The body of the front fiber `f` is over, and all that it waits for has
 ended: its newest finalizer starts, as a fiber of its own, or if it has none
@@ -299,7 +302,7 @@ def Sched.act (s : Sched es α) (f : Fiber es α) (rest : List (Fiber es α)) :
                   { f with comp := k s.next, fins := cs } :: rest }, [])
 
 /-- One scheduling step per unit of fuel: the front fiber performs one
-operation, closes, or is passed over because it is blocked. The run ends when
+operation, closes, or is passed over, with those behind it that are blocked too. The run ends when
 the queue is empty, or when nothing in it can ever happen. -/
 def step [r : Remove Async es es'] : Nat → Sched es α → Pending es' (Option α)
   | 0, s => match s.queue with
@@ -310,7 +313,7 @@ def step [r : Remove Async es es'] : Nat → Sched es α → Pending es' (Option
     | [] => .pure s.res
     | f :: rest =>
       if f.blocked s.now s.queue then
-        match s.pass [] f rest with
+        match s.pass [] with
         | some s => step n s
         | none => .pure s.result
       else if f.over then step n (s.close f rest)
@@ -350,7 +353,7 @@ theorem run_awaitAll_bind [r : Remove Async es es'] (n : Nat) (k : Unit → Pend
 theorem run_sleep_bind [r : Remove Async es es'] (n ms : Nat) (h : 0 < ms) (k : Unit → Pending es α) :
     run (n + 3) ((sleep (es := es) ms).bind k) =
       step n { now := ms, queue := [{ id := 0, parent := 0, under := 0, comp := k () }] } := by
-  simp [run, sleep, send, Pending.bind, step, Sched.act, Sched.pass, Member.inj, r.view_inj, h, Fiber.blocked, Fiber.waits,
+  simp [run, sleep, send, Pending.bind, step, Sched.act, Sched.pass, Sched.passAmong, Member.inj, r.view_inj, h, Fiber.blocked, Fiber.waits,
     Fiber.over, Async.over, List.min?]
 
 /-- **An interrupted fiber does nothing more, except its finalizers.** After

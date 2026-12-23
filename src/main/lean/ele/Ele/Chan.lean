@@ -163,7 +163,7 @@ def step [ra : Remove Async es es₁] [rc : Remove (Chan τ) es₁ es₂] :
     | [] => .pure s.sched.res
     | f :: rest =>
       if f.blocked s.sched.now (s.sched.queue ++ s.parked) then
-        match s.sched.pass s.parked f rest with
+        match s.sched.pass s.parked with
         | some sched => step n { s with sched }
         | none => .pure s.sched.result
       else if f.over then step n { s with sched := s.sched.close f rest }

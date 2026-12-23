@@ -591,8 +591,8 @@ their rules.
 `traced_result` that more changes nothing. So a run stops in one of two ways:
 every fiber has ended, or every one that is left waits for another and none is
 asleep (`pass_none`), as when two fibers `join` each other. `turn` says that the
-first fiber that can go on is reached after passing over the blocked ones before
-it. The proof counts the work left as a multiset of programs: a step replaces one
+first fiber that can go on is next, after one step that passes over the blocked
+ones before it. The proof counts the work left as a multiset of programs: a step replaces one
 by smaller ones.
 
 Building the replay turned up these bugs, all fixed (Dec 23 2026):

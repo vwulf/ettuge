@@ -10,7 +10,7 @@ for another and none is asleep (`pass_none`). That is a deadlock, as when two
 fibers `join` each other.
 
 Fairness is part of this. `turn` says that the first fiber in the queue that can
-go on is reached after passing over those before it; and since the work runs out,
+go on is next, after one step that passes over those before it; and since the work runs out,
 no fiber can keep the others from their turn.
 
 What gets smaller? A program is a tree without infinite branches, and performing
@@ -19,7 +19,7 @@ tree by two of its branches, an interruption takes work away, and a finalizer th
 starts or a fiber that falls asleep goes down in rank. So the pieces of work left
 form a multiset in which a step replaces one piece by smaller ones, which cannot
 go on for ever (`Shrink.wf`, the theorem of Dershowitz and Manna). Fibers that are
-passed over do no work, but in a queue where one can go on that ends soon, and
+passed over do no work, but in a queue where one can go on, that one is next, and
 in one where none can, time moves on and wakes one.
 -/
 
@@ -370,33 +370,36 @@ theorem blocked_perm [r : Remove Async es es'] (now : Nat) {q q' : List (Async.F
   unfold Async.Fiber.blocked Async.Fiber.waits Async.busy
   simp only [ha]
 
-/-- **Every fiber gets its turn.** If `g` can go on, then after as many steps
-as there are fibers before it, it is first, unless one of those can go on too:
-the blocked ones go to the back, and nothing else changes. -/
-theorem turn [r : Remove Async es es'] {R : Rules es'} (A : Answers R) (w : R.World) {g : Async.Fiber es α} (pre : List (Async.Fiber es α)) :
-    ∀ (s : Sched es α) (post : List (Async.Fiber es α)), s.queue = pre ++ g :: post → (∀ f ∈ pre, f.blocked s.now s.queue = true) →
-      g.blocked s.now s.queue = false → ∀ n, sched A (pre.length + n) s w = sched A n { s with queue := g :: post ++ pre } w := by
+theorem dropWhile_append {β : Type} {p : β → Bool} (pre : List β) {g : β} (post : List β) (h : ∀ f ∈ pre, p f = true) (hg : p g = false) :
+    (pre ++ g :: post).dropWhile p = g :: post ∧ (pre ++ g :: post).takeWhile p = pre := by
   induction pre with
-  | nil => intro s post hq _ _ n; simp only [List.nil_append] at hq; simp [← hq]
+  | nil => simp [hg]
   | cons f pre ih =>
-    intro s post hq hb hg n
-    have hp : (pre ++ g :: post ++ [f]).Perm s.queue := by rw [hq]; exact List.perm_append_comm (l₂ := [f])
-    have hf := hb f List.mem_cons_self
-    have hall : s.queue.all (·.blocked s.now (s.queue ++ [])) = false := by
-      rw [List.all_eq_false]
-      exact ⟨g, by rw [hq]; simp, by simp [hg]⟩
-    have hstep : sched A ((f :: pre).length + n) s w = sched A (pre.length + n) { s with queue := pre ++ g :: post ++ [f] } w := by
-      rw [show (f :: pre).length + n = pre.length + n + 1 by simp; omega]
-      have hq' : s.queue = f :: (pre ++ g :: post) := by rw [hq]; rfl
-      conv => lhs; unfold sched
-      split
-      · next h => rw [hq'] at h; cases h
-      · next f' rest h =>
-        rw [hq'] at h; cases h
-        simp only [hf, ite_true, Async.Sched.pass, hall, Bool.false_eq_true, ite_false]
-    rw [hstep, ih _ (post ++ [f]) (by simp) (fun f' h => by simpa only [blocked_perm _ hp] using hb f' (List.mem_cons_of_mem _ h))
-      (by simpa only [blocked_perm _ hp] using hg)]
-    simp
+    have := ih fun f' h' => h f' (List.mem_cons_of_mem _ h')
+    simp [h f List.mem_cons_self, this]
+
+theorem dropWhile_eq_nil {β : Type} {p : β → Bool} : ∀ {l : List β}, l.dropWhile p = [] ↔ ∀ x ∈ l, p x = true
+  | [] => by simp
+  | a :: l => by
+    cases h : p a with
+    | true => simp [h, dropWhile_eq_nil (l := l)]
+    | false => simp [h]
+
+/-- **Every fiber gets its turn.** If those at the front are blocked and `g` is
+not, then after one step `g` is first: the blocked ones go to the back, and
+nothing else changes. -/
+theorem turn [r : Remove Async es es'] {R : Rules es'} (A : Answers R) (w : R.World) {f g : Async.Fiber es α} (pre : List (Async.Fiber es α))
+    (s : Sched es α) (post : List (Async.Fiber es α)) (hq : s.queue = f :: pre ++ g :: post) (hb : ∀ f' ∈ f :: pre, f'.blocked s.now s.queue = true)
+    (hg : g.blocked s.now s.queue = false) (n : Nat) :
+    sched A (n + 1) s w = sched A n { s with queue := g :: post ++ f :: pre } w := by
+  have hq' : s.queue = f :: (pre ++ g :: post) := hq
+  have hp : s.pass [] = some { s with queue := g :: post ++ f :: pre } := by
+    have := dropWhile_append (p := (·.blocked s.now s.queue)) (f :: pre) post hb hg
+    rw [← hq] at this
+    simp only [Async.Sched.pass, Async.Sched.passAmong, List.append_nil, this.1, this.2]
+  have hf := hb f List.mem_cons_self
+  rw [hq'] at hf
+  simp only [sched, hq', hf, ite_true, hp]
 
 /-! ## Every run comes to a stop -/
 
@@ -452,7 +455,12 @@ theorem ends [r : Remove Async es es'] {R : Rules es'} (A : Answers R) {s : Sche
     have hp : (g' :: post ++ pre).Perm s'.queue := by rw [hq]; exact List.perm_append_comm
     obtain ⟨n, hn⟩ := go (s' := { s' with queue := g' :: post ++ pre }) (h.move hp (Nat.le_refl _))
       (fun g hg => ha g (hp.mem_iff.1 hg)) (by rw [← hqs]; exact work_perm hp) rfl (by rw [blocked_perm _ hp]; exact hb')
-    exact ⟨pre.length + n, by rw [turn A _ pre s' post hq (fun f hf => by simpa using hpre f hf) hb']; exact hn⟩
+    cases pre with
+    | nil =>
+      have e : { s' with queue := g' :: post ++ [] } = s' := by simp only [List.append_nil]; rw [show g' :: post = s'.queue from hq.symm]
+      rw [e] at hn
+      exact ⟨n, hn⟩
+    | cons f pre => exact ⟨n + 1, by rw [turn A _ pre s' post hq (fun f hf => by simpa using hpre f hf) hb']; exact hn⟩
   cases hq : s.queue with
   | nil => exact ⟨0, by simp [sched, hq]⟩
   | cons f rest =>
@@ -460,9 +468,11 @@ theorem ends [r : Remove Async es es'] {R : Rules es'} (A : Answers R) {s : Sche
     · have hf : f.blocked s.now (f :: rest) = true := by
         have := List.all_eq_true.1 hall f (by rw [hq]; exact List.mem_cons_self)
         simpa [hq] using this
+      have hdrop : s.queue.dropWhile (·.blocked s.now (s.queue ++ [])) = [] :=
+        dropWhile_eq_nil.2 (List.all_eq_true.1 hall)
       cases hm : (s.queue.filterMap (·.wake)).min? with
       | none =>
-        have e : s.pass [] f rest = none := by simp only [Async.Sched.pass, hall, ite_true, hm, Option.map_none]
+        have e : s.pass [] = none := by simp only [Async.Sched.pass, Async.Sched.passAmong, hdrop, hm, Option.map_none]
         exact ⟨1, by simp [sched, hq, hf, e]⟩
       | some τ =>
         -- Time moves on, and one of the sleepers wakes.
@@ -478,7 +488,7 @@ theorem ends [r : Remove Async es es'] {R : Rules es'} (A : Answers R) {s : Sche
           simp [Async.Fiber.blocked, Async.Fiber.waits, Async.Fiber.over, Async.over, hc, hv, hw, hst, Nat.le_max_right]
         obtain ⟨n, hn⟩ := some_go (s' := { s with now := max s.now τ }) (h.move (.refl _) (Nat.le_max_left _ _)) ha rfl ⟨g, hg, hgo⟩
         exact ⟨n + 1, by
-          have e : s.pass [] f rest = some { s with now := max s.now τ } := by simp only [Async.Sched.pass, hall, ite_true, hm, Option.map_some]
+          have e : s.pass [] = some { s with now := max s.now τ } := by simp only [Async.Sched.pass, Async.Sched.passAmong, hdrop, hm, Option.map_some]
           simpa only [sched, hq, hf, ite_true, e] using hn⟩
     · obtain ⟨g, hg, hb⟩ := List.all_eq_false.1 (by simpa using hall : s.queue.all (·.blocked s.now (s.queue ++ [])) = false)
       exact some_go h ha rfl ⟨g, hg, by simpa using hb⟩
@@ -492,17 +502,17 @@ theorem traced_ends [Remove Async es es'] {R : Rules es'} (A : Answers R) (x : P
   ends A (sim_start R x) (fun g hg => by rw [List.mem_singleton.1 hg]; exact fun _ => rfl)
 
 /-- The scheduler gives up only when every fiber that is left waits for
-another one: it is not asleep, and has not just been passed over. -/
-theorem pass_none [Remove Async es es'] {s : Sched es α} {f : Async.Fiber es α} {rest : List (Async.Fiber es α)} (h : s.pass [] f rest = none) :
+another one, and none is asleep. -/
+theorem pass_none [Remove Async es es'] {s : Sched es α} (h : s.pass [] = none) :
     ∀ g ∈ s.queue, g.wake = none ∧ g.waits s.queue = true := by
-  unfold Async.Sched.pass at h
+  unfold Async.Sched.pass Async.Sched.passAmong at h
   split at h
-  · next ha =>
+  · next hd =>
     intro g hg
     have hw : g.wake = none := by
       rw [Option.map_eq_none_iff, List.min?_eq_none_iff, List.filterMap_eq_nil_iff] at h
       exact h g hg
-    have := List.all_eq_true.1 ha g hg
+    have := dropWhile_eq_nil.1 hd g hg
     exact ⟨hw, by simpa [Async.Fiber.blocked, hw] using this⟩
   · cases h
 
@@ -526,7 +536,7 @@ theorem sched_more [r : Remove Async es es'] {R : Rules es'} (A : Answers R) (n 
       split
       · next hb =>
         simp only [hb, ite_true] at h
-        cases hp : s.pass [] f rest with
+        cases hp : s.pass [] with
         | none => rfl
         | some s' => simp only [hp] at h ⊢; exact ih _ _ h
       · next hb =>

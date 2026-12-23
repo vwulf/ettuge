@@ -72,7 +72,7 @@ def sched [r : Remove Async es es'] {R : Rules es'} (A : Answers R) : Nat → Sc
     | [] => ([], .done s.res)
     | f :: rest =>
       if f.blocked s.now s.queue then
-        match s.pass [] f rest with
+        match s.pass [] with
         | some s => sched A n s w
         | none => ([], .stuck s.result)
       else if f.over then
@@ -111,7 +111,7 @@ theorem sched_step [r : Remove Async es es'] {R : Rules es'} (A : Answers R) (n 
       simp only [Async.step, sched, hq]
       by_cases hb : f.blocked s.now (f :: rest) = true
       · simp only [hb, ite_true]
-        cases s.pass [] f rest with
+        cases s.pass [] with
         | none => rfl
         | some s' => exact ih _ _
       · simp only [hb, Bool.false_eq_true, ite_false]
@@ -737,17 +737,20 @@ theorem Sim.run [r : Remove Async es es'] {R : Rules es'} (A : Answers R) (n : N
       simp only [sched, hq]
       by_cases hb : f.blocked s.now (f :: rest) = true
       · simp only [hb, ite_true]
-        cases hp : s.pass [] f rest with
+        cases hp : s.pass [] with
         | none => exact ⟨t, rfl, trivial⟩
         | some s' =>
           refine ih (s := s') ?_
-          unfold Async.Sched.pass at hp
+          unfold Async.Sched.pass Async.Sched.passAmong at hp
           split at hp
           · simp only [Option.map_eq_some_iff] at hp
             obtain ⟨τ, -, rfl⟩ := hp
             exact h.move (.refl _) (Nat.le_max_left _ _)
-          · cases hp
-            exact h.move (by rw [hq]; exact List.perm_append_comm (l₁ := rest) (l₂ := [f])) (Nat.le_refl _)
+          · next g post hd =>
+            cases hp
+            refine h.move ?_ (Nat.le_refl _)
+            rw [← hd]
+            exact List.perm_append_comm.trans (.of_eq List.takeWhile_append_dropWhile)
       · simp only [hb, Bool.false_eq_true, ite_false]
         have hb : f.blocked s.now s.queue = false := by rw [hq]; simpa using hb
         by_cases ho : f.over = true
