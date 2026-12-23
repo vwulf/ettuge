@@ -1,0 +1,38 @@
+# lmproof-tile: lmproof's models as tileproof kernels
+
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA) run as launches
+of [tileproof](../tileproof)'s kernels, the tile language that prints to
+Triton, TTIR and Metal, and checked against [lmproof](../lmproof)'s own kernels.
+
+- `../tileproof/TileProof/Decoder.lean`: the kernels the decoder needs beyond
+  `Kernels.linear`: `rmsnorm`, `rope`, `causalAttention` (one head, online
+  softmax, a `0`/`-∞` mask matrix), `swiglu`, `addMat`, `scaleMat`. They are in
+  tileproof's farm, so `tileproof-check` runs each over 500 random shapes
+  against a plain-Lean reference, prints it as Triton, TTIR and Metal, and CI
+  replays the cases under Triton's CPU interpreter and on the TTIR Triton
+  compiles.
+- `LMProofTile/Ops.lean`: `ops : LMProof.Lower.Ops (Except String) FloatArray`.
+  Every operation that computes is a kernel launch in tileproof's Lean
+  interpreter; what only moves data stays on the host (the embedding gather,
+  splitting and merging heads, RoPE tables by position, the causal mask), and
+  so does the loss (the IR has no `log`).
+- `Main.lean`: `lmproof-tile-check`.
+
+tileproof and lmproof both compile ProofFormer's core from `../proofformer`,
+and Lake refuses two providers of one module, so this package requires lmproof
+and compiles the tileproof modules it needs (IR, interpreter, DSL, launches,
+kernels) from `../tileproof` directly.
+
+Results on the cloud container (one process, CPU, f64):
+
+| Check | Result |
+| --- | --- |
+| A1 on 12 random models (MHA, GQA, MQA, tied): logits, loss | 1.8e-15, 5.4e-16 relative |
+| LoRA (q,v and all seven projections, tied and untied): logits | 7.9e-16 relative |
+| SmolLM2-135M, 5 tokens: logits vs lmproof | 1.8e-14 relative; lmproof 3.4 s, interpreter 72 s |
+| the six decoder kernels, 500 shapes each, interpreter vs reference | `rmsnorm`, `rope`, `swiglu`, `addMat`, `scaleMat` bit for bit; `causalAttention` 3.3e-16 |
+| the same under Triton 3.9's CPU interpreter | at most 6.7e-16 |
+
+Not here: gradients (the kernels are forward only; backward kernels would be
+new tile programs) and a run on a GPU. The Metal printed from these kernels is
+not yet run on a Mac.

@@ -10,5 +10,7 @@ import LMProof.BpeCore
 import LMProof.Lora
 import LMProof.Check
 import LMProof.Eval
+import LMProof.Ops
+import LMProof.BackendCheck
 import LMProof.Bert
 import LMProof.Vit

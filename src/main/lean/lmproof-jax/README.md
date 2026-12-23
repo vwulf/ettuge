@@ -1,0 +1,47 @@
+# lmproof-jax: lmproof's models on XLA
+
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA) traced to
+**StableHLO** and run on **XLA**'s CPU client through the PJRT C API, with the
+shim from [jaxproof](../jaxproof), and checked against [lmproof](../lmproof)'s
+own kernels. No Python: Lean prints the program and the shim hands it to XLA.
+
+- `LMProofJax/Builder.lean`: a small tracer. `B` is a state monad that writes
+  one `func.func @main`, an operation per line; a `Val` is a value's name and
+  shape. Weights, token ids and RoPE tables are function arguments, so the
+  same shapes print the same text and XLA compiles them once. jaxproof's `Hlo`
+  is typed by shape and proved to mean ProofFormer's block, but the decoder
+  needs operations it does not have (gather, 4- and 5-dimensional reshapes,
+  batched `dot_general`, slices, concatenation, `log`, an `iota` mask), so this
+  tracer is untyped: XLA's verifier checks shapes when it compiles, and the
+  checks below check the numbers.
+- `LMProofJax/Ops.lean`: `ops : LMProof.Lower.Ops B Val`, so `Lower.forward`
+  (from lmproof, the same decoder `lmproof-torch` runs) traces the whole model
+  as one program, LoRA included. Embedding is a `gather`; RoPE is Hugging
+  Face's `rotate_half` on a `[batch, n, heads, hd]` reshape; attention
+  broadcasts each key/value head over its query group, masks with `iota`
+  compares and a `select` to `-∞`, and takes a stable softmax.
+- **Gradients as programs.** StableHLO has no autodiff, so `ops` keeps a tape
+  of the decoder's operations and `grad loss wrt` traces the backward pass:
+  each operation's vector–Jacobian product (the ones lmproof's tape uses), in
+  reverse, summing a value's cotangents where it is used twice (a tied
+  embedding). The loss and every gradient come out of one XLA program.
+- `Main.lean`: `lmproof-jax-check`.
+
+Run `../jaxproof/scripts/fetch-pjrt.sh` from `../jaxproof` first, and
+`scripts/fetch-smollm2.sh` from `../lmproof` for the SmolLM2 checks. Results on
+the cloud container (one process, CPU, f64):
+
+| Check | Result |
+| --- | --- |
+| A1 on 12 random models (MHA, GQA, MQA, tied): logits, loss | 2.3e-15, 5.0e-16 relative |
+| gradients of every parameter, traced backward pass vs lmproof's tape | 1.3e-14 relative |
+| LoRA (q,v and all seven projections, tied and untied): logits, adapter gradients | 2.3e-15, 1.0e-14 relative |
+| SmolLM2-135M, 10 tokens: logits vs lmproof | 1.3e-14 relative; lmproof 6.1 s, XLA 1.1 s with compiling, 0.66 s compiled |
+| ARC-Easy, 100 questions on XLA vs PyTorch's recorded scores | acc 0.58, acc_norm 0.52, log-likelihoods 1.4e-13; 5.4 min |
+
+The eval pads each question's choices to a multiple of 32 tokens, so a few
+programs are compiled rather than one per question. Most of XLA's time is
+copying the 135M weights (1 GB in f64) into the client on every call: the shim
+keeps compiled programs, not buffers. Keeping weights on the device between
+calls is the next step for speed, and f32 (which Metal needs) is not wired in
+here yet.
