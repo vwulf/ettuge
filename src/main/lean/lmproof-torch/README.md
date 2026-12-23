@@ -27,7 +27,9 @@ the cloud container (one process, CPU):
 | gradients of every parameter, torch autograd vs lmproof's tape | 1.2e-14 relative |
 | LoRA (q,v and all seven projections, tied and untied): logits, adapter gradients | 1.6e-15, 7.5e-15 relative |
 | SmolLM2-135M, 10 tokens: logits vs lmproof | 8.9e-15 relative; lmproof 5.8 s, libtorch 0.06–0.09 s |
-| ARC-Easy, 100 questions on libtorch vs PyTorch's recorded scores | acc 0.58, acc_norm 0.52, log-likelihoods 1.3e-13; 61 s (lmproof: 12 min on 4 cores) |
+| ARC-Easy, 100 questions on libtorch vs PyTorch's recorded scores | acc 0.58, acc_norm 0.52, log-likelihoods 1.3e-13; 1–2.5 min (lmproof: 12 min on 4 cores) |
 
-The eval here recomputes each choice from scratch, with no KV cache: libtorch
-is fast enough that it doesn't matter at this size.
+The eval (`LMProof.BackendCheck.arcEasy`, shared with
+[lmproof-jax](../lmproof-jax)) runs a question's choices as one padded batch
+from scratch, with no KV cache: libtorch is fast enough that it doesn't matter
+at this size.
