@@ -99,7 +99,7 @@ abbrev LaneResult := List (Nat × ByteArray)
 
 /-- The effects `synthesize` needs. `Slots` holds the lanes' results; it is
 `collectAll`'s, and is handled outside the scheduler. -/
-abbrev Row := [Async, Speech, Cache, Slots (Except TtsError LaneResult), Abort TtsError, Console]
+abbrev Row := [Async, Speech, Cache, Slots (Except TtsError LaneResult), Abort TtsError, Clock, Random, Console]
 
 /-- A chunk still to make: its turns, its index in the script, its cache key. -/
 abbrev Job := List Turn × Nat × String

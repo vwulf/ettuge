@@ -177,7 +177,7 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
     |> Abort.run TtsError
   let streams ← Http.Streams.new
   match ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons (UsageIO.handler usage) (Exec.cons (cacheIO cacheDir)
-      (Exec.cons (Var.io slots) (Exec.cons Console.io Exec.nil))))) program with
+      (Exec.cons (Var.io slots) (Exec.cons Clock.io (Exec.cons Random.io (Exec.cons Console.io Exec.nil))))))) program with
   | some (.ok wav) =>
     IO.FS.writeBinFile outPath wav
     IO.println s!"wrote {outPath} ({wav.size} bytes)"

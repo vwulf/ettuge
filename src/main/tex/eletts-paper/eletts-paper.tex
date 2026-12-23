@@ -20,7 +20,7 @@
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/d9976f8a45e28e560fd9b841cbba2c0f6521158a/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/d73b23c08c300664621300833eeb6bb8a714e77f/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\tts[2]{\href{\gh EleTts/#1.lean\#L#2}{\texttt{\scriptsize EleTts/#1:#2}}}
 \newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
@@ -129,12 +129,12 @@ network.
 \end{abstract}
 
 \paragraph{How to read the links.}
-The small \tts{Script}{330} tags link to the Lean source on GitHub, pinned to
-commit \texttt{d9976f8}; names in sans serif are the Lean names. Ele's
+The small \tts{Script}{365} tags link to the Lean source on GitHub, pinned to
+commit \texttt{d73b23c}; names in sans serif are the Lean names. Ele's
 definitions (rows $\rho$, computations $\Pd{\rho}{A}$, handlers, $\Abort$,
 $\Var$, fibers, $\Http$) are in its paper \cite{ele-paper}, and the speech
 effect and its providers in EleAi's \cite{eleai-paper}. EleTts is about
-1{,}700 lines with its tests. Every theorem depends on at most Lean's
+1{,}800 lines with its tests. Every theorem depends on at most Lean's
 standard axioms (\cref{app:table}).
 
 \tableofcontents
@@ -153,7 +153,7 @@ service with quotas: tens of requests, some of which fail, against a daily
 limit that a run can use up part way. So the tool's design is about what
 happens around each request, and its effects say so:
 \[
-\kw{synthesize} : \Pd{[\Async, \Speech, \kw{Cache}, \kw{Slots}, \Abort\,\kw{TtsError}, \kw{Console}]}{\kw{Bytes}}
+\kw{synthesize} : \Pd{[\Async, \Speech, \kw{Cache}, \kw{Slots}, \Abort\,\kw{TtsError}, \kw{Clock}, \kw{Random}, \kw{Console}]}{\kw{Bytes}}
 \tag*{\tts{Speech}{102}, \tts{Speech}{126}}
 \]
 It parses the script, plans its requests, skips those already in the cache,
@@ -193,7 +193,7 @@ Each speaker's voice comes from the command line, then from the header, then
 from the provider's defaults in order of first appearance
 \eai{Speech}{182}. Each speaker's style is the sentences of the style line
 that start with their name, plus those that start with no speaker's name
-\tts{Script}{102}: a short style about one speaker keeps that voice from
+\tts{Script}{137}: a short style about one speaker keeps that voice from
 drifting. A turn is EleAi's $\kw{Speech.Turn}$ \tts{Script}{39}, so planned
 requests go to the speech effect as they are.
 
@@ -207,7 +207,7 @@ speakers in one request, OpenAI's speech endpoint and ElevenLabs one. Every
 speaker keeps one voice throughout, so audio made in pieces sounds like one
 conversation.
 
-\begin{definition}[Chunks \tts{Script}{127}, \tts{Script}{138}]
+\begin{definition}[Chunks \tts{Script}{162}, \tts{Script}{173}]
 A list of turns is $\kw{AtMostTwo}$ if no three of its turns have three
 different speakers. $\kw{chunk}_{\max} = \kw{go}([\,], 0)$, where
 $\kw{go}(\mathit{cur}, s, t :: ts)$ adds $t$ to the current chunk $\mathit{cur}$
@@ -217,7 +217,7 @@ closes $\mathit{cur}$ and starts $[t]$; $\kw{go}(\mathit{cur}, s, [\,])$
 closes $\mathit{cur}$ if it is not empty.
 \end{definition}
 
-\begin{theorem}[Chunking \tts{Script}{159}, \tts{Script}{179}, \tts{Script}{221}]\label{thm:chunk}
+\begin{theorem}[Chunking \tts{Script}{194}, \tts{Script}{214}, \tts{Script}{256}]\label{thm:chunk}
 For all $\max$ and turns $ts$:
 (1) $\kw{flatten}(\kw{chunk}_{\max}\,ts) = ts$: every turn exactly once, in
 order; (2) no chunk is empty; (3) every chunk is $\kw{AtMostTwo}$.
@@ -239,7 +239,7 @@ preserved by reversal.
 For a provider that takes one voice per request, each chunk is split further
 into runs of turns by one speaker.
 
-\begin{definition}[Runs \tts{Script}{231}, \tts{Script}{242}]
+\begin{definition}[Runs \tts{Script}{266}, \tts{Script}{277}]
 A list of turns is $\kw{OneSpeaker}$ if any two of its turns have the same
 speaker. $\kw{runs} = \kw{go}([\,])$, where $\kw{go}(c :: cs, t :: ts)$
 adds $t$ to the current run if $t$'s speaker is $c$'s, and otherwise closes
@@ -247,13 +247,13 @@ $c :: cs$ and starts $[t]$; $\kw{go}([\,], t :: ts) = \kw{go}([t], ts)$; and
 $\kw{go}(\mathit{cur}, [\,])$ closes $\mathit{cur}$ if it is not empty.
 \end{definition}
 
-\begin{definition}[Plan \tts{Script}{330}]
+\begin{definition}[Plan \tts{Script}{365}]
 For a provider that takes $k$ speakers per request,
 $\kw{plan}_{k,\max}\,ts = \kw{chunk}_{\max}\,ts$ if $2 \le k$, and otherwise
 $\kw{flatMap}\,\kw{runs}\,(\kw{chunk}_{\max}\,ts)$.
 \end{definition}
 
-\begin{theorem}[Plan \tts{Script}{339}]\label{thm:plan}
+\begin{theorem}[Plan \tts{Script}{374}]\label{thm:plan}
 For all $k$, $\max$ and turns $ts$:
 (1) $\kw{flatten}(\kw{runs}\,ts) = ts$, and every run is non-empty and
 $\kw{OneSpeaker}$;
@@ -261,8 +261,8 @@ $\kw{OneSpeaker}$;
 (3) no request of the plan is empty;
 (4) if $2 \le k$, every request is $\kw{AtMostTwo}$, and otherwise every
 request is $\kw{OneSpeaker}$.
-\leanref{\nm{runs\_flatten} \tts{Script}{262}, \nm{runs\_one} \tts{Script}{319}, \nm{plan\_flatten} \tts{Script}{339},}\\
-\leanref{\nm{plan\_ne\_nil} \tts{Script}{346}, \nm{plan\_atMostTwo} \tts{Script}{355}, \nm{plan\_one} \tts{Script}{361}}
+\leanref{\nm{runs\_flatten} \tts{Script}{297}, \nm{runs\_one} \tts{Script}{354}, \nm{plan\_flatten} \tts{Script}{374},}\\
+\leanref{\nm{plan\_ne\_nil} \tts{Script}{381}, \nm{plan\_atMostTwo} \tts{Script}{390}, \nm{plan\_one} \tts{Script}{396}}
 \end{theorem}
 \begin{proof}
 (1) As for chunks, by induction on the remaining turns, generalizing the
@@ -359,24 +359,43 @@ tool's handler is reinterpretation in $\Http$ and $\kw{Usage}$, for any of
 EleAi's providers $p$:
 \[
 \kw{viaMetered}_{p} : \Pd{\rho}{A} \to \Pd{\Http :: \kw{Usage} :: \rho'}{A}
-\quad (\rem{\Speech}{\rho}{\rho'},\ \mem{\Async, \kw{Console}}{\rho'})
-\tag*{\tts{Metered}{143}}
+\quad (\rem{\Speech}{\rho}{\rho'},\ \mem{\Async, \kw{Clock}, \kw{Random}, \kw{Console}}{\rho'})
+\tag*{\tts{Metered}{148}}
 \]
-For each $\kw{speak}(q)$ \tts{Metered}{110}: a request the provider cannot
+For each $\kw{speak}(q)$ \tts{Metered}{135}: a request the provider cannot
 take is refused at once, with nothing sent. Otherwise each attempt first
 asks $\kw{Usage}$, waiting for a slot of at most a set maximum, five minutes
 by default, and failing with $\kw{limit}$ otherwise, before anything is sent
-\tts{Metered}{81}. The answer is read as bytes and parsed by the provider. A
-transport or server error backs off from two seconds, doubling up to a
-minute; a rate limit waits the longer of a minute and the wait the provider
-asks for, Gemini's \texttt{retryDelay} in the body or a
-\texttt{Retry-After} header \tts{Metered}{58}, \tts{Metered}{66}. A rate
-limit that asks for more than the maximum, as Gemini's does once an hourly
-or daily quota is spent, is not waited out: the chunk fails with
-$\kw{quota}$, the other lanes finish, and the run stops with everything
-finished saved. Any quota size the answer names is told to $\kw{Usage}$
-\tts{Metered}{93}. $\kw{viaGemini}$ is this handler with Gemini, as the tool
-has always used \tts{Metered}{149}.
+\tts{Metered}{95}. The answer is read as bytes and parsed by the provider,
+and any quota size a refusal names is told to $\kw{Usage}$
+\tts{Metered}{107}, \tts{Metered}{117}.
+
+The attempts are run by Ele's $\kw{Retry}$ \cite{ele-paper}, with a schedule
+and a classifier made from the configuration. The schedule \tts{Metered}{55}
+waits two seconds, doubling up to a minute, with $20\%$ jitter, so lanes that
+failed together do not come back together. The classifier \tts{Metered}{65}
+starts from EleAi's for the provider, which reads a \texttt{Retry-After}
+header or Gemini's \texttt{retryDelay} in the body as the least wait, and
+raises that to a minute for a rate limit. A refusal that asks for more than the
+maximum, as Gemini's does once an hourly
+or daily quota is spent, is not waited out: the attempt itself answers with
+$\kw{quota}$ \tts{Metered}{73}, which the classifier calls permanent, the
+other lanes finish, and the run stops with everything finished saved.
+
+\begin{proposition}[Requests per chunk]\label{prop:retries}
+With $r$ retries configured, the schedule's limit is $r$
+\leanref{\nm{schedule\_limit} \tts{Metered}{60}}. So by the bound on
+$\kw{Retry}$ (\nm{retry\_attempts} \ele{Retry}{189}, proved in
+\cite{ele-paper}), a chunk is sent at most $r + 1$ times, whatever the
+provider answers.
+\end{proposition}
+\begin{proof}
+By computation: neither the cap on the wait nor the jitter changes a
+schedule's limit.
+\end{proof}
+
+$\kw{viaGemini}$ is this handler with Gemini, as the tool
+has always used \tts{Metered}{154}.
 
 The command line chooses the provider with \texttt{ELE\_TTS\_PROVIDER}
 (\texttt{gemini}, \texttt{openai}, \texttt{elevenlabs}), the model with
@@ -419,7 +438,8 @@ speakers and for one, the lanes, the cache (some chunks found, all found), a
 failing chunk, and a quota of one a minute that makes chunks one at a time,
 in order. At the level of the handler, $\Http$ is a function: Gemini's and
 OpenAI's request formats, a $400$ not retried, a $429$ retried as many times
-as allowed, a daily quota that stops the run with no retries, a limit of our
+as allowed, the waits after a given list of failures, to the millisecond of a
+virtual clock, a daily quota that stops the run with no retries, a limit of our
 own count that stops it before sending, a response without audio, and a
 two-speaker request refused by a one-voice provider. Continuous integration
 also runs the tool against a fake speech server over the native libcurl
@@ -438,11 +458,6 @@ fakes.
 %=============================================================================
 
 \begin{itemize}
-\item \textbf{Its own retry loop.} The metered handler retries with a loop
-  of its own, not with Ele's $\kw{Retry}$, because a wait depends on the
-  failure (a provider's \texttt{retryDelay}) and a long one stops the run.
-  $\kw{Retry}$ with a schedule that can read the failure would carry the
-  bound on attempts over \cite{ele-paper}.
 \item \textbf{Counts are this machine's.} $\kw{Usage}$ counts the requests
   this machine sent; Google's count is the final word, and its $429$ is
   still handled.
@@ -476,6 +491,7 @@ Result & Lean & Ax.\\
 \ref{thm:plan}(1) & \nm{runs\_one}, \nm{runs\_ne\_nil} & pq\\
 \ref{thm:plan}(2--4) & \nm{plan\_flatten}, \nm{plan\_ne\_nil}, \nm{plan\_atMostTwo}, \nm{plan\_one} & pcq\\
 \ref{thm:audio} & \nm{header\_length} & --\\
+\ref{prop:retries} & \nm{schedule\_limit} & --\\
 \ref{thm:audio} & \nm{wav\_size}, \nm{join\_size} & pq\\
 \bottomrule
 \end{tabular}
