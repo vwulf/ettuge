@@ -160,13 +160,7 @@ def Fiber.mark (s : Stop) (f : Fiber es α) : Fiber es α :=
 
 /-- Whether its body is over: it finished, or it was interrupted. A `guard`
 that comes next has to be registered first. -/
-def Fiber.over [r : Remove Async es es'] (f : Fiber es α) : Bool :=
-  match f.comp with
-  | .pure _ => true
-  | .suspend u _ => match r.view u with
-    | .hit .done _ => true
-    | .hit .guard _ => false
-    | _ => f.stop != .no
+def Fiber.over [Remove Async es es'] (f : Fiber es α) : Bool := Async.over f.comp (f.stop != .no)
 
 /-- What an event does, seen from the fiber that did it: what is left of it,
 the fiber it started, and the state of the other effects. -/

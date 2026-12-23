@@ -121,7 +121,7 @@ theorem move_next [r : Remove Async es es'] {R : Rules es'} {w : R.World} {seen 
       refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩ <;>
         simp_all [Event.who, Event.actsAs, Event.acts, Event.takes, Event.guards, Event.ends]
       intro hs
-      unfold Fiber.over at hover
+      unfold Fiber.over Async.over at hover
       unfold Fiber.finished
       split at hover
       · next hp => simp [hp]
