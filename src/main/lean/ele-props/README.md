@@ -9,4 +9,7 @@ What is checked, and how to read it, is in
     lake exe ele-props --seed 42           # repeat a run
     lake exe ele-props --soak 600          # ten minutes, new seeds, one process
 
+The random programs also run on real threads with a recorder on, and each trace
+is replayed on the model ([Traces](../ele/README.md#traces-tying-real-runs-to-the-model-eletrace)).
+
 It is a separate package so that Ele depends only on core Lean.

@@ -110,14 +110,48 @@ def Prog.events (p : Prog) : Option (List Event) :=
   | .ok (log, _, some ()) => some log
   | _ => none
 
-/-- Run on the real runtime: threads, and real sleeps. -/
-def Prog.eventsIO (p : Prog) : IO (Option (List Event)) := do
+/-- What performs a program's effects on the real runtime: its slots and its
+log are shared references. -/
+def realExec : IO (IO.Ref (List Event) × Exec [Slots (Except String Unit), Emit Event]) := do
   let slots ← IO.mkRef ([] : List (Nat × Except String Unit))
   let log ← IO.mkRef ([] : List Event)
   let emit : (o : (Emit Event).Op) → IO ((Emit Event).Ret o)
     | .emit e => log.modify (e :: ·)
-  match ← Runtime.run (Exec.cons (Var.io slots) (Exec.cons emit Exec.nil)) (p.main |> Abort.run String) with
+  return (log, Exec.cons (Var.io slots) (Exec.cons emit Exec.nil))
+
+/-- Run on the real runtime: threads, and real sleeps. -/
+def Prog.eventsIO (p : Prog) : IO (Option (List Event)) := do
+  let (log, ex) ← realExec
+  match ← Runtime.run ex (p.main |> Abort.run String) with
   | some (.ok ()) => return some (← log.get).reverse
   | _ => return none
+
+/-! ## Traces -/
+
+deriving instance BEq for Except
+
+/-- What the model knows about a program's effects other than `Async`. -/
+def rules : Trace.Rules [Slots (Except String Unit), Emit Event] :=
+  .cons [] Trace.varRule (.cons [] Trace.emitRule .nil)
+
+abbrev Tr := List (Trace.Event [Slots (Except String Unit), Emit Event])
+
+/-- What is wrong with a trace of `p`, if the model refuses it. -/
+def Prog.refused (p : Prog) (tr : Tr) : Option String :=
+  let x := p.main |> Abort.run String
+  match Trace.replay rules x tr with
+  | none =>
+    let n := Trace.allowed rules (Trace.start rules x) tr
+    some s!"event {n + 1} of {tr.length} is not allowed:\n  {"\n  ".intercalate ((tr.take (n + 1)).map toString)}"
+  | some s =>
+    if !s.complete then some "the trace stops before every fiber has ended"
+    else match s.result with
+      | some (.ok ()) => none
+      | _ => some "the trace gives no result"
+
+/-- Run on the real runtime, writing the trace down. -/
+def Prog.traceIO (p : Prog) : IO Tr := do
+  let (_, ex) ← realExec
+  return (← Runtime.runTraced ex (p.main |> Abort.run String)).2
 
 end EleProps
