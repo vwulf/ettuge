@@ -5,6 +5,7 @@ import LMProof.HfTokenizer
 import LMProof.BackendCheck
 import LMProof.Moe
 import LMProof.MlaLower
+import LMProofTile.Bert
 
 /-!
 `lmproof-tile-check`: lmproof's models as tileproof kernel launches
@@ -16,7 +17,9 @@ kernels. Exits non-zero on a failure.
    **MoE** (A3): small random Mixtrals' logits and router logits against
    `Moe.logits`; and **MLA** (A4): random DeepSeek-style models against
    `Mla.logits`, and the tiny DeepSeek-V3.1 against PyTorch when
-   `../lmproof/.lake/tinydeepseek` exists (two greedy tokens: the interpreter is slow).
+   `../lmproof/.lake/tinydeepseek` exists (two greedy tokens: the interpreter is slow);
+   and **BERT** (A5): random encoders against `Bert.mlmLogits`, and BERT-Tiny
+   against PyTorch when `../lmproof/.lake/berttiny` exists.
 3. When `../lmproof/.lake/smollm2` exists: **SmolLM2-135M**'s logits on a
    short prompt, timed (about a minute: the interpreter is a model of the
    kernels, not a fast way to run them).
@@ -95,6 +98,18 @@ def main : IO UInt32 := do
     if !(rl < 1e-12 && lg < 1e-12 && lse < 1e-11 && same) then
       IO.println "FAIL: tiny DeepSeek as tileproof kernels"; failures := failures + 1
   | none => IO.println "tiny DeepSeek-V3.1: skipped (run ../lmproof/scripts/fetch-tinydeepseek.sh to fetch it)"
+  -- BERT (A5): random encoders and BERT-Tiny.
+  let bertFwd := fun (c : Bert.Config) (w : Std.HashMap String FloatArray) (batch n : Nat) (ids : Array Nat) =>
+    ok (Lower.forwardBert (m := Except String) c (fun nm => w.getD nm .empty) batch n ids)
+  let worstBert ← bertRandom bertFwd
+  IO.println s!"BERT (A5) as tileproof kernels vs lmproof, 6 random encoders: masked-LM logits {sci worstBert} (relative)"
+  if !(worstBert < 1e-12) then IO.println "FAIL: BERT as tileproof kernels"; failures := failures + 1
+  let t0 ← IO.monoMsNow
+  match ← bertTiny "../lmproof" bertFwd with
+  | some (lg, lse, top) =>
+    IO.println s!"BERT-Tiny as tileproof kernels vs PyTorch float64: logits {sci lg} (relative), log-sum-exp {sci lse}; top 5 at [MASK] the same: {top} ({(← IO.monoMsNow) - t0} ms)"
+    if !(lg < 1e-12 && lse < 1e-11 && top) then IO.println "FAIL: BERT-Tiny as tileproof kernels"; failures := failures + 1
+  | none => IO.println "BERT-Tiny: skipped (run ../lmproof/scripts/fetch-berttiny.sh to fetch it)"
   -- 3: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   do

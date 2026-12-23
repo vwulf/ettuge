@@ -83,6 +83,16 @@ jobs:
         working-directory: src/main/lean/lmproof
         run: scripts/fetch-tinydeepseek.sh
 
+      - name: Restore BERT-Tiny
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/berttiny
+          key: berttiny-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-berttiny.sh') }}
+
+      - name: Fetch BERT-Tiny (pinned revision, SHA-256 checked)
+        working-directory: src/main/lean/lmproof
+        run: scripts/fetch-berttiny.sh
+
       - name: Build
         run: lake build
 

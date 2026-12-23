@@ -7,6 +7,7 @@ import LMProof.Eval
 import LMProof.BackendCheck
 import LMProof.Moe
 import LMProof.MlaLower
+import LMProof.BertLower
 
 /-!
 `lmproof-torch-check`: lmproof's models on libtorch (`LMProof.Torch.ops`)
@@ -19,7 +20,9 @@ against lmproof's own kernels. Exits non-zero on a failure.
    `Lora.logits` and `Lora.lossAndGrad`; then **MoE** (A3): small random
    Mixtrals' logits and router logits against `Moe.logits`; and **MLA** (A4):
    random DeepSeek-style models against `Mla.logits`, and the tiny
-   DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek` exists.
+   DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek` exists;
+   and **BERT** (A5): random encoders against `Bert.mlmLogits`, and BERT-Tiny
+   against PyTorch when `../lmproof/.lake/berttiny` exists.
 4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
    prompt against lmproof's forward pass, and both timed.
 5. **TinyMixtral-4x248M-MoE**, when `../lmproof/.lake/tinymixtral` exists (it
@@ -122,6 +125,21 @@ def main : IO UInt32 := do
     if !(rl < 1e-12 && lg < 1e-12 && lse < 1e-11 && same) then
       IO.println "FAIL: tiny DeepSeek on libtorch"; failures := failures + 1
   | none => IO.println "tiny DeepSeek-V3.1: skipped (run ../lmproof/scripts/fetch-tinydeepseek.sh to fetch it)"
+  -- BERT (A5): random models and BERT-Tiny.
+  let bertFwd := fun (c : Bert.Config) (w : Std.HashMap String FloatArray) (batch n : Nat) (ids : Array Nat) => do
+    let mut ts : Std.HashMap String Tensor := {}
+    for (nm, shape) in c.specs do
+      ts := ts.insert nm (← Torch.ofArr (w.getD nm .empty) shape.toArray)
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    (← Lower.forwardBert c (fun nm => ts.getD nm z) batch n ids).toFloatArray
+  let worstBert ← bertRandom bertFwd
+  IO.println s!"BERT (A5) on libtorch vs lmproof, 6 random encoders: masked-LM logits {sci worstBert} (relative)"
+  if !(worstBert < 1e-12) then IO.println "FAIL: BERT on libtorch"; failures := failures + 1
+  match ← bertTiny "../lmproof" bertFwd with
+  | some (lg, lse, top) =>
+    IO.println s!"BERT-Tiny on libtorch vs PyTorch float64: logits {sci lg} (relative), log-sum-exp {sci lse}; top 5 at [MASK] the same: {top}"
+    if !(lg < 1e-12 && lse < 1e-11 && top) then IO.println "FAIL: BERT-Tiny on libtorch"; failures := failures + 1
+  | none => IO.println "BERT-Tiny: skipped (run ../lmproof/scripts/fetch-berttiny.sh to fetch it)"
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

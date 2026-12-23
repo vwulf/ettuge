@@ -1,5 +1,6 @@
 import LMProof.Ops
 import LMProof.MlaLower
+import LMProof.BertLower
 import TorchProof
 
 /-!
@@ -25,7 +26,9 @@ another device, by `Placement`):
 * MLA (A4, `Lower.MlaOps`): `narrow`, `cat`, `transpose`, RoPE from given
   tables (interleaved pairs by `select` of a `[…, half, 2]` view), attention
   with its own key and value widths and scale; DeepSeek's MoE as Hugging Face
-  routes it (`moeDsLayer`).
+  routes it (`moeDsLayer`);
+* BERT (A5, `Lower.EncOps`): bias by broadcast `add`, `layer_norm`, `gelu`
+  (erf), attention with no mask.
 
 Every result keeps torch's autograd graph, so `backward` on the loss gives
 gradients for any leaf that requires them.
@@ -192,5 +195,22 @@ instance mlaOps : MlaOps IO Tensor where
     let o ← Ops.contiguous (← Ops.transpose (← Tensor.matmul p v) 1 2)
     Ops.reshape o #[i64 (batch * n), i64 (nh * dv)]
   moeDs c rows h router bias gate up down sg su sd := moeDsLayer c rows h router bias gate up down sg su sd
+
+/-! ## BERT (A5) -/
+
+/-- An encoder's extra operations (`Lower.EncOps`) on libtorch: broadcast `add`
+for the bias, `layer_norm`, `gelu` (erf), and attention with no mask. -/
+instance encOps : EncOps IO Tensor where
+  bias _ _ x b := Tensor.add x b
+  layerNorm eps _ d x w b := Ops.layer_norm x #[i64 d] (some w) (some b) eps false
+  gelu x := Ops.gelu x "none"
+  attentionBi batch n nh hd q k v := do
+    let heads (t : Tensor) : IO Tensor := do
+      Ops.transpose (← Ops.reshape t #[i64 batch, i64 n, i64 nh, i64 hd]) 1 2
+    let s ← Tensor.mulScalar (← Tensor.matmul (← heads q) (← Ops.transpose (← heads k) 2 3))
+      (1 / Float.sqrt hd.toFloat)
+    let p ← Tensor.softmax s (-1)
+    let o ← Ops.contiguous (← Ops.transpose (← Tensor.matmul p (← heads v)) 1 2)
+    Ops.reshape o #[i64 (batch * n), i64 (nh * hd)]
 
 end LMProof.Torch
