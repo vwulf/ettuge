@@ -1,4 +1,5 @@
 import LMProof.Vit
+import LMProof.VitLower
 import LMProof.Check
 import LMProof.Safetensors
 
@@ -60,6 +61,7 @@ def main : IO UInt32 := do
   let mut g : Rng := ⟨2026⟩
   let mut sameLoops := true
   let mut roundTrips := true
+  let mut sameGather := true
   for _ in [0:200] do
     let mut dims := #[]
     for top in [3, 4, 4, 5] do
@@ -82,8 +84,10 @@ def main : IO UInt32 := do
       g := g'
       t := t.push u
     roundTrips := roundTrips && grid.patchify 0 (grid.unpatchify 0 t) == t
-  IO.println s!"patchify on 200 random grids: the convolution's layout: {sameLoops}; both round trips exact: {roundTrips}"
-  if !(sameLoops && roundTrips) then IO.println "FAIL: patchify"; failures := failures + 1
+    let gathered := (Lower.patchRows grid 1).foldl (fun acc r => acc ++ img.extract (r * grid.p) ((r + 1) * grid.p)) #[]
+    sameGather := sameGather && gathered == toks
+  IO.println s!"patchify on 200 random grids: the convolution's layout: {sameLoops}; both round trips exact: {roundTrips}; Lower.patchRows gathers the same tokens: {sameGather}"
+  if !(sameLoops && roundTrips && sameGather) then IO.println "FAIL: patchify"; failures := failures + 1
   -- 2: ViT-Tiny.
   let dir := ".lake/vittiny"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
@@ -112,7 +116,10 @@ def main : IO UInt32 := do
     let want := (get "top5").data.map (·.toUInt64.toNat)
     IO.println s!"ViT-Tiny ({c.nLayers} layers, {d} wide, {c.nHeads} heads, {c.seqLen} tokens) vs PyTorch float64 on one photo: embeddings {sci eEmb}, class token {sci eCls}, logits {sci eL} (relative); {ms} ms"
     IO.println s!"  top 5 {top.map (c.labels[·]!)} (same as PyTorch: {top == want})"
-    if !(eEmb < 1e-13 && eCls < 1e-12 && eL < 1e-12 && top == want && sameArr lAgain l) then
+    let lLower : FloatArray := Lower.forwardVit (m := Id) c w 1 px
+    let lowerSame := sameArr lLower l
+    IO.println s!"  Lower.forwardVit on the reference instance = Vit.logits, bit for bit: {lowerSame}"
+    if !(eEmb < 1e-13 && eCls < 1e-12 && eL < 1e-12 && top == want && sameArr lAgain l && lowerSame) then
       IO.println "FAIL: ViT-Tiny"; failures := failures + 1
   else IO.println "ViT-Tiny: skipped (run scripts/fetch-vittiny.sh to fetch it)"
   if failures == 0 then IO.println "all ViT checks pass" else IO.println s!"{failures} failures"

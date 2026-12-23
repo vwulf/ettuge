@@ -1,6 +1,6 @@
 # lmproof-torch: lmproof's models on libtorch
 
-lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA) lowered onto
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT) lowered onto
 libtorch through [torchproof](../torchproof), and checked against
 [lmproof](../lmproof)'s own kernels.
 
@@ -26,8 +26,13 @@ the cloud container (one process, CPU):
 | A1 on 12 random models (MHA, GQA, MQA, tied): logits, loss | 3.1e-15, 3.3e-16 relative |
 | gradients of every parameter, torch autograd vs lmproof's tape | 1.2e-14 relative |
 | LoRA (q,v and all seven projections, tied and untied): logits, adapter gradients | 1.6e-15, 7.5e-15 relative |
+| MoE (A3), 4 small Mixtrals: logits, router logits vs `Moe.logits` | 5.8e-15, 1.6e-15 relative |
+| MLA (A4), 6 random DeepSeek-style models vs `Mla.logits`; tiny DeepSeek-V3.1 vs PyTorch float64 | 2.2e-15; router 1.2e-15, logits 6.4e-16, 12 greedy tokens the same |
+| BERT (A5), 6 random encoders vs `Bert.mlmLogits`; BERT-Tiny vs PyTorch float64 | 2.3e-15; logits 1.2e-15, log-sum-exp 2.5e-14, top 5 at [MASK] the same |
+| ViT (A6), 6 random models vs `Vit.logits`; ViT-Tiny vs PyTorch float64 | 8.8e-16; logits 1.2e-15, top 5 the same |
 | SmolLM2-135M, 10 tokens: logits vs lmproof | 8.9e-15 relative; lmproof 5.8 s, libtorch 0.06–0.09 s |
 | ARC-Easy, 100 questions on libtorch vs PyTorch's recorded scores | acc 0.58, acc_norm 0.52, log-likelihoods 1.3e-13; 1–2.5 min (lmproof: 12 min on 4 cores) |
+| TinyMixtral-4x248M-MoE, 12 tokens, vs PyTorch float64 (local only, ~12 GB) | router logits 4.4e-16, logits 1.0e-15, log-sum-exp 1.1e-14 in 0.24 s; 12 greedy tokens the same |
 
 The eval (`LMProof.BackendCheck.arcEasy`, shared with
 [lmproof-jax](../lmproof-jax)) runs a question's choices as one padded batch

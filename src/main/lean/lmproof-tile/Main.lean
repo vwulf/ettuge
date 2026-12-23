@@ -3,6 +3,9 @@ import LMProof.Lora
 import LMProof.Hf
 import LMProof.HfTokenizer
 import LMProof.BackendCheck
+import LMProof.Moe
+import LMProof.MlaLower
+import LMProofTile.Bert
 
 /-!
 `lmproof-tile-check`: lmproof's models as tileproof kernel launches
@@ -10,7 +13,17 @@ import LMProof.BackendCheck
 kernels. Exits non-zero on a failure.
 
 1. **A1**: logits and loss on random models (GQA, MHA, MQA, tied).
-2. **LoRA**: logits with adapters on q,v and on all seven projections.
+2. **LoRA**: logits with adapters on q,v and on all seven projections; then
+   **MoE** (A3): small random Mixtrals' logits and router logits against
+   `Moe.logits`; and **MLA** (A4): random DeepSeek-style models against
+   `Mla.logits`, and the tiny DeepSeek-V3.1 against PyTorch when
+   `../lmproof/.lake/tinydeepseek` exists (two greedy tokens: the interpreter is slow);
+   and **BERT** (A5): random encoders against `Bert.mlmLogits`, and BERT-Tiny
+   against PyTorch when `../lmproof/.lake/berttiny` exists; and **ViT** (A6):
+   random models against `Vit.logits`, and ViT-Tiny against PyTorch when
+   `../lmproof/.lake/vittiny` exists and `LMPROOF_TILE_VITTINY=1` is set (197
+   tokens through 12 layers take about 18 minutes in the interpreter, so CI
+   leaves it out).
 3. When `../lmproof/.lake/smollm2` exists: **SmolLM2-135M**'s logits on a
    short prompt, timed (about a minute: the interpreter is a model of the
    kernels, not a fast way to run them).
@@ -61,6 +74,59 @@ def main : IO UInt32 := do
   IO.println s!"LoRA as tileproof kernels vs lmproof (q,v and all seven projections, tied and untied): logits {sci worstLora} (relative)"
   if !(worstLora < 1e-12) then
     IO.println "FAIL: LoRA as tileproof kernels"; failures := failures + 1
+  -- MoE: small random Mixtrals against `Moe.logits`.
+  let mut worstMoe := 0.0
+  let mut worstRouter := 0.0
+  for (nKv, E, k, seed) in [(4, 4, 2, 0), (2, 3, 1, 1), (1, 8, 2, 2), (2, 5, 3, 3)] do
+    let (c, w) := tinyMoe nKv E k seed
+    let get := fun nm => w.getD nm .empty
+    let ids := randTokens seed 14 c.base.vocab
+    let (ref, refR) := Moe.logits c get 2 7 ids
+    let (l, rs) ← ok (Lower.forwardRouted c.base (Lower.Net.mixtral (m := Except String) c get) 2 7 ids)
+    worstMoe := max worstMoe (relDiff l ref)
+    for (r, want) in rs.zip refR do
+      worstRouter := max worstRouter (relDiff r want)
+  IO.println s!"MoE (A3) as tileproof kernels vs lmproof, 4 small Mixtrals (3-8 experts, top 1-3): logits {sci worstMoe}, router logits {sci worstRouter} (relative)"
+  if !(worstMoe < 1e-12 && worstRouter < 1e-12) then
+    IO.println "FAIL: MoE as tileproof kernels"; failures := failures + 1
+  -- MLA (A4): random DeepSeek-style models and the tiny DeepSeek-V3.1.
+  let mlaFwd := fun (c : Mla.Config) (w : Std.HashMap String FloatArray) (batch n : Nat) (ids : Array Nat) =>
+    ok (Lower.forwardMla (m := Except String) c (fun nm => w.getD nm .empty) batch n ids)
+  let worstMla ← mlaRandom mlaFwd
+  IO.println s!"MLA (A4) as tileproof kernels vs lmproof, 6 random DeepSeek-style models (absorbed: causalAttention over latents): {sci worstMla} (relative)"
+  if !(worstMla < 1e-12) then IO.println "FAIL: MLA as tileproof kernels"; failures := failures + 1
+  let t0 ← IO.monoMsNow
+  match ← tinyDeepseek "../lmproof" mlaFwd (greedy := 2) with
+  | some (rl, lg, lse, same) =>
+    IO.println s!"tiny DeepSeek-V3.1 as tileproof kernels vs PyTorch float64: router logits {sci rl}, logits {sci lg} (relative), log-sum-exp {sci lse}; first 2 greedy tokens the same: {same} ({(← IO.monoMsNow) - t0} ms)"
+    if !(rl < 1e-12 && lg < 1e-12 && lse < 1e-11 && same) then
+      IO.println "FAIL: tiny DeepSeek as tileproof kernels"; failures := failures + 1
+  | none => IO.println "tiny DeepSeek-V3.1: skipped (run ../lmproof/scripts/fetch-tinydeepseek.sh to fetch it)"
+  -- BERT (A5): random encoders and BERT-Tiny.
+  let bertFwd := fun (c : Bert.Config) (w : Std.HashMap String FloatArray) (batch n : Nat) (ids : Array Nat) =>
+    ok (Lower.forwardBert (m := Except String) c (fun nm => w.getD nm .empty) batch n ids)
+  let worstBert ← bertRandom bertFwd
+  IO.println s!"BERT (A5) as tileproof kernels vs lmproof, 6 random encoders: masked-LM logits {sci worstBert} (relative)"
+  if !(worstBert < 1e-12) then IO.println "FAIL: BERT as tileproof kernels"; failures := failures + 1
+  let t0 ← IO.monoMsNow
+  match ← bertTiny "../lmproof" bertFwd with
+  | some (lg, lse, top) =>
+    IO.println s!"BERT-Tiny as tileproof kernels vs PyTorch float64: logits {sci lg} (relative), log-sum-exp {sci lse}; top 5 at [MASK] the same: {top} ({(← IO.monoMsNow) - t0} ms)"
+    if !(lg < 1e-12 && lse < 1e-11 && top) then IO.println "FAIL: BERT-Tiny as tileproof kernels"; failures := failures + 1
+  | none => IO.println "BERT-Tiny: skipped (run ../lmproof/scripts/fetch-berttiny.sh to fetch it)"
+  -- ViT (A6): random models and ViT-Tiny.
+  let vitFwd := fun (c : Vit.Config) (w : Std.HashMap String FloatArray) (batch : Nat) (px : FloatArray) =>
+    ok (Lower.forwardVit (m := Except String) c (fun nm => w.getD nm .empty) batch px)
+  let worstVit ← vitRandom vitFwd
+  IO.println s!"ViT (A6) as tileproof kernels vs lmproof, 6 random models: logits {sci worstVit} (relative)"
+  if !(worstVit < 1e-12) then IO.println "FAIL: ViT as tileproof kernels"; failures := failures + 1
+  let t0 ← IO.monoMsNow
+  let wantVit := (← IO.getEnv "LMPROOF_TILE_VITTINY") == some "1"
+  match ← (if wantVit then vitTiny "../lmproof" vitFwd else pure none) with
+  | some (lg, top) =>
+    IO.println s!"ViT-Tiny as tileproof kernels vs PyTorch float64: logits {sci lg} (relative); top 5 the same: {top} ({(← IO.monoMsNow) - t0} ms)"
+    if !(lg < 1e-12 && top) then IO.println "FAIL: ViT-Tiny as tileproof kernels"; failures := failures + 1
+  | none => IO.println "ViT-Tiny: skipped (fetch it with ../lmproof/scripts/fetch-vittiny.sh and set LMPROOF_TILE_VITTINY=1; about 18 minutes)"
   -- 3: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   do

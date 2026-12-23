@@ -45,6 +45,38 @@ def foldKv (batch n nh nkv hd : Nat) (t : Val) : B Val := do
   let s ← sum (← reshape t [batch, nkv, nh / nkv, n, hd]) [2]
   reshape (← transpose s [0, 2, 1, 3]) [batch * n, nkv * hd]
 
+/-- A mixture-of-experts layer as one dense program: the router's softmax;
+expert `e` is among row `r`'s top `k` when fewer than `k` experts beat it
+(a larger probability, or an equal one at a lower index, as `Moe.topK`); the
+chosen probabilities renormalised, zero elsewhere; then every expert on every
+row, weighted. It is `Moe.layerDense`, which `Moe.dispatch_eq_dense` shows
+equals the sparse dispatch. Each expert runs on all rows: for small checks. -/
+def moeDense (rows d E k : Nat) (h router : Val) (w1 w3 w2 : Array Val) : B (Val × Val) := do
+  let s := [rows, E]
+  let logits ← dot h router [] [] [1] [1]
+  let e ← exp (← sub logits (← bcast (← maxOf logits [1]) [0] s))
+  let p ← div e (← bcast (← sum e [1]) [0] s)
+  let s3 := [rows, E, E]
+  let mine ← bcast p [0, 1] s3
+  let other ← bcast p [0, 2] s3
+  let beats ← add (← compareF "GT" other mine)
+    (← mul (← compareF "EQ" other mine) (← indexLess s3 2 1))
+  let mask ← compareF "LT" (← sum beats [2]) (← splat s k.toFloat)
+  let chosen ← mul p mask
+  let wts ← div chosen (← bcast (← sum chosen [1]) [0] s)
+  let mut out ← splat [rows, d] 0
+  for j in [0:E] do
+    let one ← splat [rows, f1 w1 j] 1
+    let g ← dot h w1[j]! [] [] [1] [1]
+    let sig ← div one (← add one (← exp (← neg g)))
+    let m ← mul (← mul g sig) (← dot h w3[j]! [] [] [1] [1])
+    let y ← dot m w2[j]! [] [] [1] [1]
+    let wj ← bcast (← reshape (← slice wts 1 j (j + 1)) [rows]) [0] [rows, d]
+    out ← add out (← mul y wj)
+  record out (.noGrad "moe") [h]
+  return (out, logits)
+where f1 (w : Array Val) (j : Nat) : Nat := (w[j]!).shape.getD 0 0
+
 instance ops : Lower.Ops B Val where
   embed _ ids E := do
     let idf ← arg [ids.size, 1] ⟨ids.map (·.toFloat)⟩
@@ -111,6 +143,7 @@ instance ops : Lower.Ops B Val where
     let probs ← div e (← bcast z [0] [rows, vocab])
     record y (.crossEntropy rows probs oh) [L]
     return y
+  moe rows d _ E k h router w1 w3 w2 := moeDense rows d E k h router w1 w3 w2
 
 /-- The vector–Jacobian product of one tape entry: the cotangent `g` of its
 output, as cotangents of the values it was made from. -/
@@ -159,6 +192,7 @@ def vjp (e : Entry) (g : Val) : B (List (Val × Val)) := do
     let k ← div (← reshape g []) (← splat [] rows.toFloat)
     let dl ← mul (← sub probs oh) (← bcast k [] [rows, vocab])
     return [(e.inputs.headD default, dl)]
+  | .noGrad what, _ => panic! s!"LMProof.Jax.grad: no gradient through {what} yet"
   | _, _ => return []
 
 /-- The gradient of the one-entry `loss` with respect to each of `wrt`, traced
