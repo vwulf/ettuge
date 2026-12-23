@@ -347,12 +347,21 @@ def guardIn {β : Type} (rootReal : System.FilePath) (p : String) (act : System.
 /-- What the names of temporary files begin with. `list` leaves them out. -/
 def tmpPrefix : String := ".ele-tmp-"
 
+/-- How many temporary files this process has named. -/
+initialize tmpCount : IO.Ref Nat ← IO.mkRef 0
+
+/-- A name that no other write uses, in this process or another. A random
+number is not enough: two threads can draw the same one from `IO.rand`. -/
+def tmpName : IO String := do
+  let n ← tmpCount.modifyGet fun n => (n, n + 1)
+  return s!"{tmpPrefix}{← IO.Process.getPID}-{n}-{← IO.rand 0 1000000000}"
+
 /-- Write a file atomically: a temporary file beside it, then a rename. If it
 fails, the temporary file is removed. -/
 def writeAtomic (full : System.FilePath) (t : String) : IO Unit := do
   -- Also keeps the temporary file of a write to the root itself inside it.
   if ← full.isDir then throw (.inappropriateType full.toString 21 "is a directory")
-  let tmp := (full.parent.getD ".") / s!"{tmpPrefix}{← IO.rand 0 1000000000}"
+  let tmp := (full.parent.getD ".") / (← tmpName)
   try
     IO.FS.writeFile tmp t
     IO.FS.rename tmp full

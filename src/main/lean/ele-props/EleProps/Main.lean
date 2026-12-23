@@ -1,5 +1,6 @@
 import EleProps.Props
 import EleProps.Handlers
+import EleProps.Web
 
 /-!
 # `ele-props`: check the properties
@@ -79,35 +80,48 @@ def checkTraces (a : Args) (seed : Nat) : IO Bool := do
   IO.println s!"ok     real runs replay on the model, broken ones do not ({a.real} programs, {(← IO.monoMsNow) - t0} ms)"
   return true
 
-/-- Real handlers against their rules; then broken ones, which must be caught. -/
-def checkHandlers (a : Args) (seed : Nat) : IO Bool := do
+/-- `check` on `n` random programs, which must all be explained. The first are
+small. -/
+def explained {β : Type} [Repr β] (name : String) (n : Nat) (gen : Nat → Nat → IO β) (check : β → IO Outcome) : IO Bool := do
   let t0 ← IO.monoMsNow
-  IO.setRandSeed (seed + 2)
   let mut unknown := 0
-  for i in [0:a.real] do
-    let w ← Work.gen (1 + i % 5) (1 + i % 8)
-    match ← w.check realHandlers with
+  for i in [0:n] do
+    let w ← gen (1 + i % 5) (1 + i % 8)
+    match ← check w with
     | .good => pure ()
     | .unknown => unknown := unknown + 1
     | .bad why =>
-      IO.println s!"FAILED the real handlers answer as the model says: {repr w}\n{why}"
+      IO.println s!"FAILED {name}: {repr w}\n{why}"
       return false
-  IO.println s!"ok     the real handlers answer as the model says ({a.real} programs, {unknown} undecided, {(← IO.monoMsNow) - t0} ms)"
-  for (name, handlers) in brokenHandlers do
-    let t0 ← IO.monoMsNow
-    let mut caught := none
-    for i in [0:2000] do
-      if caught.isNone then
-        if let .bad _ ← (← Work.gen (1 + i % 5) (1 + i % 8)).check handlers then caught := some (i + 1)
-    match caught with
-    | some n => IO.println s!"ok     caught: {name} (after {n} programs, {(← IO.monoMsNow) - t0} ms)"
-    | none =>
-      IO.println s!"FAILED not caught in 2000 programs: {name}"
-      return false
+  IO.println s!"ok     {name} ({n} programs, {unknown} undecided, {(← IO.monoMsNow) - t0} ms)"
   return true
 
+/-- `check` with a broken handler, which must be refused before long. -/
+def caught {β : Type} (name : String) (gen : Nat → Nat → IO β) (check : β → IO Outcome) : IO Bool := do
+  let t0 ← IO.monoMsNow
+  for i in [0:2000] do
+    if let .bad _ ← check (← gen (1 + i % 5) (1 + i % 8)) then
+      IO.println s!"ok     caught: {name} (after {i + 1} programs, {(← IO.monoMsNow) - t0} ms)"
+      return true
+  IO.println s!"FAILED not caught in 2000 programs: {name}"
+  return false
+
+/-- Real handlers against their rules; then broken ones, which must be caught.
+`web` is the address of the server. -/
+def checkHandlers (a : Args) (seed : Nat) (web : String) : IO Bool := do
+  IO.setRandSeed (seed + 2)
+  let results ← [
+    explained "the real handlers answer as the model says" a.real Work.gen (·.check realHandlers),
+    explained "the real Http handler answers as the server's model says" a.real Tour.gen (·.check web)].mapM id
+  let mut good := results.all id
+  for (name, handlers) in brokenHandlers do
+    good := (← caught name Work.gen (·.check handlers)) && good
+  for (name, handler, transport) in brokenWeb do
+    good := (← caught name Tour.gen (·.check web handler transport)) && good
+  return good
+
 /-- Check everything once. -/
-def round (a : Args) (seed : Nat) : IO Bool := do
+def round (a : Args) (web : String) (seed : Nat) : IO Bool := do
   IO.println s!"seed {seed}"
   let results ← [
     check a seed "scheduler: finishes; finalizers run once, inside out; nothing after a timeout" (∀ p : Prog, scheduler p = true) 60,
@@ -123,7 +137,7 @@ def round (a : Args) (seed : Nat) : IO Bool := do
     check a seed "normalized paths are stable and safe" (∀ ns, pathNormal ns = true),
     checkReal a seed,
     checkTraces a seed,
-    checkHandlers a seed].mapM id
+    checkHandlers a seed web].mapM id
   return results.all id
 
 /-- What the process holds: open files, threads, and memory in MB (Linux). -/
@@ -136,14 +150,27 @@ def footprint : IO (Nat × Nat × Nat) := do
     catch _ => pure 0
   return (← entries "/proc/self/fd", ← entries "/proc/self/task", pages * 4096 / 1000000)
 
-partial def soak (a : Args) (seed : Nat) : IO Bool := do
+/-- The footprint once `fine` holds, or as it is after ten seconds. The server
+may still be closing connections when a round ends. A leak does not go away. -/
+def settled (fine : Nat × Nat × Nat → Bool) : IO (Nat × Nat × Nat) := do
+  for _ in [0:100] do
+    let now ← footprint
+    if fine now then return now
+    IO.sleep 100
+  footprint
+
+partial def soak (a : Args) (web : String) (seed : Nat) : IO Bool := do
   let t0 ← IO.monoMsNow
   let rec go (n : Nat) (first : Option (Nat × Nat × Nat)) : IO Bool := do
-    unless ← round a (seed + n) do return false
-    let now@(fds, threads, mb) ← footprint
+    unless ← round a web (seed + n) do return false
+    if first.isNone then IO.sleep 3000
+    let fine := fun ((fds, threads, mb) : Nat × Nat × Nat) => match first with
+      | none => true
+      | some (fds0, threads0, mb0) => fds ≤ fds0 && threads ≤ threads0 + 8 && mb ≤ 2 * mb0 + 100
+    let now@(fds, threads, mb) ← settled fine
     let (fds0, threads0, mb0) := first.getD now
     IO.println s!"round {n + 1}: {((← IO.monoMsNow) - t0) / 1000} s, {fds} open files, {threads} threads, {mb} MB"
-    if fds > fds0 || threads > threads0 + 8 || mb > 2 * mb0 + 100 then
+    unless fine now do
       IO.println s!"FAILED the process grew: it had {fds0} open files, {threads0} threads and {mb0} MB after the first round"
       return false
     if (← IO.monoMsNow) - t0 ≥ a.soak * 1000 then return true
@@ -152,7 +179,11 @@ partial def soak (a : Args) (seed : Nat) : IO Bool := do
 
 def run (a : Args) : IO UInt32 := do
   let seed ← match a.seed with | some s => pure s | none => IO.rand 0 1000000000
-  return if ← (if a.soak > 0 then soak a seed else round a seed) then 0 else 1
+  let web ← serve
+  let good ← if a.soak > 0 then soak a web seed else round a web seed
+  -- Not by returning, which would wait for the server.
+  (← IO.getStdout).flush
+  IO.Process.exit (if good then 0 else 1)
 
 end EleProps.Main
 

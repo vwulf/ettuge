@@ -430,13 +430,15 @@ yield, fail, fork, timeout, finalizer), and a failure is shrunk to a small one.
 | the runtime | the same random programs on real threads do what the model does; with timeouts, the finalizer and silence rules hold |
 | traces | the trace of a real run replays on the model to its end; the same trace with an event missing or doubled, or a fiber's end moved to the back, is refused |
 | handlers | random programs on the real channels, files, clock, semaphore, rate limiter and counter have an order that the model allows, and leave the model's files on the disk; broken handlers are caught |
+| `Http` | random programs send requests and read streams, over libcurl, from a local server that refuses, stalls and breaks off, with faults injected and timeouts: every answer is one the server's model allows, and no stream stays open; broken handlers are caught |
 
 They found one thing while being written: work made of several sleeps that
 ends exactly at its deadline was cut off, while a single sleep of that length
 was not. Both are now in time.
 
 CI checks 2,000 inputs of each, and 300 programs on threads (300 more
-replayed, and 300 on the real handlers), for every change.
+replayed, 300 on the real handlers and 300 against the server), for every
+change.
 `ele-soak.yml` runs weekly, and on demand for as long as asked: rounds of new
 seeds in one process, which must not grow in open files, threads or memory,
 beside `ele-rlm` under injected faults with a new seed each time.
@@ -543,6 +545,7 @@ ended. `Trace.Rules` gives the same for the other effects:
 | `clockRule` | never go back, and sleep at least as long as asked |
 | `randomRule` | draw below the bound |
 | `filesRule` | answer as the pure `Files.Memory.step`, up to the wording of system errors |
+| `httpRule f` | give what a server that answers `r` with `f r` sends: the status, headers and whole body; whole lines, or all bytes in order; an error where the connection breaks |
 
 Semaphores, rate limiters and retries are programs over these.
 
@@ -571,9 +574,9 @@ and any schedule:
 |---|---|
 | **Proved** | the laws above, for every trace that replays |
 | **Tested** | that real runs replay: random programs on real threads, for every change and in the soak (`ele-props`) |
-| **Tested** | the real `Chan`, `Files`, `Clock`, `Random` and `Var` handlers against their rules, with semaphores and a rate limiter on top; five handlers broken on purpose must be caught |
+| **Tested** | the real `Chan`, `Files`, `Clock`, `Random`, `Var` and `Http` handlers against their rules, with semaphores, a rate limiter and retries on top; ten handlers broken on purpose must be caught |
 | **Trusted** | the recorder; that `linearize` keeps each operation between its marks; `IO.Ref`, tasks and stop tokens |
-| **Open** | that the pure scheduler's runs are among those the model allows; rules for `Http`; fairness |
+| **Open** | that the pure scheduler's runs are among those the model allows; fairness |
 
 Building the replay turned up these bugs, all fixed (Dec 23 2026):
 
@@ -589,6 +592,15 @@ Building the replay turned up these bugs, all fixed (Dec 23 2026):
   `list` showed the temporary files of writes under way.
 - The in-memory files allowed what a disk refuses, such as a write into a
   directory that does not exist. Ele's own example did that.
+- An interruption that cut an HTTP transfer short was handed to the program as
+  a transport error, so for a moment it looked like a failure of the network.
+  Now the operation ends without an answer, as every other does.
+- Two writes at once could share a temporary file, and one of them failed.
+  Lean's `IO.rand` reads its generator and then writes it back, so two threads
+  can draw the same number. `Random` now draws in one atomic step, and the
+  file's name also has a counter in it.
+- The pure `Http.runWith` turned a status such as 404 into an error for `send`,
+  where the real handler returns the response.
 
 ## The TTS tool
 
@@ -1048,8 +1060,8 @@ that the four leaves were in flight at once.
 
 ### TBD
 
-- **More of the runtime under the replay**: rules for `Http`; a proof that the
-  pure scheduler is one of the allowed schedules; fairness.
+- **More about schedules**: a proof that the pure scheduler is one of the
+  allowed schedules; fairness.
 - **Live Spotify run of `ele-media`.** Needs `SPOTIFY_CLIENT_ID` and
   `SPOTIFY_CLIENT_SECRET`; a Personal-tier app needs its owner on Premium.
 
