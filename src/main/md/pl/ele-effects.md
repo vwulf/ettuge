@@ -6,7 +6,7 @@
 
 ## The papers
 
-[**Ele: Extensible Lean Effects**](ele-paper.pdf) *(paper, PDF, 26 pages, draft; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/ele-paper))*: a total model of row-typed effect handlers in Lean 4, with fibers, channels and resource safety, and machine-checked laws. Every theorem and proof is given as mathematics, each linked to its line of Lean in [`src/main/lean/ele`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele).
+[**Ele: Extensible Lean Effects**](ele-paper.pdf) *(paper, PDF, 28 pages, draft; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/ele-paper))*: a total model of row-typed effect handlers in Lean 4, with fibers, channels and resource safety, and machine-checked laws. Every theorem and proof is given as mathematics, each linked to its line of Lean in [`src/main/lean/ele`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele).
 
 Two companion papers cover what is built on Ele:
 
@@ -75,7 +75,7 @@ On the same core, each with its laws:
 
 Fibers run on a deterministic round-robin scheduler that is itself just a handler, made total by fuel. `fork` works like Unix `fork()`: the scheduler resumes the *same* continuation twice, once in the child and once in the parent, which is the multi-shot use of continuations a tree makes easy. Fibers have identities, joins and interruption; a failing fiber's typed error reaches its parent; parallel `collectAll` nests; and typed channels, bounded or not, detect deadlock.
 
-A timeout is a race between two fibers. `Async.timeout` interrupts work at its deadline even inside an operation that blocks, such as a request the server never answers, and `Async.ensuring` runs cleanup exactly once, also then. It is proved that an interrupted fiber does nothing more except its finalizers. Random concurrent programs, checked with [Plausible](https://github.com/leanprover-community/plausible), test the rest on the scheduler and on real threads ([`ele-props`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele-props)).
+A timeout is a race between two fibers. `Async.timeout` interrupts work at its deadline even inside an operation that blocks, such as a request the server never answers, and `Async.ensuring` runs cleanup exactly once, also then, from the inside out. It is proved that an interrupted fiber does nothing more except its finalizers. Random concurrent programs, checked with [Plausible](https://github.com/leanprover-community/plausible), test the rest on the scheduler and on real threads ([`ele-props`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele-props)).
 
 Because `fork` resumes one continuation twice, **the order of handlers is the memory model**:
 
@@ -98,6 +98,8 @@ Both are checked by evaluation in Lean's kernel ([`Examples.lean`](https://githu
 
 The model interprets effects into values; the runtime is where the remaining effects meet the world. An *executor* says how to perform each effect of a row in `IO`, and the runtime folds the same `Pending` program into `IO`, starting a Lean task on its own thread for each fiber, so a fiber blocked in a network transfer or a file read cannot starve the others. HTTP is an effect with a pure handler for tests and a native one that binds libcurl in process; lines are cut from chunks by a decoder whose model is proved not to depend on how the body was chunked, and Server-Sent Events, NDJSON and paged APIs (YouTube's and Spotify's) stream on top of it, fetching a page only when it is wanted.
 
+Threads run fibers in an order nobody chose, so a second model gives meaning to **traces**, lists of what each fiber did. It leaves the schedule open, and laws are proved for every trace it accepts: each finalizer is started exactly once and never cut short, an interrupted fiber finishes at most the operation it was in, a sleep lasts as long as asked. The runtime can record its trace, and tests replay the traces of random programs on the model. That found three bugs that Ele's laws and property tests had missed ([`Trace.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Trace.lean)).
+
 ### What has been built on it
 
 - **`ele-tts`,** a text-to-speech tool with proved invariants on chunking and audio assembly, tested against fake providers at two levels. It voiced the [Piṅgala episode](pingala-read-the-verse.md) and the podcast series since, and runs on EleAi's speech effect, so Gemini, an OpenAI-compatible server or ElevenLabs can voice a script. Its [paper](eletts-paper.pdf).
@@ -106,7 +108,7 @@ The model interprets effects into values; the runtime is where the remaining eff
 
 ### What is proved, what is tested, what is next
 
-About 12,900 lines of core Lean 4.36 (no Mathlib), 5,500 of them Ele itself; every theorem depends on at most Lean's standard axioms, and the paper's appendix lists them all. Some behaviours are stated on worked examples rather than in general (the memory model, nested `collectAll`), and some are tested rather than proved (that a semaphore of *k* admits at most *k*, that interruption is respected), because they need a trace semantics of the scheduler. The agent library has no theorems yet: the first will be that `AI.chat` makes at most its number of model calls under any handler. The main gap is **adequacy**: the proofs are about the pure handlers, and nothing yet ties them to threads, the network and the real clock. Performance is a later concern; a faster kernel can sit behind the same definitions with `@[implemented_by]`, so the proofs stay about the reference model.
+About 15,500 lines of core Lean 4.36 (no Mathlib), 7,300 of them Ele itself; every theorem depends on at most Lean's standard axioms, and the paper's appendix lists them all. Some behaviours are stated on worked examples rather than in general (the memory model, nested `collectAll`), and some are tested rather than proved (that a semaphore of *k* admits at most *k*, that a timeout ends by its deadline). The agent library has no theorems yet: the first will be that `AI.chat` makes at most its number of model calls under any handler. The main gap is **adequacy**: the proofs are about models. Real runs on threads are checked against one of them, run by run, but it is not proved that every run passes, and files and the network are not yet covered. Performance is a later concern; a faster kernel can sit behind the same definitions with `@[implemented_by]`, so the proofs stay about the reference model.
 
 ## To come
 

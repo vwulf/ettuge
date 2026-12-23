@@ -116,11 +116,11 @@ def State.queue (s : State es τ α) (q : List (Async.Fiber es α)) : State es �
 
 /-- Take the fibers in `gone` off their channels. Their finalizers, if they
 have any, join the queue. -/
-def State.unpark (s : State es τ α) (gone : List Nat) : State es τ α :=
+def State.unpark {es₁ : List Sig} [Remove Async es es₁] (s : State es τ α) (gone : List Nat) : State es τ α :=
   if gone.isEmpty then s else
   let stopped := ((s.waiting.map (·.fiber)) ++ (s.senders.map (·.fiber))).filter (gone.contains ·.id)
   { s with
-    sched := { s.sched with queue := s.sched.queue ++ stopped.flatMap Async.Fiber.finish }
+    sched := { s.sched with queue := s.sched.queue ++ stopped.flatMap (Async.Fiber.finish s.sched.tree) }
     waiting := s.waiting.filter (!gone.contains ·.fiber.id)
     senders := s.senders.filter (!gone.contains ·.fiber.id) }
 

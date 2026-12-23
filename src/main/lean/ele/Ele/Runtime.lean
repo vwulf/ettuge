@@ -1,6 +1,7 @@
 import Ele.Async
 import Ele.Var
 import Ele.Interrupt
+import Ele.Trace
 
 /-!
 # Runtime: running Ele programs as real `IO`
@@ -39,6 +40,15 @@ Then its finalizers run (`Async.ensuring`), each in a fiber of its own that
 cannot be interrupted, and only then has the fiber ended, for whoever joins
 it. An operation that never looks at the token, such as an `IO` action under
 `Sys`, still finishes first.
+
+## Recording a run
+
+`Runtime.runTraced` runs a program and also writes down what every fiber did
+(`Ele.Trace.Event`), so that the run can be replayed against the model. An
+event is written before anything that depends on it can happen: a `fork`
+before the child starts, `ended` before anyone's `join` returns. An
+interruption is written in the same locked step that stops the fibers. `run`
+is the same code with no recorder, and writes nothing.
 
 ## Totality
 
@@ -154,13 +164,21 @@ def Ctx.enter (ctx : Ctx) (id parent : Nat) : IO Std.CancellationToken := do
   if stopped then stop.cancel
   pure stop
 
-/-- Wait for the fibers `ids`. One that has ended is no longer entered. -/
-def Ctx.join (ctx : Ctx) (ids : List Nat) : IO Unit := do
+/-- Wait for the fibers `ids`. One that has ended is no longer entered. One
+that has only just been entered may have no task yet, if it told its id to
+others before its parent had written the task down: look again. (The main
+fiber, 0, never has one: it cannot end before the others, so nobody can wait
+for it.) -/
+partial def Ctx.join (ctx : Ctx) (ids : List Nat) : IO Unit := do
   for id in ids do
-    if let some t := ((← ctx.fibers.get)[id]?).bind (·.task) then
-      match ← Interrupt.wait t with
+    match (← ctx.fibers.get)[id]? with
+    | some { task := some t, .. } => match ← Interrupt.wait t with
       | .ok _ => pure ()
       | .error e => throw e
+    | some _ => if id != 0 then
+        Interrupt.sleep 1
+        ctx.join [id]
+    | none => pure ()
 
 /-- Stop the fibers `ids` and all their descendants. -/
 def Ctx.interrupt (ctx : Ctx) (ids : List Nat) : IO Unit := do
@@ -171,15 +189,30 @@ def Ctx.interrupt (ctx : Ctx) (ids : List Nat) : IO Unit := do
       | none => (stops, m)
   for stop in stops do stop.cancel
 
+/-- Where a run is written down, if it is. -/
+abbrev Recorder (es : List Sig) := Option (Std.Mutex (Array (Trace.Event es)))
+
+/-- Do `act` and write down what it did, in one step as far as the trace can
+tell. -/
+def Recorder.during {β : Type} (rec : Recorder es) (act : IO β) (event : β → Trace.Event es) : IO β :=
+  match rec with
+  | none => act
+  | some log => log.atomically do
+    let b ← act
+    modify (·.push (event b))
+    pure b
+
+def Recorder.note (rec : Recorder es) (e : Trace.Event es) : IO Unit := rec.during (pure ()) fun _ => e
+
 mutual
 
 /-- Start fiber `id` on a thread of its own, so that a blocking call in one
 fiber does not starve the others. -/
-partial def start [Remove Async es es'] (ex : Exec es') (ctx : Ctx) (id parent : Nat) (children : Children)
+partial def start [Remove Async es es'] (ex : Exec es') (rec : Recorder es') (ctx : Ctx) (id parent : Nat) (children : Children)
     (x : Pending es α) : IO Unit := do
   let stop ← ctx.enter id parent
   let t ← IO.asTask (prio := .dedicated) do
-    let _ ← Interrupt.running stop (runFiber ex ctx id stop x)
+    let _ ← Interrupt.running stop (runFiber ex rec ctx id stop x)
     ctx.fibers.modify (·.erase id)
   -- For code that asks `IO.checkCanceled`: cancel the task with the token.
   let _ ← IO.mapTask (sync := true) (fun _ => IO.cancel t) (← stop.wait)
@@ -189,34 +222,41 @@ partial def start [Remove Async es es'] (ex : Exec es') (ctx : Ctx) (id parent :
 /-- Run one fiber, `self`, whose stop token is `stop`, then the finalizers it
 has left and the fibers it forked. `none` means the fiber ended with `done`
 or was interrupted. -/
-partial def runFiber [Remove Async es es'] (ex : Exec es') (ctx : Ctx) (self : Nat)
+partial def runFiber [Remove Async es es'] (ex : Exec es') (rec : Recorder es') (ctx : Ctx) (self : Nat)
     (stop : Std.CancellationToken) (x : Pending es α) : IO (Option α) := do
   let children ← IO.mkRef []
   let fins ← IO.mkRef []
-  let mut r ← try pure (Except.ok (← perform ex ctx self stop children fins x))
+  let mut r ← try pure (Except.ok (← perform ex rec ctx self stop children fins x))
     catch e =>
       -- What an operation cut short throws is not a failure.
       if ← stop.isCancelled then pure (Except.ok none) else pure (Except.error e)
-  for fin in ← fins.get do
+  let left ← fins.get
+  -- From the inside out: first the fibers it started, whose finalizers may need
+  -- what this one's clean up, and a finalizer that was running when it stopped.
+  unless left.isEmpty do try awaitTasks children catch e => r := .error e
+  for fin in left do
     let id ← ctx.fresh
-    start ex ctx id id children fin
+    rec.note (.finalize self id)
+    start ex rec ctx id id children fin
     -- One at a time, newest first; a defect in one does not stop the rest.
     try awaitTasks children catch e => r := .error e
   awaitTasks children
+  rec.note (.ended self)
   IO.ofExcept r
 
 /-- Perform a fiber's operations, one by one, until it ends. Before each it
 checks whether the fiber was stopped, except before a `guard`, which belongs
 to the operation just performed. -/
-partial def perform [r : Remove Async es es'] (ex : Exec es') (ctx : Ctx) (self : Nat)
+partial def perform [r : Remove Async es es'] (ex : Exec es') (rec : Recorder es') (ctx : Ctx) (self : Nat)
     (stop : Std.CancellationToken) (children : Children) (fins : IO.Ref (List (Pending es α))) :
     Pending es α → IO (Option α)
   | .pure a => pure (some a)
   | .suspend u k => do
-    let go := perform ex ctx self stop children fins
+    let go := perform ex rec ctx self stop children fins
     match r.view u with
     | .hit .guard h => do
       fins.modify (k (cast h.symm true) :: ·)
+      rec.note (.op self .guard)
       go (k (cast h.symm false))
     | .hit o h => do
       if ← stop.isCancelled then return none
@@ -224,37 +264,55 @@ partial def perform [r : Remove Async es es'] (ex : Exec es') (ctx : Ctx) (self 
       | .guard, h => go (k (cast h.symm false))
       | .fork, h => do
         let id ← ctx.fresh
-        start ex ctx id self children (k (cast h.symm true))
+        rec.note (.op self .fork id)
+        start ex rec ctx id self children (k (cast h.symm true))
         go (k (cast h.symm false))
       | .spawn, h => do
         let id ← ctx.fresh
-        start ex ctx id self children (k (cast h.symm (true, id)))
+        rec.note (.op self .spawn id)
+        start ex rec ctx id self children (k (cast h.symm (true, id)))
         go (k (cast h.symm (false, id)))
-      | .yield, h => do IO.sleep 0; go (k (cast h.symm ()))
-      | .sleep ms, h => do Interrupt.sleep ms; go (k (cast h.symm ()))
-      | .now, h => do go (k (cast h.symm (← IO.monoMsNow)))
+      | .yield, h => do IO.sleep 0; rec.note (.op self .yield); go (k (cast h.symm ()))
+      | .sleep ms, h => do Interrupt.sleep ms; rec.note (.op self (.sleep ms)); go (k (cast h.symm ()))
+      | .now, h => do
+        let t ← rec.during IO.monoMsNow fun t => .op self .now t
+        go (k (cast h.symm t))
       | .done, _ => pure none
-      | .awaitAll, h => do awaitTasks children; go (k (cast h.symm ()))
-      | .join ids, h => do ctx.join ids; go (k (cast h.symm ()))
-      | .interrupt ids, h => do ctx.interrupt ids; go (k (cast h.symm ()))
+      | .awaitAll, h => do awaitTasks children; rec.note (.op self .awaitAll); go (k (cast h.symm ()))
+      | .join ids, h => do ctx.join ids; rec.note (.op self (.join ids)); go (k (cast h.symm ()))
+      | .interrupt ids, h => do
+        rec.during (ctx.interrupt ids) fun _ => .op self (.interrupt ids)
+        go (k (cast h.symm ()))
       | .release, h => do
         let id ← ctx.fresh
+        rec.note (.op self .release id)
         if let some fin ← fins.modifyGet fun fs => (fs.head?, fs.drop 1) then
-          start ex ctx id id children fin
+          start ex rec ctx id id children fin
         go (k (cast h.symm id))
     | .miss u' h => do
       if ← stop.isCancelled then return none
-      let x ← ex u'
+      let x ← rec.during (ex u') (.other self u')
       go (k (cast h.symm x))
 
 end
 
-/-- Run `x` as the main fiber on real tasks, performing the other effects
-with `ex`. Returns when every fiber has ended, with the main fiber's result. -/
-def run [Remove Async es es'] (ex : Exec es') (x : Pending es α) : IO (Option α) := do
+private def runWith [Remove Async es es'] (ex : Exec es') (rec : Recorder es') (x : Pending es α) : IO (Option α) := do
   let ctx ← Ctx.new
   let stop ← ctx.enter 0 0
-  Interrupt.running stop (runFiber ex ctx 0 stop x)
+  Interrupt.running stop (runFiber ex rec ctx 0 stop x)
+
+/-- Run `x` as the main fiber on real tasks, performing the other effects
+with `ex`. Returns when every fiber has ended, with the main fiber's result. -/
+def run [Remove Async es es'] (ex : Exec es') (x : Pending es α) : IO (Option α) := runWith ex none x
+
+/-- `run`, and what every fiber did. Each operation of another effect is
+performed under the recorder's lock, so these must not block: a wait on a
+channel would keep out the fiber it waits for. -/
+def runTraced [Remove Async es es'] (ex : Exec es') (x : Pending es α) :
+    IO (Option α × List (Trace.Event es')) := do
+  let log ← Std.Mutex.new #[]
+  let r ← runWith ex (some log) x
+  pure (r, (← log.atomically get).toList)
 
 end Runtime
 end Ele

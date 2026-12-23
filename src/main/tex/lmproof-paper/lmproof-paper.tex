@@ -31,10 +31,14 @@
 \newcommand\gha{https://github.com/vwulf/ettuge/blob/0325024d258e40d06144a6a7a031612ae1976ddd/src/main/lean/}
 \newcommand\srca[2]{\href{\gha #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leana[3]{\par\hfill{\footnotesize\nm{#1}, \srca{#2}{#3}}}
-% The evals (Section~\ref{sec:eval}) and TAMEV-Micro (Section~\ref{sec:tamev}) are pinned to a later commit still.
+% TAMEV-Micro (Section~\ref{sec:tamev}) is pinned to a later commit still.
 \newcommand\ght{https://github.com/vwulf/ettuge/blob/93893386d425a74c9c3a69d6c3fd6012519eea9e/src/main/lean/}
 \newcommand\srct[2]{\href{\ght #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leant[3]{\par\hfill{\footnotesize\nm{#1}, \srct{#2}{#3}}}
+% The evals (Section~\ref{sec:eval}), with their proofs, are pinned to the latest.
+\newcommand\ghe{https://github.com/vwulf/ettuge/blob/263bd76f7dc53437df881acb6e413e8a7d2814dd/src/main/lean/}
+\newcommand\srce[2]{\href{\ghe #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leane[3]{\par\hfill{\footnotesize\nm{#1}, \srce{#2}{#3}}}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -653,7 +657,7 @@ one core.
 to, as EleutherAI's lm-evaluation-harness \cite{lmeval} computes them. Write
 $\ell(t\mid u)$ for the log-probability the model gives token $t$ after the
 tokens $u$, $\log\sm(z)_t = z_t - \max z - \log\sum_s e^{z_s-\max z}$.
-\leant{Eval.logProb}{\lm/Eval.lean}{60}
+\leane{Eval.logProb}{\lm/Eval.lean}{63}
 
 \begin{definition}[Multiple choice]
 An item is a context $x$, choices $y_1,\dots,y_m$ (strings) and the index of
@@ -667,8 +671,8 @@ The item counts towards \emph{acc} if $\arg\max_j s_j$ is the right choice and
 towards \emph{acc\_norm} if $\arg\max_j s_j/|y_j|$ is, with $|y_j|$ in
 characters; ties go to the first.
 \end{definition}
-\leant{Eval.scoreItem}{\lm/Eval.lean}{88}
-\leant{Eval.judge}{\lm/Eval.lean}{111}
+\leane{Eval.scoreItem}{\lm/Eval.lean}{91}
+\leane{Eval.judge}{\lm/Eval.lean}{119}
 
 The context runs through the model once: the KV cache of \cref{sec:decode}
 after $u$ is shared by every choice, which continues from it with its own
@@ -676,8 +680,46 @@ tokens only, so an item costs $|u|+\sum_j|c_j|$ token steps rather than
 $\sum_j|w_j|$. Where a BPE merge crosses the boundary between context and
 choice, the first $|u|$ tokens of $w_j$ are not $u$, and that choice runs its
 own prefix. Items are scored in parallel, one task each.
-\leant{Eval.continuation}{\lm/Eval.lean}{69}
-\leant{Eval.run}{\lm/Eval.lean}{122}
+\leane{Eval.continuation}{\lm/Eval.lean}{72}
+\leane{Eval.run}{\lm/Eval.lean}{148}
+
+\paragraph{The pick and the count.} Two steps lie between the scores and an
+accuracy: taking the largest, and counting. Both are proved for the code that
+runs. Call scores $s_0,\dots,s_{m-1}$ \emph{ranked} if $s_i<s_j$ never holds
+both ways and ``not less'' is transitive: $s_i\not<s_j$ and $s_j\not<s_k$ give
+$s_i\not<s_k$. Numbers are always ranked, and so are floats unless one is NaN.
+
+\begin{theorem}[The pick]\label{thm:pick}
+Let $m\ge 1$ and let the scores be ranked. Then $b=\arg\max_j s_j$, as computed,
+satisfies $b<m$, $s_b\not<s_j$ for all $j<m$, and $s_j<s_b$ for all $j<b$; and
+no other index does. So an item counts towards acc exactly when no choice
+scores higher than the right one and every choice before it scores lower. The
+same holds for acc\_norm if the normalised scores are ranked.
+\end{theorem}
+\begin{proof}
+By induction on the loop: after the entries before $n$, the running $b$ has the
+three properties for $n$ in place of $m$. If $s_b\not<s_n$ it keeps them. If
+$s_b<s_n$, the loop moves to $n$, and every $j<n$ has $s_j<s_n$: otherwise
+$s_b\not<s_j$ and $s_j\not<s_n$ would give $s_b\not<s_n$. Two different indices
+with the properties would each have to be smaller than the other's score.
+\end{proof}
+\leane{Eval.argmax\_picks}{\lm/Eval.lean}{219}
+\leane{Eval.judge\_right}{\lm/Eval.lean}{273}
+
+\begin{theorem}[The count]\label{thm:count}
+If a run over $n$ items gives a result, then every item was scored, the scores
+are returned in the order of the items, and acc and acc\_norm are the numbers of
+items judged right by each measure, divided as floats by $\max(1,n)$.
+\end{theorem}
+\leane{Eval.runWith\_counts}{\lm/Eval.lean}{313}
+
+\noindent The items are scored in tasks, but in Lean's logic a task's value is
+the value of its function, whatever order the tasks finish in; that the
+compiled tasks do this is part of what is trusted. Lean's \texttt{Float}
+comparison has no laws, so that the scores are ranked cannot be proved once and
+for all. It can be decided for given scores, and \texttt{lmproof-eval} does so
+for every question it scores and fails otherwise. The scores themselves, and
+the shared cache behind them, are tested only.
 
 \begin{definition}[Bits per byte]
 For a text with tokens $t_0,\dots,t_{n-1}$ and $B$ bytes of UTF-8, the
@@ -685,7 +727,7 @@ negative log-likelihood is $\mathrm{nll}=-\sum_{k=1}^{n-1}\ell(t_k\mid t_{<k})$
 in nats, and the bits per byte are $\mathrm{nll}/(B\ln 2)$. Unlike
 perplexity, it does not depend on the tokenizer.
 \end{definition}
-\leant{Eval.bitsPerByte}{\lm/Eval.lean}{149}
+\leane{Eval.bitsPerByte}{\lm/Eval.lean}{365}
 
 \paragraph{Checks.} The first 100 questions of ARC-Easy's test split
 \cite{arc}, in the harness's \texttt{arc\_easy} format
@@ -1435,13 +1477,18 @@ encoder pass for each text.
 \section*{What is not proved}
 %=============================================================================
 
-Every statement about the Float code is tested, not proved. In particular:
+Every statement about the Float code is tested, not proved, except what an eval
+makes of its scores (\cref{thm:pick,thm:count}). In particular:
 \begin{itemize}[nosep]
 \item that the hand-written VJPs are the derivatives of the forward pass
   (\cref{sec:vjp}), which the finite-difference checks test;
 \item that the cached decode equals recomputation (\cref{prop:cache}) and that
   resume is exact (\cref{prop:resume}), which are arguments about the code,
   tested bit for bit;
+\item that sharing the context's cache between an item's choices gives the
+  scores of running each choice in full (\cref{sec:eval}), which rests on the
+  cached decode; what follows from the scores is proved
+  (\cref{thm:pick,thm:count});
 \item that each model computes what its reference library computes, which
   the float64 fixtures test to about $10^{-13}$ (the A1 family) and
   $10^{-14}$ (the eleven architectures and TAMEV-Micro), and that the evals
@@ -1468,11 +1515,12 @@ ship these tested rather than stall on them.
 \texttt{src/main/lean/lmproof}, built with Lean~4.36.0 and no Mathlib; every
 link points to commit \texttt{02b2333}, except those of \cref{sec:lower}, which
 point to \texttt{33070a8}, and those of \cref{sec:arch} to \cref{sec:evo}, which
-point to \texttt{0325024}, and those of \cref{sec:eval,sec:tamev} to
-\texttt{9389338}. The numbers
+point to \texttt{0325024}, those of \cref{sec:tamev}, which point to
+\texttt{9389338}, and those of \cref{sec:eval}, which point to
+\texttt{263bd76}. The numbers
 are from the checks' output at those commits.
 
-\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude Code, wrote the Lean code and this paper, which follows it; the author
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code, wrote the Lean code and this paper, which follows it; the author
 set the scope and the order of the work, chose the eleven architectures with
 it (and the Evoformer as the last), asked for the decision model, and reviews each change.
 The author takes responsibility for the paper's content. In line with arXiv's

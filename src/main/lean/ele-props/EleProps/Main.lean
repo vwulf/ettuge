@@ -9,7 +9,8 @@ Checks each property on `N` random inputs (500 by default), growing from
 small to large, and prints the smallest counterexample found for one that
 fails. `--seed` makes a run repeatable; without it the seed is random, and
 printed. `--real` is how many random programs to run on the real runtime as
-well (100 by default).
+well (100 by default), and how many to run there once more and replay on the
+model (`Ele.Trace`).
 
 `--soak` repeats all of it with new seeds for that long, in one process, and
 also fails if the process grows: more open files after a round than after
@@ -65,11 +66,23 @@ def checkReal (a : Args) (seed : Nat) : IO Bool := do
   IO.println s!"ok     the runtime agrees with the model ({a.real} programs, {(← IO.monoMsNow) - t0} ms)"
   return true
 
+/-- Replay the traces of random programs' real runs. -/
+def checkTraces (a : Args) (seed : Nat) : IO Bool := do
+  let t0 ← IO.monoMsNow
+  IO.setRandSeed (seed + 1)
+  for i in [0:a.real] do
+    let p ← Gen.run (Arbitrary.arbitrary : Gen Prog) (20 + i % 40)
+    if let some w ← replays p then
+      IO.println s!"FAILED real runs replay on the model: {repr p}\n{w}"
+      return false
+  IO.println s!"ok     real runs replay on the model, broken ones do not ({a.real} programs, {(← IO.monoMsNow) - t0} ms)"
+  return true
+
 /-- Check everything once. -/
 def round (a : Args) (seed : Nat) : IO Bool := do
   IO.println s!"seed {seed}"
   let results ← [
-    check a seed "scheduler: finishes; finalizers run once; nothing after a timeout" (∀ p : Prog, scheduler p = true) 60,
+    check a seed "scheduler: finishes; finalizers run once, inside out; nothing after a timeout" (∀ p : Prog, scheduler p = true) 60,
     check a seed "timeouts end by their deadline" (∀ p : Prog, onTime p = true) 60,
     check a seed "a timeout lets through what fits" (∀ ms ds, sleepsUnderLimit ms ds = true),
     check a seed "collectAll: in order, as fast as the slowest, first failure" (∀ xs, collects xs = true),
@@ -80,7 +93,8 @@ def round (a : Args) (seed : Nat) : IO Bool := do
     check a seed "lines do not depend on chunks" (∀ ns cuts, linesUncut ns cuts = true) 60,
     check a seed "events survive writing and reading" (∀ evs, sseRoundTrip evs = true),
     check a seed "normalized paths are stable and safe" (∀ ns, pathNormal ns = true),
-    checkReal a seed].mapM id
+    checkReal a seed,
+    checkTraces a seed].mapM id
   return results.all id
 
 /-- What the process holds: open files, threads, and memory in MB (Linux). -/
