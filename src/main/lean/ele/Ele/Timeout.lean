@@ -144,6 +144,20 @@ theorem cleaned_after_failure :
 #guard go (limited (ensuring (Emit.emit "outer") (ensuring (Emit.emit "inner") (work 1000)))) matches
   (["inner", "outer"], .ok (some (none, 50)))
 
+/-- Finalizers take turns, also when the limit comes while one is running:
+here the inner one, from 20 ms to 60. The outer one waits for it, and the
+timeout for both. -/
+theorem cleaned_in_turn :
+    go (limited (ensuring (Emit.emit "outer") (ensuring (do sleep 40; Emit.emit "inner") (work 20)))) =
+      (["worked 20", "inner", "outer"], .ok (some (none, 60))) := by rfl
+
+/-- … and across fibers: the inner timeout runs its work in a fiber of its
+own, whose finalizer comes first too, and the outer timeout waits for it. -/
+theorem cleaned_across_fibers :
+    go (limited (ensuring (Emit.emit "outer") do
+      let _ ← timeout String 80 (ensuring (do sleep 5; Emit.emit "inner") (work 1000))
+      pure 0)) = (["inner", "outer"], .ok (some (none, 55))) := by rfl
+
 /-- `Clock` programs run on the scheduler's clock through `viaAsync`: here a
 sleep that is too long, stopped at the deadline. -/
 def onClock : Pending (Clock :: Row) (Option Nat) :=

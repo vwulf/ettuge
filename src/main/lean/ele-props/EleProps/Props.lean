@@ -29,13 +29,20 @@ def silentAfterLate (es : List Event) : Bool :=
   es.zipIdx.all fun (e, i) => e.what != "late" ||
     (es.drop (i + 1)).all fun e' => e'.what == "close" || !e'.at_.startsWith (e.at_ ++ "t")
 
+/-- Blocks are closed from the inside out: a finalizer runs after those of all
+the blocks inside its own, except in fibers that were forked. -/
+def insideOut (es : List Event) : Bool :=
+  es.zipIdx.all fun (e, i) => e.what != "close" ||
+    es.all fun e' => e'.what != "open" || !e'.at_.startsWith (e.at_ ++ "e")
+      || (e'.at_.drop (e.at_.length + 1)).contains 'f' || count (es.take i) "close" e'.at_ == 1
+
 /-- Virtual time never goes back. -/
 def timeForward (es : List Event) : Bool := (es.zip (es.drop 1)).all fun (a, b) => a.time ≤ b.time
 
-/-- The scheduler finishes every program, with all three of the above. -/
+/-- The scheduler finishes every program, with all four of the above. -/
 def scheduler (p : Prog) : Bool := match p.events with
   | none => false
-  | some es => finalizedOnce es && silentAfterLate es && timeForward es
+  | some es => finalizedOnce es && insideOut es && silentAfterLate es && timeForward es
 
 /-- How long each timeout took: the limit's node, its `enter` and its end. -/
 def timeouts (es : List Event) : List (Event × Event) :=
@@ -211,10 +218,38 @@ real time, but the finalizers and the silence after `late` must hold. -/
 def sameAsModel (p : Prog) : IO Bool := do
   let some real ← p.eventsIO | return false
   let safe := (real.all fun e => e.what != "open" || count real "close" e.at_ == 1)
-    && (real.all fun e => e.what != "close" || count real "close" e.at_ == 1) && silentAfterLate real
+    && (real.all fun e => e.what != "close" || count real "close" e.at_ == 1) && insideOut real && silentAfterLate real
   if p.any (· matches .timeout _ _) then return safe
   let some model := p.events | return false
   let names := fun (es : List Event) => (es.map fun e => e.what ++ " " ++ e.at_).mergeSort
   return safe && names real == names model
+
+/-! ## Real runs, replayed
+
+The trace of a real run must be one that the model allows, to the end; then the
+laws of `Ele.TraceLaws` hold for that run. And the check must have teeth: the
+same trace with something wrong in it must be refused. -/
+
+/-- Traces with something wrong: one event missing or doubled, or a fiber's
+end moved to after everything else. Only events of fibers that were not
+interrupted: one that was could have been stopped a little earlier, so a trace
+without its last operation may be a possible run. -/
+def broken (p : Prog) (tr : Tr) : List Tr :=
+  match Trace.replay rules (p.main |> Abort.run String) tr with
+  | none => []
+  | some s =>
+    let whole := fun n => match s.fibers n with | some g => g.stop == .no | none => false
+    (tr.zipIdx.filter fun (e, _) => whole e.who).flatMap fun (e, i) =>
+      let without := tr.take i ++ tr.drop (i + 1)
+      [without, tr.take i ++ e :: tr.drop i] ++
+        match e with | .ended n => if n == 0 then [] else [without ++ [e]] | _ => []
+
+/-- What is wrong with a real run of `p`, if anything. -/
+def replays (p : Prog) : IO (Option String) := do
+  let tr ← p.traceIO
+  if let some w := p.refused tr then return some w
+  match (broken p tr).find? fun bad => (p.refused bad).isNone with
+  | some bad => return some s!"a broken trace was allowed:\n  {"\n  ".intercalate (bad.map toString)}"
+  | none => return none
 
 end EleProps

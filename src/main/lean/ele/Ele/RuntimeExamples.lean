@@ -3,6 +3,7 @@ import Ele.Collect
 import Ele.Chan
 import Ele.Timeout
 import Ele.Live
+import Ele.TraceLaws
 
 /-!
 # Runtime examples
@@ -188,6 +189,60 @@ def runBlocked : IO String := do
 
 /-- info: "some (Except.ok [])" -/
 #guard_msgs in #eval runBlocked
+
+/-! ## Finalizers take turns
+
+The limit comes while the inner finalizer runs. The outer one waits for it, and
+the timeout for both. -/
+
+def inTurn : Pending BlockRow (List String) := do
+  let r ← Async.timeout String 40 <| Async.ensuring (note "outer") <|
+    Async.ensuring (do Async.sleep 80; note "inner") (note "work")
+  note (if r.isSome then "in time" else "late")
+  Var.get
+
+def runInTurn : IO (Option (Except String (List String))) := do
+  let reg ← IO.mkRef (#[] : Array (Std.Channel Nat))
+  let slots ← IO.mkRef ([] : List (Nat × Except String Unit))
+  let log ← IO.mkRef ([] : List String)
+  Runtime.run (Exec.cons Clock.io (Exec.cons (Chan.io reg) (Exec.cons (Var.io slots)
+    (Exec.cons (Var.io log) Exec.nil)))) (inTurn |> Abort.run String)
+
+/-- info: some (Except.ok ["work", "inner", "outer", "late"]) -/
+#guard_msgs in #eval runInTurn
+
+/-! ## A run replayed
+
+The same kind of program with its trace written down. Fibers count on a shared
+counter, one is interrupted, and one joins a fiber whose id it was told by that
+fiber itself. The model must allow the trace, to the end. -/
+
+abbrev TraceRow := [Async, Var Nat]
+
+def busy : Pending TraceRow Nat := do
+  for _ in [0:5] do Async.fork (Var.update (· + 10))
+  let spin ← Async.forkWith fun _ => do for _ in [0:100000] do Async.sleep 1
+  Async.fork do
+    for _ in [0:1000] do
+      let n ← Var.get
+      if n % 10 != 0 then do Async.join [n % 10]; Async.interrupt [spin]; Async.done
+      Async.sleep 1
+    Async.interrupt [spin]
+  -- Its id is a single digit: the ones place of the counter.
+  let _ ← Async.forkWith fun me => do Var.update (· + me); Async.sleep 3
+  Async.awaitAll
+  Var.get
+
+def traceRules : Trace.Rules [Var Nat] := .cons 0 Trace.varRule .nil
+
+def replayBusy : IO (Option Nat × Bool) := do
+  let (r, tr) ← Runtime.runTraced (Exec.cons (Var.io (← IO.mkRef 0)) Exec.nil) busy
+  pure (r, match Trace.replay traceRules busy tr with
+    | some s => s.complete && s.result == r && s.world.1 == r.getD 0
+    | none => false)
+
+/-- info: (some 58, true) -/
+#guard_msgs in #eval replayBusy
 
 /-! ## No value lost, no permit lost
 
