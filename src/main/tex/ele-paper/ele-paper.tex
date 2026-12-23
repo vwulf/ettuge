@@ -19,7 +19,7 @@
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/c826e854ed687bdc0d198e2ba95c66f703e623a2/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/5cca6c672d23064baf664f3c47f1d3cae62b51db/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
 \newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
@@ -126,7 +126,7 @@ with a virtual handler, retry schedules, randomness and structured logs; a
 filesystem effect jailed to a root; semaphores and a rate limiter;
 configuration and layers; and fault injection. Every
 definition in the model is total, without \texttt{partial}; the scheduler is
-made total by fuel. We state and prove the laws of each effect: the monad
+made total by fuel, of which some amount is proved to be enough for every program. We state and prove the laws of each effect: the monad
 laws, a $\beta$-law and fusion law for handlers, the algebraic laws of
 errors, reader, state and output, that a resource is released when its use
 fails, that a scope runs each finalizer registered in it exactly once,
@@ -138,7 +138,8 @@ plus one; that a normalized path cannot leave its root; and that the rate
 limiter never starts more requests in a window than its rate allows. To say
 something about runs on real threads, a second model gives meaning to
 \emph{traces}: it leaves the schedule open, and laws such as ``every finalizer
-is started exactly once'' are proved for every trace that it accepts, while
+is started exactly once'' are proved for every trace that it accepts. The pure
+scheduler is proved to be one of these schedules, and to starve no fiber, while
 the runtime records what it did, with the real channels, files, clock and network code, and
 tests look for a trace that explains it. Three
 observations about the design are stated as theorems on worked examples:
@@ -161,9 +162,9 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{c826e85}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{5cca6c6}; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
-Mathlib). This paper covers Ele itself, about 8{,}100 lines with its
+Mathlib). This paper covers Ele itself, about 9{,}400 lines with its
 examples, the YouTube and Spotify clients, 500 lines, $370$ lines of C
 that bind libcurl, and a separate package of property tests, 1{,}030 lines, the only
 part with a dependency (\cref{sec:props}). The libraries built on it, EleAi (3{,}700 lines with its
@@ -246,7 +247,7 @@ because the effects' laws follow from three laws about handlers.
 \item A runtime that runs the same programs on Lean's tasks
   (\cref{sec:runtime}), and a trace semantics that ties it to the model:
   laws of finalizers, interruption, joins and sleeps proved for every
-  schedule, and real runs of fibers, channels, files, clocks and HTTP explained by
+  schedule; a proof that the pure scheduler is one of them, and fair; and real runs of fibers, channels, files, clocks and HTTP explained by
   such a trace, by a linearizability search; the work turned up six bugs
   (\cref{sec:trace}).
 \item Effects for the edges of a program: a filesystem jailed to a root,
@@ -1035,7 +1036,7 @@ is in \cref{sec:http}, and the model handlers of \cite{eleai-paper} retry with i
 
 \subsection{Fibers on a scheduler written as a handler}
 
-\begin{definition}[$\Async$ \ele{Async}{105}]
+\begin{definition}[$\Async$ \ele{Async}{110}]
 $\Async$ has operations $\kw{fork} : \Bool$, $\kw{yield} : \Unit$,
 $\kw{done} : \Emp$, $\kw{awaitAll} : \Unit$ and $\kw{sleep}(n) : \Unit$,
 and, for the fiber tree, $\kw{spawn} : \Bool \times \Nat$,
@@ -1052,7 +1053,7 @@ scheduler resumes the \emph{same} continuation with both values, which a
 continuation, being a function, allows. The child's body lives in the
 continuation:
 \[
-\kw{fork}\,c = \send{\Async}{\kw{fork}} \bind \lambda b.\ \text{if } b \text{ then } c \then \kw{done} \text{ else } \pure\,(). \tag*{\ele{Async}{129}}
+\kw{fork}\,c = \send{\Async}{\kw{fork}} \bind \lambda b.\ \text{if } b \text{ then } c \then \kw{done} \text{ else } \pure\,(). \tag*{\ele{Async}{134}}
 \]
 This is the multi-shot use of continuations that also underlies
 nondeterminism (Kyo's \texttt{Choice}), and the resumption-passing
@@ -1060,87 +1061,88 @@ concurrency of Claessen \cite{claessen}.
 
 \paragraph{Fuel.}
 A scheduler moves between fibers: it does not recurse on a sub-tree of one
-computation, so its termination is not structural, and in general a program
-with a fiber that never stops does not terminate. Rather than leave the model
+computation, so its termination is not structural, and Lean cannot see it. Rather than leave the model
 for \texttt{partial}, the scheduler takes \emph{fuel}, one unit per scheduling
 step, and gives no result when it runs out. The alternatives are a
 coinductive type of computations, as in interaction trees \cite{itrees} or
 Capretta's delay monad \cite{capretta}, which Lean does not support natively,
-or well-founded recursion on a measure, which a general program does not
-have. Fuel keeps the model total and every statement about it decidable by
-computation; the runtime of \cref{sec:runtime} needs none.
+or well-founded recursion on a measure. There is such a measure, though not a
+number: \cref{thm:progress} proves that for every program some amount of fuel is
+enough. Fuel keeps every statement about a run decidable by
+computation, which recursion on that measure would not; the runtime of \cref{sec:runtime} needs none.
 
-\begin{definition}[Fibers \ele{Async}{165}, \ele{Async}{206}, \ele{Async}{214}]\label{def:fiber}
-A \emph{fiber} is $f = (i, p, x, w, F, \varphi)$: its identity $i$, its
-parent's $p$, what is left of it $x : \Pd{\rho}{A}$, the time $w$ until which
-it sleeps, its finalizers $F$, a list of computations with the newest first,
-and whether it is running finalizers, $\varphi$. It also has a component
-$\ell : \kw{Option}\,\Nat$, the fiber of the last finalizer that
-$\kw{release}$ started, which we write only where it is not $\none$. We write
-$f[x']$ for $f$ with $x'$ left to do. For the tree $T$, a list of pairs
-(child, parent), let $\kw{in}_T(f)$ \ele{Async}{195} be the children of $i$ in
-$T$ and the fiber in $\ell$, and let $\kw{after}(\mathit{ids}, c)$
-\ele{Async}{199} be $\kw{join}(\mathit{ids}) \then c$, or $c$ if there are no
-$\mathit{ids}$. What a fiber leaves when it ends is its newest finalizer, if it
-has one, to be run once the fibers inside it have ended:
-\[
-\kw{fin}_T(f) =
-\begin{cases}
-[(i, p, \kw{after}(\kw{in}_T(f), c), 0, F', \kw{true})] & F = c :: F'\\
-[(i, p, \kw{after}([j], \kw{done}), 0, [\,], \kw{true})] & F = [\,],\ \ell = \some\,j\\
-[\,] & F = [\,],\ \ell = \none .
-\end{cases}
-\]
-What it leaves when it is \emph{stopped} is the same, except that a finalizer
-it was about to register counts: $\kw{stop}_T(f) = \kw{fin}_T(f \text{ with } k\,
-\kw{true} :: F)$ if $x = \susp(u, k)$ with $\view\,u = \hit(\kw{guard})$, and
-$\kw{fin}_T(f)$ otherwise.
+\begin{definition}[Fibers \ele{Async}{169}]\label{def:fiber}
+A \emph{fiber} is $f = (i, j, x, w, F, \sigma, \varphi)$: its identity $i$, the
+fiber $j$ that waits for it before it ends itself, which we call the one it is
+\emph{under}, what is left of it $x : \Pd{\rho}{A}$, the time $w :
+\kw{Option}\,\Nat$ until which it sleeps, its finalizers $F$, a list of
+computations with the newest first, whether it was \emph{stopped}, $\sigma$, and
+whether it is itself a finalizer, $\varphi$. We write $f[x']$ for $f$ with $x'$
+left to do, and leave out components that are $\none$, $[\,]$ or $\kw{false}$.
+\begin{itemize}
+\item The body of $f$ is \emph{over} if $x = \pure\,a$, if its next operation is
+  $\kw{done}$, or if $\sigma = \kw{true}$ and its next operation is not
+  $\kw{guard}$ \ele{Async}{199}.
+\item A fiber $i$ is \emph{busy} in $Q$ if a fiber of $Q$ other than $i$ is under
+  $i$ \ele{Async}{211}.
+\item $f$ is \emph{blocked} in $Q$ at time $t$ if it sleeps, $w = \some\,t'$ with
+  $t < t'$, or \emph{waits}: its body is over or its next operation is
+  $\kw{awaitAll}$, and it is busy; or its next operation is
+  $\kw{join}(\mathit{ids})$, and a fiber of $Q$ is in $\mathit{ids}$; or it is a
+  $\kw{release}$, and $F = [\,]$ \ele{Async}{216},
+  \ele{Async}{227}.
+\end{itemize}
 \end{definition}
 
-\begin{definition}[Scheduler \ele{Async}{238}, \ele{Async}{295}, \ele{Async}{313}]\label{def:sched}
+\begin{definition}[Scheduler \ele{Async}{273}, \ele{Async}{304}, \ele{Async}{326}]\label{def:sched}
 For $\rem{\Async}{\rho}{\rho'}$, a \emph{configuration} is the main fiber's
 result so far $\mathit{res} : \kw{Option}\,A$, the next fiber identity
 $\nu$, the fiber tree $T$, a list of pairs (child, parent) of every fiber
-started, the time $t$, and a queue $Q$ of fibers; the main fiber is $0$. We
-write $\step_n(\dots) : \Pd{\rho'}{(\kw{Option}\,A)}$ with only the components
-that change. It is defined by recursion on the fuel $n$:
+started, the time $t$, and a queue $Q$ of the fibers that have not ended; the
+main fiber is $0$. We write $\step_n(\dots) : \Pd{\rho'}{(\kw{Option}\,A)}$ with
+only the components that change. It is defined by recursion on the fuel $n$:
 $\step_n([\,]) = \pure\ \mathit{res}$, $\step_0(\_ :: \_) = \pure\ \none$, and
-for $\step_{n+1}(f :: Q)$ with $f = (i, p, x, w, F, \varphi)$:
+for $\step_{n+1}(f :: Q)$ with $f = (i, j, x, w, F, \sigma, \varphi)$:
 \begin{itemize}
-\item If $t < w$, $f$ is asleep. If every fiber of $f :: Q$ is asleep or waits
-  for another ($\kw{awaitAll}$, or $\kw{join}$ on one that has not ended or
-  has a descendant that has not),
-  time moves: $\step_n(t', f :: Q)$ with $t'$ the least waking time that is
-  still to come. Otherwise $f$ is passed over: $\step_n(Q \cdot [f])$
-  \ele{Async}{248}.
-\item If $x = \pure\,a$, the fiber ends: $\step_n(\kw{fin}_T(f) \cdot Q)$, with
-  $\mathit{res} := \some\,a$ if $i = 0$.
-\item If $x = \susp(u,k)$, by cases on $\view\,u$ \ele{Async}{262}:
+\item If $f$ is blocked in $f :: Q$, it is passed over: $\step_n(Q \cdot [f])$.
+  But if every fiber of $f :: Q$ is blocked, time moves: $\step_n(t', f :: Q)$ with
+  $t'$ the least waking time; and if none of them sleeps, nothing can happen
+  again, and the run ends, with the main fiber's result if its body has one
+  \ele{Async}{249}.
+\item Otherwise, if the body of $f$ is over, $f$ \emph{closes}: its newest
+  finalizer starts, as a fiber of its own, or if it has none left it ends
+  \ele{Async}{258}:
 \end{itemize}
 \[
 \begin{array}{@{}l@{\quad}l@{}}
-\hit(\kw{fork}) & \step_n(\nu{+}1,\ (\nu, i) :: T,\ f[k\,\kw{false}] :: Q \cdot [(\nu, i, k\,\kw{true}, 0, [\,], \kw{false})])\\
+F = c :: F' & \step_n(\nu{+}1,\ (\nu, \nu) :: T,\ (\nu, i, c, \varphi := \kw{true}) :: Q \cdot [f \text{ with } F := F'])\\
+F = [\,] & \step_n(Q)\text{, with } \mathit{res} := \some\,a \text{ if } i = 0 \text{ and } x = \pure\,a
+\end{array}
+\]
+\begin{itemize}
+\item Otherwise $x = \susp(u,k)$, by cases on $\view\,u$:
+\end{itemize}
+\[
+\begin{array}{@{}l@{\quad}l@{}}
+\hit(\kw{fork}) & \step_n(\nu{+}1,\ (\nu, i) :: T,\ f[k\,\kw{false}] :: Q \cdot [(\nu, i, k\,\kw{true})])\\
 \hit(\kw{spawn}) & \text{the same, with } k\,(\kw{false}, \nu) \text{ and } k\,(\kw{true}, \nu)\\
 \hit(\kw{yield}) & \step_n(Q \cdot [f[k\,()]])\\
-\hit(\kw{sleep}(m)) & \step_n(Q \cdot [f[k\,()] \text{ with } w := t + m])\\
+\hit(\kw{sleep}(m)) & \step_n(Q \cdot [f \text{ with } w := \some(t + m)]) \text{ if } w = \none,\\
+  & \step_n(f[k\,()] :: Q) \text{ with } w := \none \text{ otherwise}\\
 \hit(\kw{now}) & \step_n(f[k\,t] :: Q)\\
-\hit(\kw{done}) & \step_n(\kw{fin}_T(f) \cdot Q)\\
-\hit(\kw{awaitAll}) & \step_n([f[k\,()]]) \text{ if } Q = [\,];\
-  \text{else } \step_n(Q \cdot [f])\\
-\hit(\kw{join}(\mathit{ids})) & \step_n(Q \cdot [f]) \text{ if a fiber of } Q \text{ is in } \kw{desc}_T(\mathit{ids});\
-  \text{else } \step_n(f[k\,()] :: Q)\\
-\hit(\kw{interrupt}(\mathit{ids})) & \step_n(\text{each fiber } g \text{ of } f[k\,()] :: Q \text{ with identity in } \kw{desc}_T(\mathit{ids})\\
-  & \quad \text{and } \varphi_g = \kw{false} \text{ replaced by } \kw{stop}_T(g))\\
+\hit(\kw{awaitAll}) & \step_n(f[k\,()] :: Q)\text{; the same for } \kw{join}(\mathit{ids})\\
+\hit(\kw{interrupt}(\mathit{ids})) & \step_n(f[k\,()] :: Q)\text{, where each fiber } g \text{ with identity in } \kw{desc}_T(\mathit{ids})\\
+  & \quad \text{and } \varphi_g = \kw{false} \text{ gets } \sigma := \kw{true},\ w := \none\\
 \hit(\kw{guard}) & \step_n(f[k\,\kw{false}] :: Q) \text{ with } F := k\,\kw{true} :: F\\
-\hit(\kw{release}) & \step_n(\nu{+}1,\ (\nu, \nu, c, 0, [\,], \kw{true}) :: f[k\,\nu] :: Q)\\
-  & \quad \text{with } F := F' \text{ and } \ell := \some\,\nu \text{ in } f \text{, where } F = c :: F'\\
+\hit(\kw{release}) & \step_n(\nu{+}1,\ (\nu, \nu) :: T,\ (\nu, i, c, \varphi := \kw{true}) :: f[k\,\nu] :: Q)\\
+  & \quad \text{with } F := F' \text{ in } f \text{, where } F = c :: F'\\
 \miss(u') & \susp(u',\ \lambda y.\ \step_n(f[k\,y] :: Q))
 \end{array}
 \]
-where $\kw{desc}_T(\mathit{ids})$ \ele{Async}{182} is $\mathit{ids}$ and all
+where $\kw{desc}_T(\mathit{ids})$ \ele{Async}{188} is $\mathit{ids}$ and all
 their descendants in $T$. Finally
 \[
-\run^{\Async}_n\,x = \step_n(\none,\ 1,\ [\,],\ 0,\ [(0, 0, x, 0, [\,], \kw{false})]).
+\run^{\Async}_n\,x = \step_n(\none,\ 1,\ [(0, 0)],\ 0,\ [(0, 0, x)]).
 \]
 \end{definition}
 
@@ -1151,7 +1153,7 @@ The last case makes the scheduler a \emph{handler}: an operation of any other
 effect is re-suspended in the residual row, so output, state and failures of
 all fibers reach the handlers further out in the order the scheduler runs
 them. A failure that a fiber does not handle therefore ends the whole run.
-$\kw{awaitAll}$ waits by rejoining the queue.
+A fiber that waits rejoins the queue until it can go on.
 
 \paragraph{Virtual time.}
 Time in the model stands still while any fiber can run, and then jumps to
@@ -1162,11 +1164,11 @@ test can state exactly when each thing happened. $\kw{Clock.viaAsync}$
 
 \paragraph{The fiber tree.}
 $\kw{fork}$ is enough for a fiber that never needs to be named; the
-identities make the tree explicit. $\kw{forkWith}\,c$ \ele{Async}{134}
+identities make the tree explicit. $\kw{forkWith}\,c$ \ele{Async}{139}
 sends $\kw{spawn}$ and runs $c\,i$ in the child, which knows its own
 identity $i$, while the parent gets $i$. $\kw{join}(\mathit{ids})$ waits for
-exactly those fibers and all that they started, where $\kw{awaitAll}$ waits for every other fiber in
-the run. $\kw{interrupt}(\mathit{ids})$ stops those fibers and all their
+exactly those fibers and all that they started, where $\kw{awaitAll}$ waits for every fiber
+that the current one started. $\kw{interrupt}(\mathit{ids})$ stops those fibers and all their
 descendants. In Ele's example, a worker
 that started a child of its own is interrupted while a sibling runs: the
 sibling's output reaches its end and the program its $\kw{join}$, while
@@ -1178,11 +1180,11 @@ $\run^{\Async}_0\,x = \pure\,\none$;
 $\run^{\Async}_{n+1}(\pure\,a) = \pure(\some\,a)$;
 and with no other fiber, $\kw{yield}$ and $\kw{awaitAll}$ cost one step:
 $\run^{\Async}_{n+1}(\kw{yield} \bind k) = \run^{\Async}_n(k\,())$, and
-likewise for $\kw{awaitAll}$; a $\kw{sleep}(m)$ with $m > 0$ costs two and
+likewise for $\kw{awaitAll}$; a $\kw{sleep}(m)$ with $m > 0$ costs three and
 moves the clock by exactly $m$.
-\leanref{\nm{run\_zero} \ele{Async}{319}, \nm{run\_pure} \ele{Async}{322},
-\nm{run\_yield\_bind} \ele{Async}{327}, \nm{run\_awaitAll\_bind} \ele{Async}{332},
-\nm{run\_sleep\_bind} \ele{Async}{337}}
+\leanref{\nm{run\_zero} \ele{Async}{332}, \nm{run\_pure} \ele{Async}{335},
+\nm{run\_yield\_bind} \ele{Async}{340}, \nm{run\_awaitAll\_bind} \ele{Async}{345},
+\nm{run\_sleep\_bind} \ele{Async}{350}}
 \end{proposition}
 \begin{proof}
 By the defining equations; the last three use coherence to see the operation
@@ -1275,7 +1277,7 @@ stopped, so cleanup written there would be lost: a semaphore's permit that is
 never given back, a stream that is never closed.
 
 \paragraph{Finalizers.}
-$\kw{ensuring}\,\mathit{fin}\,x$ \ele{Async}{151} runs $x$ and then
+$\kw{ensuring}\,\mathit{fin}\,x$ \ele{Async}{156} runs $x$ and then
 $\mathit{fin}$, also when the fiber is interrupted during $x$. The finalizer
 is a computation in the fiber's own row, which no operation can carry, and
 the scopes of \cref{sec:scope} avoid that by running theirs in an earlier
@@ -1292,34 +1294,36 @@ continuation applied to $\kw{true}$, which is the finalizer. Either
 $\kw{release}$ or the interruption takes it off the fiber, never both, so it
 runs once. A finalizer runs with $\varphi = \kw{true}$ and cannot be
 interrupted, and a $\kw{join}$ on the interrupted fiber waits for it, because
-the fiber keeps its identity. Finalizers run from the inside out: an outer one
+it is under that fiber. Finalizers run from the inside out: an outer one
 starts when the inner one has ended, and all fibers forked under it with their
-own finalizers, since those may still use what the outer one cleans up. $\kw{ensuringOn}_\varepsilon$ \ele{Async}{158}
+own finalizers, since those may still use what the outer one cleans up. $\kw{ensuringOn}_\varepsilon$ \ele{Async}{163}
 also covers an $\varepsilon$ failure of $x$.
 
 \begin{theorem}[Interruption]\label{thm:interrupt}
 \begin{enumerate}
 \item Let the front fiber perform $\kw{interrupt}(\mathit{ids})$, and let $g$
   be a fiber of the new queue whose identity is in
-  $\kw{desc}_T(\mathit{ids})$. Then $\varphi_g = \kw{true}$: whatever is left
-  of a stopped fiber, or of a descendant of one, is finalizers.
-  \leanref{\nm{interrupt\_stops} \ele{Async}{355}}
-\item If $f = (i, p, \kw{ensuring}\,\mathit{fin}\,x, w, F, \varphi)$, then
-  $\kw{stop}_T(f) = [(i, p, \kw{after}(\kw{in}_T(f), \mathit{fin} \then
-  \kw{done}), 0, F, \kw{true})]$: a fiber stopped just before an
-  $\kw{ensuring}$ still runs its finalizer.
-  \leanref{\nm{stop\_ensuring} \ele{Async}{378}}
+  $\kw{desc}_T(\mathit{ids})$. Then $g$ is a finalizer or is stopped, and if it is
+  stopped, its body is over unless its next operation is $\kw{guard}$.
+  \leanref{\nm{interrupt\_stops} \ele{Async}{359}, \nm{stopped\_over}
+  \ele{Async}{375}}
+\item If $f = (i, j, \kw{ensuring}\,\mathit{fin}\,x, \none, F, \kw{true}, \varphi)$, then
+  $\step_{n+1}(f :: Q) = \step_n(f[y] :: Q)$ with $F := (\mathit{fin} \then
+  \kw{done}) :: F$, for some $y$: a fiber stopped just before an
+  $\kw{ensuring}$ still registers its finalizer.
+  \leanref{\nm{stopped\_ensuring} \ele{Async}{389}}
 \end{enumerate}
 \end{theorem}
 \begin{proof}
-(1) Every fiber in $\kw{fin}_T(f)$ has $\varphi = \kw{true}$ by definition
-(\nm{finish\_final} \ele{Async}{342}), hence so does every fiber in
-$\kw{stop}_T(f)$ (\nm{stop\_final} \ele{Async}{346}). Now $g$ comes from some
-fiber $h$ of the old queue. If $h$ was replaced, $g \in \kw{stop}_T(h)$.
+(1) $g$ comes from some fiber $h$ of the old queue. If $h$ was stopped, so is $g$.
 If not, $g = h$, and since its identity is in $\kw{desc}_T(\mathit{ids})$, the
-only reason to leave it was $\varphi_h = \kw{true}$. (2) By computation, with
-coherence to see the $\kw{guard}$ as a hit.
+only reason to leave it was $\varphi_h = \kw{true}$. The second part is by cases on
+what is left of $g$. (2) By computation, with coherence to see the $\kw{guard}$ as
+a hit.
 \end{proof}
+
+These are about one step. That over a whole run each finalizer is started exactly
+once and runs to its end is \cref{thm:sched}.
 
 Part (2) is what makes acquisition safe. In
 $\kw{recv}\,s \bind \lambda \_.\ \kw{ensuring}\,(\kw{send}\,s\,())\,x$, the
@@ -1375,7 +1379,7 @@ blocked on a channel must be set aside and woken later, and a handler outside
 the scheduler cannot pause a fiber. So channels are handled by an extension
 of the scheduler.
 
-\begin{definition}[Scheduler with channels \ele{Chan}{156}, \ele{Chan}{183}]
+\begin{definition}[Scheduler with channels \ele{Chan}{156}, \ele{Chan}{187}]
 A configuration adds to that of \cref{def:sched} a list $W$ of fibers
 waiting to receive, $(c, f, \kappa)$ with $\kappa : \tau \to
 \Pd{\rho}{A}$, a list $S$ of fibers waiting to send, $(c, f, v,
@@ -1383,8 +1387,8 @@ waiting to receive, $(c, f, \kappa)$ with $\kappa : \tau \to
 by channel number of a buffer and a capacity ($\none$ for unbounded). With
 $\rem{\Async}{\rho}{\rho_1}$ and $\rem{\Chan\,\tau}{\rho_1}{\rho_2}$, the
 cases of \cref{def:sched} are kept, $\kw{join}$ also waits for fibers in $W$
-and $S$, and $\kw{interrupt}$ also takes them off and puts what $\kw{fin}$
-leaves of them on the queue \ele{Chan}{119}. A $\Chan$ operation of the
+and $S$, and $\kw{interrupt}$ also takes them off and puts them on the queue,
+stopped, to close \ele{Chan}{119}. A $\Chan$ operation of the
 front fiber $f$ gives \ele{Chan}{129}, with $k'$ its continuation:
 \[
 \begin{array}{@{}l@{\quad}l@{}}
@@ -1409,7 +1413,7 @@ nothing can happen again. The run then ends, with the main fiber's result if
 it had finished and none otherwise; a deadlock is detected instead of
 spending fuel.
 
-\begin{proposition}[Laws of channels \ele{Chan}{191}, \ele{Chan}{197}, \ele{Chan}{206}]
+\begin{proposition}[Laws of channels \ele{Chan}{195}, \ele{Chan}{201}, \ele{Chan}{210}]
 A fiber alone that receives on a fresh channel ends the run without a
 result: $\run^{\Chan}_{n+2}(\kw{make} \bind \lambda c.\ \kw{recv}\,c \bind k)
 = \pure\,\none$. A value sent and then received by the same fiber comes back:
@@ -1436,9 +1440,9 @@ channel of capacity $1$ to a consumer gives the log $[\kw{sent}\,1,
 first; capacity $0$ alternates strictly.
 
 \paragraph{Hubs.}
-A hub \ele{Chan}{250} hands every published value to each of $n$
+A hub \ele{Chan}{254} hands every published value to each of $n$
 subscribers, through one bounded channel each, so $\kw{publish}$
-\ele{Chan}{263} waits on the fullest and the slowest consumer sets the
+\ele{Chan}{267} waits on the fullest and the slowest consumer sets the
 producer's pace, as with Kyo's and ZIO's bounded hubs. On real threads, ten
 values through a hub of capacity $1$ to a fast consumer and one that takes
 $20$\,ms per value take about $160$\,ms to publish, and both consumers see all
@@ -1551,7 +1555,7 @@ fibers and their descendants in one atomic step and cancels their tokens
 \ele{Runtime}{208}; a child started by a stopped fiber is stopped from the
 start \ele{Runtime}{162}. A fiber looks at its token before each operation,
 except before a $\kw{guard}$, which belongs to the operation before it, as in
-$\kw{stop}_T$. The code that performs an operation finds the token of the
+\cref{def:fiber}. The code that performs an operation finds the token of the
 fiber it runs for by its thread \ele{Interrupt}{44}, so executors keep their
 type, and there is one way to stop for each way to block:
 \begin{itemize}
@@ -1560,7 +1564,7 @@ type, and there is one way to stop for each way to block:
 \item a $\kw{recv}$ waits for the channel and the token together
   \ele{Interrupt}{86}, and if the token wins it has taken nothing; a
   $\kw{send}$ on a full channel asks each millisecond whether there is room,
-  since a queued send cannot be withdrawn \ele{Chan}{220};
+  since a queued send cannot be withdrawn \ele{Chan}{224};
 \item a $\kw{join}$ waits for the task or the token \ele{Interrupt}{94};
 \item an HTTP transfer through libcurl waits for the network at most $50$\,ms
   at a time and then asks whether its task was cancelled \cfile{240}, and the
@@ -1637,7 +1641,7 @@ $\kw{other}(i, u, y)$, fiber $i$ performed $u : \U{\rho'}$ and got $y :
 finalizer starts as fiber $j$; and $\kw{ended}(i)$.
 \end{definition}
 
-\begin{definition}[Replay \ele{Trace}{277}, \ele{Trace}{301}]\label{def:replay}
+\begin{definition}[Replay \ele{Trace}{271}, \ele{Trace}{295}]\label{def:replay}
 A \emph{state} has the fibers by identity, the tree $T$, and a state $W$ for
 the effects $\rho'$. A fiber has what is left of it, its finalizers $F$, whether
 it is a finalizer, whether it has ended, the fiber $j$ that waits for it, which
@@ -1648,13 +1652,13 @@ defined when all of these hold, for $e$ an event of fiber $i$:
 \begin{itemize}
 \item $i$ is there and has not ended, and $e$ is what its program does next:
   the operation of the event is the one in $\susp(u, k)$, and the state is
-  continued with $k$ applied to the recorded answer \ele{Trace}{204};
+  continued with $k$ applied to the recorded answer \ele{Trace}{198};
 \item the answer is possible: a time read is not below the fiber's clock, a new
   fiber's identity is new, and an answer of another effect satisfies the rules
   given for it, a function of $W$ \ele{Trace}{78}. For $\Var$, a $\kw{get}$
   gives what the last change left \ele{Trace}{100}; for $\Emit$, what is
   recorded is what the program emits \ele{Trace}{109};
-\item whoever had to end first has ended \ele{Trace}{243}: the fibers named, for
+\item whoever had to end first has ended \ele{Trace}{237}: the fibers named, for
   $\kw{join}$; every fiber under $i$, for $\kw{awaitAll}$, $\kw{finalize}$ and
   $\kw{ended}$;
 \item an operation other than $\kw{guard}$ needs $\sigma \neq \kw{halted}$, and
@@ -1717,6 +1721,81 @@ only ended fibers under it, and a finalizer is never marked. For (4), the mark
 only moves from $\kw{asked}$ to $\kw{halted}$, and the first operation moves it.
 For (6), a clock never goes back.
 \end{proof}
+
+\subsection{The pure scheduler is one of the schedules}
+
+The scheduler of \cref{def:sched} chooses who moves next. It should be one of the
+schedules above, and then \cref{thm:trace} holds for it. For the other effects,
+let an \emph{answerer} be a function that, given the state $W$ and an operation,
+gives an answer that the rules allow and the next state
+\ele{TraceSched}{33}. For a program $x$, fuel $n$ and an answerer
+$A$, let $\kw{traced}_n(A, x)$ be the events of the run $\run^{\Async}_n\,x$ with
+$A$'s answers, and how it stopped: \emph{done} with a result, when the queue is
+empty; \emph{stuck}, when every fiber is blocked and none sleeps; or \emph{out of
+fuel} \ele{TraceSched}{796}. Its result is that of $\run^{\Async}_n\,x$
+\leanref{\nm{traced\_run} \ele{TraceSched}{800}}.
+
+\begin{theorem}[The scheduler is a schedule]\label{thm:sched}
+For all $x$, $n$ and $A$, the trace of $\kw{traced}_n(A, x)$ replays from $x$. If
+the run is done with the result $r$, the state it gives is complete, and its main
+fiber's result is $r$.
+\leanref{\nm{traced\_replays} \ele{TraceSched}{808}}
+So \cref{thm:trace} holds for it; in particular every finalizer is started exactly
+once in a run that is done.
+\leanref{\nm{traced\_finalizers\_once} \ele{TraceSched}{813}}
+\end{theorem}
+\begin{proof}
+By simulation. Let a configuration and a state be related if they have the same
+tree, every fiber of the queue has the same work, finalizers and place in both,
+with the model's clock not after the scheduler's, and every other fiber of the
+state has ended \ele{TraceSched}{147}. The start is related. Passing a
+fiber over, moving time and falling asleep are no event and keep the relation.
+Closing is $\kw{finalize}$ or $\kw{ended}$; what they need, that every fiber under
+$i$ has ended, is that $i$ is not busy. Every operation is its own event, a sleep
+when the fiber wakes: then the time is at least that at which it fell asleep plus
+$m$. A fiber stopped by an $\kw{interrupt}$ is one marked in the model
+(\nm{Sim.act} \ele{TraceSched}{499}, \nm{Sim.close}
+\ele{TraceSched}{421}).
+\end{proof}
+
+\begin{theorem}[Progress]\label{thm:progress}
+Let $x$ be a program and $A$ an answerer.
+\begin{enumerate}
+\item There is an $n$ such that $\kw{traced}_n(A, x)$ is not out of fuel, and
+  $\kw{traced}_{n+m}(A, x)$ is the same for every $m$.
+  \leanref{\nm{traced\_ends} \ele{Progress}{490}, \nm{traced\_result}
+  \ele{Progress}{548}}
+\item If a run is stuck, every fiber left in the queue waits for another.
+  \leanref{\nm{pass\_none} \ele{Progress}{496}}
+\item Let the queue be $P \cdot (g :: Q)$, with every fiber of $P$ blocked and $g$
+  not. Then after $|P|$ steps it is $g :: Q \cdot P$, and nothing else has changed.
+  \leanref{\nm{turn} \ele{Progress}{376}}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(3) is by induction on $P$: whether a fiber is blocked does not depend on the order
+of the queue. For (1), a computation is a well-founded tree, and performing an
+operation goes from a tree to one of its branches. Take the multiset of what is
+left of each fiber and of each finalizer not yet started. A $\kw{fork}$ or a
+$\kw{guard}$ replaces one tree by two of its branches, and other operations by one.
+To each tree add a rank: $2$ for a finalizer that has not started, $1$ for a fiber,
+and $0$ for one that is asleep or stopped; so starting a finalizer, falling asleep
+and being stopped, which leave the tree as it is, go down too. Every step of a fiber
+that is not blocked thus replaces one element of the multiset by finitely many
+smaller ones, and an $\kw{interrupt}$ makes further ones smaller. This relation is
+well-founded, the theorem of Dershowitz and Manna \cite{multiset}, which is proved
+here for lists up to reordering \ele{Progress}{75}. Passing over leaves the
+multiset as it is, but by (3) it ends after fewer steps than there are fibers, if
+one can go on. If none can and one is asleep, time moves to the least waking time,
+and a fiber with that time can go on, since one that sleeps is not stopped.
+\end{proof}
+
+So the scheduler is fair: no fiber can keep the others from their turn, and a run
+that is not done is a deadlock, such as two fibers that $\kw{join}$ each other. The
+theorem holds because programs are well-founded trees. A server that runs for ever
+is a loop in the runtime's shell and not a program of the model.
+
+\subsection{Real runs}
 
 \paragraph{Rules for the real handlers.}
 The rules for an effect say which answers are possible, given all that happened
@@ -1781,8 +1860,7 @@ $12$ in $2{,}000$ random programs. Six bugs came out, all now fixed.
 \begin{itemize}
 \item A timeout that fell while an inner finalizer was running started the outer
   finalizer beside it. A connection could be closed while the cleanup that uses
-  it was still going on. The scheduler of \cref{def:sched} did the same; its
-  component $\ell$ is the repair.
+  it was still going on. The scheduler did the same.
 \item A finalizer did not wait for the finalizers of fibers forked under it, and
   on the scheduler $\kw{join}$ did not either. The strengthened property that
   blocks close from the inside out found this one.
@@ -1847,14 +1925,23 @@ to a directory with a link back in passed the check, since what it leads to is
 inside; a $\kw{write}$ there replaced a file outside the root. No test had
 tried it. The directory is now checked as well, and the build tries it.
 
+Preparing the proof of \cref{thm:sched} found three more, in the pure scheduler. It
+ran a fiber's finalizers in the fiber itself. A second interruption of a fiber
+whose finalizer was already running dropped that finalizer and stopped what it had
+started; an interruption during a sleep still entered the $\kw{ensuring}$ after it;
+and one before two nested $\kw{ensuring}$s entered only the first. The runtime did
+right in all three, and the random programs had shown none of them. Now each finalizer is a fiber of its own, as in the
+model, and \cref{def:sched} is that scheduler.
+
 \paragraph{What is proved, tested and trusted.}
-\Cref{thm:trace}, \cref{prop:linearize} and \cref{prop:pure} are proved. That real runs have a
+\Cref{thm:trace,thm:sched,thm:progress} and \cref{prop:linearize,prop:pure} are proved. That real runs have a
 trace is tested, run by run. The recorder, Lean's tasks, references and stop
 tokens are trusted, and so is that $\kw{linearize}$ keeps each operation between
 its marks, which holds by construction and is not proved. For $\Http$ the check is
 of the client, over libcurl and plain HTTP to a server on the same machine; TLS
-and real networks are outside it. It is not proved that the scheduler of \cref{def:sched} is one of the
-schedules this model allows.
+and real networks are outside it. \Cref{thm:sched} is about the scheduler of
+\cref{def:sched}; the one with channels (\cref{sec:chan}) shares its steps, but is
+not covered.
 
 %=============================================================================
 \section{Streaming HTTP}\label{sec:http}
@@ -2399,11 +2486,9 @@ theorem about the code that runs.
   $k$ permits admits at most $k$, and that $\kw{RateLimiter.limited}$ starts
   its computations on the schedule of \cref{thm:gcra}, hold on random programs
   and in tests (\cref{sec:props}). They can now be stated on the traces of
-  \cref{sec:trace}. Its laws hold for the scheduler of \cref{def:sched} only
-  once the scheduler is proved to be one of the schedules allowed there.
-\item \textbf{Fairness.} Under the round-robin scheduler, every ready fiber
-  should eventually run, given enough fuel. This is not yet proved: it needs a
-  measure on configurations.
+  \cref{sec:trace}, whose laws hold for the scheduler of \cref{def:sched} by
+  \cref{thm:sched}. The same is to be proved for the scheduler with channels, on
+  which semaphores run.
 \item \textbf{Adequacy of the runtime.} Real runs are checked against the
   model one at a time (\cref{sec:trace}); that every run of the runtime
   replays is not proved, and cannot be inside Lean without a model of its tasks
@@ -2440,7 +2525,7 @@ reported by \texttt{\#print axioms}: \textsf{p} is \nm{propext}, \textsf{q}
 (through the tactics \nm{simp} and \nm{omega} on decidable propositions); a
 dash means none.
 
-\begin{center}\small\setlength\tabcolsep{4pt}
+\begin{center}\small\setlength\tabcolsep{3pt}
 \begin{tabular}{@{}lll@{\qquad}lll@{}}
 \toprule
 Result & Lean & Ax. & Result & Lean & Ax.\\
@@ -2451,7 +2536,7 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:beta} & \nm{handleS\_send\_bind} & pq & \ref{thm:resource}(4) & \nm{acquireRelease\_acquire\_fail} & q\\
 \ref{thm:fusion} & \nm{handle\_bind} & pq & \ref{thm:scope}(1--3) & \nm{run\_ensure\_\{pure,fail,ensure\}} & pq\\
 \ref{thm:commute} & \nm{handle\_bind\_ret} & pq & \S\ref{sec:concurrency} & \nm{Async.run\_zero}, \nm{run\_pure} & p\\
-\ref{thm:abort}(1) & \nm{fail\_bind} & q & \S\ref{sec:concurrency} & \nm{run\_yield\_bind}, \nm{run\_awaitAll\_bind} & p\\
+\ref{thm:abort}(1) & \nm{fail\_bind} & q & \S\ref{sec:concurrency} & \nm{run\_yield\_bind}, \nm{run\_awaitAll\_bind} & p, pcq\\
 \ref{thm:abort}(2) & \nm{run\_fail\_bind} & q & \S\ref{sec:chan} & \nm{run\_make\_recv}, \nm{run\_send\_recv} & p\\
 \ref{thm:abort}(2) & \nm{Abort.run\_pure} & -- & \ref{thm:memory} & \nm{counter\_shared}, \nm{counter\_copied} & p\\
 \ref{thm:abort}(3) & \nm{recover\_fail} & q & examples & 10 further theorems by \texttt{rfl} & p\\
@@ -2470,8 +2555,8 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:normalize} & \nm{normalize\_safe} & pcq & \S\ref{sec:files} & \nm{runMemory\_write\_read} & pcq\\
 \S\ref{sec:files} & \nm{step\_write\_outside} & pcq & \S\ref{sec:config} & \nm{runWith\_get\_bind} & pcq\\
 \S\ref{sec:config} & \nm{provide\_succeed} & -- & \S\ref{sec:config} & \nm{provide\_fail} & q\\
-\ref{thm:interrupt}(1) & \nm{interrupt\_stops} & pq & \ref{thm:interrupt}(2) & \nm{stop\_ensuring} & pq\\
-\S\ref{sec:concurrency} & \nm{run\_sleep\_bind} & pq & \S\ref{sec:interrupt} & 11 timeout theorems by \texttt{rfl} & p\\
+\ref{thm:interrupt}(1) & \nm{interrupt\_stops} & pq & \ref{thm:interrupt}(2) & \nm{stopped\_ensuring} & pq\\
+\S\ref{sec:concurrency} & \nm{run\_sleep\_bind} & pcq & \S\ref{sec:interrupt} & 13 timeout theorems by \texttt{rfl} & p\\
 \S\ref{sec:faults} & \nm{faulty\_none\_send} & pq & \ref{thm:lines}(1,2) & \nm{feed\_append}, \nm{feed\_chunks} & pq\\
 \ref{thm:lines}(3) & \nm{feed\_lossless} & p & \ref{thm:lines}(4) & \nm{feed\_no\_lf} & pq\\
 \ref{thm:trace}(1) & \nm{finalizers\_once} & pcq & \ref{thm:trace}(2) & \nm{finalizers\_inside\_out} & pcq\\
@@ -2481,6 +2566,8 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{prop:tmp}(1) & \nm{beside\_dir}, \nm{path\_beside} & pcq & \ref{prop:tmp}(2) & \nm{tmpLabel\_inj} & pcq\\
 \ref{prop:pure}(1) & \nm{memory\_follows} & pcq & \ref{prop:pure}(2) & \nm{served\_follows} & pcq\\
 \S\ref{sec:trace} & \nm{look\_over} & pcq & \S\ref{sec:trace} & \nm{report\_interrupted} & p\\
+\ref{thm:sched} & \nm{traced\_replays}, \nm{\dots\_finalizers\_once} & pcq & \S\ref{sec:trace} & \nm{traced\_run} & p\\
+\ref{thm:progress}(1) & \nm{traced\_ends}, \nm{traced\_result} & pcq & \ref{thm:progress}(2,3) & \nm{pass\_none}, \nm{turn} & pq, pcq\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -2519,6 +2606,10 @@ listed as an author.
 \bibitem{hefty} C.~Bach Poulsen, C.~van der Rest.
 \newblock Hefty algebras: modular elaboration of higher-order algebraic effects.
 \newblock \emph{POPL}, 2023.
+
+\bibitem{multiset} N.~Dershowitz, Z.~Manna.
+\newblock Proving termination with multiset orderings.
+\newblock \emph{Communications of the ACM} 22(8), 1979.
 
 \bibitem{effekt} J.~I.~Brachth\"auser, P.~Schuster, K.~Ostermann.
 \newblock Effects as capabilities: effect handlers and lightweight effect polymorphism.
