@@ -11,7 +11,9 @@ byte on a short text, and compare with PyTorch as recorded in
 
 The gate: every choice's log-likelihood within 1e-9 of PyTorch's, the same
 items right and wrong as PyTorch's scores give (for `acc` and `acc_norm`), and
-the text's negative log-likelihood within 1e-9.
+the text's negative log-likelihood within 1e-9. Every item's scores must also
+be ranked by `<` (no NaN), which is what the proof that the pick is right
+assumes (`Eval.judge_right`).
 -/
 
 open LMProof LMProof.Model LMProof.Eval LMProof.Check
@@ -49,11 +51,16 @@ def main (args : List String) : IO UInt32 := do
     if a' then torchAcc := torchAcc + 1
     if b' then torchNorm := torchNorm + 1
     if a != a' || b != b' then differ := differ + 1
+  -- What `judge_right` assumes, decided for these scores.
+  let unranked := (items.zip r.loglik).countP fun (it, ll) =>
+    ll.size != it.choices.size || ll.isEmpty || !decide (Ranked ll) || !decide (Ranked (normalised it ll))
   let choices := items.foldl (fun s it => s + it.choices.size) 0
   IO.println s!"ARC-Easy, first {n} questions ({choices} choices) in {t1 - t0} ms: acc {fmt r.acc}, acc_norm {fmt r.accNorm} (PyTorch: {fmt (torchAcc.toFloat / n.toFloat)}, {fmt (torchNorm.toFloat / n.toFloat)})"
   IO.println s!"  log-likelihoods vs PyTorch float64: worst difference {sci worst}; items judged differently: {differ}"
   if !(worst < 1e-9) then IO.println "FAIL: log-likelihoods differ from PyTorch"; failures := failures + 1
   if differ != 0 then IO.println "FAIL: items judged differently from PyTorch"; failures := failures + 1
+  IO.println s!"  right: {r.right} raw, {r.rightNorm} normalised; items whose scores cannot be ranked: {unranked}"
+  if unranked != 0 then IO.println "FAIL: scores that cannot be ranked, so the pick is not proved right"; failures := failures + 1
   let some text := fx.meta? "bpb_text" | throw (IO.userError "fixture has no bpb_text")
   match bitsPerByte c ps tok text with
   | .ok (nl, bpb) =>
