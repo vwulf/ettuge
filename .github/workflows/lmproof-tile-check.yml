@@ -1,0 +1,66 @@
+name: lmproof-tile — lmproof's models as tileproof kernels, against lmproof's kernels
+
+# Builds src/main/lean/lmproof-tile and runs lmproof-tile-check: the A1
+# decoder, LoRA and SmolLM2-135M as launches of tileproof's kernels in
+# tileproof's Lean interpreter, against lmproof's own kernels. The same
+# kernels' Triton, TTIR and Metal are checked by tileproof-check.yml.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/lmproof-tile/**"
+      - "src/main/lean/lmproof/**"
+      - "src/main/lean/tileproof/TileProof/**"
+      - ".github/workflows/lmproof-tile-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/lmproof-tile/**"
+      - "src/main/lean/lmproof/**"
+      - "src/main/lean/tileproof/TileProof/**"
+      - ".github/workflows/lmproof-tile-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean/lmproof-tile
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/lmproof-tile
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Restore SmolLM2-135M
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/smollm2
+          key: smollm2-135m-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-smollm2.sh') }}
+
+      - name: Fetch SmolLM2-135M (pinned revision, SHA-256 checked)
+        working-directory: src/main/lean/lmproof
+        run: scripts/fetch-smollm2.sh
+
+      - name: Build
+        run: lake build
+
+      - name: lmproof's models as tileproof kernels against lmproof's kernels (A1, LoRA, SmolLM2)
+        run: .lake/build/bin/lmproof-tile-check
