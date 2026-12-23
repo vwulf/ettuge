@@ -194,3 +194,9 @@ jobs:
 
       - name: Qwen3.5-0.8B-Base in Lean against PyTorch (logits, chunked rule, recurrent decoding, greedy)
         run: .lake/build/bin/lmproof-deltanet
+
+      - name: Fetch tiny-sd3-pipe's transformer (pinned revision, SHA-256 checked)
+        run: scripts/fetch-sd3tiny.sh
+
+      - name: Stable Diffusion 3's transformer and the flow-matching sampler (A10) against diffusers
+        run: .lake/build/bin/lmproof-dit
