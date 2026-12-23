@@ -22,6 +22,7 @@ in Lean and checked, starting on CPU.
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 | CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip`, `LMProof.ClipLower` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
 | Mamba (Roadmap 6, A8): selective state space, causal convolution, constant-state decoding | `LMProof.Mamba` | the parallel (divide and conquer) scan equals the sequential recurrence, **proved** over any commutative semiring (`scanDC_states`, from `comb_assoc`); tested (`lmproof-mamba`): exact on integers, 1e-15 on Float, and Mamba-130M's logits match PyTorch float64 to 1e-14 with both scans, token-by-token decoding bit for bit, 8 greedy tokens the same |
+| Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers` |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -739,4 +740,61 @@ backend picks its own scan order, which only moves the rounding:
 | libtorch | log-depth doubling over the whole `n × di × N` state | 1.2e-15 | 4.5e-15 |
 | XLA | the same, traced to StableHLO | 1.3e-15 | 6.5e-15 |
 | tileproof | chunked (`TileProof.Ssm`: local scans, totals, fix-up) | 1.0e-15 | 5.0e-15 (about 2 min) |
+
+## Gated DeltaNet (Roadmap 6, A9)
+
+Linear attention keeps a `dk × dv` state per head instead of a cache that
+grows. The gated delta rule updates it per token,
+`S_t = (I − β k kᵀ) · e^g S_{t−1} + β k vᵀ`, and reads it out with the
+query, `o_t = S_tᵀ q`: the state decays by `e^g` and moves its prediction for
+`k` a fraction `β` of the way to `v`.
+
+**The chunked form equals the recurrent form, proved.** A step is affine in
+the state, `S ↦ A S + B`, but `A` is a matrix, so steps do not commute as
+Mamba's scalars do. `LMProof.DeltaNet` proves the result for any `R` acting
+on `M` with the laws of a module (`Lawful`). Steps compose associatively
+(`comb_assoc`). `chunked` cuts the sequence into chunks: each chunk's prefix
+maps and total use only that chunk's steps, and only the totals pass from
+chunk to chunk. `chunked_eq` proves its states are exactly the recurrence's.
+Core Lean; the axioms are `propext` and `Quot.sound`.
+
+`LMProof.Qwen35` is Qwen3.5's text model as Hugging Face's
+`Qwen3_5ForCausalLM` computes it. Three of every four layers are Gated
+DeltaNet:
+
+- a causal convolution and SiLU over `q, k, v`, and L2-normalised heads;
+- `β = σ(b)` and `g = −exp(A_log) · softplus(a + dt_bias)`;
+- per-head RMSNorm gated by `SiLU(z)`.
+
+The fourth is attention with RMSNorm on each query and key head, RoPE on a
+quarter of each head, and an output gate `σ(gate)`. `stepDecode` runs the
+model one token at a time. Each DeltaNet layer keeps a constant-size state
+(its convolution window and one matrix per head); each attention layer keeps
+a KV cache.
+
+The checkpoint is [Qwen3.5-0.8B-Base](https://huggingface.co/Qwen/Qwen3.5-0.8B-Base)
+(revision `dc7cdfe`, Apache 2.0): 24 layers, 1024 wide, 1.7 GB of bfloat16.
+Only the text model is read, not the vision tower. In float64 it takes about
+9 GB here.
+
+Qwen's tokenizer uses a different pre-tokenizer regex from GPT-2's.
+`HfTokenizer` now has it (`qwenLens`: letters with marks, one digit at a
+time, newlines kept with punctuation) and picks it from `tokenizer.json`.
+`LMProof.Unicode` gains the mark table. The round-trip theorem is unchanged.
+
+Hugging Face's code casts to float32 in its norms, rotary tables and both
+delta-rule implementations. `scripts/make-qwen35-fixtures.py` patches those
+casts out, so the reference is true float64.
+
+| Check (`lmproof-deltanet`, `lmproof-hf-tok`) | Result |
+| --- | --- |
+| chunked vs recurrent, 200 random sequences of matrix steps | equal on integers; 3.7e-16 relative on Float |
+| the rule, one head: chunked (dense steps) vs token by token (rank-one updates) | 1.7e-15 |
+| Qwen's tokenizer: 20 texts and the two corpus files (28,457 tokens) | ids identical to `tokenizers` 0.23.3 |
+| Qwen3.5-0.8B-Base, 5 tokens: logits at 338 entries, log-sum-exp | 4.8e-15 relative, 3.2e-14 |
+| layer 0 with the chunked rule (chunks of 3) | 5.8e-16 |
+| token by token, constant-size DeltaNet states and KV caches | the whole-sequence logits, bit for bit |
+| 8 greedy tokens | " a powerful tool for verifying the correctness of" (the same) |
+
+A forward pass of 5 tokens takes 18 s on one core; the 13 decoding steps take 48 s.
 

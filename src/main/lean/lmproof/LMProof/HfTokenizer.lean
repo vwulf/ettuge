@@ -14,7 +14,8 @@ list of merges. Encoding follows the `tokenizers` library:
 2. **pre-tokenizers** cut the rest into pieces: `Digits` (each number on its
    own, when the file asks for it) and then GPT-2's regex
    `'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+`,
-   written out by hand below (`gpt2Lens`);
+   written out by hand below (`gpt2Lens`), or Qwen's (`qwenLens`, Qwen2 to
+   Qwen3.5), chosen by the regex in the file;
 3. **BPE** on each piece's bytes: repeatedly merge the adjacent pair with the
    lowest rank.
 
@@ -98,6 +99,63 @@ def gpt2Lens (cs : Array Char) : List Nat := Id.run do
     i := i + k
   return out.toList
 
+/-- Length of the match of Qwen's regex (Qwen2 to Qwen3.5) that starts at `i`:
+`(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}|`
+` ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+`. Unlike GPT-2's:
+contractions in any case, letters with marks and with any one non-letter in
+front, numbers one digit at a time, newlines kept with punctuation and with
+the white space before them. -/
+def qwenMatch (cs : Array Char) (i : Nat) : Nat := Id.run do
+  let n := cs.size
+  let ch (k : Nat) : Char := cs[k]!
+  let isLM (c : Char) := isLetter c || isMark c
+  let isNl (c : Char) := c == '\r' || c == '\n'
+  let isOther (c : Char) := !isSpace c && !isLetter c && !isMark c && !isNumber c
+  let runFrom (j : Nat) (p : Char → Bool) : Nat := Id.run do
+    let mut e := j
+    while e < n && p (ch e) do e := e + 1
+    return e
+  let c := ch i
+  -- (?i:'s|'t|'re|'ve|'m|'ll|'d)
+  if c == '\'' && i + 1 < n then
+    let d := (ch (i + 1)).toLower
+    if d == 's' || d == 't' || d == 'm' || d == 'd' then return 2
+    if i + 2 < n then
+      let e := (ch (i + 2)).toLower
+      if (d == 'r' && e == 'e') || (d == 'v' && e == 'e') || (d == 'l' && e == 'l') then return 3
+  -- [^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+
+  if isLM c then return runFrom i isLM - i
+  if !isNl c && !isNumber c && i + 1 < n && isLM (ch (i + 1)) then return runFrom (i + 1) isLM - i
+  -- \p{N}
+  if isNumber c then return 1
+  -- ` ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*`
+  let j := if c == ' ' then i + 1 else i
+  if j < n && isOther (ch j) then return runFrom (runFrom j isOther) isNl - i
+  if isSpace c then
+    let e := runFrom i isSpace
+    -- `\s*[\r\n]+`: up to the last newline of the white space.
+    let mut last := none
+    for k in [i:e] do
+      if isNl (ch k) then last := some k
+    if let some k := last then return k + 1 - i
+    -- `\s+(?!\S)` then `\s+`
+    let k := e - i
+    if e == n || k == 1 then return k
+    return k - 1
+  return 1
+
+/-- Qwen's regex's matches, as lengths, left to right. -/
+def qwenLens (cs : Array Char) : List Nat := Id.run do
+  let mut out := #[]
+  let mut i := 0
+  while i < cs.size do
+    let k := max 1 (qwenMatch cs i)
+    out := out.push k
+    i := i + k
+  return out.toList
+
+#guard qwenLens " Hello world's 123!\n\nok".toList.toArray == [6, 6, 2, 1, 1, 1, 1, 3, 2]
+
 /-! ## The tokenizer -/
 
 /-- The UTF-8 bytes of one character. -/
@@ -117,6 +175,8 @@ structure Tokenizer where
   specials : Array (List Char × Nat)
   /-- Whether the `Digits` pre-tokenizer runs first. -/
   digits : Bool
+  /-- Whether the split is Qwen's regex (`qwenLens`) instead of GPT-2's. -/
+  qwen : Bool := false
 
 def Tokenizer.vocabSize (t : Tokenizer) : Nat := t.pieces.size
 
@@ -172,7 +232,7 @@ theorem flat_encodePiece (t : Tokenizer) (cs : List Char) (ids : List Nat)
 /-- Pre-tokenize a stretch of text without special tokens into pieces. -/
 def Tokenizer.pretok (t : Tokenizer) (cs : List Char) : List (List Char) :=
   let outer := if t.digits then splitLens (digitLens cs.toArray) cs else [cs]
-  outer.flatMap fun p => splitLens (gpt2Lens p.toArray) p
+  outer.flatMap fun p => splitLens ((if t.qwen then qwenLens else gpt2Lens) p.toArray) p
 
 theorem flatten_flatMap_split (L : List Char → List Nat) :
     ∀ ps : List (List Char), (ps.flatMap fun p => splitLens (L p) p).flatten = ps.flatten
@@ -341,7 +401,11 @@ def ofJson (j : Json) : Except String Tokenizer := do
   let digits := match pre with
     | some p => (p.compress.splitOn "\"Digits\"").length > 1
     | none => false
-  return { pieces, byteId, merges, digits,
+  -- Qwen's regex is the one with `\p{M}` in it.
+  let qwen := match pre with
+    | some p => (p.compress.splitOn "\\p{M}").length > 1
+    | none => false
+  return { pieces, byteId, merges, digits, qwen,
            specials := specials.qsort (fun a b => a.1.length > b.1.length) }
 
 def load (path : System.FilePath) : IO Tokenizer := do

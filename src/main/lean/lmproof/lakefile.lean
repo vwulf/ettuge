@@ -120,3 +120,9 @@ decoding and greedy tokens against PyTorch when fetched. -/
 @[default_target]
 lean_exe «lmproof-mamba» where
   root := `MambaMain
+
+/-- Gated DeltaNet (A9): the chunked form against the recurrence, and
+Qwen3.5-0.8B-Base against PyTorch when fetched. -/
+@[default_target]
+lean_exe «lmproof-deltanet» where
+  root := `DeltaNetMain
