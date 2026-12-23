@@ -72,6 +72,10 @@ jobs:
           lake env lean scripts/sweep.lean
           wc -l "$OUT"
           python3 -c "import json,sys,collections as c; rs=[json.loads(l) for l in open(sys.argv[1])]; k=c.Counter(t['t'] for r in rs for t in r['tactics'] if t['ok']); print(len(rs), 'goals;', sum(any(t['ok'] for t in r['tactics']) for r in rs), 'closed by some tactic'); print(dict(k))" "$OUT"
+          python3 -c "import json,sys,collections as c; rs=[json.loads(l) for l in open(sys.argv[1])]; w=c.Counter((t['t'], t['why'][:50]) for r in rs for t in r['tactics']); [print(n, k) for k, n in w.most_common(40)]" "$OUT"
+          # Artifacts are not readable from every place the analysis runs; the
+          # job log is, so the data also goes there, compressed.
+          echo "BEGIN-SWEEP-DATA"; gzip -9c "$OUT" | base64 -w 0; echo; echo "END-SWEEP-DATA"
 
       - uses: actions/upload-artifact@v7
         with:
