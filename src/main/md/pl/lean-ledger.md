@@ -287,12 +287,12 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 190, of w
 
 | | Claim | Proved by |
 |---|---|---|
-| Theorem 3.3 | Vec n is a lawful applicative | `instLawfulApplicative` |
+| Theorem 3.3 | Vec n is a lawful applicative | [`instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Instances.lean) |
 | Lemma 3.4 | The counit is the sum | [`foldl_add_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`get_sum`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 3.5 | Agreement with linear algebra | [`dot_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`get_mulMV`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Lemma 5.2 | Refinement is associative | [`zip_assoc`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Tree.lean) |
-| Theorem 5.3 | Tree is a lawful applicative | `instLawfulApplicative` |
-| Theorem 5.5 | Dist P is lawful when P is a monoid | `instLawfulApplicativeOfMonoid` |
+| Theorem 5.3 | Tree is a lawful applicative | [`instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Tree.lean) |
+| Theorem 5.5 | Dist P is lawful when P is a monoid | [`instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Dist.lean) |
 | Lemma 6.2 | Softmax commutes with permutations | [`softmax_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 6.3 | Attention ignores the order of keys and values | [`attention_perm_keys`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 6.4 | Self-attention is equivariant | [`attention_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
@@ -322,7 +322,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 190, of w
 
 | | Claim | Proved by |
 |---|---|---|
-| Theorem 3.1 | Vectors are a lawful applicative | `instLawfulApplicative` |
+| Theorem 3.1 | Vectors are a lawful applicative | [`instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Instances.lean) |
 | Lemma 3.2 | The counit is the sum | [`foldl_add_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`counit_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Lemma 3.3 | Sums of vectors, entry by entry | [`get_sum`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 3.4 | The generic operations are linear algebra | [`dot_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`get_mulMV`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
