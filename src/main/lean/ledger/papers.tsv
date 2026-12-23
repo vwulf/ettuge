@@ -61,11 +61,13 @@ lmproof-core	Lemma 4.5	Pre-tokenizing loses nothing	lmproof:LMProof.HfTokenizer.
 lmproof-core	Lemma 4.6	UTF-8 of pieces	lmproof:LMProof.HfTokenizer.bytesOf_append lmproof:LMProof.HfTokenizer.flatMap_bytesOf
 lmproof-core	Lemma 4.7	A segment	lmproof:LMProof.HfTokenizer.flat_encodeSegment
 lmproof-core	Theorem 4.8	Round trip	lmproof:LMProof.HfTokenizer.decode_encodeChars lmproof:LMProof.HfTokenizer.decode_encode
-lmproof-core	Proposition 5.1	Row locality	
+lmproof-core	Proposition 5.1	Row locality	lmproof:LMProof.CacheExact.matNT_row lmproof:LMProof.CacheExact.rmsnorm_row lmproof:LMProof.CacheExact.embed_row lmproof:LMProof.CacheExact.rotate_row lmproof:LMProof.CacheExact.tables_row lmproof:LMProof.CacheExact.attention_row
 lmproof-paper	Proposition 2.17	Resume is exact	
-lmproof-paper	Proposition 4.2	The cache is the recomputation	
+lmproof-paper	Theorem 4.2	The cache is the recomputation	lmproof:LMProof.CacheExact.step_exact lmproof:LMProof.CacheExact.logits_eq lmproof:LMProof.CacheExact.prefill_logits
 lmproof-paper	Theorem 6.2	The pick	lmproof:LMProof.Eval.argmax_picks lmproof:LMProof.Eval.judge_right
 lmproof-paper	Theorem 6.3	The count	lmproof:LMProof.Eval.runWith_counts
+lmproof-paper	Theorem 6.4	The shortcut is exact	lmproof:LMProof.Eval.scoreItem_eq
+lmproof-paper	Theorem 6.5	The order of the choices	lmproof:LMProof.Eval.scoreItem_shuffle
 lmproof-paper	Theorem 9.1	Dispatch then combine equals the dense mixture	lmproof:LMProof.Moe.dispatch_eq_dense
 lmproof-paper	Theorem 10.1	Absorption	lmproof:LMProof.Mla.headAbsorbed_eq
 lmproof-paper	Theorem 11.1	Permutation equivariance	lmproof:LMProof.Bert.attnLayer_reorder lmproof:LMProof.Bert.equivariant_encoder

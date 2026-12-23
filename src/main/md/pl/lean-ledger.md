@@ -8,12 +8,12 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 30 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 33 |
 | **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 29 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
 | **open** | not known to hold, or not stated yet | 7 |
 
-A proof is about exact arithmetic wherever numbers appear. That `Float` comes close is tested, never proved.
+Where numbers appear, most proofs are about exact arithmetic, and that `Float` comes close is tested, never proved. A few hold on `Float` bit for bit, because the two programs they compare do the same operations in the same order. Their claims say so.
 
 
 ## Ele, fibers
@@ -125,7 +125,8 @@ A proof is about exact arithmetic wherever numbers appear. That `Float` comes cl
 | Token ids are Hugging Face's | tested | [`lmproof-hf-tok`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | safetensors files are read and written without loss | tested | [`lmproof-st`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | A resumed training run is the uninterrupted one, bit for bit | tested | [`lmproof-train`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
-| Decoding with the KV cache is the full recomputation | tested | [`lmproof-decode`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-smol`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
+| Decoding with the KV cache is the full recomputation, bit for bit | proved | [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean) |
+| The compiled decoder does what its definitions say | tested | [`lmproof-decode`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-smol`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | Every layer's backward map is its derivative | tested | [`lmproof-model`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-lora`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 
 ## lmproof, evals
@@ -133,6 +134,8 @@ A proof is about exact arithmetic wherever numbers appear. That `Float` comes cl
 | Claim | Mark | By |
 |---|---|---|
 | The pick is the first best choice, and accuracy counts the right picks | proved | [`judge_right`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean), [`runWith_counts`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean) |
+| Sharing the context's cache gives the scores of running each choice in full, bit for bit | proved | [`scoreItem_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/EvalExact.lean) |
+| The order of the choices does not matter, unless two tie for the first place | proved | [`scoreItem_shuffle`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/EvalExact.lean) |
 | The scores behind the picks are the model's log-likelihoods | tested | [`lmproof-eval`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 
 ## lmproof, models
@@ -159,11 +162,9 @@ A proof is about exact arithmetic wherever numbers appear. That `Float` comes cl
 
 ## The papers
 
-Every theorem, proposition, lemma and corollary of the stack's papers: 190, of which 186 are proved in Lean. The others are argued on paper only:
+Every theorem, proposition, lemma and corollary of the stack's papers: 192, of which 190 are proved in Lean. The others are argued on paper only:
 
-- [The Shared Core of lmproof](lmproof-core.pdf), Proposition 5.1: Row locality. The next two rest on it.
 - [The Models of lmproof](lmproof-paper.pdf), Proposition 2.17: Resume is exact. `lmproof-train --check` tests it bit for bit.
-- [The Models of lmproof](lmproof-paper.pdf), Proposition 4.2: The cache is the recomputation. `lmproof-decode` and `lmproof-smol` test it bit for bit.
 - [ProofFormer](proofformer-paper.pdf), Corollary 7.7: The kernel application is exact on polynomials. It follows from Theorem 7.5 by linearity.
 
 ### Ele
@@ -237,7 +238,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 190, of w
 
 ### The Shared Core of lmproof
 
-[PDF](lmproof-core.pdf) · 15 of 16 proved in Lean
+[PDF](lmproof-core.pdf) · 16 of 16 proved in Lean
 
 | | Claim | Proved by |
 |---|---|---|
@@ -256,18 +257,20 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 190, of w
 | Lemma 4.6 | UTF-8 of pieces | [`bytesOf_append`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean), [`flatMap_bytesOf`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean) |
 | Lemma 4.7 | A segment | [`flat_encodeSegment`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean) |
 | Theorem 4.8 | Round trip | [`decode_encodeChars`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean), [`decode_encode`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean) |
-| Proposition 5.1 | Row locality | on paper only |
+| Proposition 5.1 | Row locality | [`matNT_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`rmsnorm_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`embed_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`rotate_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`tables_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`attention_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean) |
 
 ### The Models of lmproof
 
-[PDF](lmproof-paper.pdf) · 14 of 16 proved in Lean
+[PDF](lmproof-paper.pdf) · 17 of 18 proved in Lean
 
 | | Claim | Proved by |
 |---|---|---|
 | Proposition 2.17 | Resume is exact | on paper only |
-| Proposition 4.2 | The cache is the recomputation | on paper only |
+| Theorem 4.2 | The cache is the recomputation | [`step_exact`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`logits_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean) |
 | Theorem 6.2 | The pick | [`argmax_picks`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean), [`judge_right`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean) |
 | Theorem 6.3 | The count | [`runWith_counts`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean) |
+| Theorem 6.4 | The shortcut is exact | [`scoreItem_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/EvalExact.lean) |
+| Theorem 6.5 | The order of the choices | [`scoreItem_shuffle`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/EvalExact.lean) |
 | Theorem 9.1 | Dispatch then combine equals the dense mixture | [`dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean) |
 | Theorem 10.1 | Absorption | [`headAbsorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean) |
 | Theorem 11.1 | Permutation equivariance | [`attnLayer_reorder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Bert.lean), [`equivariant_encoder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Bert.lean) |
