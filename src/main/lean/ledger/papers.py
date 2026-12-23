@@ -11,7 +11,7 @@ import re, subprocess, sys
 from pathlib import Path
 from source import LEAN, ROOT, declarations, enclosing
 
-VEC_LAWFUL = "proofformer:ProofFormer.instLawfulApplicativeVec"
+VEC_LAWFUL = "proofformer:ProofFormer.Vec.instLawfulApplicative"
 PAPERS = [
     ("ele-paper", "Ele"), ("eletts-paper", "EleTts"), ("rlm-paper", "λ-RLM"),
     ("lmproof-core", "The Shared Core of lmproof"), ("lmproof-paper", "The Models of lmproof"),

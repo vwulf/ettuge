@@ -78,7 +78,7 @@ lmproof-paper	Theorem 17.1	Discretisation invariance	lmproof:LMProof.Fno.coef_sa
 lmproof-paper	Theorem 18.1	E(n) equivariance	lmproof:LMProof.Egnn.conv_equivariant lmproof:LMProof.Egnn.run_equivariant
 lmproof-paper	Theorem 19.1	Residue-order independence	lmproof:LMProof.Evoformer.run_perm
 lmproof-paper	Theorem 20.2	Option order does not matter	lmproof:LMProof.Tamev.decide_reorder
-proofformer-paper	Theorem 3.3	Vec n is a lawful applicative	proofformer:ProofFormer.instLawfulApplicativeVec
+proofformer-paper	Theorem 3.3	Vec n is a lawful applicative	proofformer:ProofFormer.Vec.instLawfulApplicative
 proofformer-paper	Lemma 3.4	The counit is the sum	proofformer:ProofFormer.Vec.foldl_add_eq proofformer:ProofFormer.Vec.get_sum
 proofformer-paper	Theorem 3.5	Agreement with linear algebra	proofformer:ProofFormer.Vec.dot_eq proofformer:ProofFormer.Vec.get_mulMV
 proofformer-paper	Lemma 5.2	Refinement is associative	proofformer:ProofFormer.Tree.zip_assoc
@@ -99,7 +99,7 @@ proofformer-paper	Lemma 8.5	The counits agree	proofformer:ProofFormer.Shaped.cou
 proofformer-paper	Theorem 8.6	Trees on vectors	proofformer:ProofFormer.Tree.block_run_leaves
 proofformer-paper	Theorem 8.7	The tensor block on Dense	proofformer:ProofFormer.Backend.BlockT.run_dense proofformer:ProofFormer.Backend.BlockT.run_dense_perm
 torchproof-paper	Theorem 5.1	The tensor block is the applicative block	proofformer:ProofFormer.Backend.BlockT.run_dense
-torchproof-proofs	Theorem 3.1	Vectors are a lawful applicative	proofformer:ProofFormer.instLawfulApplicativeVec
+torchproof-proofs	Theorem 3.1	Vectors are a lawful applicative	proofformer:ProofFormer.Vec.instLawfulApplicative
 torchproof-proofs	Lemma 3.2	The counit is the sum	proofformer:ProofFormer.Vec.foldl_add_eq proofformer:ProofFormer.Vec.counit_eq
 torchproof-proofs	Lemma 3.3	Sums of vectors, entry by entry	proofformer:ProofFormer.Vec.get_sum
 torchproof-proofs	Theorem 3.4	The generic operations are linear algebra	proofformer:ProofFormer.Vec.dot_eq proofformer:ProofFormer.Vec.get_mulMV

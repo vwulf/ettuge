@@ -287,7 +287,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 190, of w
 
 | | Claim | Proved by |
 |---|---|---|
-| Theorem 3.3 | Vec n is a lawful applicative | `instLawfulApplicativeVec` |
+| Theorem 3.3 | Vec n is a lawful applicative | `instLawfulApplicative` |
 | Lemma 3.4 | The counit is the sum | [`foldl_add_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`get_sum`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 3.5 | Agreement with linear algebra | [`dot_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`get_mulMV`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Lemma 5.2 | Refinement is associative | [`zip_assoc`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Tree.lean) |
@@ -322,7 +322,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 190, of w
 
 | | Claim | Proved by |
 |---|---|---|
-| Theorem 3.1 | Vectors are a lawful applicative | `instLawfulApplicativeVec` |
+| Theorem 3.1 | Vectors are a lawful applicative | `instLawfulApplicative` |
 | Lemma 3.2 | The counit is the sum | [`foldl_add_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`counit_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Lemma 3.3 | Sums of vectors, entry by entry | [`get_sum`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 3.4 | The generic operations are linear algebra | [`dot_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`get_mulMV`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
