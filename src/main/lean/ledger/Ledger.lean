@@ -27,7 +27,7 @@ Lean's three. Two exceptions have to be written out, and the page shows them:
 * `(native t "why")`: the proof, or one inside the definition `t`, also trusts compiled code (`native_decide`).
 
 What the sentence says and what the theorem says is for a reader to compare.
-`Export.lean` writes a compiled file's claims to `parts/`. `Main.lean` makes the page
+`Export.lean` writes a compiled file's claims to `exported/`. `Main.lean` makes the page
 from those and checks what the packages cannot: the workflows and the papers.
 -/
 

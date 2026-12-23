@@ -4,7 +4,7 @@ import Ledger
 Write the claims of a compiled ledger file as JSON, one on each line. From the
 package's directory:
 
-    lake env lean --run ../ledger/Export.lean EleLedger > ../ledger/parts/EleLedger.json
+    lake env lean --run ../ledger/Export.lean EleLedger > ../ledger/exported/EleLedger.json
 -/
 
 open Lean Ledger

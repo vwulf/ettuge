@@ -60,8 +60,8 @@ jobs:
       # The build above checked the claims in JaxProofLedger.lean; the page is made from this.
       - name: The ledger's copy of this package's claims is current
         run: |
-          lake env lean --run ../ledger/Export.lean JaxProofLedger > ../ledger/parts/JaxProofLedger.json
-          git diff --exit-code ../ledger/parts/JaxProofLedger.json
+          lake env lean --run ../ledger/Export.lean JaxProofLedger > ../ledger/exported/JaxProofLedger.json
+          git diff --exit-code ../ledger/exported/JaxProofLedger.json
 
       - name: Check on XLA
         run: .lake/build/bin/jaxproof-check 500 out

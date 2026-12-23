@@ -33,7 +33,7 @@ them all. Each package's claims are therefore exported, and joined here:
 |---|---|
 | `Ledger.lean`, `Ledger/Claim.lean` | the commands, and the data they record |
 | `Export.lean` | writes a compiled ledger file's claims as JSON |
-| `parts/` | those exports; each package's workflow checks that its own is current |
+| `exported/` | those exports; each package's workflow checks that its own is current |
 | `Main.lean` | joins the parts into the page, and checks what the packages cannot |
 
 What `Main.lean` checks, by reading the files: each test that a claim names is there
@@ -45,7 +45,7 @@ papers is listed under its number, with the title it has there.
 After a change to a ledger file, in that package's directory:
 
     lake build
-    lake env lean --run ../ledger/Export.lean EleLedger > ../ledger/parts/EleLedger.json
+    lake env lean --run ../ledger/Export.lean EleLedger > ../ledger/exported/EleLedger.json
 
 and then here, also after a change to a paper:
 

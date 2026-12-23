@@ -7,7 +7,7 @@ import Ledger.Claim
     lake exe ledger check    the page is current, workflows run the tests that the
                              claims name, and every result of the papers is listed
 
-Run it in this directory. It reads `parts/`, which each package's workflow compares
+Run it in this directory. It reads `exported/`, which each package's workflow compares
 with what the package's own ledger file, compiled, says.
 -/
 
@@ -49,7 +49,7 @@ def merge (cs : Array Claim) : Array Claim := cs.foldl (init := #[]) fun out c =
   | none => out.push c
 
 def readPart (file : String) : IO (Array Claim) := do
-  let text ← IO.FS.readFile ("parts" / s!"{file}.json")
+  let text ← IO.FS.readFile ("exported" / s!"{file}.json")
   IO.ofExcept (Json.parse text >>= fromJson?)
 
 /-! ## The papers' own numbering -/
