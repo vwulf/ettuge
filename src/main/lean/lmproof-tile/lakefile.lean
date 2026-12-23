@@ -22,10 +22,10 @@ require lmproof from ".." / "lmproof"
 default target: only what this package imports is built. -/
 lean_lib TileProofCore where
   srcDir := ".." / "tileproof"
-  roots := #[`TileProof.Block, `TileProof.Decoder, `TileProof.Examples, `TileProof.Encoder, `TileProof.Ssm]
+  roots := #[`TileProof.Block, `TileProof.Decoder, `TileProof.Examples, `TileProof.Encoder, `TileProof.Ssm, `TileProof.Delta]
   globs := #[`TileProof.IR, `TileProof.Bounds, `TileProof.Interp, `TileProof.DSL,
     `TileProof.Kernels, `TileProof.Block, `TileProof.Decoder, `TileProof.Examples,
-    `TileProof.Encoder, `TileProof.Ssm].map .one
+    `TileProof.Encoder, `TileProof.Ssm, `TileProof.Delta].map .one
 
 @[default_target]
 lean_lib LMProofTile where

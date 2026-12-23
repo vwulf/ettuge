@@ -7,7 +7,9 @@ import LMProof.Bert
 import LMProof.Vit
 import LMProof.Clip
 import LMProof.Mamba
+import LMProof.Qwen35
 import Std.Data.HashMap
+import Std.Data.HashSet
 
 /-!
 # Helpers for checking a backend against lmproof's kernels
@@ -470,6 +472,73 @@ def mamba130m (dir : String) (fwd : Mamba.Config → Std.HashMap String FloatArr
   let ids := (get "ids").data.map (·.toUInt64.toNat)
   let cols := (get "cols").data.map (·.toUInt64.toNat)
   let l ← fwd c w ids
+  let picked : FloatArray := ⟨(Array.range (ids.size * cols.size)).map fun i =>
+    l[(i / cols.size) * c.vocab + cols[i % cols.size]!]!⟩
+  return some (relDiff picked (get "logits"))
+
+
+/-! ## Gated DeltaNet (A9) -/
+
+/-- A small random Qwen3.5: 4 layers (three Gated DeltaNet, then gated
+attention), 8 wide; RoPE on 2, 4 or all 8 of each head's entries, one or two
+value heads per key head, convolutions of width 2 to 4. -/
+def tinyQwen (seed : Nat) : Qwen35.Config :=
+  { vocab := 23, dModel := 8, nLayers := 4, ffn := 12, full := #[false, false, false, true],
+    nHeads := 2, nKv := 1, headDim := 8, rotary := #[2, 4, 8][seed % 3]!, theta := 10000,
+    kHeads := 1, vHeads := 1 + seed % 2, dk := 4, dv := 3 + seed % 2, convK := 2 + seed % 3, eps := 1e-6 }
+
+def randQwenWeights (c : Qwen35.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
+  let mut g : Rng := ⟨seed.toUInt64 * 7919 + 5⟩
+  let mut w : Std.HashMap String FloatArray := {}
+  for (name, shape) in c.specs do
+    let n := shape.foldl (· * ·) 1
+    let norm := name.endsWith "norm.weight"
+    let mut a := FloatArray.emptyWithCapacity n
+    for _ in [0:n] do
+      let (u, g') := g.uniform
+      g := g'
+      a := a.push (if norm then u - 0.5 else 0.8 * (2 * u - 1))
+    w := w.insert name a
+  return w
+
+/-- A backend's Qwen3.5 (`ids ↦ logits`, from the prepared weights
+`Lower.qwenWeights`) on random models, 7 tokens each: the worst relative
+difference from `Qwen35.logits`. -/
+def qwenRandom (fwd : Qwen35.Config → Array (String × List Nat × FloatArray) → Array Nat → IO FloatArray)
+    (prep : Qwen35.Config → (String → FloatArray) → Array (String × List Nat × FloatArray))
+    (seeds : Nat := 6) : IO Float := do
+  let mut worst := 0.0
+  for seed in [0:seeds] do
+    let c := tinyQwen seed
+    let w := randQwenWeights c seed
+    let get := fun nm => w.getD nm .empty
+    let ids := (Array.range 7).map fun t => (t * 5 + seed * 3) % c.vocab
+    worst := max worst (relDiff (← fwd c (prep c get) ids) (Qwen35.logits c get ids))
+  return worst
+
+/-- The first `layers` layers of Qwen3.5-0.8B-Base (`dir/.lake/qwen35`; three
+Gated DeltaNet and one gated attention for 4), then the final norm and head,
+on a backend against PyTorch's float64 logits of the same truncated model
+(`dir/test/qwen35-4layers.safetensors`, `cols` of each row), relative. Only
+those layers' weights are decoded. `none` when the checkpoint is not fetched. -/
+def qwen35Prefix (dir : String) (fwd : Qwen35.Config → Array (String × List Nat × FloatArray) → Array Nat → IO FloatArray)
+    (prep : Qwen35.Config → (String → FloatArray) → Array (String × List Nat × FloatArray))
+    (layers : Nat := 4) : IO (Option Float) := do
+  if !(← System.FilePath.pathExists s!"{dir}/.lake/qwen35/model.safetensors") then return none
+  let c0 ← Qwen35.loadConfig s!"{dir}/.lake/qwen35/config.json"
+  let c := { c0 with nLayers := layers, full := c0.full.extract 0 layers }
+  let names := Std.HashSet.ofArray (c.specs.map (·.1))
+  let file ← Safetensors.load s!"{dir}/.lake/qwen35/model.safetensors" names.contains
+  let mut w : Std.HashMap String FloatArray := {}
+  for (nm, shape) in c.specs do
+    let some t := file.get? nm | throw (IO.userError s!"Qwen3.5: missing {nm}")
+    if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
+    w := w.insert nm t.data
+  let fx ← Safetensors.load s!"{dir}/test/qwen35-{layers}layers.safetensors"
+  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let ids := (get "ids").data.map (·.toUInt64.toNat)
+  let cols := (get "cols").data.map (·.toUInt64.toNat)
+  let l ← fwd c (prep c fun nm => w.getD nm .empty) ids
   let picked : FloatArray := ⟨(Array.range (ids.size * cols.size)).map fun i =>
     l[(i / cols.size) * c.vocab + cols[i % cols.size]!]!⟩
   return some (relDiff picked (get "logits"))

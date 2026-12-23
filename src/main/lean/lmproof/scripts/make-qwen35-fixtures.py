@@ -4,6 +4,7 @@ scripts/fetch-qwen35.sh:
 
     python3 -I scripts/make-qwen35-fixtures.py tokens   # test/qwen35-tokens.json (needs tokenizers)
     python3 -I scripts/make-qwen35-fixtures.py logits   # test/qwen35.safetensors (needs torch, transformers)
+    python3 -I scripts/make-qwen35-fixtures.py prefix   # test/qwen35-4layers.safetensors: the first 4 layers only
 
 The token texts are make-hf-fixtures.py's, plus the two frozen corpus files.
 Made with tokenizers 0.23.3, transformers 5.27.1, torch 2.16.0.
@@ -40,6 +41,16 @@ PROMPT = "The Lean theorem prover is"
 
 
 def logits():
+    run(None)
+
+
+def prefix():
+    """The model cut to its first 4 layers (3 Gated DeltaNet, 1 gated
+    attention), then the final norm and the head: what the backends check."""
+    run(4)
+
+
+def run(layers):
     """Qwen3.5's text model in float64, as Hugging Face's code computes it but
     kept in float64 throughout: its norms, rotary tables and both delta-rule
     implementations cast to float32 (`.float()`, `.to(torch.float32)`, a
@@ -70,12 +81,19 @@ def logits():
             torch.Tensor.float, torch.Tensor.to = orig_float, orig_to
 
     full = json.load(open(f"{DIR}/config.json"))
-    tc = cfgm.Qwen3_5TextConfig(**full["text_config"])
+    tcd = dict(full["text_config"])
+    if layers is not None:
+        tcd["num_hidden_layers"] = layers
+        tcd["layer_types"] = tcd["layer_types"][:layers]
+    tc = cfgm.Qwen3_5TextConfig(**tcd)
     tc._attn_implementation = "sdpa"
     model = mq.Qwen3_5ForCausalLM(tc).to(torch.float64).eval()
     sd = {}
     with safe_open(f"{DIR}/model.safetensors", "pt") as f:
         for k in f.keys():
+            if k.startswith("model.language_model.layers.") and layers is not None \
+                    and int(k.split(".")[3]) >= layers:
+                continue
             if k.startswith("model.language_model."):
                 sd["model." + k[len("model.language_model."):]] = f.get_tensor(k).to(torch.float64)
     missing, unexpected = model.load_state_dict(sd, strict=False)
@@ -89,9 +107,19 @@ def logits():
     ids = torch.tensor([tok(PROMPT)["input_ids"]])
     with torch.no_grad(), keep_f64():
         l = model(ids, use_cache=False).logits[0]
-        gen = model.generate(ids, max_new_tokens=8, do_sample=False)[0, ids.shape[1]:]
+        if layers is not None:
+            gen = None
+        else:
+            gen = model.generate(ids, max_new_tokens=8, do_sample=False)[0, ids.shape[1]:]
     assert l.dtype == torch.float64
     cols = sorted(set(range(256)) | set(torch.topk(l, 20, dim=-1).indices.flatten().tolist()))
+    if layers is not None:
+        res = {"ids": ids[0].numpy().astype(np.float64), "cols": np.array(cols, dtype=np.float64),
+               "logits": l[:, cols].numpy()}
+        print("ids", ids[0].tolist(), "|", layers, "layers")
+        save_file({k: np.ascontiguousarray(v) for k, v in res.items()}, f"test/qwen35-{layers}layers.safetensors",
+                  metadata={"made_by": "transformers 5.27.1, torch 2.16.0", "revision": REV, "layers": str(layers)})
+        return
     res = {
         "ids": ids[0].numpy().astype(np.float64),
         "cols": np.array(cols, dtype=np.float64),
@@ -105,4 +133,4 @@ def logits():
 
 
 if __name__ == "__main__":
-    {"tokens": tokens, "logits": logits}[sys.argv[1]](*sys.argv[2:])
+    {"tokens": tokens, "logits": logits, "prefix": prefix}[sys.argv[1]](*sys.argv[2:])

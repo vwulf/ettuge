@@ -40,6 +40,12 @@ printed as Triton, which CI runs under `TRITON_INTERPRET=1` on the same cases.
 | [`scanFix`](#scanfix) | the chunked scan whole: `scanChunk`, `scanExcl` on the totals, then each chunk's prefixes applied to the state before it, against the step-by-step recurrence | 8.9e-16 |
 | [`addMulRow`](#addmulrow) | `acc + h · row`, a row broadcast down | 0 |
 | [`mulCol`](#mulcol) | `x · col`, a column broadcast across | 0 |
+| [`l2norm`](#l2norm) | each row times `1/√(Σ x² + eps)`, the whole row in one block | 0 |
+| [`sigmoidMul`](#sigmoidmul) | `x · σ(g)`, an output gate | 0 |
+| [`deltaGates`](#deltagates) | two outputs: the gate `−exp(A_log) · sp` (a row broadcast) and the rate `σ(b)` | 0 |
+| [`deltaChunk`](#deltachunk) | one head per program: the rule's rank-one updates through a chunk of tokens from zero, its prefix maps carried beside, a store per token and the chunk's total per program | 4.4e-16 |
+| [`deltaCarry`](#deltacarry) | a sequential loop over row blocks, a `dot` per step, stored one block down | 0 |
+| [`deltaFix`](#deltafix) | the chunked delta rule whole: `deltaChunk`, `deltaCarry` on the totals, then each chunk's prefix maps against the state before it, vs the token-by-token recurrence | 4.4e-16 |
 
 ## vadd
 
@@ -1448,4 +1454,306 @@ def mulCol_16x16(x_ptr, col_ptr, out_ptr, N, M):
     _r7 = (tl.program_id(0) * 16) + tl.arange(0, 16)
     _c8 = (tl.program_id(1) * 16) + tl.arange(0, 16)
     tl.store(out_ptr + _r7[:, None] * M + _c8[None, :], _t6, mask=(_r7[:, None] < N) & (_c8[None, :] < M))
+```
+
+## l2norm
+
+Each row times `1/√(Σ x² + eps)`, the whole row in one block.
+
+```lean
+tile_kernel l2norm [BM BD] (x : [N, D]) (out : [N, D]) (eps : Float) where
+  grid (cdiv N BM, 1)
+  let r : index := pid 0 * BM
+  let t := x[r +: BM, 0 +: BD]
+  out[r +: BM, 0 +: BD] := t * (full [BM, 1] 1 / sqrt (rowSum (t * t) + eps))
+```
+
+As `l2norm_16x8`, it prints to:
+
+```python
+@triton.jit
+def l2norm_16x8(x_ptr, out_ptr, N, D, eps: tl.float64):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = 0 + tl.arange(0, 8)
+    _t2 = tl.load(x_ptr + _r0[:, None] * D + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < D), other=0.0)
+    t = _t2
+    _t3 = tl.full((16, 1), 1.0, tl.float64)
+    _t4 = t * t
+    _t5 = tl.sum(_t4, axis=1)[:, None]
+    _t6 = _t5 + eps
+    _t7 = tl.sqrt(_t6)
+    _t8 = _t3 / _t7
+    _t9 = t * _t8
+    _r10 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c11 = 0 + tl.arange(0, 8)
+    tl.store(out_ptr + _r10[:, None] * D + _c11[None, :], _t9, mask=(_r10[:, None] < N) & (_c11[None, :] < D))
+```
+
+## sigmoidMul
+
+`x · σ(g)`, an output gate.
+
+```lean
+tile_kernel sigmoidMul [BM BN] (x : [N, M]) (g : [N, M]) (out : [N, M]) where
+  grid (cdiv N BM, cdiv M BN)
+  let r : index := pid 0 * BM
+  let c : index := pid 1 * BN
+  let one := full [1, 1] 1
+  out[r +: BM, c +: BN] := x[r +: BM, c +: BN] * (one / (one + exp (zeros [1, 1] - g[r +: BM, c +: BN])))
+```
+
+As `sigmoidMul_16x16`, it prints to:
+
+```python
+@triton.jit
+def sigmoidMul_16x16(x_ptr, g_ptr, out_ptr, N, M):
+    _t0 = tl.full((1, 1), 1.0, tl.float64)
+    one = _t0
+    _r1 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c2 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t3 = tl.load(x_ptr + _r1[:, None] * M + _c2[None, :], mask=(_r1[:, None] < N) & (_c2[None, :] < M), other=0.0)
+    _t4 = tl.full((1, 1), 0.0, tl.float64)
+    _r5 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c6 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t7 = tl.load(g_ptr + _r5[:, None] * M + _c6[None, :], mask=(_r5[:, None] < N) & (_c6[None, :] < M), other=0.0)
+    _t8 = _t4 - _t7
+    _t9 = tl.exp(_t8)
+    _t10 = one + _t9
+    _t11 = one / _t10
+    _t12 = _t3 * _t11
+    _r13 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c14 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    tl.store(out_ptr + _r13[:, None] * M + _c14[None, :], _t12, mask=(_r13[:, None] < N) & (_c14[None, :] < M))
+```
+
+## deltaGates
+
+Two outputs: the gate `−exp(A_log) · sp` (a row broadcast) and the rate `σ(b)`.
+
+```lean
+tile_kernel deltaGates [BM BN] (sp : [N, M]) (b : [N, M]) (aLog : [1, M]) (g : [N, M]) (beta : [N, M]) where
+  grid (cdiv N BM, cdiv M BN)
+  let r : index := pid 0 * BM
+  let c : index := pid 1 * BN
+  let one := full [1, 1] 1
+  g[r +: BM, c +: BN] := (zeros [1, 1] - exp aLog[0 +: 1, c +: BN]) * sp[r +: BM, c +: BN]
+  beta[r +: BM, c +: BN] := one / (one + exp (zeros [1, 1] - b[r +: BM, c +: BN]))
+```
+
+As `deltaGates_16x16`, it prints to:
+
+```python
+@triton.jit
+def deltaGates_16x16(sp_ptr, b_ptr, aLog_ptr, g_ptr, beta_ptr, N, M):
+    _t0 = tl.full((1, 1), 1.0, tl.float64)
+    one = _t0
+    _t1 = tl.full((1, 1), 0.0, tl.float64)
+    _r2 = 0 + tl.arange(0, 1)
+    _c3 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t4 = tl.load(aLog_ptr + _r2[:, None] * M + _c3[None, :], mask=(_r2[:, None] < 1) & (_c3[None, :] < M), other=0.0)
+    _t5 = tl.exp(_t4)
+    _t6 = _t1 - _t5
+    _r7 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c8 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t9 = tl.load(sp_ptr + _r7[:, None] * M + _c8[None, :], mask=(_r7[:, None] < N) & (_c8[None, :] < M), other=0.0)
+    _t10 = _t6 * _t9
+    _r11 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c12 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    tl.store(g_ptr + _r11[:, None] * M + _c12[None, :], _t10, mask=(_r11[:, None] < N) & (_c12[None, :] < M))
+    _t13 = tl.full((1, 1), 0.0, tl.float64)
+    _r14 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c15 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t16 = tl.load(b_ptr + _r14[:, None] * M + _c15[None, :], mask=(_r14[:, None] < N) & (_c15[None, :] < M), other=0.0)
+    _t17 = _t13 - _t16
+    _t18 = tl.exp(_t17)
+    _t19 = one + _t18
+    _t20 = one / _t19
+    _r21 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c22 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    tl.store(beta_ptr + _r21[:, None] * M + _c22[None, :], _t20, mask=(_r21[:, None] < N) & (_c22[None, :] < M))
+```
+
+## deltaChunk
+
+One head per program: the rule's rank-one updates through a chunk of tokens from zero, its prefix maps carried beside, a store per token and the chunk's total per program.
+
+```lean
+tile_kernel deltaChunk [BT BK BV] (q : [T, W]) (k : [T, W]) (v : [T, X]) (g : [T, H]) (beta : [T, H])
+    (eye : [DK, DK]) (qh : [T, W]) (o0 : [T, X]) (ta : [R, W]) (tb : [R, X]) where
+  grid (cdiv T BT, H)
+  let c : index := pid 0 * BT
+  let kc : index := pid 1 * BK
+  let vc : index := pid 1 * BV
+  let P := eye[0 +: BK, 0 +: BK]
+  let S := zeros [BK, BV]
+  for i in range(0, BT, 1) do
+    let e := exp g[c + i +: 1, pid 1 +: 1]
+    let bt := beta[c + i +: 1, pid 1 +: 1]
+    let kt := k[c + i +: 1, kc +: BK]
+    let qt := q[c + i +: 1, kc +: BK]
+    S := S * e
+    let mem := rowSum (trans S * kt)
+    let delta := (trans v[c + i +: 1, vc +: BV] - mem) * bt
+    S := S + trans kt * trans delta
+    let pk := rowSum (trans P * kt)
+    P := (P - trans kt * trans pk * bt) * e
+    qh[c + i +: 1, kc +: BK] := trans (rowSum (trans P * qt))
+    o0[c + i +: 1, vc +: BV] := trans (rowSum (trans S * qt))
+  ta[pid 0 * BK +: BK, kc +: BK] := P
+  tb[pid 0 * BK +: BK, vc +: BV] := S
+```
+
+As `deltaChunk_4x4x2`, it prints to:
+
+```python
+@triton.jit
+def deltaChunk_4x4x2(q_ptr, k_ptr, v_ptr, g_ptr, beta_ptr, eye_ptr, qh_ptr, o0_ptr, ta_ptr, tb_ptr, T, W, X, H, DK, R):
+    _r0 = 0 + tl.arange(0, 4)
+    _c1 = 0 + tl.arange(0, 4)
+    _t2 = tl.load(eye_ptr + _r0[:, None] * DK + _c1[None, :], mask=(_r0[:, None] < DK) & (_c1[None, :] < DK), other=0.0)
+    P = _t2
+    _t3 = tl.full((4, 2), 0.0, tl.float64)
+    S = _t3
+    for i in range(0, 4, 1):
+        _r4 = ((tl.program_id(0) * 4) + i) + tl.arange(0, 1)
+        _c5 = tl.program_id(1) + tl.arange(0, 1)
+        _t6 = tl.load(g_ptr + _r4[:, None] * H + _c5[None, :], mask=(_r4[:, None] < T) & (_c5[None, :] < H), other=0.0)
+        _t7 = tl.exp(_t6)
+        e = _t7
+        _r8 = ((tl.program_id(0) * 4) + i) + tl.arange(0, 1)
+        _c9 = tl.program_id(1) + tl.arange(0, 1)
+        _t10 = tl.load(beta_ptr + _r8[:, None] * H + _c9[None, :], mask=(_r8[:, None] < T) & (_c9[None, :] < H), other=0.0)
+        bt = _t10
+        _r11 = ((tl.program_id(0) * 4) + i) + tl.arange(0, 1)
+        _c12 = (tl.program_id(1) * 4) + tl.arange(0, 4)
+        _t13 = tl.load(k_ptr + _r11[:, None] * W + _c12[None, :], mask=(_r11[:, None] < T) & (_c12[None, :] < W), other=0.0)
+        kt = _t13
+        _r14 = ((tl.program_id(0) * 4) + i) + tl.arange(0, 1)
+        _c15 = (tl.program_id(1) * 4) + tl.arange(0, 4)
+        _t16 = tl.load(q_ptr + _r14[:, None] * W + _c15[None, :], mask=(_r14[:, None] < T) & (_c15[None, :] < W), other=0.0)
+        qt = _t16
+        _t17 = S * e
+        S = _t17
+        _t18 = tl.trans(S)
+        _t19 = _t18 * kt
+        _t20 = tl.sum(_t19, axis=1)[:, None]
+        mem = _t20
+        _r21 = ((tl.program_id(0) * 4) + i) + tl.arange(0, 1)
+        _c22 = (tl.program_id(1) * 2) + tl.arange(0, 2)
+        _t23 = tl.load(v_ptr + _r21[:, None] * X + _c22[None, :], mask=(_r21[:, None] < T) & (_c22[None, :] < X), other=0.0)
+        _t24 = tl.trans(_t23)
+        _t25 = _t24 - mem
+        _t26 = _t25 * bt
+        delta = _t26
+        _t27 = tl.trans(kt)
+        _t28 = tl.trans(delta)
+        _t29 = _t27 * _t28
+        _t30 = S + _t29
+        S = _t30
+        _t31 = tl.trans(P)
+        _t32 = _t31 * kt
+        _t33 = tl.sum(_t32, axis=1)[:, None]
+        pk = _t33
+        _t34 = tl.trans(kt)
+        _t35 = tl.trans(pk)
+        _t36 = _t34 * _t35
+        _t37 = _t36 * bt
+        _t38 = P - _t37
+        _t39 = _t38 * e
+        P = _t39
+        _t40 = tl.trans(P)
+        _t41 = _t40 * qt
+        _t42 = tl.sum(_t41, axis=1)[:, None]
+        _t43 = tl.trans(_t42)
+        _r44 = ((tl.program_id(0) * 4) + i) + tl.arange(0, 1)
+        _c45 = (tl.program_id(1) * 4) + tl.arange(0, 4)
+        tl.store(qh_ptr + _r44[:, None] * W + _c45[None, :], _t43, mask=(_r44[:, None] < T) & (_c45[None, :] < W))
+        _t46 = tl.trans(S)
+        _t47 = _t46 * qt
+        _t48 = tl.sum(_t47, axis=1)[:, None]
+        _t49 = tl.trans(_t48)
+        _r50 = ((tl.program_id(0) * 4) + i) + tl.arange(0, 1)
+        _c51 = (tl.program_id(1) * 2) + tl.arange(0, 2)
+        tl.store(o0_ptr + _r50[:, None] * X + _c51[None, :], _t49, mask=(_r50[:, None] < T) & (_c51[None, :] < X))
+    _r52 = (tl.program_id(0) * 4) + tl.arange(0, 4)
+    _c53 = (tl.program_id(1) * 4) + tl.arange(0, 4)
+    tl.store(ta_ptr + _r52[:, None] * W + _c53[None, :], P, mask=(_r52[:, None] < R) & (_c53[None, :] < W))
+    _r54 = (tl.program_id(0) * 4) + tl.arange(0, 4)
+    _c55 = (tl.program_id(1) * 2) + tl.arange(0, 2)
+    tl.store(tb_ptr + _r54[:, None] * X + _c55[None, :], S, mask=(_r54[:, None] < R) & (_c55[None, :] < X))
+```
+
+## deltaCarry
+
+A sequential loop over row blocks, a `dot` per step, stored one block down.
+
+```lean
+tile_kernel deltaCarry [BK BV] (ta : [R, W]) (tb : [R, X]) (out : [U, X]) where
+  grid (1, cdiv X BV)
+  let kc : index := pid 1 * BK
+  let vc : index := pid 1 * BV
+  let h := zeros [BK, BV]
+  out[0 +: BK, vc +: BV] := h
+  for j in range(0, R, BK) do
+    h := dot ta[j +: BK, kc +: BK] h + tb[j +: BK, vc +: BV]
+    out[j + BK +: BK, vc +: BV] := h
+```
+
+As `deltaCarry_4x2`, it prints to:
+
+```python
+@triton.jit
+def deltaCarry_4x2(ta_ptr, tb_ptr, out_ptr, R, W, X, U):
+    _t0 = tl.full((4, 2), 0.0, tl.float64)
+    h = _t0
+    _r1 = 0 + tl.arange(0, 4)
+    _c2 = (tl.program_id(1) * 2) + tl.arange(0, 2)
+    tl.store(out_ptr + _r1[:, None] * X + _c2[None, :], h, mask=(_r1[:, None] < U) & (_c2[None, :] < X))
+    for j in range(0, R, 4):
+        _r3 = j + tl.arange(0, 4)
+        _c4 = (tl.program_id(1) * 4) + tl.arange(0, 4)
+        _t5 = tl.load(ta_ptr + _r3[:, None] * W + _c4[None, :], mask=(_r3[:, None] < R) & (_c4[None, :] < W), other=0.0)
+        _t6 = tl.dot(_t5, h)
+        _r7 = j + tl.arange(0, 4)
+        _c8 = (tl.program_id(1) * 2) + tl.arange(0, 2)
+        _t9 = tl.load(tb_ptr + _r7[:, None] * X + _c8[None, :], mask=(_r7[:, None] < R) & (_c8[None, :] < X), other=0.0)
+        _t10 = _t6 + _t9
+        h = _t10
+        _r11 = (j + 4) + tl.arange(0, 4)
+        _c12 = (tl.program_id(1) * 2) + tl.arange(0, 2)
+        tl.store(out_ptr + _r11[:, None] * X + _c12[None, :], h, mask=(_r11[:, None] < U) & (_c12[None, :] < X))
+```
+
+## deltaFix
+
+The chunked delta rule whole: `deltaChunk`, `deltaCarry` on the totals, then each chunk's prefix maps against the state before it, vs the token-by-token recurrence.
+
+```lean
+tile_kernel deltaFix [BT BK BV] (qh : [T, W]) (o0 : [T, X]) (carry : [U, X]) (out : [T, X]) where
+  grid (cdiv T BT, cdiv X BV)
+  let c : index := pid 0 * BT
+  let vc : index := pid 1 * BV
+  out[c +: BT, vc +: BV] := o0[c +: BT, vc +: BV] +
+    dot qh[c +: BT, pid 1 * BK +: BK] carry[pid 0 * BK +: BK, vc +: BV]
+```
+
+As `deltaFix_4x4x2`, it prints to:
+
+```python
+@triton.jit
+def deltaFix_4x4x2(qh_ptr, o0_ptr, carry_ptr, out_ptr, T, W, X, U):
+    _r0 = (tl.program_id(0) * 4) + tl.arange(0, 4)
+    _c1 = (tl.program_id(1) * 2) + tl.arange(0, 2)
+    _t2 = tl.load(o0_ptr + _r0[:, None] * X + _c1[None, :], mask=(_r0[:, None] < T) & (_c1[None, :] < X), other=0.0)
+    _r3 = (tl.program_id(0) * 4) + tl.arange(0, 4)
+    _c4 = (tl.program_id(1) * 4) + tl.arange(0, 4)
+    _t5 = tl.load(qh_ptr + _r3[:, None] * W + _c4[None, :], mask=(_r3[:, None] < T) & (_c4[None, :] < W), other=0.0)
+    _r6 = (tl.program_id(0) * 4) + tl.arange(0, 4)
+    _c7 = (tl.program_id(1) * 2) + tl.arange(0, 2)
+    _t8 = tl.load(carry_ptr + _r6[:, None] * X + _c7[None, :], mask=(_r6[:, None] < U) & (_c7[None, :] < X), other=0.0)
+    _t9 = tl.dot(_t5, _t8)
+    _t10 = _t2 + _t9
+    _r11 = (tl.program_id(0) * 4) + tl.arange(0, 4)
+    _c12 = (tl.program_id(1) * 2) + tl.arange(0, 2)
+    tl.store(out_ptr + _r11[:, None] * X + _c12[None, :], _t10, mask=(_r11[:, None] < T) & (_c12[None, :] < X))
 ```
