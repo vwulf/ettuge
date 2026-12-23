@@ -476,8 +476,11 @@ checked by simulation to never hold more than the limit. The counts live in
 between runs and scripts; a run prints how many requests are left, and stops
 before sending when the day's count is used up. A rate limit
 (429) is retried after the wait the provider asks for (Gemini's
-`retryDelay`, a `Retry-After` header) or a minute, whichever is longer; transport errors (DNS, say) and server errors back off from 2 s up to
-a minute. A rate limit that asks for longer than `ELE_TTS_MAX_WAIT` seconds
+`retryDelay`, a `Retry-After` header) or a minute, whichever is longer;
+transport errors (DNS, say) and server errors back off from about 2 s up to a
+minute, with a fifth of jitter either way so that lanes do not come back
+together. The loop is Ele's `Retry`, so a chunk is sent at most `retries + 1`
+times (`retry_attempts`). A rate limit that asks for longer than `ELE_TTS_MAX_WAIT` seconds
 (default 300), as Gemini does once an hourly or daily quota is used up, is not
 waited out: the run stops with `TtsError.quota`, says which quota ran out, how
 many chunks are saved and the clock time to run again. Each finished chunk is
@@ -494,7 +497,7 @@ exponential backoff, and joins the audio, in order, into one WAV file.
 
   ```lean
   def synthesize (opts : Options) (script : String) :
-      Pending [Async, Speech, Cache, Slots (…), Abort TtsError, Console] ByteArray
+      Pending [Async, Speech, Cache, Slots (…), Abort TtsError, Clock, Random, Console] ByteArray
   ```
 
   `Speech.viaMetered cfg` interprets `Speech` in terms of `Http` for any
