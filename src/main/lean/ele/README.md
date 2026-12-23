@@ -469,9 +469,10 @@ that refuses a third request in flight, and checks no request was refused.
 tools need it. Every path is relative to the handler's root: a leading `/`
 means the root and `..` goes up, but a `..` at the root is refused
 (`FilesError.outside`), not clamped. `normalize_safe` proves a normalized path
-has no `..`, `.` or empty segment, so joining it under the root cannot climb
-out. The real handler, `Files.io root`, also resolves symbolic links and
-refuses anything that lands outside the resolved root, and writes atomically
+has no `..`, `.` or empty segment and no `/` inside one, so joining it under the
+root cannot climb out. The real handler, `Files.io root`, also resolves symbolic
+links and refuses a path if it, or its directory, lands outside the resolved
+root, and writes atomically
 (a temporary file, then a rename; `list` does not show the temporary ones).
 `Files.runMemory` is the pure model, with read-after-write proved
 (`runMemory_write_read`). It fails where a disk does: a file is written only
@@ -601,6 +602,24 @@ Building the replay turned up these bugs, all fixed (Dec 23 2026):
   file's name also has a counter in it.
 - The pure `Http.runWith` turned a status such as 404 into an error for `send`,
   where the real handler returns the response.
+
+**What rules each of them out now.** A test finds a bug; a proof keeps its kind
+from coming back, as far as Lean can see. What a disk, a thread or libcurl does
+is outside Lean, and there the tests are all there is.
+
+| Kind of bug | Proved | Only tested |
+|---|---|---|
+| a temporary file outside the jail | every path the handler uses is made from a `Place`, a list of plain names under the root; a temporary file has the directory of its file (`Place.beside_dir`, `Place.path_beside`) | where links lead, on a disk |
+| two writes share a temporary file | the name gives back the process and the write's number (`tmpLabel_inj`) | that the counter's step is atomic |
+| `join` returns too early | it goes on only past a fiber that is not entered (`Runtime.look_over`) | that a fiber is entered before it starts and leaves last |
+| an interruption reported as a failure | `Interrupt.report_interrupted`, for every `Http` operation | that the transfer is cut |
+| the pure handler differs from the real one | `Trace.served_follows` (`Http`) and `Trace.memory_follows` (`Files`): the pure handlers obey the rules | that the real ones do |
+| finalizers beside each other, or before what they wait for | for every trace that replays (`finalizers_inside_out`, `ended_children`) | that real runs replay |
+
+Writing the first row's proof turned up one more bug. A link out of the root, to
+a directory with a link back in, passed the check, because where the path ends is
+inside; so a `write` could replace a file outside. The directory is now checked
+too.
 
 ## The TTS tool
 
@@ -1004,7 +1023,7 @@ that the four leaves were in flight at once.
 | Abort (fallbacks) | `orElse ε (fail e) y = y`; `orElse ε (pure a) y = pure a`; `fold f g (fail e) = pure (f e)`; `fold f g (pure a) = pure (g a)` |
 | Random | `nat_lt`: a seeded draw is below its bound |
 | Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
-| Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes |
+| Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes; `Place.beside_dir`, `Place.path_beside`: a temporary file is inside the root; `tmpLabel_inj`: no two share a name |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap
