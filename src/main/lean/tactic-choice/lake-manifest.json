@@ -17,7 +17,7 @@
   {
    "type": "path",
    "scope": "",
-   "name": "aten-model-proofs",
+   "name": "«aten-model-proofs»",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
    "dir": "../aten-model-proofs",
@@ -27,7 +27,7 @@
   {
    "type": "path",
    "scope": "",
-   "name": "tileproof-proofs",
+   "name": "«tileproof-proofs»",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
    "dir": "../tileproof-proofs",
