@@ -207,6 +207,22 @@ jobs:
           done
           if pgrep -x curl; then echo "curl left running"; exit 1; fi
 
+      - name: Streams that are cut (ele-ai ask --stream)
+        # A stream cut before any of its text is retried. One cut after some text is an error,
+        # and the text is not shown again: the server sees one request for it.
+        run: |
+          FAKE_PORT=3950 node EleAi/cut-stream.js 2> cut.log &
+          sleep 1
+          early=$(ELE_AI_BASE_URL=http://127.0.0.1:3950/early timeout 60 .lake/build/bin/ele-ai ask --provider local --stream hi 2> early.log)
+          echo "$early"; cat early.log
+          test "$early" = "Hello from the second try."
+          grep -q '"msg":"llm.retry"' early.log
+          if ELE_AI_BASE_URL=http://127.0.0.1:3950/late timeout 60 .lake/build/bin/ele-ai ask --provider local --stream hi > late.txt 2> late.log; then
+            echo "a stream cut after its first text should fail"; exit 1; fi
+          cat late.txt late.log cut.log
+          test "$(grep -o Hello late.txt | wc -l)" = 1
+          test "$(grep -c /late cut.log)" = 1
+
       - name: Native streaming HTTP, YouTube and Spotify (ele-media against a fake server)
         # Everything here goes through libcurl in process, with no curl command. A UTF-8
         # character and a CRLF cut across chunks must come out as whole events; chunks must

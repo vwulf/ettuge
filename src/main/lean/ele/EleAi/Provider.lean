@@ -148,36 +148,58 @@ def briefHttp (e : HttpError) : String :=
     | none => s!"{e.summary}: {Http.Explain.clip 200 body}"
   | .transport m => s!"{e.summary}: {Http.Explain.transportHint m}"
 
+/-- Why an attempt failed, and whether some of its text had already gone to
+`onDelta`. -/
+structure AttemptError where
+  error : HttpError
+  shown : Bool := false
+
+/-- An attempt that showed text is never retried: a second one would show the
+answer from the start again, after the part the reader has already seen.
+Otherwise `Http.classify` decides, for a stream cut before its first text as
+for a refused request. -/
+def AttemptError.classify (e : AttemptError) : Retry.Decision :=
+  if e.shown then .stop else Http.classify e.error
+
 /-- One HTTP attempt, retried as the configuration's schedule says, for
-failures that `Http.classify` calls transient. Each retry is logged with its
-wait. -/
+failures that `AttemptError.classify` calls transient. Each retry is logged
+with its wait. -/
 def retrying {es : List Sig} {β : Type} [Member Clock es] [Member Random es] [Member Log es]
-    (p : String) (cfg : ProviderConfig) (attempt : Pending es (Except HttpError β)) :
-    Pending es (Except HttpError β) :=
-  Retry.retry cfg.schedule Http.classify (fun _ => attempt) fun n e w =>
+    (p : String) (cfg : ProviderConfig) (attempt : Pending es (Except AttemptError β)) :
+    Pending es (Except HttpError β) := do
+  let r ← Retry.retry cfg.schedule AttemptError.classify (fun _ => attempt) fun n e w =>
     Log.warn "llm.retry" [("provider", .str p), ("model", .str cfg.model),
-      ("retry", Lean.toJson (n + 1)), ("wait_ms", Lean.toJson w), ("error", .str (briefHttp e))]
+      ("retry", Lean.toJson (n + 1)), ("wait_ms", Lean.toJson w), ("error", .str (briefHttp e.error))]
+  pure (r.mapError (·.error))
 
 namespace LLM
 
 variable {es es' c r l : List Sig} {α : Type}
 
 /-- One completion through a provider, with retries: a whole response, or a
-stream whose text goes to `onDelta` as it arrives. -/
+stream whose text goes to `onDelta` as it arrives. A stream that is cut is
+retried only if none of its text went to `onDelta`, so no text is shown
+twice. -/
 def completeRaw [Member Http es] [Member Clock es] [Member Random es] [Member Log es]
     (p : Provider) (cfg : ProviderConfig) (onDelta : String → Pending es Unit)
     (req : LLM.Request) : Pending es (Except AiError LLM.Completion) := do
   let withTimeout (r : Http.Request) : Http.Request := { r with timeoutMs := cfg.timeoutMs }
   if cfg.stream then
-    let r ← retrying p.name cfg (Http.foldSse (withTimeout (p.request cfg req true)) ({} : StreamAcc) fun acc ev => do
-      let (acc', delta) := p.feed acc ev
-      if !delta.isEmpty then onDelta delta
-      pure (if acc'.done || acc'.error.isSome then .done acc' else .yield acc'))
+    let r ← retrying p.name cfg do
+      let ((acc, shown), e) ← Http.foldSseTo (withTimeout (p.request cfg req true)) (({} : StreamAcc), false)
+        fun (acc, shown) ev => do
+          let (acc', delta) := p.feed acc ev
+          if !delta.isEmpty then onDelta delta
+          let st := (acc', shown || !delta.isEmpty)
+          pure (if acc'.done || acc'.error.isSome then .done st else .yield st)
+      pure (match e with | none => .ok acc | some error => .error { error, shown })
     pure <| match r with
       | .error e => .error (.http e)
       | .ok acc => acc.finish.mapError AiError.badResponse
   else
-    match ← retrying p.name cfg (Http.attempt (withTimeout (p.request cfg req false))) with
+    let attempt := do
+      pure ((← Http.attempt (withTimeout (p.request cfg req false))).mapError fun error => ({ error } : AttemptError))
+    match ← retrying p.name cfg attempt with
     | .error e => pure (.error (.http e))
     | .ok resp => pure ((p.parse resp.body).mapError AiError.badResponse)
 

@@ -338,8 +338,14 @@ requests (a 503 or a transport error) or cuts streams short, drawing from
 check over many seeds and lists the ones that fail: a dependency-free stand-in
 for property tests. In `EleAi.Tests`, 50 seeded runs with 30% of requests
 failing and five retries all answer (18 retries in all); without retries, 15
-of the 50 fail. A stream cut mid-body is an error rather than a hang, and is
-not retried, since part of the answer may already have been shown.
+of the 50 fail.
+
+**Streams that are cut.** A stream cut before any of its text went to
+`onDelta` is retried like a refused request. One cut after that is an error,
+not a second attempt, which would show the answer again from its start. Over
+200 seeds with one read in ten cut, 69 runs end before any text without
+retries and none with five, and no text is ever shown twice. CI checks both
+cases against a server that drops the connection (`EleAi/cut-stream.js`).
 
 At the `IO` edge, `Http.faultyIO` wraps the real handler, and `ele-ai ask` and
 `ele-rlm` turn it on with `ELE_FAULTS=pct` (`ELE_FAULTS_CUT=pct` for stream
@@ -637,7 +643,8 @@ def find : Pending [LLM, Conversation, Abort AiError] Finding :=
   (OpenAI, and llama-server for local Liquid models, Ollama, vLLM, LM
   Studio, OpenRouter), Anthropic messages, and Gemini `generateContent`
   (Gemini's thought signatures are sent back with tool calls). Transient
-  failures are retried with backoff. With `stream := true` the answer is read
+  failures are retried with backoff, a stream only while none of its text has
+  been shown. With `stream := true` the answer is read
   as events and each piece of text goes to `onDelta` as it arrives; the
   program gets the same completion either way.
 - **Tests replay a model.** `LLM.replay replies` answers with fixed
