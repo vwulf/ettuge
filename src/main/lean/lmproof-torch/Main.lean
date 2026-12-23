@@ -9,6 +9,7 @@ import LMProof.Moe
 import LMProof.MlaLower
 import LMProof.BertLower
 import LMProof.VitLower
+import LMProof.ClipLower
 
 /-!
 `lmproof-torch-check`: lmproof's models on libtorch (`LMProof.Torch.ops`)
@@ -25,7 +26,9 @@ against lmproof's own kernels. Exits non-zero on a failure.
    and **BERT** (A5): random encoders against `Bert.mlmLogits`, and BERT-Tiny
    against PyTorch when `../lmproof/.lake/berttiny` exists; and **ViT** (A6):
    random models against `Vit.logits`, and ViT-Tiny against PyTorch when
-   `../lmproof/.lake/vittiny` exists.
+   `../lmproof/.lake/vittiny` exists; and **CLIP** (A7): both towers of
+   random models against `Clip`'s, and TinyCLIP against PyTorch when
+   `../lmproof/.lake/tinyclip` exists.
 4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
    prompt against lmproof's forward pass, and both timed.
 5. **TinyMixtral-4x248M-MoE**, when `../lmproof/.lake/tinymixtral` exists (it
@@ -160,6 +163,27 @@ def main : IO UInt32 := do
     IO.println s!"ViT-Tiny on libtorch vs PyTorch float64: logits {sci lg} (relative); top 5 the same: {top}"
     if !(lg < 1e-12 && top) then IO.println "FAIL: ViT-Tiny on libtorch"; failures := failures + 1
   | none => IO.println "ViT-Tiny: skipped (run ../lmproof/scripts/fetch-vittiny.sh to fetch it)"
+  -- CLIP (A7): random models and TinyCLIP.
+  let clipFwd : ClipFwd := fun c w batch px nt n ids => do
+    let mut ts : Std.HashMap String Tensor := {}
+    for (nm, shape) in Lower.clipLowerSpecs c do
+      ts := ts.insert nm (← Torch.ofArr (w.getD nm .empty) shape.toArray)
+    let g := c.grid
+    let pt ← Torch.ofArr px #[batch * g.C * g.H * g.Gw, g.p]
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    let wf := fun nm => ts.getD nm z
+    let i ← (← Lower.imageTower c wf batch pt).toFloatArray
+    let t ← (← Lower.textTower c wf nt n ids).toFloatArray
+    return (i, t)
+  let (wi, wt) ← clipRandom clipFwd
+  IO.println s!"CLIP (A7) on libtorch vs lmproof, 6 random models: image embeddings {sci wi}, text embeddings {sci wt} (relative)"
+  if !(wi < 1e-12 && wt < 1e-12) then IO.println "FAIL: CLIP on libtorch"; failures := failures + 1
+  match ← clipTiny "../lmproof" clipFwd with
+  | some (ei, et, el, eloss, picks) =>
+    IO.println s!"TinyCLIP on libtorch vs PyTorch float64: image embeddings {sci ei}, text embeddings {sci et}, logits {sci el} (relative), loss {sci eloss} relative; each picture picks its caption: {picks}"
+    if !(ei < 1e-12 && et < 1e-12 && el < 1e-12 && eloss < 1e-9 && picks) then
+      IO.println "FAIL: TinyCLIP on libtorch"; failures := failures + 1
+  | none => IO.println "TinyCLIP: skipped (run ../lmproof/scripts/fetch-tinyclip.sh to fetch it)"
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

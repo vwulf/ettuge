@@ -20,8 +20,7 @@ in Lean and checked, starting on CPU.
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 | Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit`, `LMProof.VitLower` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
-| Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
-| CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
+| CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip`, `LMProof.ClipLower` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -644,9 +643,7 @@ bit for bit.
 | libtorch | 8.8e-16 | 1.2e-15, the same |
 | XLA (CPU) | 1.4e-15 | 4.3e-15, the same |
 | tileproof (interpreter) | 8.4e-16 | 3.9e-15, the same (18 min, so run by hand) |
-
 ## CLIP (Roadmap 6, A7)
-
 `LMProof.Clip` is CLIP as Hugging Face's `CLIPModel` computes it. The image
 tower is a ViT (patches by `Vit.Grid.patchify`, no patch bias, a LayerNorm
 before the encoder); the text tower is a causal pre-LN encoder whose output
@@ -654,14 +651,12 @@ at the end-of-text token is the caption's embedding. Both are projected
 without bias and normalised; the logits are `exp(logit_scale)` times the
 dot products, and the loss is the mean of the cross-entropy over captions and
 over pictures.
-
 **The loss is symmetric in the two encoders, proved.** `clipLoss_swap`: with
 the towers' roles swapped, the similarity matrix is the transpose
 (`sim_swap`), so the two cross-entropies trade places and the sum is the
 same. It holds for any dot product and addition that commute, with any
 cross-entropy. IEEE addition and multiplication commute, so on `Float` the
 swap is exact, and `lmproof-clip` checks it bit for bit.
-
 The checkpoint is [TinyCLIP](https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M)
 (`wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M`, revision `a2a8c6e`, MIT:
 Microsoft's TinyCLIP, distilled from OpenAI's CLIP; a 10-layer image tower
@@ -674,7 +669,6 @@ its softmax in float32). CLIP's tokenizer (lower-cased BPE with an
 end-of-word marker) is not ported yet, so the ids come from Hugging Face.
 `LMProof.Safetensors` now reads `I64` tensors, which CLIP checkpoints carry
 for their position ids.
-
 | Check (`lmproof-clip`) | Result |
 | --- | --- |
 | the swap on 100 random batches: similarity matrix transposed, loss | the same, bit for bit |
@@ -682,5 +676,18 @@ for their position ids.
 | logits, 3 captions × 2 pictures | 1.9e-15 relative |
 | contrastive loss on the two pairs | 1.7e-3, 7.6e-13 relative |
 | each picture's best caption | "a photo of a dog" for the puppy, "a photo of a car" for the car |
-
 Both towers take 50 s on one core.
+
+**On the three frameworks.** `LMProof.ClipLower` writes both towers once
+against `Ops`, `EncOps` and `VitOps`: the image tower is `forwardVit`'s path
+without the patch bias and with the LayerNorm before the encoder, the text
+tower's attention is `Ops.attention` (the decoder's causal attention), and
+its pooling is a gather of each caption's end-of-text row. The logits and the
+loss stay on the host. No new operations or kernels. Over the reference
+instance both towers equal `Clip`'s bit for bit.
+
+| Backend | 6 random models: image, text embeddings | TinyCLIP vs PyTorch (image, text, logits, loss) |
+| --- | --- | --- |
+| libtorch | 6.1e-16, 9.8e-16 | 1.1e-15, 7.8e-16, 8.5e-16, 2.4e-13; captions right |
+| XLA (CPU) | 5.1e-16, 6.1e-16 | 9.7e-16, 9.7e-16, 4.2e-16, 7.6e-13; captions right |
+| tileproof (interpreter) | 6.2e-16, 5.9e-16 | 7.7e-16, 1.3e-15, 1.1e-15, 7.6e-13; captions right (about 40 min, so run by hand) |
