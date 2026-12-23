@@ -305,7 +305,8 @@ def runWith [Remove Http es es'] (f : Request → Except HttpError Response) (x 
         | some (l, rest) => (some l, (st.1, st.2.map fun p => if p.1 == s.id then (p.1, rest) else p))
         | none => (none, st)
       match o with
-      | .send req => k st (check (f req))
+      -- Any status is an answer here, as with `io`; `attempt` checks it.
+      | .send req => k st (f req)
       | .openStream req =>
         match check (f req) with
         | .ok resp => k (st.1 + 1, (st.1, resp.body) :: st.2)
@@ -556,18 +557,25 @@ def perform (transport : Transport) (req : Request) : IO (Except HttpError Respo
   | .ok raw =>
     return (← drain raw).map fun body => { status := raw.status, body := Lines.decode body, headers := raw.headers }
 
+/-- The answer, unless it is a failure and the fiber was interrupted: then the
+failure is only the transfer being cut short, and like any other operation
+this one ends without an answer. -/
+private def unlessStopped {β : Type} (r : Except HttpError β) : IO (Except HttpError β) := do
+  if r matches .error _ then if ← Interrupt.requested then throw Interrupt.stopped
+  return r
+
 /-- The `Exec` handler for `Http`: perform requests for real, over
 `streams`' transport, keeping open streams in `streams`. -/
 def io (streams : Streams) : (o : Http.Op) → IO (Http.Ret o)
-  | .send req => perform streams.transport req
+  | .send req => do unlessStopped (← perform streams.transport req)
   | .openStream req => do
     match ← streams.transport req with
-    | .error e => return .error e
+    | .error e => unlessStopped (.error e)
     | .ok raw =>
       if !ok raw.status then
-        return match ← drain raw with
+        return ← unlessStopped (match ← drain raw with
           | .ok body => .error (.status raw.status (Lines.decode body) raw.headers)
-          | .error e => .error e
+          | .error e => .error e)
       let n ← streams.next.modifyGet fun n => (n, n + 1)
       let live : Live := { raw, decoder := ← IO.mkRef {}, queued := ← IO.mkRef [], ended := ← IO.mkRef false }
       streams.open_.modify ((n, live) :: ·)
@@ -575,11 +583,11 @@ def io (streams : Streams) : (o : Http.Op) → IO (Http.Ret o)
   | .next s => do
     match (← streams.open_.get).lookup s.id with
     | none => return .ok none
-    | some live => do let r ← live.nextLine; streams.closeIfInterrupted s.id; pure r
+    | some live => do let r ← live.nextLine; streams.closeIfInterrupted s.id; unlessStopped r
   | .read s => do
     match (← streams.open_.get).lookup s.id with
     | none => return .ok none
-    | some live => do let r ← live.nextChunk; streams.closeIfInterrupted s.id; pure r
+    | some live => do let r ← live.nextChunk; streams.closeIfInterrupted s.id; unlessStopped r
   | .close s => streams.close s.id
 
 end Http
