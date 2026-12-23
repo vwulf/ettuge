@@ -19,7 +19,7 @@
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/5cca6c672d23064baf664f3c47f1d3cae62b51db/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/b2bca72e08781e6c644fed263d52dc961bdcc634/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
 \newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
@@ -162,7 +162,7 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{5cca6c6}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{b2bca72}; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
 Mathlib). This paper covers Ele itself, about 9{,}400 lines with its
 examples, the YouTube and Spotify clients, 500 lines, $370$ lines of C
@@ -1094,7 +1094,7 @@ left to do, and leave out components that are $\none$, $[\,]$ or $\kw{false}$.
 \end{itemize}
 \end{definition}
 
-\begin{definition}[Scheduler \ele{Async}{273}, \ele{Async}{304}, \ele{Async}{326}]\label{def:sched}
+\begin{definition}[Scheduler \ele{Async}{276}, \ele{Async}{307}, \ele{Async}{329}]\label{def:sched}
 For $\rem{\Async}{\rho}{\rho'}$, a \emph{configuration} is the main fiber's
 result so far $\mathit{res} : \kw{Option}\,A$, the next fiber identity
 $\nu$, the fiber tree $T$, a list of pairs (child, parent) of every fiber
@@ -1104,14 +1104,16 @@ only the components that change. It is defined by recursion on the fuel $n$:
 $\step_n([\,]) = \pure\ \mathit{res}$, $\step_0(\_ :: \_) = \pure\ \none$, and
 for $\step_{n+1}(f :: Q)$ with $f = (i, j, x, w, F, \sigma, \varphi)$:
 \begin{itemize}
-\item If $f$ is blocked in $f :: Q$, it is passed over: $\step_n(Q \cdot [f])$.
-  But if every fiber of $f :: Q$ is blocked, time moves: $\step_n(t', f :: Q)$ with
+\item If $f$ is blocked in $f :: Q$, it is passed over, with those behind it that are
+  blocked too: $\step_n(g :: Q' \cdot P)$ if $f :: Q = P \cdot (g :: Q')$, all of $P$
+  are blocked and $g$ is not.
+  If every fiber of $f :: Q$ is blocked, time moves: $\step_n(t', f :: Q)$ with
   $t'$ the least waking time; and if none of them sleeps, nothing can happen
   again, and the run ends, with the main fiber's result if its body has one
-  \ele{Async}{249}.
+  \ele{Async}{255}.
 \item Otherwise, if the body of $f$ is over, $f$ \emph{closes}: its newest
   finalizer starts, as a fiber of its own, or if it has none left it ends
-  \ele{Async}{258}:
+  \ele{Async}{261}:
 \end{itemize}
 \[
 \begin{array}{@{}l@{\quad}l@{}}
@@ -1182,9 +1184,9 @@ and with no other fiber, $\kw{yield}$ and $\kw{awaitAll}$ cost one step:
 $\run^{\Async}_{n+1}(\kw{yield} \bind k) = \run^{\Async}_n(k\,())$, and
 likewise for $\kw{awaitAll}$; a $\kw{sleep}(m)$ with $m > 0$ costs three and
 moves the clock by exactly $m$.
-\leanref{\nm{run\_zero} \ele{Async}{332}, \nm{run\_pure} \ele{Async}{335},
-\nm{run\_yield\_bind} \ele{Async}{340}, \nm{run\_awaitAll\_bind} \ele{Async}{345},
-\nm{run\_sleep\_bind} \ele{Async}{350}}
+\leanref{\nm{run\_zero} \ele{Async}{335}, \nm{run\_pure} \ele{Async}{338},
+\nm{run\_yield\_bind} \ele{Async}{343}, \nm{run\_awaitAll\_bind} \ele{Async}{348},
+\nm{run\_sleep\_bind} \ele{Async}{353}}
 \end{proposition}
 \begin{proof}
 By the defining equations; the last three use coherence to see the operation
@@ -1305,13 +1307,13 @@ also covers an $\varepsilon$ failure of $x$.
   be a fiber of the new queue whose identity is in
   $\kw{desc}_T(\mathit{ids})$. Then $g$ is a finalizer or is stopped, and if it is
   stopped, its body is over unless its next operation is $\kw{guard}$.
-  \leanref{\nm{interrupt\_stops} \ele{Async}{359}, \nm{stopped\_over}
-  \ele{Async}{375}}
+  \leanref{\nm{interrupt\_stops} \ele{Async}{362}, \nm{stopped\_over}
+  \ele{Async}{378}}
 \item If $f = (i, j, \kw{ensuring}\,\mathit{fin}\,x, \none, F, \kw{true}, \varphi)$, then
   $\step_{n+1}(f :: Q) = \step_n(f[y] :: Q)$ with $F := (\mathit{fin} \then
   \kw{done}) :: F$, for some $y$: a fiber stopped just before an
   $\kw{ensuring}$ still registers its finalizer.
-  \leanref{\nm{stopped\_ensuring} \ele{Async}{389}}
+  \leanref{\nm{stopped\_ensuring} \ele{Async}{392}}
 \end{enumerate}
 \end{theorem}
 \begin{proof}
@@ -1732,17 +1734,17 @@ gives an answer that the rules allow and the next state
 $A$, let $\kw{traced}_n(A, x)$ be the events of the run $\run^{\Async}_n\,x$ with
 $A$'s answers, and how it stopped: \emph{done} with a result, when the queue is
 empty; \emph{stuck}, when every fiber is blocked and none sleeps; or \emph{out of
-fuel} \ele{TraceSched}{796}. Its result is that of $\run^{\Async}_n\,x$
-\leanref{\nm{traced\_run} \ele{TraceSched}{800}}.
+fuel} \ele{TraceSched}{799}. Its result is that of $\run^{\Async}_n\,x$
+\leanref{\nm{traced\_run} \ele{TraceSched}{803}}.
 
 \begin{theorem}[The scheduler is a schedule]\label{thm:sched}
 For all $x$, $n$ and $A$, the trace of $\kw{traced}_n(A, x)$ replays from $x$. If
 the run is done with the result $r$, the state it gives is complete, and its main
 fiber's result is $r$.
-\leanref{\nm{traced\_replays} \ele{TraceSched}{808}}
+\leanref{\nm{traced\_replays} \ele{TraceSched}{811}}
 So \cref{thm:trace} holds for it; in particular every finalizer is started exactly
 once in a run that is done.
-\leanref{\nm{traced\_finalizers\_once} \ele{TraceSched}{813}}
+\leanref{\nm{traced\_finalizers\_once} \ele{TraceSched}{816}}
 \end{theorem}
 \begin{proof}
 By simulation. Let a configuration and a state be related if they have the same
@@ -1763,18 +1765,18 @@ Let $x$ be a program and $A$ an answerer.
 \begin{enumerate}
 \item There is an $n$ such that $\kw{traced}_n(A, x)$ is not out of fuel, and
   $\kw{traced}_{n+m}(A, x)$ is the same for every $m$.
-  \leanref{\nm{traced\_ends} \ele{Progress}{490}, \nm{traced\_result}
-  \ele{Progress}{548}}
+  \leanref{\nm{traced\_ends} \ele{Progress}{500}, \nm{traced\_result}
+  \ele{Progress}{558}}
 \item If a run is stuck, every fiber left in the queue waits for another.
-  \leanref{\nm{pass\_none} \ele{Progress}{496}}
-\item Let the queue be $P \cdot (g :: Q)$, with every fiber of $P$ blocked and $g$
-  not. Then after $|P|$ steps it is $g :: Q \cdot P$, and nothing else has changed.
-  \leanref{\nm{turn} \ele{Progress}{376}}
+  \leanref{\nm{pass\_none} \ele{Progress}{506}}
+\item Let the queue be $P \cdot (g :: Q)$ with $P \neq [\,]$, every fiber of $P$
+  blocked and $g$ not. Then after one step it is $g :: Q \cdot P$, and nothing else
+  has changed.
+  \leanref{\nm{turn} \ele{Progress}{391}}
 \end{enumerate}
 \end{theorem}
 \begin{proof}
-(3) is by induction on $P$: whether a fiber is blocked does not depend on the order
-of the queue. For (1), a computation is a well-founded tree, and performing an
+(3) is the definition. For (1), a computation is a well-founded tree, and performing an
 operation goes from a tree to one of its branches. Take the multiset of what is
 left of each fiber and of each finalizer not yet started. A $\kw{fork}$ or a
 $\kw{guard}$ replaces one tree by two of its branches, and other operations by one.
@@ -1785,8 +1787,8 @@ that is not blocked thus replaces one element of the multiset by finitely many
 smaller ones, and an $\kw{interrupt}$ makes further ones smaller. This relation is
 well-founded, the theorem of Dershowitz and Manna \cite{multiset}, which is proved
 here for lists up to reordering \ele{Progress}{75}. Passing over leaves the
-multiset as it is, but by (3) it ends after fewer steps than there are fibers, if
-one can go on. If none can and one is asleep, time moves to the least waking time,
+multiset as it is, but by (3) a fiber that can go on is then next, if there is one:
+whether a fiber is blocked does not depend on the order of the queue. If none can and one is asleep, time moves to the least waking time,
 and a fiber with that time can go on, since one that sleeps is not stopped.
 \end{proof}
 
@@ -2567,7 +2569,7 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{prop:pure}(1) & \nm{memory\_follows} & pcq & \ref{prop:pure}(2) & \nm{served\_follows} & pcq\\
 \S\ref{sec:trace} & \nm{look\_over} & pcq & \S\ref{sec:trace} & \nm{report\_interrupted} & p\\
 \ref{thm:sched} & \nm{traced\_replays}, \nm{\dots\_finalizers\_once} & pcq & \S\ref{sec:trace} & \nm{traced\_run} & p\\
-\ref{thm:progress}(1) & \nm{traced\_ends}, \nm{traced\_result} & pcq & \ref{thm:progress}(2,3) & \nm{pass\_none}, \nm{turn} & pq, pcq\\
+\ref{thm:progress}(1) & \nm{traced\_ends}, \nm{traced\_result} & pcq & \ref{thm:progress}(2,3) & \nm{pass\_none}, \nm{turn} & pq\\
 \bottomrule
 \end{tabular}
 \end{center}
