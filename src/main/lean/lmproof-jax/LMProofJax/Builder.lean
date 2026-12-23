@@ -41,6 +41,8 @@ inductive Rec where
   | add (a b : Val)
   | scale (k : Float) (x : Val)
   | crossEntropy (rows : Nat) (probs onehot : Val)
+  /-- An operation with no gradient yet (`what`): `grad` through it panics. -/
+  | noGrad (what : String)
   deriving Inhabited
 
 /-- A tape entry: the value made, how, and the values it was made from. -/
@@ -162,6 +164,19 @@ def onehot (ids : Val) (d : Nat) (dims : List Nat) (s : List Nat) : B Val := do
   let io ← emit s s!"\"stablehlo.iota\"() \{iota_dimension = {d} : i64} : () -> {ty s "i64"}"
   let ib ← emit s s!"stablehlo.broadcast_in_dim {ids.name}, dims = {dimsStr dims} : ({ty ids.shape "i64"}) -> {ty s "i64"}"
   let c ← emit s s!"stablehlo.compare EQ, {io.name}, {ib.name}, SIGNED : ({ty s "i64"}, {ty s "i64"}) -> {ty s "i1"}"
+  emit s s!"stablehlo.convert {c.name} : ({ty s "i1"}) -> {ty s}"
+
+/-- `1` where `cmp` (`GT`, `EQ`, `LT`, …) holds of `a` and `b`, else `0`. -/
+def compareF (cmp : String) (a b : Val) : B Val := do
+  let s := a.shape
+  let c ← emit s s!"stablehlo.compare {cmp}, {a.name}, {b.name}, FLOAT : ({ty s}, {ty s}) -> {ty s "i1"}"
+  emit s s!"stablehlo.convert {c.name} : ({ty s "i1"}) -> {ty s}"
+
+/-- `1` where index `i` along `di` is less than index `j` along `dj`, else `0`, in shape `s`. -/
+def indexLess (s : List Nat) (di dj : Nat) : B Val := do
+  let i ← emit s s!"\"stablehlo.iota\"() \{iota_dimension = {di} : i64} : () -> {ty s "i64"}"
+  let j ← emit s s!"\"stablehlo.iota\"() \{iota_dimension = {dj} : i64} : () -> {ty s "i64"}"
+  let c ← emit s s!"stablehlo.compare LT, {i.name}, {j.name}, SIGNED : ({ty s "i64"}, {ty s "i64"}) -> {ty s "i1"}"
   emit s s!"stablehlo.convert {c.name} : ({ty s "i1"}) -> {ty s}"
 
 /-- `a` where index `i` along `di` is at least index `j` along `dj` (causal), else `-∞`. -/

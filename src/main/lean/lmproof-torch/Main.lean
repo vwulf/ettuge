@@ -5,6 +5,9 @@ import LMProof.HfTokenizer
 import LMProof.Check
 import LMProof.Eval
 import LMProof.BackendCheck
+import LMProof.Moe
+import LMProof.MlaLower
+import LMProof.BertLower
 
 /-!
 `lmproof-torch-check`: lmproof's models on libtorch (`LMProof.Torch.ops`)
@@ -14,9 +17,17 @@ against lmproof's own kernels. Exits non-zero on a failure.
 2. **Gradients**: the mean cross-entropy, differentiated by torch's autograd,
    against lmproof's tape (`Model.lossAndGrad`), every parameter.
 3. **LoRA**: logits with adapters and the adapters' gradients against
-   `Lora.logits` and `Lora.lossAndGrad`.
+   `Lora.logits` and `Lora.lossAndGrad`; then **MoE** (A3): small random
+   Mixtrals' logits and router logits against `Moe.logits`; and **MLA** (A4):
+   random DeepSeek-style models against `Mla.logits`, and the tiny
+   DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek` exists;
+   and **BERT** (A5): random encoders against `Bert.mlmLogits`, and BERT-Tiny
+   against PyTorch when `../lmproof/.lake/berttiny` exists.
 4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
    prompt against lmproof's forward pass, and both timed.
+5. **TinyMixtral-4x248M-MoE**, when `../lmproof/.lake/tinymixtral` exists (it
+   needs ~12 GB: the f32 weights widened twice): router logits, logits and
+   greedy tokens against PyTorch's, recorded in `../lmproof/test/tinymixtral.safetensors`.
 -/
 
 open LMProof LMProof.Model LMProof.Check LMProof.BackendCheck TorchProof
@@ -79,6 +90,56 @@ def main : IO UInt32 := do
   IO.println s!"LoRA on libtorch vs lmproof (q,v and all seven projections, tied and untied): logits {sci worstLora}, adapter gradients {sci worstLoraGrad} (relative)"
   if !(worstLora < 1e-12 && worstLoraGrad < 1e-10) then
     IO.println "FAIL: LoRA on libtorch"; failures := failures + 1
+  -- MoE: small random Mixtrals against `Moe.logits`.
+  let mut worstMoe := 0.0
+  let mut worstRouter := 0.0
+  for (nKv, E, k, seed) in [(4, 4, 2, 0), (2, 3, 1, 1), (1, 8, 2, 2), (2, 5, 3, 3)] do
+    let (c, w) := tinyMoe nKv E k seed
+    let ids := randTokens seed 14 c.base.vocab
+    let (ref, refR) := Moe.logits c (fun nm => w.getD nm .empty) 2 7 ids
+    let mut ts : Std.HashMap String Tensor := {}
+    for (nm, shape) in c.specs do
+      ts := ts.insert nm (← Torch.ofArr (w.getD nm .empty) shape.toArray)
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    let (l, rs) ← Lower.forwardRouted c.base (Lower.Net.mixtral (m := IO) c fun nm => ts.getD nm z) 2 7 ids
+    worstMoe := max worstMoe (relDiff (← l.toFloatArray) ref)
+    for (r, want) in rs.zip refR do
+      worstRouter := max worstRouter (relDiff (← r.toFloatArray) want)
+  IO.println s!"MoE (A3) on libtorch vs lmproof, 4 small Mixtrals (3-8 experts, top 1-3): logits {sci worstMoe}, router logits {sci worstRouter} (relative)"
+  if !(worstMoe < 1e-12 && worstRouter < 1e-12) then
+    IO.println "FAIL: MoE on libtorch"; failures := failures + 1
+  -- MLA (A4): random DeepSeek-style models and the tiny DeepSeek-V3.1.
+  let mlaFwd := fun (c : Mla.Config) (w : Std.HashMap String FloatArray) (batch n : Nat) (ids : Array Nat) => do
+    let mut ts : Std.HashMap String Tensor := {}
+    for (nm, shape) in c.specs do
+      ts := ts.insert nm (← Torch.ofArr (w.getD nm .empty) shape.toArray)
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    let (l, rs) ← Lower.forwardMla c (fun nm => ts.getD nm z) batch n ids
+    return (← l.toFloatArray, ← rs.mapM (·.toFloatArray))
+  let worstMla ← mlaRandom mlaFwd
+  IO.println s!"MLA (A4) on libtorch vs lmproof, 6 random DeepSeek-style models (absorbed, as multi-query attention over latents): {sci worstMla} (relative)"
+  if !(worstMla < 1e-12) then IO.println "FAIL: MLA on libtorch"; failures := failures + 1
+  match ← tinyDeepseek "../lmproof" mlaFwd with
+  | some (rl, lg, lse, same) =>
+    IO.println s!"tiny DeepSeek-V3.1 on libtorch vs PyTorch float64: router logits {sci rl}, logits {sci lg} (relative), log-sum-exp {sci lse}; 12 greedy tokens the same: {same}"
+    if !(rl < 1e-12 && lg < 1e-12 && lse < 1e-11 && same) then
+      IO.println "FAIL: tiny DeepSeek on libtorch"; failures := failures + 1
+  | none => IO.println "tiny DeepSeek-V3.1: skipped (run ../lmproof/scripts/fetch-tinydeepseek.sh to fetch it)"
+  -- BERT (A5): random models and BERT-Tiny.
+  let bertFwd := fun (c : Bert.Config) (w : Std.HashMap String FloatArray) (batch n : Nat) (ids : Array Nat) => do
+    let mut ts : Std.HashMap String Tensor := {}
+    for (nm, shape) in c.specs do
+      ts := ts.insert nm (← Torch.ofArr (w.getD nm .empty) shape.toArray)
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    (← Lower.forwardBert c (fun nm => ts.getD nm z) batch n ids).toFloatArray
+  let worstBert ← bertRandom bertFwd
+  IO.println s!"BERT (A5) on libtorch vs lmproof, 6 random encoders: masked-LM logits {sci worstBert} (relative)"
+  if !(worstBert < 1e-12) then IO.println "FAIL: BERT on libtorch"; failures := failures + 1
+  match ← bertTiny "../lmproof" bertFwd with
+  | some (lg, lse, top) =>
+    IO.println s!"BERT-Tiny on libtorch vs PyTorch float64: logits {sci lg} (relative), log-sum-exp {sci lse}; top 5 at [MASK] the same: {top}"
+    if !(lg < 1e-12 && lse < 1e-11 && top) then IO.println "FAIL: BERT-Tiny on libtorch"; failures := failures + 1
+  | none => IO.println "BERT-Tiny: skipped (run ../lmproof/scripts/fetch-berttiny.sh to fetch it)"
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
@@ -106,5 +167,61 @@ def main : IO UInt32 := do
     if !(r.worstLl < 1e-9) then IO.println "FAIL: eval on libtorch"; failures := failures + 1
   else
     IO.println "SmolLM2-135M: skipped (run ../lmproof/scripts/fetch-smollm2.sh to fetch it)"
+  -- 5: TinyMixtral-4x248M-MoE.
+  let dir := "../lmproof/.lake/tinymixtral"
+  if ← System.FilePath.pathExists s!"{dir}/model-00001-of-00001.safetensors" then
+    let c ← Moe.loadConfig s!"{dir}/config.json"
+    let ts ← do
+      let file ← Safetensors.load s!"{dir}/model-00001-of-00001.safetensors"
+      let mut ts : Std.HashMap String Tensor := {}
+      for (nm, shape) in c.specs do
+        let some t := file.get? nm | throw (IO.userError s!"TinyMixtral has no {nm}")
+        ts := ts.insert nm (← Torch.ofArr t.data shape.toArray)
+      pure ts
+    let fx ← Safetensors.load "../lmproof/test/tinymixtral.safetensors"
+    let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+    let ids := (get "ids").data.map (·.toUInt64.toNat)
+    let b := c.base
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    let net := Lower.Net.mixtral (m := IO) c fun nm => ts.getD nm z
+    let t0 ← IO.monoMsNow
+    let (lt, rs) ← Lower.forwardRouted b net 1 ids.size ids
+    let l ← lt.toFloatArray
+    let t1 ← IO.monoMsNow
+    let wantRl := get "router_logits"
+    let mut worstRl := 0.0
+    for (r, i) in rs.zipIdx do
+      let seg : FloatArray := ⟨wantRl.data.extract (i * ids.size * c.experts) ((i + 1) * ids.size * c.experts)⟩
+      worstRl := max worstRl (relDiff (← r.toFloatArray) seg)
+    let cols := (get "cols").data.map (·.toUInt64.toNat)
+    let want := get "logits"
+    let lse := get "lse"
+    let mut worstL := 0.0
+    let mut scale := 1e-300
+    let mut worstLse := 0.0
+    for r in [0:ids.size] do
+      for (col, j) in cols.zipIdx do
+        worstL := max worstL (l[r * b.vocab + col]! - want[r * cols.size + j]!).abs
+        scale := max scale want[r * cols.size + j]!.abs
+      let mut mx := -1e300
+      for v in [0:b.vocab] do mx := max mx l[r * b.vocab + v]!
+      let mut zs := 0.0
+      for v in [0:b.vocab] do zs := zs + Float.exp (l[r * b.vocab + v]! - mx)
+      worstLse := max worstLse ((mx + Float.log zs) - lse[r]!).abs
+    let greedy := (get "greedy").data.map (·.toUInt64.toNat)
+    let mut seq := ids
+    while seq.size < greedy.size do
+      let l ← (← Lower.forward b net 1 seq.size seq).toFloatArray
+      let r := seq.size - 1
+      let mut best := 0
+      for v in [0:b.vocab] do
+        if l[r * b.vocab + v]! > l[r * b.vocab + best]! then best := v
+      seq := seq.push best
+    let t2 ← IO.monoMsNow
+    IO.println s!"TinyMixtral-4x248M-MoE on libtorch, {ids.size} tokens, vs PyTorch float64: router logits {sci worstRl}, logits {sci (worstL / scale)} (relative), log-sum-exp {sci worstLse}; {t1 - t0} ms; greedy {greedy.size - ids.size} tokens same: {seq == greedy} ({t2 - t1} ms)"
+    if !(worstRl < 1e-12 && worstL / scale < 1e-12 && worstLse < 1e-11 && seq == greedy) then
+      IO.println "FAIL: TinyMixtral on libtorch"; failures := failures + 1
+  else
+    IO.println "TinyMixtral-4x248M-MoE: skipped (run ../lmproof/scripts/fetch-tinymixtral.sh to fetch it)"
   if failures == 0 then IO.println "all lmproof-torch checks pass" else IO.println s!"{failures} failures"
   return if failures == 0 then 0 else 1

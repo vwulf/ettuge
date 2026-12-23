@@ -77,6 +77,18 @@ on one sentence (`--smol-tune`), and merge. -/
 lean_exe «lmproof-lora-demo» where
   root := `LoraDemoMain
 
+/-- A3, mixture of experts: dispatch against the dense mixture on random
+layers, routing, and TinyMixtral-4x248M-MoE against PyTorch when fetched. -/
+@[default_target]
+lean_exe «lmproof-moe» where
+  root := `MoeMain
+
+/-- A4, multi-head latent attention: absorbed against expanded attention, DeepSeek
+routing, and a tiny DeepSeek-V3 against PyTorch when fetched. -/
+@[default_target]
+lean_exe «lmproof-mla» where
+  root := `MlaMain
+
 /-- Evals: ARC-Easy log-likelihoods, acc and acc_norm, and bits per byte for
 SmolLM2-135M, against PyTorch. -/
 @[default_target]

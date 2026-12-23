@@ -1,4 +1,5 @@
 import LMProof.Bert
+import LMProof.BertLower
 import LMProof.Check
 import LMProof.Safetensors
 
@@ -176,6 +177,10 @@ def main : IO UInt32 := do
     let topSame := top == (get "top5").data.map (·.toUInt64.toNat)
     let words := top.map fun t => v.toks.getD t "?"
     IO.println s!"BERT-Tiny ({c.nLayers} layers, {c.dModel} wide, {c.nHeads} heads) vs PyTorch float64, {n} tokens: hidden states {sci wHid}, logits at {cols.size} entries {sci (worstL / scale)} (relative), log-sum-exp {sci worstLse}; {t1 - t0} ms"
+    let lLower : FloatArray := Lower.forwardBert (m := Id) c w 1 n ids
+    let lowerSame := sameArr lLower l
+    IO.println s!"  Lower.forwardBert on the reference instance = mlmLogits, bit for bit: {lowerSame}"
+    if !lowerSame then IO.println "FAIL: Lower.forwardBert"; failures := failures + 1
     IO.println s!"  \"{prompt}\": top 5 at [MASK] {words} (same as PyTorch: {topSame})"
     if !(tokSame && wHid < 1e-12 && worstL / scale < 1e-12 && worstLse < 1e-11 && topSame) then
       IO.println "FAIL: BERT-Tiny"; failures := failures + 1

@@ -1,4 +1,6 @@
 import LMProof.Ops
+import LMProof.MlaLower
+import LMProof.BertLower
 import TorchProof
 
 /-!
@@ -16,7 +18,17 @@ another device, by `Placement`):
 * `attention`: queries and keys as `[batch, heads, n, hd]`, key/value heads
   repeated `nh / nkv` times (`repeat_interleave`), `q kᵀ / √hd`, the upper
   triangle masked to `-∞`, `softmax`, `@ v`;
-* `swiglu`: `silu(g) * u`; `crossEntropy`: `cross_entropy` with mean reduction.
+* `swiglu`: `silu(g) * u`; `crossEntropy`: `cross_entropy` with mean reduction;
+* `moe`: as Hugging Face's Mixtral: `softmax` of the router logits, `topk`,
+  renormalised; then for each expert, `index_select` of its rows, the SwiGLU,
+  times the rows' weights, `index_add` into the output. Which rows go to which
+  expert is read back from `topk`'s indices; the weights stay in the graph;
+* MLA (A4, `Lower.MlaOps`): `narrow`, `cat`, `transpose`, RoPE from given
+  tables (interleaved pairs by `select` of a `[…, half, 2]` view), attention
+  with its own key and value widths and scale; DeepSeek's MoE as Hugging Face
+  routes it (`moeDsLayer`);
+* BERT (A5, `Lower.EncOps`): bias by broadcast `add`, `layer_norm`, `gelu`
+  (erf), attention with no mask.
 
 Every result keeps torch's autograd graph, so `backward` on the loss gives
 gradients for any leaf that requires them.
@@ -39,6 +51,46 @@ def ofIds (ids : Array Nat) : IO Tensor := do
   (← ofArr ⟨ids.map (·.toFloat)⟩ #[ids.size]).toKind int64Code
 
 def i64 (n : Nat) : Int64 := n.toInt64
+
+/-- An expert's weights, or an error. -/
+def expert (w1 w3 w2 : Array Tensor) (e : Nat) : IO (Tensor × Tensor × Tensor) :=
+  match w1[e]?, w3[e]?, w2[e]? with
+  | some a, some b, some c => pure (a, b, c)
+  | _, _, _ => throw (IO.userError s!"no weights for expert {e}")
+
+/-- Routed experts as Hugging Face runs them: for each expert, the rows routed to
+it (slot-major, as `torch.where`), `index_select`, the SwiGLU, times the rows'
+weights `wts` (`rows · k`, in the graph), `index_add` into `out`. `chosen` is
+`topk`'s indices, read back. -/
+def runExperts (rows E k : Nat) (h wts : Tensor) (chosen : FloatArray) (w1 w3 w2 : Array Tensor)
+    (out : Tensor) : IO Tensor := do
+  let mut out := out
+  for e in [0:E] do
+    let mut toks := #[]
+    let mut slots := #[]
+    for j in [0:k] do
+      for r in [0:rows] do
+        if chosen[r * k + j]!.toUInt64.toNat == e then
+          toks := toks.push r
+          slots := slots.push (r * k + j)
+    if toks.isEmpty then continue
+    let (a, b, c) ← expert w1 w3 w2 e
+    let ti ← ofIds toks
+    let x ← Ops.index_select h 0 ti
+    let y ← Tensor.linear (← Tensor.mul (← Ops.silu (← Tensor.linear x a)) (← Tensor.linear x b)) c
+    let ws ← Ops.reshape (← Ops.index_select wts 0 (← ofIds slots)) #[i64 toks.size, 1]
+    out ← Ops.index_add out 0 ti (← Tensor.mul y ws)
+  return out
+
+/-- The MoE layer (see the module doc). -/
+def moeLayer (rows E k : Nat) (h router : Tensor) (w1 w3 w2 : Array Tensor) : IO (Tensor × Tensor) := do
+  let logits ← Tensor.linear h router
+  let probs ← Ops.softmax logits 1 (-1)
+  let (vals, idx) ← Ops.topk probs (i64 k) 1 true true
+  let wts ← Ops.div vals (← Ops.sum_dim_intlist vals (some #[1]) true (-1))
+  let wts ← Ops.reshape wts #[i64 (rows * k)]
+  let chosen ← (← idx.toKind 7).toFloatArray
+  return (← runExperts rows E k h wts chosen w1 w3 w2 (← Ops.zeros_like h), logits)
 
 instance ops : Ops IO Tensor where
   embed _ ids E := do Ops.embedding E (← ofIds ids) (-1) false false
@@ -72,6 +124,7 @@ instance ops : Ops IO Tensor where
   scale k x := Tensor.mulScalar x k
   crossEntropy _ _ targets l := do
     Ops.reshape (← Ops.cross_entropy_loss l (← ofIds targets) none 1 (-100) 0.0) #[1]
+  moe rows _ _ E k h router w1 w3 w2 := moeLayer rows E k h router w1 w3 w2
 
 /-- Every parameter as a Float64 tensor of its shape, requiring gradients if
 asked. -/
@@ -79,5 +132,85 @@ def params (c : LMProof.Model.Config) (ps : Array FloatArray) (grad := false) : 
   (c.specs.zip ps).mapM fun ((_, shape), a) => do
     let t ← ofArr a shape.toArray
     if grad then t.setRequiresGrad true else pure t
+
+/-! ## MLA (A4) -/
+
+/-- DeepSeek's MoE as Hugging Face's `DeepseekV3TopkRouter` and `DeepseekV3MoE`:
+`sigmoid`, the bias added for choosing, group scores from `topk(2)`, the kept
+groups' mask by `scatter`, `masked_fill`, `topk`, `gather` of the unbiased
+scores, renormalised and scaled; then the experts and the shared expert. -/
+def moeDsLayer (c : LMProof.Mla.Config) (rows : Nat) (h router bias : Tensor) (gate up down : Array Tensor)
+    (sg su sd : Tensor) : IO (Tensor × Tensor) := do
+  let E := c.experts
+  let G := c.nGroup
+  let logits ← Tensor.linear h router
+  let scores ← Ops.sigmoid logits
+  let choice ← Tensor.add scores (← Ops.reshape bias #[1, i64 E])
+  let (top2, _) ← Ops.topk (← Ops.reshape choice #[i64 rows, i64 G, i64 (E / G)]) 2 (-1) true true
+  let gs ← Ops.sum_dim_intlist top2 (some #[-1]) false (-1)
+  let (_, gi) ← Ops.topk gs (i64 c.topKGroup) (-1) true true
+  -- 1 for a dropped group, 0 for a kept one.
+  let dropped ← Ops.scatter_value (← Ops.ones_like gs) 1 gi 0
+  let dropE ← Ops.reshape (← Ops.expand (← Ops.unsqueeze dropped (-1)) #[i64 rows, i64 G, i64 (E / G)] false)
+    #[i64 rows, i64 E]
+  let masked ← Ops.masked_fill choice (← dropE.toKind boolCode) (-1.0 / 0.0)
+  let (_, idx) ← Ops.topk masked (i64 c.topK) (-1) true true
+  let w ← Ops.gather scores 1 idx false
+  let w ← if c.normTopK then do
+      Ops.div w (← Tensor.add (← Ops.sum_dim_intlist w (some #[1]) true (-1)) (← ofArr ⟨#[1e-20]⟩ #[1]))
+    else pure w
+  let wts ← Ops.reshape (← Tensor.mulScalar w c.routedScale) #[i64 (rows * c.topK)]
+  let chosen ← (← idx.toKind 7).toFloatArray
+  let routed ← runExperts rows E c.topK h wts chosen gate up down (← Ops.zeros_like h)
+  let shared ← Tensor.linear (← Tensor.mul (← Ops.silu (← Tensor.linear h sg)) (← Tensor.linear h su)) sd
+  return (← Tensor.add routed shared, logits)
+
+/-- MLA's extra operations (`Lower.MlaOps`) on libtorch. -/
+instance mlaOps : MlaOps IO Tensor where
+  narrow _ _ c₀ k x := Ops.narrow x 1 (i64 c₀) (i64 k)
+  concat _ _ _ x y := Ops.cat #[x, y] 1
+  transpose _ _ x := do Ops.contiguous (← Ops.transpose x 0 1)
+  ropeWith rows n heads hd cs sn il x := do
+    let half := hd / 2
+    let c ← ofArr cs #[1, n, 1, half]
+    let s ← ofArr sn #[1, n, 1, half]
+    let (x1, x2) ← if il then do
+        let x5 ← Ops.reshape x #[i64 (rows / n), i64 n, i64 heads, i64 half, 2]
+        pure (← Ops.select x5 4 0, ← Ops.select x5 4 1)
+      else do
+        let x4 ← Ops.reshape x #[i64 (rows / n), i64 n, i64 heads, i64 hd]
+        pure (← Ops.narrow x4 3 0 (i64 half), ← Ops.narrow x4 3 (i64 half) (i64 half))
+    let y1 ← Tensor.sub (← Tensor.mul x1 c) (← Tensor.mul x2 s)
+    let y2 ← Tensor.add (← Tensor.mul x2 c) (← Tensor.mul x1 s)
+    Ops.reshape (← Ops.cat #[y1, y2] 3) #[i64 rows, i64 (heads * hd)]
+  attentionQK batch n nh nkv dk dv scale q k v := do
+    let heads (t : Tensor) (h d : Nat) : IO Tensor := do
+      Ops.transpose (← Ops.reshape t #[i64 batch, i64 n, i64 h, i64 d]) 1 2
+    let q ← heads q nh dk
+    let k ← Ops.repeat_interleave_self_int (← heads k nkv dk) (i64 (nh / nkv)) (some 1) none
+    let v ← Ops.repeat_interleave_self_int (← heads v nkv dv) (i64 (nh / nkv)) (some 1) none
+    let s ← Tensor.mulScalar (← Tensor.matmul q (← Ops.transpose k 2 3)) scale
+    let mask ← (← ofArr ⟨(Array.range (n * n)).map fun j => if j % n > j / n then 1 else 0⟩ #[n, n]).toKind boolCode
+    let p ← Tensor.softmax (← Ops.masked_fill s mask (-1.0 / 0.0)) (-1)
+    let o ← Ops.contiguous (← Ops.transpose (← Tensor.matmul p v) 1 2)
+    Ops.reshape o #[i64 (batch * n), i64 (nh * dv)]
+  moeDs c rows h router bias gate up down sg su sd := moeDsLayer c rows h router bias gate up down sg su sd
+
+/-! ## BERT (A5) -/
+
+/-- An encoder's extra operations (`Lower.EncOps`) on libtorch: broadcast `add`
+for the bias, `layer_norm`, `gelu` (erf), and attention with no mask. -/
+instance encOps : EncOps IO Tensor where
+  bias _ _ x b := Tensor.add x b
+  layerNorm eps _ d x w b := Ops.layer_norm x #[i64 d] (some w) (some b) eps false
+  gelu x := Ops.gelu x "none"
+  attentionBi batch n nh hd q k v := do
+    let heads (t : Tensor) : IO Tensor := do
+      Ops.transpose (← Ops.reshape t #[i64 batch, i64 n, i64 nh, i64 hd]) 1 2
+    let s ← Tensor.mulScalar (← Tensor.matmul (← heads q) (← Ops.transpose (← heads k) 2 3))
+      (1 / Float.sqrt hd.toFloat)
+    let p ← Tensor.softmax s (-1)
+    let o ← Ops.contiguous (← Ops.transpose (← Tensor.matmul p (← heads v)) 1 2)
+    Ops.reshape o #[i64 (batch * n), i64 (nh * hd)]
 
 end LMProof.Torch
