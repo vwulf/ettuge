@@ -426,6 +426,24 @@ router's softmax removed and the experts run eagerly. Results (12 tokens):
 | load-balancing loss (2.362618) | equal; 5.9e-8 from Hugging Face's own float32 value |
 | greedy continuation, whole sequence recomputed | the same 12 tokens (CI checks the first 4) |
 
-A forward pass over 12 tokens takes about 20 s on one core. Gradients and
-training for MoE, and the layer on torchproof, jaxproof and tileproof, come next.
+A forward pass over 12 tokens takes about 20 s on one core.
+
+The MoE layer is also an operation of `LMProof.Lower.Ops` (`moe`): a `Net`
+with a `MoeSpec` (`Net.mixtral` builds one from Hugging Face names) runs its
+MLPs through it, and `Lower.forwardRouted` returns every layer's router
+logits too. On the reference instance it is `Moe.layer`, and `lmproof-moe`
+checks `forwardRouted` equals `Moe.logits` bit for bit. On the three backends:
+
+| Backend | How the layer runs | 4 small Mixtrals vs `Moe.logits` (logits, router logits) |
+| --- | --- | --- |
+| [libtorch](../lmproof-torch) | as Hugging Face: `softmax`, `topk`, renormalise, then per expert `index_select`, SwiGLU, `index_add` | 5.8e-15, 1.6e-15 |
+| [XLA](../lmproof-jax) | one dense program: the top-k mask from rank comparisons, every expert on every row, weighted (`Moe.layerDense`) | 1.9e-15, 7.1e-16 |
+| [tile kernels](../lmproof-tile) | router and experts as `Kernels.linear` and `Decoder.swiglu` launches on each expert's rows; routing and `Moe.dispatch` on the host | 2.6e-15, 1.2e-15 |
+
+On libtorch, TinyMixtral-4x248M-MoE's 12 tokens match PyTorch's recorded
+float64 values (router logits 4.4e-16, logits 1.0e-15, log-sum-exp 1.1e-14)
+in 0.24 s, and 12 greedy tokens are the same (3 s). That check needs ~12 GB and
+runs only where the checkpoint is fetched, not in CI. Gradients and training
+for MoE come next; `Jax.grad` panics through an MoE layer rather than give a
+wrong gradient.
 

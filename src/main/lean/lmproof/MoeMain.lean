@@ -1,5 +1,7 @@
 import LMProof.Moe
 import LMProof.Check
+import LMProof.Ops
+import LMProof.BackendCheck
 
 /-!
 `lmproof-moe [greedy-tokens]`: the mixture-of-experts layer (A3), checked. Exits non-zero on a
@@ -11,7 +13,11 @@ failure.
    compared bit for bit.
 2. **Routing.** Each row gets `k` distinct experts whose weights sum to 1, the
    largest probabilities of the softmax.
-3. **TinyMixtral-4x248M-MoE**, when `scripts/fetch-tinymixtral.sh` has fetched
+3. **The decoder over any backend.** `Lower.forwardRouted` with
+   `Net.mixtral` on the reference instance gives `Moe.logits`' logits and
+   router logits bit for bit, on small random Mixtrals, so the backends of
+   `lmproof-torch`, `lmproof-jax` and `lmproof-tile` are checked against it.
+4. **TinyMixtral-4x248M-MoE**, when `scripts/fetch-tinymixtral.sh` has fetched
    it, against Hugging Face's `MixtralForCausalLM` in float64 as recorded in
    `test/tinymixtral.safetensors` by `scripts/make-moe-fixtures.py`: every
    layer's router logits, chosen experts and weights; the logits at the
@@ -86,7 +92,19 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"dispatch vs the dense mixture with zeroed experts, Float: {same} of {n} random layers equal bit for bit (2-8 experts, top 1-4)"
   IO.println s!"routing: k distinct experts, weights summing to 1, the largest probabilities: {routeOk}"
   if same != n || !routeOk then IO.println "FAIL: random layers"; failures := failures + 1
-  -- 3: TinyMixtral-4x248M-MoE.
+  -- 3: LMProof.Lower's decoder with MoE MLPs, on the reference instance.
+  let mut lowerSame := true
+  for (nKv, E, k, seed) in [(4, 4, 2, 0), (2, 3, 1, 1), (1, 8, 2, 2), (2, 5, 3, 3)] do
+    let (c, w) := BackendCheck.tinyMoe nKv E k seed
+    let get := fun nm => w.getD nm .empty
+    let ids := randTokens seed 14 c.base.vocab
+    let (l, rs) := Moe.logits c get 2 7 ids
+    let (l', rs') := Lower.forwardRouted (m := Id) c.base (Lower.Net.mixtral c get) 2 7 ids
+    if !(sameArr l l' && rs.size == rs'.size && (rs.zip rs').all fun (a, b) => sameArr a b) then
+      lowerSame := false
+  IO.println s!"Lower.forwardRouted with MoE MLPs on the reference instance = Moe.logits, bit for bit (4 small Mixtrals): {lowerSame}"
+  if !lowerSame then IO.println "FAIL: Lower with MoE"; failures := failures + 1
+  -- 4: TinyMixtral-4x248M-MoE.
   let dir := ".lake/tinymixtral"
   if ← System.FilePath.pathExists s!"{dir}/model-00001-of-00001.safetensors" then
     let c ← Moe.loadConfig s!"{dir}/config.json"

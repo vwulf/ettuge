@@ -1,6 +1,6 @@
 # lmproof-tile: lmproof's models as tileproof kernels
 
-lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA) run as launches
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts) run as launches
 of [tileproof](../tileproof)'s kernels, the tile language that prints to
 Triton, TTIR and Metal, and checked against [lmproof](../lmproof)'s own kernels.
 
@@ -29,6 +29,7 @@ Results on the cloud container (one process, CPU, f64):
 | --- | --- |
 | A1 on 12 random models (MHA, GQA, MQA, tied): logits, loss | 1.8e-15, 5.4e-16 relative |
 | LoRA (q,v and all seven projections, tied and untied): logits | 7.9e-16 relative |
+| MoE (A3), 4 small Mixtrals, per-expert launches: logits, router logits vs `Moe.logits` | 2.6e-15, 1.2e-15 relative |
 | SmolLM2-135M, 5 tokens: logits vs lmproof | 1.8e-14 relative; lmproof 3.4 s, interpreter 72 s |
 | the six decoder kernels, 500 shapes each, interpreter vs reference | `rmsnorm`, `rope`, `swiglu`, `addMat`, `scaleMat` bit for bit; `causalAttention` 3.3e-16 |
 | the same under Triton 3.9's CPU interpreter | at most 6.7e-16 |
