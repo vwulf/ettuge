@@ -83,7 +83,7 @@ proofformer-paper	Lemma 3.4	The counit is the sum	proofformer:ProofFormer.Vec.fo
 proofformer-paper	Theorem 3.5	Agreement with linear algebra	proofformer:ProofFormer.Vec.dot_eq proofformer:ProofFormer.Vec.get_mulMV
 proofformer-paper	Lemma 5.2	Refinement is associative	proofformer:ProofFormer.Tree.zip_assoc
 proofformer-paper	Theorem 5.3	Tree is a lawful applicative	proofformer:ProofFormer.Tree.instLawfulApplicative
-proofformer-paper	Theorem 5.5	Dist P is lawful when P is a monoid	proofformer:ProofFormer.Dist.instLawfulApplicative
+proofformer-paper	Theorem 5.5	Dist P is lawful when P is a monoid	proofformer:ProofFormer.Dist.instLawfulApplicativeOfMonoid
 proofformer-paper	Lemma 6.2	Softmax commutes with permutations	proofformer:ProofFormer.softmax_perm
 proofformer-paper	Theorem 6.3	Attention ignores the order of keys and values	proofformer:ProofFormer.attention_perm_keys
 proofformer-paper	Theorem 6.4	Self-attention is equivariant	proofformer:ProofFormer.attention_perm

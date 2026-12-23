@@ -292,7 +292,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 190, of w
 | Theorem 3.5 | Agreement with linear algebra | [`dot_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`get_mulMV`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Lemma 5.2 | Refinement is associative | [`zip_assoc`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Tree.lean) |
 | Theorem 5.3 | Tree is a lawful applicative | `instLawfulApplicative` |
-| Theorem 5.5 | Dist P is lawful when P is a monoid | `instLawfulApplicative` |
+| Theorem 5.5 | Dist P is lawful when P is a monoid | `instLawfulApplicativeOfMonoid` |
 | Lemma 6.2 | Softmax commutes with permutations | [`softmax_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 6.3 | Attention ignores the order of keys and values | [`attention_perm_keys`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 6.4 | Self-attention is equivariant | [`attention_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
