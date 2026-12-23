@@ -153,6 +153,18 @@ def residueMlp (w : String → FloatArray) (nm : String) (rows d : Nat) (x : Flo
 def transposePairs (n C : Nat) (z : FloatArray) : FloatArray :=
   ⟨(Array.range (n * n * C)).map fun t => let r := t / C; z[((r % n) * n + r / n) * C + t % C]!⟩
 
+/-- The triangle product on `(n·n) × C` pair arrays: `Σ_k a_ik b_jk`
+(`outgoing`) or `Σ_k a_ki b_kj`, channel by channel. -/
+def triProduct (n C : Nat) (outgoing : Bool) (a b : FloatArray) : FloatArray :=
+  ⟨(Array.range (n * n * C)).map fun t =>
+    let r := t / C
+    let c := t % C
+    let i := r / n
+    let j := r % n
+    (List.range n).foldl (fun acc k =>
+      if outgoing then acc + a[(i * n + k) * C + c]! * b[(j * n + k) * C + c]!
+      else acc + a[(k * n + i) * C + c]! * b[(k * n + j) * C + c]!) 0⟩
+
 /-- The triangle multiplicative update (`outgoing`: `Σ_k a_ik b_jk`; else
 `Σ_k a_ki b_kj`), with its gates and norms; `z` is `(n·n) × C`. -/
 def triMul (w : String → FloatArray) (nm : String) (n C : Nat) (outgoing : Bool) (z : FloatArray) : FloatArray :=
@@ -161,14 +173,7 @@ def triMul (w : String → FloatArray) (nm : String) (n C : Nat) (outgoing : Boo
   let gp (g p : String) := zipArr (· * ·) (Bert.mapArr sigmoid (Dit.lin w s!"{nm}.{g}" P C C zn)) (Dit.lin w s!"{nm}.{p}" P C C zn)
   let a := gp "linear_a_g" "linear_a_p"
   let b := gp "linear_b_g" "linear_b_p"
-  let x : FloatArray := ⟨(Array.range (P * C)).map fun t =>
-    let r := t / C
-    let c := t % C
-    let i := r / n
-    let j := r % n
-    (List.range n).foldl (fun acc k =>
-      if outgoing then acc + a[(i * n + k) * C + c]! * b[(j * n + k) * C + c]!
-      else acc + a[(k * n + i) * C + c]! * b[(k * n + j) * C + c]!) 0⟩
+  let x := triProduct n C outgoing a b
   let y := Dit.lin w s!"{nm}.linear_z" P C C (ln w s!"{nm}.layer_norm_out" P C x)
   zipArr (· * ·) y (Bert.mapArr sigmoid (Dit.lin w s!"{nm}.linear_g" P C C zn))
 

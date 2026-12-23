@@ -1054,9 +1054,7 @@ All against owkin's code in float64, relative, on the made-up protein. XLA
 and tileproof are 25 times further off than libtorch, but well inside the
 1e-12 bound. The `1/deg` weights are not the cause: the reference instance
 with the same weights stays at 8e-15. I have not found the cause yet.
-
 ## Evoformer (Roadmap 6, A13)
-
 AlphaFold 2's Evoformer keeps two states: one for each residue and a **pair
 representation** for each pair of residues. A block lets each state update
 the other. In the pair state it passes information around triangles of
@@ -1068,7 +1066,6 @@ sequence instead of an alignment. The MSA stack becomes attention over the
 residues with a bias from the pair state, and the outer product mean becomes
 `SequenceToPair`. `Evoformer.block` is transformers'
 `EsmFoldTriangularSelfAttentionBlock` with no mask.
-
 **Order independence is proved.** Every step of the block is pointwise in a
 residue or a pair, except for sums over all residues `k`: attention's
 numerators and normalisers, and the triangle products. Over any commutative
@@ -1082,7 +1079,6 @@ the residues. The proof is core Lean with `grind`. Its axioms are `propext`,
 `Stage` is by construction, not proved. The Float softmax also subtracts the
 maximum, which is likewise a function of the whole list. `lmproof-evoformer`
 checks the relabelling numerically with ESMFold's weights.
-
 The checkpoint is the first of the 48 blocks of
 [biohub/esmfold_v1](https://huggingface.co/biohub/esmfold_v1)'s trunk
 (formerly facebook/esmfold_v1, revision `75a3841`, MIT): 1024-wide residue
@@ -1094,8 +1090,28 @@ only that block's byte ranges. They are listed in
 ranges came from the zip's central directory and `data.pkl`, read once with a
 restricted unpickler. `scripts/make-evoformer-fixtures.py` runs transformers'
 block in float64 on random states for 10 residues.
-
 | Check (`lmproof-evoformer`) | Result |
 | --- | --- |
 | ESMFold's first trunk block, 10 residues, vs transformers float64 | residue state 2.0e-15, pair state 4.4e-15 relative; 0.8 s |
 | the block on residues listed in another order vs the reordered output | 3.1e-16, 1.2e-15 relative |
+
+### The Evoformer block on the three frameworks
+
+`LMProof.EvoformerLower` writes `Evoformer.block` once over `Ops` (`linear`,
+`add`, `scale`, and `embed` to reorder rows: the transposed pair state, and
+the two residues of each pair), `EncOps` (`bias`, `layerNorm`),
+`MlaOps.narrow` and `concat`, `DeltaOps.sigmoidMul` for every gate, and four
+more operations, `EvoOps`: an entrywise product, ReLU, attention with a
+per-head bias shared by groups of rows, and the triangle product.
+`evoWeights` splits the residue attention's fused projection into `q`, `k`
+and `v` on the host. The reference instance is `Evoformer.block` bit for
+bit (`lmproof-evoformer`).
+
+| Backend | Attention and the triangle products | residue state | pair state |
+| --- | --- | --- | --- |
+| lmproof (reference instance) | loops | bit for bit | bit for bit |
+| libtorch | `matmul` batched over groups and heads; a batched `matmul` over the channels | 7.6e-17 | 5.8e-16 |
+| XLA | `dot_general`s batched the same way | 6.1e-16 | 2.8e-15 |
+| tileproof | `Decoder.causalAttention` per group and head, the bias as its mask; `Examples.matmul` per channel; the new `Evoformer.mulMat` | 1.1e-15 | 2.3e-15 (11 s) |
+
+All against transformers in float64, relative, on 10 residues.

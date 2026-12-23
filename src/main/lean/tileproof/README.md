@@ -182,6 +182,10 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   whole array laid out as one row, in passes), `rowNorm` (each row's length)
   and `coors` (`CoorsNorm` times the position weight, with a floor on the
   length). `lmproof-tile` runs owkin's VN-EGNN with them.
+- `TileProof/Evoformer.lean`: `mulMat`, the entrywise product, which the
+  Evoformer's gates need. With `Decoder.causalAttention` (the pair bias as its
+  mask), `Examples.matmul` (the triangle products) and `Examples.relu2d`,
+  `lmproof-tile` runs ESMFold's first trunk block.
 - `TileProof/Examples.lean`, `TileProof/Farm.lean`: the example farm, fifteen
   small kernels, one idea each (vector add, a 2-D grid, broadcasting, transpose,
   shifted loads, matmul, row reductions, softmax in one block and across blocks,
