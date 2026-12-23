@@ -2,6 +2,7 @@ import LMProof.Ops
 import LMProof.MlaLower
 import LMProof.BertLower
 import LMProof.VitLower
+import LMProof.MambaLower
 import TorchProof
 
 /-!
@@ -221,5 +222,39 @@ instance encOps : EncOps IO Tensor where
 instance vitOps : VitOps IO Tensor where
   catRows _ _ _ a b := Ops.cat #[a, b] 0
   view rows cols x := Ops.reshape x #[i64 rows, i64 cols]
+
+/-! ## Mamba (A8) -/
+
+/-- The selective scan on libtorch, over the whole `n × di × N` state at once:
+the steps `a = exp(dt ⊗ A)`, `b = (dt ⊙ u) ⊗ B`, then a log-depth doubling
+scan along time (each round composes every step with the one `s` back,
+`s = 1, 2, 4, …`), then `Σ_s C ⊙ h + D ⊙ u`. -/
+def selectiveScan (n di N : Nat) (u dt aLog B C D : Tensor) : IO Tensor := do
+  let A ← Tensor.mulScalar (← Ops.exp aLog) (-1)
+  let mut a ← Ops.exp (← Tensor.mul (← Ops.unsqueeze dt 2) A)
+  let mut b ← Tensor.mul (← Ops.unsqueeze (← Tensor.mul dt u) 2) (← Ops.unsqueeze B 1)
+  let mut s := 1
+  while s < n do
+    let ones ← ofArr ⟨Array.replicate (s * di * N) 1⟩ #[s, di, N]
+    let zs ← ofArr ⟨Array.replicate (s * di * N) 0⟩ #[s, di, N]
+    let aBack ← Ops.cat #[ones, ← Ops.narrow a 0 0 (i64 (n - s))] 0
+    let bBack ← Ops.cat #[zs, ← Ops.narrow b 0 0 (i64 (n - s))] 0
+    b ← Tensor.add (← Tensor.mul a bBack) b
+    a ← Tensor.mul a aBack
+    s := 2 * s
+  let y ← Ops.einsum "tcs,ts->tc" #[b, C] none
+  Tensor.add y (← Tensor.mul u D)
+
+/-- `Lower.MambaOps` on libtorch: `conv1d` with `groups = di` and `K − 1` of
+padding (the first `n` outputs are the causal ones), `silu`, `softplus`
+(threshold 20, as Hugging Face's), and `selectiveScan`. -/
+instance mambaOps : MambaOps IO Tensor where
+  conv n di K x w b := do
+    let inp ← Ops.unsqueeze (← Ops.transpose x 0 1) 0
+    let o ← Ops.conv1d inp (← Ops.reshape w #[i64 di, 1, i64 K]) (some b) #[1] #[i64 (K - 1)] #[1] (i64 di)
+    Ops.contiguous (← Ops.transpose (← Ops.select (← Ops.narrow o 2 0 (i64 n)) 0 0) 0 1)
+  silu x := Ops.silu x
+  softplus x := Ops.softplus x
+  scan n di N u dt aLog B C D := selectiveScan n di N u dt aLog B C D
 
 end LMProof.Torch

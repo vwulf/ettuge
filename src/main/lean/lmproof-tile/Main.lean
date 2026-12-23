@@ -7,6 +7,7 @@ import LMProof.Moe
 import LMProof.MlaLower
 import LMProofTile.Bert
 import LMProof.ClipLower
+import LMProofTile.Mamba
 
 /-!
 `lmproof-tile-check`: lmproof's models as tileproof kernel launches
@@ -25,7 +26,9 @@ kernels. Exits non-zero on a failure.
    `../lmproof/.lake/vittiny` exists and `LMPROOF_TILE_VITTINY=1` is set (197
    tokens through 12 layers take about 18 minutes in the interpreter, so CI
    leaves it out); and **CLIP** (A7): both towers of random models against
-   `Clip`'s, and TinyCLIP with `LMPROOF_TILE_TINYCLIP=1`.
+   `Clip`'s, and TinyCLIP with `LMPROOF_TILE_TINYCLIP=1`; **Mamba** (A8):
+   random models against `Mamba.logits`, and Mamba-130M against PyTorch when
+   `../lmproof/.lake/mamba130m` exists.
 3. When `../lmproof/.lake/smollm2` exists: **SmolLM2-135M**'s logits on a
    short prompt, timed (about a minute: the interpreter is a model of the
    kernels, not a fast way to run them).
@@ -146,6 +149,18 @@ def main : IO UInt32 := do
     if !(ei < 1e-12 && et < 1e-12 && el < 1e-12 && eloss < 1e-9 && picks) then
       IO.println "FAIL: TinyCLIP as tileproof kernels"; failures := failures + 1
   | none => IO.println "TinyCLIP: skipped (fetch it with ../lmproof/scripts/fetch-tinyclip.sh and set LMPROOF_TILE_TINYCLIP=1)"
+  -- Mamba (A8): random models and Mamba-130M.
+  let mambaFwd := fun (c : Mamba.Config) (w : Std.HashMap String FloatArray) (ids : Array Nat) =>
+    ok (Lower.forwardMamba (m := Except String) c (fun nm => w.getD nm .empty) ids)
+  let worstMamba ← mambaRandom mambaFwd
+  IO.println s!"Mamba (A8) as tileproof kernels vs lmproof, 6 random models: logits {sci worstMamba} (relative)"
+  if !(worstMamba < 1e-12) then IO.println "FAIL: Mamba as tileproof kernels"; failures := failures + 1
+  let t0 ← IO.monoMsNow
+  match ← mamba130m "../lmproof" mambaFwd with
+  | some e =>
+    IO.println s!"Mamba-130M as tileproof kernels vs PyTorch float64: logits {sci e} (relative) ({(← IO.monoMsNow) - t0} ms)"
+    if !(e < 1e-12) then IO.println "FAIL: Mamba-130M as tileproof kernels"; failures := failures + 1
+  | none => IO.println "Mamba-130M: skipped (run ../lmproof/scripts/fetch-mamba130m.sh to fetch it)"
   -- 3: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   do

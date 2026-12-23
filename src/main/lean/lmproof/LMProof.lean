@@ -21,4 +21,5 @@ import LMProof.Vit
 import LMProof.VitLower
 import LMProof.Clip
 import LMProof.ClipLower
+import LMProof.MambaLower
 import LMProof.Mamba

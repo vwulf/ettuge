@@ -2,6 +2,7 @@ import TileProof.Case
 import TileProof.Examples
 import TileProof.Decoder
 import TileProof.Encoder
+import TileProof.Ssm
 import TileProof.Triton
 
 /-!
@@ -444,10 +445,184 @@ def exGelu : Example :=
           ("twoInvSqrtPi", 2 / Float.sqrt 3.141592653589793), ("sqrtPi", Float.sqrt 3.141592653589793)])
         [("out", (Mat.ofFn n m fun i j => geluRef (x.read i j)).data)] }
 
+/-! ## The state-space kernels (`TileProof.Ssm`) -/
+
+def exCausalConv : Example :=
+  let k := Ssm.causalConv 16 16
+  { name := "causalConv", kernel := k, source := Ssm.causalConv.source
+    shows := "a causal depthwise convolution: a loop over the taps, each a row of weights times rows of input further down"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 40
+      let (m, g) := size s g 40
+      let kk := 1 + s % 4
+      let (x, g) := randMat g n m
+      let (w, g) := randMat g kk m
+      let (b, _) := randMat g 1 m
+      let xp := Mat.ofFn (n + kk - 1) m fun i j => if i + 1 < kk then 0 else x.read (i + 1 - kk) j
+      Case.build "causalConv" (label s [("N", n), ("M", m), ("K", kk)])
+        [("xp", xp), ("w", w), ("b", b), ("out", Mat.zeros n m)] (launch1 k)
+        [("out", (Mat.ofFn n m fun t c => Id.run do
+          let mut acc := b.read 0 c
+          for j in [0:kk] do
+            if t + j + 1 ≥ kk then acc := acc + w.read j c * x.read (t + j + 1 - kk) c
+          return acc).data)] }
+
+def exSilu : Example :=
+  let k := Ssm.silu 16 16
+  { name := "silu", kernel := k, source := Ssm.silu.source
+    shows := "SiLU, `x · σ(x)`"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 50
+      let (m, g) := size s g 50
+      let (x0, _) := randMat g n m
+      let x := Mat.ofFn n m fun i j => 8 * x0.read i j
+      Case.build "silu" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n m)] (launch1 k)
+        [("out", (Mat.ofFn n m fun i j => x.read i j / (1 + Float.exp (-x.read i j))).data)] }
+
+def exSoftplus : Example :=
+  let k := Ssm.softplus 16 16
+  { name := "softplus", kernel := k, source := Ssm.softplus.source
+    shows := "softplus with no `log` and no select: an `artanh` series for `log(1 + e^{−|x|})`, a 0/1 mask past the threshold"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 40
+      let (m, g) := size s g 40
+      let (x0, _) := randMat g n m
+      let x := Mat.ofFn n m fun i j => 40 * x0.read i j
+      let ref := fun (v : Float) => if v > 20 then v else Float.log (1 + Float.exp v)
+      Case.build "softplus" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n m)]
+        (launch1 k [("thr", 20), ("big", 1e300)]) [("out", (Mat.ofFn n m fun i j => ref (x.read i j)).data)] }
+
+def exSsmSteps : Example :=
+  let k := Ssm.ssmSteps 16 16
+  { name := "ssmSteps", kernel := k, source := Ssm.ssmSteps.source
+    shows := "two outputs from one load; a column and a row broadcast"
+    gen := fun s => do
+      let g := rng s
+      let (d, g) := size s g 40
+      let (t, g) := size s g 40
+      let (dt0, g) := randMat g d t
+      let (u, g) := randMat g d t
+      let (al, g) := randMat g d 1
+      let (br, _) := randMat g 1 t
+      let dt := Mat.ofFn d t fun i j => (dt0.read i j).abs
+      Case.build "ssmSteps" (label s [("D", d), ("T", t)])
+        [("dt", dt), ("u", u), ("aLog", al), ("bRow", br), ("a", Mat.zeros d t), ("b", Mat.zeros d t)] (launch1 k)
+        [("a", (Mat.ofFn d t fun i j => Float.exp (dt.read i j * -Float.exp (al.read i 0))).data),
+         ("b", (Mat.ofFn d t fun i j => dt.read i j * u.read i j * br.read 0 j).data)] }
+
+/-- Random steps of `h ↦ a h + b`, `a` in `(0, 1)`. -/
+def scanSteps (g : Rng) (r t : Nat) : Mat × Mat × Rng :=
+  let (a0, g) := randMat g r t
+  let (b, g) := randMat g r t
+  (Mat.ofFn r t fun i j => 0.5 + 0.5 * a0.read i j, b, g)
+
+/-- Step by step from `h₀ = 0`: the states, row by row. -/
+def scanRef (a b : Mat) : Mat := Id.run do
+  let mut out := Mat.zeros a.rows a.cols
+  for i in [0:a.rows] do
+    let mut h := 0.0
+    for j in [0:a.cols] do
+      h := a.read i j * h + b.read i j
+      out := out.write i j h
+  return out
+
+def exScanChunk : Example :=
+  let k := Ssm.scanChunk 16 4
+  { name := "scanChunk", kernel := k, source := Ssm.scanChunk.source
+    shows := "a scan inside each chunk of time steps, storing every step, and the chunk's total in the column of its program"
+    gen := fun s => do
+      let g := rng s
+      let (r, g) := size s g 40
+      let (t, g) := size s g 30
+      let (a, b, _) := scanSteps g r t
+      let nc := (t + 3) / 4
+      -- Steps past the end load as (0, 0), so a partial chunk's total is (0, 0).
+      let aT := fun i j => if j < t then a.read i j else 0
+      let bt := fun i j => if j < t then b.read i j else 0
+      let loc := fun (i j : Nat) => Id.run do
+        let mut pa := 1.0
+        let mut pb := 0.0
+        for q in [j / 4 * 4:j + 1] do
+          pa := pa * aT i q
+          pb := aT i q * pb + bt i q
+        return (pa, pb)
+      Case.build "scanChunk" (label s [("R", r), ("T", t)])
+        [("a", a), ("b", b), ("pa", Mat.zeros r t), ("pb", Mat.zeros r t), ("ta", Mat.zeros r nc),
+         ("tb", Mat.zeros r nc)] (launch1 k)
+        [("pa", (Mat.ofFn r t fun i j => (loc i j).1).data), ("pb", (Mat.ofFn r t fun i j => (loc i j).2).data),
+         ("ta", (Mat.ofFn r nc fun i c => (loc i (4 * c + 3)).1).data),
+         ("tb", (Mat.ofFn r nc fun i c => (loc i (4 * c + 3)).2).data)] }
+
+def exScanExcl : Example :=
+  let k := Ssm.scanExcl 16
+  { name := "scanExcl", kernel := k, source := Ssm.scanExcl.source
+    shows := "a sequential scan along each row, stored one column over"
+    gen := fun s => do
+      let g := rng s
+      let (r, g) := size s g 40
+      let (c, g) := size s g 20
+      let (a, b, _) := scanSteps g r c
+      let h := scanRef a b
+      Case.build "scanExcl" (label s [("R", r), ("C", c)])
+        [("a", a), ("b", b), ("out", Mat.zeros r (c + 1))] (launch1 k)
+        [("out", (Mat.ofFn r (c + 1) fun i j => if j == 0 then 0 else h.read i (j - 1)).data)] }
+
+def exScanFix : Example :=
+  let k := Ssm.scanFix 16 4
+  { name := "scanFix", kernel := k, source := Ssm.scanFix.source
+    shows := "the chunked scan whole: `scanChunk`, `scanExcl` on the totals, then each chunk's prefixes applied to the state before it, against the step-by-step recurrence"
+    gen := fun s => do
+      let g := rng s
+      let (r, g) := size s g 40
+      let (t, g) := size s g 30
+      let (a, b, _) := scanSteps g r t
+      let nc := (t + 3) / 4
+      let chunk := Ssm.scanChunk 16 4
+      let excl := Ssm.scanExcl 16
+      Case.build "scanFix" (label s [("R", r), ("T", t)])
+        [("a", a), ("b", b), ("pa", Mat.zeros r t), ("pb", Mat.zeros r t), ("ta", Mat.zeros r nc),
+         ("tb", Mat.zeros r nc), ("carry", Mat.zeros r (nc + 1)), ("out", Mat.zeros r t)]
+        [{ kernel := chunk, mats := chunk.mats.map fun p => (p.name, p.name) },
+         { kernel := excl, mats := [("a", "ta"), ("b", "tb"), ("out", "carry")] },
+         { kernel := k, mats := k.mats.map fun p => (p.name, p.name) }]
+        [("out", (scanRef a b).data)] }
+
+def exAddMulRow : Example :=
+  let k := Ssm.addMulRow 16 16
+  { name := "addMulRow", kernel := k, source := Ssm.addMulRow.source
+    shows := "`acc + h · row`, a row broadcast down"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 50
+      let (m, g) := size s g 50
+      let (acc, g) := randMat g n m
+      let (h, g) := randMat g n m
+      let (row, _) := randMat g 1 m
+      Case.build "addMulRow" (label s [("N", n), ("M", m)])
+        [("acc", acc), ("h", h), ("row", row), ("out", Mat.zeros n m)] (launch1 k)
+        [("out", (Mat.ofFn n m fun i j => acc.read i j + h.read i j * row.read 0 j).data)] }
+
+def exMulCol : Example :=
+  let k := Ssm.mulCol 16 16
+  { name := "mulCol", kernel := k, source := Ssm.mulCol.source
+    shows := "`x · col`, a column broadcast across"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 50
+      let (m, g) := size s g 50
+      let (x, g) := randMat g n m
+      let (col, _) := randMat g n 1
+      Case.build "mulCol" (label s [("N", n), ("M", m)]) [("x", x), ("col", col), ("out", Mat.zeros n m)]
+        (launch1 k) [("out", (Mat.ofFn n m fun i j => x.read i j * col.read i 0).data)] }
+
 def examples : List Example :=
   [exVadd, exAxpy, exRelu2d, exClamp, exOuter, exTranspose, exDiff, exMatmul, exRowStats,
    exRowSoftmax, exSoftmaxLoop, exLayerNorm, exSqErr, exLinearBiasRelu, exAttention,
-   exRmsnorm, exRope, exCausalAttention, exSwiglu, exAddMat, exScaleMat, exAddRow, exGelu]
+   exRmsnorm, exRope, exCausalAttention, exSwiglu, exAddMat, exScaleMat, exAddRow, exGelu,
+   exCausalConv, exSilu, exSoftplus, exSsmSteps, exScanChunk, exScanExcl, exScanFix, exAddMulRow, exMulCol]
 
 -- At build time: one non-trivial seed of every example agrees with its reference.
 #guard examples.all fun e => match e.gen 5 with

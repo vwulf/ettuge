@@ -10,6 +10,7 @@ import LMProof.MlaLower
 import LMProof.BertLower
 import LMProof.VitLower
 import LMProof.ClipLower
+import LMProof.MambaLower
 
 /-!
 `lmproof-torch-check`: lmproof's models on libtorch (`LMProof.Torch.ops`)
@@ -28,7 +29,9 @@ against lmproof's own kernels. Exits non-zero on a failure.
    random models against `Vit.logits`, and ViT-Tiny against PyTorch when
    `../lmproof/.lake/vittiny` exists; and **CLIP** (A7): both towers of
    random models against `Clip`'s, and TinyCLIP against PyTorch when
-   `../lmproof/.lake/tinyclip` exists.
+   `../lmproof/.lake/tinyclip` exists; and **Mamba** (A8): random models
+   against `Mamba.logits`, and Mamba-130M against PyTorch when
+   `../lmproof/.lake/mamba130m` exists.
 4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
    prompt against lmproof's forward pass, and both timed.
 5. **TinyMixtral-4x248M-MoE**, when `../lmproof/.lake/tinymixtral` exists (it
@@ -184,6 +187,21 @@ def main : IO UInt32 := do
     if !(ei < 1e-12 && et < 1e-12 && el < 1e-12 && eloss < 1e-9 && picks) then
       IO.println "FAIL: TinyCLIP on libtorch"; failures := failures + 1
   | none => IO.println "TinyCLIP: skipped (run ../lmproof/scripts/fetch-tinyclip.sh to fetch it)"
+  -- Mamba (A8): random models and Mamba-130M.
+  let mambaFwd := fun (c : Mamba.Config) (w : Std.HashMap String FloatArray) (ids : Array Nat) => do
+    let mut ts : Std.HashMap String Tensor := {}
+    for (nm, shape) in Lower.mambaSpecs c do
+      ts := ts.insert nm (← Torch.ofArr (w.getD nm .empty) shape.toArray)
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    (← Lower.forwardMamba c (fun nm => ts.getD nm z) ids).toFloatArray
+  let worstMamba ← mambaRandom mambaFwd
+  IO.println s!"Mamba (A8) on libtorch vs lmproof, 6 random models: logits {sci worstMamba} (relative)"
+  if !(worstMamba < 1e-12) then IO.println "FAIL: Mamba on libtorch"; failures := failures + 1
+  match ← mamba130m "../lmproof" mambaFwd with
+  | some e =>
+    IO.println s!"Mamba-130M on libtorch vs PyTorch float64: logits {sci e} (relative)"
+    if !(e < 1e-12) then IO.println "FAIL: Mamba-130M on libtorch"; failures := failures + 1
+  | none => IO.println "Mamba-130M: skipped (run ../lmproof/scripts/fetch-mamba130m.sh to fetch it)"
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

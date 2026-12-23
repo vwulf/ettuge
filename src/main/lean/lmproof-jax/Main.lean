@@ -7,6 +7,7 @@ import LMProof.Moe
 import LMProof.MlaLower
 import LMProofJax.Bert
 import LMProof.ClipLower
+import LMProofJax.Mamba
 
 /-!
 `lmproof-jax-check`: lmproof's models traced to StableHLO (`LMProof.Jax.ops`)
@@ -24,7 +25,9 @@ a failure.
    random models against `Vit.logits` and ViT-Tiny against PyTorch when
    `../lmproof/.lake/vittiny` exists; **CLIP** (A7): both towers of random
    models against `Clip`'s and TinyCLIP against PyTorch when
-   `../lmproof/.lake/tinyclip` exists;
+   `../lmproof/.lake/tinyclip` exists; **Mamba** (A8): random models against
+   `Mamba.logits` and Mamba-130M against PyTorch when
+   `../lmproof/.lake/mamba130m` exists;
    and **MLA** (A4): random DeepSeek-style models against `Mla.logits`, and
    the tiny DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek`
    exists (forward only).
@@ -189,6 +192,22 @@ def main : IO UInt32 := do
     if !(ei < 1e-12 && et < 1e-12 && el < 1e-12 && eloss < 1e-9 && picks) then
       IO.println "FAIL: TinyCLIP on XLA"; failures := failures + 1
   | none => IO.println "TinyCLIP: skipped (run ../lmproof/scripts/fetch-tinyclip.sh to fetch it)"
+  -- Mamba (A8): random models and Mamba-130M.
+  let mambaFwd := fun (c : Mamba.Config) (w : Std.HashMap String FloatArray) (ids : Array Nat) => do
+    let outs ← run do
+      let mut vs : Std.HashMap String Val := {}
+      for (nm, shape) in Lower.mambaSpecs c do
+        vs := vs.insert nm (← arg shape (w.getD nm .empty))
+      return [← Lower.forwardMamba c (fun nm => vs.getD nm default) ids]
+    return outs.getD 0 .empty
+  let worstMamba ← mambaRandom mambaFwd
+  IO.println s!"Mamba (A8) on XLA vs lmproof, 6 random models: logits {sci worstMamba} (relative)"
+  if !(worstMamba < 1e-12) then IO.println "FAIL: Mamba on XLA"; failures := failures + 1
+  match ← mamba130m "../lmproof" mambaFwd with
+  | some e =>
+    IO.println s!"Mamba-130M on XLA vs PyTorch float64: logits {sci e} (relative)"
+    if !(e < 1e-12) then IO.println "FAIL: Mamba-130M on XLA"; failures := failures + 1
+  | none => IO.println "Mamba-130M: skipped (run ../lmproof/scripts/fetch-mamba130m.sh to fetch it)"
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
