@@ -26,6 +26,7 @@
   - [6.3 Where computation happens](#s6-3)
 - [7. Into the environment](#s7)
 - [8. What it takes to write a prover](#s8)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
@@ -648,6 +649,12 @@ Followed from top to bottom, the steps are a list of design decisions, each smal
 The trusted part is steps 6 and 7: about 745 lines (`Level.lean`, `Expr.lean`, `Env.lean`, `Kernel.lean`). Lean 4 has the same shape, at a much larger scale: its elaborator, unifier and tactic framework sit where steps 2–5 sit here, and its kernel in C++ (or one of the [independent checkers](lean-no-magic.md#s6)) where step 6 sits.
 
 What MiniLean leaves out, and what Lean 4 adds on top of the same pipeline ([MiniLean §3](minilean.md#s3)): implicit arguments and unification in step 3, so `Eq.{1} Nat a b` can be written `a = b`; a pattern-matching compiler in front of step 2, so `add` can be defined by equations and compiled to `Nat.rec`; and many more tactics in step 5, each one still a builder of terms for the same kind of kernel.
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to write MiniLean and to draft and revise this page, at the author's direction; the commits record this. The outputs shown are pinned in the build; the prose around them is not machine-checked. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

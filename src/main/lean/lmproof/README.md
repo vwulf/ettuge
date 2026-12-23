@@ -14,7 +14,7 @@ in Lean and checked, starting on CPU.
 | KV-cache decoding, temperature / top-k / top-p sampling | `LMProof.Decode` | tested (`lmproof-decode`, `lmproof-smol`): cache equals recompute bit for bit; greedy equals PyTorch's |
 | LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
 | The decoder over any tensor backend | `LMProof.Lower` | `Ops m T` with the kernels as the reference instance; `Lower.forward` equals the tape's logits bit for bit (`lmproof-model`). On libtorch: [`lmproof-torch`](../lmproof-torch); on XLA: [`lmproof-jax`](../lmproof-jax); as tileproof kernels: [`lmproof-tile`](../lmproof-tile). Shared check helpers: `LMProof.BackendCheck` |
-| Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
+| Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | the pick and the accuracy counts are proved (`judge_right`, `runWith_counts`); the scores are tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 | Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
 | Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
@@ -386,6 +386,23 @@ float64 (Hugging Face's float32 casts removed) into
 first `n` questions in Lean and gates on: every choice's log-likelihood within
 1e-9 of PyTorch's, the same questions right and wrong (for both `acc` and
 `acc_norm`), and the text's log-likelihood within 1e-9. CI runs the first 20.
+
+**Proved**, for the code that runs:
+
+* `argmax_largest`, `argmax_first`: the pick has the highest score, and ties go
+  to the first. So an item counts as right exactly when no choice scores higher
+  than its answer and every choice before it scores lower (`judge_right`, and
+  `judge_right_norm` for the normalised scores).
+* `runWith_counts`: the accuracies are the numbers of items judged right over
+  the number of items, and the scores come back in the items' order, though the
+  items are scored in parallel.
+
+The first needs the scores to be ranked by `<` (`Ranked`), which fails if one is
+NaN. Lean's `Float` has no laws to prove that from, so `lmproof-eval` decides it
+for every question it scores, and fails if it does not hold. Not proved: that
+the scores are right, and that sharing the context's KV cache between the
+choices gives the scores of running each choice in full. That rests on the KV
+cache, which is tested only (`lmproof-decode`).
 
 All 100 questions (399 choices), 12 minutes on the cloud container's 4 cores:
 

@@ -498,7 +498,7 @@ Result & Lean & Ax.\\
 \end{center}
 
 %=============================================================================
-\section*{Declarations}
+\section*{Tool and computational resource disclosure}
 %=============================================================================
 
 \paragraph{Code and checks.} The code is in the ettuge repository, under
@@ -508,13 +508,17 @@ package, which checks the proofs and runs every \texttt{\#guard}, and runs
 the tool against a fake speech server. Links point to one commit. The
 podcast scripts are in \texttt{src/main/podcasts}.
 
-\paragraph{Generative AI.} Claude (Anthropic), used through Claude Code,
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code,
 wrote the code, the proofs, the tests and this
 paper, following a plan agreed with the author. The author chose the
 direction (voicing the podcasts in Lean rather than Python, panels of any
 size, resuming and quotas, and a speech layer so that other providers can
 voice them) and reviewed and merged each change. The proofs cited are
 checked by Lean; the prose is not.
+The author takes responsibility for the paper's content. In line with arXiv's
+policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
+belong to humans \cite{tao26}, the AI system is acknowledged here rather than
+listed as an author.
 
 \begin{thebibliography}{99}\small
 
@@ -529,6 +533,15 @@ handlers, with fibers, channels and resource safety, and machine-checked laws.
 speech as effects in Lean.
 \newblock Draft, 2026.
 \newblock \url{https://vwulf.github.io/ettuge/FP/eleai-paper.pdf}.
+
+\bibitem{arxivpolicy} arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+
+\bibitem{tao26} T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
 
 \end{thebibliography}
 \end{document}

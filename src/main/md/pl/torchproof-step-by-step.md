@@ -14,6 +14,7 @@
 - [4. A ProofFormer backend on libtorch](#s4)
 - [5. Checkpoint: the chain to the theorems](#s5)
 - [6. What is proved and what is checked](#s6)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
@@ -184,6 +185,10 @@ One block, 64 tokens, d = 32, k = 16, h = 64, 5 runs:
 The algebra is proved, and so is the claim that the tensor program is that algebra. libtorch is trusted only to compute matrix products and softmaxes to rounding, and that trust is retested on every CI run against code whose meaning is proved. A wrong transpose in the backend, a bug in the binding, or a change in a libtorch release shows up as a failed check, not as a model quietly training on the wrong function.
 
 Next on the path: the same backend on Apple's GPU (MPS) in `Float32`. The tile language that emits Triton is now written: see [GPU Kernels with tileproof](tileproof-use-examples), where the same ProofFormer block runs as six Triton kernels, checked against this reference. The [roadmap](../Essays/lean-stack) has the rest.
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to write the Lean code and to draft and revise this page, at the author's direction; the commits record this. Lean checks the proofs; the prose around them is not machine-checked. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 ## References {#references}
 

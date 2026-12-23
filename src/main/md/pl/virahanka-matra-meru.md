@@ -20,6 +20,7 @@
 - [5½. naṣṭa and uddiṣṭa for duration metres](#s5b)
 - [6. So whose numbers are they?](#s6)
 - [7. Next](#s7)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
@@ -199,6 +200,12 @@ Reading the texts, the credit splits like this:
 
 - **Check §5½ against the *Prākṛta Paiṅgala*** itself: its row order, and its exact subtraction rule.
 - **Mādhava**: see the plan at the end of the [Piṅgala entry](pingala-read-the-verse.md#s11).
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to write the Lean development and to draft and revise this page, at the author's direction; the commits record this. Lean checks the proofs. The readings of the verses and the prose are interpretation, which Lean does not check. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 
