@@ -11,10 +11,10 @@ in Lean and checked, starting on CPU.
 | Training on CPU, checkpoint and resume | `LMProof.Train` | tested (`lmproof-train --check`): resume is bit for bit the uninterrupted run |
 | Hugging Face `tokenizer.json` (GPT-2-style byte-level BPE) | `LMProof.HfTokenizer` | round trip **proved** (`decode_encode`); ids identical to `tokenizers` on SmolLM2's (`lmproof-hf-tok`) |
 | Hugging Face Llama checkpoints (`config.json`, `model.safetensors`) | `LMProof.Hf` | tested (`lmproof-smol`): SmolLM2-135M's logits match PyTorch float64 to 2.6e-13 |
-| KV-cache decoding, temperature / top-k / top-p sampling | `LMProof.Decode` | tested (`lmproof-decode`, `lmproof-smol`): cache equals recompute bit for bit; greedy equals PyTorch's |
+| KV-cache decoding, temperature / top-k / top-p sampling | `LMProof.Decode`, `LMProof.CacheExact` | cache equals recompute bit for bit, **proved** on the code that runs (`prefill_logits`) and tested on the compiled code (`lmproof-decode`, `lmproof-smol`); tested: greedy equals PyTorch's |
 | LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
 | The decoder over any tensor backend | `LMProof.Lower` | `Ops m T` with the kernels as the reference instance; `Lower.forward` equals the tape's logits bit for bit (`lmproof-model`). On libtorch: [`lmproof-torch`](../lmproof-torch); on XLA: [`lmproof-jax`](../lmproof-jax); as tileproof kernels: [`lmproof-tile`](../lmproof-tile). Shared check helpers: `LMProof.BackendCheck` |
-| Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | the pick and the accuracy counts are proved (`judge_right`, `runWith_counts`); the scores are tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
+| Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval`, `LMProof.EvalExact` | **proved**: the pick and the accuracy counts (`judge_right`, `runWith_counts`), that sharing the context's cache gives the scores of running each choice in full (`scoreItem_eq`), and that the order of the choices does not matter without a tie (`scoreItem_shuffle`); the scores are tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 | Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
 | Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
@@ -244,7 +244,11 @@ weights load in 2.4 s; a 10-token forward pass takes about 7 s on one core.
 and values, so a new token costs one row through each layer plus attention over
 the cache. It calls the same kernels as `Model.forward` (`LMProof.Kernels`: the
 same `rmsnormRows`, `matNT`, `rotate`, `attendHead`, `swigluArr`), one row at a
-time, so its logits are **bit for bit** those of recomputing the whole sequence. `sample` is greedy at temperature 0, otherwise
+time, so its logits are **bit for bit** those of recomputing the whole sequence.
+`LMProof.CacheExact` proves this for any weights, tokens and sizes (with whole
+groups of heads): `prefill_logits`. It needs no law of `Float`, because both
+programs do the same operations on the same numbers in the same order. The
+tests below check the compiled code. `sample` is greedy at temperature 0, otherwise
 softmax at the temperature over the `topK` most likely tokens, cut to the
 smallest set reaching `topP`, drawn with a seeded generator.
 
@@ -396,13 +400,19 @@ first `n` questions in Lean and gates on: every choice's log-likelihood within
 * `runWith_counts`: the accuracies are the numbers of items judged right over
   the number of items, and the scores come back in the items' order, though the
   items are scored in parallel.
+* `scoreItem_eq` (`LMProof.EvalExact`): sharing the context's KV cache between
+  the choices gives, bit for bit, the scores of running each choice in full with
+  no cache. It rests on `prefill_logits`. `lmproof-eval` checks that the model
+  has the sizes it assumes.
+* `scoreItem_shuffle`: shuffling the choices shuffles the scores and picks the
+  same choice, unless two tie for the first place. Then the first one is
+  picked, so the order does matter.
 
 The first needs the scores to be ranked by `<` (`Ranked`), which fails if one is
 NaN. Lean's `Float` has no laws to prove that from, so `lmproof-eval` decides it
 for every question it scores, and fails if it does not hold. Not proved: that
-the scores are right, and that sharing the context's KV cache between the
-choices gives the scores of running each choice in full. That rests on the KV
-cache, which is tested only (`lmproof-decode`).
+the model's log-likelihoods are the right ones. The comparison with PyTorch
+tests that.
 
 All 100 questions (399 choices), 12 minutes on the cloud container's 4 cores:
 

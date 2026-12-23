@@ -10,7 +10,7 @@ row-major `FloatArray`s, with no tape and no gradients. Two callers use them:
 
 Because both call the same functions, a cached decode does the same floating
 point operations in the same order as the full forward pass, and their logits
-agree bit for bit (`lmproof-decode`, `lmproof-smol`).
+agree bit for bit (proved in `LMProof.CacheExact`).
 
 Part of namespace `LMProof.Model`. Core Lean only.
 -/

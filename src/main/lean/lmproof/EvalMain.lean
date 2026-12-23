@@ -13,7 +13,8 @@ The gate: every choice's log-likelihood within 1e-9 of PyTorch's, the same
 items right and wrong as PyTorch's scores give (for `acc` and `acc_norm`), and
 the text's negative log-likelihood within 1e-9. Every item's scores must also
 be ranked by `<` (no NaN), which is what the proof that the pick is right
-assumes (`Eval.judge_right`).
+assumes (`Eval.judge_right`), and the model must have the sizes that the proof
+of the shared cache assumes (`Eval.scoreItem_eq`).
 -/
 
 open LMProof LMProof.Model LMProof.Eval LMProof.Check
@@ -54,6 +55,9 @@ def main (args : List String) : IO UInt32 := do
   -- What `judge_right` assumes, decided for these scores.
   let unranked := (items.zip r.loglik).countP fun (it, ll) =>
     ll.size != it.choices.size || ll.isEmpty || !decide (Ranked ll) || !decide (Ranked (normalised it ll))
+  -- What `scoreItem_eq` assumes: whole groups of heads, and a weight for each parameter.
+  if c.nHeads % c.nKv != 0 || ps.size != c.params.size then
+    IO.println "FAIL: sizes that the proof of the shared cache does not cover"; failures := failures + 1
   let choices := items.foldl (fun s it => s + it.choices.size) 0
   IO.println s!"ARC-Easy, first {n} questions ({choices} choices) in {t1 - t0} ms: acc {fmt r.acc}, acc_norm {fmt r.accNorm} (PyTorch: {fmt (torchAcc.toFloat / n.toFloat)}, {fmt (torchNorm.toFloat / n.toFloat)})"
   IO.println s!"  log-likelihoods vs PyTorch float64: worst difference {sci worst}; items judged differently: {differ}"
