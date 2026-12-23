@@ -8,6 +8,9 @@ import LMProof.MlaLower
 import LMProofTile.Bert
 import LMProof.ClipLower
 import LMProofTile.Mamba
+import LMProofTile.DeltaNet
+import LMProofTile.Dit
+import LMProofTile.Fno
 
 /-!
 `lmproof-tile-check`: lmproof's models as tileproof kernel launches
@@ -28,7 +31,14 @@ kernels. Exits non-zero on a failure.
    leaves it out); and **CLIP** (A7): both towers of random models against
    `Clip`'s, and TinyCLIP with `LMPROOF_TILE_TINYCLIP=1`; **Mamba** (A8):
    random models against `Mamba.logits`, and Mamba-130M against PyTorch when
-   `../lmproof/.lake/mamba130m` exists.
+   `../lmproof/.lake/mamba130m` exists; **Gated DeltaNet** (A9): random
+   Qwen3.5-style models against `Qwen35.logits`, and the first 4 layers of
+   Qwen3.5-0.8B-Base against PyTorch when `../lmproof/.lake/qwen35` exists;
+   **SD3's transformer** (A10): a random 3-layer model and tiny-sd3-pipe
+   against diffusers' float64 run (velocity, 4 guided steps, loss); the
+   **FNO** (A11): a small random one against neuraloperator's float64 run
+   (The Well's 128-channel one with `LMPROOF_TILE_FNO=1`), the DFT as
+   matrix products.
 3. When `../lmproof/.lake/smollm2` exists: **SmolLM2-135M**'s logits on a
    short prompt, timed (about a minute: the interpreter is a model of the
    kernels, not a fast way to run them).
@@ -161,6 +171,33 @@ def main : IO UInt32 := do
     IO.println s!"Mamba-130M as tileproof kernels vs PyTorch float64: logits {sci e} (relative) ({(← IO.monoMsNow) - t0} ms)"
     if !(e < 1e-12) then IO.println "FAIL: Mamba-130M as tileproof kernels"; failures := failures + 1
   | none => IO.println "Mamba-130M: skipped (run ../lmproof/scripts/fetch-mamba130m.sh to fetch it)"
+  -- Gated DeltaNet (A9): random models and Qwen3.5-0.8B's first 4 layers.
+  let qwenFwd := fun (c : Qwen35.Config) (pw : Array (String × List Nat × FloatArray)) (ids : Array Nat) =>
+    let m := Std.HashMap.ofList (pw.toList.map fun (nm, _, v) => (nm, v))
+    ok (Lower.forwardQwen35 (m := Except String) c (fun nm => m.getD nm .empty) ids)
+  let worstQwen ← qwenRandom qwenFwd Lower.qwenWeights
+  IO.println s!"Gated DeltaNet (A9) as tileproof kernels vs lmproof, 6 random Qwen3.5-style models: logits {sci worstQwen} (relative)"
+  if !(worstQwen < 1e-12) then IO.println "FAIL: Gated DeltaNet as tileproof kernels"; failures := failures + 1
+  let t0 ← IO.monoMsNow
+  match ← qwen35Prefix "../lmproof" qwenFwd Lower.qwenWeights with
+  | some e =>
+    IO.println s!"Qwen3.5-0.8B-Base, first 4 layers, as tileproof kernels vs PyTorch float64: logits {sci e} (relative), {(← IO.monoMsNow) - t0} ms"
+    if !(e < 1e-12) then IO.println "FAIL: Qwen3.5 as tileproof kernels"; failures := failures + 1
+  | none => IO.println "Qwen3.5: skipped (run ../lmproof/scripts/fetch-qwen35.sh to fetch it)"
+  -- SD3's transformer (A10), against diffusers.
+  let t0 ← IO.monoMsNow
+  for (what, eV, eSm, eL) in ← ditModels "../lmproof" fun c w => pure (Tile.ditRun c w) do
+    IO.println s!"{what} as tileproof kernels vs diffusers float64: velocity {sci eV}, 4 guided Euler steps {sci eSm}, flow-matching loss {sci eL} (relative)"
+    if !(eV < 1e-12 && eSm < 1e-12 && eL < 1e-12) then IO.println s!"FAIL: {what} as tileproof kernels"; failures := failures + 1
+  IO.println s!"  ({(← IO.monoMsNow) - t0} ms)"
+  -- The FNO (A11), against neuraloperator.
+  let t0 ← IO.monoMsNow
+  let wantFno := (← IO.getEnv "LMPROOF_TILE_FNO") == some "1"
+  for (what, e) in ← fnoModels "../lmproof" Lower.fnoWeights Tile.fnoFwd (big := wantFno) do
+    IO.println s!"FNO (A11) as tileproof kernels, {what}, vs neuraloperator float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: FNO as tileproof kernels ({what})"; failures := failures + 1
+  IO.println s!"  ({(← IO.monoMsNow) - t0} ms)"
+  if !wantFno then IO.println "The Well's FNO as tileproof kernels: skipped (set LMPROOF_TILE_FNO=1)"
   -- 3: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   do

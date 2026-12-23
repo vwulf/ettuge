@@ -2,6 +2,7 @@ import LMProof.Fno
 import LMProof.Check
 import LMProof.Safetensors
 import LMProof.BackendCheck
+import LMProof.FnoLower
 
 /-!
 `lmproof-fno`: the Fourier neural operator (A11) against neuraloperator 0.3.0
@@ -16,6 +17,8 @@ non-zero on a failure.
 3. **Discretisation invariance**: a spectral convolution of a band-limited
    function sampled on a 16 × 20 grid and on a 32 × 40 grid; the coarse output
    is the fine output at the shared points.
+4. **The lowering**: `Lower.forwardFno` on the reference instances is
+   `Fno.forward`, bit for bit, on both models.
 -/
 
 open LMProof LMProof.Check LMProof.Fno
@@ -97,5 +100,21 @@ def main : IO UInt32 := do
   let eD := relDiff coarse shared
   IO.println s!"discretisation invariance: a spectral convolution of a band-limited function on 16 × 20 and on 32 × 40, at the shared points: {sci eD} (relative)"
   if !(eD < 1e-13) then IO.println "FAIL: discretisation invariance"; failures := failures + 1
+  -- 4: the lowering on the reference instances.
+  let mut exact := true
+  let wS ← BackendCheck.fnoWeightsOf smallConfig "test/fno-random.safetensors"
+  let a := Lower.referenceFnoForward smallConfig wS 16 20 (get "random.x")
+  let b := forward smallConfig wS 16 20 (get "random.x")
+  exact := exact && a.size == b.size && (Array.range a.size).all fun i => a[i]! == b[i]!
+  if ← System.FilePath.pathExists ".lake/fno/model.safetensors" then
+    let cfg ← match Lean.Json.parse (← IO.FS.readFile ".lake/fno/config.json") >>= ofWell with
+      | .ok c => pure c
+      | .error err => throw (IO.userError err)
+    let wt ← BackendCheck.fnoWeightsOf cfg ".lake/fno/model.safetensors" "model."
+    let a := Lower.referenceFnoForward cfg wt 32 48 (get "trl.x")
+    let b := forward cfg wt 32 48 (get "trl.x")
+    exact := exact && a.size == b.size && (Array.range a.size).all fun i => a[i]! == b[i]!
+  IO.println s!"the lowering (Lower.forwardFno) on the reference instances vs Fno.forward, bit for bit: {exact}"
+  if !exact then IO.println "FAIL: FNO lowering"; failures := failures + 1
   if failures == 0 then IO.println "all FNO checks pass" else IO.println s!"{failures} failures"
   return if failures == 0 then 0 else 1
