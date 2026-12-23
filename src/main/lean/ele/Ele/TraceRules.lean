@@ -118,14 +118,6 @@ than the model knows of. -/
 def sameResponse (sent : Http.Response) (status : Nat) (body : String) (headers : List (String × String)) : Bool :=
   status == sent.status && body == Lines.decode sent.body.toUTF8 && sent.headers.all headers.contains
 
-/-- The first line of `bs` and the rest, if it has a line feed. -/
-def firstLine (bs : List UInt8) : Option (String × List UInt8) :=
-  match bs.span (· != 10) with
-  | (l, _ :: rest) =>
-    let l := if l.getLast? = some 13 then l.dropLast else l
-    some (Lines.decode ⟨l.toArray⟩, rest)
-  | (_, []) => none
-
 /-- The real `Http` handler against a server that answers a request `r` with
 `f r`. -/
 def httpRule (f : Http.Request → Answer) (w : Web) (_ : Nat) (o o' : Http.Op) (x : Http.Ret o') : Option (Web × Http.Ret o) :=
@@ -145,7 +137,7 @@ def httpRule (f : Http.Request → Answer) (w : Web) (_ : Nat) (o o' : Http.Op) 
     match x, a.response with
     | .ok y, some sent =>
       if Http.ok sent.status ∧ y.status = sent.status ∧ sent.headers.all y.headers.contains ∧ !w.used.contains y.stream.id then
-        some ({ open_ := (y.stream.id, { rest := sent.body.toUTF8.toList, ending := a.ending }) :: w.open_,
+        some ({ open_ := (y.stream.id, { rest := sent.body.toUTF8.data.toList, ending := a.ending }) :: w.open_,
                 used := y.stream.id :: w.used }, x)
       else none
     | .error (.status c b h), some sent =>
@@ -161,11 +153,11 @@ def httpRule (f : Http.Request → Answer) (w : Web) (_ : Nat) (o o' : Http.Op) 
     | none => if x matches .ok none then some (w, x) else none
     | some st =>
       if st.lines = some false then none else
-      match firstLine st.rest, st.ending, x with
-      | some (l, rest), _, .ok (some got) => if got == l then some (put s.id { st with rest, lines := some true }, x) else none
+      match Http.cutLine st.rest, st.ending, x with
+      | some (l, rest), _, .ok (some got) => if got == Http.lineText l then some (put s.id { st with rest, lines := some true }, x) else none
       -- The last line may lack its line feed; what comes before a break is not known to be a line.
       | none, .whole, .ok (some got) =>
-        if !st.rest.isEmpty ∧ got == (firstLine (st.rest ++ [10])).elim "" (·.1) then some (put s.id { st with rest := [], lines := some true }, x) else none
+        if !st.rest.isEmpty ∧ got == Http.lineText st.rest then some (put s.id { st with rest := [], lines := some true }, x) else none
       | none, .whole, .ok none => if st.rest.isEmpty then some (w, x) else none
       | none, .cut, .error (.transport _) => some (w, x)
       | _, _, _ => none
@@ -178,7 +170,7 @@ def httpRule (f : Http.Request → Answer) (w : Web) (_ : Nat) (o o' : Http.Op) 
       if st.lines = some true then none else
       match x with
       | .ok (some b) =>
-        if b.size > 0 ∧ b.toList.isPrefixOf st.rest then
+        if b.size > 0 ∧ b.data.toList.isPrefixOf st.rest then
           some (put s.id { st with rest := st.rest.drop b.size, lines := some false }, x) else none
       | .ok none => if st.rest.isEmpty ∧ st.ending = .whole then some (w, x) else none
       | .error (.transport _) => if st.rest.isEmpty ∧ st.ending = .cut then some (w, x) else none

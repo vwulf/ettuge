@@ -279,43 +279,54 @@ def bodyLines (body : String) : List String :=
   | "" :: rest => rest.reverse
   | _ => ls
 
-/-- The first line of a body, with its line ending, and the rest; `none`
-once the body is used up. -/
-def takeLine (body : String) : Option (String × String) :=
-  if body.isEmpty then none
-  else match body.splitOn "\n" with
-    | [l] => some (l, "")
-    | l :: rest => some (l ++ "\n", "\n".intercalate rest)
-    | [] => none
+/-- The text of a line's bytes, without the carriage return that may end it. -/
+def lineText (l : List UInt8) : String :=
+  Lines.decode ⟨(if l.getLast? = some 13 then l.dropLast else l).toArray⟩
 
-/-- A line without its line ending. -/
-def chompLine (l : String) : String :=
-  let l := if l.endsWith "\n" then (l.dropEnd 1).toString else l
-  if l.endsWith "\r" then (l.dropEnd 1).toString else l
+/-- The bytes of the first line and those after its line feed, if there is one. -/
+def cutLine : List UInt8 → Option (List UInt8 × List UInt8)
+  | [] => none
+  | b :: bs => if b = Lines.lf then some ([], bs) else (cutLine bs).map fun (l, rest) => (b :: l, rest)
+
+/-- The state of the pure handler: the next stream's number, and for each open
+stream the bytes not yet read. -/
+structure Served where
+  next  : Nat := 0
+  open_ : List (Nat × List UInt8) := []
+
+/-- `id` has `rest` left. -/
+def Served.put (st : Served) (id : Nat) (rest : List UInt8) : Served :=
+  { st with open_ := (id, rest) :: st.open_.filter (·.1 != id) }
+
+/-- One operation of the pure handler. -/
+def Served.step (f : Request → Except HttpError Response) (st : Served) : (o : Http.Op) → Served × Http.Ret o
+  -- Any status is an answer here, as with `io`; `attempt` checks it.
+  | .send req => (st, f req)
+  | .openStream req => match check (f req) with
+    | .ok resp => ({ next := st.next + 1, open_ := (st.next, resp.body.toUTF8.data.toList) :: st.open_ },
+        .ok { stream := ⟨st.next⟩, status := resp.status, headers := resp.headers })
+    | .error e => (st, .error e)
+  | .next s => match st.open_.lookup s.id with
+    | none | some [] => (st, .ok none)
+    | some (b :: bs) => match cutLine (b :: bs) with
+      | some (l, rest) => (st.put s.id rest, .ok (some (lineText l)))
+      | none => (st.put s.id [], .ok (some (lineText (b :: bs))))
+  | .read s => match st.open_.lookup s.id with
+    | none | some [] => (st, .ok none)
+    | some (b :: bs) => match cutLine (b :: bs) with
+      | some (l, _) => (st.put s.id ((b :: bs).drop (l.length + 1)), .ok (some ⟨((b :: bs).take (l.length + 1)).toArray⟩))
+      | none => (st.put s.id [], .ok (some ⟨(b :: bs).toArray⟩))
+  | .close s => ({ st with open_ := st.open_.filter (·.1 != s.id) }, ())
 
 /-- Answer every request with `f`: a pure, deterministic handler for tests.
 A stream reads the body that `f` gives: one line per `next`, and one line,
-with its line ending, per `read`, so a test sees a body in several chunks. -/
+with its line ending, per `read`, so a test sees a body in several chunks.
+`Ele.Trace.served_follows` proves that it obeys the rule the real handler is
+tested against. -/
 def runWith [Remove Http es es'] (f : Request → Except HttpError Response) (x : Pending es α) :
     Pending es' α :=
   Pending.handleS (e := Http) (fun _ a => .pure a)
-    (fun (st : Nat × List (Nat × String)) o k =>
-      let take (s : StreamId) : Option String × (Nat × List (Nat × String)) :=
-        match (st.2.lookup s.id).bind takeLine with
-        | some (l, rest) => (some l, (st.1, st.2.map fun p => if p.1 == s.id then (p.1, rest) else p))
-        | none => (none, st)
-      match o with
-      -- Any status is an answer here, as with `io`; `attempt` checks it.
-      | .send req => k st (f req)
-      | .openStream req =>
-        match check (f req) with
-        | .ok resp => k (st.1 + 1, (st.1, resp.body) :: st.2)
-            (.ok { stream := ⟨st.1⟩, status := resp.status, headers := resp.headers })
-        | .error e => k st (.error e)
-      | .next s => let (l, st') := take s; k st' (.ok (l.map chompLine))
-      | .read s => let (l, st') := take s; k st' (.ok (l.map String.toUTF8))
-      | .close s => k (st.1, st.2.filter (·.1 != s.id)) ())
-    (0, []) x
+    (fun (st : Served) o k => let (st', x) := st.step f o; k st' x) {} x
 
 /-! ## The real handler
 
@@ -561,8 +572,10 @@ def perform (transport : Transport) (req : Request) : IO (Except HttpError Respo
 failure is only the transfer being cut short, and like any other operation
 this one ends without an answer. -/
 private def unlessStopped {β : Type} (r : Except HttpError β) : IO (Except HttpError β) := do
-  if r matches .error _ then if ← Interrupt.requested then throw Interrupt.stopped
-  return r
+  -- The transfer is cut short only after the token is cancelled, so looking now is not too early.
+  match Interrupt.report (← Interrupt.requested) r with
+  | some r => return r
+  | none => throw Interrupt.stopped
 
 /-- The `Exec` handler for `Http`: perform requests for real, over
 `streams`' transport, keeping open streams in `streams`. -/

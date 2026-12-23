@@ -167,21 +167,42 @@ def Ctx.enter (ctx : Ctx) (id parent : Nat) : IO Std.CancellationToken := do
   if stopped then stop.cancel
   pure stop
 
-/-- Wait for the fibers `ids`. One that has ended is no longer entered. One
-that has only just been entered may have no task yet, if it told its id to
-others before its parent had written the task down: look again. (The main
-fiber, 0, never has one: it cannot end before the others, so nobody can wait
-for it.) -/
+/-- What `join` does about a fiber, from its entry. -/
+inductive Look where
+  /-- It has ended, or never was: go on. -/
+  | over
+  /-- Wait for its task. -/
+  | wait (t : Task (Except IO.Error Unit))
+  /-- It has only just been entered, and told its id to others before its
+  parent had written its task down: look again. -/
+  | again
+
+def look : Option Entry → Look
+  | none => .over
+  | some { task := some t, .. } => .wait t
+  | some { task := none, .. } => .again
+
+/-- **`join` goes on only past a fiber that is not entered**, which is one that
+has ended: a fiber is entered before it starts, and leaves at its end. -/
+theorem look_over (m : Std.HashMap Nat Entry) (id : Nat) : look m[id]? = .over ↔ id ∉ m := by
+  rw [Std.HashMap.mem_iff_isSome_getElem?]
+  cases h : m[id]? with
+  | none => simp [look]
+  | some e => obtain ⟨_, _, _, t⟩ := e; cases t <;> simp [look]
+
+/-- Wait for the fibers `ids`. The main fiber, 0, cannot end before the others
+do, so nobody can wait for it: that is an error, not a wait that is over. -/
 partial def Ctx.join (ctx : Ctx) (ids : List Nat) : IO Unit := do
   for id in ids do
-    match (← ctx.fibers.get)[id]? with
-    | some { task := some t, .. } => match ← Interrupt.wait t with
+    if id = 0 then throw (IO.userError "join: a fiber cannot wait for the main fiber")
+    match look (← ctx.fibers.get)[id]? with
+    | .over => pure ()
+    | .wait t => match ← Interrupt.wait t with
       | .ok _ => pure ()
       | .error e => throw e
-    | some _ => if id != 0 then
-        Interrupt.sleep 1
-        ctx.join [id]
-    | none => pure ()
+    | .again =>
+      Interrupt.sleep 1
+      ctx.join [id]
 
 /-- Stop the fibers `ids` and all their descendants. -/
 def Ctx.interrupt (ctx : Ctx) (ids : List Nat) : IO Unit := do
