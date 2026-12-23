@@ -21,4 +21,16 @@ import LMProof.Vit
 import LMProof.VitLower
 import LMProof.Clip
 import LMProof.ClipLower
+import LMProof.MambaLower
 import LMProof.Mamba
+import LMProof.DeltaNet
+import LMProof.Qwen35
+import LMProof.Qwen35Lower
+import LMProof.Dit
+import LMProof.DitLower
+import LMProof.Fno
+import LMProof.FnoLower
+import LMProof.Egnn
+import LMProof.EgnnLower
+import LMProof.Evoformer
+import LMProof.EvoformerLower

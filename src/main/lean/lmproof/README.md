@@ -19,11 +19,16 @@ in Lean and checked, starting on CPU.
 | Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 | Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit`, `LMProof.VitLower` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
-| BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 | CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip`, `LMProof.ClipLower` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
-| Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
-| CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
 | Mamba (Roadmap 6, A8): selective state space, causal convolution, constant-state decoding | `LMProof.Mamba` | the parallel (divide and conquer) scan equals the sequential recurrence, **proved** over any commutative semiring (`scanDC_states`, from `comb_assoc`); tested (`lmproof-mamba`): exact on integers, 1e-15 on Float, and Mamba-130M's logits match PyTorch float64 to 1e-14 with both scans, token-by-token decoding bit for bit, 8 greedy tokens the same |
+| Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers`; lowered to libtorch, XLA and tileproof (chunked kernels), its first 4 layers within 2.2e-15 of PyTorch on each |
+| Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32; on libtorch, XLA and tileproof (`LMProof.DitLower`) to 1e-14, and trained on libtorch's autograd |
+| Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16; on libtorch (real FFT), XLA and tileproof (`LMProof.FnoLower`) to 2.4e-15 |
+| Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers` |
+| Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32 |
+| Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16 |
+| E(n)-equivariant graph network (Roadmap 6, A12): messages from features and squared distances, points moved along differences, virtual nodes (VN-EGNN), owkin's binding-site model | `LMProof.Egnn` | E(n) equivariance **proved** over any field for any orthogonal map and shift, for a VN-EGNN of any depth and any message, weight and update functions (`conv_equivariant`, `run_equivariant`); tested (`lmproof-egnn`): E(3) equivariance in Float to 2.5e-15, and owkin's trained VN-EGNN matches owkin's code float64 to 8.1e-15 |
+| Evoformer (Roadmap 6, A13), as ESMFold's folding trunk: residue attention with a pair bias, sequence to pair, triangle multiplicative updates (outgoing, incoming), triangle attention (starting, ending node), transitions | `LMProof.Evoformer` | independence of the residues' order **proved** over any commutative ring for any block of pointwise steps and sums over the residues (`sumL_perm`, `run_perm`); tested (`lmproof-evoformer`): ESMFold's first trunk block matches transformers float64 to 4.4e-15, and relabelling the residues reorders the output to 1.2e-15 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -694,9 +699,7 @@ instance both towers equal `Clip`'s bit for bit.
 | libtorch | 6.1e-16, 9.8e-16 | 1.1e-15, 7.8e-16, 8.5e-16, 2.4e-13; captions right |
 | XLA (CPU) | 5.1e-16, 6.1e-16 | 9.7e-16, 9.7e-16, 4.2e-16, 7.6e-13; captions right |
 | tileproof (interpreter) | 6.2e-16, 5.9e-16 | 7.7e-16, 1.3e-15, 1.1e-15, 7.6e-13; captions right (about 40 min, so run by hand) |
-
 ## Mamba (Roadmap 6, A8)
-
 `LMProof.Mamba` is Mamba as Hugging Face's `MambaForCausalLM` computes it:
 RMSNorm, the mixer and a residual per layer, with no attention. The mixer
 splits each token into `x` and a gate `z`, runs a causal depthwise
@@ -704,7 +707,6 @@ convolution and SiLU over `x`, makes an input-dependent step size `Δ` and
 `B`, `C` from it, and runs for every channel and state the recurrence
 `h_t = exp(Δ_t A) h_{t−1} + Δ_t B_t x_t`, read out by `C_t` plus a skip `D x_t`,
 gated by `SiLU(z)`.
-
 **The parallel scan equals the recurrence, proved.** A step `h ↦ a·h + b`
 is the pair `(a, b)`; two steps compose to `(a₁a₂, a₂b₁ + b₂)`, which is
 associative (`comb_assoc`). `scanDC` scans each half of the sequence on its
@@ -712,11 +714,9 @@ own and composes the left half's total onto the right half's prefixes, the
 shape of a parallel scan on hardware. `scanDC_states` proves its states are
 exactly the step-by-step recurrence's (`seqScan`), over any commutative
 semiring, in core Lean.
-
 `stepDecode` runs the model one token at a time, keeping only each layer's
 last three convolution inputs and its `1536 × 16` state: Mamba's
 constant-memory decoding, the counterpart of a KV cache that does not grow.
-
 The checkpoint is [Mamba-130M](https://huggingface.co/state-spaces/mamba-130m-hf)
 (`state-spaces/mamba-130m-hf`, revision `1e76775`, Apache 2.0 as
 `state-spaces/mamba-130m`: 24 layers, 768 wide, state 16, trained on the
@@ -724,7 +724,6 @@ Pile, 517 MB). Its GPT-NeoX tokenizer loads through `HfTokenizer` unchanged.
 Hugging Face's Mamba casts to float32 even in a float64 model (`.float()` in
 the scan, RMSNorm, `residual_in_fp32`), so `scripts/make-mamba-fixtures.py`
 keeps float64 through all three for a true float64 reference.
-
 | Check (`lmproof-mamba`) | Result |
 | --- | --- |
 | parallel scan vs recurrence, 300 random recurrences | equal on integers; 1.1e-15 relative on Float |
@@ -733,5 +732,386 @@ keeps float64 through all three for a true float64 reference.
 | the same with the parallel scan | 1.4e-14 |
 | token by token with the constant-size state | the whole-sequence logits, bit for bit |
 | 8 greedy tokens | " a good example of a theorem that is" (the same) |
-
 A forward pass of 7 tokens takes 4.5 s on one core.
+
+### Mamba on the three frameworks
+
+`LMProof.MambaLower` writes `Mamba.logits` once over `Ops`, `EncOps.bias`,
+`MlaOps.narrow` and `MambaOps` (`conv`, `silu`, `softplus`, `scan`); the
+reference instance is `Mamba.logits` bit for bit (`lmproof-mamba`). Each
+backend picks its own scan order, which only moves the rounding:
+
+| Backend | The scan | 6 random models | Mamba-130M vs PyTorch float64 |
+| --- | --- | --- | --- |
+| libtorch | log-depth doubling over the whole `n × di × N` state | 1.2e-15 | 4.5e-15 |
+| XLA | the same, traced to StableHLO | 1.3e-15 | 6.5e-15 |
+| tileproof | chunked (`TileProof.Ssm`: local scans, totals, fix-up) | 1.0e-15 | 5.0e-15 (about 2 min) |
+
+## Gated DeltaNet (Roadmap 6, A9)
+
+Linear attention keeps a `dk × dv` state per head instead of a cache that
+grows. The gated delta rule updates it per token,
+`S_t = (I − β k kᵀ) · e^g S_{t−1} + β k vᵀ`, and reads it out with the
+query, `o_t = S_tᵀ q`: the state decays by `e^g` and moves its prediction for
+`k` a fraction `β` of the way to `v`.
+
+**The chunked form equals the recurrent form, proved.** A step is affine in
+the state, `S ↦ A S + B`, but `A` is a matrix, so steps do not commute as
+Mamba's scalars do. `LMProof.DeltaNet` proves the result for any `R` acting
+on `M` with the laws of a module (`Lawful`). Steps compose associatively
+(`comb_assoc`). `chunked` cuts the sequence into chunks: each chunk's prefix
+maps and total use only that chunk's steps, and only the totals pass from
+chunk to chunk. `chunked_eq` proves its states are exactly the recurrence's.
+Core Lean; the axioms are `propext` and `Quot.sound`.
+
+`LMProof.Qwen35` is Qwen3.5's text model as Hugging Face's
+`Qwen3_5ForCausalLM` computes it. Three of every four layers are Gated
+DeltaNet:
+
+- a causal convolution and SiLU over `q, k, v`, and L2-normalised heads;
+- `β = σ(b)` and `g = −exp(A_log) · softplus(a + dt_bias)`;
+- per-head RMSNorm gated by `SiLU(z)`.
+
+The fourth is attention with RMSNorm on each query and key head, RoPE on a
+quarter of each head, and an output gate `σ(gate)`. `stepDecode` runs the
+model one token at a time. Each DeltaNet layer keeps a constant-size state
+(its convolution window and one matrix per head); each attention layer keeps
+a KV cache.
+
+The checkpoint is [Qwen3.5-0.8B-Base](https://huggingface.co/Qwen/Qwen3.5-0.8B-Base)
+(revision `dc7cdfe`, Apache 2.0): 24 layers, 1024 wide, 1.7 GB of bfloat16.
+Only the text model is read, not the vision tower. In float64 it takes about
+9 GB here.
+
+Qwen's tokenizer uses a different pre-tokenizer regex from GPT-2's.
+`HfTokenizer` now has it (`qwenLens`: letters with marks, one digit at a
+time, newlines kept with punctuation) and picks it from `tokenizer.json`.
+`LMProof.Unicode` gains the mark table. The round-trip theorem is unchanged.
+
+Hugging Face's code casts to float32 in its norms, rotary tables and both
+delta-rule implementations. `scripts/make-qwen35-fixtures.py` patches those
+casts out, so the reference is true float64.
+
+| Check (`lmproof-deltanet`, `lmproof-hf-tok`) | Result |
+| --- | --- |
+| chunked vs recurrent, 200 random sequences of matrix steps | equal on integers; 3.7e-16 relative on Float |
+| the rule, one head: chunked (dense steps) vs token by token (rank-one updates) | 1.7e-15 |
+| Qwen's tokenizer: 20 texts and the two corpus files (28,457 tokens) | ids identical to `tokenizers` 0.23.3 |
+| Qwen3.5-0.8B-Base, 5 tokens: logits at 338 entries, log-sum-exp | 4.5e-15 relative, 2.5e-14 |
+| layer 0 with the chunked rule (chunks of 3) | 7.3e-16 |
+| token by token, constant-size DeltaNet states and KV caches | the whole-sequence logits, bit for bit |
+| 8 greedy tokens | " a powerful tool for verifying the correctness of" (the same) |
+
+A forward pass of 5 tokens takes 18 s on one core; the 13 decoding steps take 48 s.
+
+### Gated DeltaNet on the three frameworks
+
+`LMProof.Qwen35Lower` writes `Qwen35.logits` once over `Ops`, `MlaOps`
+(`narrow`, `concat`, `ropeWith`), `VitOps.view`, `MambaOps` (`conv`, `silu`)
+and `DeltaOps` (`l2norm`, `sigmoidMul`, and `delta`, the rule on every value
+head). `qwenWeights` prepares the weights on the host (`1 + w` for the shifted
+norms, a zero convolution bias). The reference instance is `Qwen35.logits`
+bit for bit, on random models and on the whole Qwen3.5-0.8B-Base
+(`lmproof-deltanet`).
+
+A backend groups the rule's steps as it likes; only the rounding moves.
+libtorch and XLA compose the steps as affine maps by a log-depth doubling
+scan (regrouping by `comb_assoc`). tileproof runs `DeltaNet.chunked`'s
+shape: each chunk from zero with its prefix maps, the totals in order, then a
+fix-up.
+
+The whole model in float64 does not fit twice in memory, so the backends check
+its first 4 layers (3 Gated DeltaNet, 1 gated attention), then the final norm
+and the head, against PyTorch float64 on the same truncated model
+(`test/qwen35-4layers.safetensors`, `make-qwen35-fixtures.py prefix`).
+`Safetensors.load` can decode only the tensors it is asked for.
+
+| Backend | The rule | 6 random models | Qwen3.5-0.8B-Base, 4 layers, vs PyTorch float64 |
+| --- | --- | --- | --- |
+| lmproof (reference instance) | token by token | bit for bit | 3.4e-15 |
+| libtorch | doubling scan of affine steps, batched `matmul` | 8.5e-15 | 1.3e-15 |
+| XLA | the same, traced to StableHLO | 2.6e-15 | 1.9e-15 |
+| tileproof | chunked (`TileProof.Delta`: chunks from zero, carry, fix-up) | 1.7e-14 | 2.2e-15 (about 5 min) |
+
+## Diffusion transformer with flow matching (Roadmap 6, A10)
+
+Flow matching joins a data point `x₀` to noise `ε` by the straight path
+`x_σ = (1 − σ) x₀ + σ ε`, whose velocity is `ε − x₀` all along it. A model
+learns that velocity (the loss `‖v(x_σ, σ) − (ε − x₀)‖²`, `fmLoss`), and
+sampling runs the learned field from noise at `σ = 1` to `σ = 0` with Euler
+steps `x ← x + (σ' − σ) v(x, σ)`, diffusers' `FlowMatchEulerDiscreteScheduler`.
+
+**The sampler step is the Euler step of the field, proved exact on the
+path.** `Dit.sample` is written once, generic in the state and the field, and
+the Float sampler is that same function. Over any commutative ring, one Euler
+step along the exact velocity lands on the path between any two noise levels
+(`euler_on_path`). So for any schedule the sampler ends on the path
+(`sample_exact`), and from pure noise it reaches `x₀` itself
+(`sample_exact_to_data`). Euler's method makes no error on a straight line;
+a learned field is only as good as its fit. Core Lean (`grind`).
+
+`Dit.forward` is diffusers' `SD3Transformer2DModel`, the multimodal DiT of
+Stable Diffusion 3:
+
+- `p × p` patches embedded linearly, plus 2-D sine-cosine position
+  embeddings cropped from the centre of a larger table;
+- a conditioning vector from the timestep's sinusoidal embedding and the
+  pooled text embedding, each through an MLP;
+- blocks that run image and text tokens with their own weights through one
+  joint attention;
+- adaLN-Zero: unweighted LayerNorms shifted and scaled, and residual branches
+  gated, by linear maps of `SiLU(c)`; the last block reads the text but does
+  not update it;
+- an adaptive LayerNorm, a linear map, and patches back to a latent.
+
+`guided` is classifier-free guidance, `v_u + g (v_c − v_u)`. `schedule`
+reproduces the scheduler's noise levels, including its quirk of shifting the
+lowest level twice.
+
+No small trained SD3 transformer is published in diffusers' format. The
+checkpoint is the transformer of
+[hf-internal-testing/tiny-sd3-pipe](https://huggingface.co/hf-internal-testing/tiny-sd3-pipe)
+(revision `309fbef`), the random-weight pipeline diffusers tests its SD3 code
+against. It has one layer, which is the last, context-free kind. So
+`scripts/make-dit-fixtures.py` also saves a 3-layer random model
+(`test/sd3-random.safetensors`, 140 KB, patch 2) that has two full joint
+blocks. diffusers computes the timestep embedding in float32; the fixture
+script patches it to float64.
+
+| Check (`lmproof-dit`) | Result |
+| --- | --- |
+| the schedule, 4 steps, shift 3 | diffusers' float32 sigmas to 2.2e-8 |
+| the sampler along the exact field, 1 to 8 steps | `x₀` to 2.2e-16 (exact over rings) |
+| random 3-layer SD3 transformer: velocity, 4 guided Euler steps, loss at σ = 0.3 | 8.5e-16, 8.2e-15, 7.3e-16 relative |
+| tiny-sd3-pipe's transformer: the same | 4.4e-16, 5.3e-16, 6.4e-16 |
+
+### DiT on the three frameworks
+
+`LMProof.DitLower` writes `Dit.forward` and `Dit.guided` once over `Ops`,
+`EncOps` (`bias`, `attentionBi`), `MlaOps` (`narrow`, `transpose`),
+`VitOps`, `MambaOps.silu`, and three more operations, `DitOps`: `modulate`
+(adaLN), `gated` (the gated residual) and `geluTanh`. Patches, the position
+crop and the two halves of the joint attention are gathers and views. The
+timestep's embedding is made on the host, and the sampler stays there:
+`Dit.sampleM`, the sampler with the backend's field in `IO`, is `Dit.sample`
+when the field is pure (`sampleM_pure`). The reference instance is
+`Dit.forward` bit for bit (`lmproof-dit`).
+
+| Backend | `DitOps` | random 3-layer SD3: velocity, 4 guided steps, loss | tiny-sd3-pipe: the same |
+| --- | --- | --- | --- |
+| lmproof (reference instance) | `Dit.modulate`, `Dit.gated` | bit for bit | bit for bit |
+| libtorch | `layer_norm` with no weights, broadcasts, `gelu(approximate="tanh")` | 8.5e-16, 6.6e-15, 2.9e-16 | 3.5e-16, 3.3e-16, 6.4e-16 |
+| XLA | `reduce`, `rsqrt`, StableHLO's `tanh` | 8.5e-16, 6.9e-15, 2.9e-16 | 4.4e-16, 4.0e-16, 6.4e-16 |
+| tileproof | `TileProof.Dit.modulate`, `Ssm.addMulRow`, `TileProof.Dit.geluTanh` | 8.5e-16, 7.8e-15, 5.8e-16 | 4.4e-16, 4.0e-16, 6.4e-16 (2.3 s for both) |
+
+All against diffusers float64, relative.
+
+**Training the field, on libtorch's autograd** (`lmproof-torch-check`). The
+lowering keeps torch's graph, so `backward` on the flow-matching loss gives
+every weight's gradient. On the random 3-layer model at the usual scale (the
+fixture's weights over 4), 4 latents at noise levels 0.2 to 0.8: the
+gradient matches 5-point finite differences of the Lean `Dit.forward` to
+8.8e-12 (24 weights over every kind of tensor, relative to the largest), and
+100 steps of SGD take the loss from 1.03 to 0.30. This checks training on one
+framework; lmproof has no gradient of its own for the DiT (no VJPs written,
+unlike A1).
+
+Not done yet: a VAE to turn latents into pixels, and gradients on XLA and
+tileproof.
+
+## Fourier neural operator (Roadmap 6, A11)
+
+A Fourier neural operator maps a function to a function. A pointwise MLP
+lifts the input channels to `width`. Then come blocks of a **spectral
+convolution**: transform to Fourier space, keep only the lowest modes,
+multiply each kept mode by its own `width × width` complex matrix, and
+transform back. Each block adds a pointwise linear skip, with GELU between
+blocks. A pointwise MLP projects to the output channels. `Fno.forward` is
+neuraloperator 0.3.0's `FNO` in 2-D, the version The Well trained with:
+`rfftn` and `irfftn` with `norm="forward"`, the row frequencies
+`−m₁/2 … m₁/2 − 1` and the column frequencies `0 … m₂/2` kept, and the spectral
+bias added after the inverse. The transforms are written as sums over the grid
+for the kept modes only, columns then rows, so the cost is the grid times the
+modes. There is no FFT.
+
+**Discretisation invariance is proved.** `norm="forward"` makes the
+coefficients the function's own, not the grid's. Over any field with a
+primitive `N`-th root of unity `ω` (in ℂ, `ω = e^{2πi/N}`), the `N` samples of
+`Σ_{k<K} c_k ω^{kn}` have coefficients `c_k` for every `N ≥ K`
+(`coef_sample`). It follows from the roots-of-unity sum `geom_root` with
+exchanged finite sums. So a spectral layer maps the samples of a band-limited
+function on any fine enough grid to the samples of one function, the one with
+coefficients `w_k c_k` (`spectral_sample`). The layer is an operator on
+functions, not on grids. The proof is core Lean with `grind` over
+`Lean.Grind.Field`. Its axioms are `propext`, `Classical.choice` and
+`Quot.sound`. It is stated in one dimension with nonnegative frequencies; the
+2-D layer is that one applied along each axis.
+
+The checkpoint is
+[polymathic-ai/FNO-turbulent_radiative_layer_2D](https://huggingface.co/polymathic-ai/FNO-turbulent_radiative_layer_2D)
+(revision `49357c8`). It is trained on The Well's 2-D turbulent radiative
+layer: 16 input channels (4 time steps of 4 fields), 4 outputs, 4 blocks of
+128 channels, 16 × 16 modes. The model card gives no licence. It was trained
+on 128 × 384 grids; the check runs it on 32 × 48, which an FNO allows, on
+random inputs, as The Well's data files are gigabytes of HDF5.
+`scripts/make-fno-fixtures.py` also saves a small random FNO
+(`test/fno-random.safetensors`, 80 KB). neuraloperator builds the spectral
+output in complex64 whatever the input dtype, so the script makes it
+complex128.
+
+| Check (`lmproof-fno`) | Result |
+| --- | --- |
+| a random FNO (3 blocks of 8 channels, 6 × 6 modes), 16 × 20 grid | 1.3e-15 relative |
+| The Well's FNO, 32 × 48 grid | 2.2e-15 relative; 15 s |
+| a band-limited function's spectral convolution on 16 × 20 and on 32 × 40, at the shared points | 3.8e-16 relative |
+
+### FNO on the three frameworks
+
+`LMProof.FnoLower` writes `Fno.forward` once over `Ops` (`linear`, `add`),
+`EncOps` (`bias`, `gelu`), `MlaOps.transpose`, and one more operation,
+`FnoOps.spectral`. Activations are points × channels, so every 1 × 1
+convolution is a `linear`. `fnoWeights` prepares the weights on the host: the
+1 × 1 weights as matrices, and the spectral bias split by block. The
+reference instance is `Fno.forward` bit for bit (`lmproof-fno`).
+
+| Backend | The spectral convolution | random FNO, 16 × 20 | The Well's FNO, 32 × 48 |
+| --- | --- | --- | --- |
+| lmproof (reference instance) | sums over the grid for the kept modes | bit for bit | bit for bit |
+| libtorch | `rfftn`, `index_select` and `narrow` of the kept modes, `einsum`, `irfftn` | 9.4e-16 | 1.9e-15 |
+| XLA | `dot_general`s with the DFT's matrices for the kept modes, the contraction batched over modes | 1.2e-15 | 2.4e-15 |
+| tileproof | `Examples.matmul` with the same matrices, one product per mode | 1.3e-15 | 2.0e-15 (15 min, `LMPROOF_TILE_FNO=1`; CI runs the random one) |
+
+All against neuraloperator float64, relative. libtorch uses a real FFT. XLA
+and tileproof use the DFT as matrices; StableHLO's `fft` would need complex
+types, which the tracer does not have yet.
+
+## E(n)-equivariant graph network (Roadmap 6, A12)
+
+An EGNN passes messages over a graph of points, each with features and a
+position. A message depends on the two features and the squared distance
+between the points. Each point moves along its differences to its
+neighbours, each weighted by a function of the message. The features update
+from the messages. A VN-EGNN adds a few **virtual nodes** with positions of
+their own. Each layer passes messages atoms → atoms, atoms → virtual nodes,
+then virtual nodes → atoms. `Egnn.forward` is owkin's VN-EGNN as
+`torch_geometric` runs it: a graph-wide LayerNorm of the features at each end
+of the edges, the distance (not squared) into the message MLP, `CoorsNorm` (the
+unit direction times a learnt scale), mean aggregation and a residual.
+
+**E(n) equivariance is proved.** Over any field, take any orthogonal `Q`
+(`QᵀQ = 1`, so rotations and reflections) and any shift `t`. Moving every
+input point by `x ↦ Q x + t` leaves every message unchanged and moves every
+output point by the same map (`conv_equivariant`). This holds whatever the
+message, weight and update functions are, provided they see the positions
+only through squared distances. The orthogonal map keeps lengths
+(`sqNorm_act`) and commutes with the weighted sums (`act_sum`). So a
+VN-EGNN of any depth is equivariant (`run_equivariant`): rotate, reflect or
+shift a protein and the features stay put while the virtual nodes move with
+it. The proof is core Lean with `grind` over `Lean.Grind.Field`. Its axioms
+are `propext`, `Classical.choice` and `Quot.sound`. The proof does not cover
+Float rounding. The square root, `max(‖v‖, ε)` and the LayerNorm sit inside
+the functions, so the proof covers them as they are.
+
+The checkpoint is
+[owkin/apholo8-egnn](https://huggingface.co/owkin/apholo8-egnn) (revision
+`aebac72`, MIT). It is trained on scPDB and CryptoBench to find protein binding
+sites: 5 layers, 100 features, 8 virtual nodes that end on the pockets.
+Its input is a residue's Cα position (divided by 5, as owkin's predictor
+does) plus 2581 features: ESM-2 3B's 2560 and a one-hot residue type.
+The check runs it on a made-up protein of 32 residues: a noisy α-helix,
+random residue types and random stand-ins for the ESM-2 embeddings, which
+would need a 3B-parameter model. The graph has each residue's 10 nearest
+residues within 10 Å, and joins all residues both ways to 8 virtual nodes
+on a Fibonacci sphere. `scripts/make-egnn-fixtures.py` runs owkin's own
+`VNEGNN` (from [owkin/apholo-egnn](https://github.com/owkin/apholo-egnn) at
+`f668b79`) in float64 on it.
+
+| Check (`lmproof-egnn`) | Result |
+| --- | --- |
+| per-residue binding-site logits, vs owkin's code | 2.3e-15 relative |
+| virtual-node positions | 2.1e-15 relative |
+| virtual-node features | 4.0e-15 relative |
+| virtual-node confidence logits | 8.1e-15 relative; the forward takes 0.8 s |
+| E(3) equivariance in Float: positions reflected, rotated and shifted; logits and features unchanged, virtual nodes moved | 2.5e-15 relative at worst |
+
+### VN-EGNN on the three frameworks
+
+`LMProof.EgnnLower` writes `Egnn.forward` once over `Ops` (`embed` gathers the
+rows at each end of the edges, `linear`, `add`, `scale`), `EncOps.bias`,
+`MlaOps.concat`, `MambaOps.silu`, and four more operations, `EgnnOps`: the
+graph-wide LayerNorm, row lengths, `CoorsNorm` times the position weight,
+and the mean over each destination's incoming edges. The reference instance
+is `Egnn.forward` bit for bit (`lmproof-egnn`).
+
+| Backend | The mean over edges | worst of the four outputs |
+| --- | --- | --- |
+| lmproof (reference instance) | sums in edge order, then `/ deg` | bit for bit |
+| libtorch | `index_add`, divided by the counts | 3.6e-15 |
+| XLA | `dot_general` with an `Nd × E` matrix of `1/deg` (`Lower.meanMatrix`) | 9.1e-14 |
+| tileproof | `Examples.matmul` with the same matrix; `Egnn.graphNorm`, `rowNorm` and `coors` are new kernels | 9.5e-14 (14 s) |
+
+All against owkin's code in float64, relative, on the made-up protein. XLA
+and tileproof are 25 times further off than libtorch, but well inside the
+1e-12 bound. The `1/deg` weights are not the cause: the reference instance
+with the same weights stays at 8e-15. I have not found the cause yet.
+## Evoformer (Roadmap 6, A13)
+AlphaFold 2's Evoformer keeps two states: one for each residue and a **pair
+representation** for each pair of residues. A block lets each state update
+the other. In the pair state it passes information around triangles of
+residues. A triangle multiplicative update combines the edges `ik` and `jk`
+(outgoing) or `ki` and `kj` (incoming) into `ij`. Triangle attention lets
+`ij` attend over the `ik` with a bias from `jk` (around the starting node),
+or over the `kj` (around the ending node). ESMFold runs the block on one
+sequence instead of an alignment. The MSA stack becomes attention over the
+residues with a bias from the pair state, and the outer product mean becomes
+`SequenceToPair`. `Evoformer.block` is transformers'
+`EsmFoldTriangularSelfAttentionBlock` with no mask.
+**Order independence is proved.** Every step of the block is pointwise in a
+residue or a pair, except for sums over all residues `k`: attention's
+numerators and normalisers, and the triangle products. Over any commutative
+ring, a sum over a list does not depend on the list's order (`sumL_perm`, by
+induction on `List.Perm`). So a block built from such steps (`Stage`: any
+pointwise functions of the state and of sums over the residues) gives every
+residue and pair the same state whatever order the residues are listed in
+(`run_perm`). In other words, the block is equivariant under relabelling
+the residues. The proof is core Lean with `grind`. Its axioms are `propext`,
+`Classical.choice` and `Quot.sound`. The link from the Float block to
+`Stage` is by construction, not proved. The Float softmax also subtracts the
+maximum, which is likewise a function of the whole list. `lmproof-evoformer`
+checks the relabelling numerically with ESMFold's weights.
+The checkpoint is the first of the 48 blocks of
+[biohub/esmfold_v1](https://huggingface.co/biohub/esmfold_v1)'s trunk
+(formerly facebook/esmfold_v1, revision `75a3841`, MIT): 1024-wide residue
+states with 32 heads, and 128-wide pair states with 4 heads, 57 MB. The
+checkpoint is one 8.4 GB PyTorch zip, so `scripts/fetch-esmfold.sh` downloads
+only that block's byte ranges. They are listed in
+`scripts/esmfold-block0.ranges`, and the script writes them after the header
+`scripts/esmfold-block0.json` as a safetensors file, SHA-256 checked. The
+ranges came from the zip's central directory and `data.pkl`, read once with a
+restricted unpickler. `scripts/make-evoformer-fixtures.py` runs transformers'
+block in float64 on random states for 10 residues.
+| Check (`lmproof-evoformer`) | Result |
+| --- | --- |
+| ESMFold's first trunk block, 10 residues, vs transformers float64 | residue state 2.0e-15, pair state 4.4e-15 relative; 0.8 s |
+| the block on residues listed in another order vs the reordered output | 3.1e-16, 1.2e-15 relative |
+
+### The Evoformer block on the three frameworks
+
+`LMProof.EvoformerLower` writes `Evoformer.block` once over `Ops` (`linear`,
+`add`, `scale`, and `embed` to reorder rows: the transposed pair state, and
+the two residues of each pair), `EncOps` (`bias`, `layerNorm`),
+`MlaOps.narrow` and `concat`, `DeltaOps.sigmoidMul` for every gate, and four
+more operations, `EvoOps`: an entrywise product, ReLU, attention with a
+per-head bias shared by groups of rows, and the triangle product.
+`evoWeights` splits the residue attention's fused projection into `q`, `k`
+and `v` on the host. The reference instance is `Evoformer.block` bit for
+bit (`lmproof-evoformer`).
+
+| Backend | Attention and the triangle products | residue state | pair state |
+| --- | --- | --- | --- |
+| lmproof (reference instance) | loops | bit for bit | bit for bit |
+| libtorch | `matmul` batched over groups and heads; a batched `matmul` over the channels | 7.6e-17 | 5.8e-16 |
+| XLA | `dot_general`s batched the same way | 6.1e-16 | 2.8e-15 |
+| tileproof | `Decoder.causalAttention` per group and head, the bias as its mask; `Examples.matmul` per channel; the new `Evoformer.mulMat` | 1.1e-15 | 2.3e-15 (11 s) |
+
+All against transformers in float64, relative, on 10 residues.

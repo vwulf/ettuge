@@ -89,7 +89,7 @@ def main : IO UInt32 := do
   if !intOk then IO.println "FAIL: equivariance on integers"; failures := failures + 1
   -- 3: erf and GELU (and the fixture for 2 and 4).
   let fx ← Safetensors.load "test/berttiny.safetensors"
-  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let get := fx.data
   let grid := get "grid"
   let mut worstErf := 0.0
   let mut worstGelu := 0.0
@@ -104,12 +104,7 @@ def main : IO UInt32 := do
   let dir := ".lake/berttiny"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
     let c ← Bert.loadConfig s!"{dir}/config.json"
-    let file ← Safetensors.load s!"{dir}/model.safetensors"
-    for (nm, shape) in c.specs do
-      match file.get? nm with
-      | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-      | none => throw (IO.userError s!"{dir}: missing {nm}")
-    let w := fun nm => ((file.get? nm).map (·.data)).getD .empty
+    let w ← Safetensors.loadWeights s!"{dir}/model.safetensors" c.specs
     -- 2: Float equivariance, without positions.
     let mut worstPerm := 0.0
     let mut leastWithPos := 1e300

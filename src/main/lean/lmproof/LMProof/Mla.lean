@@ -1,3 +1,4 @@
+import LMProof.HfJson
 import LMProof.Kernels
 import LMProof.Moe
 
@@ -552,14 +553,11 @@ open Lean (Json)
 does not compute: biases, `q_lora_rank` with V2's `group_limited_greedy`,
 softmax scoring, tied embeddings. -/
 def config (j : Json) : Except String Config := do
-  let arch ← (j.getObjVal? "architectures" >>= Json.getArr?)
-  if arch.toList.map (·.getStr?.toOption) != [some "DeepseekV3ForCausalLM"] then
-    throw "expected DeepseekV3ForCausalLM"
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let num (k : String) (o : Json := j) : Except String Float := do
-    return (← (o.getObjVal? k >>= Json.getNum?).mapError (s!"{k}: " ++ ·)).toFloat
-  let str (k : String) : Option String := (j.getObjVal? k >>= Json.getStr?).toOption
-  let flag (k : String) (dflt : Bool) : Bool := ((j.getObjVal? k >>= Json.getBool?).toOption).getD dflt
+  HfJson.expectArch j "DeepseekV3ForCausalLM"
+  let nat := HfJson.nat j
+  let num (k : String) (o : Json := j) : Except String Float := HfJson.num o k
+  let str := HfJson.str? j
+  let flag := HfJson.flag j
   if flag "attention_bias" false then throw "attention_bias is not supported"
   if flag "tie_word_embeddings" false then throw "tied embeddings are not supported"
   if (str "scoring_func").getD "sigmoid" != "sigmoid" then throw "only sigmoid scoring is supported"
@@ -592,9 +590,6 @@ def config (j : Json) : Except String Config := do
     nShared := (nat "n_shared_experts").toOption.getD 0, routedScale := (num "routed_scaling_factor").toOption.getD 1,
     normTopK := flag "norm_topk_prob" true }
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 end LMProof.Mla

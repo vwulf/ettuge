@@ -2,6 +2,12 @@ import LMProof.Ops
 import LMProof.MlaLower
 import LMProof.BertLower
 import LMProof.VitLower
+import LMProof.MambaLower
+import LMProof.Qwen35Lower
+import LMProof.DitLower
+import LMProof.FnoLower
+import LMProof.EgnnLower
+import LMProof.EvoformerLower
 import TorchProof
 
 /-!
@@ -31,6 +37,10 @@ another device, by `Placement`):
 * BERT (A5, `Lower.EncOps`): bias by broadcast `add`, `layer_norm`, `gelu`
   (erf), attention with no mask;
 * ViT (A6, `Lower.VitOps`): `cat` of rows, `reshape`; patchify is `embedding` (a gather).
+* Mamba (A8, `Lower.MambaOps`): grouped `conv1d`, a doubling selective scan.
+* Gated DeltaNet (A9, `Lower.DeltaOps`): `rsqrt` of summed squares; the rule
+  as a doubling scan of affine steps, batched `matmul`s of `dk × dk` and
+  `dk × dv` matrices (`gatedDelta`).
 
 Every result keeps torch's autograd graph, so `backward` on the loss gives
 gradients for any leaf that requires them.
@@ -221,5 +231,209 @@ instance encOps : EncOps IO Tensor where
 instance vitOps : VitOps IO Tensor where
   catRows _ _ _ a b := Ops.cat #[a, b] 0
   view rows cols x := Ops.reshape x #[i64 rows, i64 cols]
+
+/-! ## Mamba (A8) -/
+
+/-- The selective scan on libtorch, over the whole `n × di × N` state at once:
+the steps `a = exp(dt ⊗ A)`, `b = (dt ⊙ u) ⊗ B`, then a log-depth doubling
+scan along time (each round composes every step with the one `s` back,
+`s = 1, 2, 4, …`), then `Σ_s C ⊙ h + D ⊙ u`. -/
+def selectiveScan (n di N : Nat) (u dt aLog B C D : Tensor) : IO Tensor := do
+  let A ← Tensor.mulScalar (← Ops.exp aLog) (-1)
+  let mut a ← Ops.exp (← Tensor.mul (← Ops.unsqueeze dt 2) A)
+  let mut b ← Tensor.mul (← Ops.unsqueeze (← Tensor.mul dt u) 2) (← Ops.unsqueeze B 1)
+  let mut s := 1
+  while s < n do
+    let ones ← ofArr ⟨Array.replicate (s * di * N) 1⟩ #[s, di, N]
+    let zs ← ofArr ⟨Array.replicate (s * di * N) 0⟩ #[s, di, N]
+    let aBack ← Ops.cat #[ones, ← Ops.narrow a 0 0 (i64 (n - s))] 0
+    let bBack ← Ops.cat #[zs, ← Ops.narrow b 0 0 (i64 (n - s))] 0
+    b ← Tensor.add (← Tensor.mul a bBack) b
+    a ← Tensor.mul a aBack
+    s := 2 * s
+  let y ← Ops.einsum "tcs,ts->tc" #[b, C] none
+  Tensor.add y (← Tensor.mul u D)
+
+/-- `Lower.MambaOps` on libtorch: `conv1d` with `groups = di` and `K − 1` of
+padding (the first `n` outputs are the causal ones), `silu`, `softplus`
+(threshold 20, as Hugging Face's), and `selectiveScan`. -/
+instance mambaOps : MambaOps IO Tensor where
+  conv n di K x w b := do
+    let inp ← Ops.unsqueeze (← Ops.transpose x 0 1) 0
+    let o ← Ops.conv1d inp (← Ops.reshape w #[i64 di, 1, i64 K]) (some b) #[1] #[i64 (K - 1)] #[1] (i64 di)
+    Ops.contiguous (← Ops.transpose (← Ops.select (← Ops.narrow o 2 0 (i64 n)) 0 0) 0 1)
+  silu x := Ops.silu x
+  softplus x := Ops.softplus x
+  scan n di N u dt aLog B C D := selectiveScan n di N u dt aLog B C D
+
+/-! ## Gated DeltaNet (A9) -/
+
+/-- The gated delta rule on libtorch, every value head at once: each token's
+step `S ↦ A S + B` with `A = e^g (I − β k kᵀ)` (`[vH, n, dk, dk]`) and
+`B = β k vᵀ` (`[vH, n, dk, dv]`), then a log-depth doubling scan along time
+(each round composes every step with the one `s` back: `A ← A · A₋ₛ`,
+`B ← A · B₋ₛ + B`), so `B` ends as each token's state from zero; then
+`o = Sᵀ q`. -/
+def gatedDelta (n kH vH dk dv : Nat) (q k v a b aLog dtB : Tensor) : IO Tensor := do
+  let rep := vH / kH
+  let heads (t : Tensor) (h d : Nat) : IO Tensor := Ops.reshape t #[i64 n, i64 h, i64 d]
+  let q ← Ops.repeat_interleave_self_int (← heads q kH dk) (i64 rep) (some 1) none
+  let k ← Ops.repeat_interleave_self_int (← heads k kH dk) (i64 rep) (some 1) none
+  let v ← heads v vH dv
+  let g ← Tensor.mul (← Tensor.mulScalar (← Ops.exp aLog) (-1)) (← Ops.softplus (← Tensor.add a dtB))
+  let beta ← Ops.sigmoid b
+  -- `[vH, n, 1, 1]` views of the per-token scalars.
+  let col (t : Tensor) : IO Tensor := do
+    Ops.reshape (← Ops.contiguous (← Ops.transpose t 0 1)) #[i64 vH, i64 n, 1, 1]
+  let eye : FloatArray := ⟨(Array.range (dk * dk)).map fun i => if i / dk == i % dk then 1 else 0⟩
+  let I ← ofArr eye #[1, 1, dk, dk]
+  let kk ← Ops.einsum "thi,thl->htil" #[k, k] none
+  let mut A ← Tensor.mul (← col (← Ops.exp g)) (← Tensor.sub I (← Tensor.mul (← col beta) kk))
+  let mut B ← Tensor.mul (← col beta) (← Ops.einsum "thi,thj->htij" #[k, v] none)
+  let mut s := 1
+  while s < n do
+    let ones ← ofArr ⟨(Array.range (vH * s)).foldl (fun acc _ => acc ++ eye.data) #[]⟩ #[vH, s, dk, dk]
+    let zs ← ofArr ⟨Array.replicate (vH * s * dk * dv) 0⟩ #[vH, s, dk, dv]
+    let aBack ← Ops.cat #[ones, ← Ops.narrow A 1 0 (i64 (n - s))] 1
+    let bBack ← Ops.cat #[zs, ← Ops.narrow B 1 0 (i64 (n - s))] 1
+    B ← Tensor.add (← Tensor.matmul A bBack) B
+    A ← Tensor.matmul A aBack
+    s := 2 * s
+  let o ← Ops.einsum "htij,thi->thj" #[B, q] none
+  Ops.reshape (← Ops.contiguous o) #[i64 n, i64 (vH * dv)]
+
+/-- `Lower.DeltaOps` on libtorch. -/
+instance deltaOps : DeltaOps IO Tensor where
+  l2norm _ _ x := do
+    let ss ← Ops.sum_dim_intlist (← Ops.square x) (some #[1]) true (-1)
+    let eps ← ofArr ⟨#[1e-6]⟩ #[1]
+    Tensor.mul x (← Ops.rsqrt (← Tensor.add ss eps))
+  sigmoidMul x g := do Tensor.mul x (← Ops.sigmoid g)
+  delta n kH vH dk dv q k v a b aLog dtB := gatedDelta n kH vH dk dv q k v a b aLog dtB
+
+/-! ## Stable Diffusion 3's transformer (A10) -/
+
+/-- `Lower.DitOps` on libtorch: `layer_norm` with no weights then
+`· (1 + scale) + shift` by broadcasting, the gated residual by broadcasting,
+and `gelu(approximate="tanh")`. -/
+instance ditOps : DitOps IO Tensor where
+  modulate _ d x s sh := do
+    let ln ← Ops.layer_norm x #[i64 d] none none 1e-6 false
+    Tensor.add (← Tensor.mul ln (← Ops.add_scalar s 1)) sh
+  gated _ _ x g y := do Tensor.add x (← Tensor.mul g y)
+  geluTanh x := Ops.gelu x "tanh"
+
+/-- A DiT's weights as Float64 tensors in `Lower.ditSpecs` shapes, requiring
+gradients if asked. -/
+def ditParams (c : LMProof.Dit.Config) (w : String → FloatArray) (grad := false) :
+    IO (Std.HashMap String Tensor) := do
+  let mut ts : Std.HashMap String Tensor := {}
+  for (nm, shape) in ditSpecs c do
+    let t ← ofArr (w nm) shape.toArray
+    ts := ts.insert nm (← if grad then t.setRequiresGrad true else pure t)
+  return ts
+
+/-- `Lower.forwardDit` on libtorch for a square `H × H` latent and host inputs:
+the latent as `(C·H·H/p) × p`, the timestep's embedding made on the host. -/
+def ditVelocity (c : LMProof.Dit.Config) (ts : Std.HashMap String Tensor) (H : Nat) (x : FloatArray) (t : Float)
+    (ctx pooled : FloatArray) : IO Tensor := do
+  let z ← ofArr ⟨#[0]⟩ #[1]
+  let m := ctx.size / c.jointDim
+  Lower.forwardDit c (fun nm => ts.getD nm z) H H m (← ofArr x #[c.inC * H * (H / c.patch), c.patch])
+    (← ofArr (LMProof.Dit.timestepEmb t) #[1, 256]) (← ofArr ctx #[m, c.jointDim]) (← ofArr pooled #[1, c.pooledDim])
+
+/-! ## The Fourier neural operator (A11) -/
+
+/-- Complex zeros of a shape (float64 zeros viewed as complex). -/
+def czeros (shape : Array Nat) : IO Tensor := do
+  let n := shape.foldl (· * ·) 1
+  Ops.view_as_complex (← ofArr ⟨Array.replicate (2 * n) 0⟩ (shape.push 2))
+
+/-- neuraloperator's spectral convolution on libtorch: `rfftn` over the grid
+(`norm="forward"`), the kept rows (frequencies `−m₁/2 … m₁/2 − 1`) by
+`index_select` and columns by `narrow`, the complex contraction by `einsum`,
+the spectrum rebuilt with zeros by `cat`, and `irfftn`. -/
+def spectralConv (Ci Co N M m1 kc : Nat) (w x : Tensor) : IO Tensor := do
+  let g ← Ops.reshape (← Ops.contiguous (← Ops.transpose x 0 1)) #[1, i64 Ci, i64 N, i64 M]
+  let f ← Ops.fft_rfftn g none (some #[2, 3]) "forward"
+  let rows ← ofIds ((Array.range m1).map (LMProof.Fno.rowFreq m1 N))
+  let X ← Ops.narrow (← Ops.index_select f 2 rows) 3 0 (i64 kc)
+  let wc ← Ops.view_as_complex (← Ops.contiguous w)
+  let Y ← Ops.einsum "bixy,ioxy->boxy" #[X, wc] none
+  let h := m1 / 2
+  let full ← Ops.cat #[← Ops.narrow Y 2 (i64 h) (i64 (m1 - h)), ← czeros #[1, Co, N - m1, kc],
+    ← Ops.narrow Y 2 0 (i64 h)] 2
+  let full ← Ops.cat #[full, ← czeros #[1, Co, N, M / 2 + 1 - kc]] 3
+  let y ← Ops.fft_irfftn full (some #[i64 N, i64 M]) (some #[2, 3]) "forward"
+  Ops.contiguous (← Ops.transpose (← Ops.reshape y #[i64 Co, i64 (N * M)]) 0 1)
+
+instance fnoOps : FnoOps IO Tensor where
+  spectral Ci Co N M m1 kc w x := spectralConv Ci Co N M m1 kc w x
+
+/-! ## The VN-EGNN (A12) -/
+
+/-- `torch_geometric`'s graph-mode `LayerNorm`, `scatter` as `index_add` and
+a count of each destination's edges, `CoorsNorm` with `clamp_min`. -/
+instance egnnOps : EgnnOps IO Tensor where
+  graphNorm _ x w b := do
+    let c ← Ops.sub x (← Ops.mean x (-1))
+    let sd ← Ops.add_scalar (← Ops.std_correction c none 0 false) 1e-5
+    Tensor.add (← Ops.mul (← Ops.div c sd) w) b
+  rowNorm _ _ x := do
+    Ops.sqrt (← Ops.sum_dim_intlist (← Ops.mul x x) (some #[1]) true (-1))
+  coors _ dir dist w scale := do
+    Ops.mul (← Ops.mul (← Ops.div dir (← Ops.clamp_min dist 1e-8)) scale) w
+  scatterMean Nd F dst x := do
+    let idx ← ofIds dst
+    let sum ← Ops.index_add (← ofArr ⟨Array.replicate (Nd * F) 0⟩ #[Nd, F]) 0 idx x
+    let deg ← Ops.index_add (← ofArr ⟨Array.replicate Nd 0⟩ #[Nd, 1]) 0 idx
+      (← ofArr ⟨Array.replicate dst.size 1⟩ #[dst.size, 1])
+    Ops.div sum (← Ops.clamp_min deg 1)
+
+/-- `Lower.forwardEgnn` on libtorch. -/
+def egnnForward (ws : Array (String × List Nat × FloatArray)) (na nv : Nat) (xa pa xv pv : FloatArray)
+    (aa : LMProof.Egnn.Edges) : IO LMProof.Egnn.Out := do
+  let mut ts : Std.HashMap String Tensor := {}
+  for (nm, shape, v) in ws do ts := ts.insert nm (← ofArr v shape.toArray)
+  let z ← ofArr ⟨#[0]⟩ #[1]
+  let c := LMProof.Egnn.apholo
+  let o ← Lower.forwardEgnn c (fun nm => ts.getD nm z) na nv (← ofArr xa #[na, c.inputC]) (← ofArr pa #[na, 3])
+    (← ofArr xv #[nv, c.inputC]) (← ofArr pv #[nv, 3]) aa
+  return { segmentation := ← o.segmentation.toFloatArray, posV := ← o.posV.toFloatArray,
+           xV := ← o.xV.toFloatArray, confidence := ← o.confidence.toFloatArray }
+
+/-! ## The Evoformer block (A13) -/
+
+/-- Attention batched as `[G, H, n, D]` with `matmul` and the bias as
+`[H, n, n]` broadcast; the triangle product as a batched `matmul` over the
+channels. -/
+instance evoOps : EvoOps IO Tensor where
+  mul a b := Ops.mul a b
+  relu x := Ops.relu x
+  attendBias G n H D scale q k v bias := do
+    let heads (t : Tensor) : IO Tensor := do
+      Ops.permute (← Ops.reshape t #[i64 G, i64 n, i64 H, i64 D]) #[0, 2, 1, 3]
+    let qh ← Ops.mul_scalar (← heads q) scale
+    let kt ← Ops.transpose (← heads k) 2 3
+    let b ← Ops.permute (← Ops.reshape bias #[i64 n, i64 n, i64 H]) #[2, 0, 1]
+    let p ← Tensor.softmax (← Tensor.add (← Ops.matmul qh kt) b) (-1)
+    let o ← Ops.permute (← Ops.matmul p (← heads v)) #[0, 2, 1, 3]
+    Ops.reshape (← Ops.contiguous o) #[i64 (G * n), i64 (H * D)]
+  triProduct n C outgoing a b := do
+    let ch (t : Tensor) : IO Tensor := do
+      Ops.permute (← Ops.reshape t #[i64 n, i64 n, i64 C]) #[2, 0, 1]
+    let (x, y) ← if outgoing then pure (← ch a, ← Ops.transpose (← ch b) 1 2)
+      else pure (← Ops.transpose (← ch a) 1 2, ← ch b)
+    let p ← Ops.permute (← Ops.matmul x y) #[1, 2, 0]
+    Ops.reshape (← Ops.contiguous p) #[i64 (n * n), i64 C]
+
+/-- `Lower.blockEvo` on libtorch. -/
+def evoForward (ws : Array (String × List Nat × FloatArray)) (n : Nat) (s z : FloatArray) : IO (FloatArray × FloatArray) := do
+  let mut ts : Std.HashMap String Tensor := {}
+  for (nm, shape, v) in ws do ts := ts.insert nm (← ofArr v shape.toArray)
+  let zero ← ofArr ⟨#[0]⟩ #[1]
+  let c := LMProof.Evoformer.esmfold
+  let (s2, z2) ← Lower.blockEvo c (fun nm => ts.getD nm zero) n (← ofArr s #[n, c.seqDim]) (← ofArr z #[n * n, c.pairDim])
+  return (← s2.toFloatArray, ← z2.toFloatArray)
 
 end LMProof.Torch

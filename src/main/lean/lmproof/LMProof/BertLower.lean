@@ -31,6 +31,14 @@ class EncOps (m : Type → Type) (T : Type) where
 
 variable [Monad m] [Ops m T] [EncOps m T]
 
+/-- `x Wᵀ + b`, the weights named `nm.weight` and `nm.bias`: every encoder's linear layer. -/
+def linearB (w : String → T) (nm : String) (rows o i : Nat) (x : T) : m T := do
+  EncOps.bias rows o (← Ops.linear rows o i (w (nm ++ ".weight")) x) (w (nm ++ ".bias"))
+
+/-- LayerNorm with the weights named `nm.weight` and `nm.bias`. -/
+def layerNormB (eps : Float) (w : String → T) (nm : String) (rows d : Nat) (x : T) : m T :=
+  EncOps.layerNorm eps rows d x (w (nm ++ ".weight")) (w (nm ++ ".bias"))
+
 /-- BERT's masked-LM logits, `(batch · n) × vocab` (`Bert.mlmLogits`). -/
 def forwardBert (c : Bert.Config) (w : String → T) (batch n : Nat) (ids : Array Nat) : m T := do
   let rows := batch * n
@@ -43,7 +51,7 @@ def forwardBert (c : Bert.Config) (w : String → T) (batch n : Nat) (ids : Arra
   for i in [0:c.nLayers] do
     let p := s!"bert.encoder.layer.{i}."
     let lin (nm : String) (o inp : Nat) (h : T) : m T := do
-      EncOps.bias rows o (← Ops.linear rows o inp (w (p ++ nm ++ ".weight")) h) (w (p ++ nm ++ ".bias"))
+      linearB w (p ++ nm) rows o inp h
     let q ← lin "attention.self.query" d d x
     let k ← lin "attention.self.key" d d x
     let v ← lin "attention.self.value" d d x
@@ -70,7 +78,7 @@ def biasArr (rows o : Nat) (x b : FloatArray) : FloatArray := Id.run do
 instance referenceEnc : EncOps Id FloatArray where
   bias rows o x b := biasArr rows o x b
   layerNorm eps rows d x w b := Bert.layerNorm eps rows d x w b
-  gelu x := Bert.mapArr Bert.gelu x
+  gelu x := Model.mapArr Bert.gelu x
   attentionBi batch n nh hd q k v := Bert.attention batch n nh hd q k v
 
 end LMProof.Lower

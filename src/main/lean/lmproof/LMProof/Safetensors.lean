@@ -155,7 +155,9 @@ private def natOf (j : Json) : Except String Nat := do
   | .ok n => pure n
   | .error _ => throw s!"expected a natural number, got {j.compress}"
 
-def parse (bs : ByteArray) : Except String File := do
+/-- The file's tensors; with `keep`, only those it names are decoded and kept
+(the layout of every tensor is still checked). -/
+def parse (bs : ByteArray) (keep : String → Bool := fun _ => true) : Except String File := do
   if bs.size < 8 then throw "file shorter than its 8-byte header length"
   let n := (readLE bs 0 8).toNat
   if n > 100000000 then throw s!"header length {n} is over 100 MB"
@@ -192,16 +194,17 @@ def parse (bs : ByteArray) : Except String File := do
   let mut tensors := #[]
   for (b, e, key, dt, shape) in sorted do
     if b != pos then throw s!"{key}: data starts at {b}, expected {pos} (gap or overlap)"
+    pos := e
+    if !keep key then continue
     let mut data := FloatArray.emptyWithCapacity (numel shape)
     for i in [0:numel shape] do
       data := data.push (decodeValue bs (dataStart + b + i * dt.bytes) dt)
     tensors := tensors.push (key, ⟨dt, shape, data⟩)
-    pos := e
   if pos != dataLen then throw s!"{dataLen - pos} bytes of data belong to no tensor"
   return { tensors, metadata }
 
-def load (path : System.FilePath) : IO File := do
-  match parse (← IO.FS.readBinFile path) with
+def load (path : System.FilePath) (keep : String → Bool := fun _ => true) : IO File := do
+  match parse (← IO.FS.readBinFile path) keep with
   | .ok f => return f
   | .error e => throw (IO.userError s!"{path}: {e}")
 
@@ -226,5 +229,25 @@ private def tiny : List (String × Tensor) :=
   | .error _ => false
 #guard match serialize tiny with | .ok bs => (readLE bs 0 8).toNat % 8 == 0 | .error _ => false
 #guard (serialize [("x", ⟨.f32, [2], ⟨#[1]⟩⟩)]).toOption.isNone
+
+/-- The data of the tensor named `name`, or an empty array. -/
+def File.data (f : File) (name : String) : FloatArray := ((f.get? name).map (·.data)).getD .empty
+
+/-- Check that `f` has every tensor of `specs` (named with `pre` in front)
+with its shape, and look tensors up by their name in `specs`. -/
+def File.weights (f : File) (specs : Array (String × List Nat)) (what : String) (pre : String := "") :
+    Except String (String → FloatArray) := do
+  for (nm, shape) in specs do
+    match f.get? (pre ++ nm) with
+    | some t => if t.shape != shape then throw s!"{nm}: shape {t.shape}, expected {shape}"
+    | none => throw s!"{what}: missing {pre ++ nm}"
+  return fun nm => f.data (pre ++ nm)
+
+/-- `load path`, then `File.weights`: a checkpoint's tensors, checked against `specs`. -/
+def loadWeights (path : System.FilePath) (specs : Array (String × List Nat)) (pre : String := "")
+    (keep : String → Bool := fun _ => true) : IO (String → FloatArray) := do
+  match (← load path keep).weights specs path.toString pre with
+  | .ok w => return w
+  | .error e => throw (IO.userError e)
 
 end LMProof.Safetensors

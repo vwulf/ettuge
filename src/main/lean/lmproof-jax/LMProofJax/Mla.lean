@@ -47,9 +47,7 @@ def topMask (x : Val) (top : Nat) : B Val := do
   let beats ← add (← compareF "GT" other mine) (← mul (← compareF "EQ" other mine) (← indexLess s3 (r + 1) r))
   compareF "LT" (← sum beats [r + 1]) (← splat x.shape top.toFloat)
 
-def noGrad (v : Val) : B Val := do
-  record v (.noGrad "MLA") []
-  return v
+def noGrad : Val → B Val := noGradAs "MLA"
 
 instance mlaOps : Lower.MlaOps B Val where
   narrow _ _ c₀ k x := do noGrad (← slice x 1 c₀ (c₀ + k))

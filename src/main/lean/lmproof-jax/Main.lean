@@ -7,6 +7,12 @@ import LMProof.Moe
 import LMProof.MlaLower
 import LMProofJax.Bert
 import LMProof.ClipLower
+import LMProofJax.Mamba
+import LMProofJax.DeltaNet
+import LMProofJax.Dit
+import LMProofJax.Fno
+import LMProofJax.Egnn
+import LMProofJax.Evoformer
 
 /-!
 `lmproof-jax-check`: lmproof's models traced to StableHLO (`LMProof.Jax.ops`)
@@ -24,7 +30,17 @@ a failure.
    random models against `Vit.logits` and ViT-Tiny against PyTorch when
    `../lmproof/.lake/vittiny` exists; **CLIP** (A7): both towers of random
    models against `Clip`'s and TinyCLIP against PyTorch when
-   `../lmproof/.lake/tinyclip` exists;
+   `../lmproof/.lake/tinyclip` exists; **Mamba** (A8): random models against
+   `Mamba.logits` and Mamba-130M against PyTorch when
+   `../lmproof/.lake/mamba130m` exists; **Gated DeltaNet** (A9): random
+   Qwen3.5-style models against `Qwen35.logits` and the first 4 layers of
+   Qwen3.5-0.8B-Base against PyTorch when `../lmproof/.lake/qwen35` exists;
+   **SD3's transformer** (A10): a random 3-layer model and tiny-sd3-pipe
+   against diffusers' float64 run (velocity, 4 guided steps, loss);
+   the **FNO** (A11): a small random one and The Well's trained one against
+   neuraloperator's float64 run, the DFT as matrices for the kept modes;
+   owkin's **VN-EGNN** (A12) against owkin's code, the scatters as products;
+   **ESMFold's first trunk block** (A13, the Evoformer) against transformers;
    and **MLA** (A4): random DeepSeek-style models against `Mla.logits`, and
    the tiny DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek`
    exists (forward only).
@@ -189,6 +205,54 @@ def main : IO UInt32 := do
     if !(ei < 1e-12 && et < 1e-12 && el < 1e-12 && eloss < 1e-9 && picks) then
       IO.println "FAIL: TinyCLIP on XLA"; failures := failures + 1
   | none => IO.println "TinyCLIP: skipped (run ../lmproof/scripts/fetch-tinyclip.sh to fetch it)"
+  -- Mamba (A8): random models and Mamba-130M.
+  let mambaFwd := fun (c : Mamba.Config) (w : Std.HashMap String FloatArray) (ids : Array Nat) => do
+    let outs ← run do
+      let mut vs : Std.HashMap String Val := {}
+      for (nm, shape) in Lower.mambaSpecs c do
+        vs := vs.insert nm (← arg shape (w.getD nm .empty))
+      return [← Lower.forwardMamba c (fun nm => vs.getD nm default) ids]
+    return outs.getD 0 .empty
+  let worstMamba ← mambaRandom mambaFwd
+  IO.println s!"Mamba (A8) on XLA vs lmproof, 6 random models: logits {sci worstMamba} (relative)"
+  if !(worstMamba < 1e-12) then IO.println "FAIL: Mamba on XLA"; failures := failures + 1
+  match ← mamba130m "../lmproof" mambaFwd with
+  | some e =>
+    IO.println s!"Mamba-130M on XLA vs PyTorch float64: logits {sci e} (relative)"
+    if !(e < 1e-12) then IO.println "FAIL: Mamba-130M on XLA"; failures := failures + 1
+  | none => IO.println "Mamba-130M: skipped (run ../lmproof/scripts/fetch-mamba130m.sh to fetch it)"
+  -- Gated DeltaNet (A9): random models and Qwen3.5-0.8B's first 4 layers.
+  let qwenFwd := fun (c : Qwen35.Config) (pw : Array (String × List Nat × FloatArray)) (ids : Array Nat) => do
+    let outs ← run do
+      let mut vs : Std.HashMap String Val := {}
+      for (nm, shape, v) in pw do
+        vs := vs.insert nm (← arg shape v)
+      return [← Lower.forwardQwen35 c (fun nm => vs.getD nm default) ids]
+    return outs.getD 0 .empty
+  let worstQwen ← qwenRandom qwenFwd Lower.qwenWeights
+  IO.println s!"Gated DeltaNet (A9) on XLA vs lmproof, 6 random Qwen3.5-style models: logits {sci worstQwen} (relative)"
+  if !(worstQwen < 1e-12) then IO.println "FAIL: Gated DeltaNet on XLA"; failures := failures + 1
+  match ← qwen35Prefix "../lmproof" qwenFwd Lower.qwenWeights with
+  | some e =>
+    IO.println s!"Qwen3.5-0.8B-Base, first 4 layers, on XLA vs PyTorch float64: logits {sci e} (relative)"
+    if !(e < 1e-12) then IO.println "FAIL: Qwen3.5 on XLA"; failures := failures + 1
+  | none => IO.println "Qwen3.5: skipped (run ../lmproof/scripts/fetch-qwen35.sh to fetch it)"
+  -- SD3's transformer (A10), against diffusers.
+  for (what, eV, eSm, eL) in ← ditModels "../lmproof" fun c w => pure (Jax.ditRun c w) do
+    IO.println s!"{what} on XLA vs diffusers float64: velocity {sci eV}, 4 guided Euler steps {sci eSm}, flow-matching loss {sci eL} (relative)"
+    if !(eV < 1e-12 && eSm < 1e-12 && eL < 1e-12) then IO.println s!"FAIL: {what} on XLA"; failures := failures + 1
+  -- The FNO (A11), against neuraloperator.
+  for (what, e) in ← fnoModels "../lmproof" Lower.fnoWeights Jax.fnoFwd do
+    IO.println s!"FNO (A11) on XLA, {what}, vs neuraloperator float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: FNO on XLA ({what})"; failures := failures + 1
+  -- The VN-EGNN (A12), against owkin's code.
+  for (what, e) in ← egnnModels "../lmproof" Jax.egnnFwd do
+    IO.println s!"owkin's VN-EGNN (A12) on XLA, {what}, vs owkin's code float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: VN-EGNN on XLA ({what})"; failures := failures + 1
+  -- The Evoformer block (A13), against transformers.
+  for (what, e) in ← evoModels "../lmproof" Lower.evoWeights Jax.evoFwd do
+    IO.println s!"ESMFold's first trunk block (A13) on XLA, {what}, vs transformers float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: Evoformer block on XLA ({what})"; failures := failures + 1
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

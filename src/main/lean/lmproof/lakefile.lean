@@ -120,3 +120,29 @@ decoding and greedy tokens against PyTorch when fetched. -/
 @[default_target]
 lean_exe «lmproof-mamba» where
   root := `MambaMain
+
+/-- Gated DeltaNet (A9): the chunked form against the recurrence, and
+Qwen3.5-0.8B-Base against PyTorch when fetched. -/
+@[default_target]
+lean_exe «lmproof-deltanet» where
+  root := `DeltaNetMain
+
+/-- Stable Diffusion 3's transformer and the flow-matching sampler (A10) against diffusers. -/
+@[default_target]
+lean_exe «lmproof-dit» where
+  root := `DitMain
+
+/-- The Fourier neural operator (A11) against neuraloperator. -/
+@[default_target]
+lean_exe «lmproof-fno» where
+  root := `FnoMain
+
+/-- owkin's VN-EGNN (A12) against owkin's code, and E(3) equivariance. -/
+@[default_target]
+lean_exe «lmproof-egnn» where
+  root := `EgnnMain
+
+/-- One Evoformer-style block (A13), ESMFold's, against transformers. -/
+@[default_target]
+lean_exe «lmproof-evoformer» where
+  root := `EvoformerMain

@@ -69,14 +69,9 @@ def main : IO UInt32 := do
   let dir := ".lake/tinyclip"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
     let c ← Clip.loadConfig dir
-    let file ← Safetensors.load s!"{dir}/model.safetensors"
-    for (nm, shape) in c.specs do
-      match file.get? nm with
-      | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-      | none => throw (IO.userError s!"{dir}: missing {nm}")
-    let w := fun nm => ((file.get? nm).map (·.data)).getD .empty
+    let w ← Safetensors.loadWeights s!"{dir}/model.safetensors" c.specs
     let fx ← Safetensors.load "test/tinyclip.safetensors"
-    let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+    let get := fx.data
     let t0 ← IO.monoMsNow
     let img := imageEmbeds c w 2 (normalize c 2 (get "pixels"))
     let allIds := (get "ids").data.map (·.toUInt64.toNat)

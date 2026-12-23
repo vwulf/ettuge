@@ -7,6 +7,12 @@ import LMProof.Moe
 import LMProof.MlaLower
 import LMProofTile.Bert
 import LMProof.ClipLower
+import LMProofTile.Mamba
+import LMProofTile.DeltaNet
+import LMProofTile.Dit
+import LMProofTile.Fno
+import LMProofTile.Egnn
+import LMProofTile.Evoformer
 
 /-!
 `lmproof-tile-check`: lmproof's models as tileproof kernel launches
@@ -25,7 +31,18 @@ kernels. Exits non-zero on a failure.
    `../lmproof/.lake/vittiny` exists and `LMPROOF_TILE_VITTINY=1` is set (197
    tokens through 12 layers take about 18 minutes in the interpreter, so CI
    leaves it out); and **CLIP** (A7): both towers of random models against
-   `Clip`'s, and TinyCLIP with `LMPROOF_TILE_TINYCLIP=1`.
+   `Clip`'s, and TinyCLIP with `LMPROOF_TILE_TINYCLIP=1`; **Mamba** (A8):
+   random models against `Mamba.logits`, and Mamba-130M against PyTorch when
+   `../lmproof/.lake/mamba130m` exists; **Gated DeltaNet** (A9): random
+   Qwen3.5-style models against `Qwen35.logits`, and the first 4 layers of
+   Qwen3.5-0.8B-Base against PyTorch when `../lmproof/.lake/qwen35` exists;
+   **SD3's transformer** (A10): a random 3-layer model and tiny-sd3-pipe
+   against diffusers' float64 run (velocity, 4 guided steps, loss); the
+   **FNO** (A11): a small random one against neuraloperator's float64 run
+   (The Well's 128-channel one with `LMPROOF_TILE_FNO=1`), the DFT as
+   matrix products; owkin's **VN-EGNN** (A12) against owkin's code when
+   `../lmproof/.lake/egnn` exists; **ESMFold's first trunk block** (A13, the
+   Evoformer) against transformers when `../lmproof/.lake/esmfold` exists.
 3. When `../lmproof/.lake/smollm2` exists: **SmolLM2-135M**'s logits on a
    short prompt, timed (about a minute: the interpreter is a model of the
    kernels, not a fast way to run them).
@@ -146,6 +163,57 @@ def main : IO UInt32 := do
     if !(ei < 1e-12 && et < 1e-12 && el < 1e-12 && eloss < 1e-9 && picks) then
       IO.println "FAIL: TinyCLIP as tileproof kernels"; failures := failures + 1
   | none => IO.println "TinyCLIP: skipped (fetch it with ../lmproof/scripts/fetch-tinyclip.sh and set LMPROOF_TILE_TINYCLIP=1)"
+  -- Mamba (A8): random models and Mamba-130M.
+  let mambaFwd := fun (c : Mamba.Config) (w : Std.HashMap String FloatArray) (ids : Array Nat) =>
+    ok (Lower.forwardMamba (m := Except String) c (fun nm => w.getD nm .empty) ids)
+  let worstMamba ← mambaRandom mambaFwd
+  IO.println s!"Mamba (A8) as tileproof kernels vs lmproof, 6 random models: logits {sci worstMamba} (relative)"
+  if !(worstMamba < 1e-12) then IO.println "FAIL: Mamba as tileproof kernels"; failures := failures + 1
+  let t0 ← IO.monoMsNow
+  match ← mamba130m "../lmproof" mambaFwd with
+  | some e =>
+    IO.println s!"Mamba-130M as tileproof kernels vs PyTorch float64: logits {sci e} (relative) ({(← IO.monoMsNow) - t0} ms)"
+    if !(e < 1e-12) then IO.println "FAIL: Mamba-130M as tileproof kernels"; failures := failures + 1
+  | none => IO.println "Mamba-130M: skipped (run ../lmproof/scripts/fetch-mamba130m.sh to fetch it)"
+  -- Gated DeltaNet (A9): random models and Qwen3.5-0.8B's first 4 layers.
+  let qwenFwd := fun (c : Qwen35.Config) (pw : Array (String × List Nat × FloatArray)) (ids : Array Nat) =>
+    let m := Std.HashMap.ofList (pw.toList.map fun (nm, _, v) => (nm, v))
+    ok (Lower.forwardQwen35 (m := Except String) c (fun nm => m.getD nm .empty) ids)
+  let worstQwen ← qwenRandom qwenFwd Lower.qwenWeights
+  IO.println s!"Gated DeltaNet (A9) as tileproof kernels vs lmproof, 6 random Qwen3.5-style models: logits {sci worstQwen} (relative)"
+  if !(worstQwen < 1e-12) then IO.println "FAIL: Gated DeltaNet as tileproof kernels"; failures := failures + 1
+  let t0 ← IO.monoMsNow
+  match ← qwen35Prefix "../lmproof" qwenFwd Lower.qwenWeights with
+  | some e =>
+    IO.println s!"Qwen3.5-0.8B-Base, first 4 layers, as tileproof kernels vs PyTorch float64: logits {sci e} (relative), {(← IO.monoMsNow) - t0} ms"
+    if !(e < 1e-12) then IO.println "FAIL: Qwen3.5 as tileproof kernels"; failures := failures + 1
+  | none => IO.println "Qwen3.5: skipped (run ../lmproof/scripts/fetch-qwen35.sh to fetch it)"
+  -- SD3's transformer (A10), against diffusers.
+  let t0 ← IO.monoMsNow
+  for (what, eV, eSm, eL) in ← ditModels "../lmproof" fun c w => pure (Tile.ditRun c w) do
+    IO.println s!"{what} as tileproof kernels vs diffusers float64: velocity {sci eV}, 4 guided Euler steps {sci eSm}, flow-matching loss {sci eL} (relative)"
+    if !(eV < 1e-12 && eSm < 1e-12 && eL < 1e-12) then IO.println s!"FAIL: {what} as tileproof kernels"; failures := failures + 1
+  IO.println s!"  ({(← IO.monoMsNow) - t0} ms)"
+  -- The FNO (A11), against neuraloperator.
+  let t0 ← IO.monoMsNow
+  let wantFno := (← IO.getEnv "LMPROOF_TILE_FNO") == some "1"
+  for (what, e) in ← fnoModels "../lmproof" Lower.fnoWeights Tile.fnoFwd (big := wantFno) do
+    IO.println s!"FNO (A11) as tileproof kernels, {what}, vs neuraloperator float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: FNO as tileproof kernels ({what})"; failures := failures + 1
+  IO.println s!"  ({(← IO.monoMsNow) - t0} ms)"
+  if !wantFno then IO.println "The Well's FNO as tileproof kernels: skipped (set LMPROOF_TILE_FNO=1)"
+  -- The VN-EGNN (A12), against owkin's code.
+  let t0 ← IO.monoMsNow
+  for (what, e) in ← egnnModels "../lmproof" Tile.egnnFwd do
+    IO.println s!"owkin's VN-EGNN (A12) as tileproof kernels, {what}, vs owkin's code float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: VN-EGNN as tileproof kernels ({what})"; failures := failures + 1
+  IO.println s!"  ({(← IO.monoMsNow) - t0} ms)"
+  -- The Evoformer block (A13), against transformers.
+  let t0 ← IO.monoMsNow
+  for (what, e) in ← evoModels "../lmproof" Lower.evoWeights Tile.evoFwd do
+    IO.println s!"ESMFold's first trunk block (A13) as tileproof kernels, {what}, vs transformers float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: Evoformer block as tileproof kernels ({what})"; failures := failures + 1
+  IO.println s!"  ({(← IO.monoMsNow) - t0} ms)"
   -- 3: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   do

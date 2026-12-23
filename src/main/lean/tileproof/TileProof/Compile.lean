@@ -238,12 +238,19 @@ def compile (t : Tools) (o : Options) (src : System.FilePath) (out : System.File
     | .ok p => pure p
     | .error e => throw <| IO.userError e
   -- Locations are printed at every stage, so line info keeps pointing at `src`.
-  let opt (input output pipeline : String) :=
-    run t.tritonOpt #[input, s!"--pass-pipeline={forTritonOpt pipeline}",
-      "--mlir-print-debuginfo", "-o", output]
-  opt src.toString (f "ttir") ttirPipeline
-  opt (f "ttir") (f "ttgir") ttgir
-  opt (f "ttgir") (f "llir.mlir") (llirPipeline o)
+  -- The Triton IR and TritonGPU IR between stages are printed in MLIR's
+  -- generic form: the custom form of `scf.for` prints its `iter_args` with no
+  -- locations, so parsing it again gives them positions in the printed file,
+  -- and a loop-carried value's line info would differ from Triton's in-process
+  -- pipeline (it did for `deltaCarry`). The generic form prints every block
+  -- argument's location.
+  let opt (input output pipeline : String) (generic : Bool) :=
+    run t.tritonOpt (#[input, s!"--pass-pipeline={forTritonOpt pipeline}",
+      "--mlir-print-debuginfo"] ++ (if generic then #["--mlir-print-op-generic"] else #[]) ++
+      #["-o", output])
+  opt src.toString (f "ttir") ttirPipeline true
+  opt (f "ttir") (f "ttgir") ttgir true
+  opt (f "ttgir") (f "llir.mlir") (llirPipeline o) false
   let llvmArgs := #[f "llir.mlir", s!"--proc={smArch o.capability}",
     s!"--features={features o}", s!"--capability={o.capability}",
     s!"--libdevice={t.libdevice}", s!"--llir={f "ll"}", s!"--ptx={f "raw.ptx"}"] ++

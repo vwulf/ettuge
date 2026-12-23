@@ -152,6 +152,40 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   inputs, and are blended by 0/1 masks built from `relu` and `min`. In the
   farm too; `lmproof-tile` runs BERT with them, `Examples.layerNorm` and
   `causalAttention` with an all-zero mask.
+- `TileProof/Ssm.lean`: what Mamba adds. `causalConv` (a loop over the taps),
+  `silu`, and `softplus` with no `log`: `relu x + 2 artanh(e/(2 + e))`,
+  `e = e^{−|x|}`, by 30 series terms, masked to `x` past the threshold.
+  `ssmSteps` makes one state's steps; the recurrence `h_t = a_t h_{t−1} + b_t`
+  is a chunked scan, the shape of lmproof's proved `Mamba.scanDC`:
+  `scanChunk` scans each chunk of steps from zero and writes its total,
+  `scanExcl` scans the totals in order, and `scanFix` composes the state
+  before each chunk onto its prefixes. The farm's `scanFix` case runs all
+  three against the step-by-step recurrence (8.9e-16, Triton the same).
+  `addMulRow` and `mulCol` read the states out. `lmproof-tile` runs
+  Mamba-130M with them.
+- `TileProof/Delta.lean`: what Gated DeltaNet adds. `l2norm`, `sigmoidMul`,
+  `deltaGates` (`g = −exp(A_log) · sp`, `β = σ(b)`), and the gated delta rule
+  chunked, one head per program, the shape of lmproof's proved
+  `DeltaNet.chunked`: `deltaChunk` runs each chunk of tokens from a zero
+  state by rank-one updates and keeps its prefix maps, `deltaCarry` runs the
+  chunk totals in order, and `deltaFix` applies the state before each chunk.
+  Matrix-vector products are broadcasts and `rowSum`, so no `dot` has a
+  dimension of 1. The farm's `deltaFix` case runs all three against the
+  token-by-token recurrence (4.4e-16, Triton the same). `lmproof-tile` runs
+  Qwen3.5-0.8B's first four layers with them.
+- `TileProof/Dit.lean`: what the diffusion transformer adds. `modulate`
+  (adaLN: a LayerNorm with no weights, then `· (1 + scale) + shift` from
+  rows) and `geluTanh` (`tanh z = 1 − 2/(e^{2z} + 1)`, as the IR has `exp`).
+  `lmproof-tile` runs Stable Diffusion 3's transformer with them.
+- `TileProof/Egnn.lean`: what the equivariant graph network adds.
+  `graphNorm` (`torch_geometric`'s graph-mode LayerNorm: the statistics of a
+  whole array laid out as one row, in passes), `rowNorm` (each row's length)
+  and `coors` (`CoorsNorm` times the position weight, with a floor on the
+  length). `lmproof-tile` runs owkin's VN-EGNN with them.
+- `TileProof/Evoformer.lean`: `mulMat`, the entrywise product, which the
+  Evoformer's gates need. With `Decoder.causalAttention` (the pair bias as its
+  mask), `Examples.matmul` (the triangle products) and `Examples.relu2d`,
+  `lmproof-tile` runs ESMFold's first trunk block.
 - `TileProof/Examples.lean`, `TileProof/Farm.lean`: the example farm, fifteen
   small kernels, one idea each (vector add, a 2-D grid, broadcasting, transpose,
   shifted loads, matmul, row reductions, softmax in one block and across blocks,
