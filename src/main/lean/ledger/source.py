@@ -36,7 +36,10 @@ def scan(text):
 
 
 def enclosing(text, line):
-    """The declaration at a line, or the next one if that is its comment."""
+    """The declaration at a line, or the next one if that is its comment. An instance
+    without a name has none here: its neighbours do not stand for it."""
+    if re.match(r"instance\s*[:\[({]", text.split("\n")[line - 1]):
+        return None
     ds = list(scan(text))
     here = [d for d in ds if d.line == line] or [d for d in ds if line < d.line <= line + 6]
     return here[0] if here else next((d for d in reversed(ds) if d.line < line), None)

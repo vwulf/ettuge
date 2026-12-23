@@ -25,6 +25,8 @@ OTHERWISE = {
     ("rlm-paper", "Termination"): "ele:EleRlm.build",
     ("rlm-paper", r"Termination of $\phi$"): "ele:EleRlm.phi",
     ("proofformer-paper", r"$\Vect n$ is a lawful applicative"): VEC_LAWFUL,
+    ("proofformer-paper", r"$\Tree$ is a lawful applicative"): "proofformer:ProofFormer.Tree.instLawfulApplicative",
+    ("proofformer-paper", r"$\Dist P$ is lawful when $P$ is a monoid"): "proofformer:ProofFormer.Dist.instLawfulApplicative",
     ("torchproof-proofs", "Vectors are a lawful applicative"): VEC_LAWFUL,
     ("tileproof-paper", "A write changes its own entry only"): "tileproof:TileProof.MatOf.write_read_self tileproof:TileProof.MatOf.write_read_other",
     ("tileproof-proofs", "A model"): "tileproof:TileProof.SoftmaxModel.F4.model",
