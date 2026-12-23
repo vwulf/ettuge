@@ -23,6 +23,12 @@ printed as Triton, which CI runs under `TRITON_INTERPRET=1` on the same cases.
 | [`sqErr`](#sqerr) | a reduction of a difference to one number per row | 5.7e-14 |
 | [`linearBiasRelu`](#linearbiasrelu) | `x wᵀ + b` and `relu` fused before one store (ProofFormer's MLP) | 7.1e-15 |
 | [`attentionRes`](#attentionres) | fused attention with the online softmax; the score matrix is never stored | 4.4e-16 |
+| [`rmsnorm`](#rmsnorm) | RMSNorm, a whole row in one block; the padding adds `0` to the sum of squares | 0 |
+| [`rope`](#rope) | two loads of one row at the head's two halves, a program per head; `BH = H` | 0 |
+| [`causalAttention`](#causalattention) | one head of causal attention: the online softmax with a `0`/`-∞` mask added to the scores | 3.3e-16 |
+| [`swiglu`](#swiglu) | SwiGLU, `g σ(g) u`, elementwise | 0 |
+| [`addMat`](#addmat) | the residual add | 0 |
+| [`scaleMat`](#scalemat) | a scalar times a matrix (LoRA's `α / r`) | 0 |
 
 ## vadd
 
@@ -606,4 +612,270 @@ def attentionRes_16x16x32x32(q_ptr, k_ptr, v_ptr, res_ptr, out_ptr, N, K, M, D, 
     _r32 = (tl.program_id(0) * 16) + tl.arange(0, 16)
     _c33 = 0 + tl.arange(0, 32)
     tl.store(out_ptr + _r32[:, None] * D + _c33[None, :], o, mask=(_r32[:, None] < N) & (_c33[None, :] < D))
+```
+
+## rmsnorm
+
+RMSNorm, a whole row in one block; the padding adds `0` to the sum of squares.
+
+```lean
+tile_kernel rmsnorm [BM BD] (x : [N, D]) (w : [1, D]) (out : [N, D]) (dd : Float) (eps : Float) where
+  grid (cdiv N BM, 1)
+  let r : index := pid 0 * BM
+  let t := x[r +: BM, 0 +: BD]
+  let inv := full [BM, 1] 1 / sqrt (rowSum (t * t) / dd + eps)
+  out[r +: BM, 0 +: BD] := t * inv * w[0 +: 1, 0 +: BD]
+```
+
+As `rmsnorm_16x64`, it prints to:
+
+```python
+@triton.jit
+def rmsnorm_16x64(x_ptr, w_ptr, out_ptr, N, D, dd: tl.float64, eps: tl.float64):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = 0 + tl.arange(0, 64)
+    _t2 = tl.load(x_ptr + _r0[:, None] * D + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < D), other=0.0)
+    t = _t2
+    _t3 = tl.full((16, 1), 1.0, tl.float64)
+    _t4 = t * t
+    _t5 = tl.sum(_t4, axis=1)[:, None]
+    _t6 = _t5 / dd
+    _t7 = _t6 + eps
+    _t8 = tl.sqrt(_t7)
+    _t9 = _t3 / _t8
+    inv = _t9
+    _t10 = t * inv
+    _r11 = 0 + tl.arange(0, 1)
+    _c12 = 0 + tl.arange(0, 64)
+    _t13 = tl.load(w_ptr + _r11[:, None] * D + _c12[None, :], mask=(_r11[:, None] < 1) & (_c12[None, :] < D), other=0.0)
+    _t14 = _t10 * _t13
+    _r15 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c16 = 0 + tl.arange(0, 64)
+    tl.store(out_ptr + _r15[:, None] * D + _c16[None, :], _t14, mask=(_r15[:, None] < N) & (_c16[None, :] < D))
+```
+
+## rope
+
+Two loads of one row at the head's two halves, a program per head; `BH = H`.
+
+```lean
+tile_kernel rope [BM BH] (x : [N, W]) (c : [N, H]) (s : [N, H]) (out : [N, W]) where
+  grid (cdiv N BM, cdiv W (H + H))
+  let r : index := pid 0 * BM
+  let base : index := pid 1 * (H + H)
+  let x1 := x[r +: BM, base +: BH]
+  let x2 := x[r +: BM, base + H +: BH]
+  let cb := c[r +: BM, 0 +: BH]
+  let sb := s[r +: BM, 0 +: BH]
+  out[r +: BM, base +: BH] := x1 * cb - x2 * sb
+  out[r +: BM, base + H +: BH] := x2 * cb + x1 * sb
+```
+
+As `rope_16x8`, it prints to:
+
+```python
+@triton.jit
+def rope_16x8(x_ptr, c_ptr, s_ptr, out_ptr, N, W, H):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = (tl.program_id(1) * (H + H)) + tl.arange(0, 8)
+    _t2 = tl.load(x_ptr + _r0[:, None] * W + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < W), other=0.0)
+    x1 = _t2
+    _r3 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c4 = ((tl.program_id(1) * (H + H)) + H) + tl.arange(0, 8)
+    _t5 = tl.load(x_ptr + _r3[:, None] * W + _c4[None, :], mask=(_r3[:, None] < N) & (_c4[None, :] < W), other=0.0)
+    x2 = _t5
+    _r6 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c7 = 0 + tl.arange(0, 8)
+    _t8 = tl.load(c_ptr + _r6[:, None] * H + _c7[None, :], mask=(_r6[:, None] < N) & (_c7[None, :] < H), other=0.0)
+    cb = _t8
+    _r9 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c10 = 0 + tl.arange(0, 8)
+    _t11 = tl.load(s_ptr + _r9[:, None] * H + _c10[None, :], mask=(_r9[:, None] < N) & (_c10[None, :] < H), other=0.0)
+    sb = _t11
+    _t12 = x1 * cb
+    _t13 = x2 * sb
+    _t14 = _t12 - _t13
+    _r15 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c16 = (tl.program_id(1) * (H + H)) + tl.arange(0, 8)
+    tl.store(out_ptr + _r15[:, None] * W + _c16[None, :], _t14, mask=(_r15[:, None] < N) & (_c16[None, :] < W))
+    _t17 = x2 * cb
+    _t18 = x1 * sb
+    _t19 = _t17 + _t18
+    _r20 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c21 = ((tl.program_id(1) * (H + H)) + H) + tl.arange(0, 8)
+    tl.store(out_ptr + _r20[:, None] * W + _c21[None, :], _t19, mask=(_r20[:, None] < N) & (_c21[None, :] < W))
+```
+
+## causalAttention
+
+One head of causal attention: the online softmax with a `0`/`-∞` mask added to the scores.
+
+```lean
+tile_kernel causalAttention [BM BN BK BD] (q : [N, K]) (k : [N, K]) (v : [N, D]) (mask : [N, N])
+    (out : [N, D]) (scale : Float) where
+  grid (cdiv N BM, 1)
+  let r : index := pid 0 * BM
+  let qb := q[r +: BM, 0 +: BK]
+  let m_i := full [BM, 1] -∞
+  let l_i := zeros [BM, 1]
+  let acc := zeros [BM, BD]
+  for j in range(0, N, BN) do
+    let s := maskCols j N -∞ (dotT qb k[j +: BN, 0 +: BK] * scale + mask[r +: BM, j +: BN])
+    let m_new := max m_i (rowMax s)
+    let p := exp (s - m_new)
+    let alpha := exp (m_i - m_new)
+    l_i := l_i * alpha + rowSum p
+    acc := acc * alpha + dot p v[j +: BN, 0 +: BD]
+    m_i := m_new
+  out[r +: BM, 0 +: BD] := acc / l_i
+```
+
+As `causalAttention_16x16x32x32`, it prints to:
+
+```python
+@triton.jit
+def causalAttention_16x16x32x32(q_ptr, k_ptr, v_ptr, mask_ptr, out_ptr, N, K, D, scale: tl.float64):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = 0 + tl.arange(0, 32)
+    _t2 = tl.load(q_ptr + _r0[:, None] * K + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < K), other=0.0)
+    qb = _t2
+    _t3 = tl.full((16, 1), float("-inf"), tl.float64)
+    m_i = _t3
+    _t4 = tl.full((16, 1), 0.0, tl.float64)
+    l_i = _t4
+    _t5 = tl.full((16, 32), 0.0, tl.float64)
+    acc = _t5
+    for j in range(0, N, 16):
+        _r6 = j + tl.arange(0, 16)
+        _c7 = 0 + tl.arange(0, 32)
+        _t8 = tl.load(k_ptr + _r6[:, None] * K + _c7[None, :], mask=(_r6[:, None] < N) & (_c7[None, :] < K), other=0.0)
+        _t9 = tl.dot(qb, tl.trans(_t8))
+        _t10 = _t9 * scale
+        _r11 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+        _c12 = j + tl.arange(0, 16)
+        _t13 = tl.load(mask_ptr + _r11[:, None] * N + _c12[None, :], mask=(_r11[:, None] < N) & (_c12[None, :] < N), other=0.0)
+        _t14 = _t10 + _t13
+        _t15 = tl.where((j + tl.arange(0, 16))[None, :] < N, _t14, float("-inf"))
+        s = _t15
+        _t16 = tl.max(s, axis=1)[:, None]
+        _t17 = tl.maximum(m_i, _t16)
+        m_new = _t17
+        _t18 = s - m_new
+        _t19 = tl.exp(_t18)
+        p = _t19
+        _t20 = m_i - m_new
+        _t21 = tl.exp(_t20)
+        alpha = _t21
+        _t22 = l_i * alpha
+        _t23 = tl.sum(p, axis=1)[:, None]
+        _t24 = _t22 + _t23
+        l_i = _t24
+        _t25 = acc * alpha
+        _r26 = j + tl.arange(0, 16)
+        _c27 = 0 + tl.arange(0, 32)
+        _t28 = tl.load(v_ptr + _r26[:, None] * D + _c27[None, :], mask=(_r26[:, None] < N) & (_c27[None, :] < D), other=0.0)
+        _t29 = tl.dot(p, _t28)
+        _t30 = _t25 + _t29
+        acc = _t30
+        m_i = m_new
+    _t31 = acc / l_i
+    _r32 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c33 = 0 + tl.arange(0, 32)
+    tl.store(out_ptr + _r32[:, None] * D + _c33[None, :], _t31, mask=(_r32[:, None] < N) & (_c33[None, :] < D))
+```
+
+## swiglu
+
+SwiGLU, `g σ(g) u`, elementwise.
+
+```lean
+tile_kernel swiglu [BM BN] (g : [N, F]) (u : [N, F]) (out : [N, F]) where
+  grid (cdiv N BM, cdiv F BN)
+  let r : index := pid 0 * BM
+  let c : index := pid 1 * BN
+  let gb := g[r +: BM, c +: BN]
+  let sig := full [1, 1] 1 / (full [1, 1] 1 + exp (zeros [1, 1] - gb))
+  out[r +: BM, c +: BN] := gb * sig * u[r +: BM, c +: BN]
+```
+
+As `swiglu_16x16`, it prints to:
+
+```python
+@triton.jit
+def swiglu_16x16(g_ptr, u_ptr, out_ptr, N, F):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t2 = tl.load(g_ptr + _r0[:, None] * F + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < F), other=0.0)
+    gb = _t2
+    _t3 = tl.full((1, 1), 1.0, tl.float64)
+    _t4 = tl.full((1, 1), 1.0, tl.float64)
+    _t5 = tl.full((1, 1), 0.0, tl.float64)
+    _t6 = _t5 - gb
+    _t7 = tl.exp(_t6)
+    _t8 = _t4 + _t7
+    _t9 = _t3 / _t8
+    sig = _t9
+    _t10 = gb * sig
+    _r11 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c12 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t13 = tl.load(u_ptr + _r11[:, None] * F + _c12[None, :], mask=(_r11[:, None] < N) & (_c12[None, :] < F), other=0.0)
+    _t14 = _t10 * _t13
+    _r15 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c16 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    tl.store(out_ptr + _r15[:, None] * F + _c16[None, :], _t14, mask=(_r15[:, None] < N) & (_c16[None, :] < F))
+```
+
+## addMat
+
+The residual add.
+
+```lean
+tile_kernel addMat [BM BN] (a : [N, M]) (b : [N, M]) (out : [N, M]) where
+  grid (cdiv N BM, cdiv M BN)
+  let r : index := pid 0 * BM
+  let c : index := pid 1 * BN
+  out[r +: BM, c +: BN] := a[r +: BM, c +: BN] + b[r +: BM, c +: BN]
+```
+
+As `addMat_16x16`, it prints to:
+
+```python
+@triton.jit
+def addMat_16x16(a_ptr, b_ptr, out_ptr, N, M):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t2 = tl.load(a_ptr + _r0[:, None] * M + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < M), other=0.0)
+    _r3 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c4 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t5 = tl.load(b_ptr + _r3[:, None] * M + _c4[None, :], mask=(_r3[:, None] < N) & (_c4[None, :] < M), other=0.0)
+    _t6 = _t2 + _t5
+    _r7 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c8 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    tl.store(out_ptr + _r7[:, None] * M + _c8[None, :], _t6, mask=(_r7[:, None] < N) & (_c8[None, :] < M))
+```
+
+## scaleMat
+
+A scalar times a matrix (LoRA's `α / r`).
+
+```lean
+tile_kernel scaleMat [BM BN] (x : [N, M]) (out : [N, M]) (k : Float) where
+  grid (cdiv N BM, cdiv M BN)
+  let r : index := pid 0 * BM
+  let c : index := pid 1 * BN
+  out[r +: BM, c +: BN] := k * x[r +: BM, c +: BN]
+```
+
+As `scaleMat_16x16`, it prints to:
+
+```python
+@triton.jit
+def scaleMat_16x16(x_ptr, out_ptr, N, M, k: tl.float64):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t2 = tl.load(x_ptr + _r0[:, None] * M + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < M), other=0.0)
+    _t3 = k * _t2
+    _r4 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c5 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    tl.store(out_ptr + _r4[:, None] * M + _c5[None, :], _t3, mask=(_r4[:, None] < N) & (_c5[None, :] < M))
 ```
