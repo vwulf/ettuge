@@ -131,7 +131,7 @@
    "configFile": "lakefile.toml"
   }
  ],
- "name": "tactic-choice",
+ "name": "«tactic-choice»",
  "lakeDir": ".lake",
  "fixedToolchain": false
 }
