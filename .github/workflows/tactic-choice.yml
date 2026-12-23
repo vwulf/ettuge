@@ -1,0 +1,83 @@
+name: tactic-choice — each tactic on each sampled goal, timed
+
+# Runs src/main/lean/tactic-choice: states a sample of Mathlib's theorems (and,
+# held out, ettuge's own Mathlib proofs) as fresh goals and tries each tactic of
+# a fixed portfolio on each, alone, with a heartbeat and a wall-clock limit. The
+# JSON lines are the data for comparing tactic choosers (scripts/choosers.py).
+
+on:
+  push:
+    branches: ["tactic-choice/**"]
+    paths:
+      - "src/main/lean/tactic-choice/**"
+      - ".github/workflows/tactic-choice.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { prefix: Mathlib, shard: 0 }
+          - { prefix: Mathlib, shard: 1 }
+          - { prefix: Mathlib, shard: 2 }
+          - { prefix: Mathlib, shard: 3 }
+          - { prefix: Mathlib, shard: 4 }
+          - { prefix: Mathlib, shard: 5 }
+          - { prefix: Mathlib, shard: 6 }
+          - { prefix: Mathlib, shard: 7 }
+          - { prefix: ettuge, shard: 0 }
+    defaults:
+      run:
+        working-directory: src/main/lean/tactic-choice
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/tactic-choice
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Fetch Mathlib's prebuilt cache
+        run: lake exe cache get
+
+      - name: Build the sweep and the held-out proofs
+        run: lake build TacticChoice AtenModelProofs TileProofProofs
+
+      - name: Sweep
+        env:
+          PREFIX: ${{ matrix.prefix }}
+          SHARD: ${{ matrix.shard }}
+          NSHARD: ${{ matrix.prefix == 'Mathlib' && 8 || 1 }}
+          EVERY: ${{ matrix.prefix == 'Mathlib' && 25 || 1 }}
+          LIMIT: ${{ matrix.prefix == 'Mathlib' && 250 || 1000 }}
+          OUT: sweep-${{ matrix.prefix }}-${{ matrix.shard }}.jsonl
+        run: |
+          lake env lean scripts/sweep.lean
+          wc -l "$OUT"
+          python3 -c "import json,sys,collections as c; rs=[json.loads(l) for l in open(sys.argv[1])]; k=c.Counter(t['t'] for r in rs for t in r['tactics'] if t['ok']); print(len(rs), 'goals;', sum(any(t['ok'] for t in r['tactics']) for r in rs), 'closed by some tactic'); print(dict(k))" "$OUT"
+          python3 -c "import json,sys,collections as c; rs=[json.loads(l) for l in open(sys.argv[1])]; w=c.Counter((t['t'], t['why'][:50]) for r in rs for t in r['tactics']); [print(n, k) for k, n in w.most_common(40)]" "$OUT"
+          # Artifacts are not readable from every place the analysis runs; the
+          # job log is, so the data also goes there, compressed.
+          echo "BEGIN-SWEEP-DATA"; gzip -9c "$OUT" | base64 -w 0; echo; echo "END-SWEEP-DATA"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sweep-${{ matrix.prefix }}-${{ matrix.shard }}
+          path: src/main/lean/tactic-choice/sweep-*.jsonl
