@@ -200,3 +200,15 @@ jobs:
 
       - name: Stable Diffusion 3's transformer and the flow-matching sampler (A10) against diffusers
         run: .lake/build/bin/lmproof-dit
+
+      - name: Restore The Well's FNO
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/fno
+          key: fno-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-fno.sh') }}
+
+      - name: Fetch The Well's FNO (pinned revision, SHA-256 checked)
+        run: scripts/fetch-fno.sh
+
+      - name: The Fourier neural operator (A11) against neuraloperator
+        run: .lake/build/bin/lmproof-fno

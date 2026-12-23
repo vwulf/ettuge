@@ -23,6 +23,9 @@ in Lean and checked, starting on CPU.
 | Mamba (Roadmap 6, A8): selective state space, causal convolution, constant-state decoding | `LMProof.Mamba` | the parallel (divide and conquer) scan equals the sequential recurrence, **proved** over any commutative semiring (`scanDC_states`, from `comb_assoc`); tested (`lmproof-mamba`): exact on integers, 1e-15 on Float, and Mamba-130M's logits match PyTorch float64 to 1e-14 with both scans, token-by-token decoding bit for bit, 8 greedy tokens the same |
 | Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers`; lowered to libtorch, XLA and tileproof (chunked kernels), its first 4 layers within 2.2e-15 of PyTorch on each |
 | Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32; on libtorch, XLA and tileproof (`LMProof.DitLower`) to 1e-14, and trained on libtorch's autograd |
+| Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers` |
+| Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32 |
+| Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -912,3 +915,52 @@ unlike A1).
 
 Not done yet: a VAE to turn latents into pixels, and gradients on XLA and
 tileproof.
+
+Not done yet: training the velocity field (the loss is checked, its gradient
+is not), and a VAE to turn latents into pixels.
+
+## Fourier neural operator (Roadmap 6, A11)
+
+A Fourier neural operator maps a function to a function. A pointwise MLP
+lifts the input channels to `width`. Then come blocks of a **spectral
+convolution**: transform to Fourier space, keep only the lowest modes,
+multiply each kept mode by its own `width × width` complex matrix, and
+transform back. Each block adds a pointwise linear skip, with GELU between
+blocks. A pointwise MLP projects to the output channels. `Fno.forward` is
+neuraloperator 0.3.0's `FNO` in 2-D, the version The Well trained with:
+`rfftn` and `irfftn` with `norm="forward"`, the row frequencies
+`−m₁/2 … m₁/2 − 1` and the column frequencies `0 … m₂/2` kept, and the spectral
+bias added after the inverse. The transforms are written as sums over the grid
+for the kept modes only, columns then rows, so the cost is the grid times the
+modes. There is no FFT.
+
+**Discretisation invariance is proved.** `norm="forward"` makes the
+coefficients the function's own, not the grid's. Over any field with a
+primitive `N`-th root of unity `ω` (in ℂ, `ω = e^{2πi/N}`), the `N` samples of
+`Σ_{k<K} c_k ω^{kn}` have coefficients `c_k` for every `N ≥ K`
+(`coef_sample`). It follows from the roots-of-unity sum `geom_root` with
+exchanged finite sums. So a spectral layer maps the samples of a band-limited
+function on any fine enough grid to the samples of one function, the one with
+coefficients `w_k c_k` (`spectral_sample`). The layer is an operator on
+functions, not on grids. The proof is core Lean with `grind` over
+`Lean.Grind.Field`. Its axioms are `propext`, `Classical.choice` and
+`Quot.sound`. It is stated in one dimension with nonnegative frequencies; the
+2-D layer is that one applied along each axis.
+
+The checkpoint is
+[polymathic-ai/FNO-turbulent_radiative_layer_2D](https://huggingface.co/polymathic-ai/FNO-turbulent_radiative_layer_2D)
+(revision `49357c8`). It is trained on The Well's 2-D turbulent radiative
+layer: 16 input channels (4 time steps of 4 fields), 4 outputs, 4 blocks of
+128 channels, 16 × 16 modes. The model card gives no licence. It was trained
+on 128 × 384 grids; the check runs it on 32 × 48, which an FNO allows, on
+random inputs, as The Well's data files are gigabytes of HDF5.
+`scripts/make-fno-fixtures.py` also saves a small random FNO
+(`test/fno-random.safetensors`, 80 KB). neuraloperator builds the spectral
+output in complex64 whatever the input dtype, so the script makes it
+complex128.
+
+| Check (`lmproof-fno`) | Result |
+| --- | --- |
+| a random FNO (3 blocks of 8 channels, 6 × 6 modes), 16 × 20 grid | 1.3e-15 relative |
+| The Well's FNO, 32 × 48 grid | 2.2e-15 relative; 15 s |
+| a band-limited function's spectral convolution on 16 × 20 and on 32 × 40, at the shared points | 3.8e-16 relative |
