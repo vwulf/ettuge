@@ -1,0 +1,72 @@
+name: lmproof-jax — lmproof's models on XLA, against lmproof's kernels (CPU)
+
+# Fetches OpenXLA's CPU PJRT plugin and builds jaxproof's shim, then
+# src/main/lean/lmproof-jax, and runs lmproof-jax-check: the A1 decoder, its
+# gradients and LoRA traced to StableHLO and run on XLA
+# against lmproof's own kernels, then SmolLM2-135M and the ARC-Easy eval.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/lmproof-jax/**"
+      - "src/main/lean/lmproof/**"
+      - "src/main/lean/jaxproof/scripts/**"
+      - "src/main/lean/jaxproof/native/**"
+      - ".github/workflows/lmproof-jax-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/lmproof-jax/**"
+      - "src/main/lean/lmproof/**"
+      - "src/main/lean/jaxproof/scripts/**"
+      - "src/main/lean/jaxproof/native/**"
+      - ".github/workflows/lmproof-jax-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: src/main/lean/lmproof-jax
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/lmproof-jax
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Fetch the PJRT CPU plugin and build jaxproof's shim
+        working-directory: src/main/lean/jaxproof
+        run: scripts/fetch-pjrt.sh
+
+      - name: Restore SmolLM2-135M
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/smollm2
+          key: smollm2-135m-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-smollm2.sh') }}
+
+      - name: Fetch SmolLM2-135M (pinned revision, SHA-256 checked)
+        working-directory: src/main/lean/lmproof
+        run: scripts/fetch-smollm2.sh
+
+      - name: Build
+        run: lake build
+
+      - name: lmproof's models on XLA against lmproof's kernels (A1, gradients, LoRA, SmolLM2, ARC-Easy)
+        run: .lake/build/bin/lmproof-jax-check
