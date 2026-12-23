@@ -113,3 +113,10 @@ logits and contrastive loss against PyTorch when fetched. -/
 @[default_target]
 lean_exe «lmproof-clip» where
   root := `ClipMain
+
+/-- Mamba (A8): the parallel scan against the recurrence (integers exactly,
+Float to rounding), then Mamba-130M's logits, both scans, constant-state
+decoding and greedy tokens against PyTorch when fetched. -/
+@[default_target]
+lean_exe «lmproof-mamba» where
+  root := `MambaMain

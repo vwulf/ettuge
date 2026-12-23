@@ -21,6 +21,9 @@ in Lean and checked, starting on CPU.
 | Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit`, `LMProof.VitLower` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 | CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip`, `LMProof.ClipLower` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
+| Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
+| CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
+| Mamba (Roadmap 6, A8): selective state space, causal convolution, constant-state decoding | `LMProof.Mamba` | the parallel (divide and conquer) scan equals the sequential recurrence, **proved** over any commutative semiring (`scanDC_states`, from `comb_assoc`); tested (`lmproof-mamba`): exact on integers, 1e-15 on Float, and Mamba-130M's logits match PyTorch float64 to 1e-14 with both scans, token-by-token decoding bit for bit, 8 greedy tokens the same |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -691,3 +694,44 @@ instance both towers equal `Clip`'s bit for bit.
 | libtorch | 6.1e-16, 9.8e-16 | 1.1e-15, 7.8e-16, 8.5e-16, 2.4e-13; captions right |
 | XLA (CPU) | 5.1e-16, 6.1e-16 | 9.7e-16, 9.7e-16, 4.2e-16, 7.6e-13; captions right |
 | tileproof (interpreter) | 6.2e-16, 5.9e-16 | 7.7e-16, 1.3e-15, 1.1e-15, 7.6e-13; captions right (about 40 min, so run by hand) |
+
+## Mamba (Roadmap 6, A8)
+
+`LMProof.Mamba` is Mamba as Hugging Face's `MambaForCausalLM` computes it:
+RMSNorm, the mixer and a residual per layer, with no attention. The mixer
+splits each token into `x` and a gate `z`, runs a causal depthwise
+convolution and SiLU over `x`, makes an input-dependent step size `Δ` and
+`B`, `C` from it, and runs for every channel and state the recurrence
+`h_t = exp(Δ_t A) h_{t−1} + Δ_t B_t x_t`, read out by `C_t` plus a skip `D x_t`,
+gated by `SiLU(z)`.
+
+**The parallel scan equals the recurrence, proved.** A step `h ↦ a·h + b`
+is the pair `(a, b)`; two steps compose to `(a₁a₂, a₂b₁ + b₂)`, which is
+associative (`comb_assoc`). `scanDC` scans each half of the sequence on its
+own and composes the left half's total onto the right half's prefixes, the
+shape of a parallel scan on hardware. `scanDC_states` proves its states are
+exactly the step-by-step recurrence's (`seqScan`), over any commutative
+semiring, in core Lean.
+
+`stepDecode` runs the model one token at a time, keeping only each layer's
+last three convolution inputs and its `1536 × 16` state: Mamba's
+constant-memory decoding, the counterpart of a KV cache that does not grow.
+
+The checkpoint is [Mamba-130M](https://huggingface.co/state-spaces/mamba-130m-hf)
+(`state-spaces/mamba-130m-hf`, revision `1e76775`, Apache 2.0 as
+`state-spaces/mamba-130m`: 24 layers, 768 wide, state 16, trained on the
+Pile, 517 MB). Its GPT-NeoX tokenizer loads through `HfTokenizer` unchanged.
+Hugging Face's Mamba casts to float32 even in a float64 model (`.float()` in
+the scan, RMSNorm, `residual_in_fp32`), so `scripts/make-mamba-fixtures.py`
+keeps float64 through all three for a true float64 reference.
+
+| Check (`lmproof-mamba`) | Result |
+| --- | --- |
+| parallel scan vs recurrence, 300 random recurrences | equal on integers; 1.1e-15 relative on Float |
+| prompt ids (GPT-NeoX BPE) | the same as Hugging Face's |
+| logits at 366 entries, log-sum-exp, 7 tokens | 1.2e-14 relative, 4.9e-13 |
+| the same with the parallel scan | 1.4e-14 |
+| token by token with the constant-size state | the whole-sequence logits, bit for bit |
+| 8 greedy tokens | " a good example of a theorem that is" (the same) |
+
+A forward pass of 7 tokens takes 4.5 s on one core.

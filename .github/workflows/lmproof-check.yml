@@ -161,3 +161,18 @@ jobs:
 
       - name: TinyCLIP in Lean against PyTorch (both towers, logits, contrastive loss)
         run: .lake/build/bin/lmproof-clip
+
+      - name: Mamba (A8), the parallel scan against the recurrence
+        run: .lake/build/bin/lmproof-mamba
+
+      - name: Restore Mamba-130M
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/mamba130m
+          key: mamba130m-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-mamba130m.sh') }}
+
+      - name: Fetch Mamba-130M (pinned revision, SHA-256 checked)
+        run: scripts/fetch-mamba130m.sh
+
+      - name: Mamba-130M in Lean against PyTorch (logits, both scans, constant-state decoding, greedy)
+        run: .lake/build/bin/lmproof-mamba
