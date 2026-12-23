@@ -9,6 +9,10 @@ and is never spoken. Before the first turn, a script may have a header:
 
     Speakers: Mira (voice Sulafat), Arjun (voice Sadaltager)
     Style instructions: Mira is warm. Arjun is dry. Both speak slowly.
+    Language: en-IN
+
+`Language:` is optional: a BCP-47 code that Gemini takes as the locale to
+speak in (its accent), instead of detecting the language itself.
 
 Long scripts are sent to the TTS API in
 chunks of whole turns, so that requests stay small and can run in parallel.
@@ -61,6 +65,7 @@ def headerField (line : String) : Option (String × String) :=
     let value := (":".intercalate rest).trimAscii.toString
     if key == "speakers" then some ("speakers", value)
     else if key == "style" || key.startsWith "style instructions" then some ("style", value)
+    else if key == "language" then some ("language", value)
     else none
   | _ => none
 

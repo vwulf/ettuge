@@ -30,8 +30,9 @@ abbrev TtsError := SpeechError
 /-- Speak one chunk with the script's voices and styles, as 24 kHz mono PCM
 (every provider here gives that); a failure is raised as `TtsError`. -/
 def say {es : List Sig} [Member Speech es] [Member (Abort TtsError) es]
-    (voices styles : List (String × String)) (turns : List Turn) : Pending es ByteArray := do
-  let audio ← Speech.speak { turns, voices, styles }
+    (voices styles : List (String × String)) (turns : List Turn) (language : Option String := none) :
+    Pending es ByteArray := do
+  let audio ← Speech.speak { turns, voices, styles, language }
   if audio.sampleRate != Wav.sampleRate || audio.channels != Wav.channels then
     Abort.fail (SpeechError.badResponse
       s!"audio at {audio.sampleRate} Hz, {audio.channels} channel(s); expected {Wav.sampleRate} Hz mono")
@@ -93,6 +94,8 @@ structure Options where
   /-- A voice for each speaker, and how each should sound. -/
   voices : List (String × String) := []
   styles : List (String × String) := []
+  /-- The script's `Language:` header, a BCP-47 code such as `en-IN`. -/
+  language : Option String := none
 
 /-- One lane's results: each chunk's index and its audio. -/
 abbrev LaneResult := List (Nat × ByteArray)
@@ -109,7 +112,7 @@ chunk in the cache at once. -/
 def lane (opts : Options) (total : Nat) : List Job → Pending Row LaneResult
   | [] => pure []
   | (c, i, key) :: rest => do
-    let pcm ← say opts.voices opts.styles c
+    let pcm ← say opts.voices opts.styles c opts.language
     Cache.put key pcm
     Console.println s!"  chunk {i + 1}/{total}: {pcm.size} bytes"
     let more ← lane opts total rest

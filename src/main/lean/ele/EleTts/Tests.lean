@@ -230,6 +230,17 @@ def panelVoices : List (String × String) := chooseVoices (speakers (parse panel
   "{\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":\"Gacrux\"}}}"
 #guard partsOf panelVoices [] [⟨"Lakshmi", "Hi"⟩] == "[{\"text\":\"Hi\"}]"
 
+-- A `Language:` header goes in `speechConfig.languageCode`, for one speaker
+-- or two, and is not a turn.
+def langConfig (turns : List Turn) : String :=
+  ((SpeechGemini.requestJson panelVoices [] turns (some "en-IN")).getObjValD "generationConfig"
+    |>.getObjValD "speechConfig").compress
+#guard langConfig [⟨"Lakshmi", "Hi"⟩] ==
+  "{\"languageCode\":\"en-IN\",\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":\"Gacrux\"}}}"
+#guard (langConfig [⟨"Nikhil", "Hi"⟩, ⟨"Sharada", "Yo"⟩]).startsWith "{\"languageCode\":\"en-IN\","
+#guard headerValue "language" "Speakers: A (voice Kore)\nLanguage: en-IN\nA: Hi" == some "en-IN"
+#guard (parse "Language: en-IN\nA: Hi").map (·.speaker) == ["A"]
+
 -- A permanent error (400) is not retried: it becomes `SpeechError.http`.
 #guard failsWith "EleAi.SpeechError.http (Ele.HttpError.status 400"
   (viaFake fun _ => .ok { status := 400, body := "bad request" }).2

@@ -31,8 +31,11 @@ def voices : List String := ["Kore", "Puck", "Charon", "Gacrux", "Leda", "Orus",
 
 /-- The request body for some turns. Only the turns' own speakers (at most
 two) are configured: one speaker gets a single voice, two get a
-multi-speaker config. A speaker with no voice gets `Kore`. -/
-def requestJson (allVoices styles : List (String × String)) (turns : List Speech.Turn) : Json :=
+multi-speaker config. A speaker with no voice gets `Kore`. A language code,
+if given, goes in `speechConfig.languageCode`: Google's guide says accent
+belongs to the voice and locale, not to the style text. -/
+def requestJson (allVoices styles : List (String × String)) (turns : List Speech.Turn)
+    (language : Option String := none) : Json :=
   let voices := (Speech.speakers turns).map fun s => (s, (allVoices.lookup s).getD "Kore")
   let multi := voices.length > 1
   let part (t : Speech.Turn) : Json :=
@@ -43,11 +46,12 @@ def requestJson (allVoices styles : List (String × String)) (turns : List Speec
       (if metadata.isEmpty then [] else [("speech_metadata", Json.mkObj metadata)])
   let voice (name : String) : Json :=
     Json.mkObj [("prebuiltVoiceConfig", Json.mkObj [("voiceName", name)])]
+  let lang : List (String × Json) := (language.map fun l => ("languageCode", (l : Json))).toList
   let speech : Json :=
     if multi then
-      Json.mkObj [("multiSpeakerVoiceConfig", Json.mkObj [("speakerVoiceConfigs", Json.arr
-        (voices.map fun (s, v) => Json.mkObj [("speaker", s), ("voiceConfig", voice v)]).toArray)])]
-    else Json.mkObj [("voiceConfig", voice (voices.head?.map (·.2) |>.getD "Kore"))]
+      Json.mkObj <| [("multiSpeakerVoiceConfig", Json.mkObj [("speakerVoiceConfigs", Json.arr
+        (voices.map fun (s, v) => Json.mkObj [("speaker", s), ("voiceConfig", voice v)]).toArray)])] ++ lang
+    else Json.mkObj <| [("voiceConfig", voice (voices.head?.map (·.2) |>.getD "Kore"))] ++ lang
   Json.mkObj [
     ("contents", Json.arr #[Json.mkObj [("role", "user"), ("parts", Json.arr (turns.map part).toArray)]]),
     ("generationConfig", Json.mkObj [
@@ -78,7 +82,7 @@ def request (cfg : SpeechConfig) (req : Speech.Request) : Http.Request :=
     url := s!"{cfg.baseUrl}/models/{cfg.model}:generateContent",
     headers := (cfg.apiKey.map (("x-goog-api-key", ·))).toList ++
       [("Content-Type", "application/json")] ++ cfg.headers,
-    body := (requestJson req.voices req.styles req.turns).compress }
+    body := (requestJson req.voices req.styles req.turns req.language).compress }
 
 def parse (body : ByteArray) : Except String Speech.Audio := do
   let some text := String.fromUTF8? body | throw "the answer is not text"

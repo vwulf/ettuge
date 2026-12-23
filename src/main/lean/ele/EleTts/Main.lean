@@ -27,7 +27,8 @@ default to the provider's voices in order of first appearance (Gemini:
 speakers; each Gemini request carries at most two, and each request to the
 others one. Styles come from the script's `Style instructions:` line (Gemini
 sends them as speech metadata, OpenAI as `instructions`; ElevenLabs has no
-such field and ignores them).
+such field and ignores them). A `Language:` line (`en-IN`) is sent as
+Gemini's `languageCode`.
 
 **Quota.** `ELE_TTS_RPM` requests may be in flight, and at most that many
 start in any minute (default 10, Gemini's Tier 1 limit for
@@ -147,6 +148,7 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
   let chosen := (voiceArg.map parseVoices).getD [] ++ headerVoices script
   let voices := p.chooseVoices (speakers (parse script)) chosen
   let styles := headerStyles script
+  let language := headerValue "language" script
   let rpm := ((← IO.getEnv "ELE_TTS_RPM").bind String.toNat?).getD 10
   let maxWaitMs := ((← IO.getEnv "ELE_TTS_MAX_WAIT").bind String.toNat?).map (· * 1000)
     |>.getD 300000
@@ -156,8 +158,10 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
   -- One cache directory per configuration, so changing a voice or a style
   -- does not reuse audio made with the old one. (Gemini's key is as it
   -- always was, so chunks saved before other providers came are reused.)
-  let config := toString (hash (if p.name == "gemini" then s!"{model}|{voices}|{styles}"
-    else s!"{p.name}|{cfg.speech.baseUrl}|{model}|{voices}|{styles}"))
+  -- A script with no `Language:` line keeps its old key.
+  let lang := (language.map (s!"|{·}")).getD ""
+  let config := toString (hash (if p.name == "gemini" then s!"{model}|{voices}|{styles}{lang}"
+    else s!"{p.name}|{cfg.speech.baseUrl}|{model}|{voices}|{styles}{lang}"))
   let cacheDir : System.FilePath := s!"{outPath}.chunks" / config
   IO.FS.createDirAll cacheDir
   IO.println s!"{p.name} model {model}; saving chunks in {cacheDir}"
@@ -171,7 +175,7 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
   let usage ← UsageIO.load stateDir model env
   IO.println (← UsageIO.status usage)
   let slots ← IO.mkRef ([] : List (Nat × Except TtsError LaneResult))
-  let opts : Options := { requestsPerMinute := rpm, maxSpeakers := p.maxSpeakers, voices, styles }
+  let opts : Options := { requestsPerMinute := rpm, maxSpeakers := p.maxSpeakers, voices, styles, language }
   let program := synthesize opts script
     |> Speech.viaMetered cfg
     |> Abort.run TtsError

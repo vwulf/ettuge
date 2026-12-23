@@ -46,6 +46,10 @@ structure Request where
   voices : List (String × String) := []
   /-- How each speaker should sound, in words; never spoken. -/
   styles : List (String × String) := []
+  /-- The language and region to speak in, as a BCP-47 code (`en-IN`,
+  `kn-IN`), for providers that take one (Gemini's `languageCode`). `none`
+  lets the provider detect it. -/
+  language : Option String := none
   deriving Repr, Inhabited
 
 /-- Raw audio: 16-bit little-endian PCM. -/
