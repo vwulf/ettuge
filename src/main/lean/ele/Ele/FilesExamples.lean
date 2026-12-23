@@ -13,6 +13,7 @@ namespace Ele.FilesExamples
 open Ele
 
 def notes : Pending [Files, Abort FilesError] (List String × String) := do
+  Files.mkdirs "notes"
   Files.write "notes/a.txt" "first"
   Files.write "/notes/./b.txt" "second"
   Files.write "notes/a.txt" "again"
@@ -74,6 +75,13 @@ def jailSuite : IO String := do
   let w ← Files.io root (.write "sub/new.txt" "y")
   let back ← Files.io root (.read "sub/new.txt")
   if !(w matches .ok ()) || !(back matches .ok "y") then report := report ++ "FAIL write then read; "
+  -- The root itself, and a directory, are not files. A failed write leaves no
+  -- temporary file, neither here nor beside the root.
+  let w ← Files.io root (.write "" "x")
+  let w' ← Files.io root (.write "sub" "x")
+  if !(w matches .error _) || !(w' matches .error _) then report := report ++ "FAIL write over a directory; "
+  let raw ← (← root.readDir).toList.mapM fun e => pure e.fileName
+  if (← base.readDir).size != 2 || raw.length != 3 then report := report ++ s!"FAIL left behind {raw}; "
   let names ← Files.io root (.list "")
   if !(names matches .ok ["inside.txt", "link", "sub"]) then report := report ++ s!"FAIL list {repr names}; "
   IO.FS.removeDirAll base

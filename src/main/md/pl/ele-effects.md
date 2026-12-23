@@ -6,7 +6,7 @@
 
 ## The papers
 
-[**Ele: Extensible Lean Effects**](ele-paper.pdf) *(paper, PDF, 28 pages, draft; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/ele-paper))*: a total model of row-typed effect handlers in Lean 4, with fibers, channels and resource safety, and machine-checked laws. Every theorem and proof is given as mathematics, each linked to its line of Lean in [`src/main/lean/ele`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele).
+[**Ele: Extensible Lean Effects**](ele-paper.pdf) *(paper, PDF, 29 pages, draft; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/ele-paper))*: a total model of row-typed effect handlers in Lean 4, with fibers, channels and resource safety, and machine-checked laws. Every theorem and proof is given as mathematics, each linked to its line of Lean in [`src/main/lean/ele`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele).
 
 Two companion papers cover what is built on Ele:
 
@@ -98,7 +98,7 @@ Both are checked by evaluation in Lean's kernel ([`Examples.lean`](https://githu
 
 The model interprets effects into values; the runtime is where the remaining effects meet the world. An *executor* says how to perform each effect of a row in `IO`, and the runtime folds the same `Pending` program into `IO`, starting a Lean task on its own thread for each fiber, so a fiber blocked in a network transfer or a file read cannot starve the others. HTTP is an effect with a pure handler for tests and a native one that binds libcurl in process; lines are cut from chunks by a decoder whose model is proved not to depend on how the body was chunked, and Server-Sent Events, NDJSON and paged APIs (YouTube's and Spotify's) stream on top of it, fetching a page only when it is wanted.
 
-Threads run fibers in an order nobody chose, so a second model gives meaning to **traces**, lists of what each fiber did. It leaves the schedule open, and laws are proved for every trace it accepts: each finalizer is started exactly once and never cut short, an interrupted fiber finishes at most the operation it was in, a sleep lasts as long as asked. The runtime can record its trace, and tests replay the traces of random programs on the model. That found three bugs that Ele's laws and property tests had missed ([`Trace.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Trace.lean)).
+Threads run fibers in an order nobody chose, so a second model gives meaning to **traces**, lists of what each fiber did. It leaves the schedule open, and laws are proved for every trace it accepts: each finalizer is started exactly once and never cut short, an interrupted fiber finishes at most the operation it was in, a sleep lasts as long as asked. The runtime can record what it did, with the real channels, files and clock, and tests look for a trace that explains it (a linearizability check). Building that check turned up four bugs that Ele's laws and property tests had missed, one of them a file write that left the jail ([`Trace.lean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Trace.lean)).
 
 ### What has been built on it
 
@@ -108,7 +108,7 @@ Threads run fibers in an order nobody chose, so a second model gives meaning to 
 
 ### What is proved, what is tested, what is next
 
-About 15,500 lines of core Lean 4.36 (no Mathlib), 7,300 of them Ele itself; every theorem depends on at most Lean's standard axioms, and the paper's appendix lists them all. Some behaviours are stated on worked examples rather than in general (the memory model, nested `collectAll`), and some are tested rather than proved (that a semaphore of *k* admits at most *k*, that a timeout ends by its deadline). The agent library has no theorems yet: the first will be that `AI.chat` makes at most its number of model calls under any handler. The main gap is **adequacy**: the proofs are about models. Real runs on threads are checked against one of them, run by run, but it is not proved that every run passes, and files and the network are not yet covered. Performance is a later concern; a faster kernel can sit behind the same definitions with `@[implemented_by]`, so the proofs stay about the reference model.
+About 15,800 lines of core Lean 4.36 (no Mathlib), 7,600 of them Ele itself; every theorem depends on at most Lean's standard axioms, and the paper's appendix lists them all. Some behaviours are stated on worked examples rather than in general (the memory model, nested `collectAll`), and some are tested rather than proved (that a semaphore of *k* admits at most *k*, that a timeout ends by its deadline). The agent library has no theorems yet: the first will be that `AI.chat` makes at most its number of model calls under any handler. The main gap is **adequacy**: the proofs are about models. Real runs on threads are checked against one of them, run by run, but it is not proved that every run passes, and the network is not yet covered. Performance is a later concern; a faster kernel can sit behind the same definitions with `@[implemented_by]`, so the proofs stay about the reference model.
 
 ## To come
 

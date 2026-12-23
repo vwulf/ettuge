@@ -1,7 +1,7 @@
 import Ele.Async
 import Ele.Var
 import Ele.Interrupt
-import Ele.Trace
+import Ele.Linearize
 
 /-!
 # Runtime: running Ele programs as real `IO`
@@ -44,11 +44,14 @@ it. An operation that never looks at the token, such as an `IO` action under
 ## Recording a run
 
 `Runtime.runTraced` runs a program and also writes down what every fiber did
-(`Ele.Trace.Event`), so that the run can be replayed against the model. An
+(`Ele.Trace.Entry`), so that the run can be replayed against the model. An
 event is written before anything that depends on it can happen: a `fork`
 before the child starts, `ended` before anyone's `join` returns. An
-interruption is written in the same locked step that stops the fibers. `run`
-is the same code with no recorder, and writes nothing.
+interruption is written in the same locked step that stops the fibers. An
+operation of another effect is written twice, as it begins and when it is
+done, and runs in between without the recorder's lock, as it does in `run`:
+such operations may overlap, and may block. `run` is the same code with no
+recorder, and writes nothing.
 
 ## Totality
 
@@ -190,7 +193,7 @@ def Ctx.interrupt (ctx : Ctx) (ids : List Nat) : IO Unit := do
   for stop in stops do stop.cancel
 
 /-- Where a run is written down, if it is. -/
-abbrev Recorder (es : List Sig) := Option (Std.Mutex (Array (Trace.Event es)))
+abbrev Recorder (es : List Sig) := Option (Std.Mutex (Array (Trace.Entry es)))
 
 /-- Do `act` and write down what it did, in one step as far as the trace can
 tell. -/
@@ -199,10 +202,22 @@ def Recorder.during {β : Type} (rec : Recorder es) (act : IO β) (event : β �
   | none => act
   | some log => log.atomically do
     let b ← act
-    modify (·.push (event b))
+    modify (·.push (.did (event b)))
     pure b
 
 def Recorder.note (rec : Recorder es) (e : Trace.Event es) : IO Unit := rec.during (pure ()) fun _ => e
+
+/-- Perform fiber `i`'s operation `u` of another effect, and write down when
+it began and when it was done. If it throws, because the fiber was stopped,
+only the beginning is there. -/
+def Recorder.around (rec : Recorder es) (i : Nat) (u : Union es) (act : IO (Union.Ret es u)) : IO (Union.Ret es u) :=
+  match rec with
+  | none => act
+  | some log => do
+    log.atomically (modify (·.push (.began i)))
+    let x ← act
+    log.atomically (modify (·.push (.did (.other i u x))))
+    pure x
 
 mutual
 
@@ -291,7 +306,7 @@ partial def perform [r : Remove Async es es'] (ex : Exec es') (rec : Recorder es
         go (k (cast h.symm id))
     | .miss u' h => do
       if ← stop.isCancelled then return none
-      let x ← rec.during (ex u') (.other self u')
+      let x ← rec.around self u' (ex u')
       go (k (cast h.symm x))
 
 end
@@ -305,11 +320,10 @@ private def runWith [Remove Async es es'] (ex : Exec es') (rec : Recorder es') (
 with `ex`. Returns when every fiber has ended, with the main fiber's result. -/
 def run [Remove Async es es'] (ex : Exec es') (x : Pending es α) : IO (Option α) := runWith ex none x
 
-/-- `run`, and what every fiber did. Each operation of another effect is
-performed under the recorder's lock, so these must not block: a wait on a
-channel would keep out the fiber it waits for. -/
+/-- `run`, and what every fiber did. `Trace.linearize` turns it into a trace
+that the model allows, if there is one. -/
 def runTraced [Remove Async es es'] (ex : Exec es') (x : Pending es α) :
-    IO (Option α × List (Trace.Event es')) := do
+    IO (Option α × List (Trace.Entry es')) := do
   let log ← Std.Mutex.new #[]
   let r ← runWith ex (some log) x
   pure (r, (← log.atomically get).toList)

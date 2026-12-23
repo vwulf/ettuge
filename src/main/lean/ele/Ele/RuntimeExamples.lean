@@ -236,8 +236,8 @@ def busy : Pending TraceRow Nat := do
 def traceRules : Trace.Rules [Var Nat] := .cons 0 Trace.varRule .nil
 
 def replayBusy : IO (Option Nat × Bool) := do
-  let (r, tr) ← Runtime.runTraced (Exec.cons (Var.io (← IO.mkRef 0)) Exec.nil) busy
-  pure (r, match Trace.replay traceRules busy tr with
+  let (r, log) ← Runtime.runTraced (Exec.cons (Var.io (← IO.mkRef 0)) Exec.nil) busy
+  pure (r, match (Trace.linearize traceRules busy log).trace.bind (Trace.replay traceRules busy) with
     | some s => s.complete && s.result == r && s.world.1 == r.getD 0
     | none => false)
 

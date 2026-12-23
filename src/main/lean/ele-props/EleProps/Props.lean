@@ -246,7 +246,9 @@ def broken (p : Prog) (tr : Tr) : List Tr :=
 
 /-- What is wrong with a real run of `p`, if anything. -/
 def replays (p : Prog) : IO (Option String) := do
-  let tr ← p.traceIO
+  let log ← p.logIO
+  let some tr := (Trace.linearize rules (p.main |> Abort.run String) log).trace
+    | return some s!"no order of its operations explains this run:\n  {"\n  ".intercalate (log.map toString)}"
   if let some w := p.refused tr then return some w
   match (broken p tr).find? fun bad => (p.refused bad).isNone with
   | some bad => return some s!"a broken trace was allowed:\n  {"\n  ".intercalate (bad.map toString)}"
