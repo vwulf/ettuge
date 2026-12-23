@@ -22,6 +22,10 @@
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
 \newcommand\lm{lmproof/LMProof}
+% Part~\ref{part:arch} and the architectures' theorems are pinned to a later commit.
+\newcommand\gha{https://github.com/vwulf/ettuge/blob/0325024d258e40d06144a6a7a031612ae1976ddd/src/main/lean/}
+\newcommand\srca[2]{\href{\gha #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leana[3]{\par\hfill{\footnotesize\nm{#1}, \srca{#2}{#3}}}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -75,8 +79,12 @@ prose, step for step with the Lean. The second part writes the kernels that the
 decoder's training forward pass and its KV cache both call as exact sequences
 of floating-point operations, which is why the cache's logits equal the full
 recomputation's bit for bit. The third states the reverse-mode tape, and the
-fourth the parameter names and the checkpoint format. An index lists every
-theorem in lmproof.
+fourth the parameter names and the checkpoint format. The fifth covers what
+Roadmap~6's eleven architectures share: configuration readers, checkpoints
+checked against their specs, seeded random models, one lowering interface
+whose reference instance is checked bit for bit against each model, and the
+few lemmas their eleven proofs share. An index lists every theorem in lmproof
+(114).
 \end{abstract}
 
 %=============================================================================
@@ -95,7 +103,9 @@ bytes, and its theorems are proved in core Lean (axioms \nm{propext},
 \nm{Classical.choice} and \nm{Quot.sound}; the second enters through
 \nm{Std.HashMap}). \Cref{part:kernels,part:tape,part:ckpt} are about
 \texttt{Float}, IEEE binary64, for which core Lean has no laws; there the
-paper writes down what is computed and says what is tested.
+paper writes down what is computed and says what is tested. \Cref{part:arch}
+is about both: the code the architectures share, which is tested, and the
+lemmas their proofs share.
 
 \paragraph{Notation.} Lists are written $[x_0,\ldots,x_{n-1}]$, $\cat$ is
 concatenation, and $x :: xs$ puts $x$ in front. For a list of lists,
@@ -549,6 +559,142 @@ the models paper, \S2.3, and are tested against finite differences.
 %=============================================================================
 \part{Names and checkpoints}\label{part:ckpt}
 %=============================================================================
+\part{What the architectures share}\label{part:arch}
+%=============================================================================
+
+Roadmap~6's eleven architectures (A3--A13, \cite{models})
+each read a Hugging Face configuration, load a checkpoint, build random test
+models, lower onto three frameworks and prove one property. Written one at a
+time, each had its own copy of the first three; a refactoring
+(commit \texttt{0325024}) left one copy of each, and every check printed the same
+numbers after it as before (thirteen reference programs and the three framework
+suites, timings aside). This part describes what is shared, and how the eleven
+proofs share their lemmas.
+
+\section{Reading configurations and checkpoints}\label{sec:cfg}
+
+\paragraph{Configurations.} A \texttt{config.json} is a JSON object, and every
+architecture's reader asks it the same questions: a required natural number
+or float, an optional one with a default, a string, a flag, and whether
+\texttt{architectures} is exactly $[\mathit{name}]$ or \texttt{model\_type} is
+$t$. \nm{HfJson} answers them, each failure naming the field, and \nm{load}
+parses a file and names the file on failure. Each model's \nm{config} is then a
+list of these questions and its own consistency checks; the nine readers
+(Llama, Mixtral, DeepSeek-V3, BERT, ViT, CLIP, Mamba, Qwen3.5, SD3) use them.
+\leana{HfJson.load}{\lm/HfJson.lean}{48}
+
+\paragraph{Checkpoints against specs.} Every model has a list of
+\emph{specs}, the names and shapes of its tensors, as Hugging Face names them.
+\nm{File.weights} checks that a safetensors file has every tensor of the specs
+(optionally under a prefix, as The Well's FNO stores \texttt{model.}$n$) with
+exactly its shape, and returns the lookup by name; \nm{loadWeights} reads the
+file first, keeping only the tensors asked for when the file is large
+(Qwen3.5's first four layers out of 24).
+\leana{Safetensors.File.weights}{\lm/Safetensors.lean}{238}
+\leana{Safetensors.loadWeights}{\lm/Safetensors.lean}{247}
+The checks then run against a checkpoint known to have the right shape, which
+the earlier copies did not all ensure.
+
+\paragraph{Random models.} The framework checks run each lowering on random
+models as well as on the checkpoint. \nm{randWeights} fills every tensor of
+the specs from one stream of uniform numbers $u\in[0,1)$ (lmproof's own
+generator, seeded per model), the entry being $\mathit{init}(\mathit{name},u)$;
+\nm{normOr} is the usual choice, norm scales near~1 ($0.5+u$) and everything else
+uniform in $[-s,s]$. The seven random-model makers (Mixtral, DeepSeek, BERT,
+ViT, CLIP, Mamba, Qwen3.5) are now each one call, with the streams and
+initialisations they had, so the random models are the same ones as before.
+\leana{BackendCheck.randWeights}{\lm/BackendCheck.lean}{74}
+
+\section{One lowering, many instances}\label{sec:lowering}
+
+A model is lowered once, as a function of an interface: a stack of type
+classes over a monad $m$ and a tensor type $T$, each adding the operations an
+architecture needed that the earlier ones lacked (\nm{Ops}, then \nm{EncOps},
+\nm{MlaOps}, \nm{VitOps}, \nm{MambaOps}, \nm{DeltaOps}, \nm{DitOps},
+\nm{FnoOps}, \nm{EgnnOps}, \nm{EvoOps}; the list is in \cite{models}). Each
+backend gives every class an instance: libtorch tensors in \texttt{IO},
+StableHLO values in a tracing monad, tileproof kernel launches in
+\texttt{Except}, and the \emph{reference instance}, \texttt{FloatArray} in
+\texttt{Id}, whose operations are the reference model's own functions.
+
+\paragraph{The reference instance is the model.} For every architecture the
+check program runs the lowering on the reference instance and compares it with
+the reference model \emph{bit for bit}. This is the one check that ties the
+lowering, which is what the frameworks run, to the model that was compared with
+the checkpoint's library: if the two printed the same numbers only to
+$10^{-15}$, a wrong index in the lowering could hide in the rounding. Since
+\texttt{Float} has no laws, bit-for-bit equality holds only if the lowering
+performs the same operations in the same order as the model; the lowering is
+written to, and the check confirms it for all eleven.
+
+\paragraph{Named layers.} Most layers are a linear map with a bias, or a
+LayerNorm, whose weights are named \texttt{$n$.weight} and \texttt{$n$.bias}.
+\nm{linearB} and \nm{layerNormB} take the name, so a lowering reads like the
+checkpoint's module tree; BERT, ViT, CLIP, the DiT, the FNO, the EGNN and the
+Evoformer use them.
+\leana{Lower.linearB}{\lm/BertLower.lean}{35}
+
+\paragraph{Elementwise helpers.} \nm{mapArr}, \nm{zipArr} and \nm{silu} live
+with the decoder's kernels, once; five models had their own copies.
+\leana{Model.mapArr}{\lm/Kernels.lean}{170}
+
+\section{How the eleven proofs share}\label{sec:proofs}
+
+The eleven proved properties need little algebra, and core Lean's
+\texttt{grind} supplies it: each proof works over one of the classes
+\nm{Lean.Grind.CommSemiring}, \nm{CommRing} or \nm{Field}, and \texttt{grind}
+closes the ring identities. What remains is a handful of lemmas about sums and
+compositions, shared where the shapes agree.
+
+\begin{itemize}
+\item \emph{A sum does not depend on the order of its terms.} BERT's
+  equivariance and the Evoformer's order independence both rest on it, for a
+  sum over a list and for a sum $\sum_{k\in l}f(k)$ over a list of indices; each
+  is an induction on the permutation, three cases and \texttt{grind}.
+\item \emph{Sums over $\{0,\ldots,n-1\}$.} The FNO's roots-of-unity argument
+  needs $\sum$ to respect pointwise equality, addition, scaling and swapping
+  two sums, and to pick out a single nonzero term. The EGNN reuses those five
+  lemmas from the FNO for its orthogonality argument, adding subtraction and
+  scaling on the right.
+\item \emph{Composing affine steps.} Mamba's scan and Gated DeltaNet's chunks
+  both compose steps $h\mapsto ah+b$; associativity of the composition is the
+  whole content of each. Mamba's steps are scalars in a commutative
+  semiring; DeltaNet's are matrices, so its version is over any $R$ acting on
+  $M$ with module laws, which square matrices over any semiring satisfy.
+\item \emph{Natural-number arithmetic.} ViT's patchify bijection is
+  $(an+b)/n=a$, $(an+b)\bmod n=b$ and \texttt{omega}.
+\end{itemize}
+
+\paragraph{Axioms.} Each architecture's theorem has its axioms pinned in its
+file with \texttt{\#guard\_msgs in \#print axioms}, so a proof that started to
+depend on something else would fail to build. \Cref{tab:axioms} lists them.
+Where \nm{Classical.choice} appears it comes from the library lemmas and
+tactics the proofs use; none of the eleven uses \texttt{sorry} or an axiom of
+its own.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Theorem & Over & Axioms \\
+\midrule
+\nm{Moe.dispatch\_eq\_dense} & any unit and action & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Mla.headAbsorbed\_eq} & commutative semiring & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Bert.equivariant\_encoder} & commutative semiring & \nm{propext}, \nm{Quot.sound} \\
+\nm{Vit.Grid.unpatchify\_patchify}, \nm{patchify\_unpatchify} & $\N$ & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Clip.clipLoss\_swap} & commuting $+$ and dot & \nm{propext}, \nm{Quot.sound} \\
+\nm{Mamba.scanDC\_states} & commutative semiring & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{DeltaNet.chunked\_eq} & module laws & \nm{propext}, \nm{Quot.sound} \\
+\nm{Dit.sample\_exact\_to\_data} & commutative ring & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Fno.spectral\_sample} & field & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Egnn.run\_equivariant} & field & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Evoformer.run\_perm} & commutative ring & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\bottomrule
+\end{tabular}
+\caption{The architectures' theorems and their axioms, as pinned in the Lean.}\label{tab:axioms}
+\end{table}
+
+%=============================================================================
 
 \section{Named parameters and the checkpoint format}\label{sec:names}
 
@@ -605,8 +751,10 @@ value bit for bit, round-trips 900 seeded tensors, and refuses 7 broken files.
 \section*{Index of theorems}\label{sec:index}
 %=============================================================================
 
-Every theorem in \texttt{src/main/lean/lmproof} at the pinned commit (19), each
-linked; all are stated in the text above.
+Every theorem in \texttt{src/main/lean/lmproof} (114), each linked. The
+tokenizers' 19 are linked at commit \texttt{02b2333} and stated in the text
+above; the architectures' 95 are linked at commit \texttt{0325024}, and their
+main results are stated in \cite{models}.
 
 {\small
 \paragraph{\texttt{lmproof/LMProof/BpeCore.lean}} \href{\gh lmproof/LMProof/BpeCore.lean\#L42}{\textsf{flat\_mergePair}} (\cref{thm:merge}), \href{\gh lmproof/LMProof/BpeCore.lean\#L83}{\textsf{flat\_bpe}} (\cref{thm:bpe}), \href{\gh lmproof/LMProof/BpeCore.lean\#L103}{\textsf{flatten\_splitLens}} (\cref{lem:cut}), \href{\gh lmproof/LMProof/BpeCore.lean\#L118}{\textsf{flat\_catMap}} (\cref{lem:catmap}), \href{\gh lmproof/LMProof/BpeCore.lean\#L136}{\textsf{flat\_flatMap}} (\cref{lem:flatmap}).
@@ -614,6 +762,28 @@ linked; all are stated in the text above.
 \paragraph{\texttt{lmproof/LMProof/Bpe.lean}} \href{\gh lmproof/LMProof/Bpe.lean\#L63}{\textsf{flatten\_chunks}} (\cref{lem:chunks}), \href{\gh lmproof/LMProof/Bpe.lean\#L139}{\textsf{getD\_foldl\_push}} (\cref{lem:push}), \href{\gh lmproof/LMProof/Bpe.lean\#L151}{\textsf{tableFn\_byte}}, \href{\gh lmproof/LMProof/Bpe.lean\#L156}{\textsf{flat\_bytes}} (\cref{lem:byte}), \href{\gh lmproof/LMProof/Bpe.lean\#L163}{\textsf{decode\_encode}} (\cref{thm:bpe-rt}).
 
 \paragraph{\texttt{lmproof/LMProof/HfTokenizer.lean}} \href{\gh lmproof/LMProof/HfTokenizer.lean\#L133}{\textsf{flat\_byteIds}} (\cref{lem:byteids}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L161}{\textsf{flat\_encodePiece}} (\cref{lem:piece}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L177}{\textsf{flatten\_flatMap\_split}}, \href{\gh lmproof/LMProof/HfTokenizer.lean\#L184}{\textsf{flatten\_pretok}} (\cref{lem:pretok}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L199}{\textsf{bytesOf\_append}}, \href{\gh lmproof/LMProof/HfTokenizer.lean\#L202}{\textsf{flatMap\_bytesOf}} (\cref{lem:bytesof}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L207}{\textsf{flat\_encodeSegment}} (\cref{lem:segment}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L253}{\textsf{decode\_encodeChars}}, \href{\gh lmproof/LMProof/HfTokenizer.lean\#L261}{\textsf{decode\_encode}} (\cref{thm:hf-rt}).
+
+\paragraph{\texttt{lmproof/LMProof/Moe.lean}} \href{\gha lmproof/LMProof/Moe.lean\#L78}{\textsf{lookup\_map\_self}}, \href{\gha lmproof/LMProof/Moe.lean\#L89}{\textsf{zip\_map\_self}}, \href{\gha lmproof/LMProof/Moe.lean\#L95}{\textsf{mem\_of\_lookup}}, \href{\gha lmproof/LMProof/Moe.lean\#L109}{\textsf{scatter\_get}}, \href{\gha lmproof/LMProof/Moe.lean\#L132}{\textsf{routedTo\_nodup}}, \href{\gha lmproof/LMProof/Moe.lean\#L135}{\textsf{gate\_of\_not\_routed}}, \href{\gha lmproof/LMProof/Moe.lean\#L154}{\textsf{dispatch\_eq\_dense}}.
+
+\paragraph{\texttt{lmproof/LMProof/Mla.lean}} \href{\gha lmproof/LMProof/Mla.lean\#L64}{\textsf{dot\_addV}}, \href{\gha lmproof/LMProof/Mla.lean\#L71}{\textsf{dot\_smulV}}, \href{\gha lmproof/LMProof/Mla.lean\#L76}{\textsf{dot\_zeros}}, \href{\gha lmproof/LMProof/Mla.lean\#L81}{\textsf{length\_addV}}, \href{\gha lmproof/LMProof/Mla.lean\#L82}{\textsf{length\_smulV}}, \href{\gha lmproof/LMProof/Mla.lean\#L85}{\textsf{dot\_matVec}}, \href{\gha lmproof/LMProof/Mla.lean\#L102}{\textsf{dot\_addV\_right}}, \href{\gha lmproof/LMProof/Mla.lean\#L108}{\textsf{dot\_smulV\_right}}, \href{\gha lmproof/LMProof/Mla.lean\#L113}{\textsf{addV\_cons}}, \href{\gha lmproof/LMProof/Mla.lean\#L115}{\textsf{matVec\_addV}}, \href{\gha lmproof/LMProof/Mla.lean\#L125}{\textsf{matVec\_smulV}}, \href{\gha lmproof/LMProof/Mla.lean\#L135}{\textsf{matVec\_wsum}}, \href{\gha lmproof/LMProof/Mla.lean\#L151}{\textsf{zipWith\_congr}}, \href{\gha lmproof/LMProof/Mla.lean\#L177}{\textsf{dot\_zeros\_right}}, \href{\gha lmproof/LMProof/Mla.lean\#L185}{\textsf{matVec\_zeros}}, \href{\gha lmproof/LMProof/Mla.lean\#L195}{\textsf{headAbsorbed\_eq}}.
+
+\paragraph{\texttt{lmproof/LMProof/Bert.lean}} \href{\gha lmproof/LMProof/Bert.lean\#L48}{\textsf{sumL\_perm}}, \href{\gha lmproof/LMProof/Bert.lean\#L61}{\textsf{attnCoord\_perm}}, \href{\gha lmproof/LMProof/Bert.lean\#L76}{\textsf{map\_range\_getElem}}, \href{\gha lmproof/LMProof/Bert.lean\#L82}{\textsf{reorder\_perm}}, \href{\gha lmproof/LMProof/Bert.lean\#L90}{\textsf{layer\_reorder}}, \href{\gha lmproof/LMProof/Bert.lean\#L108}{\textsf{map\_reorder}}, \href{\gha lmproof/LMProof/Bert.lean\#L129}{\textsf{attnLayer\_reorder}}, \href{\gha lmproof/LMProof/Bert.lean\#L148}{\textsf{Equivariant.comp}}, \href{\gha lmproof/LMProof/Bert.lean\#L155}{\textsf{equivariant\_attnLayer}}, \href{\gha lmproof/LMProof/Bert.lean\#L160}{\textsf{equivariant\_map}}, \href{\gha lmproof/LMProof/Bert.lean\#L165}{\textsf{equivariant\_foldl}}, \href{\gha lmproof/LMProof/Bert.lean\#L177}{\textsf{equivariant\_encoder}}.
+
+\paragraph{\texttt{lmproof/LMProof/Vit.lean}} \href{\gha lmproof/LMProof/Vit.lean\#L34}{\textsf{mix\_lt}}, \href{\gha lmproof/LMProof/Vit.lean\#L39}{\textsf{mix\_div}}, \href{\gha lmproof/LMProof/Vit.lean\#L43}{\textsf{mix\_mod}}, \href{\gha lmproof/LMProof/Vit.lean\#L46}{\textsf{div\_mix}}, \href{\gha lmproof/LMProof/Vit.lean\#L87}{\textsf{ofPatch\_toPatch}}, \href{\gha lmproof/LMProof/Vit.lean\#L96}{\textsf{toPatch\_ofPatch}}, \href{\gha lmproof/LMProof/Vit.lean\#L107}{\textsf{toPatch\_lt}}, \href{\gha lmproof/LMProof/Vit.lean\#L124}{\textsf{ofPatch\_lt}}, \href{\gha lmproof/LMProof/Vit.lean\#L145}{\textsf{unpatchify\_patchify}}, \href{\gha lmproof/LMProof/Vit.lean\#L157}{\textsf{patchify\_unpatchify}}.
+
+\paragraph{\texttt{lmproof/LMProof/Clip.lean}} \href{\gha lmproof/LMProof/Clip.lean\#L47}{\textsf{tr\_tr}}, \href{\gha lmproof/LMProof/Clip.lean\#L49}{\textsf{sim\_swap}}, \href{\gha lmproof/LMProof/Clip.lean\#L54}{\textsf{clipLoss\_swap}}.
+
+\paragraph{\texttt{lmproof/LMProof/Mamba.lean}} \href{\gha lmproof/LMProof/Mamba.lean\#L88}{\textsf{apply\_comb}}, \href{\gha lmproof/LMProof/Mamba.lean\#L91}{\textsf{comb\_assoc}}, \href{\gha lmproof/LMProof/Mamba.lean\#L97}{\textsf{prefixesFrom\_eq}}, \href{\gha lmproof/LMProof/Mamba.lean\#L109}{\textsf{prefixesFrom\_append}}, \href{\gha lmproof/LMProof/Mamba.lean\#L115}{\textsf{getLastD\_prefixesFrom}}, \href{\gha lmproof/LMProof/Mamba.lean\#L123}{\textsf{prefixes\_append}}, \href{\gha lmproof/LMProof/Mamba.lean\#L130}{\textsf{scanDC\_eq}}, \href{\gha lmproof/LMProof/Mamba.lean\#L141}{\textsf{seqScan\_eq}}, \href{\gha lmproof/LMProof/Mamba.lean\#L152}{\textsf{scanDC\_states}}.
+
+\paragraph{\texttt{lmproof/LMProof/DeltaNet.lean}} \href{\gha lmproof/LMProof/DeltaNet.lean\#L93}{\textsf{apply\_comb}}, \href{\gha lmproof/LMProof/DeltaNet.lean\#L97}{\textsf{comb\_assoc}}, \href{\gha lmproof/LMProof/DeltaNet.lean\#L101}{\textsf{prefixesFrom\_states}}, \href{\gha lmproof/LMProof/DeltaNet.lean\#L108}{\textsf{prefixes\_states}}, \href{\gha lmproof/LMProof/DeltaNet.lean\#L114}{\textsf{apply\_total}}, \href{\gha lmproof/LMProof/DeltaNet.lean\#L125}{\textsf{seqScan\_append}}, \href{\gha lmproof/LMProof/DeltaNet.lean\#L134}{\textsf{chunked\_eq}}.
+
+\paragraph{\texttt{lmproof/LMProof/Dit.lean}} \href{\gha lmproof/LMProof/Dit.lean\#L62}{\textsf{sampleM\_pure}}, \href{\gha lmproof/LMProof/Dit.lean\#L81}{\textsf{euler\_on\_path}}, \href{\gha lmproof/LMProof/Dit.lean\#L87}{\textsf{sample\_exact}}, \href{\gha lmproof/LMProof/Dit.lean\#L98}{\textsf{path\_one}}, \href{\gha lmproof/LMProof/Dit.lean\#L101}{\textsf{path\_zero}}, \href{\gha lmproof/LMProof/Dit.lean\#L104}{\textsf{getLast\_snoc'}}, \href{\gha lmproof/LMProof/Dit.lean\#L111}{\textsf{sample\_exact\_to\_data}}.
+
+\paragraph{\texttt{lmproof/LMProof/Fno.lean}} \href{\gha lmproof/LMProof/Fno.lean\#L55}{\textsf{sumR\_congr}}, \href{\gha lmproof/LMProof/Fno.lean\#L62}{\textsf{sumR\_add}}, \href{\gha lmproof/LMProof/Fno.lean\#L67}{\textsf{sumR\_mul}}, \href{\gha lmproof/LMProof/Fno.lean\#L72}{\textsf{sumR\_comm}}, \href{\gha lmproof/LMProof/Fno.lean\#L85}{\textsf{sumR\_single}}, \href{\gha lmproof/LMProof/Fno.lean\#L104}{\textsf{pow\_mul'}}, \href{\gha lmproof/LMProof/Fno.lean\#L109}{\textsf{one\_pow'}}, \href{\gha lmproof/LMProof/Fno.lean\#L115}{\textsf{geom}}, \href{\gha lmproof/LMProof/Fno.lean\#L121}{\textsf{geom\_root}}, \href{\gha lmproof/LMProof/Fno.lean\#L142}{\textsf{coef\_sample}}, \href{\gha lmproof/LMProof/Fno.lean\#L194}{\textsf{spectral\_sample}}.
+
+\paragraph{\texttt{lmproof/LMProof/Egnn.lean}} \href{\gha lmproof/LMProof/Egnn.lean\#L42}{\textsf{sumR\_sub}}, \href{\gha lmproof/LMProof/Egnn.lean\#L47}{\textsf{sumR\_mul\_right}}, \href{\gha lmproof/LMProof/Egnn.lean\#L64}{\textsf{act\_sub}}, \href{\gha lmproof/LMProof/Egnn.lean\#L70}{\textsf{act\_add}}, \href{\gha lmproof/LMProof/Egnn.lean\#L77}{\textsf{act\_sum}}, \href{\gha lmproof/LMProof/Egnn.lean\#L86}{\textsf{sqNorm\_act}}, \href{\gha lmproof/LMProof/Egnn.lean\#L107}{\textsf{sqDist\_move}}, \href{\gha lmproof/LMProof/Egnn.lean\#L131}{\textsf{conv\_equivariant}}, \href{\gha lmproof/LMProof/Egnn.lean\#L178}{\textsf{Layer.run\_equivariant}}, \href{\gha lmproof/LMProof/Egnn.lean\#L194}{\textsf{run\_equivariant}}.
+
+\paragraph{\texttt{lmproof/LMProof/Evoformer.lean}} \href{\gha lmproof/LMProof/Evoformer.lean\#L46}{\textsf{sumL\_perm}}, \href{\gha lmproof/LMProof/Evoformer.lean\#L75}{\textsf{Stage.run\_perm}}, \href{\gha lmproof/LMProof/Evoformer.lean\#L83}{\textsf{run\_perm}}.
 }
 
 \section*{Declarations}
@@ -621,7 +791,9 @@ linked; all are stated in the text above.
 The Lean sources are in the ettuge repository under
 \texttt{src/main/lean/lmproof} (and the tape in
 \texttt{src/main/lean/proofformer}), built with Lean~4.36.0 and no Mathlib;
-every link points to commit \texttt{02b2333}. Claude Opus~5.5 (Anthropic),
+every link points to commit \texttt{02b2333}, except those of
+\cref{part:arch} and the architectures' theorems, which point to
+\texttt{0325024}. Claude Opus~5.5 (Anthropic),
 through Claude Code, wrote the Lean code and proofs and this companion, which
 follows them; the author asked for the shared core to be a companion of its
 own and reviews each change. Lean checks the proofs; the prose here is not
