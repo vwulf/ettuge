@@ -1,6 +1,7 @@
 import TileProof.Case
 import TileProof.Examples
 import TileProof.Decoder
+import TileProof.Encoder
 import TileProof.Triton
 
 /-!
@@ -20,7 +21,7 @@ Core Lean only.
 
 namespace TileProof.Farm
 
-open ProofFormer.TensorSuite TileProof Examples Kernels Decoder
+open ProofFormer.TensorSuite TileProof Examples Kernels Decoder Encoder
 
 /-- One example: the kernel at the block sizes used, what it shows, and a case
 per seed. -/
@@ -393,10 +394,60 @@ def exScaleMat : Example :=
       Case.build "scaleMat" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n m)]
         (launch1 k [("k", kk)]) [("out", (Mat.ofFn n m fun i j => kk * x.read i j).data)] }
 
+/-! ## The encoder's kernels (`TileProof.Encoder`) -/
+
+def exAddRow : Example :=
+  let k := addRow 16 16
+  { name := "addRow", kernel := k, source := addRow.source
+    shows := "a bias row added to every row (a `1 × BN` block broadcast down the rows)"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      let (x, g) := randMat g n m
+      let (b, _) := randMat g 1 m
+      Case.build "addRow" (label s [("N", n), ("M", m)]) [("x", x), ("b", b), ("out", Mat.zeros n m)]
+        (launch1 k) [("out", (Mat.ofFn n m fun i j => x.read i j + b.read 0 j).data)] }
+
+/-- `erfc x` for `x ≥ 1.5` by the continued fraction (the reference for `gelu`). -/
+def erfcRef (x : Float) : Float := Id.run do
+  let mut t := x
+  for i in [0:200] do
+    t := x + ((200 - i).toFloat / 2) / t
+  return Float.exp (-x * x) / (Float.sqrt 3.141592653589793 * t)
+
+/-- `x/2 · (1 + erf(x/√2))` with branches: the series for `|z| < 1.5`, the
+continued fraction beyond. -/
+def geluRef (x : Float) : Float := Id.run do
+  let z := x / Float.sqrt 2
+  if z ≤ -1.5 then return x / 2 * erfcRef (-z)
+  if z ≥ 1.5 then return x / 2 * (2 - erfcRef z)
+  let mut term := z
+  let mut s := z
+  for n in [1:80] do
+    term := -term * (z * z) / n.toFloat
+    s := s + term / (2 * n + 1).toFloat
+  return x / 2 * (1 + 2 / Float.sqrt 3.141592653589793 * s)
+
+def exGelu : Example :=
+  let k := gelu 16 16
+  { name := "gelu", kernel := k, source := gelu.source
+    shows := "the erf GELU with no `erf` and no select: two loops (series, continued fraction) blended by 0/1 masks"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 40
+      let (m, g) := size s g 40
+      let (x0, _) := randMat g n m
+      let x := Mat.ofFn n m fun i j => 6 * x0.read i j
+      Case.build "gelu" (label s [("N", n), ("F", m)]) [("x", x), ("out", Mat.zeros n m)]
+        (launch1 k [("invSqrt2", 1 / Float.sqrt 2), ("lim", 1.5), ("big", 1e300),
+          ("twoInvSqrtPi", 2 / Float.sqrt 3.141592653589793), ("sqrtPi", Float.sqrt 3.141592653589793)])
+        [("out", (Mat.ofFn n m fun i j => geluRef (x.read i j)).data)] }
+
 def examples : List Example :=
   [exVadd, exAxpy, exRelu2d, exClamp, exOuter, exTranspose, exDiff, exMatmul, exRowStats,
    exRowSoftmax, exSoftmaxLoop, exLayerNorm, exSqErr, exLinearBiasRelu, exAttention,
-   exRmsnorm, exRope, exCausalAttention, exSwiglu, exAddMat, exScaleMat]
+   exRmsnorm, exRope, exCausalAttention, exSwiglu, exAddMat, exScaleMat, exAddRow, exGelu]
 
 -- At build time: one non-trivial seed of every example agrees with its reference.
 #guard examples.all fun e => match e.gen 5 with

@@ -1,6 +1,6 @@
 # lmproof-tile: lmproof's models as tileproof kernels
 
-lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA) run as launches
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA, A5 BERT, A6 ViT, A7 CLIP) run as launches
 of [tileproof](../tileproof)'s kernels, the tile language that prints to
 Triton, TTIR and Metal, and checked against [lmproof](../lmproof)'s own kernels.
 
@@ -29,6 +29,11 @@ Results on the cloud container (one process, CPU, f64):
 | --- | --- |
 | A1 on 12 random models (MHA, GQA, MQA, tied): logits, loss | 1.8e-15, 5.4e-16 relative |
 | LoRA (q,v and all seven projections, tied and untied): logits | 7.9e-16 relative |
+| MoE (A3), 4 small Mixtrals, per-expert launches: logits, router logits vs `Moe.logits` | 2.6e-15, 1.2e-15 relative |
+| MLA (A4), 6 random DeepSeek-style models vs `Mla.logits`; tiny DeepSeek-V3.1 vs PyTorch float64 | 1.5e-15; router 1.3e-15, logits 5.7e-16, 2 greedy tokens the same (2.6 min) |
+| BERT (A5), 6 random encoders vs `Bert.mlmLogits`; BERT-Tiny vs PyTorch float64 | 3.8e-15; logits 1.8e-15, log-sum-exp 3.9e-14, top 5 at [MASK] the same (11 s) |
+| ViT (A6), 6 random models vs `Vit.logits`; ViT-Tiny vs PyTorch float64 | 8.4e-16; logits 3.9e-15, top 5 the same (18 min; local only, `LMPROOF_TILE_VITTINY=1`) |
+| CLIP (A7), both towers of 6 random models vs `Clip`'s; TinyCLIP vs PyTorch float64 | 6.2e-16, 5.9e-16; image 7.7e-16, text 1.3e-15, logits 1.1e-15, loss 7.6e-13, captions right (about 40 min; local only, `LMPROOF_TILE_TINYCLIP=1`) |
 | SmolLM2-135M, 5 tokens: logits vs lmproof | 1.8e-14 relative; lmproof 3.4 s, interpreter 72 s |
 | the six decoder kernels, 500 shapes each, interpreter vs reference | `rmsnorm`, `rope`, `swiglu`, `addMat`, `scaleMat` bit for bit; `causalAttention` 3.3e-16 |
 | the same under Triton 3.9's CPU interpreter | at most 6.7e-16 |

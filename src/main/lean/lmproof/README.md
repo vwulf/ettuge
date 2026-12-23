@@ -15,7 +15,12 @@ in Lean and checked, starting on CPU.
 | LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
 | The decoder over any tensor backend | `LMProof.Lower` | `Ops m T` with the kernels as the reference instance; `Lower.forward` equals the tape's logits bit for bit (`lmproof-model`). On libtorch: [`lmproof-torch`](../lmproof-torch); on XLA: [`lmproof-jax`](../lmproof-jax); as tileproof kernels: [`lmproof-tile`](../lmproof-tile). Shared check helpers: `LMProof.BackendCheck` |
 | Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
+| Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
+| Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
+| BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
+| Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit`, `LMProof.VitLower` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
+| CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip`, `LMProof.ClipLower` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
 | Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
 | CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
 | Mamba (Roadmap 6, A8): selective state space, causal convolution, constant-state decoding | `LMProof.Mamba` | the parallel (divide and conquer) scan equals the sequential recurrence, **proved** over any commutative semiring (`scanDC_states`, from `comb_assoc`); tested (`lmproof-mamba`): exact on integers, 1e-15 on Float, and Mamba-130M's logits match PyTorch float64 to 1e-14 with both scans, token-by-token decoding bit for bit, 8 greedy tokens the same |
@@ -392,6 +397,138 @@ All 100 questions (399 choices), 12 minutes on the cloud container's 4 cores:
 These are 100 questions, not the full 2,376-question test split, so they are a
 check of the harness, not a benchmark score for SmolLM2.
 
+## Mixture of experts (Roadmap 6, A3)
+
+`LMProof.Moe` is a Mixtral-style sparse MoE layer in place of the decoder's MLP:
+
+* **Routing**: the softmax of the router logits over all `E` experts, the top
+  `k`, divided by their sum (Hugging Face's `MixtralTopKRouter`).
+* **Dispatch and combine** (`dispatch`): each expert in turn gathers the rows
+  routed to it, runs its SwiGLU MLP once on all of them, and adds each output
+  times its row's weight back into the row (as `MixtralExperts` does with
+  `index_add_`).
+* **Load-balancing loss** (`auxLoss`): Switch Transformer's
+  `E · Σₑ fₑ · Pₑ`, over the router logits of every layer, as Mixtral computes it.
+
+`dispatch_eq_dense` proves that dispatch then combine equals the dense mixture,
+every expert on every row weighted by its routing weight or `0`, for any row
+type with an addition whose unit is the zero vector, any scalar action with
+`0 • v = 0`, and any expert that works row by row. Standard axioms only (pinned
+with `#guard_msgs`). On `Float`, `0 · y` can be `-0` or `NaN`, so there the
+equality is tested: `lmproof-moe` compares the two on 40 random layers (2 to 8
+experts, top 1 to 4), bit for bit.
+
+The checkpoint is [TinyMixtral-4x248M-MoE](https://huggingface.co/Isotonic/TinyMixtral-4x248M-MoE)
+(Apache 2.0; 12 layers, 4 experts, top 2, 2.8 GB of float32), fetched at a
+pinned revision by `scripts/fetch-tinymixtral.sh`. `scripts/make-moe-fixtures.py`
+records Hugging Face's `MixtralForCausalLM` in float64 into
+`test/tinymixtral.safetensors`, with its float32 casts in RMSNorm, RoPE and the
+router's softmax removed and the experts run eagerly. Results (12 tokens):
+
+| Check | vs PyTorch float64 |
+| --- | --- |
+| router logits, every layer | 2.5e-15 relative |
+| experts chosen, every row of every layer | the same |
+| routing weights | 6.3e-15 |
+| logits (466 vocabulary entries), log-sum-exp | 2.7e-15 relative, 1.6e-14 |
+| load-balancing loss (2.362618) | equal; 5.9e-8 from Hugging Face's own float32 value |
+| greedy continuation, whole sequence recomputed | the same 12 tokens (CI checks the first 4) |
+
+A forward pass over 12 tokens takes about 20 s on one core.
+
+The MoE layer is also an operation of `LMProof.Lower.Ops` (`moe`): a `Net`
+with a `MoeSpec` (`Net.mixtral` builds one from Hugging Face names) runs its
+MLPs through it, and `Lower.forwardRouted` returns every layer's router
+logits too. On the reference instance it is `Moe.layer`, and `lmproof-moe`
+checks `forwardRouted` equals `Moe.logits` bit for bit. On the three backends:
+
+| Backend | How the layer runs | 4 small Mixtrals vs `Moe.logits` (logits, router logits) |
+| --- | --- | --- |
+| [libtorch](../lmproof-torch) | as Hugging Face: `softmax`, `topk`, renormalise, then per expert `index_select`, SwiGLU, `index_add` | 5.8e-15, 1.6e-15 |
+| [XLA](../lmproof-jax) | one dense program: the top-k mask from rank comparisons, every expert on every row, weighted (`Moe.layerDense`) | 1.9e-15, 7.1e-16 |
+| [tile kernels](../lmproof-tile) | router and experts as `Kernels.linear` and `Decoder.swiglu` launches on each expert's rows; routing and `Moe.dispatch` on the host | 2.6e-15, 1.2e-15 |
+
+On libtorch, TinyMixtral-4x248M-MoE's 12 tokens match PyTorch's recorded
+float64 values (router logits 4.4e-16, logits 1.0e-15, log-sum-exp 1.1e-14)
+in 0.24 s, and 12 greedy tokens are the same (3 s). That check needs ~12 GB and
+runs only where the checkpoint is fetched, not in CI. Gradients and training
+for MoE come next; `Jax.grad` panics through an MoE layer rather than give a
+wrong gradient.
+
+## Multi-head latent attention (Roadmap 6, A4)
+
+`LMProof.Mla` is DeepSeek's multi-head latent attention, in a DeepSeek-V3
+decoder. Keys and values come from a small per-token latent
+`cⱼ = RMSNorm(W_DKV hⱼ)` (`kv_lora_rank` wide): `kⱼ = [W_UK cⱼ, krⱼ]` and
+`vⱼ = W_UV cⱼ` per head, where `krⱼ` is one RoPE key shared by all heads. A
+cache need only hold `cⱼ` and `krⱼ`.
+
+**Absorption, proved.** Since `q · (W_UK c) = (qᵀ W_UK) · c` and
+`W_UV (Σ pⱼ cⱼ) = Σ pⱼ (W_UV cⱼ)`, a head can fold `W_UK` into its query,
+attend over the latents and apply `W_UV` once, never forming keys or values.
+`headAbsorbed_eq` proves the two forms of one head equal. It holds for any
+query, latents and RoPE keys, any map from scores to weights (softmax, masked
+or not), and over any `Lean.Grind.CommSemiring`. It is core Lean, using
+`grind`'s ring normaliser, with the axioms pinned by `#guard_msgs`. `Float` is
+not a semiring, so on `Float` the two forms are tested.
+
+**The decoder** follows Hugging Face's `DeepseekV3ForCausalLM`:
+- an optional query rank (`q_a_proj`, RMSNorm, `q_b_proj`);
+- RoPE on interleaved pairs, with YaRN's blended frequencies and attention
+  factor;
+- softmax scale `1/√(nope + rope) · mscale²`;
+- dense SwiGLU layers first, then DeepSeek's MoE. Its router takes sigmoid
+  scores and adds a correction bias for choosing only. It keeps the best
+  `topk_group` of `n_group` groups by their top-two sum and takes the top `k`
+  experts in them. Their unbiased scores are renormalised and scaled. Shared
+  experts are added, and `Moe.dispatch` combines.
+
+`attendExpanded` is the attention as Hugging Face computes it, and
+`attendAbsorbed` is the absorbed form.
+
+The checkpoint is [yujiepan/deepseek-v3.1-tiny-random](https://huggingface.co/yujiepan/deepseek-v3.1-tiny-random)
+at revision `d3186cb`. It has 2 layers, hidden size 8, 4 heads, query rank 32,
+latent rank 384, and 32 experts with the top 8 chosen in 4 of 8 groups.
+`scripts/fetch-tinydeepseek.sh` fetches it (9.9 MB, SHA-256 checked).
+**Its weights are random.** No trained MLA model this small exists in the
+stock Hugging Face format, so this checks the architecture, not a trained
+model. (yujiepan/deepseek-v3-tiny-random was tried first, but its router bias
+is all NaN.) `scripts/make-mla-fixtures.py` records Hugging Face's float64 run
+in `test/tinydeepseek.safetensors`. It patches RMSNorm, YaRN and the router,
+which Hugging Face keeps in float32, and uses SDPA attention.
+
+| Check (`lmproof-mla`) | Result |
+| --- | --- |
+| absorbed = expanded head, 200 random integer heads (exact arithmetic) | equal |
+| absorbed vs expanded, 12 random MLA models (with and without a query rank, YaRN, interleave; dense and MoE layers) | 1.8e-15 relative |
+| DeepSeek routing: `k` distinct experts in at most `topk_group` groups, weights summing to the routed scale | true |
+| tiny DeepSeek-V3.1 vs PyTorch float64: router logits, experts, weights | 1.1e-15 relative, the same, 1.7e-16 |
+| logits (323 entries) and log-sum-exp, expanded / absorbed | 7.1e-16 / 8.9e-16 relative, 1.6e-14 |
+| greedy, 12 tokens, absorbed attention | the same (smallest top-two gap 1.3e-6) |
+
+A forward pass takes 0.14 s. Mutations of the YaRN scale, the RoPE layout and
+the router bias each make the checkpoint check fail. The random weights are
+small, so the failures show up near 1e-3, not near 1.
+
+**On the three frameworks.** In its absorbed form, MLA is causal attention with
+a single key/value head over the latents. Keys are `[cⱼ, krⱼ]`, values are
+`cⱼ`, and each head's query is `[qnₕ W_UKₕ, qrₕ]`. So a backend needs no MLA
+kernel. `LMProof.MlaLower` writes the DeepSeek-V3 decoder once
+(`Lower.forwardMla`). It uses `Ops` plus `MlaOps`: column slices, joins,
+transposes, RoPE from given tables, attention with its own key and value
+widths, and DeepSeek's MoE. `W_UKₕ` and `W_UVₕ` are slices of
+`kv_b_proj`'s transpose, taken inside the program. On the reference instance,
+it is 1.8e-15 from `Mla.logits`.
+
+| Backend | MoE routing | random MLA models vs `Mla.logits` | tiny DeepSeek-V3.1 vs PyTorch (router, logits, greedy) |
+| --- | --- | --- | --- |
+| [libtorch](../lmproof-torch) | as Hugging Face (`sigmoid`, group `topk`, `scatter` mask, `topk`, `gather`) | 2.2e-15 | 1.2e-15, 6.4e-16; 12 tokens the same |
+| [XLA](../lmproof-jax) | one dense program, every choice a rank from `compare` and `reduce` | 2.9e-15 | 1.8e-15, 1.1e-15; 12 tokens the same |
+| [tile kernels](../lmproof-tile) | host (`routeDs`), experts as launches | 1.5e-15 | 1.3e-15, 5.7e-16; 2 tokens the same (interpreter: 2.6 min) |
+
+Next come latent-cache decoding, which caches `cⱼ` and `krⱼ` only, and MLA
+gradients (XLA panics through `MlaOps` rather than return a wrong gradient).
+
 ## BERT (Roadmap 6, A5)
 
 `LMProof.Bert` is BERT as Hugging Face's `BertForMaskedLM` computes it. The
@@ -434,9 +571,29 @@ nothing is patched.
 | hidden states, logits (377 entries), log-sum-exp, 9 tokens | 1.2e-15, 2.6e-15 relative, 4.6e-14 |
 | "The capital of France is [MASK]." top 5 | france, spain, germany, algeria, canada (the same) |
 
-A forward pass takes 0.4 s. Next comes BERT on the three frameworks. It needs
-LayerNorm, biases, GELU and unmasked attention, which the `Ops` interface
-does not have yet.
+A forward pass takes 0.4 s.
+
+**On the three frameworks.** An encoder needs four operations the decoder
+did not: a bias row, LayerNorm, the erf GELU and attention with no mask.
+`LMProof.BertLower` names them (`class EncOps`) and writes
+`Lower.forwardBert` once against `Ops` and `EncOps`; over the reference
+instance it equals `Bert.mlmLogits` bit for bit (checked in `lmproof-bert`).
+libtorch has all four (`add`, `layer_norm`, `gelu`, `softmax`). XLA's `erf`
+comes from CHLO. tileproof's IR has neither `erf` nor a select, so its new
+`Encoder.gelu` kernel runs both of `Bert.erf`'s formulas (the series and the
+continued fraction, as loops) on every entry and blends them with 0/1 masks
+made of `relu` and `min`. LayerNorm is tileproof's example kernel
+`Examples.layerNorm`, and unmasked attention is `Decoder.causalAttention`
+with an all-zero mask.
+
+| Backend | 6 random encoders vs `Bert.mlmLogits` | BERT-Tiny vs PyTorch (logits, log-sum-exp, top 5 at [MASK]) |
+| --- | --- | --- |
+| libtorch | 2.3e-15 | 1.2e-15, 2.5e-14, the same |
+| XLA (CPU) | 3.3e-15 | 1.5e-15, 2.8e-14, the same |
+| tileproof (interpreter) | 3.8e-15 | 1.8e-15, 3.9e-14, the same (11 s) |
+
+The BERT ops are forward only: XLA panics through them rather than return a
+wrong gradient.
 
 ## Vision Transformer (Roadmap 6, A6)
 
@@ -476,8 +633,20 @@ fixture uses SDPA.
 
 A forward pass of the 197 tokens takes 19 s on one core.
 
-## CLIP (Roadmap 6, A7)
+**On the three frameworks.** `LMProof.VitLower` writes `Lower.forwardVit`
+once against `Ops`, `EncOps` and `VitOps` (stack rows, view as another
+shape). Patchify is a gather: seen as rows of `p` pixels, each token is
+`C·p` rows of the image (`patchRows`, checked equal to `Grid.patchify`), so it
+is `Ops.embed`, and so are the class token's place, the positions and the
+class-token rows at the end. Over the reference instance it is `Vit.logits`
+bit for bit.
 
+| Backend | 6 random models vs `Vit.logits` | ViT-Tiny vs PyTorch (logits, top 5) |
+| --- | --- | --- |
+| libtorch | 8.8e-16 | 1.2e-15, the same |
+| XLA (CPU) | 1.4e-15 | 4.3e-15, the same |
+| tileproof (interpreter) | 8.4e-16 | 3.9e-15, the same (18 min, so run by hand) |
+## CLIP (Roadmap 6, A7)
 `LMProof.Clip` is CLIP as Hugging Face's `CLIPModel` computes it. The image
 tower is a ViT (patches by `Vit.Grid.patchify`, no patch bias, a LayerNorm
 before the encoder); the text tower is a causal pre-LN encoder whose output
@@ -485,14 +654,12 @@ at the end-of-text token is the caption's embedding. Both are projected
 without bias and normalised; the logits are `exp(logit_scale)` times the
 dot products, and the loss is the mean of the cross-entropy over captions and
 over pictures.
-
 **The loss is symmetric in the two encoders, proved.** `clipLoss_swap`: with
 the towers' roles swapped, the similarity matrix is the transpose
 (`sim_swap`), so the two cross-entropies trade places and the sum is the
 same. It holds for any dot product and addition that commute, with any
 cross-entropy. IEEE addition and multiplication commute, so on `Float` the
 swap is exact, and `lmproof-clip` checks it bit for bit.
-
 The checkpoint is [TinyCLIP](https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M)
 (`wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M`, revision `a2a8c6e`, MIT:
 Microsoft's TinyCLIP, distilled from OpenAI's CLIP; a 10-layer image tower
@@ -505,7 +672,6 @@ its softmax in float32). CLIP's tokenizer (lower-cased BPE with an
 end-of-word marker) is not ported yet, so the ids come from Hugging Face.
 `LMProof.Safetensors` now reads `I64` tensors, which CLIP checkpoints carry
 for their position ids.
-
 | Check (`lmproof-clip`) | Result |
 | --- | --- |
 | the swap on 100 random batches: similarity matrix transposed, loss | the same, bit for bit |
@@ -513,8 +679,21 @@ for their position ids.
 | logits, 3 captions × 2 pictures | 1.9e-15 relative |
 | contrastive loss on the two pairs | 1.7e-3, 7.6e-13 relative |
 | each picture's best caption | "a photo of a dog" for the puppy, "a photo of a car" for the car |
-
 Both towers take 50 s on one core.
+
+**On the three frameworks.** `LMProof.ClipLower` writes both towers once
+against `Ops`, `EncOps` and `VitOps`: the image tower is `forwardVit`'s path
+without the patch bias and with the LayerNorm before the encoder, the text
+tower's attention is `Ops.attention` (the decoder's causal attention), and
+its pooling is a gather of each caption's end-of-text row. The logits and the
+loss stay on the host. No new operations or kernels. Over the reference
+instance both towers equal `Clip`'s bit for bit.
+
+| Backend | 6 random models: image, text embeddings | TinyCLIP vs PyTorch (image, text, logits, loss) |
+| --- | --- | --- |
+| libtorch | 6.1e-16, 9.8e-16 | 1.1e-15, 7.8e-16, 8.5e-16, 2.4e-13; captions right |
+| XLA (CPU) | 5.1e-16, 6.1e-16 | 9.7e-16, 9.7e-16, 4.2e-16, 7.6e-13; captions right |
+| tileproof (interpreter) | 6.2e-16, 5.9e-16 | 7.7e-16, 1.3e-15, 1.1e-15, 7.6e-13; captions right (about 40 min, so run by hand) |
 
 ## Mamba (Roadmap 6, A8)
 

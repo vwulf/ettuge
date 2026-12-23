@@ -29,6 +29,8 @@ printed as Triton, which CI runs under `TRITON_INTERPRET=1` on the same cases.
 | [`swiglu`](#swiglu) | SwiGLU, `g σ(g) u`, elementwise | 0 |
 | [`addMat`](#addmat) | the residual add | 0 |
 | [`scaleMat`](#scalemat) | a scalar times a matrix (LoRA's `α / r`) | 0 |
+| [`addRow`](#addrow) | a bias row added to every row (a `1 × BN` block broadcast down the rows) | 0 |
+| [`gelu`](#gelu) | the erf GELU with no `erf` and no select: two loops (series, continued fraction) blended by 0/1 masks | 1.3e-15 |
 
 ## vadd
 
@@ -878,4 +880,165 @@ def scaleMat_16x16(x_ptr, out_ptr, N, M, k: tl.float64):
     _r4 = (tl.program_id(0) * 16) + tl.arange(0, 16)
     _c5 = (tl.program_id(1) * 16) + tl.arange(0, 16)
     tl.store(out_ptr + _r4[:, None] * M + _c5[None, :], _t3, mask=(_r4[:, None] < N) & (_c5[None, :] < M))
+```
+
+## addRow
+
+A bias row added to every row (a `1 × BN` block broadcast down the rows).
+
+```lean
+tile_kernel addRow [BM BN] (x : [N, M]) (b : [1, M]) (out : [N, M]) where
+  grid (cdiv N BM, cdiv M BN)
+  let r : index := pid 0 * BM
+  let c : index := pid 1 * BN
+  out[r +: BM, c +: BN] := x[r +: BM, c +: BN] + b[0 +: 1, c +: BN]
+```
+
+As `addRow_16x16`, it prints to:
+
+```python
+@triton.jit
+def addRow_16x16(x_ptr, b_ptr, out_ptr, N, M):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t2 = tl.load(x_ptr + _r0[:, None] * M + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < M), other=0.0)
+    _r3 = 0 + tl.arange(0, 1)
+    _c4 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t5 = tl.load(b_ptr + _r3[:, None] * M + _c4[None, :], mask=(_r3[:, None] < 1) & (_c4[None, :] < M), other=0.0)
+    _t6 = _t2 + _t5
+    _r7 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c8 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    tl.store(out_ptr + _r7[:, None] * M + _c8[None, :], _t6, mask=(_r7[:, None] < N) & (_c8[None, :] < M))
+```
+
+## gelu
+
+The erf GELU with no `erf` and no select: two loops (series, continued fraction) blended by 0/1 masks.
+
+```lean
+tile_kernel gelu [BM BN] (x : [N, F]) (out : [N, F]) (invSqrt2 : Float) (lim : Float) (big : Float)
+    (twoInvSqrtPi : Float) (sqrtPi : Float) where
+  grid (cdiv N BM, cdiv F BN)
+  let r : index := pid 0 * BM
+  let c : index := pid 1 * BN
+  let xb := x[r +: BM, c +: BN]
+  let one := full [1, 1] 1
+  let two := full [1, 1] 2
+  let z := xb * invSqrt2
+  let a := max z (zeros [1, 1] - z)
+  -- erf z by its series, on z clamped to [-lim, lim].
+  let zs := min (max z (zeros [1, 1] - lim)) lim
+  let z2 := zs * zs
+  let term := zs
+  let ser := zs
+  let n := zeros [1, 1]
+  for i in range(0, 79, 1) do
+    n := n + one
+    term := (zeros [1, 1] - term) * z2 / n
+    ser := ser + term / (two * n + one)
+  -- erfc |z| by the continued fraction, on |z| clamped below at lim.
+  let al := max a lim
+  let t := al
+  let k := full [1, 1] 201
+  for i in range(0, 200, 1) do
+    k := k - one
+    t := al + k / two / t
+  let cf := exp (zeros [1, 1] - al * al) / (sqrtPi * t)
+  -- 1 + erf z: the series inside, 2 - erfc above, erfc below.
+  let big1 := min one (relu (a - lim) * big)
+  let neg := min one (relu (zeros [1, 1] - z) * big)
+  let outer := neg * cf + (one - neg) * (two - cf)
+  out[r +: BM, c +: BN] := xb / two * ((one - big1) * (one + twoInvSqrtPi * ser) + big1 * outer)
+```
+
+As `gelu_16x16`, it prints to:
+
+```python
+@triton.jit
+def gelu_16x16(x_ptr, out_ptr, N, F, invSqrt2: tl.float64, lim: tl.float64, big: tl.float64, twoInvSqrtPi: tl.float64, sqrtPi: tl.float64):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t2 = tl.load(x_ptr + _r0[:, None] * F + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < F), other=0.0)
+    xb = _t2
+    _t3 = tl.full((1, 1), 1.0, tl.float64)
+    one = _t3
+    _t4 = tl.full((1, 1), 2.0, tl.float64)
+    two = _t4
+    _t5 = xb * invSqrt2
+    z = _t5
+    _t6 = tl.full((1, 1), 0.0, tl.float64)
+    _t7 = _t6 - z
+    _t8 = tl.maximum(z, _t7)
+    a = _t8
+    _t9 = tl.full((1, 1), 0.0, tl.float64)
+    _t10 = _t9 - lim
+    _t11 = tl.maximum(z, _t10)
+    _t12 = tl.minimum(_t11, lim)
+    zs = _t12
+    _t13 = zs * zs
+    z2 = _t13
+    term = zs
+    ser = zs
+    _t14 = tl.full((1, 1), 0.0, tl.float64)
+    n = _t14
+    for i in range(0, 79, 1):
+        _t15 = n + one
+        n = _t15
+        _t16 = tl.full((1, 1), 0.0, tl.float64)
+        _t17 = _t16 - term
+        _t18 = _t17 * z2
+        _t19 = _t18 / n
+        term = _t19
+        _t20 = two * n
+        _t21 = _t20 + one
+        _t22 = term / _t21
+        _t23 = ser + _t22
+        ser = _t23
+    _t24 = tl.maximum(a, lim)
+    al = _t24
+    t = al
+    _t25 = tl.full((1, 1), 201.0, tl.float64)
+    k = _t25
+    for i in range(0, 200, 1):
+        _t26 = k - one
+        k = _t26
+        _t27 = k / two
+        _t28 = _t27 / t
+        _t29 = al + _t28
+        t = _t29
+    _t30 = tl.full((1, 1), 0.0, tl.float64)
+    _t31 = al * al
+    _t32 = _t30 - _t31
+    _t33 = tl.exp(_t32)
+    _t34 = sqrtPi * t
+    _t35 = _t33 / _t34
+    cf = _t35
+    _t36 = a - lim
+    _t37 = tl.maximum(_t36, 0.0)
+    _t38 = _t37 * big
+    _t39 = tl.minimum(one, _t38)
+    big1 = _t39
+    _t40 = tl.full((1, 1), 0.0, tl.float64)
+    _t41 = _t40 - z
+    _t42 = tl.maximum(_t41, 0.0)
+    _t43 = _t42 * big
+    _t44 = tl.minimum(one, _t43)
+    neg = _t44
+    _t45 = neg * cf
+    _t46 = one - neg
+    _t47 = two - cf
+    _t48 = _t46 * _t47
+    _t49 = _t45 + _t48
+    outer = _t49
+    _t50 = xb / two
+    _t51 = one - big1
+    _t52 = twoInvSqrtPi * ser
+    _t53 = one + _t52
+    _t54 = _t51 * _t53
+    _t55 = big1 * outer
+    _t56 = _t54 + _t55
+    _t57 = _t50 * _t56
+    _r58 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c59 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    tl.store(out_ptr + _r58[:, None] * F + _c59[None, :], _t57, mask=(_r58[:, None] < N) & (_c59[None, :] < F))
 ```
