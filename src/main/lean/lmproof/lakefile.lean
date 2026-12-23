@@ -141,3 +141,8 @@ lean_exe «lmproof-fno» where
 @[default_target]
 lean_exe «lmproof-egnn» where
   root := `EgnnMain
+
+/-- One Evoformer-style block (A13), ESMFold's, against transformers. -/
+@[default_target]
+lean_exe «lmproof-evoformer» where
+  root := `EvoformerMain

@@ -32,3 +32,4 @@ import LMProof.Fno
 import LMProof.FnoLower
 import LMProof.Egnn
 import LMProof.EgnnLower
+import LMProof.Evoformer
