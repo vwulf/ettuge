@@ -22,6 +22,10 @@
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
 \newcommand\lm{lmproof/LMProof}
+% The lowering (Section~\ref{sec:lower}) is pinned to a later commit.
+\newcommand\ghl{https://github.com/vwulf/ettuge/blob/33070a8f19660056823dcb8fd397e4916be2b8a7/src/main/lean/}
+\newcommand\srcl[2]{\href{\ghl #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leanl[3]{\par\hfill{\footnotesize\nm{#1}, \srcl{#2}{#3}}}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -64,7 +68,9 @@ each model it covers: the A1 decoder trained from scratch, SmolLM2-135M loaded
 from Hugging Face, and LoRA adapters on either. Each section gives the forward
 pass, the vector--Jacobian products the tape uses, and the checks that tie the
 Lean to PyTorch and PEFT, with every definition linked to the Lean declaration
-it is read from. The model code is tested, not proved: floating point is opaque
+it is read from. A last section lowers the same models onto three frameworks
+(libtorch, XLA through StableHLO, and tile kernels printed as Triton and Metal)
+through one interface, and checks each against the Lean kernels. The model code is tested, not proved: floating point is opaque
 to core Lean. A companion paper \cite{core} covers what the models share and
 what is proved: the BPE core with both tokenizers' round-trip theorems, the
 kernels as exact sequences of floating-point operations, the tape, and the
@@ -592,6 +598,116 @@ sentence take the training loss from $5.61$ to $0.77$ at about 57\,s a step on
 one core.
 
 %=============================================================================
+\section{Lowering to three frameworks}\label{sec:lower}
+%=============================================================================
+
+The models above run on lmproof's own kernels. To run the same models on
+libtorch, on XLA and as tile kernels, the decoder is written once more against
+an interface, and each framework implements the interface.
+
+\paragraph{The interface.} $\mathrm{Ops}\;m\;T$ asks for nine operations on
+tensors of type $T$ in a monad $m$: the embedding gather, $x\mapsto xW^\T$,
+$\rms$, $\rope$, causal grouped-query attention, $\silu(g)\odot u$, addition,
+scaling by a constant, and the mean cross-entropy, all at the shapes of
+\cref{sec:a1}. A \emph{net} says how a projection is applied: a plain net
+applies its weight, and \nm{withAdapters} adds $\tfrac{\alpha}{r}\,(xA^\T)B^\T$
+in the order \cref{sec:lora} computes it. The decoder over any instance is
+\cref{sec:a1}'s forward pass, step for step.
+\leanl{Lower.Ops}{\lm/Ops.lean}{29}
+\leanl{Lower.Net.withAdapters}{\lm/Ops.lean}{65}
+\leanl{Lower.forward}{\lm/Ops.lean}{79}
+
+\noindent The reference instance is lmproof's kernels over arrays, in the
+identity monad. On it, $\mathrm{forward}$ gives the tape's logits bit for bit
+(checked on five models, GQA and MHA, tied and untied), so every backend is
+checked against the reference and through it against PyTorch and PEFT.
+\leanl{Lower.reference}{\lm/Ops.lean}{104}
+
+\paragraph{libtorch.} Each operation is a few torchproof calls in float64 on the
+CPU \cite{torchproof}. RoPE is the ``rotate half'' of Hugging Face on a
+$[\text{batch}, n, h, e]$ view; attention repeats each key/value head
+$h/g$ times, fills the upper triangle with $-\infty$ and takes
+\texttt{softmax}. The results keep torch's autograd graph, so the gradients are
+torch's.
+\leanl{Torch.ops}{lmproof-torch/LMProofTorch/Ops.lean}{43}
+
+\paragraph{XLA.} A tracer writes one StableHLO function an operation at a time:
+a value is a name and a shape, and weights, token ids and RoPE tables are
+function arguments, so equal shapes print equal text and XLA compiles once.
+The embedding is a \texttt{gather}; attention broadcasts each key/value head
+over its group, builds the causal mask from two \texttt{iota}s and a
+\texttt{select} to $-\infty$, and takes a stable softmax. StableHLO has no
+autodiff, so the tracer keeps a tape of the nine operations, and the gradient
+is traced too: in reverse, each operation's vector--Jacobian product of
+\cref{sec:vjp} is emitted as StableHLO, and a value used twice (a tied
+embedding) has its cotangents summed. The loss and every gradient are one
+program, run on XLA's CPU client through jaxproof's PJRT shim \cite{jaxproof}.
+jaxproof's own fragment of StableHLO is typed by shape and proved to mean
+ProofFormer's block, but it has no gather, slices or masks, so this tracer is
+untyped: XLA's verifier checks shapes when it compiles, and the checks check
+the numbers.
+\leanl{Jax.ops}{lmproof-jax/LMProofJax/Ops.lean}{48}
+\leanl{Jax.grad}{lmproof-jax/LMProofJax/Ops.lean}{166}
+
+\paragraph{Tile kernels.} Six new kernels in tileproof's language, with
+\nm{linear}, compute everything the decoder computes:
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+kernel & one program computes\\
+\midrule
+\nm{rmsnorm} & a block of rows, $x_r\cdot\bigl(\tfrac1d\sum_c x_{r,c}^2+\varepsilon\bigr)^{-1/2}\odot w$, a row in one block\\
+\nm{rope} & a block of rows of one head: $(x_1,x_2)\mapsto(x_1c - x_2s,\; x_2c + x_1s)$\\
+\nm{causalAttention} & a block of queries of one head: $\sm(qk^\T\!/\sqrt e + M)\,v$, online\\
+\nm{swiglu}, \nm{addMat}, \nm{scaleMat} & a block of $g\,\sigma(g)\,u$, $a+b$, $kx$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The IR masks only by column, so causality enters as a matrix $M$ with
+$M_{ij} = 0$ for $j\le i$ and $-\infty$ otherwise, added to the scores before
+\nm{attentionRes}'s online softmax \cite{tileproof}. The key block at $j = 0$
+always holds an unmasked key, so each row's running maximum is finite from the
+first block on. \nm{rope} loads a head's two halves separately, so its block
+width must equal $e/2$, or a block would reach into the other half. What only
+moves data stays outside the kernels: the gather, splitting and merging heads,
+the tables by position, and the mask. The loss does too, because the IR has no
+logarithm. The kernels join tileproof's farm, where each is run on 500
+random shapes against a reference written as plain loops, and printed as Triton,
+TTIR and Metal.
+\leanl{Decoder.causalAttention}{tileproof/TileProof/Decoder.lean}{59}
+\leanl{Tile.ops}{lmproof-tile/LMProofTile/Ops.lean}{65}
+
+\paragraph{Checks.} Each backend runs the decoder of \cref{sec:a1checks} on
+twelve random models (MHA, GQA, MQA, tied), LoRA on four, SmolLM2-135M on a
+prompt, and, on libtorch and XLA, an evaluation: the first 100 test questions
+of ARC-Easy, each choice scored by its log-likelihood after the question as the
+lm-eval harness scores it, against PyTorch's recorded log-likelihoods. Differences are relative to the
+largest entry of lmproof's result, in float64.
+\begin{center}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & libtorch & XLA & tile kernels\\
+\midrule
+A1 logits, loss & $3.1\cdot10^{-15}$, $3.3\cdot10^{-16}$ & $2.3\cdot10^{-15}$, $5.0\cdot10^{-16}$ & $1.8\cdot10^{-15}$, $5.4\cdot10^{-16}$\\
+A1 gradients, every parameter & $1.2\cdot10^{-14}$ & $1.3\cdot10^{-14}$ & ---\\
+LoRA logits, adapter gradients & $1.6\cdot10^{-15}$, $7.5\cdot10^{-15}$ & $2.3\cdot10^{-15}$, $1.0\cdot10^{-14}$ & $7.9\cdot10^{-16}$, ---\\
+SmolLM2-135M logits & $8.9\cdot10^{-15}$ & $1.3\cdot10^{-14}$ & $1.8\cdot10^{-14}$\\
+\quad time (lmproof) & 0.06\,s (5.7\,s) & 0.66\,s (6.1\,s) & 72\,s (3.4\,s)\\
+ARC-Easy, 100 questions & acc 0.58, acc\_norm 0.52 & acc 0.58, acc\_norm 0.52 & ---\\
+\quad log-likelihoods vs PyTorch & $1.0\cdot10^{-13}$ & $1.4\cdot10^{-13}$ & ---\\
+\bottomrule
+\end{tabular}
+\end{center}
+SmolLM2 runs 10 tokens on libtorch and XLA and 5 in tileproof's interpreter,
+which is a model of the kernels, not a fast way to run them. XLA's time is
+mostly copying the 1\,GB of float64 weights into the client on every call.
+Under Triton~3.9's CPU interpreter the printed decoder kernels agree with
+tileproof's interpreter to $6.7\cdot10^{-16}$ on the farm's cases. The tile
+kernels are forward only: backward kernels would be new tile programs.
+
+%=============================================================================
 \section*{What is not proved}
 %=============================================================================
 
@@ -604,7 +720,9 @@ Everything in this paper is tested, not proved. In particular:
   tested bit for bit;
 \item that the forward pass computes what PyTorch's \texttt{LlamaForCausalLM}
   computes, and that LoRA computes what PEFT does, which the fixtures test to
-  about $10^{-13}$.
+  about $10^{-13}$;
+\item that the three backends of \cref{sec:lower} compute what the reference
+  computes, which their checks test to about $10^{-14}$.
 \end{itemize}
 A proof of the first would need the forward pass over a scalar type with laws,
 as tileproof does for its kernels \cite{tileproof}, and a differentiation
@@ -615,10 +733,11 @@ ship these tested rather than stall on them.
 
 The Lean sources are in the ettuge repository under
 \texttt{src/main/lean/lmproof}, built with Lean~4.36.0 and no Mathlib; every
-link points to commit \texttt{02b2333}. Claude Opus~5.5 (Anthropic), through
+link points to commit \texttt{02b2333}, except those of \cref{sec:lower}, which
+point to \texttt{33070a8}. Claude Opus~5.5 (Anthropic), through
 Claude Code, wrote the Lean code and this paper, which follows it; the author
 set the scope and the order of the work and reviews each change. The numbers
-are from the checks' output at that commit.
+are from the checks' output at those commits.
 
 \begin{thebibliography}{9}
 \bibitem{core} V.~Srinivasan. \emph{The Shared Core of lmproof, in Mathematical
@@ -628,6 +747,12 @@ are from the checks' output at that commit.
 \bibitem{tileproof} V.~Srinivasan. \emph{tileproof: a Tile Language in Lean,
   Printed as Triton and Metal}. Draft, 2026.
   \url{https://vwulf.github.io/ettuge/FP/tileproof-paper.pdf}
+\bibitem{torchproof} V.~Srinivasan. \emph{torchproof: libtorch from Lean,
+  Checked against Proofs}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf}
+\bibitem{jaxproof} V.~Srinivasan. \emph{jaxproof: a Transformer Block Traced to
+  StableHLO and Run on XLA from Lean, with No Python}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/jaxproof-paper.pdf}
 \bibitem{lora} E.~J.~Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang,
   L.~Wang, W.~Chen. \emph{LoRA: Low-Rank Adaptation of Large Language Models}.
   ICLR 2022. \url{https://arxiv.org/abs/2106.09685}
