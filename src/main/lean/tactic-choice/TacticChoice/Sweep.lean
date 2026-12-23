@@ -6,22 +6,45 @@ open Lean Meta Elab
 
 For each sampled theorem, state its type as a fresh goal and try each tactic of a
 fixed portfolio on it, alone, with a heartbeat limit and a wall-clock limit,
-recording success and time. A proof that uses the theorem itself (directly, or
-through an auxiliary lemma the tactic made) counts as a failure, marked `leak`.
+recording success and time. A proof that uses the theorem itself, or anything
+from a module its module does not import (so possibly proved from it), counts as
+a failure, marked `leak`: the goal is posed as it was when it was proved, up to
+the lemmas earlier in its own file.
 One JSON object per goal goes to stdout.
 -/
 
 namespace TacticChoice
 
-/-- Constants a proof uses, following auxiliary declarations the attempt added. -/
-partial def usesConst (env0 env : Environment) (self : Name) (e : Expr) : Bool :=
+/-- The modules a module imports, transitively, with itself. -/
+partial def importClosure (env : Environment) (mod : Name) : NameSet :=
+  go {} [mod]
+where
+  go (seen : NameSet) : List Name → NameSet
+    | [] => seen
+    | m :: ms =>
+      if seen.contains m then go seen ms else
+      match env.getModuleIdx? m with
+      | some i => go (seen.insert m) ((env.header.moduleData[i.toNat]!.imports.map (·.module)).toList ++ ms)
+      | none => go (seen.insert m) ms
+
+/-- How a proof found by a tactic can cheat: by using the theorem itself, or a
+declaration from a module the theorem's module does not import (so one that
+came later, and may have been proved from it). Auxiliary declarations the
+tactic made are followed. -/
+partial def leakOf (env0 env : Environment) (self : Name) (allowed : NameSet) (e : Expr) : Option String :=
   go {} e.getUsedConstants.toList
 where
-  go (seen : NameSet) : List Name → Bool
-    | [] => false
+  go (seen : NameSet) : List Name → Option String
+    | [] => none
     | n :: ns =>
-      if n == self then true
-      else if seen.contains n || env0.contains n then go seen ns
+      if n == self then some "uses itself"
+      else if seen.contains n then go seen ns
+      else if env0.contains n then
+        match env0.getModuleIdxFor? n with
+        | some i =>
+          if allowed.contains env0.header.moduleNames[i.toNat]! then go (seen.insert n) ns
+          else some s!"uses later {n}"
+        | none => go (seen.insert n) ns
       else match env.find? n with
         | some ci =>
           let more := (ci.value?.map (·.getUsedConstants.toList)).getD [] ++ ci.type.getUsedConstants.toList
@@ -34,7 +57,7 @@ structure Outcome where
   ms : Float
   why : String
 
-def attempt (self : Name) (type : Expr) (tac : Syntax) (hb : Nat) (wallMs : UInt32) : MetaM Outcome := do
+def attempt (self : Name) (allowed : NameSet) (type : Expr) (tac : Syntax) (hb : Nat) (wallMs : UInt32) : MetaM Outcome := do
   let s ← saveState
   let env0 ← getEnv
   let tk ← IO.CancelToken.new
@@ -52,8 +75,9 @@ def attempt (self : Name) (type : Expr) (tac : Syntax) (hb : Nat) (wallMs : UInt
         let pf ← instantiateMVars mvar
         if pf.hasSorry then return (false, false, "sorry")
         if pf.hasMVar then return (false, false, "mvars")
-        let leak := usesConst env0 (← getEnv) self pf
-        return (!leak, leak, if leak then "uses itself" else ""))
+        match leakOf env0 (← getEnv) self allowed pf with
+        | some why => return (false, true, why)
+        | none => return (true, false, ""))
     (fun e => do
       let msg ← if e.isInterrupt then pure "wall limit" else
         if e.isMaxHeartbeat then pure "heartbeats" else
@@ -113,9 +137,10 @@ def sweep (prefixes : List Name) (tactics : List String) (shard nshard every lim
     let stmt ← withOptions (fun o => o.set `format.width (100000 : Nat)) do
       return toString (← ppExpr ci.type)
     if stmt.length > maxGoalChars then continue
+    let allowed := importClosure env mod
     let mut res := #[]
     for (t, stx) in stxs do
-      res := res.push (t, ← attempt n ci.type stx hb wallMs)
+      res := res.push (t, ← attempt n allowed ci.type stx hb wallMs)
     h.putStrLn (jsonOf n mod stmt res).compress
     h.flush
     done := done + 1
