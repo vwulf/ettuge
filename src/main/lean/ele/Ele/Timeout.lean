@@ -158,6 +158,23 @@ theorem cleaned_across_fibers :
       let _ ← timeout String 80 (ensuring (do sleep 5; Emit.emit "inner") (work 1000))
       pure 0)) = (["inner", "outer"], .ok (some (none, 55))) := by rfl
 
+/-- A second interruption does not touch a finalizer that has started, nor what
+it started itself. -/
+theorem interrupted_twice :
+    go (limited do
+      let i ← forkWith fun _ => ensuring (do fork (do sleep 5; Emit.emit "its child"); awaitAll; Emit.emit "finalizer") (sleep 100)
+      sleep 1; interrupt [i]; sleep 1; interrupt [i]
+      join [i]
+      pure 0) = (["its child", "finalizer"], .ok (some (some 0, 6))) := by rfl
+
+/-- An interruption during a sleep stops there: the block after it was not
+entered, so its finalizer does not run. -/
+theorem interrupted_asleep :
+    go (limited do
+      let i ← forkWith fun _ => do sleep 40; ensuring (Emit.emit "finalizer") (pure ())
+      sleep 1; interrupt [i]; join [i]
+      pure 0) = ([], .ok (some (some 0, 1))) := by rfl
+
 /-- `Clock` programs run on the scheduler's clock through `viaAsync`: here a
 sleep that is too long, stopped at the deadline. -/
 def onClock : Pending (Clock :: Row) (Option Nat) :=

@@ -24,7 +24,8 @@ then end the fiber with `done`.
 A scheduler switches between fibers, so it does not recurse on a part of one
 computation, and Lean cannot see that it terminates. Instead of `partial`,
 `Async.run` takes fuel: each scheduling step costs one unit, and running out
-returns `none`. The model stays total; a real runtime will not need fuel.
+returns `none`. The model stays total, and `Ele.Progress` proves that for every
+program some amount of fuel is enough. A real runtime needs none.
 
 ## Semantics
 

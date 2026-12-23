@@ -37,8 +37,8 @@ The laws are proved; that a *given* run replays is checked, run by run. That
 the runtime can only produce traces that replay is tested (`ele-props`), not
 proved: its threads, `IO.Ref`s and stop tokens are outside Lean's logic. The
 recorder is trusted too. Operations of other effects may overlap in time, and
-`Ele.Linearize` looks for an order of them that the rules allow. Nor does this file prove that the pure scheduler's own runs
-are among those the model allows.
+`Ele.Linearize` looks for an order of them that the rules allow. That the pure scheduler (`Async.run`) can only produce traces that replay
+is proved, in `Ele.TraceSched`.
 
 ## One step of grace
 

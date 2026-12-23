@@ -2,6 +2,24 @@ import Ele.TraceLaws
 
 /-!
 # The pure scheduler is one of the schedules that the model allows
+
+`Ele.Trace` has a model of every schedule, and `Ele.TraceLaws` proves laws of
+each trace that replays on it. `Async.run` picks one schedule. This file proves
+that it is one of those, so that the laws hold for it.
+
+- `traced` is `Async.run`, made to write down what each fiber did. It performs
+  the other effects by an `Answers`, which is anything that follows their rules.
+  `traced_run`: it has the same result.
+- `traced_replays`: its trace replays, for every program and any fuel. When the
+  run came to its end, so has the model's, with the same result.
+
+The proof is a simulation. `Sim s t` says that the scheduler's state `s` and the
+model's `t` have the same fibers, with the same work left. Each step of the
+scheduler is no event (a fiber passed over, or one that falls asleep) or one that
+the model allows, and `Sim` holds again.
+
+`Chan.run` is a scheduler of its own, which parks the fibers that wait on
+channels. It shares this one's steps, but the proof does not cover it.
 -/
 
 namespace Ele.Trace
