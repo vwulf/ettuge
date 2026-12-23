@@ -586,6 +586,22 @@ would need for any backend. StableHLO has a written specification
 printer is faithful to it is possible in principle; here it is tested.
 
 %=============================================================================
+\section{A user: lmproof}\label{sec:lmproof}
+%=============================================================================
+
+lmproof \cite{lmproof} runs its eleven architectures on XLA through a tracer
+of its own (\texttt{lmproof-jax}), modelled on this one: an untyped StableHLO
+builder over the same PJRT runtime, with gradients traced from a tape of
+operations. It links jaxproof's PJRT shim rather than requiring the package,
+because both define the library \texttt{ProofFormerCore}; jaxproof itself did
+not change. Every model matches PyTorch's float64 forward of a public
+checkpoint to $10^{-13}$ or better (SmolLM2-135M's logits to
+$8.9\times10^{-15}$, compiled in 0.66\,s, most of it copying the weights).
+Operations StableHLO lacks are programs of ones it has: a mixture of experts
+runs densely under a mask, a scatter-mean is a product with a matrix of
+$1/\deg$, and a Fourier layer is two products with DFT matrices.
+
+%=============================================================================
 \section{Limitations and next steps}\label{sec:limits}
 %=============================================================================
 
@@ -645,6 +661,9 @@ not.
 \bibitem{laakkonen} T.~Laakkonen. \emph{Generalized Transformers from
   Applicative Functors}. Cybercat Institute blog, 2025.
   \url{https://cybercat.institute/2025/02/12/transformers-applicative-functors/}
+\bibitem{lmproof} V.~Srinivasan. \emph{lmproof: Models in Lean, from a
+  Llama-Style Decoder to an Evoformer Block and a Decision Model}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf}
 \bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
   Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
 \bibitem{torchproof} V.~Srinivasan. \emph{torchproof: libtorch from Lean,

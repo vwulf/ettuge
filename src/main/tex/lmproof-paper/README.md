@@ -6,9 +6,10 @@ What the [lmproof](../../lean/lmproof) Lean code computes, written out in ordina
 - **SmolLM2-135M** (`Hf.lean`): reading a Hugging Face Llama config, the parameter count, the float64 reference, logits against PyTorch.
 - **KV cache and sampling** (`Decode.lean`): one step, why it equals recomputation, temperature / top-k / top-p.
 - **LoRA** (`Lora.lean`): the adapted projection, initialisation, adapter gradients, merge, PEFT's format, checks against PEFT and a small fine-tune.
-- **Lowering to three frameworks** (`Ops.lean`): one interface, instances for libtorch, XLA and tileproof kernels, checked against the Lean kernels.
+- **Evals** (`Eval.lean`): multiple-choice scoring as lm-evaluation-harness does it (acc and acc_norm), the shared KV cache, bits per byte, and the ARC-Easy check against PyTorch.
 - **Roadmap 6, eleven architectures** (`Moe.lean` … `Evoformer.lean`): MoE, MLA, BERT, ViT, CLIP, Mamba, Gated DeltaNet, DiT with flow matching, FNO, VN-EGNN and an Evoformer block. A section each: the model, the property proved over an algebraic structure (absorption, equivariance, the parallel scans, the sampler's exactness, discretisation invariance, residue-order independence), the checks against a public checkpoint, and the lowering. A summary table gives every checkpoint and error.
 - **Lowering to three frameworks** (`Ops.lean`, `lmproof-torch`, `lmproof-jax`, `lmproof-tile`, tileproof's `Decoder.lean`): the `Ops` interface, libtorch, a StableHLO tracer with traced gradients on XLA, six tile kernels, and one table of checks. Its links are pinned to 33070a8.
+- **TAMEV-Micro** (`Tamev.lean`): a 22.8M-parameter decision model (MiniLM encoder and a pointer head) that picks one of a list of options; the proof that the choice does not depend on the options' order, and the checks against a float64 rebuild.
 
 The Float model code is tested, not proved; the architectures' properties are proved over rings, fields or ℕ and tested on Float. What the models share, and what is proved, is in the companion, [The Shared Core of lmproof](../lmproof-core).
 
@@ -21,4 +22,4 @@ pdflatex lmproof-paper.tex && pdflatex lmproof-paper.tex
 cp lmproof-paper.pdf ../../md/pl/lmproof-paper.pdf
 ```
 
-The source links are pinned in three macros: `\gh` (the A1 family, `02b2333`), `\ghl` (the lowering, `33070a8`) and `\gha` (the architectures, `0325024`). After the Lean changes, repin and recheck the line numbers.
+The source links are pinned in four macros: `\gh` (the A1 family, `02b2333`), `\ghl` (the lowering, `33070a8`), `\gha` (the architectures, `0325024`) and `\ght` (the evals and TAMEV-Micro, `9389338`). After the Lean changes, repin and recheck the line numbers.

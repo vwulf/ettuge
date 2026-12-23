@@ -23,6 +23,7 @@
 \newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
 \newcommand\lm{lmproof/LMProof}
 % Part~\ref{part:arch} and the architectures' theorems are pinned to a later commit.
+\newcommand\ght{https://github.com/vwulf/ettuge/blob/93893386d425a74c9c3a69d6c3fd6012519eea9e/src/main/lean/}
 \newcommand\gha{https://github.com/vwulf/ettuge/blob/0325024d258e40d06144a6a7a031612ae1976ddd/src/main/lean/}
 \newcommand\srca[2]{\href{\gha #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leana[3]{\par\hfill{\footnotesize\nm{#1}, \srca{#2}{#3}}}
@@ -84,7 +85,7 @@ Roadmap~6's eleven architectures share: configuration readers, checkpoints
 checked against their specs, seeded random models, one lowering interface
 whose reference instance is checked bit for bit against each model, and the
 few lemmas their eleven proofs share. An index lists every theorem in lmproof
-(114).
+(118).
 \end{abstract}
 
 %=============================================================================
@@ -751,10 +752,10 @@ value bit for bit, round-trips 900 seeded tensors, and refuses 7 broken files.
 \section*{Index of theorems}\label{sec:index}
 %=============================================================================
 
-Every theorem in \texttt{src/main/lean/lmproof} (114), each linked. The
+Every theorem in \texttt{src/main/lean/lmproof} (118), each linked. The
 tokenizers' 19 are linked at commit \texttt{02b2333} and stated in the text
-above; the architectures' 95 are linked at commit \texttt{0325024}, and their
-main results are stated in \cite{models}.
+above; the architectures' 95 are linked at commit \texttt{0325024}, and TAMEV-Micro's
+4 at commit \texttt{9389338}; their main results are stated in \cite{models}.
 
 {\small
 \paragraph{\texttt{lmproof/LMProof/BpeCore.lean}} \href{\gh lmproof/LMProof/BpeCore.lean\#L42}{\textsf{flat\_mergePair}} (\cref{thm:merge}), \href{\gh lmproof/LMProof/BpeCore.lean\#L83}{\textsf{flat\_bpe}} (\cref{thm:bpe}), \href{\gh lmproof/LMProof/BpeCore.lean\#L103}{\textsf{flatten\_splitLens}} (\cref{lem:cut}), \href{\gh lmproof/LMProof/BpeCore.lean\#L118}{\textsf{flat\_catMap}} (\cref{lem:catmap}), \href{\gh lmproof/LMProof/BpeCore.lean\#L136}{\textsf{flat\_flatMap}} (\cref{lem:flatmap}).
@@ -784,6 +785,8 @@ main results are stated in \cite{models}.
 \paragraph{\texttt{lmproof/LMProof/Egnn.lean}} \href{\gha lmproof/LMProof/Egnn.lean\#L42}{\textsf{sumR\_sub}}, \href{\gha lmproof/LMProof/Egnn.lean\#L47}{\textsf{sumR\_mul\_right}}, \href{\gha lmproof/LMProof/Egnn.lean\#L64}{\textsf{act\_sub}}, \href{\gha lmproof/LMProof/Egnn.lean\#L70}{\textsf{act\_add}}, \href{\gha lmproof/LMProof/Egnn.lean\#L77}{\textsf{act\_sum}}, \href{\gha lmproof/LMProof/Egnn.lean\#L86}{\textsf{sqNorm\_act}}, \href{\gha lmproof/LMProof/Egnn.lean\#L107}{\textsf{sqDist\_move}}, \href{\gha lmproof/LMProof/Egnn.lean\#L131}{\textsf{conv\_equivariant}}, \href{\gha lmproof/LMProof/Egnn.lean\#L178}{\textsf{Layer.run\_equivariant}}, \href{\gha lmproof/LMProof/Egnn.lean\#L194}{\textsf{run\_equivariant}}.
 
 \paragraph{\texttt{lmproof/LMProof/Evoformer.lean}} \href{\gha lmproof/LMProof/Evoformer.lean\#L46}{\textsf{sumL\_perm}}, \href{\gha lmproof/LMProof/Evoformer.lean\#L75}{\textsf{Stage.run\_perm}}, \href{\gha lmproof/LMProof/Evoformer.lean\#L83}{\textsf{run\_perm}}.
+
+\paragraph{\texttt{lmproof/LMProof/Tamev.lean}} \href{\ght lmproof/LMProof/Tamev.lean\#L53}{\textsf{normalize\_eq\_layer}}, \href{\ght lmproof/LMProof/Tamev.lean\#L56}{\textsf{length\_normalize}}, \href{\ght lmproof/LMProof/Tamev.lean\#L60}{\textsf{normalize\_reorder}}, \href{\ght lmproof/LMProof/Tamev.lean\#L74}{\textsf{decide\_reorder}}.
 }
 
 \section*{Declarations}
