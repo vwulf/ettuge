@@ -149,8 +149,8 @@ def Prog.refused (p : Prog) (tr : Tr) : Option String :=
       | some (.ok ()) => none
       | _ => some "the trace gives no result"
 
-/-- Run on the real runtime, writing the trace down. -/
-def Prog.traceIO (p : Prog) : IO Tr := do
+/-- Run on the real runtime, writing down what happens. -/
+def Prog.logIO (p : Prog) : IO (List (Trace.Entry [Slots (Except String Unit), Emit Event])) := do
   let (_, ex) ← realExec
   return (← Runtime.runTraced ex (p.main |> Abort.run String)).2
 

@@ -197,34 +197,71 @@ def children (m : Memory) (k : String) : List String :=
     if p.startsWith pre && p != k then ((p.drop pre.length).toString.splitOn "/").head? else none
   (names.eraseDups.toArray.qsort (· < ·)).toList
 
-/-- One operation on the files in memory. -/
-def step (m : Memory) : (o : Files.Op) → Memory × Files.Ret o
-  | .read p => match Path.normalize p with
-    | none => (m, .error (.outside p))
-    | some segs => match m.files.lookup (Path.render segs) with
-      | some t => (m, .ok t)
-      | none => (m, .error (.notFound p))
+/-- What is at a path. -/
+inductive Node where
+  | file (text : String)
+  | dir
+  /-- Nothing, but its parent is a directory. -/
+  | free
+  /-- Nothing, and no parent. -/
+  | missing
+  /-- Part of the way there is a file. -/
+  | blocked
+
+def node (m : Memory) (segs : List String) : Node :=
+  let k := Path.render segs
+  match m.files.lookup k with
+  | some t => .file t
+  | none =>
+    if m.isDir k then .dir
+    else if (List.range segs.length).any fun n => (m.files.lookup (Path.render (segs.take n))).isSome then .blocked
+    else if m.isDir (Path.render segs.dropLast) then .free
+    else .missing
+
+/-- One operation on the files in memory. It fails where the real handler
+does: a file is written into a directory that exists, and a directory is not
+read, written or removed as a file. -/
+def step (m : Memory) (o : Files.Op) : Memory × Files.Ret o :=
+  match o with
+  | .read p => (m, match Path.normalize p with
+    | none => .error (.outside p)
+    | some segs => match m.node segs with
+      | .file t => .ok t
+      | .dir => .error (.io p "is a directory")
+      | .blocked => .error (.io p "not a directory")
+      | .free | .missing => .error (.notFound p))
   | .write p t => match Path.normalize p with
     | none => (m, .error (.outside p))
-    | some segs => (m.put (Path.render segs) t, .ok ())
-  | .list p => match Path.normalize p with
-    | none => (m, .error (.outside p))
-    | some segs => let k := Path.render segs
-      if m.isDir k then (m, .ok (m.children k)) else (m, .error (.notFound p))
-  | .stat p => match Path.normalize p with
-    | none => (m, .error (.outside p))
-    | some segs => let k := Path.render segs
-      match m.files.lookup k with
-      | some t => (m, .ok (some { isDir := false, size := t.utf8ByteSize }))
-      | none => (m, .ok (if m.isDir k then some { isDir := true, size := 0 } else none))
+    | some segs => match m.node segs with
+      | .file _ | .free => (m.put (Path.render segs) t, .ok ())
+      | .dir => (m, .error (.io p "is a directory"))
+      | .blocked => (m, .error (.io p "not a directory"))
+      | .missing => (m, .error (.notFound p))
+  | .list p => (m, match Path.normalize p with
+    | none => .error (.outside p)
+    | some segs => match m.node segs with
+      | .dir => .ok (m.children (Path.render segs))
+      | .file _ | .blocked => .error (.io p "not a directory")
+      | .free | .missing => .error (.notFound p))
+  | .stat p => (m, match Path.normalize p with
+    | none => .error (.outside p)
+    | some segs => match m.node segs with
+      | .file t => .ok (some { isDir := false, size := t.utf8ByteSize })
+      | .dir => .ok (some { isDir := true, size := 0 })
+      | _ => .ok none)
   | .remove p => match Path.normalize p with
     | none => (m, .error (.outside p))
-    | some segs => let k := Path.render segs
-      if (m.files.lookup k).isSome then ({ m with files := m.files.filter (·.1 != k) }, .ok ())
-      else (m, .error (.notFound p))
+    | some segs => match m.node segs with
+      -- Its directory stays, also when this was the only file in it.
+      | .file _ => ({ files := m.files.filter (·.1 != Path.render segs), dirs := Path.render segs.dropLast :: m.dirs }, .ok ())
+      | .dir => (m, .error (.io p "is a directory"))
+      | .blocked => (m, .error (.io p "not a directory"))
+      | .free | .missing => (m, .error (.notFound p))
   | .mkdirs p => match Path.normalize p with
     | none => (m, .error (.outside p))
-    | some segs => ({ m with dirs := Path.render segs :: m.dirs }, .ok ())
+    | some segs => match m.node segs with
+      | .file _ | .blocked => (m, .error (.io p "already exists"))
+      | _ => ({ m with dirs := Path.render segs :: m.dirs }, .ok ())
 
 end Memory
 
@@ -247,18 +284,24 @@ theorem runMemory_read_bind [Remove Files es es'] (m : Memory) (p : String)
   Pending.handleS_send_bind (e := Files) m (.read p) k _ _
 
 /-- The model: reading a path just written gives what was written. -/
-theorem step_write_read (m : Memory) (p t : String) (segs : List String)
-    (h : Path.normalize p = some segs) :
+theorem step_write_read (m : Memory) (p t : String) (h : (m.step (.write p t)).2 = .ok ()) :
     (m.step (.write p t)).1.step (.read p) = ((m.step (.write p t)).1, .ok t) := by
-  simp [Memory.step, h, Memory.put]
+  cases hp : Path.normalize p with
+  | none => simp [Memory.step, hp] at h
+  | some segs =>
+    have hw : m.step (.write p t) = (m.put (Path.render segs) t, .ok ()) := by
+      cases hn : m.node segs <;> simp [Memory.step, hp, hn] at h ⊢
+    have hr : (m.put (Path.render segs) t).node segs = .file t := by simp [Memory.node, Memory.put]
+    rw [hw]
+    simp [Memory.step, hp, hr]
 
 /-- **Read after write**, through the handler: a program that writes `t` to
-a path inside the root and then reads it gets `t`. -/
-theorem runMemory_write_read [Remove Files es es'] (m : Memory) (p t : String) (segs : List String)
-    (h : Path.normalize p = some segs) (k : Except FilesError String → Pending es α) :
+a path, and is told that it worked, gets `t` when it reads it. -/
+theorem runMemory_write_read [Remove Files es es'] (m : Memory) (p t : String)
+    (h : (m.step (.write p t)).2 = .ok ()) (k : Except FilesError String → Pending es α) :
     runMemory m ((tryWrite p t).bind fun _ => (tryRead p).bind k) =
       runMemory (m.step (.write p t)).1 (k (.ok t)) := by
-  rw [runMemory_write_bind, runMemory_read_bind, step_write_read m p t segs h]
+  rw [runMemory_write_bind, runMemory_read_bind, step_write_read m p t h]
 
 /-- A path that leaves the root is refused, and nothing changes. -/
 theorem step_write_outside (m : Memory) (p t : String) (h : Path.normalize p = none) :
@@ -301,16 +344,25 @@ def guardIn {β : Type} (rootReal : System.FilePath) (p : String) (act : System.
       | .noFileOrDirectory .. => .notFound p
       | _ => .io p (toString e))
 
-/-- Write a file atomically: a temporary file beside it, then a rename. -/
+/-- What the names of temporary files begin with. `list` leaves them out. -/
+def tmpPrefix : String := ".ele-tmp-"
+
+/-- Write a file atomically: a temporary file beside it, then a rename. If it
+fails, the temporary file is removed. -/
 def writeAtomic (full : System.FilePath) (t : String) : IO Unit := do
-  let n ← IO.rand 0 1000000000
-  let tmp : System.FilePath := full.toString ++ s!".tmp{n}"
-  IO.FS.writeFile tmp t
-  IO.FS.rename tmp full
+  -- Also keeps the temporary file of a write to the root itself inside it.
+  if ← full.isDir then throw (.inappropriateType full.toString 21 "is a directory")
+  let tmp := (full.parent.getD ".") / s!"{tmpPrefix}{← IO.rand 0 1000000000}"
+  try
+    IO.FS.writeFile tmp t
+    IO.FS.rename tmp full
+  catch e =>
+    try IO.FS.removeFile tmp catch _ => pure ()
+    throw e
 
 def listDir (full : System.FilePath) : IO (List String) := do
   let es ← full.readDir
-  return ((es.map (·.fileName)).qsort (· < ·)).toList
+  return (((es.map (·.fileName)).filter fun n => !n.startsWith tmpPrefix).qsort (· < ·)).toList
 
 def statPath (rootReal : System.FilePath) (p : String) : IO (Except FilesError (Option Stat)) := do
   match ← resolveIn rootReal p with

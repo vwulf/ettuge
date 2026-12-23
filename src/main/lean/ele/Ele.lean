@@ -20,6 +20,8 @@ import Ele.Files
 import Ele.Config
 import Ele.Meter
 import Ele.Timeout
+import Ele.TraceLaws
+import Ele.TraceRules
 import Ele.Curl
 import Ele.Lines
 import Ele.Http

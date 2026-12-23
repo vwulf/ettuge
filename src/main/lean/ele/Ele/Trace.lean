@@ -10,7 +10,7 @@ one fixed order. The runtime (`Ele.Runtime`) runs them on threads, in an
 order nobody chose. This module is the bridge. It has three parts.
 
 1. **A trace.** The runtime can write down what each fiber did, one `Event`
-   at a time, with the answers it got (`Runtime.runTraced`).
+   at a time, with the answers it got (`Runtime.runTraced`, `Ele.Linearize`).
 2. **A model of every schedule.** `step` says what each event may do to the
    state of the run. It leaves open who moves next, which is what the
    threads decide, and is strict about the rest: what the program asked for,
@@ -36,9 +36,8 @@ order nobody chose. This module is the bridge. It has three parts.
 The laws are proved; that a *given* run replays is checked, run by run. That
 the runtime can only produce traces that replay is tested (`ele-props`), not
 proved: its threads, `IO.Ref`s and stop tokens are outside Lean's logic. The
-recorder is trusted too, and it holds a lock while it performs an effect that
-is not `Async`, so a trace says nothing about whether that effect's handler is
-atomic by itself. Nor does this file prove that the pure scheduler's own runs
+recorder is trusted too. Operations of other effects may overlap in time, and
+`Ele.Linearize` looks for an order of them that the rules allow. Nor does this file prove that the pure scheduler's own runs
 are among those the model allows.
 
 ## One step of grace
@@ -73,42 +72,43 @@ def Event.who {es : List Sig} : Event es → Nat
 /-! ## Rules for the other effects -/
 
 /-- What the model knows about the effects `es`: a state, and whether in that
-state the operation `u` that the program asked for may be the `v` that was
-recorded, with that answer. If so, the next state and the answer. -/
+state the operation `u` that fiber `i` asked for may be the `v` that was
+recorded, with that answer. If so, the next state and the answer. The rules
+for the effects that the runtime can perform are in `Ele.TraceRules`. -/
 structure Rules (es : List Sig) where
   World : Type
   init  : World
-  step  : World → (u v : Union es) → Union.Ret es v → Option (World × Union.Ret es u)
+  step  : World → (i : Nat) → (u v : Union es) → Union.Ret es v → Option (World × Union.Ret es u)
 
 namespace Rules
 
-def nil : Rules [] := { World := Unit, init := (), step := fun _ u => nomatch u }
+def nil : Rules [] := { World := Unit, init := (), step := fun _ _ u => nomatch u }
 
 /-- Effect `e` follows `rule`, from the state `s`; the others follow `t`. -/
 def cons {e : Sig} {es : List Sig} {σ : Type} (s : σ)
-    (rule : σ → (o o' : e.Op) → e.Ret o' → Option (σ × e.Ret o)) (t : Rules es) : Rules (e :: es) where
+    (rule : σ → (i : Nat) → (o o' : e.Op) → e.Ret o' → Option (σ × e.Ret o)) (t : Rules es) : Rules (e :: es) where
   World := σ × t.World
   init := (s, t.init)
   step
-    | (s, w), .inl o, .inl o', x => (rule s o o' x).map fun (s, y) => ((s, w), y)
-    | (s, w), .inr u, .inr v, x => (t.step w u v x).map fun (w, y) => ((s, w), y)
-    | _, _, _, _ => none
+    | (s, w), i, .inl o, .inl o', x => (rule s i o o' x).map fun (s, y) => ((s, w), y)
+    | (s, w), i, .inr u, .inr v, x => (t.step w i u v x).map fun (w, y) => ((s, w), y)
+    | _, _, _, _, _ => none
 
 end Rules
 
 /-- One state for all fibers: a `get` answers what the last change left. -/
-def varRule {σ : Type} [BEq σ] : σ → (o o' : (Var σ).Op) → (Var σ).Ret o' → Option (σ × (Var σ).Ret o)
-  | s, .get, .get, x => if x == s then some (s, s) else none
-  | _, .set a, .set b, _ => if a == b then some (a, ()) else none
-  | s, .update f, .update _, _ => some (f s, ())
-  | s, .updateGet f, .updateGet _, x => if x == f s then some (f s, f s) else none
-  | _, _, _, _ => none
+def varRule {σ : Type} [BEq σ] : σ → (i : Nat) → (o o' : (Var σ).Op) → (Var σ).Ret o' → Option (σ × (Var σ).Ret o)
+  | s, _, .get, .get, x => if x == s then some (s, s) else none
+  | _, _, .set a, .set b, _ => if a == b then some (a, ()) else none
+  | s, _, .update f, .update _, _ => some (f s, ())
+  | s, _, .updateGet f, .updateGet _, x => if x == f s then some (f s, f s) else none
+  | _, _, _, _, _ => none
 
 /-- What is recorded as emitted is what the program emitted. The state is
 everything emitted so far, newest first. -/
 def emitRule {ω : Type} [BEq ω] :
-    List ω → (o o' : (Emit ω).Op) → (Emit ω).Ret o' → Option (List ω × (Emit ω).Ret o)
-  | ws, .emit a, .emit b, _ => if a == b then some (a :: ws, ()) else none
+    List ω → (i : Nat) → (o o' : (Emit ω).Op) → (Emit ω).Ret o' → Option (List ω × (Emit ω).Ret o)
+  | ws, _, .emit a, .emit b, _ => if a == b then some (a :: ws, ()) else none
 
 /-! ## The state of a run -/
 
@@ -208,12 +208,12 @@ def Fiber.move [r : Remove Async es es'] (R : Rules es') (w : R.World) (seen : N
     | .suspend u k => match r.view u with
       | .miss _ _ => none
       | .hit o' h => if o = o' ∧ f.may o' then f.act w seen i x o' fun y => k (cast h.symm y) else none
-  | .other _ v x => match f.comp with
+  | .other i v x => match f.comp with
     | .pure _ => none
     | .suspend u k => match r.view u with
       | .hit _ _ => none
       | .miss u' h => if f.may .yield then
-          (R.step w u' v x).map fun (w', y) => { me := { f.tick with comp := k (cast h.symm y) }, world := w' }
+          (R.step w i u' v x).map fun (w', y) => { me := { f.tick with comp := k (cast h.symm y) }, world := w' }
         else none
   | .finalize i j => if !f.ended && f.over then match f.fins with
       | [] => none

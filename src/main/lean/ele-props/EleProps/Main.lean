@@ -1,4 +1,5 @@
 import EleProps.Props
+import EleProps.Handlers
 
 /-!
 # `ele-props`: check the properties
@@ -10,7 +11,7 @@ small to large, and prints the smallest counterexample found for one that
 fails. `--seed` makes a run repeatable; without it the seed is random, and
 printed. `--real` is how many random programs to run on the real runtime as
 well (100 by default), and how many to run there once more and replay on the
-model (`Ele.Trace`).
+model (`Ele.Trace`), and to run on the real handlers (`EleProps.Handlers`).
 
 `--soak` repeats all of it with new seeds for that long, in one process, and
 also fails if the process grows: more open files after a round than after
@@ -78,6 +79,33 @@ def checkTraces (a : Args) (seed : Nat) : IO Bool := do
   IO.println s!"ok     real runs replay on the model, broken ones do not ({a.real} programs, {(← IO.monoMsNow) - t0} ms)"
   return true
 
+/-- Real handlers against their rules; then broken ones, which must be caught. -/
+def checkHandlers (a : Args) (seed : Nat) : IO Bool := do
+  let t0 ← IO.monoMsNow
+  IO.setRandSeed (seed + 2)
+  let mut unknown := 0
+  for i in [0:a.real] do
+    let w ← Work.gen (1 + i % 5) (1 + i % 8)
+    match ← w.check realHandlers with
+    | .good => pure ()
+    | .unknown => unknown := unknown + 1
+    | .bad why =>
+      IO.println s!"FAILED the real handlers answer as the model says: {repr w}\n{why}"
+      return false
+  IO.println s!"ok     the real handlers answer as the model says ({a.real} programs, {unknown} undecided, {(← IO.monoMsNow) - t0} ms)"
+  for (name, handlers) in brokenHandlers do
+    let t0 ← IO.monoMsNow
+    let mut caught := none
+    for i in [0:2000] do
+      if caught.isNone then
+        if let .bad _ ← (← Work.gen (1 + i % 5) (1 + i % 8)).check handlers then caught := some (i + 1)
+    match caught with
+    | some n => IO.println s!"ok     caught: {name} (after {n} programs, {(← IO.monoMsNow) - t0} ms)"
+    | none =>
+      IO.println s!"FAILED not caught in 2000 programs: {name}"
+      return false
+  return true
+
 /-- Check everything once. -/
 def round (a : Args) (seed : Nat) : IO Bool := do
   IO.println s!"seed {seed}"
@@ -94,7 +122,8 @@ def round (a : Args) (seed : Nat) : IO Bool := do
     check a seed "events survive writing and reading" (∀ evs, sseRoundTrip evs = true),
     check a seed "normalized paths are stable and safe" (∀ ns, pathNormal ns = true),
     checkReal a seed,
-    checkTraces a seed].mapM id
+    checkTraces a seed,
+    checkHandlers a seed].mapM id
   return results.all id
 
 /-- What the process holds: open files, threads, and memory in MB (Linux). -/

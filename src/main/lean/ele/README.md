@@ -429,13 +429,14 @@ yield, fail, fork, timeout, finalizer), and a failure is shrunk to a small one.
 | `Lines`, `Sse`, `Files.Path` | lines do not depend on how a body is cut; events survive writing and reading; normalized paths are stable |
 | the runtime | the same random programs on real threads do what the model does; with timeouts, the finalizer and silence rules hold |
 | traces | the trace of a real run replays on the model to its end; the same trace with an event missing or doubled, or a fiber's end moved to the back, is refused |
+| handlers | random programs on the real channels, files, clock, semaphore, rate limiter and counter have an order that the model allows, and leave the model's files on the disk; broken handlers are caught |
 
 They found one thing while being written: work made of several sleeps that
 ends exactly at its deadline was cut off, while a single sleep of that length
 was not. Both are now in time.
 
-CI checks 2,000 inputs of each, and 300 programs on threads (and 300 more
-replayed), for every change.
+CI checks 2,000 inputs of each, and 300 programs on threads (300 more
+replayed, and 300 on the real handlers), for every change.
 `ele-soak.yml` runs weekly, and on demand for as long as asked: rounds of new
 seeds in one process, which must not grow in open files, threads or memory,
 beside `ele-rlm` under injected faults with a new seed each time.
@@ -469,8 +470,12 @@ means the root and `..` goes up, but a `..` at the root is refused
 has no `..`, `.` or empty segment, so joining it under the root cannot climb
 out. The real handler, `Files.io root`, also resolves symbolic links and
 refuses anything that lands outside the resolved root, and writes atomically
-(a temporary file, then a rename). `Files.runMemory` is the pure model, with
-read-after-write proved (`runMemory_write_read`).
+(a temporary file, then a rename; `list` does not show the temporary ones).
+`Files.runMemory` is the pure model, with read-after-write proved
+(`runMemory_write_read`). It fails where a disk does: a file is written only
+into a directory that exists, and a directory is not read or removed as a
+file. Making several levels with one `mkdirs` is several steps on a disk, and
+another fiber can see it half done.
 
 `ele-ai mcp-files ROOT` serves `read_file`, `write_file`, `list_dir` and
 `make_dir` over MCP, jailed to `ROOT`. The build runs a traversal suite
@@ -521,15 +526,34 @@ an order nobody chose, so those laws say nothing about a real run by
 themselves. A trace closes part of that gap:
 
 ```lean
-let (result, trace) ← Runtime.runTraced ex program    -- run, and write down what each fiber did
+let (result, log) ← Runtime.runTraced ex program      -- run, and write down what each fiber did
+Trace.linearize rules program log                     -- a trace that the model allows, or refused
 Trace.replay rules program trace                      -- some state, or none if the model refuses it
 ```
 
 `Trace.step` says what each event may do. It leaves open which fiber moves
 next, and is strict about the rest: the operation must be the one the program
 asked for, the answer must be possible, and whoever had to end first must have
-ended. `Trace.Rules` gives the same for the other effects (`varRule` for `Var`,
-`emitRule` for `Emit`).
+ended. `Trace.Rules` gives the same for the other effects:
+
+| Rule | A real handler must |
+|---|---|
+| `varRule`, `emitRule` | answer what the last change left; emit what the program did |
+| `chanRule` | give a `recv` the oldest value not yet received; let a `send` in only if there is room |
+| `clockRule` | never go back, and sleep at least as long as asked |
+| `randomRule` | draw below the bound |
+| `filesRule` | answer as the pure `Files.Memory.step`, up to the wording of system errors |
+
+Semaphores, rate limiters and retries are programs over these.
+
+**Operations that overlap.** A `recv` or a write to a file takes time, and on
+threads such operations overlap. The runtime writes down when each began and
+when it was done, and holds no lock in between. `Ele.Linearize` then looks for a
+moment for each, between its two marks, such that the model allows the whole:
+Herlihy and Wing's linearizability. What it finds is proved to replay
+(`linearize_replays`), so the laws below hold for it. A handler that is not
+atomic, or a channel that loses a value when its reader is stopped, has no such
+order and is refused.
 
 `Ele.TraceLaws` proves laws of **every trace that replays**, for any program
 and any schedule:
@@ -547,10 +571,11 @@ and any schedule:
 |---|---|
 | **Proved** | the laws above, for every trace that replays |
 | **Tested** | that real runs replay: random programs on real threads, for every change and in the soak (`ele-props`) |
-| **Trusted** | the recorder, which performs effects other than `Async` under a lock while it records; `IO.Ref`, tasks and stop tokens |
-| **Open** | that the pure scheduler's runs are among those the model allows; rules for `Chan`, `Http`, `Files` and the meters; fairness |
+| **Tested** | the real `Chan`, `Files`, `Clock`, `Random` and `Var` handlers against their rules, with semaphores and a rate limiter on top; five handlers broken on purpose must be caught |
+| **Trusted** | the recorder; that `linearize` keeps each operation between its marks; `IO.Ref`, tasks and stop tokens |
+| **Open** | that the pure scheduler's runs are among those the model allows; rules for `Http`; fairness |
 
-The replay found three bugs, all fixed (Dec 23 2026):
+The replay found these bugs, all fixed (Dec 23 2026):
 
 - A timeout that hit while an inner finalizer was running started the outer
   one beside it, on the scheduler and on the runtime.
@@ -559,6 +584,11 @@ The replay found three bugs, all fixed (Dec 23 2026):
 - `join` returned at once for a fiber that had told its id to others before its
   parent had stored its task. This was never seen by chance, only with a delay
   put there on purpose.
+- A write to the path `""`, the root itself, failed but left its temporary file
+  beside the root, outside the jail. A write to any directory left one too, and
+  `list` showed the temporary files of writes under way.
+- The in-memory files allowed what a disk refuses, such as a write into a
+  directory that does not exist. Ele's own example did that.
 
 ## The TTS tool
 
@@ -957,12 +987,12 @@ that the four leaves were in flight at once.
 | EleRlm | `flatten_split`, `length_split_le`, `length_lt_of_mem_split`: SPLIT keeps the text, makes at most `k` pieces, each shorter; `flatten_leaves`: the leaves read the text once, in order; `length_le_of_mem_leaves`: each fits `τ`; `leaves_le`: at most `kᵈ` leaves for the planned depth `d` (Theorem 1) |
 | Clock | `runTest_sleep`: a sleep moves the virtual clock by exactly its length; `runTest_timed_sleep`: `timed` measures it exactly; `timeout_by_deadline`: under the virtual clock, `timeout ms x` ends by `t + ms` on every branch, whatever `x` does |
 | Timeout (examples, by evaluation) | `in_time`, `at_deadline`, `too_late`, `fails_too_late`: work under a limit; `cleaned_after_timeout`, `cleaned_after_success`, `cleaned_after_failure`: a finalizer runs once each way; `cleaned_in_turn`, `cleaned_across_fibers`: finalizers wait for those inside them |
-| Trace | for every trace that replays, whatever the schedule: `finalizers_once`, `finalizers_inside_out`, `final_completes`, `interrupt_quiet`, `joined_ended`, `ended_children`, `ended_silent`, `sleep_long` (see Traces) |
+| Trace | for every trace that replays, whatever the schedule: `finalizers_once`, `finalizers_inside_out`, `final_completes`, `interrupt_quiet`, `joined_ended`, `ended_children`, `ended_silent`, `sleep_long` (see Traces); `linearize_replays`: what the search finds is such a trace |
 | Retry | `retry_attempts`: `retry` never asks for an attempt numbered above the schedule's limit, so it makes at most `limit + 1`; `retry_stop`: a permanent failure is not retried; `both_assoc`, `either_assoc`, `both_comm`: schedule composition |
 | Abort (fallbacks) | `orElse ε (fail e) y = y`; `orElse ε (pure a) y = pure a`; `fold f g (fail e) = pure (f e)`; `fold f g (pure a) = pure (g a)` |
 | Random | `nat_lt`: a seeded draw is below its bound |
 | Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
-| Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: read after write gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes |
+| Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap
@@ -1018,9 +1048,8 @@ that the four leaves were in flight at once.
 
 ### TBD
 
-- **More of the runtime under the replay**: rules for `Chan`, `Http`, `Files`
-  and the meters; a proof that the pure scheduler is one of the allowed
-  schedules; fairness.
+- **More of the runtime under the replay**: rules for `Http`; a proof that the
+  pure scheduler is one of the allowed schedules; fairness.
 - **Live Spotify run of `ele-media`.** Needs `SPOTIFY_CLIENT_ID` and
   `SPOTIFY_CLIENT_SECRET`; a Personal-tier app needs its owner on Premium.
 
