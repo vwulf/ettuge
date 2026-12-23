@@ -21,7 +21,8 @@ The essay's core hunch, that South Indian scribal practice carried the zero dot 
 2. [Claim by claim](#claims)
 3. [What survives](#survives)
 4. [Still to read](#to-read)
-5. [Sources](#sources)
+5. [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
+6. [Sources](#sources)
 
 ## The primary sources, read {#sources-read}
 
@@ -116,6 +117,10 @@ Five sources would settle the open rows, in the way the [Bhāskara](../../FP/bha
 - [ ] **Chandravalli stone photograph or rubbing** (Mysore Archaeological Report, 1929): confirm the eye-copy's dots on the stone itself.
 - [ ] **Mayrhofer, EWAia II, s.v. *śūna*/*śūnyá***: confirm the IE etymology and whether a Dravidian source is ever raised.
 - [ ] **Lokavibhāga, Balachandra Shastri's edition (1962)**: quote the Śaka 380 colophon and the 13,107,200,000 verse from the printed text.
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to draft and revise this page, at the author's direction; the commits record this. The sources are listed below, and those not yet read are under [Still to read](#to-read). The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 ## Sources {#sources}
 

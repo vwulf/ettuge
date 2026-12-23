@@ -13,6 +13,7 @@
 - [Mēḷakarta names](#mēḷakarta-names)
 - [Kumudendu Muni's Siribhūvalaya](#kumudendu-munis-siribhūvalaya)
 - [Decoding notes](#decoding-notes)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [Sources](#sources)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
@@ -253,6 +254,12 @@ I couldn't open the printed editions, so I can't say which side holds the error.
 - **Left out:** Āryabhaṭa II's Moon phrase, because its transcriptions disagree, and the Jain Gommaṭasāra and Trilokasāra, which I didn't decode.
 
 **Ratings.** One rater (me), from dictionary readings. On-topic means the phrase names the event, the thing counted, or something tied to it.
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to write the Lean decoder and to adapt this page from earlier research notes, at the author's direction; the commits record this. Lean checks the decoding, not the ratings or the prose. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

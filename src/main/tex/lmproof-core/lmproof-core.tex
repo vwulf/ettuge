@@ -789,22 +789,34 @@ above; the architectures' 95 are linked at commit \texttt{0325024}, and TAMEV-Mi
 \paragraph{\texttt{lmproof/LMProof/Tamev.lean}} \href{\ght lmproof/LMProof/Tamev.lean\#L53}{\textsf{normalize\_eq\_layer}}, \href{\ght lmproof/LMProof/Tamev.lean\#L56}{\textsf{length\_normalize}}, \href{\ght lmproof/LMProof/Tamev.lean\#L60}{\textsf{normalize\_reorder}}, \href{\ght lmproof/LMProof/Tamev.lean\#L74}{\textsf{decide\_reorder}}.
 }
 
-\section*{Declarations}
+\section*{Tool and computational resource disclosure}
 
-The Lean sources are in the ettuge repository under
+\paragraph{Code and checks.} The Lean sources are in the ettuge repository under
 \texttt{src/main/lean/lmproof} (and the tape in
 \texttt{src/main/lean/proofformer}), built with Lean~4.36.0 and no Mathlib;
 every link points to commit \texttt{02b2333}, except those of
 \cref{part:arch} and the architectures' theorems, which point to
-\texttt{0325024}. Claude Opus~5.5 (Anthropic),
-through Claude Code, wrote the Lean code and proofs and this companion, which
+\texttt{0325024}.
+
+\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude Code, wrote the Lean code and proofs and this companion, which
 follows them; the author asked for the shared core to be a companion of its
 own and reviews each change. Lean checks the proofs; the prose here is not
 checked.
+The author takes responsibility for the paper's content. In line with arXiv's
+policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
+belong to humans \cite{tao26}, the AI system is acknowledged here rather than
+listed as an author.
 
 \begin{thebibliography}{9}
 \bibitem{models} V.~Srinivasan. \emph{The Models of lmproof, in Mathematical
   Notation}. Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf}
+\bibitem{arxivpolicy} arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+\bibitem{tao26} T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
 \end{thebibliography}
 
 \end{document}

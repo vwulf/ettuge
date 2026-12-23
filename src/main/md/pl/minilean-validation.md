@@ -25,6 +25,7 @@
 - [6. What the MiniLean4 book gives, and what it does not](#s6)
 - [7. What stays trusted at the end](#s7)
 - [8. The plan at a glance](#s8)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
@@ -248,6 +249,12 @@ That last item is unavoidable. By Gödel's second incompleteness theorem, no che
 Phases 1–3 take about two to three months and leave MiniLean tested, cross-checked and specified. Phase 4 is the long one. With every phase, the earlier ones keep it honest: the tests run on each change to the proofs as well as to the kernel.
 
 The first concrete step is the smallest: the universe-level property test, which checks the one piece of the kernel whose correctness is least obvious from reading it.
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to write MiniLean and to draft and revise this plan, at the author's direction; the commits record this. The text is not machine-checked; the sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

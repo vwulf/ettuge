@@ -1509,19 +1509,24 @@ as tileproof does for its kernels \cite{tileproof}, and a differentiation
 theory, which core Lean does not have; the dead-end rule of the roadmap was to
 ship these tested rather than stall on them.
 
-\section*{Declarations}
+\section*{Tool and computational resource disclosure}
 
-The Lean sources are in the ettuge repository under
+\paragraph{Code and checks.} The Lean sources are in the ettuge repository under
 \texttt{src/main/lean/lmproof}, built with Lean~4.36.0 and no Mathlib; every
 link points to commit \texttt{02b2333}, except those of \cref{sec:lower}, which
 point to \texttt{33070a8}, and those of \cref{sec:arch} to \cref{sec:evo}, which
 point to \texttt{0325024}, those of \cref{sec:tamev}, which point to
 \texttt{9389338}, and those of \cref{sec:eval}, which point to
-\texttt{263bd76}. Claude Opus~5.5 and 5.6 (Anthropic), through
-Claude Code, wrote the Lean code and this paper, which follows it; the author
-set the scope and the order of the work, chose the eleven architectures with
-it (and the Evoformer as the last), asked for the decision model, and reviews each change. The numbers
+\texttt{263bd76}. The numbers
 are from the checks' output at those commits.
+
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code, wrote the Lean code and this paper, which follows it; the author
+set the scope and the order of the work, chose the eleven architectures with
+it (and the Evoformer as the last), asked for the decision model, and reviews each change.
+The author takes responsibility for the paper's content. In line with arXiv's
+policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
+belong to humans \cite{tao26}, the AI system is acknowledged here rather than
+listed as an author.
 
 \begin{thebibliography}{99}
 \bibitem{core} V.~Srinivasan. \emph{The Shared Core of lmproof, in Mathematical
@@ -1579,6 +1584,13 @@ are from the checks' output at those commits.
   AlphaFold. Nature 596, 2021.
 \bibitem{esmfold} Z.~Lin et al. Evolutionary-scale prediction of atomic-level protein
   structure with a language model. Science 379, 2023.
+\bibitem{arxivpolicy} arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+\bibitem{tao26} T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
 \end{thebibliography}
 
 \end{document}

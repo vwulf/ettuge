@@ -22,6 +22,7 @@
 - [7. Eleven decimal places](#s7)
 - [7½. The arc for any tangent, the √12 series, and the arc from its sine](#s7b)
 - [8. Next](#s8)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
@@ -700,6 +701,12 @@ The last line closes a loop: the arc whose sine is 1/2 is a twelfth of the circl
 ## 8. Next {#s8}
 
 - Nothing pending for Mādhava's mathematics. The verses and results of this entry are all read from the scan and checked in Lean.
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to write the Lean development and to draft and revise this page, at the author's direction; the commits record this. Lean checks the proofs. The readings of the verses and the prose are interpretation, which Lean does not check. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

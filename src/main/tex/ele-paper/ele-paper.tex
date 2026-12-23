@@ -2338,11 +2338,36 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \end{tabular}
 \end{center}
 
+%=============================================================================
+\section*{Tool and computational resource disclosure}
+%=============================================================================
+
+\paragraph{Proof checking.} The code is in the ettuge repository, under
+\texttt{src/main/lean/ele}, in core Lean~4.36.0 \cite{lean4} with no Mathlib.
+CI builds the package, which checks the proofs and fails if any of them does.
+The proofs in this paper are prose renderings of those Lean proofs and are
+\emph{not} themselves machine-checked; each links to its source line. The
+paper is typeset with pdf\LaTeX.
+
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through
+Claude Code, were used extensively: the Lean development, its tests and this
+paper were written in sessions with Claude at the author's direction, and the
+commits record this with \texttt{Co-Authored-By} trailers. What Lean checks is
+checked; the prose is not.
+The author takes responsibility for the paper's content. In line with arXiv's
+policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
+belong to humans \cite{tao26}, the AI system is acknowledged here rather than
+listed as an author.
+
 \begin{thebibliography}{99}\small
 
 \bibitem{containers} M.~Abbott, T.~Altenkirch, N.~Ghani.
 \newblock Containers: constructing strictly positive types.
 \newblock \emph{Theoretical Computer Science} 342(1), 2005.
+
+\bibitem{arxivpolicy} arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
 
 \bibitem{hefty} C.~Bach Poulsen, C.~van der Rest.
 \newblock Hefty algebras: modular elaboration of higher-order algebraic effects.
@@ -2441,6 +2466,11 @@ machine-checked termination and leaf bound, on an effect system.
 \bibitem{alacarte} W.~Swierstra.
 \newblock Data types \`a la carte.
 \newblock \emph{Journal of Functional Programming} 18(4), 2008.
+
+\bibitem{tao26} T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
 
 \bibitem{wu-scope} N.~Wu, T.~Schrijvers, R.~Hinze.
 \newblock Effect handlers in scope.

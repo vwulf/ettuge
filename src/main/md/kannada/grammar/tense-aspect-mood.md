@@ -16,6 +16,7 @@ For Kannada the practical upshot is Bhat's: past vs non-past is obligatory and r
 - [What this means for Ellara Kannada terms](#what-this-means-for-ellara-kannada-terms)
 - [Case study: Japanese](#case-study-japanese)
 - [Case study: Sanskrit](#case-study-sanskrit)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [Sources](#sources)
 
 ## Bhat's framework
@@ -282,6 +283,10 @@ Bhat's Sanskrit writing is mostly a critique of Sanskrit-based grammars *of Kann
 - **Classical Sanskrit is hard to type.** After the mid-1st millennium BCE it was learned as a second language of religion and scholarship. Bhat's obligatoriness criterion assumes a spoken norm, so Vedic is the fairer test case.
 
 *Open:* do Books 14 and 29 say anything about Sanskrit TAM itself, beyond its misuse for Kannada? Ch. 9 of Book 14 should be read in full.
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to draft this page, at the author's direction; the commits record this. The sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 ## Sources
 
