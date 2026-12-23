@@ -24,11 +24,9 @@ in Lean and checked, starting on CPU.
 | Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers`; lowered to libtorch, XLA and tileproof (chunked kernels), its first 4 layers within 2.2e-15 of PyTorch on each |
 | Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32; on libtorch, XLA and tileproof (`LMProof.DitLower`) to 1e-14, and trained on libtorch's autograd |
 | Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16; on libtorch (real FFT), XLA and tileproof (`LMProof.FnoLower`) to 2.4e-15 |
-| Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers` |
-| Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32 |
-| Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16 |
 | E(n)-equivariant graph network (Roadmap 6, A12): messages from features and squared distances, points moved along differences, virtual nodes (VN-EGNN), owkin's binding-site model | `LMProof.Egnn` | E(n) equivariance **proved** over any field for any orthogonal map and shift, for a VN-EGNN of any depth and any message, weight and update functions (`conv_equivariant`, `run_equivariant`); tested (`lmproof-egnn`): E(3) equivariance in Float to 2.5e-15, and owkin's trained VN-EGNN matches owkin's code float64 to 8.1e-15 |
 | Evoformer (Roadmap 6, A13), as ESMFold's folding trunk: residue attention with a pair bias, sequence to pair, triangle multiplicative updates (outgoing, incoming), triangle attention (starting, ending node), transitions | `LMProof.Evoformer` | independence of the residues' order **proved** over any commutative ring for any block of pointwise steps and sums over the residues (`sumL_perm`, `run_perm`); tested (`lmproof-evoformer`): ESMFold's first trunk block matches transformers float64 to 4.4e-15, and relabelling the residues reorders the output to 1.2e-15 |
+| TAMEV-Micro: a tiny decision model (pick one of a list of options for a context), MiniLM-L6 with a bilinear pointer head and per-K calibration | `LMProof.Tamev` | option order does not matter, **proved** over any commutative semiring (`decide_reorder`); tested (`lmproof-tamev`): TAMEV-Micro's WordPiece ids, pooled vectors, logits and calibrated probabilities match PyTorch float64 to 3e-15 on 5 decisions with 2 to 6 options, the same choices; reordered options to 2e-16 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -1115,3 +1113,54 @@ bit (`lmproof-evoformer`).
 | tileproof | `Decoder.causalAttention` per group and head, the bias as its mask; `Examples.matmul` per channel; the new `Evoformer.mulMat` | 1.1e-15 | 2.3e-15 (11 s) |
 
 All against transformers in float64, relative, on 10 residues.
+
+## TAMEV-Micro: a tiny decision model
+
+[TAMEV-Micro](https://huggingface.co/Tamkimd/tamev-micro-minilm) (Apache 2.0,
+22.8M parameters) picks one of a list of options for a context, with
+calibrated probabilities: which queue handles a ticket, yes or no, a rating
+from 1 to 5. The options are an argument of each call, not classes in the
+weights. It is the smallest open model of this kind we found, and it runs
+on one CPU core.
+
+`LMProof.Tamev` is the computation of the model's `modeling_tamev.py`:
+
+* the context (the state, a newline and the question) and each option are
+  tokenized alone (uncased WordPiece, at most 128 and 48 tokens), run
+  through the encoder alone and mean-pooled over their tokens;
+* the encoder is MiniLM-L6 (a 6-layer, 384-wide, 12-head BERT, the backbone
+  of sentence-transformers' all-MiniLM-L6-v2), so it is `Bert.encode` with the
+  checkpoint's `encoder.` names;
+* option `i` scores `(W_q c) · (W_k oᵢ) / √64` (the pointer head, new), the
+  probabilities are `softmax(scores / T)` with the checkpoint's `T = 1.66`,
+  and `predict_decision`'s calibration raises them to the power `δ_K` for `K`
+  options (from `config.json`) and renormalises.
+
+**Option order, proved.** Each option is scored on its own and both
+normalisations divide by a sum, so reordering the options by any permutation
+reorders the probabilities the same way: `decide_reorder`, over any
+commutative semiring and any score, exponential, inverse and calibration
+maps, from BERT's `sumL_perm` and `layer_reorder`. The model card's "0.0
+drift under option permutation" is this property measured.
+
+`scripts/fetch-tamev.sh` fetches the checkpoint (revision `c1b9567`, 91 MB of
+float32), its `tokenizer.json` and the backbone's config. The model's own
+code is not run: `scripts/make-tamev-fixtures.py` rebuilds the computation
+from transformers' stock `BertModel` and records it in float64 in
+`test/tamev.safetensors`. That rebuild was checked once against the authors'
+ONNX export (`model.onnx`, same revision): logits within 1.4e-6 and
+probabilities within 2.5e-7, float32 rounding.
+
+| Check (`lmproof-tamev`) | Result |
+| --- | --- |
+| decision on reordered options = the decision reordered, 200 random integer cases | equal |
+| WordPiece ids of 5 contexts and 20 options (`tokenizer.json`'s vocabulary) | the same as `tokenizers` |
+| pooled vectors, logits, probabilities and calibrated probabilities, 5 decisions with 2 to 6 options | 3.3e-15, 2.4e-15, 5.9e-16 relative |
+| the chosen option | the same in all 5 |
+| options reversed and rotated, on Float | probabilities reordered to 1.7e-16 |
+
+A decision takes about 5 s in Lean on one core (each of its texts is a
+separate encoder pass). The model's choices are its own: on the model card's
+own example (a Visa card rejected in Tokyo, four service queues) it picks
+`file_fraud_dispute` at 88%, and PyTorch and the ONNX export agree.
+
