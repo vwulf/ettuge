@@ -13,6 +13,7 @@ import LMProof.ClipLower
 import LMProof.MambaLower
 import LMProof.Qwen35Lower
 import LMProof.DitLower
+import LMProof.FnoLower
 
 /-!
 `lmproof-torch-check`: lmproof's models on libtorch (`LMProof.Torch.ops`)
@@ -39,7 +40,10 @@ against lmproof's own kernels. Exits non-zero on a failure.
    and **SD3's transformer** (A10): velocity, guided sampling and loss for a
    random 3-layer model and tiny-sd3-pipe against diffusers' float64 run;
    then **flow-matching training** on torch's autograd: the loss's gradient
-   against finite differences of `Dit.forward`, and SGD steps that lower it.
+   against finite differences of `Dit.forward`, and SGD steps that lower it;
+   and the **FNO** (A11): a small random one and The Well's trained one
+   against neuraloperator's float64 run, the spectral convolution by
+   `rfftn`/`irfftn`.
 4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
    prompt against lmproof's forward pass, and both timed.
 5. **TinyMixtral-4x248M-MoE**, when `../lmproof/.lake/tinymixtral` exists (it
@@ -335,6 +339,16 @@ def main : IO UInt32 := do
   let (eG, l0, l1) ← ditTrain
   IO.println s!"flow-matching training on libtorch's autograd, the random 3-layer SD3 transformer: gradient vs finite differences of Dit.forward {sci eG} (relative to the largest); 100 SGD steps on 4 latents: loss {sci l0} → {sci l1}"
   if !(eG < 1e-7 && l1 < 0.5 * l0) then IO.println "FAIL: DiT training on libtorch"; failures := failures + 1
+  -- The FNO (A11), against neuraloperator.
+  let fnoFwd : FnoFwd := fun c pw N M x => do
+    let mut ts : Std.HashMap String TorchProof.Tensor := {}
+    for (nm, shape, v) in pw do ts := ts.insert nm (← Torch.ofArr v shape.toArray)
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    let xt ← Torch.ofArr (Lower.transposeArr c.inC (N * M) x) #[N * M, c.inC]
+    (← Lower.forwardFno c (fun nm => ts.getD nm z) N M xt).toFloatArray
+  for (what, e) in ← fnoModels "../lmproof" Lower.fnoWeights fnoFwd do
+    IO.println s!"FNO (A11) on libtorch, {what}, vs neuraloperator float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: FNO on libtorch ({what})"; failures := failures + 1
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

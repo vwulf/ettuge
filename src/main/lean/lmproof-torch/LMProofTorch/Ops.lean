@@ -5,6 +5,7 @@ import LMProof.VitLower
 import LMProof.MambaLower
 import LMProof.Qwen35Lower
 import LMProof.DitLower
+import LMProof.FnoLower
 import TorchProof
 
 /-!
@@ -338,5 +339,33 @@ def ditVelocity (c : LMProof.Dit.Config) (ts : Std.HashMap String Tensor) (H : N
   let m := ctx.size / c.jointDim
   Lower.forwardDit c (fun nm => ts.getD nm z) H H m (← ofArr x #[c.inC * H * (H / c.patch), c.patch])
     (← ofArr (LMProof.Dit.timestepEmb t) #[1, 256]) (← ofArr ctx #[m, c.jointDim]) (← ofArr pooled #[1, c.pooledDim])
+
+/-! ## The Fourier neural operator (A11) -/
+
+/-- Complex zeros of a shape (float64 zeros viewed as complex). -/
+def czeros (shape : Array Nat) : IO Tensor := do
+  let n := shape.foldl (· * ·) 1
+  Ops.view_as_complex (← ofArr ⟨Array.replicate (2 * n) 0⟩ (shape.push 2))
+
+/-- neuraloperator's spectral convolution on libtorch: `rfftn` over the grid
+(`norm="forward"`), the kept rows (frequencies `−m₁/2 … m₁/2 − 1`) by
+`index_select` and columns by `narrow`, the complex contraction by `einsum`,
+the spectrum rebuilt with zeros by `cat`, and `irfftn`. -/
+def spectralConv (Ci Co N M m1 kc : Nat) (w x : Tensor) : IO Tensor := do
+  let g ← Ops.reshape (← Ops.contiguous (← Ops.transpose x 0 1)) #[1, i64 Ci, i64 N, i64 M]
+  let f ← Ops.fft_rfftn g none (some #[2, 3]) "forward"
+  let rows ← ofIds ((Array.range m1).map (LMProof.Fno.rowFreq m1 N))
+  let X ← Ops.narrow (← Ops.index_select f 2 rows) 3 0 (i64 kc)
+  let wc ← Ops.view_as_complex (← Ops.contiguous w)
+  let Y ← Ops.einsum "bixy,ioxy->boxy" #[X, wc] none
+  let h := m1 / 2
+  let full ← Ops.cat #[← Ops.narrow Y 2 (i64 h) (i64 (m1 - h)), ← czeros #[1, Co, N - m1, kc],
+    ← Ops.narrow Y 2 0 (i64 h)] 2
+  let full ← Ops.cat #[full, ← czeros #[1, Co, N, M / 2 + 1 - kc]] 3
+  let y ← Ops.fft_irfftn full (some #[i64 N, i64 M]) (some #[2, 3]) "forward"
+  Ops.contiguous (← Ops.transpose (← Ops.reshape y #[i64 Co, i64 (N * M)]) 0 1)
+
+instance fnoOps : FnoOps IO Tensor where
+  spectral Ci Co N M m1 kc w x := spectralConv Ci Co N M m1 kc w x
 
 end LMProof.Torch

@@ -5,3 +5,4 @@ import LMProofJax.Bert
 import LMProofJax.Mamba
 import LMProofJax.DeltaNet
 import LMProofJax.Dit
+import LMProofJax.Fno
