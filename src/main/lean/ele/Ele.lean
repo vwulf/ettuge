@@ -22,6 +22,7 @@ import Ele.Meter
 import Ele.Timeout
 import Ele.TraceLaws
 import Ele.TraceRules
+import Ele.TracePure
 import Ele.Curl
 import Ele.Lines
 import Ele.Http

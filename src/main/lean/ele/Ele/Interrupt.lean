@@ -107,6 +107,21 @@ def requested : BaseIO Bool := do
   | some stop => stop.isCancelled
   | none => pure false
 
+/-- What an operation reports, if its fiber was `interrupted` or not: a failure
+of a fiber that was interrupted is only the operation being cut short, and is
+nothing to report. A result that is already there is. -/
+def report {ε β : Type} (interrupted : Bool) : Except ε β → Option (Except ε β)
+  | .ok b => some (.ok b)
+  | .error e => if interrupted then none else some (.error e)
+
+/-- **An interruption is never reported as a failure.** -/
+theorem report_interrupted {ε β : Type} (r : Except ε β) (e : ε) : report true r ≠ some (.error e) := by
+  cases r <;> simp [report]
+
+/-- And nothing else is held back. -/
+theorem report_ok {ε β : Type} (b : β) (i : Bool) : report (ε := ε) i (.ok b) = some (.ok b) := rfl
+theorem report_running {ε β : Type} (r : Except ε β) : report false r = some r := by cases r <;> rfl
+
 /-- Run an action that blocks and cannot be told to stop (a read from a pipe)
 on a thread of its own, and wait for it or until interrupted. The caller has
 to unblock an abandoned action, by killing the process it reads from, say. -/

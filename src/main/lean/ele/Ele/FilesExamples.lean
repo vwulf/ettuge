@@ -82,6 +82,13 @@ def jailSuite : IO String := do
   if !(w matches .error _) || !(w' matches .error _) then report := report ++ "FAIL write over a directory; "
   let raw ← (← root.readDir).toList.mapM fun e => pure e.fileName
   if (← base.readDir).size != 2 || raw.length != 3 then report := report ++ s!"FAIL left behind {raw}; "
+  -- A link out, to a directory with a link back in: what `out/x` holds is
+  -- inside, but `out/x` itself is not.
+  IO.FS.createDirAll (base / "out")
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (root / "inside.txt").toString, (base / "out" / "x").toString] }
+  let w ← Files.io root (.write "link/out/x" "z")
+  let d ← Files.io root (.remove "link/out/x")
+  if !(w matches .error (.outside _)) || !(d matches .error (.outside _)) then report := report ++ "FAIL a link out and back in; "
   let names ← Files.io root (.list "")
   if !(names matches .ok ["inside.txt", "link", "sub"]) then report := report ++ s!"FAIL list {repr names}; "
   IO.FS.removeDirAll base

@@ -19,7 +19,7 @@
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/1f4c7befba9be24e355be85906f820de790c4493/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/c826e854ed687bdc0d198e2ba95c66f703e623a2/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
 \newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
@@ -161,9 +161,9 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{1f4c7be}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{c826e85}; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
-Mathlib). This paper covers Ele itself, about 7{,}700 lines with its
+Mathlib). This paper covers Ele itself, about 8{,}100 lines with its
 examples, the YouTube and Spotify clients, 500 lines, $370$ lines of C
 that bind libcurl, and a separate package of property tests, 1{,}030 lines, the only
 part with a dependency (\cref{sec:props}). The libraries built on it, EleAi (3{,}700 lines with its
@@ -1528,17 +1528,17 @@ $\kw{Exec}\,[\,]$ (vacuous) and one function $(o : \Op_e) \to
 \end{definition}
 
 An executor is an algebra for the residual row in $\IO$. $\kw{runFiber}$
-\ele{Runtime}{240} folds a computation of a row with $\rem{\Async}{\rho}{\rho'}$
+\ele{Runtime}{261} folds a computation of a row with $\rem{\Async}{\rho}{\rho'}$
 into $\IO$: $\kw{fork}$ and $\kw{spawn}$ give the child the next identity,
 record its parent, start a Lean task for the child's branch and continue
 with the parent's; $\kw{awaitAll}$ waits for the tasks the current fiber
 forked, and $\kw{join}$ for the tasks of the fibers named; $\kw{sleep}$
 sleeps, and $\kw{now}$ reads the monotonic clock; any other operation is performed by the executor and its result
-passed to the continuation \ele{Runtime}{265}. When the operations end, the
+passed to the continuation \ele{Runtime}{286}. When the operations end, the
 finalizers the fiber still has run one at a time, newest first, after the
 fibers it forked. A fiber's task ends only after the
 fibers it forked, so here too no fiber outlives the run. Each child task is
-started on a dedicated thread \ele{Runtime}{229}, so a fiber that blocks in
+started on a dedicated thread \ele{Runtime}{250}, so a fiber that blocks in
 a system call, an HTTP transfer or a file read, cannot starve the others of
 the thread pool: the simple form of a separate pool for blocking calls.
 
@@ -1548,7 +1548,7 @@ its thread. To stop it now and not when the operation is done, the operation
 has to be told. Every fiber has a \emph{stop token}, Lean's
 \texttt{Std.CancellationToken}, and $\kw{interrupt}(\mathit{ids})$ marks those
 fibers and their descendants in one atomic step and cancels their tokens
-\ele{Runtime}{187}; a child started by a stopped fiber is stopped from the
+\ele{Runtime}{208}; a child started by a stopped fiber is stopped from the
 start \ele{Runtime}{162}. A fiber looks at its token before each operation,
 except before a $\kw{guard}$, which belongs to the operation before it, as in
 $\kw{stop}_T$. The code that performs an operation finds the token of the
@@ -1580,7 +1580,7 @@ finalizer is a fiber that may have finalizers; the two naps of an
 interruptible wait \ele{Interrupt}{59}; the
 loop that waits for a set of tasks that may grow while it waits
 \ele{Runtime}{131}, a $\kw{join}$ that looks again if the fiber's task is not
-yet stored \ele{Runtime}{175}, one that resolves the existing part of a path through
+yet stored \ele{Runtime}{195}, one that resolves the existing part of a path through
 symbolic links (\cref{sec:files}), three in $\Http$'s executor that read
 until the network says something (the next line of a stream, the rest of a
 body, and the head of a response from the \texttt{curl} command,
@@ -1729,7 +1729,7 @@ does, up to the wording of system errors \ele{TraceRules}{71}. Semaphores, rate
 limiters and retries are programs over these.
 
 For $\Http$ the rule needs to know the other side. It takes a function $f$ from
-requests to what the server does with them \ele{TraceRules}{131}: refuse, or send a
+requests to what the server does with them \ele{TraceRules}{123}: refuse, or send a
 status, headers and a body, and then end the answer, break the connection, or
 fall silent. A $\kw{send}$ must return the whole of $f(q)$, or a transport error if
 the server refuses or breaks off. For an open stream the state holds the bytes
@@ -1741,14 +1741,14 @@ Failures injected as in \cref{sec:faults} say that they are, and are allowed
 anywhere.
 
 \paragraph{Recording and linearizing.}
-$\kw{runTraced}$ \ele{Runtime}{325} is $\run$ with a recorder. An event is
+$\kw{runTraced}$ \ele{Runtime}{346} is $\run$ with a recorder. An event is
 written before anything that depends on it can happen: a $\kw{fork}$ before the
 child starts, $\kw{ended}$ before a $\kw{join}$ on it returns. An interruption is
 written in the locked step that stops the fibers. An operation of another effect
 takes time, though, and may overlap with others or wait for them. A lock around
 it would hide a handler that is not atomic, and would keep out the $\kw{send}$ a
 $\kw{recv}$ waits for. So it is written twice, when it begins and when it is
-done \ele{Runtime}{213}, and runs in between as it does without a recorder.
+done \ele{Runtime}{234}, and runs in between as it does without a recorder.
 
 What is recorded is then not yet a trace. $\kw{linearize}$ \ele{Linearize}{121}
 looks for one: a moment for each operation, between its two marks, such that
@@ -1810,8 +1810,45 @@ refuses, such as a write into a directory that does not exist, which an example
 of Ele's own did, and the pure handler of $\Http$ turned a status such as $404$
 into an error of $\kw{send}$, where the real one returns the response.
 
+\paragraph{From tests to proofs.}
+A test finds a bug, and a proof keeps its kind from coming back, as far as Lean can
+see. For each of these we asked what could be proved.
+\begin{proposition}[Pure handlers obey the rules]\label{prop:pure}
+The rules of this section hold for the pure handlers of files and $\Http$.
+\begin{enumerate}
+\item Each answer of $\kw{runMemory}$ is the one that the rule for files allows,
+  with the same next state. \leanref{\nm{memory\_follows} \ele{TracePure}{32}}
+\item Let $f$ give a response or a transport failure for each request. The
+  rule for $\Http$, for a server that sends $f$'s responses whole and closes the
+  connection where $f$ fails, allows every answer of $\kw{runWith}_f$ to a program
+  that does not read one stream both by lines and by chunks, and the open
+  streams stay the same in both. \leanref{\nm{served\_follows} \ele{TracePure}{102}}
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(1) The rule runs the same step function and compares; the comparison is
+reflexive. (2) By cases on the operation, with the invariant that both states
+have the same streams with the same bytes left. A line that is cut off is a
+prefix of the bytes, and decoding the bytes of a string gives the string.
+\end{proof}
+So a program tested with a pure handler sees only answers that the real one may
+give, if the real one passes its tests. The other repairs are now small functions
+with their property proved, which the runtime calls: $\kw{join}$ goes on only past
+a fiber that is not in the table of running fibers
+\leanref{\nm{look\_over} \ele{Runtime}{187}}, a failure is never
+reported by an operation whose fiber was interrupted
+\leanref{\nm{report\_interrupted} \ele{Interrupt}{118}}, and a
+temporary file is inside the root under a name of its own (\cref{prop:tmp}). That
+a table is updated in time, a counter in one step, or a transfer cut when asked, is
+code that runs in $\IO$, and there tests are all there is.
+
+The proof about temporary files brought out a further bug. A link out of the root
+to a directory with a link back in passed the check, since what it leads to is
+inside; a $\kw{write}$ there replaced a file outside the root. No test had
+tried it. The directory is now checked as well, and the build tries it.
+
 \paragraph{What is proved, tested and trusted.}
-\Cref{thm:trace} and \cref{prop:linearize} are proved. That real runs have a
+\Cref{thm:trace}, \cref{prop:linearize} and \cref{prop:pure} are proved. That real runs have a
 trace is tested, run by run. The recorder, Lean's tasks, references and stop
 tokens are trusted, and so is that $\kw{linearize}$ keeps each operation between
 its marks, which holds by construction and is not proved. For $\Http$ the check is
@@ -1851,15 +1888,15 @@ its body; $\kw{foldOpenChunks}$ and $\kw{foldChunks}$ \ele{Http}{209},
 \ele{Http}{226} do the same with $\kw{read}$, for bodies that are not lines.
 
 \paragraph{Two handlers.}
-The pure handler $\kw{runWith}_f$ \ele{Http}{299} answers every request with
+The pure handler $\kw{runWith}_f$ \ele{Http}{326} answers every request with
 a function $f$ from requests to responses, and serves a stream as the lines
 of $f$'s body, one per $\kw{next}$, and one line with its line ending per
 $\kw{read}$, so a test sees a body in several chunks; its state is the set
 of open streams, so a test can check that a stream was closed. The real
-handler \ele{Http}{569} is written over a \emph{transport} \ele{Http}{346},
+handler \ele{Http}{582} is written over a \emph{transport} \ele{Http}{357},
 a function from a request to a raw response: status, headers, an action
 that gives the next chunk of the body, and one that stops the transfer
-\ele{Http}{336}. $\kw{close}$ stops the transfer if it is still running, so
+\ele{Http}{347}. $\kw{close}$ stops the transfer if it is still running, so
 an early stop does not read the rest of a long answer, and $\kw{send}$ is a
 stream read to the end. A request may carry a time limit
 \ele{Http}{41}, which the transport enforces, for programs without fibers;
@@ -1870,7 +1907,7 @@ in a fiber, $\kw{Async.timeout}$ interrupts the request
 Lean's standard library has an HTTP server but no HTTP client and no TLS.
 The first executor ran the \texttt{curl} command for each request; Ele now
 binds libcurl directly, in about $370$ lines of C over libcurl's multi
-interface \cfile{1}, declared to Lean in \ele{Curl}{1} and used by \ele{Http}{360}. Two choices keep the binding small.
+interface \cfile{1}, declared to Lean in \ele{Curl}{1} and used by \ele{Http}{371}. Two choices keep the binding small.
 First, libcurl is loaded at run time with \texttt{dlopen}, so building Ele
 needs no curl headers and no link flags, and the Lean toolchain's linker
 never meets the system's libcurl; the few entry points and option numbers
@@ -1882,8 +1919,8 @@ reads is not read from the network either, and at most one write
 callback's worth of body is buffered. Headers, and the API keys in them,
 stay in the process's memory, where the \texttt{curl} command needed them
 in a temporary file. The command remains as a second transport
-\ele{Http}{395}, used where libcurl cannot be loaded or when
-\texttt{ELE\_HTTP=cli} asks for it \ele{Http}{452}; both are transports
+\ele{Http}{406}, used where libcurl cannot be loaded or when
+\texttt{ELE\_HTTP=cli} asks for it \ele{Http}{463}; both are transports
 under the same executor, so no program changes, and continuous integration
 runs $\lambda$-RLM over each.
 
@@ -1944,9 +1981,9 @@ whole block around it is abandoned, as a timeout abandons it. So
 $\kw{openScoped}$ \ele{Http}{247} opens a stream and registers its
 $\kw{close}$ with the enclosing scope (\cref{thm:ensureAll}); closing twice
 is harmless, since the second close finds nothing open. At the $\IO$ edge,
-$\kw{withStreams}$ \ele{Http}{494} runs a program with a fresh set of
+$\kw{withStreams}$ \ele{Http}{505} runs a program with a fresh set of
 streams and closes any left open, also when the program throws, and
-$\kw{openCount}$ \ele{Http}{483} counts the open ones. A check in continuous
+$\kw{openCount}$ \ele{Http}{494} counts the open ones. A check in continuous
 integration, \texttt{ele-ai leak-check}, reads an endless event stream under
 a timeout twice: scoped, no stream is open after the run; unscoped, one is,
 until $\kw{withStreams}$ closes it, and no transfer is left running.
@@ -2061,31 +2098,53 @@ $\kw{resolve}([\,], \text{the segments of } p \text{ split at } \texttt{/})$.
 So a leading \texttt{/} names the root, and a \texttt{..} at the root is
 refused, not clamped: \texttt{a/../../x} is an error rather than
 \texttt{x}. A segment is \emph{safe} if it is not empty, \texttt{.} or
-\texttt{..}.
+\texttt{..}, and has no \texttt{/} in it.
 
 \begin{theorem}[Normalizing never leaves the jail]\label{thm:normalize}
 If $\kw{normalize}(p) = \some\,\mathit{segs}$, every segment of
 $\mathit{segs}$ is safe; so $\mathit{segs}$ joined under any root names
 something under it.
-\leanref{\nm{normalize\_safe} \ele{Files}{137}}
+\leanref{\nm{normalize\_safe} \ele{Files}{160}}
 \end{theorem}
 \begin{proof}
 By induction on the segments still to read, generalizing the stack, with the
 invariant that every segment on the stack is safe (\nm{resolve\_safe}
-\ele{Files}{107}). At the end the result is the reversed stack. A skipped
+\ele{Files}{129}). At the end the result is the reversed stack. A skipped
 segment and a pop keep the invariant; a pushed segment is neither empty nor
-\texttt{.} (the first test failed) nor \texttt{..} (the second did). The
-stack starts empty.
+\texttt{.} (the first test failed) nor \texttt{..} (the second did), and what is
+between two separators has no separator in it. The stack starts empty.
 \end{proof}
 
 Text is not the whole story: a symbolic link inside the root may point
-anywhere. The real handler $\kw{Files.io}\,r$ \ele{Files}{387} therefore
+anywhere. The real handler $\kw{Files.io}\,r$ \ele{Files}{523} therefore
 also resolves the deepest existing part of the joined path through links,
-and refuses the operation if that lands outside the resolved root
-\ele{Files}{314}; writes are atomic, a temporary file and then a rename
-\ele{Files}{361}. The temporary file is in the same directory, inside the root, is
-not shown by $\kw{list}$, and is removed if the write fails.
-The build runs a traversal suite against it in a temporary directory:
+and of its directory, and refuses the operation if either lands outside the
+resolved root \ele{Files}{404}. Writes are atomic, a temporary file and then a rename
+\ele{Files}{491}. The temporary file is not shown by $\kw{list}$, and is removed if
+the write fails.
+
+The handler makes every path it uses, the temporary ones too, from a
+\emph{place}: a list of safe segments, with the proof that they are safe
+\ele{Files}{354}. So a path that climbs out cannot be written down.
+\begin{proposition}[Temporary files]\label{prop:tmp}
+Let $q$ be the place of a temporary file for a place $p$ under the root $r$.
+\begin{enumerate}
+\item $q$ is in the directory of $p$, and its path is $r$, the way to that
+  directory, \texttt{/} and its name. The root itself has no such $q$.
+  \leanref{\nm{beside\_dir} \ele{Files}{384}, \nm{path\_beside}
+  \ele{Files}{392}}
+\item If the files for write $n$ of process $a$ and write $n'$ of process $a'$
+  have the same name, then $a = a'$ and $n = n'$.
+  \leanref{\nm{tmpLabel\_inj} \ele{Files}{464}}
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(1) By definition of $q$: the last segment of $p$ is replaced by the name. (2) The
+name is a prefix, $a$, $n$ and a random number, with dashes between; decimal
+digits have no dash, so the parts can be read back.
+\end{proof}
+
+The build tries to climb out of a root in a temporary directory:
 \texttt{../outside.txt}, \texttt{a/../../outside.txt}, a link out of the
 root and the link itself, and a NUL are refused, while \texttt{/inside.txt}
 and \texttt{./sub/../inside.txt} are read; a write through \texttt{..} is
@@ -2096,15 +2155,15 @@ calls. The jail is a guard against an agent's mistakes, not against a
 hostile local user.
 
 \paragraph{The model.}
-$\kw{runMemory}$ \ele{Files}{270} keeps files and directories in a list, by
+$\kw{runMemory}$ \ele{Files}{296} keeps files and directories in a list, by
 normalized path, and the laws are about it. An operation fails where it does on a
 disk: a file is written only into a directory that exists, and a directory is not
-read, written or removed as a file \ele{Files}{224}; the real handler is tested
+read, written or removed as a file \ele{Files}{250}; the real handler is tested
 against this step function (\cref{sec:trace}). A program that writes $t$ to a
 path, is told that it worked, and then reads it gets $t$
-\leanref{\nm{runMemory\_write\_read} \ele{Files}{300}}, and a write to a path
+\leanref{\nm{runMemory\_write\_read} \ele{Files}{326}}, and a write to a path
 that leaves the root is refused and changes nothing
-\leanref{\nm{step\_write\_outside} \ele{Files}{307}}. Both are by the
+\leanref{\nm{step\_write\_outside} \ele{Files}{333}}. Both are by the
 $\beta$-law of the stateful handler and computation on the step function.
 \texttt{ele-ai mcp-files} serves the four tools \texttt{read\_file},
 \texttt{write\_file}, \texttt{list\_dir} and \texttt{make\_dir} over MCP,
@@ -2419,6 +2478,9 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:trace}(3) & \nm{final\_completes} & pcq & \ref{thm:trace}(4) & \nm{interrupt\_quiet} & pcq\\
 \ref{thm:trace}(5) & \nm{joined\_ended} & pq & \ref{thm:trace}(5) & \nm{ended\_children}, \nm{ended\_silent} & pcq\\
 \ref{thm:trace}(6) & \nm{sleep\_long} & pcq & \ref{prop:linearize} & \nm{linearize\_replays} & pq\\
+\ref{prop:tmp}(1) & \nm{beside\_dir}, \nm{path\_beside} & pcq & \ref{prop:tmp}(2) & \nm{tmpLabel\_inj} & pcq\\
+\ref{prop:pure}(1) & \nm{memory\_follows} & pcq & \ref{prop:pure}(2) & \nm{served\_follows} & pcq\\
+\S\ref{sec:trace} & \nm{look\_over} & pcq & \S\ref{sec:trace} & \nm{report\_interrupted} & p\\
 \bottomrule
 \end{tabular}
 \end{center}
