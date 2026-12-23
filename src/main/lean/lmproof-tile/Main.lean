@@ -1,0 +1,84 @@
+import LMProofTile
+import LMProof.Lora
+import LMProof.Hf
+import LMProof.HfTokenizer
+import LMProof.BackendCheck
+
+/-!
+`lmproof-tile-check`: lmproof's models as tileproof kernel launches
+(`LMProof.Tile.ops`), run in tileproof's Lean interpreter, against lmproof's own
+kernels. Exits non-zero on a failure.
+
+1. **A1**: logits and loss on random models (GQA, MHA, MQA, tied).
+2. **LoRA**: logits with adapters on q,v and on all seven projections.
+3. When `../lmproof/.lake/smollm2` exists: **SmolLM2-135M**'s logits on a
+   short prompt, timed (about a minute: the interpreter is a model of the
+   kernels, not a fast way to run them).
+-/
+
+open LMProof LMProof.Model LMProof.Check LMProof.BackendCheck
+
+def ok {α : Type} : Except String α → IO α
+  | .ok a => pure a
+  | .error e => throw (IO.userError e)
+
+def main : IO UInt32 := do
+  let mut failures := 0
+  -- 1: logits and loss on random models.
+  let mut worstLogits := 0.0
+  let mut worstLoss := 0.0
+  for seed in [0:12] do
+    let c := tiny (if seed % 3 == 0 then 4 else if seed % 3 == 1 then 2 else 1) (seed % 4 == 3)
+    let ps := randParams c seed
+    let (batch, n) := (2, 7)
+    let ids := randTokens seed (batch * n) c.vocab
+    let tgt := randTokens (seed + 1000) (batch * n) c.vocab
+    let net := Lower.Net.ofParams (m := Except String) c ps
+    let l ← ok (Lower.forward c net batch n ids)
+    worstLogits := max worstLogits (relDiff l (logits c ps batch n ids))
+    let (refLoss, _) := lossAndGrad c ps batch n ids tgt
+    let loss ← ok (Lower.loss c net batch n ids tgt)
+    worstLoss := max worstLoss ((loss[0]! - refLoss).abs / refLoss.abs)
+  IO.println s!"A1 as tileproof kernels vs lmproof's kernels, 12 random models (MHA, GQA, MQA, tied): logits {sci worstLogits}, loss {sci worstLoss} (relative)"
+  if !(worstLogits < 1e-12 && worstLoss < 1e-12) then
+    IO.println "FAIL: A1 as tileproof kernels"; failures := failures + 1
+  -- 2: LoRA.
+  let mut worstLora := 0.0
+  for seed in [0:4] do
+    let c := tiny 2 (seed % 2 == 1)
+    let tgts := if seed < 2 then ["q_proj", "v_proj"] else Proj.all.map (·.name)
+    let l : Lora.LoraConfig := { rank := 3, alpha := 6, targets := tgts }
+    let base := randParams c seed
+    let ad := Lora.random c l (seed + 7) 0.3
+    let (batch, n) := (2, 5)
+    let ids := randTokens seed (batch * n) c.vocab
+    let ts := Lora.targets c l
+    let adapter := fun (i : Nat) (p : Proj) =>
+      (ts.findIdx? (·.index == c.index (.proj i p))).map fun k => (ad[2 * k]!, ad[2 * k + 1]!)
+    let net := (Lower.Net.ofParams (m := Except String) c base).withAdapters l.rank l.scale adapter
+    let y ← ok (Lower.forward c net batch n ids)
+    worstLora := max worstLora (relDiff y (Lora.logits c l base ad batch n ids))
+  IO.println s!"LoRA as tileproof kernels vs lmproof (q,v and all seven projections, tied and untied): logits {sci worstLora} (relative)"
+  if !(worstLora < 1e-12) then
+    IO.println "FAIL: LoRA as tileproof kernels"; failures := failures + 1
+  -- 3: SmolLM2-135M.
+  let dir := "../lmproof/.lake/smollm2"
+  do
+    if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
+      let c ← Hf.loadConfig s!"{dir}/config.json"
+      let tok ← HfTokenizer.load s!"{dir}/tokenizer.json"
+      let ps ← Hf.loadWeights c s!"{dir}/model.safetensors"
+      let some ids := tok.encode "The Lean theorem prover" | throw (IO.userError "prompt does not encode")
+      let ids := ids.toArray
+      let t0 ← IO.monoMsNow
+      let ref := logits c ps 1 ids.size ids
+      let t1 ← IO.monoMsNow
+      let out ← ok (Lower.forward c (Lower.Net.ofParams (m := Except String) c ps) 1 ids.size ids)
+      let t2 ← IO.monoMsNow
+      let d := relDiff out ref
+      IO.println s!"SmolLM2-135M as tileproof kernels, {ids.size} tokens: logits vs lmproof {sci d} (relative); lmproof {t1 - t0} ms, interpreter {t2 - t1} ms"
+      if !(d < 1e-12) then IO.println "FAIL: SmolLM2 as tileproof kernels"; failures := failures + 1
+    else
+      IO.println "SmolLM2-135M: not fetched (run ../lmproof/scripts/fetch-smollm2.sh)"
+  if failures == 0 then IO.println "all lmproof-tile checks pass" else IO.println s!"{failures} failures"
+  return if failures == 0 then 0 else 1

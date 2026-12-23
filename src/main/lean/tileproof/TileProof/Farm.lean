@@ -1,5 +1,6 @@
 import TileProof.Case
 import TileProof.Examples
+import TileProof.Decoder
 import TileProof.Triton
 
 /-!
@@ -19,7 +20,7 @@ Core Lean only.
 
 namespace TileProof.Farm
 
-open ProofFormer.TensorSuite TileProof Examples Kernels
+open ProofFormer.TensorSuite TileProof Examples Kernels Decoder
 
 /-- One example: the kernel at the block sizes used, what it shows, and a case
 per seed. -/
@@ -289,9 +290,113 @@ def exAttention : Example :=
         [("q", q), ("k", km), ("v", v), ("res", res), ("out", Mat.zeros n d)]
         (launch1 k [("scale", scale)]) [("out", ref.data)] }
 
+/-! ## The decoder's kernels (`TileProof.Decoder`) -/
+
+def exRmsnorm : Example :=
+  let k := rmsnorm 16 64
+  { name := "rmsnorm", kernel := k, source := rmsnorm.source
+    shows := "RMSNorm, a whole row in one block; the padding adds `0` to the sum of squares"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (d, g) := size s g 64
+      let (x, g) := randMat g n d
+      let (w, _) := randMat g 1 d
+      let eps := 1e-5
+      let ref := Mat.ofFn n d fun i j =>
+        let inv := 1 / Float.sqrt ((sumCols x fun l => x.read i l * x.read i l) / d.toFloat + eps)
+        x.read i j * inv * w.read 0 j
+      Case.build "rmsnorm" (label s [("N", n), ("D", d)]) [("x", x), ("w", w), ("out", Mat.zeros n d)]
+        (launch1 k [("dd", d.toFloat), ("eps", eps)]) [("out", ref.data)] }
+
+def exRope : Example :=
+  let k := rope 16 8
+  { name := "rope", kernel := k, source := rope.source
+    shows := "two loads of one row at the head's two halves, a program per head; `BH = H`"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (heads, g) := size s g 4
+      let h := 8
+      let (x, g) := randMat g n (heads * 2 * h)
+      let (c, g) := randMat g n h
+      let (sn, _) := randMat g n h
+      let ref := Mat.ofFn n (heads * 2 * h) fun i j =>
+        let l := j % (2 * h)
+        if l < h then x.read i j * c.read i l - x.read i (j + h) * sn.read i l
+        else x.read i j * c.read i (l - h) + x.read i (j - h) * sn.read i (l - h)
+      Case.build "rope" (label s [("N", n), ("heads", heads)])
+        [("x", x), ("c", c), ("s", sn), ("out", Mat.zeros n (heads * 2 * h))]
+        (launch1 k) [("out", ref.data)] }
+
+def exCausalAttention : Example :=
+  let k := causalAttention 16 16 32 32
+  { name := "causalAttention", kernel := k, source := causalAttention.source
+    shows := "one head of causal attention: the online softmax with a `0`/`-∞` mask added to the scores"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 60
+      let (kk, g) := size s g 32
+      let (d, g) := size s g 32
+      let (q, g) := randMat g n kk
+      let (km, g) := randMat g n kk
+      let (v, _) := randMat g n d
+      let scale := 1 / Float.sqrt kk.toFloat
+      let mask := Mat.ofFn n n fun i j => if j ≤ i then 0 else -Float.inf
+      let ref := Mat.ofFn n d fun i j =>
+        let sc := fun l => (sumCols q fun t => q.read i t * km.read l t) * scale
+        let z := (List.range (i + 1)).foldl (fun a l => a + Float.exp (sc l)) 0
+        (List.range (i + 1)).foldl (fun a l => a + Float.exp (sc l) / z * v.read l j) 0
+      Case.build "causalAttention" (label s [("N", n), ("K", kk), ("D", d)])
+        [("q", q), ("k", km), ("v", v), ("mask", mask), ("out", Mat.zeros n d)]
+        (launch1 k [("scale", scale)]) [("out", ref.data)] }
+
+def exSwiglu : Example :=
+  let k := swiglu 16 16
+  { name := "swiglu", kernel := k, source := swiglu.source
+    shows := "SwiGLU, `g σ(g) u`, elementwise"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      let (gm, g) := randMat g n m
+      let (u, _) := randMat g n m
+      let ref := Mat.ofFn n m fun i j =>
+        let x := gm.read i j
+        x * (1 / (1 + Float.exp (-x))) * u.read i j
+      Case.build "swiglu" (label s [("N", n), ("F", m)]) [("g", gm), ("u", u), ("out", Mat.zeros n m)]
+        (launch1 k) [("out", ref.data)] }
+
+def exAddMat : Example :=
+  let k := addMat 16 16
+  { name := "addMat", kernel := k, source := addMat.source
+    shows := "the residual add"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      let (a, g) := randMat g n m
+      let (b, _) := randMat g n m
+      Case.build "addMat" (label s [("N", n), ("M", m)]) [("a", a), ("b", b), ("out", Mat.zeros n m)]
+        (launch1 k) [("out", (Mat.ofFn n m fun i j => a.read i j + b.read i j).data)] }
+
+def exScaleMat : Example :=
+  let k := scaleMat 16 16
+  { name := "scaleMat", kernel := k, source := scaleMat.source
+    shows := "a scalar times a matrix (LoRA's `α / r`)"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (m, g) := size s g 70
+      let (kk, g) := g.next
+      let (x, _) := randMat g n m
+      Case.build "scaleMat" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n m)]
+        (launch1 k [("k", kk)]) [("out", (Mat.ofFn n m fun i j => kk * x.read i j).data)] }
+
 def examples : List Example :=
   [exVadd, exAxpy, exRelu2d, exClamp, exOuter, exTranspose, exDiff, exMatmul, exRowStats,
-   exRowSoftmax, exSoftmaxLoop, exLayerNorm, exSqErr, exLinearBiasRelu, exAttention]
+   exRowSoftmax, exSoftmaxLoop, exLayerNorm, exSqErr, exLinearBiasRelu, exAttention,
+   exRmsnorm, exRope, exCausalAttention, exSwiglu, exAddMat, exScaleMat]
 
 -- At build time: one non-trivial seed of every example agrees with its reference.
 #guard examples.all fun e => match e.gen 5 with
