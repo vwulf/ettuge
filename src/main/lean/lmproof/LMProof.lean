@@ -15,3 +15,4 @@ import LMProof.BackendCheck
 import LMProof.Moe
 import LMProof.Mla
 import LMProof.MlaLower
+import LMProof.Bert

@@ -116,3 +116,18 @@ jobs:
 
       - name: Tiny DeepSeek-V3.1 in Lean against PyTorch (MLA both ways, routing, logits, greedy)
         run: .lake/build/bin/lmproof-mla
+
+      - name: BERT (A5), equivariance on integers, erf against PyTorch
+        run: .lake/build/bin/lmproof-bert
+
+      - name: Restore BERT-Tiny
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/berttiny
+          key: berttiny-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-berttiny.sh') }}
+
+      - name: Fetch BERT-Tiny (pinned revision, SHA-256 checked)
+        run: scripts/fetch-berttiny.sh
+
+      - name: BERT-Tiny in Lean against PyTorch (WordPiece, equivariance on Float, hidden states, masked-LM logits)
+        run: .lake/build/bin/lmproof-bert

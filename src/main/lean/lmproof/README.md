@@ -17,6 +17,7 @@ in Lean and checked, starting on CPU.
 | Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 | Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
 | Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
+| BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -521,4 +522,50 @@ it is 1.8e-15 from `Mla.logits`.
 
 Next come latent-cache decoding, which caches `cⱼ` and `krⱼ` only, and MLA
 gradients (XLA panics through `MlaOps` rather than return a wrong gradient).
+
+## BERT (Roadmap 6, A5)
+
+`LMProof.Bert` is BERT as Hugging Face's `BertForMaskedLM` computes it. The
+word, position and token-type embeddings are summed and LayerNormed. Each layer
+is post-LN: bidirectional multi-head attention with biases, then a GELU MLP.
+The masked-LM head is a dense layer, GELU and LayerNorm, then the tied word
+embeddings plus a bias. `Vocab.encode` is the uncased WordPiece tokenizer for
+ASCII text. It refuses other text, because the accent stripping and CJK
+splitting it would need Unicode tables.
+
+**Permutation equivariance, proved.** Without position embeddings an encoder
+cannot see token order. `attnLayer_reorder` proves this for one multi-head
+attention layer followed by any per-row map (projections, residuals,
+LayerNorm, MLP): reordering the tokens by any permutation reorders the output
+the same way. It holds over any `Lean.Grind.CommSemiring`, with any score map
+and normaliser, and the key lemma is that a sum ignores order (`sumL_perm`).
+`equivariant_encoder` extends it to a per-row embedding followed by any stack
+of such layers. ProofFormer proves the single-head case for its own block with
+Mathlib (`Block.run_perm`); this version is multi-head, in core Lean, and has
+`#guard_msgs`-pinned axioms (`propext`, `Quot.sound`).
+
+**erf.** Lean's core has no `erf`. `Bert.erf` uses the Maclaurin series below
+`|x| = 1.5` and the continued fraction for `erfc` above it, and is within
+5.6e-16 of PyTorch's on `[-8, 8]`. GELU's far negative tail uses `erfc`
+directly. PyTorch's GELU cancels there, so it is compared relative to `max(1, |x|)`.
+
+The checkpoint is [BERT-Tiny](https://huggingface.co/google/bert_uncased_L-2_H-128_A-2),
+Google's 2-layer, 128-wide, 2-head uncased BERT, at revision `30b0a37`
+(Apache 2.0, trained, 17.6 MB). `scripts/fetch-berttiny.sh` fetches it, and
+`scripts/make-bert-fixtures.py` records Hugging Face's float64 run in
+`test/berttiny.safetensors`. BERT has no float32 casts in Hugging Face, so
+nothing is patched.
+
+| Check (`lmproof-bert`) | Result |
+| --- | --- |
+| reordered layer = reordered output, 100 random integer layers and permutations | equal |
+| erf, GELU vs PyTorch on 4001 points | 5.6e-16, 4.3e-16 |
+| BERT-Tiny without positions, 8 random sequences and permutations | 1.0e-15 relative (with positions: at least 0.36 apart) |
+| WordPiece ids, prompt and 4 sentences | the same as `BertTokenizer` |
+| hidden states, logits (377 entries), log-sum-exp, 9 tokens | 1.2e-15, 2.6e-15 relative, 4.6e-14 |
+| "The capital of France is [MASK]." top 5 | france, spain, germany, algeria, canada (the same) |
+
+A forward pass takes 0.4 s. Next comes BERT on the three frameworks. It needs
+LayerNorm, biases, GELU and unmasked attention, which the `Ops` interface
+does not have yet.
 
