@@ -6,6 +6,7 @@ What the [lmproof](../../lean/lmproof) Lean code computes, written out in ordina
 - **SmolLM2-135M** (`Hf.lean`): reading a Hugging Face Llama config, the parameter count, the float64 reference, logits against PyTorch.
 - **KV cache and sampling** (`Decode.lean`): one step, why it equals recomputation, temperature / top-k / top-p.
 - **LoRA** (`Lora.lean`): the adapted projection, initialisation, adapter gradients, merge, PEFT's format, checks against PEFT and a small fine-tune.
+- **Lowering to three frameworks** (`Ops.lean`, `lmproof-torch`, `lmproof-jax`, `lmproof-tile`, tileproof's `Decoder.lean`): the `Ops` interface, libtorch, a StableHLO tracer with traced gradients on XLA, six tile kernels, and one table of checks. Its links are pinned to 33070a8.
 
 The model code is tested, not proved. What the models share, and what is proved, is in the companion, [The Shared Core of lmproof](../lmproof-core).
 
