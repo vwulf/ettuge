@@ -5,6 +5,7 @@ The algebraic structures used every day in Scala and Haskell (semigroups, monoid
 ## Articles
 
 - [Monoids and Semigroups](monoids-and-semigroups.md) — associativity explains why joining markdown files with pandoc works one file at a time or all at once.
+- [The Fourier Transform of a Typing Rule](fourier-dependent-types.md) — `append` constrains its lengths by `l = m + n`, and a Fourier transform splits that constraint into independent frequencies; proved in Lean, with the older bridges between Fourier and linear logic.
 - [ProofFormer: Funcformer in Lean](proofformer-paper.pdf) (PDF, draft) — Laakkonen's transformers from applicative functors, ported to Lean 4 and read back out as mathematics for self-study: lawful applicatives for vectors, trees and distributions, permutation-equivariant attention, and an exact Chebyshev dot product, every proof linked to its Lean, with exercises. Code: [`src/main/lean/funcformer`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/funcformer).
 
 ## Deep-dive gists

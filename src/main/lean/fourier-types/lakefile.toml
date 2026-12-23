@@ -1,0 +1,7 @@
+name = "fourier-types"
+version = "0.1.0"
+defaultTargets = ["FourierTypes"]
+
+# Core Lean only: no Mathlib, no other dependency.
+[[lean_lib]]
+name = "FourierTypes"
