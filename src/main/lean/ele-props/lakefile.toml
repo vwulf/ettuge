@@ -1,0 +1,22 @@
+# Property-based tests for Ele, in a package of their own so that Ele itself
+# keeps its one dependency: core Lean.
+name = "ele-props"
+version = "0.1.0"
+defaultTargets = ["EleProps", "ele-props"]
+
+[[require]]
+name = "ele"
+path = "../ele"
+
+[[require]]
+name = "plausible"
+git = "https://github.com/leanprover-community/plausible"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "EleProps"
+globs = ["EleProps.+"]
+
+[[lean_exe]]
+name = "ele-props"
+root = "EleProps.Main"

@@ -374,9 +374,13 @@ def Conn.spawn (cmd : String) (args : Array String) (env : Array (String × Opti
       | none => IO.asTask stdout.getLine Task.Priority.dedicated
     -- The timer checks for cancellation every 50 ms, so it can be stopped
     -- once the line is in: a program does not end while a task still runs.
+    -- It also ends the wait when the fiber is interrupted.
+    let stop ← Interrupt.current
     let timer ← IO.asTask do
       for _ in [0:ms / 50 + 1] do
         if ← IO.checkCanceled then return "\x00timeout"
+        if let some stop := stop then
+          if ← stop.isCancelled then return "\x00timeout"
         IO.sleep 50
       return "\x00timeout"
     let r ← IO.waitAny [t, timer]

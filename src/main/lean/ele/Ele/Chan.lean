@@ -1,4 +1,5 @@
 import Ele.Async
+import Ele.Interrupt
 import Std.Sync
 
 /-!
@@ -72,19 +73,16 @@ def send [Member (Chan τ) es] (c : ChanId τ) (v : τ) : Pending es Unit :=
 /-- Take the oldest value from a channel, waiting until there is one. -/
 def recv [Member (Chan τ) es] (c : ChanId τ) : Pending es τ := Ele.send (Chan τ) (.recv c)
 
-/-- A fiber waiting on a channel: the channel, the fiber's id and parent,
-and what it does with the value. -/
+/-- A fiber waiting on a channel, and what it does with the value. -/
 structure Waiter (es : List Sig) (τ α : Type) where
   chan   : ChanId τ
-  id     : Nat
-  parent : Nat
+  fiber  : Async.Fiber es α
   resume : τ → Pending es α
 
 /-- A fiber waiting to send `value` on a full channel. -/
 structure Sender (es : List Sig) (τ α : Type) where
   chan   : ChanId τ
-  id     : Nat
-  parent : Nat
+  fiber  : Async.Fiber es α
   value  : τ
   resume : Unit → Pending es α
 
@@ -100,88 +98,83 @@ def takeWaiter {es : List Sig} {α : Type} (c : ChanId τ) : List (Waiter es τ 
   | w :: ws =>
     if w.chan.id == c.id then some (w, ws) else (takeWaiter c ws).map fun (w', ws') => (w', w :: ws')
 
-/-- The scheduler of `Async.run`, also handling channels. Besides the ready
-queue it keeps the fibers waiting to receive and to send (oldest first), and
-each channel's buffer and capacity (`none`: unbounded), indexed by its
-number. -/
+/-- The scheduler's state with channels: the fibers waiting to receive and to
+send (oldest first), and each channel's buffer and capacity (`none`:
+unbounded), indexed by its number. -/
+structure State (es : List Sig) (τ α : Type) where
+  sched   : Async.Sched es α
+  waiting : List (Waiter es τ α) := []
+  senders : List (Sender es τ α) := []
+  bufs    : List (List τ × Option Nat) := []
+
+/-- The ids of the fibers waiting on channels. -/
+def State.parked (s : State es τ α) : List Nat := s.waiting.map (·.fiber.id) ++ s.senders.map (·.fiber.id)
+
+/-- Replace the queue. -/
+def State.queue (s : State es τ α) (q : List (Async.Fiber es α)) : State es τ α :=
+  { s with sched := { s.sched with queue := q } }
+
+/-- Take the fibers in `gone` off their channels. Their finalizers, if they
+have any, join the queue. -/
+def State.unpark (s : State es τ α) (gone : List Nat) : State es τ α :=
+  if gone.isEmpty then s else
+  let stopped := ((s.waiting.map (·.fiber)) ++ (s.senders.map (·.fiber))).filter (gone.contains ·.id)
+  { s with
+    sched := { s.sched with queue := s.sched.queue ++ stopped.flatMap Async.Fiber.finish }
+    waiting := s.waiting.filter (!gone.contains ·.fiber.id)
+    senders := s.senders.filter (!gone.contains ·.fiber.id) }
+
+/-- Perform one channel operation of the front fiber `f`, whose continuation
+is `k`, with `rest` behind it. -/
+def State.act (s : State es τ α) (f : Async.Fiber es α) (rest : List (Async.Fiber es α)) :
+    (o : ChanOp τ) → ((Chan τ).Ret o → Pending es α) → State es τ α
+  | .make, k => { s.queue ({ f with comp := k ⟨s.bufs.length⟩ } :: rest) with bufs := s.bufs ++ [([], none)] }
+  | .makeBounded cap, k =>
+    { s.queue ({ f with comp := k ⟨s.bufs.length⟩ } :: rest) with bufs := s.bufs ++ [([], some cap)] }
+  | .send c v, k =>
+    match takeWaiter c s.waiting with
+    | some (w, waiting) =>
+      { s.queue ({ f with comp := k () } :: rest ++ [{ w.fiber with comp := w.resume v }]) with waiting }
+    | none =>
+      let (buf, cap) := s.bufs.getD c.id ([], none)
+      if cap.any (buf.length ≥ ·) then { s.queue rest with senders := s.senders ++ [⟨c, f, v, k⟩] }
+      else { s.queue ({ f with comp := k () } :: rest) with bufs := s.bufs.set c.id (buf ++ [v], cap) }
+  | .recv c, k =>
+    let (buf, cap) := s.bufs.getD c.id ([], none)
+    match buf, takeSender c s.senders with
+    -- Room for one more: the oldest waiting sender's value joins the buffer.
+    | v :: vs, some (w, senders) =>
+      { s.queue ({ f with comp := k v } :: rest ++ [{ w.fiber with comp := w.resume () }]) with
+        senders, bufs := s.bufs.set c.id (vs ++ [w.value], cap) }
+    | v :: vs, none => { s.queue ({ f with comp := k v } :: rest) with bufs := s.bufs.set c.id (vs, cap) }
+    -- A rendezvous: take a waiting sender's value directly.
+    | [], some (w, senders) =>
+      { s.queue ({ f with comp := k w.value } :: rest ++ [{ w.fiber with comp := w.resume () }]) with senders }
+    | [], none => { s.queue rest with waiting := s.waiting ++ [⟨c, f, k⟩] }
+
+/-- The scheduler of `Async.run`, also handling channels. -/
 def step [ra : Remove Async es es₁] [rc : Remove (Chan τ) es₁ es₂] :
-    Nat → Option α → Nat → List (Nat × Nat) → List (Async.Fiber es α) → List (Waiter es τ α) →
-      List (Sender es τ α) → List (List τ × Option Nat) → Pending es₂ (Option α)
-  | _, res, _, _, [], _, _, _ => .pure res
-  | 0, _, _, _, _ :: _, _, _, _ => .pure none
-  | n + 1, res, next, tree, ⟨id, _, .pure a⟩ :: rest, waiting, senders, bufs =>
-    step n (if id == 0 then some a else res) next tree rest waiting senders bufs
-  | n + 1, res, next, tree, ⟨id, par, .suspend u k⟩ :: rest, waiting, senders, bufs =>
-    match ra.view u with
-    | .hit o h =>
-      match o, h with
-      | .fork, h =>
-        step n res (next + 1) ((next, id) :: tree)
-          (⟨id, par, k (cast h.symm false)⟩ :: rest ++ [⟨next, id, k (cast h.symm true)⟩]) waiting senders bufs
-      | .spawn, h =>
-        step n res (next + 1) ((next, id) :: tree)
-          (⟨id, par, k (cast h.symm (false, next))⟩ :: rest ++ [⟨next, id, k (cast h.symm (true, next))⟩])
-          waiting senders bufs
-      | .yield, h    => step n res next tree (rest ++ [⟨id, par, k (cast h.symm ())⟩]) waiting senders bufs
-      | .sleep _, h  => step n res next tree (rest ++ [⟨id, par, k (cast h.symm ())⟩]) waiting senders bufs
-      | .done, _     => step n res next tree rest waiting senders bufs
-      | .awaitAll, h =>
-        if rest.isEmpty then step n res next tree [⟨id, par, k (cast h.symm ())⟩] waiting senders bufs
-        else step n res next tree (rest ++ [⟨id, par, .suspend u k⟩]) waiting senders bufs
-      | .join ids, h =>
-        if rest.any (fun f => ids.contains f.id) || waiting.any (fun w => ids.contains w.id)
-            || senders.any (fun w => ids.contains w.id) then
-          step n res next tree (rest ++ [⟨id, par, .suspend u k⟩]) waiting senders bufs
-        else step n res next tree (⟨id, par, k (cast h.symm ())⟩ :: rest) waiting senders bufs
-      | .interrupt ids, h =>
-        let gone := Async.descendants tree ids
-        let rest' := rest.filter fun f => !gone.contains f.id
-        let waiting' := waiting.filter fun w => !gone.contains w.id
-        let senders' := senders.filter fun w => !gone.contains w.id
-        if gone.contains id then step n res next tree rest' waiting' senders' bufs
-        else step n res next tree (⟨id, par, k (cast h.symm ())⟩ :: rest') waiting' senders' bufs
-    | .miss u₁ h₁ =>
-      match rc.view u₁ with
-      | .hit o h₂ =>
-        let k' := fun x => k (cast h₁.symm (cast h₂.symm x))
-        match o, k' with
-        | .make, k' =>
-          step n res next tree (⟨id, par, k' ⟨bufs.length⟩⟩ :: rest) waiting senders (bufs ++ [([], none)])
-        | .makeBounded cap, k' =>
-          step n res next tree (⟨id, par, k' ⟨bufs.length⟩⟩ :: rest) waiting senders (bufs ++ [([], some cap)])
-        | .send c v, k' =>
-          match takeWaiter c waiting with
-          | some (w, waiting') =>
-            step n res next tree (⟨id, par, k' ()⟩ :: rest ++ [⟨w.id, w.parent, w.resume v⟩]) waiting' senders bufs
-          | none =>
-            let (buf, cap) := bufs.getD c.id ([], none)
-            match cap with
-            | some m =>
-              if buf.length < m then
-                step n res next tree (⟨id, par, k' ()⟩ :: rest) waiting senders (bufs.set c.id (buf ++ [v], cap))
-              else step n res next tree rest waiting (senders ++ [⟨c, id, par, v, k'⟩]) bufs
-            | none =>
-              step n res next tree (⟨id, par, k' ()⟩ :: rest) waiting senders (bufs.set c.id (buf ++ [v], cap))
-        | .recv c, k' =>
-          let (buf, cap) := bufs.getD c.id ([], none)
-          match buf with
-          | v :: vs =>
-            -- Room for one more: the oldest waiting sender's value joins the buffer.
-            match takeSender c senders with
-            | some (w, senders') =>
-              step n res next tree (⟨id, par, k' v⟩ :: rest ++ [⟨w.id, w.parent, w.resume ()⟩]) waiting senders'
-                (bufs.set c.id (vs ++ [w.value], cap))
-            | none => step n res next tree (⟨id, par, k' v⟩ :: rest) waiting senders (bufs.set c.id (vs, cap))
-          | [] =>
-            -- A rendezvous: take a waiting sender's value directly.
-            match takeSender c senders with
-            | some (w, senders') =>
-              step n res next tree (⟨id, par, k' w.value⟩ :: rest ++ [⟨w.id, w.parent, w.resume ()⟩]) waiting
-                senders' bufs
-            | none => step n res next tree rest (waiting ++ [⟨c, id, par, k'⟩]) senders bufs
-      | .miss u₂ h₂ =>
-        .suspend u₂ fun x =>
-          step n res next tree (⟨id, par, k (cast h₁.symm (cast h₂.symm x))⟩ :: rest) waiting senders bufs
+    Nat → State es τ α → Pending es₂ (Option α)
+  | 0, s => match s.sched.queue with
+    | [] => .pure s.sched.res
+    | _ :: _ => .pure none
+  | n + 1, s =>
+    match s.sched.queue with
+    | [] => .pure s.sched.res
+    | f :: rest =>
+      if s.sched.now < f.wake then step n { s with sched := s.sched.pass s.parked f rest }
+      else match f.comp with
+        | .pure a => step n { s with sched := s.sched.finish f rest a }
+        | .suspend u k =>
+          match ra.view u with
+          | .hit o h =>
+            let (sched, gone) := s.sched.act s.parked f rest o fun x => k (cast h.symm x)
+            step n ({ s with sched }.unpark gone)
+          | .miss u₁ h₁ =>
+            match rc.view u₁ with
+            | .hit o h₂ => step n (s.act f rest o fun x => k (cast h₁.symm (cast h₂.symm x)))
+            | .miss u₂ h₂ =>
+              .suspend u₂ fun x => step n (s.queue ({ f with comp := k (cast h₁.symm (cast h₂.symm x)) } :: rest))
 
 /-- Run `x` as the main fiber, with fibers and channels, for at most `fuel`
 steps. The channels' type is given explicitly, as with `Abort.run ε`.
@@ -189,7 +182,7 @@ The run ends when no fiber can run any more: all have ended, or the
 rest are waiting on channels. Its result is the main fiber's. -/
 def run (τ : Type) [Remove Async es es₁] [Remove (Chan τ) es₁ es₂] (fuel : Nat) (x : Pending es α) :
     Pending es₂ (Option α) :=
-  step (τ := τ) fuel none 1 [] [⟨0, 0, x⟩] [] [] []
+  step (τ := τ) fuel { sched := { queue := [{ id := 0, parent := 0, comp := x }] } }
 
 /-! ## Laws -/
 
@@ -204,7 +197,8 @@ theorem run_make_recv (n : Nat) (k : τ → Pending [Async, Chan τ] α) :
 theorem run_send_recv (n : Nat) (v : τ) (k : τ → Pending [Async, Chan τ] α) :
     run τ (es₁ := [Chan τ]) (es₂ := []) (n + 3)
       ((make (τ := τ)).bind fun c => (send c v).bind fun _ => (recv c).bind k) =
-      step (τ := τ) (es₁ := [Chan τ]) n none 1 [] [⟨0, 0, k v⟩] [] [] [([], none)] := by
+      step (τ := τ) (es₁ := [Chan τ]) n
+        { sched := { queue := [{ id := 0, parent := 0, comp := k v }] }, bufs := [([], none)] } := by
   rfl
 
 /-- A full bounded channel makes its sender wait: with no other fiber to
@@ -220,7 +214,9 @@ theorem run_bounded_full (n : Nat) (v w : τ) (k : Unit → Pending [Async, Chan
 
 /-- Perform channels with `Std.Channel`: an `Exec` handler for the runtime.
 `reg` holds the channels made so far, by number. A `recv` blocks the
-fiber's task until a value arrives. -/
+fiber's task until a value arrives, and a `send` on a full channel until the
+value is accepted (the backpressure). Both waits end if the fiber is
+interrupted, and then no value has been taken or left behind. -/
 def io [Inhabited τ] (reg : IO.Ref (Array (Std.Channel τ))) : (o : (Chan τ).Op) → IO ((Chan τ).Ret o)
   | .make => do
     let ch ← Std.Channel.new
@@ -230,12 +226,17 @@ def io [Inhabited τ] (reg : IO.Ref (Array (Std.Channel τ))) : (o : (Chan τ).O
     reg.modifyGet fun chans => (⟨chans.size⟩, chans.push ch)
   | .send c v => do
     let some ch := (← reg.get)[c.id]? | throw (IO.userError s!"no channel {c.id}")
-    -- Wait until the value is accepted: on a full bounded channel, this is
-    -- the backpressure.
-    IO.wait (← ch.send v)
+    if ← ch.trySend v then return
+    match ← Interrupt.current with
+    | none => IO.wait (← ch.send v)
+    -- A queued `send` cannot be taken back, so ask until there is room.
+    | some _ => Interrupt.poll 1 (ch.trySend v)
   | .recv c => do
     let some ch := (← reg.get)[c.id]? | throw (IO.userError s!"no channel {c.id}")
-    IO.wait (← ch.recv)
+    if let some v ← ch.tryRecv then return v
+    match ← Interrupt.current with
+    | none => IO.wait (← ch.recv)
+    | some stop => Interrupt.select ch.recvSelector stop
 
 end Chan
 

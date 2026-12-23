@@ -29,10 +29,10 @@ list instead of running anything.
 namespace Ele
 
 /-- Perform `Clock` for real: a monotonic clock in milliseconds, and real
-sleeps. -/
+sleeps, which end early if the fiber is interrupted. -/
 def Clock.io : (o : Clock.Op) → IO (Clock.Ret o)
   | .now => IO.monoMsNow
-  | .sleep ms => IO.sleep ms.toUInt32
+  | .sleep ms => Interrupt.sleep ms
 
 /-- Perform `Random` with Lean's global generator. -/
 def Random.io : (o : Random.Op) → IO (Random.Ret o)

@@ -19,6 +19,9 @@
  *   ele_curl_read    the next chunk of the body as it arrives; empty at the end
  *   ele_curl_close   stop the transfer and free it (also done by the finalizer)
  *
+ * A wait for the network ends early when the Lean task it runs in is cancelled
+ * (`IO.cancel`), which is how an interrupted fiber leaves a request.
+ *
  * Transport failures are raised as IO errors with libcurl's message.
  */
 #include <lean/lean.h>
@@ -232,6 +235,10 @@ static void register_class(void) {
 
 static Transfer *get(b_lean_obj_arg h) { return (Transfer *)lean_get_external_data(h); }
 
+/* The longest wait for the network between two looks at whether the task was
+   cancelled. Data that arrives ends a wait at once. */
+#define CANCEL_POLL_MS 50
+
 /* Run the transfer until `want(t)` holds or it ends. Returns an error
    message, or NULL. */
 static const char *drive(Transfer *t, int (*want)(Transfer *)) {
@@ -244,8 +251,10 @@ static const char *drive(Transfer *t, int (*want)(Transfer *)) {
     while ((m = C.multi_info_read(t->multi, &left)) != NULL)
       if (m->msg == CURLMSG_DONE) { t->done = 1; t->result = m->data.result; }
     if (t->done || want(t)) break;
-    mc = C.multi_poll ? C.multi_poll(t->multi, NULL, 0, 1000, NULL)
-                      : C.multi_wait(t->multi, NULL, 0, 1000, NULL);
+    /* Interrupted (Async.interrupt cancels the fiber's task): give up. */
+    if (lean_io_check_canceled_core()) return "interrupted";
+    mc = C.multi_poll ? C.multi_poll(t->multi, NULL, 0, CANCEL_POLL_MS, NULL)
+                      : C.multi_wait(t->multi, NULL, 0, CANCEL_POLL_MS, NULL);
     if (mc != 0) return C.multi_strerror(mc);
   }
   return NULL;

@@ -53,14 +53,12 @@ def make [Member (Chan Unit) es] (k : Nat) : Pending es Semaphore := do
   for _ in [0:k] do Chan.send c ()
   pure ⟨c⟩
 
-/-- Run `x` holding a permit. `x` should not fail with an `Abort` (or the
+/-- Run `x` holding a permit, which is given back also when the fiber is
+interrupted, during `x` or just after it got the permit. `x` should not fail with an `Abort` (or the
 permit is lost with the rest of the computation); answer with values, as
 `LLM.attempt` and `Http.attempt` do. -/
-def withPermit [Member (Chan Unit) es] (s : Semaphore) (x : Pending es α) : Pending es α := do
-  Chan.recv s.chan
-  let a ← x
-  Chan.send s.chan ()
-  pure a
+def withPermit [Member Async es] [Member (Chan Unit) es] (s : Semaphore) (x : Pending es α) : Pending es α :=
+  (Chan.recv s.chan).bind fun _ => Async.ensuring (Chan.send s.chan ()) x
 
 end Semaphore
 
