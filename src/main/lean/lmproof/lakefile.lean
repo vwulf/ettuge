@@ -136,3 +136,8 @@ lean_exe «lmproof-dit» where
 @[default_target]
 lean_exe «lmproof-fno» where
   root := `FnoMain
+
+/-- owkin's VN-EGNN (A12) against owkin's code, and E(3) equivariance. -/
+@[default_target]
+lean_exe «lmproof-egnn» where
+  root := `EgnnMain
