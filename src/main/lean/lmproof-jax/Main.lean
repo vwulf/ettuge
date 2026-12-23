@@ -19,7 +19,9 @@ a failure.
    `Lora.logits` and `Lora.lossAndGrad`; then **MoE** (A3): small random
    Mixtrals' logits and router logits against `Moe.logits` (forward only);
    **BERT** (A5): random encoders against `Bert.mlmLogits` and BERT-Tiny
-   against PyTorch when `../lmproof/.lake/berttiny` exists;
+   against PyTorch when `../lmproof/.lake/berttiny` exists; **ViT** (A6):
+   random models against `Vit.logits` and ViT-Tiny against PyTorch when
+   `../lmproof/.lake/vittiny` exists;
    and **MLA** (A4): random DeepSeek-style models against `Mla.logits`, and
    the tiny DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek`
    exists (forward only).
@@ -146,6 +148,24 @@ def main : IO UInt32 := do
     IO.println s!"BERT-Tiny on XLA vs PyTorch float64: logits {sci lg} (relative), log-sum-exp {sci lse}; top 5 at [MASK] the same: {top}"
     if !(lg < 1e-12 && lse < 1e-11 && top) then IO.println "FAIL: BERT-Tiny on XLA"; failures := failures + 1
   | none => IO.println "BERT-Tiny: skipped (run ../lmproof/scripts/fetch-berttiny.sh to fetch it)"
+  -- ViT (A6): random models and ViT-Tiny.
+  let vitFwd := fun (c : Vit.Config) (w : Std.HashMap String FloatArray) (batch : Nat) (px : FloatArray) => do
+    let outs ← run do
+      let mut vs : Std.HashMap String Val := {}
+      for (nm, shape) in Lower.lowerSpecs c do
+        vs := vs.insert nm (← arg shape (w.getD nm .empty))
+      let g := c.grid
+      let pv ← arg [batch * g.C * g.H * g.Gw, g.p] px
+      return [← Lower.forwardVit c (fun nm => vs.getD nm default) batch pv]
+    return outs.getD 0 .empty
+  let worstVit ← vitRandom vitFwd
+  IO.println s!"ViT (A6) on XLA vs lmproof, 6 random models: logits {sci worstVit} (relative)"
+  if !(worstVit < 1e-12) then IO.println "FAIL: ViT on XLA"; failures := failures + 1
+  match ← vitTiny "../lmproof" vitFwd with
+  | some (lg, top) =>
+    IO.println s!"ViT-Tiny on XLA vs PyTorch float64: logits {sci lg} (relative); top 5 the same: {top}"
+    if !(lg < 1e-12 && top) then IO.println "FAIL: ViT-Tiny on XLA"; failures := failures + 1
+  | none => IO.println "ViT-Tiny: skipped (run ../lmproof/scripts/fetch-vittiny.sh to fetch it)"
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

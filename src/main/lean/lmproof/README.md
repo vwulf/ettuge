@@ -18,8 +18,7 @@ in Lean and checked, starting on CPU.
 | Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
 | Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
-| BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
-| Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
+| Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit`, `LMProof.VitLower` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -628,3 +627,17 @@ fixture uses SDPA.
 | top 5 | flat-coated retriever, Labrador retriever, kelpie, groenendael, curly-coated retriever (the same) |
 
 A forward pass of the 197 tokens takes 19 s on one core.
+
+**On the three frameworks.** `LMProof.VitLower` writes `Lower.forwardVit`
+once against `Ops`, `EncOps` and `VitOps` (stack rows, view as another
+shape). Patchify is a gather: seen as rows of `p` pixels, each token is
+`C·p` rows of the image (`patchRows`, checked equal to `Grid.patchify`), so it
+is `Ops.embed`, and so are the class token's place, the positions and the
+class-token rows at the end. Over the reference instance it is `Vit.logits`
+bit for bit.
+
+| Backend | 6 random models vs `Vit.logits` | ViT-Tiny vs PyTorch (logits, top 5) |
+| --- | --- | --- |
+| libtorch | 8.8e-16 | 1.2e-15, the same |
+| XLA (CPU) | 1.4e-15 | 4.3e-15, the same |
+| tileproof (interpreter) | 8.4e-16 | 3.9e-15, the same (18 min, so run by hand) |

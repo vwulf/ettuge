@@ -1,6 +1,7 @@
 import LMProof.Ops
 import LMProof.MlaLower
 import LMProof.BertLower
+import LMProof.VitLower
 import TorchProof
 
 /-!
@@ -28,7 +29,8 @@ another device, by `Placement`):
   with its own key and value widths and scale; DeepSeek's MoE as Hugging Face
   routes it (`moeDsLayer`);
 * BERT (A5, `Lower.EncOps`): bias by broadcast `add`, `layer_norm`, `gelu`
-  (erf), attention with no mask.
+  (erf), attention with no mask;
+* ViT (A6, `Lower.VitOps`): `cat` of rows, `reshape`; patchify is `embedding` (a gather).
 
 Every result keeps torch's autograd graph, so `backward` on the loss gives
 gradients for any leaf that requires them.
@@ -212,5 +214,12 @@ instance encOps : EncOps IO Tensor where
     let p ← Tensor.softmax s (-1)
     let o ← Ops.contiguous (← Ops.transpose (← Tensor.matmul p (← heads v)) 1 2)
     Ops.reshape o #[i64 (batch * n), i64 (nh * hd)]
+
+/-! ## ViT (A6) -/
+
+/-- `Lower.VitOps`: stacking rows is `cat` along dimension 0, a view is `reshape`. -/
+instance vitOps : VitOps IO Tensor where
+  catRows _ _ _ a b := Ops.cat #[a, b] 0
+  view rows cols x := Ops.reshape x #[i64 rows, i64 cols]
 
 end LMProof.Torch
