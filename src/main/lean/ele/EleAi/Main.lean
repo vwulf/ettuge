@@ -226,7 +226,13 @@ transfer (or `curl` process, with `ELE_HTTP=cli`) and no open file descriptor. R
 `URL` for `ms` milliseconds under `Clock.timeout`, twice: with the stream's
 close registered with a `Scope`, and without. The scoped run must leave no
 stream open; the unscoped one shows the leak that `Scope` prevents (and that
-`withStreams` then cleans up). -/
+`withStreams` then cleans up).
+
+Then three times under `Async.timeout`, which interrupts the read: at `URL`,
+at `URL`silent, where nothing comes after the headers, and at `URL`mute, where
+not even those come. `Clock.timeout` would wait on the last two forever.
+`--interrupt` runs only these three, for `ELE_HTTP=cli`: the `curl` command
+hands its output over in blocks of 64 KB, so a slow stream blocks there. -/
 
 abbrev Fins := [Clock, Http, Async]
 abbrev LeakRow := [Clock, Scope Fins, Abort HttpError, Http, Async]
@@ -244,9 +250,41 @@ def readFor (useScope : Bool) (url : String) (ms : Nat) : Pending LeakRow (Optio
 def fdCount : IO Nat := do
   try return (← System.FilePath.readDir "/proc/self/fd").size catch _ => return 0
 
-def leakCheck (url : String) (ms : Nat) : IO UInt32 := do
+/-- Read lines on a fiber of its own and interrupt it after `ms`
+milliseconds, also when no line comes. -/
+def readUntil (url : String) (ms : Nat) :
+    Pending [Http, Async, Slots (Except HttpError Nat), Abort HttpError] (Option Nat) :=
+  Async.timeout HttpError ms do
+    match ← Http.foldLinesEnsured { url } 0 fun n _ => pure (.yield (n + 1)) with
+    | .ok n => pure n
+    | .error e => Abort.fail e
+
+/-- `leakCheck` for `Async.timeout`: the run must end within a second of the
+deadline, with no stream open, even if the server says nothing at all. -/
+def interruptCheck (label url : String) (ms : Nat) : IO Bool := do
+  let fds ← fdCount
+  let streams ← Http.Streams.new
+  let slots ← IO.mkRef ([] : List (Nat × Except HttpError Nat))
+  let t0 ← IO.monoMsNow
+  let r ← Runtime.run (Exec.cons (Http.io streams) (Exec.cons (Var.io slots) Exec.nil))
+    (readUntil url ms |> Abort.run HttpError)
+  let took := (← IO.monoMsNow) - t0
+  let left ← streams.openCount
+  streams.closeAll
+  IO.sleep 100
+  let fdsAfter ← fdCount
+  let outcome := match r with
+    | some (.ok none) => "interrupted"
+    | some (.ok (some n)) => s!"ended after {n} lines"
+    | some (.error e) => s!"failed: {repr e}"
+    | none => "no result"
+  let ok := r matches some (.ok none) && ms ≤ took && took < ms + 1000 && left == 0 && fdsAfter ≤ fds
+  IO.println s!"{label}: {outcome} {if took < ms + 1000 then "on time" else "late"} ({took} ms for a limit of {ms}); open streams after the run: {left}; fds before {fds}, after {fdsAfter}"
+  return ok
+
+def leakCheck (url : String) (ms : Nat) (onlyInterrupt : Bool := false) : IO UInt32 := do
   let mut ok := true
-  for useScope in [true, false] do
+  for useScope in (if onlyInterrupt then [] else [true, false]) do
     let fds ← fdCount
     let streams ← Http.Streams.new
     let r ← Runtime.run (Exec.cons Clock.io (Exec.cons (Http.io streams) Exec.nil))
@@ -263,6 +301,10 @@ def leakCheck (url : String) (ms : Nat) : IO UInt32 := do
       | none => "no result"
     IO.println s!"{label}: {outcome}; open streams after the run: {left}; fds before {fds}, after cleanup {fdsAfter}"
     if useScope && (left != 0 || fdsAfter > fds) then ok := false
+  -- A stream that keeps talking, one that falls silent after its headers, and
+  -- a server that accepts the request and never answers.
+  for (label, path) in [("interrupted, busy", ""), ("interrupted, silent", "silent"), ("interrupted, no answer", "mute")] do
+    unless ← interruptCheck label (url ++ path) ms do ok := false
   IO.println (if ok then "LEAK CHECK: ok" else "LEAK CHECK: leaked")
   return (if ok then 0 else 1)
 
@@ -318,7 +360,7 @@ def usage : String := "usage:
   ele-ai mcp-tools [--call TOOL JSON] -- CMD ARGS…
   ele-ai mcp-tools [--call TOOL JSON] --url URL
   ele-ai say [--provider gemini|openai|elevenlabs] [--voice V] [--model M] OUT.wav TEXT
-  ele-ai leak-check URL [MS]"
+  ele-ai leak-check [--interrupt] URL MS"
 
 structure AskArgs where
   provider : Option String := none
@@ -367,4 +409,5 @@ def main (args : List String) : IO UInt32 := do
   | ["mcp-tools", "--url", url] => toolsHttp none url
   | ["leak-check", url] => leakCheck url 1500
   | ["leak-check", url, ms] => leakCheck url (ms.toNat?.getD 1500)
+  | ["leak-check", "--interrupt", url, ms] => leakCheck url (ms.toNat?.getD 1500) (onlyInterrupt := true)
   | _ => IO.eprintln usage; return 2

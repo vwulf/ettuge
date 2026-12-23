@@ -6,7 +6,7 @@
 
 ## The papers
 
-[**Ele: Extensible Lean Effects**](ele-paper.pdf) *(paper, PDF, 28 pages, draft; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/ele-paper))*: a total model of row-typed effect handlers in Lean 4, with fibers, channels and resource safety, and machine-checked laws. Every theorem and proof is given as mathematics, each linked to its line of Lean in [`src/main/lean/ele`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele).
+[**Ele: Extensible Lean Effects**](ele-paper.pdf) *(paper, PDF, 26 pages, draft; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/ele-paper))*: a total model of row-typed effect handlers in Lean 4, with fibers, channels and resource safety, and machine-checked laws. Every theorem and proof is given as mathematics, each linked to its line of Lean in [`src/main/lean/ele`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele).
 
 Two companion papers cover what is built on Ele:
 
@@ -74,6 +74,8 @@ On the same core, each with its laws:
 ### Concurrency, with the scheduler as a handler
 
 Fibers run on a deterministic round-robin scheduler that is itself just a handler, made total by fuel. `fork` works like Unix `fork()`: the scheduler resumes the *same* continuation twice, once in the child and once in the parent, which is the multi-shot use of continuations a tree makes easy. Fibers have identities, joins and interruption; a failing fiber's typed error reaches its parent; parallel `collectAll` nests; and typed channels, bounded or not, detect deadlock.
+
+A timeout is a race between two fibers. `Async.timeout` interrupts work at its deadline even inside an operation that blocks, such as a request the server never answers, and `Async.ensuring` runs cleanup exactly once, also then. It is proved that an interrupted fiber does nothing more except its finalizers. Random concurrent programs, checked with [Plausible](https://github.com/leanprover-community/plausible), test the rest on the scheduler and on real threads ([`ele-props`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele-props)).
 
 Because `fork` resumes one continuation twice, **the order of handlers is the memory model**:
 

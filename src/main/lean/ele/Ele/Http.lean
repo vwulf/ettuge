@@ -249,6 +249,15 @@ def foldLinesScoped {fs : List Sig} [Member Http es] [Member (Scope fs) es] [Mem
   | .error e => pure (.error e)
   | .ok o    => foldOpen o.stream init step fuel
 
+/-- `foldLines` for a fiber that may be interrupted, by `Async.timeout` say:
+the stream is closed then too, wherever the fiber was stopped. -/
+def foldLinesEnsured [Member Http es] [Member Async es] (req : Request) (init : σ)
+    (step : σ → String → Pending es (ForInStep σ)) (fuel : Nat := 1000000) :
+    Pending es (Except HttpError σ) :=
+  (send Http (.openStream req)).bind fun
+    | .error e => .pure (.error e)
+    | .ok o    => Async.ensuring (close o.stream) (foldOpen o.stream init step fuel)
+
 /-! ## The pure handler -/
 
 /-- The lines of a body, as a stream reads them: split at line feeds, with a
@@ -401,13 +410,18 @@ def cli : Transport := fun req => do
       let err := match stderr.get with | .ok s => s.trimAscii.toString | .error e => toString e
       finished.set (some (code, err))
       pure (code, err)
-    match ← readHead child.stdout.getLine with
+    let head ← try readHead (Interrupt.blocking child.stdout.getLine) catch e =>
+      -- Interrupted: stop `curl`, which also ends the read left behind.
+      try child.kill catch _ => pure ()
+      let _ ← finish
+      throw e
+    match head with
     | none =>
       let (code, err) ← finish
       return .error (.transport s!"curl exited with {code}: {err}")
     | some (status, headers) =>
       let readChunk : IO ByteArray := do
-        let b ← child.stdout.read 65536
+        let b ← Interrupt.blocking (child.stdout.read 65536)
         if !b.isEmpty then return b
         let (code, err) ← finish
         if code != 0 then throw (IO.userError s!"curl exited with {code}: {err}")
@@ -469,6 +483,19 @@ closes streams as soon as their scope ends. -/
 def withStreams {β : Type} (f : Streams → IO β) (transport : Option Transport := none) : IO β := do
   let s ← Streams.new transport
   try f s finally s.closeAll
+
+/-- Close a stream and forget it. Closing it twice is harmless. -/
+def Streams.close (s : Streams) (id : Nat) : IO Unit := do
+  let live ← s.open_.modifyGet fun l => (l.lookup id, l.filter (·.1 != id))
+  if let some live := live then
+    -- Closing early stops the transfer, whose body may never end (an event
+    -- stream).
+    try live.raw.close catch _ => pure ()
+
+/-- After a read of stream `id`: if the read was cut short because its fiber
+was interrupted, close the stream, since the fiber will not. -/
+private def Streams.closeIfInterrupted (s : Streams) (id : Nat) : IO Unit := do
+  if ← Interrupt.requested then s.close id
 
 private def transportError (e : IO.Error) : HttpError := .transport (toString e)
 
@@ -538,19 +565,12 @@ def io (streams : Streams) : (o : Http.Op) → IO (Http.Ret o)
   | .next s => do
     match (← streams.open_.get).lookup s.id with
     | none => return .ok none
-    | some live => live.nextLine
+    | some live => do let r ← live.nextLine; streams.closeIfInterrupted s.id; pure r
   | .read s => do
     match (← streams.open_.get).lookup s.id with
     | none => return .ok none
-    | some live => live.nextChunk
-  | .close s => do
-    match (← streams.open_.get).lookup s.id with
-    | none => pure ()
-    | some live =>
-      streams.open_.modify (·.filter (·.1 != s.id))
-      -- Closing early stops the transfer, whose body may never end (an
-      -- event stream).
-      try live.raw.close catch _ => pure ()
+    | some live => do let r ← live.nextChunk; streams.closeIfInterrupted s.id; pure r
+  | .close s => streams.close s.id
 
 end Http
 

@@ -37,8 +37,9 @@ def wrapEach (wrap : Pending (LLM :: es) (Except AiError Completion) → Pending
   | .suspend (.inl (.complete req)) k => (wrap (attempt req)).bind fun r => wrapEach wrap (k r)
   | .suspend (.inr u) k => .suspend (.inr u) fun x => wrapEach wrap (k x)
 
-/-- At most as many calls in flight as `sem` has permits. -/
-def capped [Remove (Chan Unit) es c] (sem : Semaphore) (x : Pending (LLM :: es) α) : Pending (LLM :: es) α :=
+/-- At most as many calls in flight as `sem` has permits. A call that is
+interrupted (by `Async.timeout`, say) gives its permit back. -/
+def capped [Remove Async es r] [Remove (Chan Unit) es c] (sem : Semaphore) (x : Pending (LLM :: es) α) : Pending (LLM :: es) α :=
   wrapEach (sem.withPermit ·) x
 
 /-- Calls start no faster than the shared limiter allows. -/

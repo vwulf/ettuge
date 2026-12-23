@@ -22,17 +22,15 @@ Two handlers:
   as the program sleeps, which suits a single fiber.
 - `Clock.io` (in `Ele.Runtime`) reads `IO.monoMsNow` and really sleeps.
 
-## Timeouts are cooperative, for now
+## `Clock.timeout` is cooperative
 
 `Clock.timeout ms x` sets a deadline and watches `x`'s operations: a `sleep`
 that would pass the deadline sleeps only until it and gives up, and after any
 other operation it gives up if the deadline has passed. So under the test
 clock a timeout returns by its deadline, which is proved below
-(`timeout_by_deadline`). With the real runtime, an operation that blocks (an
-HTTP request) cannot be stopped part way; give the request its own limit
-(`Http.Request.timeoutMs`), and `timeout` gives up as soon as it returns.
-Cancelling a running fiber is the job of structured concurrency (phase 3 of
-the roadmap), which will turn this into a true race.
+(`timeout_by_deadline`). It needs no fibers, but with the real runtime it
+waits for an operation that blocks (an HTTP request). `Async.timeout`
+(`Ele.Timeout`) runs `x` in a fiber and interrupts it, blocked or not.
 -/
 
 namespace Ele

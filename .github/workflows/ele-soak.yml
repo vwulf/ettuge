@@ -1,0 +1,74 @@
+name: Ele — soak
+
+# Long runs of what ele-check.yml checks briefly: ele-props repeats its property tests with new
+# seeds in one process, which must not grow, and ele-rlm answers under injected faults, a new
+# seed each time. Weekly, and on demand for as many minutes as asked.
+
+on:
+  schedule:
+    - cron: "0 9 * * 6"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long to run each soak, in minutes (at most 300)"
+        default: "45"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        soak: [props, faults]
+    env:
+      MINUTES: ${{ inputs.minutes || '45' }}
+    defaults:
+      run:
+        working-directory: src/main/lean/ele
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/ele
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Property tests, round after round
+        if: matrix.soak == 'props'
+        working-directory: src/main/lean/ele-props
+        run: |
+          lake build
+          .lake/build/bin/ele-props --runs 5000 --real 1000 --soak $((MINUTES * 60))
+
+      - name: λ-RLM under injected faults, run after run
+        if: matrix.soak == 'faults'
+        run: |
+          lake build ele-rlm
+          FAKE_PORT=3919 node EleRlm/fake-model.js 2> /dev/null &
+          sleep 1
+          end=$((SECONDS + MINUTES * 60)); n=0; retries=0
+          while [ $SECONDS -lt $end ]; do
+            n=$((n + 1)); seed=$((GITHUB_RUN_NUMBER * 100000 + n))
+            out=$(ELE_FAULTS=30 ELE_FAULTS_SEED=$seed ELE_AI_PROVIDER=local ELE_AI_BASE_URL=http://127.0.0.1:3919 \
+                  timeout 300 .lake/build/bin/ele-rlm 2> run.log) || true
+            retries=$((retries + $(grep -c '"msg":"llm.retry"' run.log || true)))
+            # With 30% faults and four retries, one call in 400 runs out of them; that is not a bug.
+            if grep -q 'RESULT: needle found' <<< "$out"; then :
+            elif grep -q '"msg":"llm.failed"' run.log; then echo "seed $seed: out of retries"
+            else echo "seed $seed failed"; echo "$out"; cat run.log; exit 1; fi
+          done
+          echo "$n runs, $retries retries"
+          if pgrep -x curl; then echo "curl left running"; exit 1; fi

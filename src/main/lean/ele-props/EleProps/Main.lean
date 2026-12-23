@@ -1,0 +1,119 @@
+import EleProps.Props
+
+/-!
+# `ele-props`: check the properties
+
+    lake exe ele-props [--runs N] [--seed S] [--real N] [--soak SECONDS]
+
+Checks each property on `N` random inputs (500 by default), growing from
+small to large, and prints the smallest counterexample found for one that
+fails. `--seed` makes a run repeatable; without it the seed is random, and
+printed. `--real` is how many random programs to run on the real runtime as
+well (100 by default).
+
+`--soak` repeats all of it with new seeds for that long, in one process, and
+also fails if the process grows: more open files after a round than after
+the first, or more threads (give or take a few of Lean's own), or memory past twice the first round's and 100 MB.
+-/
+
+namespace EleProps.Main
+open EleProps Plausible Plausible.Decorations Ele
+
+structure Args where
+  runs : Nat := 500
+  real : Nat := 100
+  seed : Option Nat := none
+  soak : Nat := 0
+
+def parse : List String → Args → Option Args
+  | [], a => some a
+  | "--runs" :: n :: rest, a => do parse rest { a with runs := ← n.toNat? }
+  | "--real" :: n :: rest, a => do parse rest { a with real := ← n.toNat? }
+  | "--seed" :: n :: rest, a => do parse rest { a with seed := some (← n.toNat?) }
+  | "--soak" :: n :: rest, a => do parse rest { a with soak := ← n.toNat? }
+  | _, _ => none
+
+/-- Check one property; `size` bounds the inputs. -/
+def check (a : Args) (seed : Nat) (name : String) (p : Prop) (size : Nat := 30)
+    (p' : Decorations.DecorationsOf p := by mk_decorations) [Testable p'] : IO Bool := do
+  let t0 ← IO.monoMsNow
+  let r ← Testable.checkIO p' { numInst := a.runs, maxSize := size, randomSeed := some seed, quiet := true }
+  let ms := (← IO.monoMsNow) - t0
+  match r with
+  | .failure _ xs n =>
+    IO.println s!"FAILED {name}{Testable.formatFailure "" xs n}"
+    return false
+  | _ => IO.println s!"ok     {name} ({a.runs} inputs, {ms} ms)"; return true
+
+/-- Run random programs on the real runtime, and shrink one that fails. A
+failure that depends on timing may not fail again; then the program is
+printed as it is. -/
+def checkReal (a : Args) (seed : Nat) : IO Bool := do
+  let t0 ← IO.monoMsNow
+  IO.setRandSeed seed
+  for i in [0:a.real] do
+    let p ← Gen.run (Arbitrary.arbitrary : Gen Prog) (20 + i % 40)
+    unless ← sameAsModel p do
+      let mut small := p
+      let mut again := true
+      while again do
+        again := false
+        for q in small.smaller do
+          unless ← sameAsModel q do small := q; again := true; break
+      IO.println s!"FAILED the runtime agrees with the model: {repr small}"
+      return false
+  IO.println s!"ok     the runtime agrees with the model ({a.real} programs, {(← IO.monoMsNow) - t0} ms)"
+  return true
+
+/-- Check everything once. -/
+def round (a : Args) (seed : Nat) : IO Bool := do
+  IO.println s!"seed {seed}"
+  let results ← [
+    check a seed "scheduler: finishes; finalizers run once; nothing after a timeout" (∀ p : Prog, scheduler p = true) 60,
+    check a seed "timeouts end by their deadline" (∀ p : Prog, onTime p = true) 60,
+    check a seed "a timeout lets through what fits" (∀ ms ds, sleepsUnderLimit ms ds = true),
+    check a seed "collectAll: in order, as fast as the slowest, first failure" (∀ xs, collects xs = true),
+    check a seed "channels deliver everything once, in order" (∀ cap slow ps, delivers cap slow ps = true) 12,
+    check a seed "semaphores hold, and lose no permit to a timeout" (∀ k jobs, permits k jobs = true),
+    check a seed "retry follows its schedule" (∀ f l b c, retries f l b c = true) 12,
+    check a seed "rate limits hold in every window" (∀ r b ns, rateHolds r b ns = true),
+    check a seed "lines do not depend on chunks" (∀ ns cuts, linesUncut ns cuts = true) 60,
+    check a seed "events survive writing and reading" (∀ evs, sseRoundTrip evs = true),
+    check a seed "normalized paths are stable and safe" (∀ ns, pathNormal ns = true),
+    checkReal a seed].mapM id
+  return results.all id
+
+/-- What the process holds: open files, threads, and memory in MB (Linux). -/
+def footprint : IO (Nat × Nat × Nat) := do
+  let entries (d : System.FilePath) : IO Nat := do
+    try return (← d.readDir).size catch _ => return 0
+  let pages ← try
+      let l ← IO.FS.readFile "/proc/self/statm"
+      pure (((l.splitOn " ")[1]?.bind String.toNat?).getD 0)
+    catch _ => pure 0
+  return (← entries "/proc/self/fd", ← entries "/proc/self/task", pages * 4096 / 1000000)
+
+partial def soak (a : Args) (seed : Nat) : IO Bool := do
+  let t0 ← IO.monoMsNow
+  let rec go (n : Nat) (first : Option (Nat × Nat × Nat)) : IO Bool := do
+    unless ← round a (seed + n) do return false
+    let now@(fds, threads, mb) ← footprint
+    let (fds0, threads0, mb0) := first.getD now
+    IO.println s!"round {n + 1}: {((← IO.monoMsNow) - t0) / 1000} s, {fds} open files, {threads} threads, {mb} MB"
+    if fds > fds0 || threads > threads0 + 8 || mb > 2 * mb0 + 100 then
+      IO.println s!"FAILED the process grew: it had {fds0} open files, {threads0} threads and {mb0} MB after the first round"
+      return false
+    if (← IO.monoMsNow) - t0 ≥ a.soak * 1000 then return true
+    go (n + 1) (some (first.getD now))
+  go 0 none
+
+def run (a : Args) : IO UInt32 := do
+  let seed ← match a.seed with | some s => pure s | none => IO.rand 0 1000000000
+  return if ← (if a.soak > 0 then soak a seed else round a seed) then 0 else 1
+
+end EleProps.Main
+
+def main (args : List String) : IO UInt32 := do
+  match EleProps.Main.parse args {} with
+  | some a => EleProps.Main.run a
+  | none => IO.eprintln "usage: ele-props [--runs N] [--seed S] [--real N] [--soak SECONDS]"; return 2
