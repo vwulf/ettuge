@@ -31,6 +31,10 @@
 \newcommand\gha{https://github.com/vwulf/ettuge/blob/0325024d258e40d06144a6a7a031612ae1976ddd/src/main/lean/}
 \newcommand\srca[2]{\href{\gha #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leana[3]{\par\hfill{\footnotesize\nm{#1}, \srca{#2}{#3}}}
+% The evals (Section~\ref{sec:eval}) and TAMEV-Micro (Section~\ref{sec:tamev}) are pinned to a later commit still.
+\newcommand\ght{https://github.com/vwulf/ettuge/blob/93893386d425a74c9c3a69d6c3fd6012519eea9e/src/main/lean/}
+\newcommand\srct[2]{\href{\ght #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leant[3]{\par\hfill{\footnotesize\nm{#1}, \srct{#2}{#3}}}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -56,7 +60,7 @@
 \newcommand\fl{\operatorname{fl}}
 
 \title{The Models of lmproof, in Mathematical Notation\\[2pt]
-\large From a Llama-Style Decoder to an Evoformer Block, Read off the Lean}
+\large From a Llama-Style Decoder to an Evoformer Block and a Decision Model, Read off the Lean}
 \author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
 \date{December 2026 \quad (draft)}
 
@@ -67,14 +71,16 @@
 lmproof is a small language-model pipeline written in core Lean: tokenizers,
 the safetensors checkpoint format, a Llama-style decoder with hand-written
 gradients, training with AdamW and exact resume, a KV cache with sampling,
-loading a public checkpoint, and LoRA fine-tuning with merge. This paper
+loading a public checkpoint, LoRA fine-tuning with merge, and evals scored as
+lm-evaluation-harness scores them. This paper
 writes out, in ordinary mathematical notation, what the Lean code computes for
 each model it covers: the A1 decoder trained from scratch, SmolLM2-135M loaded
 from Hugging Face, LoRA adapters on either, and eleven architectures from the
 years since the transformer: mixture of experts, multi-head latent attention,
 BERT, the Vision Transformer, CLIP, Mamba, Gated DeltaNet, a diffusion
 transformer with flow matching, the Fourier neural operator, an
-E($n$)-equivariant graph network and an Evoformer block. Each is checked
+E($n$)-equivariant graph network and an Evoformer block; and TAMEV-Micro, a
+22.8M-parameter decision model that picks one of a list of options. Each is checked
 against a small public checkpoint and its reference library in float64, to
 about $10^{-15}$, and lowered onto three frameworks (libtorch, XLA through
 StableHLO, and tile kernels printed as Triton and Metal) through one
@@ -83,7 +89,8 @@ the model over an algebraic structure (the absorption of MLA, the
 equivariances of BERT and the EGNN, the parallel scans of Mamba and Gated
 DeltaNet, the exactness of flow matching's sampler on its path, the
 discretisation invariance of the FNO, the residue-order independence of the
-Evoformer) and tested on the Float model. Every definition is linked to the
+Evoformer, and that the decision model's choice does not depend on the
+order of its options) and tested on the Float model. Every definition is linked to the
 Lean declaration it is read from. A companion paper \cite{core} covers what
 the models share: the BPE core with both tokenizers' round-trip theorems, the
 kernels as exact sequences of floating-point operations, the tape, the
@@ -114,6 +121,29 @@ compared with what and how closely. The eleven architectures of
 a semiring, a ring, a field or $\N$, written so that the Float model has the
 same shape, and tested on Float. The tokenizers' theorems are in the
 companion.
+
+\paragraph{The pipeline.} \Cref{tab:pipeline} lists the stages a model
+goes through in lmproof and where each is described. Every stage is core Lean;
+Python appears only in the scripts that record the reference numbers.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Stage & Lean & Where \\
+\midrule
+Tokenize (BPE, Hugging Face \texttt{tokenizer.json}, WordPiece) & \nm{Bpe}, \nm{HfTokenizer}, \nm{Bert.Vocab} & \cite{core}, \cref{sec:smol,sec:bert} \\
+Load a checkpoint (\texttt{config.json}, safetensors) & \nm{Hf}, \nm{Safetensors}, \nm{HfJson} & \cref{sec:smol}, \cite{core} \\
+Forward and backward pass & \nm{Model}, \nm{Kernels} & \cref{sec:a1} \\
+Train from scratch, checkpoint, resume & \nm{Train} & \cref{sec:train} \\
+Fine-tune (LoRA, merge, PEFT's format) & \nm{Lora} & \cref{sec:lora} \\
+Generate (KV cache, sampling) & \nm{Decode} & \cref{sec:decode} \\
+Evaluate (multiple choice, bits per byte) & \nm{Eval} & \cref{sec:eval} \\
+Run on libtorch, XLA, tile kernels & \nm{Lower} and its instances & \cref{sec:lower} \\
+\bottomrule
+\end{tabular}
+\caption{The pipeline, stage by stage.}\label{tab:pipeline}
+\end{table}
 
 \paragraph{Notation.} Indices are zero-based. Matrices are row-major arrays;
 an $n\times i$ matrix $x$ has entries $x_{r,l}$ at position $ri + l$. A
@@ -616,6 +646,59 @@ sentence take the training loss from $5.61$ to $0.77$ at about 57\,s a step on
 one core.
 
 %=============================================================================
+\section{Evals}\label{sec:eval}
+%=============================================================================
+
+\nm{Eval} computes the two measurements most language-model benchmarks reduce
+to, as EleutherAI's lm-evaluation-harness \cite{lmeval} computes them. Write
+$\ell(t\mid u)$ for the log-probability the model gives token $t$ after the
+tokens $u$, $\log\sm(z)_t = z_t - \max z - \log\sum_s e^{z_s-\max z}$.
+\leant{Eval.logProb}{\lm/Eval.lean}{60}
+
+\begin{definition}[Multiple choice]
+An item is a context $x$, choices $y_1,\dots,y_m$ (strings) and the index of
+the right one. Let $u=\operatorname{enc}(x)$ and $w_j=\operatorname{enc}(x\,y_j)$,
+and let the continuation $c_j$ be $w_j$ after its first $|u|$ tokens. The score of
+choice $j$ is
+\[
+  s_j=\sum_{k<|c_j|}\ell\bigl(c_{j,k}\bigm| w_{j,<|u|+k}\bigr).
+\]
+The item counts towards \emph{acc} if $\arg\max_j s_j$ is the right choice and
+towards \emph{acc\_norm} if $\arg\max_j s_j/|y_j|$ is, with $|y_j|$ in
+characters; ties go to the first.
+\end{definition}
+\leant{Eval.scoreItem}{\lm/Eval.lean}{88}
+\leant{Eval.judge}{\lm/Eval.lean}{111}
+
+The context runs through the model once: the KV cache of \cref{sec:decode}
+after $u$ is shared by every choice, which continues from it with its own
+tokens only, so an item costs $|u|+\sum_j|c_j|$ token steps rather than
+$\sum_j|w_j|$. Where a BPE merge crosses the boundary between context and
+choice, the first $|u|$ tokens of $w_j$ are not $u$, and that choice runs its
+own prefix. Items are scored in parallel, one task each.
+\leant{Eval.continuation}{\lm/Eval.lean}{69}
+\leant{Eval.run}{\lm/Eval.lean}{122}
+
+\begin{definition}[Bits per byte]
+For a text with tokens $t_0,\dots,t_{n-1}$ and $B$ bytes of UTF-8, the
+negative log-likelihood is $\mathrm{nll}=-\sum_{k=1}^{n-1}\ell(t_k\mid t_{<k})$
+in nats, and the bits per byte are $\mathrm{nll}/(B\ln 2)$. Unlike
+perplexity, it does not depend on the tokenizer.
+\end{definition}
+\leant{Eval.bitsPerByte}{\lm/Eval.lean}{149}
+
+\paragraph{Checks.} The first 100 questions of ARC-Easy's test split
+\cite{arc}, in the harness's \texttt{arc\_easy} format
+(\texttt{Question: \{q\}\textbackslash nAnswer:}, choices \texttt{\ \{text\}}),
+scored by SmolLM2-135M in Lean and in PyTorch float64 (Hugging Face's float32
+casts removed). The 399 choices' log-likelihoods are within
+$2.1\cdot10^{-13}$; the same questions are right and wrong by both measures
+(acc $0.58$, acc\_norm $0.52$ in both); the bits per byte of a 235-byte text
+are $0.6023$, with the nll $1.4\cdot10^{-13}$ apart. All 100 questions take 12
+minutes on 4 cores; CI scores the first 20. A hundred questions check the
+harness, not SmolLM2: they are not a benchmark score.
+
+%=============================================================================
 \section{Lowering to three frameworks}\label{sec:lower}
 %=============================================================================
 
@@ -760,7 +843,7 @@ instance it must equal the reference model bit for bit, and on each framework
 it is compared with the same float64 fixture. \Cref{tab:arch} collects the
 results; the sections that follow write each model out.
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering\small
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}llllll@{}}
@@ -797,7 +880,7 @@ few operations to the interface and reuses the rest
 checkpoint loading, random test models and proof lemmas is in the companion
 \cite{core}.
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering\small
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lll@{}}
@@ -1288,6 +1371,67 @@ kernel with the bias as the mask, a matrix product per channel, and one new
 kernel, \nm{Evoformer.mulMat}.
 
 %=============================================================================
+\section{A decision model: TAMEV-Micro}\label{sec:tamev}
+%=============================================================================
+
+A decision model picks one of a list of options for a context, with a
+probability for each: which queue handles a ticket, yes or no, a rating from
+1 to 5. The options are an argument of each call, not classes fixed in the
+weights. TAMEV-Micro \cite{tamev} (22.8M parameters) is the smallest open one we found.
+It is a MiniLM-L6 encoder \cite{minilm} (the 6-layer, 384-wide BERT of
+sentence-transformers' all-MiniLM-L6-v2 \cite{sbert}, fine-tuned) and a
+bilinear pointer head.
+
+\begin{definition}[TAMEV's decision]
+The context $x$ (the state, a newline and the question) and each option
+$y_1,\dots,y_K$ are tokenized alone (uncased WordPiece, at most 128 and 48
+tokens), encoded alone by the BERT encoder of \cref{sec:bert}, and mean-pooled
+over their tokens, giving $c$ and $o_1,\dots,o_K\in\R^{384}$. With
+$W_q,W_k\in\R^{64\times384}$ and the checkpoint's temperature $T=\max(1.66,0.05)$,
+\[
+  s_i=\frac{(W_qc)\cdot(W_ko_i)}{\sqrt{64}},\qquad
+  p=\sm(s/T),\qquad
+  \hat p_i=\frac{p_i^{\delta_K}}{\sum_j p_j^{\delta_K}},
+\]
+with $p_i$ clamped below at $10^{-12}$ and $\delta_K$ the per-option-count
+calibration of the checkpoint's \texttt{config.json} (none for counts it does
+not list). The choice is $\arg\max_i\hat p_i$.
+\end{definition}
+\leant{Tamev.decideIds}{\lm/Tamev.lean}{192}
+\leant{Tamev.pooled}{\lm/Tamev.lean}{158}
+\leant{Tamev.calibrate}{\lm/Tamev.lean}{179}
+
+Both normalisations have the shape $\nu_f(xs)_i=f(x_i)\cdot\iota\bigl(\sum_jf(x_j)\bigr)$:
+the softmax with $f=\exp(\cdot/T)$ and $\iota(z)=1/z$, the calibration with
+$f=(\cdot)^{\delta_K}$. A decision is $\nu_{\mathrm{cal}}\circ\nu_e\circ\operatorname{map}\,s$.
+\leant{Tamev.normalize}{\lm/Tamev.lean}{50}
+
+\begin{theorem}[Option order does not matter]\label{thm:tamev}
+Over any commutative semiring, for any score map $s$ and any maps $e$,
+$\iota$ and $\mathrm{cal}$, and any permutation $\pi$ of the option indices,
+the decision on the options reordered by $\pi$ is the decision reordered by
+$\pi$.
+\end{theorem}
+\leant{Tamev.decide\_reorder}{\lm/Tamev.lean}{74}
+
+The proof is BERT's: a normalisation is a layer whose rows see the others
+only through a sum (\nm{layer\_reorder}), and a sum ignores order
+(\nm{sumL\_perm}). The model card's ``0.0 drift under option permutation'' is
+this property, measured. It holds because each option is encoded and scored
+alone; a head that let options see each other would need its own argument.
+
+\paragraph{Checks.} The model's own code is not run. A float64 rebuild from
+transformers' stock \texttt{BertModel}, checked once against the authors' ONNX
+export (logits within $1.4\cdot10^{-6}$, probabilities within
+$2.5\cdot10^{-7}$: float32 rounding), records five decisions with 2 to 6
+options. Against it, Lean's WordPiece ids are the same, the pooled vectors are
+within $3.3\cdot10^{-15}$, the logits $2.4\cdot10^{-15}$ and the calibrated
+probabilities $5.9\cdot10^{-16}$, and the five choices are the same. With the
+options reversed and rotated, the Float probabilities are the reordered ones
+to $1.7\cdot10^{-16}$. A decision takes about 5\,s on one core, a separate
+encoder pass for each text.
+
+%=============================================================================
 \section*{What is not proved}
 %=============================================================================
 
@@ -1300,11 +1444,13 @@ Every statement about the Float code is tested, not proved. In particular:
   tested bit for bit;
 \item that each model computes what its reference library computes, which
   the float64 fixtures test to about $10^{-13}$ (the A1 family) and
-  $10^{-14}$ (the eleven architectures);
+  $10^{-14}$ (the eleven architectures and TAMEV-Micro), and that the evals
+  score as the harness does, which the ARC-Easy fixture tests to
+  $2\cdot10^{-13}$;
 \item that the three backends compute what the reference computes, which their
   checks test to about $10^{-14}$ (and $10^{-13}$ for the EGNN on XLA and
   tileproof, for a reason not yet found);
-\item that the eleven theorems of \cref{sec:arch} hold for the Float models:
+\item that the eleven theorems of \cref{sec:arch} and \cref{thm:tamev} hold for the Float models:
   each is proved over an algebraic structure that Float is not, and tested on
   Float instead. Where the Float model is the proved function itself, generic
   in its number type (the flow-matching sampler, CLIP's loss), only the laws
@@ -1322,10 +1468,11 @@ The Lean sources are in the ettuge repository under
 \texttt{src/main/lean/lmproof}, built with Lean~4.36.0 and no Mathlib; every
 link points to commit \texttt{02b2333}, except those of \cref{sec:lower}, which
 point to \texttt{33070a8}, and those of \cref{sec:arch} to \cref{sec:evo}, which
-point to \texttt{0325024}. Claude Opus~5.5 (Anthropic), through
+point to \texttt{0325024}, and those of \cref{sec:eval,sec:tamev} to
+\texttt{9389338}. Claude Opus~5.5 (Anthropic), through
 Claude Code, wrote the Lean code and this paper, which follows it; the author
 set the scope and the order of the work, chose the eleven architectures with
-it (and the Evoformer as the last), and reviews each change. The numbers
+it (and the Evoformer as the last), asked for the decision model, and reviews each change. The numbers
 are from the checks' output at those commits.
 
 \begin{thebibliography}{99}
@@ -1342,6 +1489,17 @@ are from the checks' output at those commits.
 \bibitem{jaxproof} V.~Srinivasan. \emph{jaxproof: a Transformer Block Traced to
   StableHLO and Run on XLA from Lean, with No Python}. Draft, 2026.
   \url{https://vwulf.github.io/ettuge/FP/jaxproof-paper.pdf}
+\bibitem{lmeval} L.~Gao et al. A framework for few-shot language model evaluation
+  (lm-evaluation-harness). Zenodo, \url{https://github.com/EleutherAI/lm-evaluation-harness}, 2023.
+\bibitem{arc} P.~Clark et al. Think you have solved question answering? Try ARC, the AI2
+  reasoning challenge. arXiv:1803.05457, 2018.
+\bibitem{tamev} TAMEV authors. TAMEV-Micro-MiniLM. Hugging Face model
+  \texttt{Tamkimd/tamev-micro-minilm}, revision \texttt{c1b9567}, 2026.
+\bibitem{minilm} W.~Wang, F.~Wei, L.~Dong, H.~Bao, N.~Yang and M.~Zhou. MiniLM: deep
+  self-attention distillation for task-agnostic compression of pre-trained
+  transformers. NeurIPS, 2020.
+\bibitem{sbert} N.~Reimers and I.~Gurevych. Sentence-BERT: sentence embeddings using
+  Siamese BERT-networks. EMNLP, 2019.
 \bibitem{lora} E.~J.~Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang,
   L.~Wang, W.~Chen. \emph{LoRA: Low-Rank Adaptation of Large Language Models}.
   ICLR 2022. \url{https://arxiv.org/abs/2106.09685}

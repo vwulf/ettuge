@@ -28,6 +28,9 @@
 % Links for the whole-block proof (\cref{sec:exactblock}).
 \newcommand\ghz{https://github.com/vwulf/ettuge/blob/47486f6f9041cb91b2276cdfcf2b5770371e2204/src/main/lean/}
 \newcommand\srz[2]{\href{\ghz #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+% Section~\ref{sec:models}, the kernels for lmproof's models, is pinned to a later commit.
+\newcommand\ght{https://github.com/vwulf/ettuge/blob/93893386d425a74c9c3a69d6c3fd6012519eea9e/src/main/lean/}
+\newcommand\srct[2]{\href{\ght #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
 
@@ -70,14 +73,16 @@ Lean indexes its arrays with the bounds proof, so the type checker has
 accepted every access it makes, and the emitter prints the same address and
 mask. A command, \nm{tile\_kernel}, reads kernels written much as one writes
 Triton and checks names and shapes symbolically at build time; eleven
-mistakes it refuses are pinned as tests. Fifteen example kernels and a
-ProofFormer transformer block, run as six launches, are checked against
+mistakes it refuses are pinned as tests. Fifteen example kernels, a
+ProofFormer transformer block run as six launches, and 29 kernels for the
+layers of eleven model architectures (decoders, encoders, state-space scans,
+the gated delta rule, diffusion, graph and protein networks) are checked against
 plain Lean references over 500 random shapes each, and the printed Triton is
-run under Triton's CPU interpreter on 384 of those cases: the elementwise
+run under Triton's CPU interpreter on 1{,}080 of those cases: the elementwise
 kernels agree exactly and the rest to $1.1\times10^{-13}$ or better. The
 kernels are also printed straight to Triton IR, which Triton's own tools
 compile to cubins with no Python kernel source, driven from Lean: for all
-24 kernels the PTX, the cubin and the launch metadata are byte for byte
+53 kernels the PTX, the cubin and the launch metadata are byte for byte
 those of Triton's Python driver, and the cases replayed on the optimised IR
 agree as closely as under the interpreter. Triton has no Apple backend, so a
 third printer turns the same IR into Metal Shading Language, which a small
@@ -133,7 +138,9 @@ The paper's contributions:
 \item \nm{tile\_kernel}, a checked kernel syntax with symbolic shapes
   (\cref{sec:dsl}).
 \item The kernels of a ProofFormer block and a farm of fifteen examples,
-  checked in Lean and under Triton's interpreter (\cref{sec:kernels,sec:farm}).
+  checked in Lean and under Triton's interpreter (\cref{sec:kernels,sec:farm}),
+  and the kernels on which lmproof runs eleven architectures
+  (\cref{sec:models}).
 \item A printer to Triton IR and a Lean driver for Triton's compiler, which
   turns the printed IR into cubins identical to those of Triton's Python
   driver (\cref{sec:ttir}).
@@ -380,8 +387,8 @@ passes this one does not), and compiles the result for sm80 to PTX and a
 cubin, which needs no GPU since the wheel ships \texttt{ptxas}. It then
 replays every case on the IR Triton optimised, in which, for example,
 \verb|acc + dot a b| has become one \verb|tt.dot| with an accumulator, with
-a small numpy interpreter for the operations it contains. All 24 kernels
-compile, and the 384 cases agree with the Lean interpreter as closely as
+a small numpy interpreter for the operations it contains. All 53 kernels
+compile, and the 1{,}080 cases agree with the Lean interpreter as closely as
 under \verb|TRITON_INTERPRET|: exactly for the elementwise kernels and
 within $8.5\times10^{-14}$ elsewhere. Letting \nm{maskCols} keep one column
 too many fails 310 comparisons, by up to $0.68$.
@@ -404,7 +411,7 @@ bindings taken off. The post-processing of the PTX, \texttt{ptxas}'s command
 line and the launch metadata (name, warps, shared memory, scratch) are in
 Lean. A comparison script compiles every kernel again with Triton's Python
 driver: the three pipelines are the same strings, and each kernel's PTX,
-cubin and metadata are identical. Compiling all 24 takes about 7\,s. Python
+cubin and metadata are identical. Compiling all 53 takes about 7\,s. Python
 remains only at Triton's configure time and to fetch \texttt{ptxas} and
 \texttt{libdevice}; building the tools takes about 35 minutes on a CI runner
 with Triton's prebuilt LLVM, and is cached.
@@ -471,7 +478,7 @@ scalars in two small buffers. \texttt{tileproof-metal} replays every case of
 the ProofFormer block and the farm through the same resolved launches the
 interpreter and Triton get.
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering\footnotesize
 \begin{tabular}{@{}lr@{}}
 \toprule
@@ -618,7 +625,7 @@ harness, and a gallery page with each kernel's source, its printed Triton and
 its results. CI regenerates the gallery and fails if it differs from the
 committed one.
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering\small
 \begin{tabular}{@{}llccc@{}}
 \toprule
@@ -638,8 +645,8 @@ ProofFormer block & six launches vs \nm{Flat} & 6.2e-15 & 2.7e-15 & 2.7e-15\\
 \bottomrule
 \end{tabular}
 \caption{Worst absolute difference. Lean: 500 seeds per suite. Triton: the
-first 24 cases of each of the 16 suites, 384 in all, under
-\texttt{TRITON\_INTERPRET=1}.}
+first 24 cases of each of these 16 suites under
+\texttt{TRITON\_INTERPRET=1}. \Cref{tab:models} has the other 29.}
 \label{tab:farm}
 \end{table}
 
@@ -655,6 +662,83 @@ padding can win the maximum of a negative row, fails the build at a
 build-time \verb|#guard| on one fixed case. The second is exactly the bug the
 memory theorems do not exclude: the masked load is in bounds and returns $0$,
 as proved, and $0$ is the wrong neutral element for a maximum.
+
+%=============================================================================
+\section{Kernels for eleven architectures}\label{sec:models}
+%=============================================================================
+
+lmproof \cite{lmproof} defines a family of models in Lean (a Llama-style
+decoder with LoRA, a mixture of experts, DeepSeek's latent attention, BERT,
+ViT, CLIP, Mamba, Gated DeltaNet, Stable Diffusion~3's transformer, a Fourier
+neural operator, an equivariant graph network and an Evoformer block), checks
+each against a public checkpoint, and runs it over a class of tensor operations
+with libtorch, XLA and tileproof as instances. For tileproof that took 29 more
+kernels, in six files, each written with \nm{tile\_kernel}, given a reference
+and a generator in the farm, and printed to Triton, TTIR and Metal like the
+others (\cref{tab:models}). Nothing in the IR changed: where an operation was
+missing, the kernel is built from what is there.
+
+\begin{itemize}[nosep]
+\item \emph{No \texttt{erf}, \texttt{log} or select.} BERT's GELU
+  (\srct{tileproof/TileProof/Encoder.lean}{38}) runs both a power series
+  (small $|x|$) and a continued fraction (large) and blends them with $0/1$
+  masks made of \nm{relu} and \nm{min}; Mamba's softplus
+  (\srct{tileproof/TileProof/Ssm.lean}{54}) writes $\log(1+e^{-|x|})$ as an
+  $\operatorname{artanh}$ series. Float literals are natural numbers only, so
+  constants come in as scalar arguments.
+\item \emph{Scans in chunks.} Mamba's selective scan and the gated delta rule
+  are recurrences along the sequence. Each runs as three launches
+  (\srct{tileproof/TileProof/Ssm.lean}{88}, \srct{tileproof/TileProof/Delta.lean}{61}):
+  every program scans its chunk from the neutral state and stores the
+  chunk's total, one sequential pass combines the totals, and a fix-up applies
+  each chunk's prefixes to the state before it. lmproof proves the regrouping
+  (\nm{scanDC\_states}, \nm{chunked\_eq}); the farm checks the three
+  launches against the step-by-step recurrence.
+\item \emph{Masks as data.} Causal attention
+  (\srct{tileproof/TileProof/Decoder.lean}{59}) is \nm{attentionRes} with a
+  $0/{-\infty}$ matrix added to the scores, so BERT passes zeros, and the
+  Evoformer passes its pair bias in the same place.
+\item \emph{Rotary positions} load one row twice, at the head's two halves
+  (\srct{tileproof/TileProof/Decoder.lean}{45}); a graph LayerNorm
+  takes the statistics of a whole edge-feature matrix in passes before its
+  store loop (\srct{tileproof/TileProof/Egnn.lean}{27}).
+\end{itemize}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Kernels & For & Lean vs ref & Triton vs ref\\
+\midrule
+\nm{rmsnorm}, \nm{rope}, \nm{swiglu}, \nm{addMat}, \nm{scaleMat} & decoder, LoRA & 0 & 6.7e-16\\
+\nm{causalAttention} & decoder, BERT, Evoformer & 3.3e-16 & 2.8e-16\\
+\nm{addRow}, \nm{gelu} & BERT, ViT, CLIP & 1.3e-15 & 4.7e-16\\
+\nm{causalConv}, \nm{silu}, \nm{softplus}, \nm{ssmSteps} & Mamba & 3.6e-15 & 3.6e-15\\
+\nm{scanChunk}, \nm{scanExcl}, \nm{scanFix}, \nm{addMulRow}, \nm{mulCol} & Mamba & 8.9e-16 & 8.9e-16\\
+\nm{l2norm}, \nm{sigmoidMul}, \nm{deltaGates} & Gated DeltaNet & 4.4e-16 & 4.4e-16\\
+\nm{deltaChunk}, \nm{deltaCarry}, \nm{deltaFix} & Gated DeltaNet & 4.4e-16 & 4.4e-16\\
+\nm{modulate}, \nm{geluTanh} & SD3's transformer & 5.3e-15 & 3.6e-15\\
+\nm{graphNorm}, \nm{rowNorm}, \nm{coors} & graph network & 1.6e-15 & 8.9e-16\\
+\nm{mulMat} & Evoformer & 0 & 0\\
+\bottomrule
+\end{tabular}
+\caption{The model kernels: worst absolute difference over each group, 500
+seeds in Lean, the first 24 cases of each of the 29 suites under
+\texttt{TRITON\_INTERPRET=1}. With \cref{tab:farm}, 45 suites and 1{,}080
+Triton cases.}
+\label{tab:models}
+\end{table}
+
+Run by lmproof's driver on the interpreter, whole checkpoints agree with
+PyTorch in float64 to $10^{-13}$ or better, TinyCLIP's near-zero contrastive
+loss aside ($7.6\times10^{-13}$) (SmolLM2-135M,
+BERT-Tiny, ViT-Tiny, TinyCLIP, Mamba-130M, the first four layers of
+Qwen3.5-0.8B, TinyMixtral, a tiny DeepSeek-V3, The Well's FNO, VN-EGNN and
+ESMFold's first trunk block); the per-model numbers are in lmproof's paper. The
+interpreter is slow, from seconds to 40 minutes a model, so CI runs the
+smaller ones. These kernels have no whole-kernel theorems:
+\cref{sec:exact} covers the block's four only. Their Metal prints and fits
+in threadgroup memory in CI but has not yet been run on a Mac.
 
 %=============================================================================
 \section{Online softmax is softmax}\label{sec:softmax}
@@ -966,7 +1050,7 @@ exact arithmetic; on \texttt{Float} the agreement is what
 \section{What is proved and what is tested}\label{sec:proved}
 %=============================================================================
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering\footnotesize
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -981,10 +1065,11 @@ The block's four kernels $=$ jaxproof's \nm{Hlo} & proved, exact arithmetic & \c
 The six launches $=$ ProofFormer's \nm{Block.run} & proved, exact arithmetic & \cref{sec:exactblock}\\
 Names and shapes of a kernel & checked at build time & \nm{tile\_kernel}, 11 pinned errors\\
 Each kernel's values vs its reference & tested, 500 seeds & \cref{tab:farm}\\
-The printed Triton does what the interpreter does & tested, 384 cases, CPU & \cref{tab:farm}\\
-The optimised TTIR does too & tested, 384 cases & \cref{sec:ttir}\\
-Lean driver's cubins equal Triton's & byte-identical, 24 kernels & \cref{sec:ttir}\\
-The printed Metal on an Apple GPU & tested, 500 seeds, Float32, Mac & \cref{sec:metal}\\
+The printed Triton does what the interpreter does & tested, 1{,}080 cases, CPU & \cref{tab:farm,tab:models}\\
+The optimised TTIR does too & tested, 1{,}080 cases & \cref{sec:ttir}\\
+Lean driver's cubins equal Triton's & byte-identical, 53 kernels & \cref{sec:ttir}\\
+The printed Metal on an Apple GPU & tested, Float32, Mac; not \S\ref{sec:models} & \cref{sec:metal}\\
+lmproof's checkpoints on the kernels & tested against PyTorch float64 & \cref{sec:models}\\
 The block vs ProofFormer's \nm{Flat} backend & tested, 500 seeds & \cref{sec:kernels}\\
 Speed on NVIDIA & not measured & \cref{sec:limits}\\
 \bottomrule
@@ -1074,7 +1159,8 @@ kernels, the example farm, the proofs and this draft, following a plan agreed
 with the author. The author chose the direction (a tile language toward
 Triton after torchproof, a MiniLean-like syntax to take the guesswork out of
 strings, a farm of examples, a paper with proofs reverse-engineered from
-the code, compiling the IR without Python, and Metal for his Mac) and reviewed and merged each change. The proofs cited are checked
+the code, compiling the IR without Python, Metal for his Mac, and running
+lmproof's models on the kernels) and reviewed and merged each change. The proofs cited are checked
 by Lean; the prose is not.
 
 \begin{thebibliography}{99}
@@ -1089,6 +1175,9 @@ by Lean; the prose is not.
 \bibitem{jaxproof} V.~Srinivasan. \emph{jaxproof: a Transformer Block Traced
   to StableHLO and Run on XLA from Lean, with No Python}. Draft, 2026.
   \url{https://vwulf.github.io/ettuge/FP/jaxproof-paper.pdf}
+\bibitem{lmproof} V.~Srinivasan. \emph{lmproof: Models in Lean, from a
+  Llama-Style Decoder to an Evoformer Block and a Decision Model}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf}
 \bibitem{triton} P.~Tillet, H.~T.~Kung and D.~Cox. Triton: an intermediate
   language and compiler for tiled neural network computations. \emph{MAPL},
   2019.

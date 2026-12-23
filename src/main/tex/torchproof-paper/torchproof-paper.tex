@@ -767,6 +767,23 @@ The package now states 35 headline theorems, and every one of them depends only 
 standard axioms.
 
 %=============================================================================
+\section{A user: lmproof}\label{sec:lmproof}
+%=============================================================================
+
+lmproof \cite{lmproof} writes its models once, over a class of tensor
+operations, and runs them on libtorch through this package's bindings
+(\texttt{lmproof-torch}); torchproof itself did not change for it. Eleven
+architectures run this way, from a Llama-style decoder with LoRA to an
+Evoformer block, and each matches PyTorch's own float64 forward of a public
+checkpoint to between $10^{-16}$ and $10^{-13}$: SmolLM2-135M's logits to
+$8.9\times10^{-15}$ in about 60\,ms, and with gradients through autograd to
+$1.2\times10^{-14}$ of lmproof's tape. Where Hugging Face's code takes a
+different route (top-$k$ routing with \texttt{index\_select} and
+\texttt{index\_add}, a real FFT), lmproof-torch calls the same ATen
+operations, so the comparison is against the computation people run, not a
+re-derivation of it.
+
+%=============================================================================
 \section{Limitations and next steps}\label{sec:limits}
 %=============================================================================
 
@@ -853,6 +870,9 @@ each change. The proofs cited are checked by Lean; the prose is not.
 \bibitem{proofs} V.~Srinivasan. \emph{The Proofs behind torchproof, in
   Mathematical Notation}. Draft, 2026.
   \url{https://vwulf.github.io/ettuge/FP/torchproof-proofs.pdf}
+\bibitem{lmproof} V.~Srinivasan. \emph{lmproof: Models in Lean, from a
+  Llama-Style Decoder to an Evoformer Block and a Decision Model}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf}
 \bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
   Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
 \bibitem{tileproof} V.~Srinivasan. \emph{tileproof: a Tile Language in Lean,
