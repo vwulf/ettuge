@@ -11,6 +11,10 @@ import LMProof.BertLower
 import LMProof.VitLower
 import LMProof.ClipLower
 import LMProof.MambaLower
+import LMProof.Qwen35Lower
+import LMProof.DitLower
+import LMProof.FnoLower
+import LMProof.EgnnLower
 
 /-!
 `lmproof-torch-check`: lmproof's models on libtorch (`LMProof.Torch.ops`)
@@ -31,7 +35,17 @@ against lmproof's own kernels. Exits non-zero on a failure.
    random models against `Clip`'s, and TinyCLIP against PyTorch when
    `../lmproof/.lake/tinyclip` exists; and **Mamba** (A8): random models
    against `Mamba.logits`, and Mamba-130M against PyTorch when
-   `../lmproof/.lake/mamba130m` exists.
+   `../lmproof/.lake/mamba130m` exists; and **Gated DeltaNet** (A9): random
+   Qwen3.5-style models against `Qwen35.logits`, and the first 4 layers of
+   Qwen3.5-0.8B-Base against PyTorch when `../lmproof/.lake/qwen35` exists;
+   and **SD3's transformer** (A10): velocity, guided sampling and loss for a
+   random 3-layer model and tiny-sd3-pipe against diffusers' float64 run;
+   then **flow-matching training** on torch's autograd: the loss's gradient
+   against finite differences of `Dit.forward`, and SGD steps that lower it;
+   and the **FNO** (A11): a small random one and The Well's trained one
+   against neuraloperator's float64 run, the spectral convolution by
+   `rfftn`/`irfftn`; and owkin's **VN-EGNN** (A12) against owkin's code,
+   the scatters by `index_add`.
 4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
    prompt against lmproof's forward pass, and both timed.
 5. **TinyMixtral-4x248M-MoE**, when `../lmproof/.lake/tinymixtral` exists (it
@@ -44,6 +58,95 @@ open LMProof LMProof.Model LMProof.Check LMProof.BackendCheck TorchProof
 /-- The plain `Net` over torch tensors. -/
 def netOf (c : Config) (ts : Array Tensor) (z : Tensor) : Lower.Net IO Tensor :=
   .plain fun p => ts.getD (c.index p) z
+
+/-- The flow-matching loss on libtorch, `mean((v(x_σ) − (ε − x₀))²)` over
+latents `x₀` with noise `ε` at levels `σ` (one per latent), the conditioning
+text fixed. Keeps autograd's graph. -/
+def ditLoss (c : Dit.Config) (ts : Std.HashMap String TorchProof.Tensor) (H : Nat) (data : Array (FloatArray × FloatArray × Float))
+    (ctx pooled : FloatArray) : IO TorchProof.Tensor := do
+  let mut total ← Torch.ofArr ⟨#[0]⟩ #[]
+  let mut count := 0
+  for (x0, e, s) in data do
+    let xs : FloatArray := ⟨(Array.range x0.size).map fun i => ((1 : Float) - s) * x0[i]! + s * e[i]!⟩
+    let v ← Torch.ditVelocity c ts H xs (s * 1000) ctx pooled
+    let tgt ← Torch.ofArr ⟨(Array.range x0.size).map fun i => e[i]! - x0[i]!⟩ #[c.outC * H, H]
+    let d ← TorchProof.Tensor.sub v tgt
+    total ← TorchProof.Tensor.add total (← TorchProof.Tensor.sum (← TorchProof.Tensor.mul d d))
+    count := count + x0.size
+  TorchProof.Tensor.mulScalar total (1 / count.toFloat)
+
+/-- The same loss with `Dit.forward` on the host. -/
+def ditLossRef (c : Dit.Config) (w : String → FloatArray) (H : Nat) (data : Array (FloatArray × FloatArray × Float))
+    (ctx pooled : FloatArray) : Float := Id.run do
+  let mut total := 0.0
+  let mut count := 0
+  for (x0, e, s) in data do
+    total := total + Dit.fmLoss (fun xs => Dit.forward c w H H xs (s * 1000) ctx pooled) x0 e s * x0.size.toFloat
+    count := count + x0.size
+  return total / count.toFloat
+
+/-- Train the random 3-layer SD3 transformer on autograd: the gradient of the
+flow-matching loss against 5-point finite differences of `Dit.forward` for
+24 weights spread over every tensor kind, then 100 steps of SGD (rate 0.3)
+on 4 random latents at fixed noise and levels. Returns the gradient's error (relative to its largest
+entry) and the loss before and after. -/
+def ditTrain : IO (Float × Float × Float) := do
+  let c := ditRandomConfig
+  -- The fixture's weights are 4 times an initialisation's; train at the usual scale.
+  let w0 := (← ditWeights c "../lmproof/test/sd3-random.safetensors").map fun _ a => (⟨a.data.map (· * 0.25)⟩ : FloatArray)
+  let H := 8
+  let n := c.inC * H * H
+  let mut r : Model.Rng := ⟨77⟩
+  let mut data := #[]
+  for k in [0:4] do
+    let mut x0 := FloatArray.emptyWithCapacity n
+    let mut e := FloatArray.emptyWithCapacity n
+    for _ in [0:n] do
+      let (u, r1) := r.uniform
+      let (u2, r2) := r1.uniform
+      r := r2
+      x0 := x0.push (2 * u - 1)
+      e := e.push (2 * u2 - 1)
+    data := data.push (x0, e, 0.2 + 0.2 * k.toFloat)
+  let mut ctx := FloatArray.emptyWithCapacity (3 * c.jointDim)
+  for _ in [0:3 * c.jointDim] do
+    let (u, r1) := r.uniform
+    r := r1
+    ctx := ctx.push (2 * u - 1)
+  let pooled : FloatArray := ⟨(Array.range c.pooledDim).map fun i => (i.toFloat - 4) / 5⟩
+  -- The gradient against finite differences.
+  let ts ← Torch.ditParams c (fun nm => w0.getD nm .empty) (grad := true)
+  let loss ← ditLoss c ts H data ctx pooled
+  loss.backward
+  let names := (Lower.ditSpecs c).map (·.1)
+  let mut errs := 0.0
+  let mut big := 1e-300
+  for k in [0:24] do
+    let nm := names[(k * 7) % names.size]!
+    let g ← (← (ts.getD nm (← Torch.ofArr ⟨#[0]⟩ #[1])).grad).toFloatArray
+    let j := (k * 131) % g.size
+    let base := w0.getD nm .empty
+    let lossAt (dlt : Float) : Float :=
+      let w' := w0.insert nm (base.set! j (base[j]! + dlt))
+      ditLossRef c (fun nm => w'.getD nm .empty) H data ctx pooled
+    let h := 1e-3
+    let fd := (8 * (lossAt h - lossAt (-h)) - (lossAt (2 * h) - lossAt (-2 * h))) / (12 * h)
+    errs := max errs (g[j]! - fd).abs
+    big := max big g[j]!.abs
+  -- SGD.
+  let mut w := w0
+  let l0 := ditLossRef c (fun nm => w0.getD nm .empty) H data ctx pooled
+  for _ in [0:100] do
+    let ts ← Torch.ditParams c (fun nm => w.getD nm .empty) (grad := true)
+    (← ditLoss c ts H data ctx pooled).backward
+    let mut w' := w
+    for nm in names do
+      let g ← (← (ts.getD nm (← Torch.ofArr ⟨#[0]⟩ #[1])).grad).toFloatArray
+      let p := w.getD nm .empty
+      w' := w'.insert nm ⟨(Array.range p.size).map fun i => p[i]! - 0.3 * g[i]!⟩
+    w := w'
+  let l1 := ditLossRef c (fun nm => w.getD nm .empty) H data ctx pooled
+  return (errs / big, l0, l1)
 
 def main : IO UInt32 := do
   let mut failures := 0
@@ -202,6 +305,56 @@ def main : IO UInt32 := do
     IO.println s!"Mamba-130M on libtorch vs PyTorch float64: logits {sci e} (relative)"
     if !(e < 1e-12) then IO.println "FAIL: Mamba-130M on libtorch"; failures := failures + 1
   | none => IO.println "Mamba-130M: skipped (run ../lmproof/scripts/fetch-mamba130m.sh to fetch it)"
+  -- Gated DeltaNet (A9): random models and Qwen3.5-0.8B's first 4 layers.
+  let qwenFwd := fun (c : Qwen35.Config) (pw : Array (String × List Nat × FloatArray)) (ids : Array Nat) => do
+    let mut ts : Std.HashMap String Tensor := {}
+    for (nm, shape, v) in pw do
+      ts := ts.insert nm (← Torch.ofArr v shape.toArray)
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    (← Lower.forwardQwen35 c (fun nm => ts.getD nm z) ids).toFloatArray
+  let worstQwen ← qwenRandom qwenFwd Lower.qwenWeights
+  IO.println s!"Gated DeltaNet (A9) on libtorch vs lmproof, 6 random Qwen3.5-style models: logits {sci worstQwen} (relative)"
+  if !(worstQwen < 1e-12) then IO.println "FAIL: Gated DeltaNet on libtorch"; failures := failures + 1
+  match ← qwen35Prefix "../lmproof" qwenFwd Lower.qwenWeights with
+  | some e =>
+    IO.println s!"Qwen3.5-0.8B-Base, first 4 layers, on libtorch vs PyTorch float64: logits {sci e} (relative)"
+    if !(e < 1e-12) then IO.println "FAIL: Qwen3.5 on libtorch"; failures := failures + 1
+  | none => IO.println "Qwen3.5: skipped (run ../lmproof/scripts/fetch-qwen35.sh to fetch it)"
+  -- SD3's transformer (A10), against diffusers.
+  let ditMk := fun (c : Dit.Config) (w : Std.HashMap String FloatArray) => do
+    let ts ← Torch.ditParams c (fun nm => w.getD nm .empty)
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    let run : DitRun := {
+      velocity := fun H x t ctx pooled => do (← Torch.ditVelocity c ts H x t ctx pooled).toFloatArray
+      guided := fun H g x t cU pU cC pC => do
+        let m := cU.size / c.jointDim
+        let p := c.patch
+        let r ← Lower.guidedDit c (fun nm => ts.getD nm z) H H m g (← Torch.ofArr x #[c.inC * H * (H / p), p])
+          (← Torch.ofArr (Dit.timestepEmb t) #[1, 256]) (← Torch.ofArr cU #[m, c.jointDim])
+          (← Torch.ofArr pU #[1, c.pooledDim]) (← Torch.ofArr cC #[m, c.jointDim]) (← Torch.ofArr pC #[1, c.pooledDim])
+        r.toFloatArray }
+    pure run
+  for (what, eV, eSm, eL) in ← ditModels "../lmproof" ditMk do
+    IO.println s!"{what} on libtorch vs diffusers float64: velocity {sci eV}, 4 guided Euler steps {sci eSm}, flow-matching loss {sci eL} (relative)"
+    if !(eV < 1e-12 && eSm < 1e-12 && eL < 1e-12) then IO.println s!"FAIL: {what} on libtorch"; failures := failures + 1
+  -- Flow-matching training (A10) on autograd.
+  let (eG, l0, l1) ← ditTrain
+  IO.println s!"flow-matching training on libtorch's autograd, the random 3-layer SD3 transformer: gradient vs finite differences of Dit.forward {sci eG} (relative to the largest); 100 SGD steps on 4 latents: loss {sci l0} → {sci l1}"
+  if !(eG < 1e-7 && l1 < 0.5 * l0) then IO.println "FAIL: DiT training on libtorch"; failures := failures + 1
+  -- The FNO (A11), against neuraloperator.
+  let fnoFwd : FnoFwd := fun c pw N M x => do
+    let mut ts : Std.HashMap String TorchProof.Tensor := {}
+    for (nm, shape, v) in pw do ts := ts.insert nm (← Torch.ofArr v shape.toArray)
+    let z ← Torch.ofArr ⟨#[0]⟩ #[1]
+    let xt ← Torch.ofArr (Lower.transposeArr c.inC (N * M) x) #[N * M, c.inC]
+    (← Lower.forwardFno c (fun nm => ts.getD nm z) N M xt).toFloatArray
+  for (what, e) in ← fnoModels "../lmproof" Lower.fnoWeights fnoFwd do
+    IO.println s!"FNO (A11) on libtorch, {what}, vs neuraloperator float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: FNO on libtorch ({what})"; failures := failures + 1
+  -- The VN-EGNN (A12), against owkin's code.
+  for (what, e) in ← egnnModels "../lmproof" Torch.egnnForward do
+    IO.println s!"owkin's VN-EGNN (A12) on libtorch, {what}, vs owkin's code float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: VN-EGNN on libtorch ({what})"; failures := failures + 1
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

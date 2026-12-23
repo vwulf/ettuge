@@ -7,7 +7,12 @@ import LMProof.Bert
 import LMProof.Vit
 import LMProof.Clip
 import LMProof.Mamba
+import LMProof.Qwen35
+import LMProof.Dit
+import LMProof.Fno
+import LMProof.Egnn
 import Std.Data.HashMap
+import Std.Data.HashSet
 
 /-!
 # Helpers for checking a backend against lmproof's kernels
@@ -473,5 +478,221 @@ def mamba130m (dir : String) (fwd : Mamba.Config → Std.HashMap String FloatArr
   let picked : FloatArray := ⟨(Array.range (ids.size * cols.size)).map fun i =>
     l[(i / cols.size) * c.vocab + cols[i % cols.size]!]!⟩
   return some (relDiff picked (get "logits"))
+
+
+/-! ## Gated DeltaNet (A9) -/
+
+/-- A small random Qwen3.5: 4 layers (three Gated DeltaNet, then gated
+attention), 8 wide; RoPE on 2, 4 or all 8 of each head's entries, one or two
+value heads per key head, convolutions of width 2 to 4. -/
+def tinyQwen (seed : Nat) : Qwen35.Config :=
+  { vocab := 23, dModel := 8, nLayers := 4, ffn := 12, full := #[false, false, false, true],
+    nHeads := 2, nKv := 1, headDim := 8, rotary := #[2, 4, 8][seed % 3]!, theta := 10000,
+    kHeads := 1, vHeads := 1 + seed % 2, dk := 4, dv := 3 + seed % 2, convK := 2 + seed % 3, eps := 1e-6 }
+
+def randQwenWeights (c : Qwen35.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
+  let mut g : Rng := ⟨seed.toUInt64 * 7919 + 5⟩
+  let mut w : Std.HashMap String FloatArray := {}
+  for (name, shape) in c.specs do
+    let n := shape.foldl (· * ·) 1
+    let norm := name.endsWith "norm.weight"
+    let mut a := FloatArray.emptyWithCapacity n
+    for _ in [0:n] do
+      let (u, g') := g.uniform
+      g := g'
+      a := a.push (if norm then u - 0.5 else 0.8 * (2 * u - 1))
+    w := w.insert name a
+  return w
+
+/-- A backend's Qwen3.5 (`ids ↦ logits`, from the prepared weights
+`Lower.qwenWeights`) on random models, 7 tokens each: the worst relative
+difference from `Qwen35.logits`. -/
+def qwenRandom (fwd : Qwen35.Config → Array (String × List Nat × FloatArray) → Array Nat → IO FloatArray)
+    (prep : Qwen35.Config → (String → FloatArray) → Array (String × List Nat × FloatArray))
+    (seeds : Nat := 6) : IO Float := do
+  let mut worst := 0.0
+  for seed in [0:seeds] do
+    let c := tinyQwen seed
+    let w := randQwenWeights c seed
+    let get := fun nm => w.getD nm .empty
+    let ids := (Array.range 7).map fun t => (t * 5 + seed * 3) % c.vocab
+    worst := max worst (relDiff (← fwd c (prep c get) ids) (Qwen35.logits c get ids))
+  return worst
+
+/-- The first `layers` layers of Qwen3.5-0.8B-Base (`dir/.lake/qwen35`; three
+Gated DeltaNet and one gated attention for 4), then the final norm and head,
+on a backend against PyTorch's float64 logits of the same truncated model
+(`dir/test/qwen35-4layers.safetensors`, `cols` of each row), relative. Only
+those layers' weights are decoded. `none` when the checkpoint is not fetched. -/
+def qwen35Prefix (dir : String) (fwd : Qwen35.Config → Array (String × List Nat × FloatArray) → Array Nat → IO FloatArray)
+    (prep : Qwen35.Config → (String → FloatArray) → Array (String × List Nat × FloatArray))
+    (layers : Nat := 4) : IO (Option Float) := do
+  if !(← System.FilePath.pathExists s!"{dir}/.lake/qwen35/model.safetensors") then return none
+  let c0 ← Qwen35.loadConfig s!"{dir}/.lake/qwen35/config.json"
+  let c := { c0 with nLayers := layers, full := c0.full.extract 0 layers }
+  let names := Std.HashSet.ofArray (c.specs.map (·.1))
+  let file ← Safetensors.load s!"{dir}/.lake/qwen35/model.safetensors" names.contains
+  let mut w : Std.HashMap String FloatArray := {}
+  for (nm, shape) in c.specs do
+    let some t := file.get? nm | throw (IO.userError s!"Qwen3.5: missing {nm}")
+    if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
+    w := w.insert nm t.data
+  let fx ← Safetensors.load s!"{dir}/test/qwen35-{layers}layers.safetensors"
+  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let ids := (get "ids").data.map (·.toUInt64.toNat)
+  let cols := (get "cols").data.map (·.toUInt64.toNat)
+  let l ← fwd c (prep c fun nm => w.getD nm .empty) ids
+  let picked : FloatArray := ⟨(Array.range (ids.size * cols.size)).map fun i =>
+    l[(i / cols.size) * c.vocab + cols[i % cols.size]!]!⟩
+  return some (relDiff picked (get "logits"))
+
+/-! ## Stable Diffusion 3's transformer (A10) -/
+
+/-- A backend's SD3 transformer with its weights loaded: the velocity for a
+square `H × H` latent, and classifier-free guidance (`Dit.guided`) on the
+backend. -/
+structure DitRun where
+  /-- `H x t ctx pooled ↦ v`. -/
+  velocity : Nat → FloatArray → Float → FloatArray → FloatArray → IO FloatArray
+  /-- `H g x t ctxU pooledU ctxC pooledC ↦ v_u + g (v_c − v_u)`. -/
+  guided : Nat → Float → FloatArray → Float → FloatArray → FloatArray → FloatArray → FloatArray → IO FloatArray
+
+/-- `Dit.forward` and `Dit.guided` as a `DitRun`. -/
+def ditReference (c : Dit.Config) (w : String → FloatArray) : DitRun where
+  velocity H x t ctx pooled := pure (Dit.forward c w H H x t ctx pooled)
+  guided H g x t cU pU cC pC := pure (Dit.guided c w H H g #[t] cU pU cC pC 0 x)
+
+/-- A model's three checks against the fixture's `name.*` entries
+(`scripts/make-dit-fixtures.py`, diffusers in float64): one velocity, 4 Euler
+steps with guidance 3 from the fixture's noise (`Dit.sampleM`, on the host),
+and the flow-matching loss at `σ = 0.3`. All relative. -/
+def ditCheck (run : DitRun) (c : Dit.Config) (fx : Safetensors.File) (name : String) (H : Nat) :
+    IO (Float × Float × Float) := do
+  let get := fun k => ((fx.get? s!"{name}.{k}").map (·.data)).getD .empty
+  let x := get "x"
+  let ctx := get "ctx"
+  let pooled := get "pooled"
+  let half := ctx.size / 2
+  let ctxU : FloatArray := ⟨ctx.data.extract 0 half⟩
+  let ctxC : FloatArray := ⟨ctx.data.extract half ctx.size⟩
+  let pU : FloatArray := ⟨pooled.data.extract 0 c.pooledDim⟩
+  let pC : FloatArray := ⟨pooled.data.extract c.pooledDim (2 * c.pooledDim)⟩
+  let sig := (get "sigmas").data.toList
+  let ts := (get "timesteps").data
+  let v0 ← run.velocity H x ts[0]! ctxC pC
+  let s ← Dit.sampleM Dit.axpyF (fun i x => run.guided H 3.0 x ts[i]! ctxU pU ctxC pC) 0 x sig
+  let x0 := get "x0"
+  let e := get "eps"
+  let xs : FloatArray := ⟨(Array.range x0.size).map fun i => (1 - 0.3 : Float) * x0[i]! + 0.3 * e[i]!⟩
+  let p ← run.velocity H xs (0.3 * 1000) ctxC pC
+  let loss := Dit.fmLoss (fun _ => p) x0 e 0.3
+  let want := (get "loss")[0]!
+  return (relDiff v0 (get "v0"), relDiff s (get "sample"), (loss - want).abs / want.abs)
+
+/-- The random 3-layer SD3 transformer of `test/sd3-random.safetensors`. -/
+def ditRandomConfig : Dit.Config :=
+  { patch := 2, inC := 4, outC := 4, nLayers := 3, nHeads := 2, headDim := 8,
+    jointDim := 12, pooledDim := 10, posMax := 12 }
+
+/-- A diffusers SD3 transformer's weights, every one checked against `c.specs`. -/
+def ditWeights (c : Dit.Config) (path : System.FilePath) : IO (Std.HashMap String FloatArray) := do
+  let file ← Safetensors.load path
+  let mut out : Std.HashMap String FloatArray := {}
+  for (nm, shape) in c.specs do
+    match file.get? nm with
+    | some t =>
+      if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
+      out := out.insert nm t.data
+    | none => throw (IO.userError s!"{path}: missing {nm}")
+  return out
+
+/-- A backend's run on the random 3-layer model and on tiny-sd3-pipe
+(`dir/.lake/sd3tiny`, if fetched), each against diffusers' float64 fixture
+(`dir/test/dit.safetensors`). -/
+def ditModels (dir : String) (mk : Dit.Config → Std.HashMap String FloatArray → IO DitRun) :
+    IO (Array (String × Float × Float × Float)) := do
+  let fx ← Safetensors.load s!"{dir}/test/dit.safetensors"
+  let cR := ditRandomConfig
+  let wR ← ditWeights cR s!"{dir}/test/sd3-random.safetensors"
+  let mut out := #[("a random 3-layer SD3 transformer", ← ditCheck (← mk cR wR) cR fx "random" 8)]
+  let td := s!"{dir}/.lake/sd3tiny"
+  if ← System.FilePath.pathExists s!"{td}/diffusion_pytorch_model.safetensors" then
+    let c ← Dit.loadConfig s!"{td}/config.json"
+    let w ← ditWeights c s!"{td}/diffusion_pytorch_model.safetensors"
+    out := out.push ("hf-internal-testing/tiny-sd3-pipe's transformer", ← ditCheck (← mk c w) c fx "tiny" 8)
+  return out
+
+/-! ## The Fourier neural operator (A11) -/
+
+/-- A backend's FNO: the config, the weights as `Lower.fnoWeights` prepares
+them, the grid `N × M`, and the input `inC × (N·M)`; returns `outC × (N·M)`. -/
+abbrev FnoFwd := Fno.Config → Array (String × List Nat × FloatArray) → Nat → Nat → FloatArray → IO FloatArray
+
+/-- The small random FNO of `test/fno-random.safetensors`. -/
+def fnoSmallConfig : Fno.Config :=
+  { inC := 3, outC := 2, width := 8, liftC := 16, projC := 16, layers := 3, m1 := 6, m2 := 6 }
+
+/-- An FNO's weights from a safetensors file, every one checked against `c.specs`
+(names after `pre`). -/
+def fnoWeightsOf (c : Fno.Config) (path : System.FilePath) (pre : String := "") : IO (String → FloatArray) := do
+  let file ← Safetensors.load path
+  for (nm, shape) in c.specs do
+    match file.get? (pre ++ nm) with
+    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
+    | none => throw (IO.userError s!"{path}: missing {pre ++ nm}")
+  return fun nm => ((file.get? (pre ++ nm)).map (·.data)).getD .empty
+
+/-- A backend's run of the small random FNO (16 × 20) and, if fetched and
+`big`, The Well's FNO (`dir/.lake/fno`, 32 × 48), each against
+neuraloperator's float64 output (`dir/test/fno.safetensors`). -/
+def fnoModels (dir : String) (prep : Fno.Config → (String → FloatArray) → Array (String × List Nat × FloatArray))
+    (fwd : FnoFwd) (big : Bool := true) : IO (Array (String × Float)) := do
+  let fx ← Safetensors.load s!"{dir}/test/fno.safetensors"
+  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let c := fnoSmallConfig
+  let w ← fnoWeightsOf c s!"{dir}/test/fno-random.safetensors"
+  let mut out := #[("a small random FNO, 16 × 20", relDiff (← fwd c (prep c w) 16 20 (get "random.x")) (get "random.y"))]
+  let fd := s!"{dir}/.lake/fno"
+  if big && (← System.FilePath.pathExists s!"{fd}/model.safetensors") then
+    let cfg ← match Lean.Json.parse (← IO.FS.readFile s!"{fd}/config.json") >>= Fno.ofWell with
+      | .ok c => pure c
+      | .error e => throw (IO.userError e)
+    let wt ← fnoWeightsOf cfg s!"{fd}/model.safetensors" "model."
+    out := out.push ("The Well's FNO-turbulent_radiative_layer_2D, 32 × 48",
+      relDiff (← fwd cfg (prep cfg wt) 32 48 (get "trl.x")) (get "trl.y"))
+  return out
+
+/-! ## The VN-EGNN (A12) -/
+
+/-- A backend's VN-EGNN: the weights, the numbers of atoms and virtual nodes,
+their features and positions, the atom-atom edges; returns the binding-site
+logits, the virtual nodes' positions and features, and their confidence. -/
+abbrev EgnnFwd := Array (String × List Nat × FloatArray) → Nat → Nat → FloatArray → FloatArray →
+  FloatArray → FloatArray → Egnn.Edges → IO Egnn.Out
+
+/-- A backend's run of owkin/apholo8-egnn (`dir/.lake/egnn`, if fetched) on
+the made-up protein of `dir/test/egnn.safetensors`, each output against
+owkin's float64 code. -/
+def egnnModels (dir : String) (fwd : EgnnFwd) : IO (Array (String × Float)) := do
+  let fd := s!"{dir}/.lake/egnn"
+  unless ← System.FilePath.pathExists s!"{fd}/model.safetensors" do return #[]
+  let c := Egnn.apholo
+  let file ← Safetensors.load s!"{fd}/model.safetensors"
+  let mut ws := #[]
+  for (nm, shape) in c.specs do
+    match file.get? nm with
+    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
+                else ws := ws.push (nm, shape, t.data)
+    | none => throw (IO.userError s!"missing {nm}")
+  let fx ← Safetensors.load s!"{dir}/test/egnn.safetensors"
+  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let e2 := get "edge_aa"
+  let E := e2.size / 2
+  let aa : Egnn.Edges := (Array.range E).map fun k => (e2[k]!.toUInt64.toNat, e2[E + k]!.toUInt64.toNat)
+  let o ← fwd ws 32 8 (get "x_atom") (get "pos_atom") (get "x_gn") (get "pos_gn") aa
+  return #[("binding-site logits", relDiff o.segmentation (get "segmentation")),
+    ("virtual-node positions", relDiff o.posV (get "pos_gn_out")),
+    ("virtual-node features", relDiff o.xV (get "x_gn_out")),
+    ("confidence logits", relDiff o.confidence (get "confidence"))]
 
 end LMProof.BackendCheck

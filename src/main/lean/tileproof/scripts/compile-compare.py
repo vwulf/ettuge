@@ -20,6 +20,7 @@ same target and default options, running every stage in process: `make_ttir`
 Exits 1 on any difference. Needs triton==3.9.0; no GPU.
 """
 
+import difflib
 import json
 import os
 import sys
@@ -83,6 +84,10 @@ def main():
             failed += 1
             with open(os.path.join(lb, name + ".python.ptx"), "w") as f:
                 f.write(ptx)
+            if not same[0]:
+                diff = difflib.unified_diff(lean_ptx.splitlines(), ptx.splitlines(),
+                                            "lean.ptx", "python.ptx", lineterm="", n=2)
+                print("\n".join(list(diff)[:80]))
 
     for stage in ("make_ttir", "make_ttgir", "make_llir"):
         if lean.get(stage) != captured.get(stage):

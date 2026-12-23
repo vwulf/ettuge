@@ -51,6 +51,21 @@ def sample {R α : Type} [Sub R] (axpy : R → α → α → α) (v : Nat → α
   | i, x, s :: s' :: rest => sample axpy v (i + 1) (axpy (s' - s) (v i x) x) (s' :: rest)
   | _, x, _ => x
 
+/-- `sample` with a field in a monad (a backend's forward pass runs in `IO`). -/
+def sampleM {m : Type → Type} [Monad m] {R α : Type} [Sub R] (axpy : R → α → α → α) (v : Nat → α → m α) :
+    Nat → α → List R → m α
+  | i, x, s :: s' :: rest => do sampleM axpy v (i + 1) (axpy (s' - s) (← v i x) x) (s' :: rest)
+  | _, x, _ => pure x
+
+/-- With a pure field, `sampleM` is `sample`. -/
+theorem sampleM_pure {R α : Type} [Sub R] (axpy : R → α → α → α) (v : Nat → α → α) :
+    ∀ (i : Nat) (x : α) (l : List R), sampleM (m := Id) axpy (fun i x => pure (v i x)) i x l = sample axpy v i x l
+  | i, x, s :: s' :: rest => by
+    simp only [sampleM, sample]
+    exact sampleM_pure axpy v (i + 1) _ (s' :: rest)
+  | _, _, [] => rfl
+  | _, _, [_] => rfl
+
 variable {R ι : Type} [Lean.Grind.CommRing R]
 
 /-- Vectors indexed by `ι`: `x + a · u`, entrywise. -/
@@ -100,6 +115,9 @@ theorem sample_exact_to_data (x0 e : ι → R) (mid : List R) :
 
 /-- info: 'LMProof.Dit.sample_exact_to_data' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms sample_exact_to_data
+
+/-- info: 'LMProof.Dit.sampleM_pure' depends on axioms: [propext] -/
+#guard_msgs in #print axioms sampleM_pure
 
 end Proved
 

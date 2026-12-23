@@ -79,24 +79,61 @@ def l2normRows (rows d : Nat) (x : FloatArray) : FloatArray := Id.run do
     for c in [0:d] do out := out.push (x[r * d + c]! * k)
   return out
 
+/-- RoPE's tables for `n` positions from `pos0`, each row repeated for
+`heads` heads: `cos` and `sin` of `pos / θ^(2i/rot)` at row `t · heads + h`,
+entry `i < rot/2` (row-major, `(n · heads) × rot/2`). -/
+def ropeTables (c : Config) (n heads : Nat) (pos0 : Nat := 0) : FloatArray × FloatArray := Id.run do
+  let half := c.rotary / 2
+  let mut cs := FloatArray.emptyWithCapacity (n * heads * half)
+  let mut sn := FloatArray.emptyWithCapacity (n * heads * half)
+  for t in [0:n] do
+    for _ in [0:heads] do
+      for i in [0:half] do
+        let ang := (pos0 + t).toFloat / Float.pow c.theta ((2 * i).toFloat / c.rotary.toFloat)
+        cs := cs.push (Float.cos ang)
+        sn := sn.push (Float.sin ang)
+  return (cs, sn)
+
 /-- RoPE on the first `rot` entries of each `hd`-wide head (`rotate_half`
 pairs `(x_i, x_{i + rot/2})`), position = `pos0` + row. -/
 def partialRope (c : Config) (n heads : Nat) (x : FloatArray) (pos0 : Nat := 0) : FloatArray := Id.run do
   let hd := c.headDim
   let half := c.rotary / 2
+  let (cs, sn) := ropeTables c n heads pos0
   let mut y := x
-  for t in [0:n] do
+  for r in [0:n * heads] do
     for i in [0:half] do
-      let ang := (pos0 + t).toFloat / Float.pow c.theta ((2 * i).toFloat / c.rotary.toFloat)
-      let cs := Float.cos ang
-      let sn := Float.sin ang
-      for h in [0:heads] do
-        let base := t * heads * hd + h * hd
-        let x1 := x[base + i]!
-        let x2 := x[base + i + half]!
-        y := y.set! (base + i) (x1 * cs - x2 * sn)
-        y := y.set! (base + i + half) (x2 * cs + x1 * sn)
+      let co := cs[r * half + i]!
+      let si := sn[r * half + i]!
+      let x1 := x[r * hd + i]!
+      let x2 := x[r * hd + i + half]!
+      y := y.set! (r * hd + i) (x1 * co - x2 * si)
+      y := y.set! (r * hd + i + half) (x2 * co + x1 * si)
   return y
+
+/-- The gated delta rule on every value head (a key head serves
+`vHeads / kHeads` of them): queries and keys `n × (kHeads · dk)`, values
+`n × (vHeads · dv)`; per head the rate `β = σ(b)` and the gate
+`g = −exp(A_log) · softplus(a + dt_bias)` from `a`, `b` (`n × vHeads`).
+Returns `n × (vHeads · dv)`. -/
+def deltaHeads (rule : Rule) (n kHeads vHeads dk dv : Nat) (q k v a b aLog dtB : FloatArray) :
+    FloatArray := Id.run do
+  let kd := kHeads * dk
+  let vd := vHeads * dv
+  let rep := vHeads / kHeads
+  let mut o : FloatArray := ⟨Array.replicate (n * vd) 0⟩
+  for h in [0:vHeads] do
+    let kh := h / rep
+    let qh := cols n kd (kh * dk) dk q
+    let khd := cols n kd (kh * dk) dk k
+    let vh := cols n vd (h * dv) dv v
+    let g : FloatArray := ⟨(Array.range n).map fun t =>
+      -Float.exp aLog[h]! * Mamba.softplus (a[t * vHeads + h]! + dtB[h]!)⟩
+    let beta : FloatArray := ⟨(Array.range n).map fun t => sigmoid b[t * vHeads + h]!⟩
+    let oh := headOut rule n dk dv qh khd vh g beta
+    for t in [0:n] do
+      for j in [0:dv] do o := o.set! (t * vd + h * dv + j) oh[t * dv + j]!
+  return o
 
 /-- A Gated DeltaNet layer's mixer on `n` normalised tokens. -/
 def deltaMixer (c : Config) (w : String → FloatArray) (p : String) (n : Nat) (x : FloatArray) (rule : Rule) :
@@ -107,27 +144,13 @@ def deltaMixer (c : Config) (w : String → FloatArray) (p : String) (n : Nat) (
   let cd := c.convDim
   let qkv := matNT n cd d x (w (p ++ "in_proj_qkv.weight"))
   let u := mapArr Mamba.silu (Mamba.causalConv n cd c.convK qkv (w (p ++ "conv1d.weight")) ⟨Array.replicate cd 0⟩)
-  let q := mapArr (· / Float.sqrt c.dk.toFloat) (l2normRows (n * c.kHeads) c.dk (cols n cd 0 kd u))
+  let q := mapArr (· * (1 / Float.sqrt c.dk.toFloat)) (l2normRows (n * c.kHeads) c.dk (cols n cd 0 kd u))
   let k := l2normRows (n * c.kHeads) c.dk (cols n cd kd kd u)
   let v := cols n cd (2 * kd) vd u
   let z := matNT n vd d x (w (p ++ "in_proj_z.weight"))
   let b := matNT n c.vHeads d x (w (p ++ "in_proj_b.weight"))
   let a := matNT n c.vHeads d x (w (p ++ "in_proj_a.weight"))
-  let aLog := w (p ++ "A_log")
-  let dtB := w (p ++ "dt_bias")
-  let rep := c.vHeads / c.kHeads
-  let mut o : FloatArray := ⟨Array.replicate (n * vd) 0⟩
-  for h in [0:c.vHeads] do
-    let kh := h / rep
-    let qh := cols n kd (kh * c.dk) c.dk q
-    let khd := cols n kd (kh * c.dk) c.dk k
-    let vh := cols n vd (h * c.dv) c.dv v
-    let g : FloatArray := ⟨(Array.range n).map fun t =>
-      -Float.exp aLog[h]! * Mamba.softplus (a[t * c.vHeads + h]! + dtB[h]!)⟩
-    let beta : FloatArray := ⟨(Array.range n).map fun t => sigmoid b[t * c.vHeads + h]!⟩
-    let oh := headOut rule n c.dk c.dv qh khd vh g beta
-    for t in [0:n] do
-      for j in [0:c.dv] do o := o.set! (t * vd + h * c.dv + j) oh[t * c.dv + j]!
+  let o := deltaHeads rule n c.kHeads c.vHeads c.dk c.dv q k v a b (w (p ++ "A_log")) (w (p ++ "dt_bias"))
   -- RMSNorm of each head (weight `w`, not `1 + w`), gated by SiLU(z).
   let normed := (rmsnormRows c.eps (n * c.vHeads) c.dv o (w (p ++ "norm.weight"))).1
   let gated := zipArr (fun y zz => y * Mamba.silu zz) normed z
@@ -210,7 +233,7 @@ def deltaMixerStep (c : Config) (w : String → FloatArray) (p : String) (x conv
   let mut conv' := FloatArray.emptyWithCapacity ((K - 1) * cd)
   for k in [1:K] do
     for ch in [0:cd] do conv' := conv'.push (win k ch)
-  let q := mapArr (· / Float.sqrt c.dk.toFloat) (l2normRows c.kHeads c.dk (cols 1 cd 0 kd u))
+  let q := mapArr (· * (1 / Float.sqrt c.dk.toFloat)) (l2normRows c.kHeads c.dk (cols 1 cd 0 kd u))
   let k := l2normRows c.kHeads c.dk (cols 1 cd kd kd u)
   let v := cols 1 cd (2 * kd) vd u
   let z := matNT 1 vd d x (w (p ++ "in_proj_z.weight"))
