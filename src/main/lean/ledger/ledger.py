@@ -62,7 +62,7 @@ def problems():
     today, exes = declarations(), executables()
     def proof(where, t):
         package, name = t.split(":")
-        if (package, name) not in today and not name.split(".")[-1].startswith("inst"):
+        if (package, name) not in today:
             yield f"{where}: no {name} in {package}"
     for area, claim, mark, evidence in rows("claims.tsv"):
         where = f"{area}: {claim}"
@@ -110,8 +110,6 @@ def lean(package):
                 names.append(name)
     if not names:
         sys.exit(f"the ledger has no proofs in {package}")
-    # Instances without a name in the source are found by their given names, through the
-    # modules of the package's other proofs.
     modules = {today[package, n].path for n in names if (package, n) in today}
     print("import Lean")
     for path in sorted(modules):
