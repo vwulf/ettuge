@@ -1,6 +1,7 @@
 import TileProof.Block
 import TileProof.Decoder
 import LMProof.Ops
+import LMProof.Moe
 
 /-!
 # The decoder as tileproof kernel launches
@@ -16,6 +17,13 @@ interpreter (`TileProof.runProgram`):
 | RoPE | `Decoder.rope` |
 | attention, per sequence and head | `Decoder.causalAttention` |
 | SwiGLU, residual add, LoRA's scale | `Decoder.swiglu`, `addMat`, `scaleMat` |
+| MoE router, each expert's three projections | `Kernels.linear` |
+| each expert's SwiGLU | `Decoder.swiglu` |
+
+A mixture-of-experts layer (A3) routes on the host (`Moe.route`: softmax, top
+`k`, renormalise), gathers each expert's rows, runs the expert's launches on
+just those rows, and adds the weighted outputs back with `Moe.dispatch`, the
+function `Moe.dispatch_eq_dense` is about.
 
 What only moves data stays on the host: the embedding gather (the IR has no
 indexed loads), splitting `q`, `k`, `v` into per-head matrices and merging the
@@ -61,6 +69,34 @@ def causalMask (n : Nat) : FloatArray := Id.run do
     for j in [0:n] do
       m := m.push (if j ≤ i then 0 else -(1.0 / 0.0))
   return m
+
+/-- An expert's SwiGLU MLP on `n` gathered rows, as four launches. -/
+def expertLaunch (n d f : Nat) (w1 w3 w2 x : FloatArray) : Except String FloatArray := do
+  let lin (o i : Nat) (W x : FloatArray) : Except String FloatArray := do
+    launch (Kernels.linear 16 16 16) [("x", ← matOf n i x), ("w", ← matOf o i W), ("out", Mat.zeros n o)] "out"
+  let g ← lin f d w1 x
+  let u ← lin f d w3 x
+  let m ← launch (Decoder.swiglu 16 16) [("g", ← matOf 1 (n * f) g), ("u", ← matOf 1 (n * f) u),
+    ("out", Mat.zeros 1 (n * f))] "out"
+  lin d f w2 m
+
+/-- The MoE layer (see the module doc): the output and the router logits. -/
+def moeLayer (rows d f E k : Nat) (h router : FloatArray) (w1 w3 w2 : Array FloatArray) :
+    Except String (FloatArray × FloatArray) := do
+  let logits ← launch (Kernels.linear 16 16 16)
+    [("x", ← matOf rows d h), ("w", ← matOf E d router), ("out", Mat.zeros rows E)] "out"
+  let sel := (Array.range rows).map (Moe.route E k logits)
+  let x := Moe.rowsOf d rows h
+  let mut ys : Array (List FloatArray) := #[]
+  for e in [0:E] do
+    let rs := Moe.routedTo sel e
+    if rs.isEmpty then ys := ys.push []; continue
+    let y ← expertLaunch rs.length d f (w1.getD e .empty) (w3.getD e .empty) (w2.getD e .empty)
+      (Moe.ofRows (rs.map (x.getD · .empty)).toArray)
+    ys := ys.push (Moe.rowsOf d rs.length y).toList
+  let out := Moe.dispatch Moe.addRow Moe.scaleRow E sel (fun e _ => ys.getD e [])
+    (Array.replicate rows (zeros d))
+  return (Moe.ofRows out, logits)
 
 instance ops : Lower.Ops (Except String) FloatArray where
   embed d ids E := pure (embedRows d ids E)
@@ -109,5 +145,6 @@ instance ops : Lower.Ops (Except String) FloatArray where
     let n := x.size
     launch (Decoder.scaleMat 16 16) [("x", ← matOf 1 n x), ("out", Mat.zeros 1 n)] "out" [("k", k)]
   crossEntropy rows vocab targets l := pure ⟨#[(crossEntropyRows rows vocab targets l).1]⟩
+  moe rows d f E k h router w1 w3 w2 := moeLayer rows d f E k h router w1 w3 w2
 
 end LMProof.Tile

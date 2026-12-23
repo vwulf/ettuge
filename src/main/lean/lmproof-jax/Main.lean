@@ -3,6 +3,8 @@ import LMProof.Lora
 import LMProof.Hf
 import LMProof.HfTokenizer
 import LMProof.BackendCheck
+import LMProof.Moe
+import LMProof.MlaLower
 
 /-!
 `lmproof-jax-check`: lmproof's models traced to StableHLO (`LMProof.Jax.ops`)
@@ -13,7 +15,11 @@ a failure.
 2. **Gradients**: the mean cross-entropy and the gradient of every parameter,
    traced as one program (`Jax.grad`), against lmproof's tape.
 3. **LoRA**: logits with adapters and the adapters' gradients against
-   `Lora.logits` and `Lora.lossAndGrad`.
+   `Lora.logits` and `Lora.lossAndGrad`; then **MoE** (A3): small random
+   Mixtrals' logits and router logits against `Moe.logits` (forward only);
+   and **MLA** (A4): random DeepSeek-style models against `Mla.logits`, and
+   the tiny DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek`
+   exists (forward only).
 4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
    prompt against lmproof's forward pass, both timed; then
 5. the ARC-Easy eval on XLA against PyTorch's recorded log-likelihoods.
@@ -84,6 +90,43 @@ def main : IO UInt32 := do
   IO.println s!"LoRA on XLA vs lmproof (q,v and all seven projections, tied and untied): logits {sci worstLora}, adapter gradients {sci worstLoraGrad} (relative)"
   if !(worstLora < 1e-12 && worstLoraGrad < 1e-10) then
     IO.println "FAIL: LoRA on XLA"; failures := failures + 1
+  -- MoE: small random Mixtrals against `Moe.logits`.
+  let mut worstMoe := 0.0
+  let mut worstRouter := 0.0
+  for (nKv, E, k, seed) in [(4, 4, 2, 0), (2, 3, 1, 1), (1, 8, 2, 2), (2, 5, 3, 3)] do
+    let (c, w) := tinyMoe nKv E k seed
+    let ids := randTokens seed 14 c.base.vocab
+    let (ref, refR) := Moe.logits c (fun nm => w.getD nm .empty) 2 7 ids
+    let outs ← run do
+      let mut vs : Std.HashMap String Val := {}
+      for (nm, shape) in c.specs do
+        vs := vs.insert nm (← arg shape (w.getD nm .empty))
+      let (l, rs) ← Lower.forwardRouted c.base (Lower.Net.mixtral c fun nm => vs.getD nm default) 2 7 ids
+      return l :: rs.toList
+    worstMoe := max worstMoe (relDiff (outs.getD 0 .empty) ref)
+    for (r, want) in (outs.extract 1 outs.size).zip refR do
+      worstRouter := max worstRouter (relDiff r want)
+  IO.println s!"MoE (A3) on XLA vs lmproof, 4 small Mixtrals (3-8 experts, top 1-3): logits {sci worstMoe}, router logits {sci worstRouter} (relative)"
+  if !(worstMoe < 1e-12 && worstRouter < 1e-12) then
+    IO.println "FAIL: MoE on XLA"; failures := failures + 1
+  -- MLA (A4): random DeepSeek-style models and the tiny DeepSeek-V3.1.
+  let mlaFwd := fun (c : Mla.Config) (w : Std.HashMap String FloatArray) (batch n : Nat) (ids : Array Nat) => do
+    let outs ← run do
+      let mut vs : Std.HashMap String Val := {}
+      for (nm, shape) in c.specs do
+        vs := vs.insert nm (← arg shape (w.getD nm .empty))
+      let (l, rs) ← Lower.forwardMla c (fun nm => vs.getD nm default) batch n ids
+      return l :: rs.toList
+    return (outs.getD 0 .empty, outs.extract 1 outs.size)
+  let worstMla ← mlaRandom mlaFwd
+  IO.println s!"MLA (A4) on XLA vs lmproof, 6 random DeepSeek-style models (absorbed, as multi-query attention over latents; routing as ranks): {sci worstMla} (relative)"
+  if !(worstMla < 1e-12) then IO.println "FAIL: MLA on XLA"; failures := failures + 1
+  match ← tinyDeepseek "../lmproof" mlaFwd with
+  | some (rl, lg, lse, same) =>
+    IO.println s!"tiny DeepSeek-V3.1 on XLA vs PyTorch float64: router logits {sci rl}, logits {sci lg} (relative), log-sum-exp {sci lse}; 12 greedy tokens the same: {same}"
+    if !(rl < 1e-12 && lg < 1e-12 && lse < 1e-11 && same) then
+      IO.println "FAIL: tiny DeepSeek on XLA"; failures := failures + 1
+  | none => IO.println "tiny DeepSeek-V3.1: skipped (run ../lmproof/scripts/fetch-tinydeepseek.sh to fetch it)"
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

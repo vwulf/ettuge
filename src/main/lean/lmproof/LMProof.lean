@@ -12,4 +12,7 @@ import LMProof.Check
 import LMProof.Eval
 import LMProof.Ops
 import LMProof.BackendCheck
+import LMProof.Moe
+import LMProof.Mla
+import LMProof.MlaLower
 import LMProof.Bert
