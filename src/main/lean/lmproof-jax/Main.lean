@@ -1,0 +1,114 @@
+import LMProofJax
+import LMProof.Lora
+import LMProof.Hf
+import LMProof.HfTokenizer
+import LMProof.BackendCheck
+
+/-!
+`lmproof-jax-check`: lmproof's models traced to StableHLO (`LMProof.Jax.ops`)
+and run on XLA's CPU client, against lmproof's own kernels. Exits non-zero on
+a failure.
+
+1. **A1**: logits on random models (GQA, MHA, MQA, tied), over several seeds.
+2. **Gradients**: the mean cross-entropy and the gradient of every parameter,
+   traced as one program (`Jax.grad`), against lmproof's tape.
+3. **LoRA**: logits with adapters and the adapters' gradients against
+   `Lora.logits` and `Lora.lossAndGrad`.
+4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
+   prompt against lmproof's forward pass, both timed; then
+5. the ARC-Easy eval on XLA against PyTorch's recorded log-likelihoods.
+-/
+
+open LMProof LMProof.Model LMProof.Check LMProof.BackendCheck LMProof.Jax
+
+def plain (c : Config) (ws : Array Val) : Lower.Net B Val := Lower.Net.ofParams c ws
+
+/-- The logits of `batch` sequences of `n` tokens, as one XLA program. -/
+def logitsOnXla (c : Config) (ps : Params) (batch n : Nat) (ids : Array Nat) : IO FloatArray := do
+  let r ← run do
+    let ws ← params c ps
+    return [← Lower.forward c (plain c ws) batch n ids]
+  return r.getD 0 .empty
+
+def main : IO UInt32 := do
+  let mut failures := 0
+  -- 1 and 2: logits, loss and gradients on random models.
+  let mut worstLogits := 0.0
+  let mut worstLoss := 0.0
+  let mut worstGrad := 0.0
+  for seed in [0:12] do
+    let c := tiny (if seed % 3 == 0 then 4 else if seed % 3 == 1 then 2 else 1) (seed % 4 == 3)
+    let ps := randParams c seed
+    let (batch, n) := (2, 7)
+    let ids := randTokens seed (batch * n) c.vocab
+    let tgt := randTokens (seed + 1000) (batch * n) c.vocab
+    worstLogits := max worstLogits (relDiff (← logitsOnXla c ps batch n ids) (logits c ps batch n ids))
+    let (refLoss, refGrad) := lossAndGrad c ps batch n ids tgt
+    let outs ← run do
+      let ws ← params c ps
+      let l ← Lower.loss c (plain c ws) batch n ids tgt
+      return l :: (← grad l ws.toList)
+    worstLoss := max worstLoss ((outs[0]![0]! - refLoss).abs / refLoss.abs)
+    for (g, want) in (outs.extract 1 outs.size).zip refGrad do
+      worstGrad := max worstGrad (relDiff g want)
+  IO.println s!"A1 on XLA vs lmproof's kernels, 12 random models (MHA, GQA, MQA, tied): logits {sci worstLogits}, loss {sci worstLoss}, gradients {sci worstGrad} (relative)"
+  if !(worstLogits < 1e-12 && worstLoss < 1e-12 && worstGrad < 1e-10) then
+    IO.println "FAIL: A1 on XLA"; failures := failures + 1
+  -- 3: LoRA.
+  let mut worstLora := 0.0
+  let mut worstLoraGrad := 0.0
+  for seed in [0:4] do
+    let c := tiny 2 (seed % 2 == 1)
+    let tgts := if seed < 2 then ["q_proj", "v_proj"] else Proj.all.map (·.name)
+    let l : Lora.LoraConfig := { rank := 3, alpha := 6, targets := tgts }
+    let base := randParams c seed
+    let ad := Lora.random c l (seed + 7) 0.3
+    let (batch, n) := (2, 5)
+    let ids := randTokens seed (batch * n) c.vocab
+    let tgt := randTokens (seed + 500) (batch * n) c.vocab
+    let ref := Lora.logits c l base ad batch n ids
+    let (_, refGrad) := Lora.lossAndGrad c l base ad batch n ids tgt
+    let ts := Lora.targets c l
+    let outs ← run do
+      let ws ← params c base
+      let ats ← (Lora.specs c l).zip ad |>.mapM fun ((_, shape), a) => arg shape a
+      let adapter := fun (i : Nat) (p : Proj) =>
+        (ts.findIdx? (·.index == c.index (.proj i p))).map fun k => (ats[2 * k]!, ats[2 * k + 1]!)
+      let net := (plain c ws).withAdapters l.rank l.scale adapter
+      let y ← Lower.forward c net batch n ids
+      let loss ← Lower.loss c net batch n ids tgt
+      return y :: (← grad loss ats.toList)
+    worstLora := max worstLora (relDiff outs[0]! ref)
+    for (g, want) in (outs.extract 1 outs.size).zip refGrad do
+      worstLoraGrad := max worstLoraGrad (relDiff g want)
+  IO.println s!"LoRA on XLA vs lmproof (q,v and all seven projections, tied and untied): logits {sci worstLora}, adapter gradients {sci worstLoraGrad} (relative)"
+  if !(worstLora < 1e-12 && worstLoraGrad < 1e-10) then
+    IO.println "FAIL: LoRA on XLA"; failures := failures + 1
+  -- 4: SmolLM2-135M.
+  let dir := "../lmproof/.lake/smollm2"
+  if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
+    let c ← Hf.loadConfig s!"{dir}/config.json"
+    let tok ← HfTokenizer.load s!"{dir}/tokenizer.json"
+    let ps ← Hf.loadWeights c s!"{dir}/model.safetensors"
+    let some ids := tok.encode "The Lean theorem prover is a programming language and"
+      | throw (IO.userError "prompt does not encode")
+    let ids := ids.toArray
+    let t0 ← IO.monoMsNow
+    let ref := logits c ps 1 ids.size ids
+    let t1 ← IO.monoMsNow
+    let out ← logitsOnXla c ps 1 ids.size ids
+    let t2 ← IO.monoMsNow
+    let _ ← logitsOnXla c ps 1 ids.size ids
+    let t3 ← IO.monoMsNow
+    let d := relDiff out ref
+    IO.println s!"SmolLM2-135M on XLA, {ids.size} tokens: logits vs lmproof {sci d} (relative); lmproof {t1 - t0} ms, XLA {t2 - t1} ms with compiling, {t3 - t2} ms compiled"
+    if !(d < 1e-12) then IO.println "FAIL: SmolLM2 on XLA"; failures := failures + 1
+    -- 5: the ARC-Easy eval on XLA. Lengths round up to a multiple of 32, so
+    -- a few programs are compiled, not one per question.
+    let r ← arcEasy c tok "../lmproof" (logitsOnXla c ps) (pad := fun n => (n + 31) / 32 * 32)
+    IO.println (r.summary "XLA")
+    if !(r.worstLl < 1e-9) then IO.println "FAIL: eval on XLA"; failures := failures + 1
+  else
+    IO.println "SmolLM2-135M: skipped (run ../lmproof/scripts/fetch-smollm2.sh to fetch it)"
+  if failures == 0 then IO.println "all lmproof-jax checks pass" else IO.println s!"{failures} failures"
+  return if failures == 0 then 0 else 1
