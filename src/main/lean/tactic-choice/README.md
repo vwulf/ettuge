@@ -18,7 +18,7 @@ A proof counts only if it could have been found when the theorem was written:
 one that uses the theorem itself, or a declaration from a module the theorem's
 module does not import, is a failure (`leak`). This matters: `simp`,
 `simp_all`, `norm_num` and `aesop` "prove" about a fifth of the sample by
-using the theorem as a simp lemma (1,447 such tries in 395 goals).
+using the theorem as a simp lemma (1,447 tries by those four on Mathlib goals; 395 goals have a leak).
 
 CI (`.github/workflows/tactic-choice.yml`, any `tactic-choice/**` branch) runs
 8 shards of 250 Mathlib theorems each (a hash-sampled 1 in 25 of the ones that
@@ -59,16 +59,15 @@ What it says:
    about 9 ms per closable goal over a fixed order. A TAMEV-Micro decision
    costs about 24 ms in float64 PyTorch on 4 cores (5 s in the Lean port), so
    here a call costs more than it can save. Per goal, including the 70% no
-   tactic closes, every chooser is within 4% of the bound (171–181 ms), because
+   tactic closes, every chooser is within 6% of the bound (171–181 ms), because
    on a goal nothing closes every chooser tries everything.
 2. **Zero-shot, TAMEV-Micro is worse than a fixed order** (40% vs 55% first
    try right). Its training was business decisions, not Lean.
 3. **Its encoder carries the signal.** A logistic head on TAMEV's pooled goal
    vector, trained on 1,588 goals, gets the first try right 68% of the time,
-   as often as a depth-6 tree on symbol counts. Both order by predicted success
-   per expected millisecond, which puts slower tactics first more often, so
-   they take more milliseconds than the fixed order despite more first tries
-   right.
+   as often as a depth-6 tree on symbol counts. Both still take more
+   milliseconds to a proof than the fixed order: when their first pick is
+   wrong, what follows is worse ordered.
 4. **ettuge's proofs are harder** (10% closable, mostly by `rfl`/`simp`), and
    the fixed order already gets 78% of those first.
 
