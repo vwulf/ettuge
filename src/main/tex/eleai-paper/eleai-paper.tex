@@ -20,7 +20,7 @@
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/d9976f8a45e28e560fd9b841cbba2c0f6521158a/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/7d8bf2968b34b5a74033cf0dd9be8c38f0cec101/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\tts[2]{\href{\gh EleTts/#1.lean\#L#2}{\texttt{\scriptsize EleTts/#1:#2}}}
 \newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
@@ -131,7 +131,7 @@ effect. Every definition below links to its line of Lean.
 
 \paragraph{How to read the links.}
 The small \eai{LLM}{128} tags link to the Lean source on GitHub, pinned to
-commit \texttt{d9976f8}; names in sans serif are the Lean names. Ele's own
+commit \texttt{7d8bf29}; names in sans serif are the Lean names. Ele's own
 definitions and laws, which this paper uses, are in its paper
 \cite{ele-paper}: rows of effects $\rho$, computations $\Pd{\rho}{A}$,
 handlers, removal $\rem{e}{\rho}{\rho'}$, $\Abort$, $\Var$, $\Http$, the
@@ -259,18 +259,33 @@ handler by reinterpretation, the service pattern of Kyo and ZIO:
 \[
 \kw{LLM.via}_{p} : \Pd{\rho}{A} \to \Pd{\Http :: \rho'}{A}
 \quad (\rem{\kw{LLM}}{\rho}{\rho'},\ \mem{\kw{Clock}, \kw{Random}, \kw{Log}}{\rho'})
-\tag*{\eai{Provider}{209}}
+\tag*{\eai{Provider}{231}}
 \]
 where each $\kw{complete}(q)$ becomes one HTTP request, or, when streaming,
 a $\kw{foldSse}$ that passes each piece of text to a callback as it arrives
-\eai{Provider}{167}. Failures that $\kw{Http.classify}$ calls transient are
+\eai{Provider}{183}. Failures that $\kw{Http.classify}$ calls transient are
 retried by $\kw{Retry}$ (\cite{ele-paper}) on the configuration's schedule,
 exponential from one second, capped at thirty, with $20\%$ jitter
 \eai{Provider}{136}, so a server's \texttt{Retry-After} sets the floor of the
-wait and a retry sleeps only in its own fiber. Each completion is timed and
+wait and a retry sleeps only in its own fiber.
+
+A streamed answer adds a case. If its connection drops part way, some of
+the text may already have reached the callback, and so a reader, and a second
+attempt would show the answer again from its start. So a failed attempt
+carries whether it had shown any text \eai{Provider}{153}, and its classifier
+\eai{Provider}{161} answers $\kw{stop}$ if it had and asks $\kw{Http.classify}$
+if it had not. A stream cut before its first text is thus retried like a refused
+request, and the caller sees nothing of it; one cut later is an error that comes
+after the text shown so far. An earlier version retried both, and repeated
+itself. To know what an attempt had shown, the fold over the stream,
+$\kw{foldSseTo}$ \ele{Sse}{94}, gives the state it got to beside the failure
+that ended it. Pieces of a tool call do not count as shown, since they reach
+no one before the call is whole.
+
+Each completion is timed and
 logged with its provider, model, latency, tokens and tool calls
 (\texttt{llm.complete}), each retry with its wait (\texttt{llm.retry}), and
-each final failure (\texttt{llm.failed}) \eai{Provider}{187}; the command-line
+each final failure (\texttt{llm.failed}) \eai{Provider}{209}; the command-line
 tools write these as JSON lines at the level \texttt{ELE\_LOG}. The handler
 for tests, $\kw{LLM.replay}$ \eai{LLM}{151}, answers from a list of
 completions and returns every request the program made. Their number is the
@@ -482,7 +497,10 @@ The \texttt{\#guard}s, which fail the build if false, cover derived schemas;
 the tool loop and typed answers under $\kw{LLM.replay}$, including a refused
 answer and a model that never answers; each provider's request, response and
 stream formats on recorded examples; $\kw{LLM.via}$ over a fake $\Http$,
-with a persistent $429$, which is retried, and a $400$ both coming back as typed errors; the server in both eras; the client
+with a persistent $429$, which is retried, and a $400$ both coming back as typed errors; streams
+cut at random, one read in ten, over $200$ seeds, where the text shown is always
+the answer or the start of it, and where $69$ runs end before any text without
+retries and none does with five; the server in both eras; the client
 against the server by $\kw{loopback}$ in both eras; and Streamable HTTP
 against a fake server that answers with events. Outside the build, the
 client and server were run against each other over standard input and
@@ -502,7 +520,9 @@ integration runs gates against it: $\lambda$-RLM through both providers with
 injected $429$s finds its answer, and the log shows each retry and its wait;
 with calls capped at two in flight it sees no $429$ at all, where uncapped
 it sees two and retries them; a cassette recorded against it replays with
-nothing listening and gives the same answer and call count; and the
+nothing listening and gives the same answer and call count; a server that
+drops the connection before the first text is asked again, and one that drops
+it after is not; and the
 soak of \cite{ele-paper} passes.
 
 
@@ -552,9 +572,9 @@ so that a program can plan its requests to fit \cite{eletts-paper}.
   resources and prompts, and server-to-client requests other than
   \texttt{ping}.
 \item \textbf{Models.} Only Gemini has been run live, and one cassette from a
-  live model is committed; Anthropic, OpenAI and a local model are next. A
-  stream cut before its first piece of text is not yet retried, and limiters
-  and breakers are one per run, not one per provider.
+  live model is committed; Anthropic, OpenAI and a local model are next. An
+  error that a provider reports inside a stream, rather than by its status, is
+  not retried, and limiters and breakers are one per run, not one per provider.
 \item \textbf{Speech.} There is no speech to text yet: Gemini and OpenAI
   both transcribe, but OpenAI's transcription takes a multipart upload,
   which $\Http$ cannot send. Audio is read whole, not streamed. All three

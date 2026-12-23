@@ -88,18 +88,32 @@ namespace Http
 variable {es : List Sig} {σ : Type}
 
 /-- Open a request and fold its Server-Sent Events, as they arrive. `step`
-can stop early with `.done`. -/
+can stop early with `.done`. Gives the state it got to, and the failure that
+ended it, if one did: a refused request (then the state is `init`), or a
+stream cut part way. -/
+def foldSseTo [Member Http es] (req : Request) (init : σ)
+    (step : σ → Sse.Event → Pending es (ForInStep σ)) (fuel : Nat := 1000000) :
+    Pending es (σ × Option HttpError) := do
+  match ← openStream req with
+  | .error e => pure (init, some e)
+  | .ok o =>
+    let ((acc, _), e) ← foldOpenTo o.stream ((init, ({} : Sse.State))) (fun (acc, st) line =>
+      match Sse.feed st line with
+      | (st', none)    => pure (.yield (acc, st'))
+      | (st', some ev) => do
+        match ← step acc ev with
+        | .yield acc' => pure (.yield (acc', st'))
+        | .done acc'  => pure (.done (acc', st'))) fuel
+    pure (acc, e)
+
+/-- `foldSseTo` for a caller with no use for part of a stream: the final
+state, or the failure. -/
 def foldSse [Member Http es] (req : Request) (init : σ)
     (step : σ → Sse.Event → Pending es (ForInStep σ)) (fuel : Nat := 1000000) :
     Pending es (Except HttpError σ) := do
-  let r ← foldLines req ((init, ({} : Sse.State))) (fun (acc, st) line =>
-    match Sse.feed st line with
-    | (st', none)    => pure (.yield (acc, st'))
-    | (st', some ev) => do
-      match ← step acc ev with
-      | .yield acc' => pure (.yield (acc', st'))
-      | .done acc'  => pure (.done (acc', st'))) fuel
-  pure (r.map (·.1))
+  match ← foldSseTo req init step fuel with
+  | (acc, none) => pure (.ok acc)
+  | (_, some e) => pure (.error e)
 
 end Http
 

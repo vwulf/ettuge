@@ -177,22 +177,32 @@ def close [Member Http es] (s : StreamId) : Pending es Unit :=
   send Http (.close s)
 
 /-- Read up to `fuel` lines of an open stream, folding each into the state,
-and close it. Stops early when `step` answers `.done`. A transport failure
-part way closes the stream and is returned with the state so far. -/
-def foldOpen [Member Http es] (s : StreamId) (init : σ)
+and close it. Stops early when `step` answers `.done`. Gives the state it
+got to, and the transport failure that ended the stream part way, if one
+did. -/
+def foldOpenTo [Member Http es] (s : StreamId) (init : σ)
     (step : σ → String → Pending es (ForInStep σ)) (fuel : Nat) :
-    Pending es (Except HttpError σ) :=
-  let rec go : Nat → σ → Pending es (Except HttpError σ)
-    | 0, acc => do close s; pure (.ok acc)
+    Pending es (σ × Option HttpError) :=
+  let rec go : Nat → σ → Pending es (σ × Option HttpError)
+    | 0, acc => do close s; pure (acc, none)
     | n + 1, acc => do
       match ← next s with
-      | .error e    => do close s; pure (.error e)
-      | .ok none    => do close s; pure (.ok acc)
+      | .error e    => do close s; pure (acc, some e)
+      | .ok none    => do close s; pure (acc, none)
       | .ok (some line) =>
         match ← step acc line with
-        | .done acc'  => do close s; pure (.ok acc')
+        | .done acc'  => do close s; pure (acc', none)
         | .yield acc' => go n acc'
   go fuel init
+
+/-- `foldOpenTo` for a caller with no use for part of a stream: the final
+state, or the failure. -/
+def foldOpen [Member Http es] (s : StreamId) (init : σ)
+    (step : σ → String → Pending es (ForInStep σ)) (fuel : Nat) :
+    Pending es (Except HttpError σ) := do
+  match ← foldOpenTo s init step fuel with
+  | (acc, none) => pure (.ok acc)
+  | (_, some e) => pure (.error e)
 
 /-- Read up to `fuel` chunks of an open stream, folding each into the state,
 and close it; `foldOpen` for raw bytes. -/
