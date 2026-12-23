@@ -21,6 +21,7 @@ in Lean and checked, starting on CPU.
 | Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit`, `LMProof.VitLower` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
 | CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip`, `LMProof.ClipLower` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
 | Mamba (Roadmap 6, A8): selective state space, causal convolution, constant-state decoding | `LMProof.Mamba` | the parallel (divide and conquer) scan equals the sequential recurrence, **proved** over any commutative semiring (`scanDC_states`, from `comb_assoc`); tested (`lmproof-mamba`): exact on integers, 1e-15 on Float, and Mamba-130M's logits match PyTorch float64 to 1e-14 with both scans, token-by-token decoding bit for bit, 8 greedy tokens the same |
+| Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers`; lowered to libtorch, XLA and tileproof (chunked kernels), its first 4 layers within 2.2e-15 of PyTorch on each |
 | Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers` |
 | Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32 |
 
@@ -791,12 +792,41 @@ casts out, so the reference is true float64.
 | chunked vs recurrent, 200 random sequences of matrix steps | equal on integers; 3.7e-16 relative on Float |
 | the rule, one head: chunked (dense steps) vs token by token (rank-one updates) | 1.7e-15 |
 | Qwen's tokenizer: 20 texts and the two corpus files (28,457 tokens) | ids identical to `tokenizers` 0.23.3 |
-| Qwen3.5-0.8B-Base, 5 tokens: logits at 338 entries, log-sum-exp | 4.8e-15 relative, 3.2e-14 |
-| layer 0 with the chunked rule (chunks of 3) | 5.8e-16 |
+| Qwen3.5-0.8B-Base, 5 tokens: logits at 338 entries, log-sum-exp | 4.5e-15 relative, 2.5e-14 |
+| layer 0 with the chunked rule (chunks of 3) | 7.3e-16 |
 | token by token, constant-size DeltaNet states and KV caches | the whole-sequence logits, bit for bit |
 | 8 greedy tokens | " a powerful tool for verifying the correctness of" (the same) |
 
 A forward pass of 5 tokens takes 18 s on one core; the 13 decoding steps take 48 s.
+
+### Gated DeltaNet on the three frameworks
+
+`LMProof.Qwen35Lower` writes `Qwen35.logits` once over `Ops`, `MlaOps`
+(`narrow`, `concat`, `ropeWith`), `VitOps.view`, `MambaOps` (`conv`, `silu`)
+and `DeltaOps` (`l2norm`, `sigmoidMul`, and `delta`, the rule on every value
+head). `qwenWeights` prepares the weights on the host (`1 + w` for the shifted
+norms, a zero convolution bias). The reference instance is `Qwen35.logits`
+bit for bit, on random models and on the whole Qwen3.5-0.8B-Base
+(`lmproof-deltanet`).
+
+A backend groups the rule's steps as it likes; only the rounding moves.
+libtorch and XLA compose the steps as affine maps by a log-depth doubling
+scan (regrouping by `comb_assoc`). tileproof runs `DeltaNet.chunked`'s
+shape: each chunk from zero with its prefix maps, the totals in order, then a
+fix-up.
+
+The whole model in float64 does not fit twice in memory, so the backends check
+its first 4 layers (3 Gated DeltaNet, 1 gated attention), then the final norm
+and the head, against PyTorch float64 on the same truncated model
+(`test/qwen35-4layers.safetensors`, `make-qwen35-fixtures.py prefix`).
+`Safetensors.load` can decode only the tensors it is asked for.
+
+| Backend | The rule | 6 random models | Qwen3.5-0.8B-Base, 4 layers, vs PyTorch float64 |
+| --- | --- | --- | --- |
+| lmproof (reference instance) | token by token | bit for bit | 3.4e-15 |
+| libtorch | doubling scan of affine steps, batched `matmul` | 8.5e-15 | 1.3e-15 |
+| XLA | the same, traced to StableHLO | 2.6e-15 | 1.9e-15 |
+| tileproof | chunked (`TileProof.Delta`: chunks from zero, carry, fix-up) | 1.7e-14 | 2.2e-15 (about 5 min) |
 
 ## Diffusion transformer with flow matching (Roadmap 6, A10)
 

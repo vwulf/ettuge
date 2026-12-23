@@ -163,6 +163,16 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   three against the step-by-step recurrence (8.9e-16, Triton the same).
   `addMulRow` and `mulCol` read the states out. `lmproof-tile` runs
   Mamba-130M with them.
+- `TileProof/Delta.lean`: what Gated DeltaNet adds. `l2norm`, `sigmoidMul`,
+  `deltaGates` (`g = −exp(A_log) · sp`, `β = σ(b)`), and the gated delta rule
+  chunked, one head per program, the shape of lmproof's proved
+  `DeltaNet.chunked`: `deltaChunk` runs each chunk of tokens from a zero
+  state by rank-one updates and keeps its prefix maps, `deltaCarry` runs the
+  chunk totals in order, and `deltaFix` applies the state before each chunk.
+  Matrix-vector products are broadcasts and `rowSum`, so no `dot` has a
+  dimension of 1. The farm's `deltaFix` case runs all three against the
+  token-by-token recurrence (4.4e-16, Triton the same). `lmproof-tile` runs
+  Qwen3.5-0.8B's first four layers with them.
 - `TileProof/Examples.lean`, `TileProof/Farm.lean`: the example farm, fifteen
   small kernels, one idea each (vector add, a 2-D grid, broadcasting, transpose,
   shifted loads, matmul, row reductions, softmax in one block and across blocks,

@@ -3,6 +3,7 @@ import TileProof.Examples
 import TileProof.Decoder
 import TileProof.Encoder
 import TileProof.Ssm
+import TileProof.Delta
 import TileProof.Triton
 
 /-!
@@ -618,11 +619,167 @@ def exMulCol : Example :=
       Case.build "mulCol" (label s [("N", n), ("M", m)]) [("x", x), ("col", col), ("out", Mat.zeros n m)]
         (launch1 k) [("out", (Mat.ofFn n m fun i j => x.read i j * col.read i 0).data)] }
 
+/-! ## The gated delta rule kernels (`TileProof.Delta`) -/
+
+def exL2norm : Example :=
+  let k := Delta.l2norm 16 8
+  { name := "l2norm", kernel := k, source := Delta.l2norm.source
+    shows := "each row times `1/√(Σ x² + eps)`, the whole row in one block"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 50
+      let (d, g) := size s g 8
+      let (x, _) := randMat g n d
+      let ref := Mat.ofFn n d fun i j =>
+        x.read i j * (1 / Float.sqrt ((sumCols x fun l => x.read i l * x.read i l) + 1e-6))
+      Case.build "l2norm" (label s [("N", n), ("D", d)]) [("x", x), ("out", Mat.zeros n d)]
+        (launch1 k [("eps", 1e-6)]) [("out", ref.data)] }
+
+def exSigmoidMul : Example :=
+  let k := Delta.sigmoidMul 16 16
+  { name := "sigmoidMul", kernel := k, source := Delta.sigmoidMul.source
+    shows := "`x · σ(g)`, an output gate"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 40
+      let (m, g) := size s g 40
+      let (x, g) := randMat g n m
+      let (gt, _) := randMat g n m
+      Case.build "sigmoidMul" (label s [("N", n), ("M", m)]) [("x", x), ("g", gt), ("out", Mat.zeros n m)]
+        (launch1 k) [("out", (Mat.ofFn n m fun i j => x.read i j * (1 / (1 + Float.exp (-gt.read i j)))).data)] }
+
+def exDeltaGates : Example :=
+  let k := Delta.deltaGates 16 16
+  { name := "deltaGates", kernel := k, source := Delta.deltaGates.source
+    shows := "two outputs: the gate `−exp(A_log) · sp` (a row broadcast) and the rate `σ(b)`"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 40
+      let (m, g) := size s g 20
+      let (sp, g) := randMat g n m
+      let (b, g) := randMat g n m
+      let (al, _) := randMat g 1 m
+      Case.build "deltaGates" (label s [("N", n), ("M", m)])
+        [("sp", sp), ("b", b), ("aLog", al), ("g", Mat.zeros n m), ("beta", Mat.zeros n m)] (launch1 k)
+        [("g", (Mat.ofFn n m fun i j => -Float.exp (al.read 0 j) * sp.read i j).data),
+         ("beta", (Mat.ofFn n m fun i j => 1 / (1 + Float.exp (-b.read i j))).data)] }
+
+/-- Random heads for the rule: `t` tokens, `h` heads of keys `dk` and values
+`dv` wide; unit keys, gates in `(−1, 0)`, rates in `(0, 1)`. -/
+def deltaInputs (g : Rng) (t h dk dv : Nat) : (Mat × Mat × Mat × Mat × Mat) × Rng :=
+  let (q, g) := randMat g t (h * dk)
+  let (k0, g) := randMat g t (h * dk)
+  let (v, g) := randMat g t (h * dv)
+  let (g0, g) := randMat g t h
+  let (b0, g) := randMat g t h
+  let k := Mat.ofFn t (h * dk) fun i j =>
+    let hh := j / dk
+    let nrm := Float.sqrt ((List.range dk).foldl (fun acc l => acc + k0.read i (hh * dk + l) * k0.read i (hh * dk + l)) 0)
+    k0.read i j / nrm
+  ((q, k, v, Mat.ofFn t h fun i j => -0.5 * (1 + g0.read i j), Mat.ofFn t h fun i j => 0.5 + 0.5 * b0.read i j), g)
+
+/-- The rule from a zero state, dense: `S ← e (I − β k kᵀ) S + β k vᵀ` and
+`P ← e (I − β k kᵀ) P` for tokens `lo … t − 1` of head `hh`; returns per token
+`(Pᵀ q, Sᵀ q)`, and the last `(P, S)`. -/
+def deltaRef (q k v gm bm : Mat) (dk dv hh lo hi : Nat) :
+    Array (Array Float × Array Float) × Array Float × Array Float := Id.run do
+  let mut P : Array Float := (Array.range (dk * dk)).map fun i => if i / dk == i % dk then 1 else 0
+  let mut S : Array Float := Array.replicate (dk * dv) 0
+  let mut outs := #[]
+  for t in [lo:hi] do
+    let e := Float.exp (gm.read t hh)
+    let be := bm.read t hh
+    let kr := fun i => k.read t (hh * dk + i)
+    let A := fun i l => e * ((if i == l then 1.0 else 0.0) - be * kr i * kr l)
+    S := (Array.range (dk * dv)).map fun x =>
+      let i := x / dv
+      let j := x % dv
+      (List.range dk).foldl (fun acc l => acc + A i l * S[l * dv + j]!) 0 + be * kr i * v.read t (hh * dv + j)
+    P := (Array.range (dk * dk)).map fun x =>
+      let i := x / dk
+      let j := x % dk
+      (List.range dk).foldl (fun acc l => acc + A i l * P[l * dk + j]!) 0
+    let qr := fun i => q.read t (hh * dk + i)
+    outs := outs.push ((Array.range dk).map fun j => (List.range dk).foldl (fun acc i => acc + P[i * dk + j]! * qr i) 0,
+      (Array.range dv).map fun j => (List.range dk).foldl (fun acc i => acc + S[i * dv + j]! * qr i) 0)
+  return (outs, P, S)
+
+def exDeltaChunk : Example :=
+  let k := Delta.deltaChunk 4 4 2
+  { name := "deltaChunk", kernel := k, source := Delta.deltaChunk.source
+    shows := "one head per program: the rule's rank-one updates through a chunk of tokens from zero, its prefix maps carried beside, a store per token and the chunk's total per program"
+    gen := fun s => do
+      let g := rng s
+      let (t, g) := size s g 20
+      let (h, g) := size s g 3
+      let ((q, kk, v, gm, bm), _) := deltaInputs g t h 4 2
+      let nc := (t + 3) / 4
+      let refs := (List.range h).map fun hh => (List.range nc).map fun c => deltaRef q kk v gm bm 4 2 hh (4 * c) (min t (4 * c + 4))
+      let get : Nat → Nat → Array (Array Float × Array Float) × Array Float × Array Float :=
+        fun hh c => (refs[hh]!)[c]!
+      let eye := Mat.ofFn 4 4 fun i j => if i == j then 1 else 0
+      Case.build "deltaChunk" (label s [("T", t), ("H", h)])
+        [("q", q), ("k", kk), ("v", v), ("g", gm), ("beta", bm), ("eye", eye), ("qh", Mat.zeros t (h * 4)),
+         ("o0", Mat.zeros t (h * 2)), ("ta", Mat.zeros (nc * 4) (h * 4)), ("tb", Mat.zeros (nc * 4) (h * 2))] (launch1 k)
+        [("qh", (Mat.ofFn t (h * 4) fun i j => ((get (j / 4) (i / 4)).1[i % 4]!).1[j % 4]!).data),
+         ("o0", (Mat.ofFn t (h * 2) fun i j => ((get (j / 2) (i / 4)).1[i % 4]!).2[j % 2]!).data),
+         ("ta", (Mat.ofFn (nc * 4) (h * 4) fun i j => (get (j / 4) (i / 4)).2.1[(i % 4) * 4 + j % 4]!).data),
+         ("tb", (Mat.ofFn (nc * 4) (h * 2) fun i j => (get (j / 2) (i / 4)).2.2[(i % 4) * 2 + j % 2]!).data)] }
+
+def exDeltaCarry : Example :=
+  let k := Delta.deltaCarry 4 2
+  { name := "deltaCarry", kernel := k, source := Delta.deltaCarry.source
+    shows := "a sequential loop over row blocks, a `dot` per step, stored one block down"
+    gen := fun s => do
+      let g := rng s
+      let (c, g) := size s g 8
+      let (h, g) := size s g 3
+      let (ta0, g) := randMat g (c * 4) (h * 4)
+      let (tb, _) := randMat g (c * 4) (h * 2)
+      let ta := Mat.ofFn (c * 4) (h * 4) fun i j => 0.4 * ta0.read i j
+      let ref := Id.run do
+        let mut out := Mat.zeros (c * 4 + 4) (h * 2)
+        for hh in [0:h] do
+          let mut st : Array Float := Array.replicate 8 0
+          for jb in [0:c] do
+            st := (Array.range 8).map fun x =>
+              (List.range 4).foldl (fun acc l => acc + ta.read (jb * 4 + x / 2) (hh * 4 + l) * st[l * 2 + x % 2]!) 0 +
+                tb.read (jb * 4 + x / 2) (hh * 2 + x % 2)
+            for x in [0:8] do out := out.write (jb * 4 + 4 + x / 2) (hh * 2 + x % 2) st[x]!
+        return out
+      Case.build "deltaCarry" (label s [("C", c), ("H", h)])
+        [("ta", ta), ("tb", tb), ("out", Mat.zeros (c * 4 + 4) (h * 2))] (launch1 k) [("out", ref.data)] }
+
+def exDeltaFix : Example :=
+  let k := Delta.deltaFix 4 4 2
+  { name := "deltaFix", kernel := k, source := Delta.deltaFix.source
+    shows := "the chunked delta rule whole: `deltaChunk`, `deltaCarry` on the totals, then each chunk's prefix maps against the state before it, vs the token-by-token recurrence"
+    gen := fun s => do
+      let g := rng s
+      let (t, g) := size s g 24
+      let (h, g) := size s g 3
+      let ((q, kk, v, gm, bm), _) := deltaInputs g t h 4 2
+      let nc := (t + 3) / 4
+      let chunk := Delta.deltaChunk 4 4 2
+      let carry := Delta.deltaCarry 4 2
+      let refs := (List.range h).map fun hh => (deltaRef q kk v gm bm 4 2 hh 0 t).1
+      let eye := Mat.ofFn 4 4 fun i j => if i == j then 1 else 0
+      Case.build "deltaFix" (label s [("T", t), ("H", h)])
+        [("q", q), ("k", kk), ("v", v), ("g", gm), ("beta", bm), ("eye", eye), ("qh", Mat.zeros t (h * 4)),
+         ("o0", Mat.zeros t (h * 2)), ("ta", Mat.zeros (nc * 4) (h * 4)), ("tb", Mat.zeros (nc * 4) (h * 2)),
+         ("carry", Mat.zeros (nc * 4 + 4) (h * 2)), ("out", Mat.zeros t (h * 2))]
+        [{ kernel := chunk, mats := chunk.mats.map fun p => (p.name, p.name) },
+         { kernel := carry, mats := [("ta", "ta"), ("tb", "tb"), ("out", "carry")] },
+         { kernel := k, mats := k.mats.map fun p => (p.name, p.name) }]
+        [("out", (Mat.ofFn t (h * 2) fun i j => ((refs[j / 2]!)[i]!).2[j % 2]!).data)] }
+
+
 def examples : List Example :=
   [exVadd, exAxpy, exRelu2d, exClamp, exOuter, exTranspose, exDiff, exMatmul, exRowStats,
    exRowSoftmax, exSoftmaxLoop, exLayerNorm, exSqErr, exLinearBiasRelu, exAttention,
    exRmsnorm, exRope, exCausalAttention, exSwiglu, exAddMat, exScaleMat, exAddRow, exGelu,
-   exCausalConv, exSilu, exSoftplus, exSsmSteps, exScanChunk, exScanExcl, exScanFix, exAddMulRow, exMulCol]
+   exCausalConv, exSilu, exSoftplus, exSsmSteps, exScanChunk, exScanExcl, exScanFix, exAddMulRow, exMulCol,
+   exL2norm, exSigmoidMul, exDeltaGates, exDeltaChunk, exDeltaCarry, exDeltaFix]
 
 -- At build time: one non-trivial seed of every example agrees with its reference.
 #guard examples.all fun e => match e.gen 5 with
