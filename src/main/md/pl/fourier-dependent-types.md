@@ -17,6 +17,7 @@
 - [5. What it does not do](#s5)
 - [6. Other bridges between Fourier and types](#s6)
 - [7. Open questions](#s7)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
@@ -158,6 +159,12 @@ These are older than the `append` trick, and most of them run through *linear* l
 2. A whole program has many index equations. Together they define one subgroup, and its cut ranks would measure how much index information passes between two halves of the program. Is that number useful, for instance for separate compilation or for sharded tensor programs?
 3. `append` and `zip` are Fourier duals as constraints. Is there a duality between the *functions*, or only between their types?
 4. Is there a useful transform for multiplicative indices such as `reshape`, using characters of a multiplicative group instead?
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.6 (Anthropic), used through Claude Code, was used extensively to write the Lean code and to draft this page, at the author's direction; the commits record this. Lean checks the proofs; the prose around them is not machine-checked. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

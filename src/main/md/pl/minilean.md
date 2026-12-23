@@ -22,6 +22,7 @@
 - [6. The DSL](#s6)
 - [7. What the kernel refuses](#s7)
 - [8. The companion, and what comes next](#s8)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
@@ -384,6 +385,12 @@ rebuilds the two environments separately and requires the prelude's `two_mul_sum
 3. **[Validating MiniLean](minilean-validation.md)** plans the way from today's pinned tests to a proof that everything MiniLean accepts is true, phase by phase, with Lean 4's verified kernels as the comparison.
 4. **[No Magic, Top Down](minilean-paper.pdf)** (PDF) is the paper version: the theorem and its nine lemmas as line-by-line calculations, then each layer below as equations and inference rules, every one linked to its line of Lean.
 5. **Later, perhaps:** translate Lean's own proof term into MiniLean and check it there. That would mean handling numerals, instances and `Nat.brecOn`, so it is a project of its own.
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to write MiniLean and to draft and revise this page, at the author's direction; the commits record this. MiniLean's kernel checks the proofs; the prose around them is not machine-checked. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

@@ -50,6 +50,7 @@
 - [19. November 21–27, 2026: a shorter RH proof, and circuit lower bounds](#s19)
 - [20. November 28 – December 8, 2026: ERH, Ramanujan–Petersson, an exotic 4-sphere, resolution in characteristic p, and abc (updated Dec 16)](#s20)
 - [21. December 11–15, 2026: OpenAI's Schanuel, abc and ERH release, and how it compares with Alpöge's](#s21)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
@@ -959,6 +960,12 @@ On Dec 12 OpenAI added 12 manuscripts in three result families to its [math repo
 - **Against Masullo.** This is a different object: Masullo's has Frobenius isomorphisms around roots of unity on a q-line; this one has no legs and imposes Frobenius only mod p. The q = e^w link to Bulka above does not carry over to it.
 
 So there are now three public candidates: Alpöge's "absolute shtuki" (credited to Scholze; no manuscript, but a definition extracted from his Lean by ULAM.AI), OpenAI's arithmetic tensor geometry, and Masullo's provisional shtukas over Spec ℤ. The first two now look like one tensor core seen from two labs. Only Masullo's is written down by its author, and it is not in Lean.
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to draft and revise this page, at the author's direction; the commits record this. The text is not machine-checked; the sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

@@ -174,6 +174,10 @@ The vocalic ṛ, written 𑀋 in the Brāhmī font, lives on in Eke as `x` for �
 
 ---
 
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Sonnet 4.6 and Opus 5.5 (Anthropic), used through Claude Code, were used extensively to draft and revise this page, at the author's direction; the commits record this. The sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
+
 ## References
 
 1. Pillai, Karan Damodaram (2023). *The Hybrid Origin of Brāhmī Script from Aramaic, Phoenician and Greek Letters.* <https://doi.org/10.5565/rev/indialogs.213>

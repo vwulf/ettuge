@@ -19,6 +19,7 @@
 - [8. Why the surreals: the simplest kept zero](#s8)
 - [9. Where this sits](#s9)
 - [10. Next](#s10)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
@@ -379,6 +380,12 @@ Mathlib's `ArchimedeanClass` and `ArchimedeanClass.stdPart` generalise "infinite
 - Read the verses from a printed edition (the *Līlāvatī* with the *Kriyākramakarī*, as for the Mādhava entry; the *Bījagaṇita* with Kṛṣṇa's commentary), and check the §§135–136 working line by line rather than from Colebrooke and Sathaye. Of the open questions this is the one that matters most: is the squaring step a rule, a shortcut, or a slip?
 - Formalise that the surreals are real closed, so that the solutions of §§135–136 are constructed in the surreals too, as they already are in the hyperreals.
 - Formalise Sathaye's idempotent reading, and show which of the rules it keeps.
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to write the Lean development and to draft and revise this page, at the author's direction; the commits record this. Lean checks the proofs. The readings of the verses and the prose are interpretation, which Lean does not check. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

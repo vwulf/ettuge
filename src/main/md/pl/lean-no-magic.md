@@ -23,6 +23,7 @@
 - [6. Who checks the checker](#s6)
   - [6.1 Sidebar: why Lean is not ZFC, and where the extra cardinals come from](#s6-1)
 - [7. No magic](#s7)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
@@ -547,6 +548,12 @@ Followed all the way down, "Lean proved 1 + 2 + ⋯ + n = n(n + 1)/2" unpacks in
 Every layer is math, described in a way a machine can check. The tactics, the elaborator, the editor and the AI that may have written the proof all sit *outside* this chain. They can make finding a proof easier or harder, but they cannot make a false proof pass. What is left to trust is set theory, a small amount of code checked several independent ways, and your own reading of the statement. That is less than a paper proof asks you to trust.
 
 To see each of these layers as running code, follow the same proof through [MiniLean](minilean.md) and its companion, [No Magic, implemented](https://vwulf.github.io/ettuge/FP/minilean-literate/).
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to write the Lean code and to draft and revise this page, at the author's direction; the commits record this. Lean checks the proofs; the prose around them is not machine-checked. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

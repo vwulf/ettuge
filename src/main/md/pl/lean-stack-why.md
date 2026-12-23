@@ -260,6 +260,10 @@ The choice has costs, and they are part of the motivation too:
 - **Specifications still need a human.** A proof checker cannot tell whether a statement says what was meant. That review is the expensive part, and it is what the [checkpoint plugin](#checkpoints) is for.
 - **A trusted compiler.** Lean's compiler and the C compiler are trusted, which is the gap Rattle would close for a host.
 
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to draft and revise this page, and to write the packages it describes, at the author's direction; the commits record this. The text is not machine-checked; the sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
+
 ## Sources {#sources}
 
 - [The Lean Theorem Prover: Design, Evolution, and Impact](https://leodemoura.github.io/static/floc26/) (de Moura, FLoC 2026): Mathlib and installation figures, industry and AI users
