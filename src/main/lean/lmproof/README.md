@@ -15,6 +15,7 @@ in Lean and checked, starting on CPU.
 | LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
 | The decoder over any tensor backend | `LMProof.Lower` | `Ops m T` with the kernels as the reference instance; `Lower.forward` equals the tape's logits bit for bit (`lmproof-model`). On libtorch: [`lmproof-torch`](../lmproof-torch); on XLA: [`lmproof-jax`](../lmproof-jax); as tileproof kernels: [`lmproof-tile`](../lmproof-tile). Shared check helpers: `LMProof.BackendCheck` |
 | Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
+| Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -387,3 +388,44 @@ All 100 questions (399 choices), 12 minutes on the cloud container's 4 cores:
 
 These are 100 questions, not the full 2,376-question test split, so they are a
 check of the harness, not a benchmark score for SmolLM2.
+
+## Mixture of experts (Roadmap 6, A3)
+
+`LMProof.Moe` is a Mixtral-style sparse MoE layer in place of the decoder's MLP:
+
+* **Routing**: the softmax of the router logits over all `E` experts, the top
+  `k`, divided by their sum (Hugging Face's `MixtralTopKRouter`).
+* **Dispatch and combine** (`dispatch`): each expert in turn gathers the rows
+  routed to it, runs its SwiGLU MLP once on all of them, and adds each output
+  times its row's weight back into the row (as `MixtralExperts` does with
+  `index_add_`).
+* **Load-balancing loss** (`auxLoss`): Switch Transformer's
+  `E · Σₑ fₑ · Pₑ`, over the router logits of every layer, as Mixtral computes it.
+
+`dispatch_eq_dense` proves that dispatch then combine equals the dense mixture,
+every expert on every row weighted by its routing weight or `0`, for any row
+type with an addition whose unit is the zero vector, any scalar action with
+`0 • v = 0`, and any expert that works row by row. Standard axioms only (pinned
+with `#guard_msgs`). On `Float`, `0 · y` can be `-0` or `NaN`, so there the
+equality is tested: `lmproof-moe` compares the two on 40 random layers (2 to 8
+experts, top 1 to 4), bit for bit.
+
+The checkpoint is [TinyMixtral-4x248M-MoE](https://huggingface.co/Isotonic/TinyMixtral-4x248M-MoE)
+(Apache 2.0; 12 layers, 4 experts, top 2, 2.8 GB of float32), fetched at a
+pinned revision by `scripts/fetch-tinymixtral.sh`. `scripts/make-moe-fixtures.py`
+records Hugging Face's `MixtralForCausalLM` in float64 into
+`test/tinymixtral.safetensors`, with its float32 casts in RMSNorm, RoPE and the
+router's softmax removed and the experts run eagerly. Results (12 tokens):
+
+| Check | vs PyTorch float64 |
+| --- | --- |
+| router logits, every layer | 2.5e-15 relative |
+| experts chosen, every row of every layer | the same |
+| routing weights | 6.3e-15 |
+| logits (466 vocabulary entries), log-sum-exp | 2.7e-15 relative, 1.6e-14 |
+| load-balancing loss (2.362618) | equal; 5.9e-8 from Hugging Face's own float32 value |
+| greedy continuation, whole sequence recomputed | the same 12 tokens (CI checks the first 4) |
+
+A forward pass over 12 tokens takes about 20 s on one core. Gradients and
+training for MoE, and the layer on torchproof, jaxproof and tileproof, come next.
+
