@@ -4,6 +4,7 @@ import LMProof.BertLower
 import LMProof.VitLower
 import LMProof.MambaLower
 import LMProof.Qwen35Lower
+import LMProof.DitLower
 import TorchProof
 
 /-!
@@ -306,5 +307,36 @@ instance deltaOps : DeltaOps IO Tensor where
     Tensor.mul x (← Ops.rsqrt (← Tensor.add ss eps))
   sigmoidMul x g := do Tensor.mul x (← Ops.sigmoid g)
   delta n kH vH dk dv q k v a b aLog dtB := gatedDelta n kH vH dk dv q k v a b aLog dtB
+
+/-! ## Stable Diffusion 3's transformer (A10) -/
+
+/-- `Lower.DitOps` on libtorch: `layer_norm` with no weights then
+`· (1 + scale) + shift` by broadcasting, the gated residual by broadcasting,
+and `gelu(approximate="tanh")`. -/
+instance ditOps : DitOps IO Tensor where
+  modulate _ d x s sh := do
+    let ln ← Ops.layer_norm x #[i64 d] none none 1e-6 false
+    Tensor.add (← Tensor.mul ln (← Ops.add_scalar s 1)) sh
+  gated _ _ x g y := do Tensor.add x (← Tensor.mul g y)
+  geluTanh x := Ops.gelu x "tanh"
+
+/-- A DiT's weights as Float64 tensors in `Lower.ditSpecs` shapes, requiring
+gradients if asked. -/
+def ditParams (c : LMProof.Dit.Config) (w : String → FloatArray) (grad := false) :
+    IO (Std.HashMap String Tensor) := do
+  let mut ts : Std.HashMap String Tensor := {}
+  for (nm, shape) in ditSpecs c do
+    let t ← ofArr (w nm) shape.toArray
+    ts := ts.insert nm (← if grad then t.setRequiresGrad true else pure t)
+  return ts
+
+/-- `Lower.forwardDit` on libtorch for a square `H × H` latent and host inputs:
+the latent as `(C·H·H/p) × p`, the timestep's embedding made on the host. -/
+def ditVelocity (c : LMProof.Dit.Config) (ts : Std.HashMap String Tensor) (H : Nat) (x : FloatArray) (t : Float)
+    (ctx pooled : FloatArray) : IO Tensor := do
+  let z ← ofArr ⟨#[0]⟩ #[1]
+  let m := ctx.size / c.jointDim
+  Lower.forwardDit c (fun nm => ts.getD nm z) H H m (← ofArr x #[c.inC * H * (H / c.patch), c.patch])
+    (← ofArr (LMProof.Dit.timestepEmb t) #[1, 256]) (← ofArr ctx #[m, c.jointDim]) (← ofArr pooled #[1, c.pooledDim])
 
 end LMProof.Torch

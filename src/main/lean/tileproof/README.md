@@ -173,6 +173,10 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   dimension of 1. The farm's `deltaFix` case runs all three against the
   token-by-token recurrence (4.4e-16, Triton the same). `lmproof-tile` runs
   Qwen3.5-0.8B's first four layers with them.
+- `TileProof/Dit.lean`: what the diffusion transformer adds. `modulate`
+  (adaLN: a LayerNorm with no weights, then `· (1 + scale) + shift` from
+  rows) and `geluTanh` (`tanh z = 1 − 2/(e^{2z} + 1)`, as the IR has `exp`).
+  `lmproof-tile` runs Stable Diffusion 3's transformer with them.
 - `TileProof/Examples.lean`, `TileProof/Farm.lean`: the example farm, fifteen
   small kernels, one idea each (vector add, a 2-D grid, broadcasting, transpose,
   shifted loads, matmul, row reductions, softmax in one block and across blocks,

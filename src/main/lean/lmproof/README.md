@@ -22,8 +22,7 @@ in Lean and checked, starting on CPU.
 | CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip`, `LMProof.ClipLower` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
 | Mamba (Roadmap 6, A8): selective state space, causal convolution, constant-state decoding | `LMProof.Mamba` | the parallel (divide and conquer) scan equals the sequential recurrence, **proved** over any commutative semiring (`scanDC_states`, from `comb_assoc`); tested (`lmproof-mamba`): exact on integers, 1e-15 on Float, and Mamba-130M's logits match PyTorch float64 to 1e-14 with both scans, token-by-token decoding bit for bit, 8 greedy tokens the same |
 | Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers`; lowered to libtorch, XLA and tileproof (chunked kernels), its first 4 layers within 2.2e-15 of PyTorch on each |
-| Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers` |
-| Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32 |
+| Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32; on libtorch, XLA and tileproof (`LMProof.DitLower`) to 1e-14, and trained on libtorch's autograd |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -880,5 +879,36 @@ script patches it to float64.
 | random 3-layer SD3 transformer: velocity, 4 guided Euler steps, loss at σ = 0.3 | 8.5e-16, 8.2e-15, 7.3e-16 relative |
 | tiny-sd3-pipe's transformer: the same | 4.4e-16, 5.3e-16, 6.4e-16 |
 
-Not done yet: training the velocity field (the loss is checked, its gradient
-is not), and a VAE to turn latents into pixels.
+### DiT on the three frameworks
+
+`LMProof.DitLower` writes `Dit.forward` and `Dit.guided` once over `Ops`,
+`EncOps` (`bias`, `attentionBi`), `MlaOps` (`narrow`, `transpose`),
+`VitOps`, `MambaOps.silu`, and three more operations, `DitOps`: `modulate`
+(adaLN), `gated` (the gated residual) and `geluTanh`. Patches, the position
+crop and the two halves of the joint attention are gathers and views. The
+timestep's embedding is made on the host, and the sampler stays there:
+`Dit.sampleM`, the sampler with the backend's field in `IO`, is `Dit.sample`
+when the field is pure (`sampleM_pure`). The reference instance is
+`Dit.forward` bit for bit (`lmproof-dit`).
+
+| Backend | `DitOps` | random 3-layer SD3: velocity, 4 guided steps, loss | tiny-sd3-pipe: the same |
+| --- | --- | --- | --- |
+| lmproof (reference instance) | `Dit.modulate`, `Dit.gated` | bit for bit | bit for bit |
+| libtorch | `layer_norm` with no weights, broadcasts, `gelu(approximate="tanh")` | 8.5e-16, 6.6e-15, 2.9e-16 | 3.5e-16, 3.3e-16, 6.4e-16 |
+| XLA | `reduce`, `rsqrt`, StableHLO's `tanh` | 8.5e-16, 6.9e-15, 2.9e-16 | 4.4e-16, 4.0e-16, 6.4e-16 |
+| tileproof | `TileProof.Dit.modulate`, `Ssm.addMulRow`, `TileProof.Dit.geluTanh` | 8.5e-16, 7.8e-15, 5.8e-16 | 4.4e-16, 4.0e-16, 6.4e-16 (2.3 s for both) |
+
+All against diffusers float64, relative.
+
+**Training the field, on libtorch's autograd** (`lmproof-torch-check`). The
+lowering keeps torch's graph, so `backward` on the flow-matching loss gives
+every weight's gradient. On the random 3-layer model at the usual scale (the
+fixture's weights over 4), 4 latents at noise levels 0.2 to 0.8: the
+gradient matches 5-point finite differences of the Lean `Dit.forward` to
+8.8e-12 (24 weights over every kind of tensor, relative to the largest), and
+100 steps of SGD take the loss from 1.03 to 0.30. This checks training on one
+framework; lmproof has no gradient of its own for the DiT (no VJPs written,
+unlike A1).
+
+Not done yet: a VAE to turn latents into pixels, and gradients on XLA and
+tileproof.

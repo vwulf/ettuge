@@ -2,6 +2,7 @@ import LMProof.Dit
 import LMProof.Check
 import LMProof.Safetensors
 import LMProof.BackendCheck
+import LMProof.DitLower
 
 /-!
 `lmproof-dit`: Stable Diffusion 3's transformer and the flow-matching sampler
@@ -18,24 +19,18 @@ import LMProof.BackendCheck
    loss at `σ = 0.3`.
 4. **hf-internal-testing/tiny-sd3-pipe**'s transformer (`.lake/sd3tiny`, from
    `scripts/fetch-sd3tiny.sh`): the same three.
+5. **The lowering**: `Lower.forwardDit` and `Lower.guidedDit` on the
+   reference instances are `Dit.forward` and `Dit.guided`, bit for bit.
 -/
 
 open LMProof LMProof.Check LMProof.Dit
-open LMProof.BackendCheck (relDiff)
+open LMProof.BackendCheck
 open LMProof.Model (sci)
 
-def loadWeights (c : Dit.Config) (path : System.FilePath) : IO (String → FloatArray) := do
-  let file ← Safetensors.load path
-  for (nm, shape) in c.specs do
-    match file.get? nm with
-    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-    | none => throw (IO.userError s!"{path}: missing {nm}")
-  return fun nm => ((file.get? nm).map (·.data)).getD .empty
-
-/-- The three checks on one model against the fixture's `name.*` entries:
-velocity, guided sample, loss (relative). -/
-def checkModel (c : Dit.Config) (w : String → FloatArray) (fx : Safetensors.File) (name : String) (H : Nat) :
-    IO (Float × Float × Float) := do
+/-- The lowering (`Lower.forwardDit`, `Lower.guidedDit` on the reference
+instances) against `Dit.forward` and `Dit.guided`: the largest absolute
+difference, which must be 0. -/
+def lowerDiff (c : Dit.Config) (w : String → FloatArray) (fx : Safetensors.File) (name : String) (H : Nat) : Float :=
   let get := fun k => ((fx.get? s!"{name}.{k}").map (·.data)).getD .empty
   let x := get "x"
   let ctx := get "ctx"
@@ -45,13 +40,14 @@ def checkModel (c : Dit.Config) (w : String → FloatArray) (fx : Safetensors.Fi
   let ctxC : FloatArray := ⟨ctx.data.extract half ctx.size⟩
   let pU : FloatArray := ⟨pooled.data.extract 0 c.pooledDim⟩
   let pC : FloatArray := ⟨pooled.data.extract c.pooledDim (2 * c.pooledDim)⟩
-  let sig := (get "sigmas").data.toList
-  let ts := (get "timesteps").data
-  let v0 := forward c w H H x ts[0]! ctxC pC
-  let s := sampleF (guided c w H H 3.0 ts ctxU pU ctxC pC) x sig
-  let loss := fmLoss (fun xs => forward c w H H xs (0.3 * 1000) ctxC pC) (get "x0") (get "eps") 0.3
-  let want := (get "loss")[0]!
-  return (relDiff v0 (get "v0"), relDiff s (get "sample"), (loss - want).abs / want.abs)
+  let t := (get "timesteps")[1]!
+  let m := half / c.jointDim
+  let d (a b : FloatArray) : Float :=
+    if a.size != b.size then 1e300 else
+      (Array.range a.size).foldl (fun acc i => max acc (a[i]! - b[i]!).abs) 0
+  let v := Lower.referenceDitForward c w H H x t ctxC pC
+  let g := Lower.guidedDit (m := Id) c w H H m 3.0 x (timestepEmb t) ctxU pU ctxC pC
+  max (d v (forward c w H H x t ctxC pC)) (d g (guided c w H H 3.0 #[t] ctxU pU ctxC pC 0 x))
 
 def main : IO UInt32 := do
   let mut failures := 0
@@ -73,22 +69,23 @@ def main : IO UInt32 := do
     worstExact := max worstExact (relDiff (sampleF field e s.toList) x0)
   IO.println s!"the sampler along the exact field ε − x₀, from noise, schedules of 1 to 8 steps: x₀ to {sci worstExact} (relative; exact over rings, sample_exact_to_data)"
   if !(worstExact < 1e-14) then IO.println "FAIL: exact field"; failures := failures + 1
-  -- 3: a random 3-layer transformer.
-  let cR : Dit.Config := { patch := 2, inC := 4, outC := 4, nLayers := 3, nHeads := 2, headDim := 8,
-                           jointDim := 12, pooledDim := 10, posMax := 12 }
-  let wR ← loadWeights cR "test/sd3-random.safetensors"
+  -- 3, 4: a random 3-layer transformer and tiny-sd3-pipe, against diffusers.
   let t0 ← IO.monoMsNow
-  let (eV, eSm, eL) ← checkModel cR wR fx "random" 8
-  IO.println s!"a random 3-layer SD3 transformer vs diffusers float64: velocity {sci eV}, 4 guided Euler steps {sci eSm}, flow-matching loss {sci eL} (relative); {(← IO.monoMsNow) - t0} ms"
-  if !(eV < 1e-12 && eSm < 1e-12 && eL < 1e-12) then IO.println "FAIL: random SD3"; failures := failures + 1
-  -- 4: tiny-sd3-pipe.
-  let dir := ".lake/sd3tiny"
-  if ← System.FilePath.pathExists s!"{dir}/diffusion_pytorch_model.safetensors" then
-    let c ← Dit.loadConfig s!"{dir}/config.json"
-    let w ← loadWeights c s!"{dir}/diffusion_pytorch_model.safetensors"
-    let (eV, eSm, eL) ← checkModel c w fx "tiny" 8
-    IO.println s!"hf-internal-testing/tiny-sd3-pipe's transformer vs diffusers float64: velocity {sci eV}, 4 guided Euler steps {sci eSm}, flow-matching loss {sci eL} (relative)"
-    if !(eV < 1e-12 && eSm < 1e-12 && eL < 1e-12) then IO.println "FAIL: tiny-sd3-pipe"; failures := failures + 1
-  else IO.println "tiny-sd3-pipe: skipped (run scripts/fetch-sd3tiny.sh to fetch it)"
+  for (what, eV, eSm, eL) in ← ditModels "." fun c w => pure (ditReference c fun nm => w.getD nm .empty) do
+    IO.println s!"{what} vs diffusers float64: velocity {sci eV}, 4 guided Euler steps {sci eSm}, flow-matching loss {sci eL} (relative)"
+    if !(eV < 1e-12 && eSm < 1e-12 && eL < 1e-12) then IO.println s!"FAIL: {what}"; failures := failures + 1
+  IO.println s!"  ({(← IO.monoMsNow) - t0} ms)"
+  if !(← System.FilePath.pathExists ".lake/sd3tiny/diffusion_pytorch_model.safetensors") then
+    IO.println "tiny-sd3-pipe: skipped (run scripts/fetch-sd3tiny.sh to fetch it)"
+  -- 5: the lowering on the reference instances is the model, bit for bit.
+  let cR := ditRandomConfig
+  let wR ← ditWeights cR "test/sd3-random.safetensors"
+  let mut dL := lowerDiff cR (fun nm => wR.getD nm .empty) fx "random" 8
+  if ← System.FilePath.pathExists ".lake/sd3tiny/diffusion_pytorch_model.safetensors" then
+    let c ← Dit.loadConfig ".lake/sd3tiny/config.json"
+    let w ← ditWeights c ".lake/sd3tiny/diffusion_pytorch_model.safetensors"
+    dL := max dL (lowerDiff c (fun nm => w.getD nm .empty) fx "tiny" 8)
+  IO.println s!"the lowering (Lower.forwardDit, Lower.guidedDit) on the reference instances vs Dit.forward, Dit.guided: largest difference {dL} (must be 0)"
+  if dL != 0 then IO.println "FAIL: lowering"; failures := failures + 1
   if failures == 0 then IO.println "all DiT checks pass" else IO.println s!"{failures} failures"
   return if failures == 0 then 0 else 1

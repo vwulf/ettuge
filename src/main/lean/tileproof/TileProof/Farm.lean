@@ -4,6 +4,7 @@ import TileProof.Decoder
 import TileProof.Encoder
 import TileProof.Ssm
 import TileProof.Delta
+import TileProof.Dit
 import TileProof.Triton
 
 /-!
@@ -773,13 +774,52 @@ def exDeltaFix : Example :=
          { kernel := k, mats := k.mats.map fun p => (p.name, p.name) }]
         [("out", (Mat.ofFn t (h * 2) fun i j => ((refs[j / 2]!)[i]!).2[j % 2]!).data)] }
 
+def exModulate : Example :=
+  let k := Dit.modulate 16 64
+  { name := "modulate", kernel := k, source := Dit.modulate.source
+    shows := "adaLN: a LayerNorm with no weights, then `· (1 + scale) + shift` from rows"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (d, g) := size s g 64
+      let (x, g) := randMat g n d
+      let (sc, g) := randMat g 1 d
+      let (sh, _) := randMat g 1 d
+      let eps := 1e-6
+      let df := d.toFloat
+      let ref := Mat.ofFn n d fun i j =>
+        let mean := (sumCols x fun l => x.read i l) / df
+        let var := (sumCols x fun l => (x.read i l - mean) * (x.read i l - mean)) / df
+        (x.read i j - mean) / Float.sqrt (var + eps) * (1 + sc.read 0 j) + sh.read 0 j
+      Case.build "modulate" (label s [("N", n), ("D", d)])
+        [("x", x), ("scale", sc), ("shift", sh), ("out", Mat.zeros n d)]
+        (launch1 k [("invD", 1 / df), ("eps", eps)]) [("out", ref.data)] }
+
+def exGeluTanh : Example :=
+  let k := Dit.geluTanh 16 16
+  { name := "geluTanh", kernel := k, source := Dit.geluTanh.source
+    shows := "the tanh GELU, `tanh` from `exp`"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 50
+      let (m, g) := size s g 50
+      let (x0, _) := randMat g n m
+      let x := Mat.ofFn n m fun i j => 4 * x0.read i j
+      let kb := 1.41421356237309504880 * 1.12837916709551257390 * 0.5
+      let ref := Mat.ofFn n m fun i j =>
+        let v := x.read i j
+        0.5 * v * (1 + Float.tanh (kb * (v + 0.044715 * (v * v * v))))
+      Case.build "geluTanh" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n m)]
+        (launch1 k [("k", kb), ("c", 0.044715)]) [("out", ref.data)] }
+
 
 def examples : List Example :=
   [exVadd, exAxpy, exRelu2d, exClamp, exOuter, exTranspose, exDiff, exMatmul, exRowStats,
    exRowSoftmax, exSoftmaxLoop, exLayerNorm, exSqErr, exLinearBiasRelu, exAttention,
    exRmsnorm, exRope, exCausalAttention, exSwiglu, exAddMat, exScaleMat, exAddRow, exGelu,
    exCausalConv, exSilu, exSoftplus, exSsmSteps, exScanChunk, exScanExcl, exScanFix, exAddMulRow, exMulCol,
-   exL2norm, exSigmoidMul, exDeltaGates, exDeltaChunk, exDeltaCarry, exDeltaFix]
+   exL2norm, exSigmoidMul, exDeltaGates, exDeltaChunk, exDeltaCarry, exDeltaFix,
+   exModulate, exGeluTanh]
 
 -- At build time: one non-trivial seed of every example agrees with its reference.
 #guard examples.all fun e => match e.gen 5 with
