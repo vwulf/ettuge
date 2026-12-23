@@ -1,0 +1,14 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "lmproof",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../lmproof",
+   "copy": false,
+   "configFile": "lakefile.lean"}],
+ "name": "«lmproof-jax»",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

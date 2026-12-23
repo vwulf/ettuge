@@ -19,6 +19,7 @@ import TileProof.AttentionHlo
 import TileProof.SoftmaxModel
 import TileProof.BlockExact
 import TileProof.Examples
+import TileProof.Decoder
 import TileProof.Block
 import TileProof.Case
 import TileProof.Check
