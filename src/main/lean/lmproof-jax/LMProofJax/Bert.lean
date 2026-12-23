@@ -23,9 +23,7 @@ namespace LMProof.Jax
 
 open LMProof LMProof.Model
 
-def noGradBert (v : Val) : B Val := do
-  record v (.noGrad "BERT") []
-  return v
+def noGradBert : Val → B Val := noGradAs "BERT"
 
 instance encOps : Lower.EncOps B Val where
   bias rows o x b := do noGradBert (← add x (← bcast b [1] [rows, o]))

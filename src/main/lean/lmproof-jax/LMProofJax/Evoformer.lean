@@ -17,9 +17,7 @@ namespace LMProof.Jax
 
 open LMProof LMProof.Model
 
-def noGradEvo (v : Val) : B Val := do
-  record v (.noGrad "Evoformer") []
-  return v
+def noGradEvo : Val → B Val := noGradAs "Evoformer"
 
 instance evoOps : Lower.EvoOps B Val where
   mul a b := do noGradEvo (← Jax.mul a b)
@@ -46,9 +44,8 @@ instance evoOps : Lower.EvoOps B Val where
 def evoFwd : BackendCheck.EvoFwd := fun ws n s z => do
   let c := Evoformer.esmfold
   let outs ← run do
-    let mut vs : Std.HashMap String Val := {}
-    for (nm, shape, v) in ws do vs := vs.insert nm (← arg shape v)
-    let (s2, z2) ← Lower.blockEvo c (fun nm => vs.getD nm default) n (← arg [n, c.seqDim] s) (← arg [n * n, c.pairDim] z)
+    let wv ← argsOf ws
+    let (s2, z2) ← Lower.blockEvo c wv n (← arg [n, c.seqDim] s) (← arg [n * n, c.pairDim] z)
     return [s2, z2]
   return (outs.getD 0 .empty, outs.getD 1 .empty)
 

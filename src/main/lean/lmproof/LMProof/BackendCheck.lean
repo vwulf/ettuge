@@ -37,6 +37,20 @@ def relDiff (a b : FloatArray) : Float := Id.run do
     m := max m (Float.abs b[i]!)
   return if a.size == b.size then d / m else 1e300
 
+/-- A checkpoint's tensors by name, checked against `specs` (every name, with its shape). -/
+def weightMap (path : System.FilePath) (specs : Array (String × List Nat))
+    (keep : String → Bool := fun _ => true) : IO (Std.HashMap String FloatArray) := do
+  let w ← Safetensors.loadWeights path specs (keep := keep)
+  return specs.foldl (fun m (nm, _) => m.insert nm (w nm)) {}
+
+/-- Weights as `(name, shape, data)`, in the order of `specs`: what a backend's prepared program takes. -/
+def prepared (specs : Array (String × List Nat)) (w : String → FloatArray) : Array (String × List Nat × FloatArray) :=
+  specs.map fun (nm, shape) => (nm, shape, w nm)
+
+/-- A prepared weight by name, or an empty array. -/
+def lookup (ws : Array (String × List Nat × FloatArray)) (nm : String) : FloatArray :=
+  ((ws.find? (·.1 == nm)).map (·.2.2)).getD .empty
+
 /-- A small model: `nKv` key/value heads for 4 query heads. -/
 def tiny (nKv : Nat) (tied : Bool) : Config :=
   { vocab := 37, dModel := 16, nLayers := 2, nHeads := 4, nKv, headDim := 4, ffn := 24,
@@ -55,23 +69,33 @@ def randParams (c : Config) (seed : Nat) : Params := Id.run do
     out := out.push a
   return out
 
-/-- A small Mixtral: `experts` experts of width 24, top `k`, on `tiny nKv`, with
-random weights by Hugging Face name (norms near 1, routers wide enough that
-rows prefer different experts). -/
-def tinyMoe (nKv experts k seed : Nat) : Moe.Config × Std.HashMap String FloatArray := Id.run do
-  let c : Moe.Config := { base := tiny nKv false, experts, topK := k, auxCoef := 0.02 }
-  let mut g : Rng := ⟨seed.toUInt64 * 104729 + 7⟩
+/-- Seeded random weights for `specs`: entry `t` of tensor `name` is
+`init name u` for the next uniform `u ∈ [0, 1)` of one stream started at `g`. -/
+def randWeights (specs : Array (String × List Nat)) (g : Rng) (init : String → Float → Float) :
+    Std.HashMap String FloatArray := Id.run do
+  let mut g := g
   let mut w : Std.HashMap String FloatArray := {}
-  for (name, shape) in c.specs do
-    let norm := name.endsWith "norm.weight"
-    let s := if (name.splitOn "gate.weight").length > 1 then 2.0 else 0.6
+  for (name, shape) in specs do
+    let f := init name
     let mut a := FloatArray.emptyWithCapacity (numel shape)
     for _ in [0:numel shape] do
       let (u, g') := g.uniform
       g := g'
-      a := a.push (if norm then 0.5 + u else s * (2 * u - 1))
+      a := a.push (f u)
     w := w.insert name a
-  return (c, w)
+  return w
+
+/-- Norm scales near 1 (`0.5 + u`), everything else uniform in `[-s, s]`. -/
+def normOr (isNorm : String → Bool) (s : Float) : String → Float → Float := fun name =>
+  if isNorm name then fun u => 0.5 + u else fun u => s * (2 * u - 1)
+
+/-- A small Mixtral: `experts` experts of width 24, top `k`, on `tiny nKv`, with
+random weights by Hugging Face name (norms near 1, routers wide enough that
+rows prefer different experts). -/
+def tinyMoe (nKv experts k seed : Nat) : Moe.Config × Std.HashMap String FloatArray :=
+  let c : Moe.Config := { base := tiny nKv false, experts, topK := k, auxCoef := 0.02 }
+  (c, randWeights c.specs ⟨seed.toUInt64 * 104729 + 7⟩ fun name =>
+    normOr (·.endsWith "norm.weight") (if (name.splitOn "gate.weight").length > 1 then 2.0 else 0.6) name)
 
 /-- A small random DeepSeek-style MLA config (A4): one or two to three heads, with
 and without a query rank, YaRN and interleaved RoPE; a dense layer, then MoE. -/
@@ -83,19 +107,10 @@ def tinyMla (seed : Nat) : Mla.Config :=
     interleave := seed % 2 == 1, firstDense := 1, experts := 8, topK := 3, nGroup := 4, topKGroup := 2,
     moeFfn := 6, nShared := 1, routedScale := 2.5, normTopK := true }
 
-def randMlaWeights (c : Mla.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 * 7919 + 3⟩
-  let mut w : Std.HashMap String FloatArray := {}
-  for (name, shape) in c.specs do
-    let n := shape.foldl (· * ·) 1
-    let norm := name.endsWith "norm.weight"
-    let mut a := FloatArray.emptyWithCapacity n
-    for _ in [0:n] do
-      let (u, g') := g.uniform
-      g := g'
-      a := a.push (if norm then 0.5 + u else if name.endsWith "bias" then 0.2 * (2 * u - 1) else 0.7 * (2 * u - 1))
-    w := w.insert name a
-  return w
+def randMlaWeights (c : Mla.Config) (seed : Nat) : Std.HashMap String FloatArray :=
+  randWeights c.specs ⟨seed.toUInt64 * 7919 + 3⟩ fun name =>
+    if name.endsWith "norm.weight" then fun u => 0.5 + u
+    else if name.endsWith "bias" then fun u => 0.2 * (2 * u - 1) else fun u => 0.7 * (2 * u - 1)
 
 /-- A backend's MLA decoder (A4) on random models: the worst relative
 difference of its logits and router logits from `Mla.logits`. `fwd c w batch n ids`
@@ -122,13 +137,9 @@ def tinyDeepseek (dir : String) (fwd : Mla.Config → Std.HashMap String FloatAr
     IO (FloatArray × Array FloatArray)) (greedy : Nat := 12) : IO (Option (Float × Float × Float × Bool)) := do
   if !(← System.FilePath.pathExists s!"{dir}/.lake/tinydeepseek/model.safetensors") then return none
   let c ← Mla.loadConfig s!"{dir}/.lake/tinydeepseek/config.json"
-  let file ← Safetensors.load s!"{dir}/.lake/tinydeepseek/model.safetensors"
-  let mut w : Std.HashMap String FloatArray := {}
-  for (nm, _) in c.specs do
-    let some t := file.get? nm | throw (IO.userError s!"tiny DeepSeek: missing {nm}")
-    w := w.insert nm t.data
+  let w ← weightMap s!"{dir}/.lake/tinydeepseek/model.safetensors" c.specs
   let fx ← Safetensors.load s!"{dir}/test/tinydeepseek.safetensors"
-  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let get := fx.data
   let ids := (get "ids").data.map (·.toUInt64.toNat)
   let (l, rs) ← fwd c w 1 ids.size ids
   let rl := relDiff (rs.getD 0 .empty) (get "router_logits")
@@ -164,19 +175,8 @@ def tinyBert (seed : Nat) : Bert.Config :=
   let H := 1 + seed % 3
   { vocab := 41, dModel := 4 * H, nLayers := 2, nHeads := H, ffn := 20, maxPos := 16, typeVocab := 2, eps := 1e-12 }
 
-def randBertWeights (c : Bert.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 * 6151 + 11⟩
-  let mut w : Std.HashMap String FloatArray := {}
-  for (name, shape) in c.specs do
-    let n := shape.foldl (· * ·) 1
-    let ln := (name.splitOn "LayerNorm.weight").length > 1
-    let mut a := FloatArray.emptyWithCapacity n
-    for _ in [0:n] do
-      let (u, g') := g.uniform
-      g := g'
-      a := a.push (if ln then 0.5 + u else 0.8 * (2 * u - 1))
-    w := w.insert name a
-  return w
+def randBertWeights (c : Bert.Config) (seed : Nat) : Std.HashMap String FloatArray :=
+  randWeights c.specs ⟨seed.toUInt64 * 6151 + 11⟩ (normOr (fun n => (n.splitOn "LayerNorm.weight").length > 1) 0.8)
 
 /-- A backend's BERT on random models: the worst relative difference of its
 masked-LM logits from `Bert.mlmLogits`. -/
@@ -199,13 +199,9 @@ def bertTiny (dir : String) (fwd : Bert.Config → Std.HashMap String FloatArray
     IO FloatArray) : IO (Option (Float × Float × Bool)) := do
   if !(← System.FilePath.pathExists s!"{dir}/.lake/berttiny/model.safetensors") then return none
   let c ← Bert.loadConfig s!"{dir}/.lake/berttiny/config.json"
-  let file ← Safetensors.load s!"{dir}/.lake/berttiny/model.safetensors"
-  let mut w : Std.HashMap String FloatArray := {}
-  for (nm, _) in c.specs do
-    let some t := file.get? nm | throw (IO.userError s!"BERT-Tiny: missing {nm}")
-    w := w.insert nm t.data
+  let w ← weightMap s!"{dir}/.lake/berttiny/model.safetensors" c.specs
   let fx ← Safetensors.load s!"{dir}/test/berttiny.safetensors"
-  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let get := fx.data
   let ids := (get "ids").data.map (·.toUInt64.toNat)
   let n := ids.size
   let l ← fwd c w 1 n ids
@@ -235,19 +231,9 @@ def tinyVit (seed : Nat) : Vit.Config :=
     dModel := 4 * H, nLayers := 2, nHeads := H, ffn := 20, eps := 1e-12,
     labels := (Array.range 7).map toString }
 
-def randVitWeights (c : Vit.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 * 7919 + 5⟩
-  let mut w : Std.HashMap String FloatArray := {}
-  for (name, shape) in c.specs do
-    let n := shape.foldl (· * ·) 1
-    let ln := (name.splitOn "layernorm").length > 1 && (name.splitOn ".weight").length > 1
-    let mut a := FloatArray.emptyWithCapacity n
-    for _ in [0:n] do
-      let (u, g') := g.uniform
-      g := g'
-      a := a.push (if ln then 0.5 + u else 0.8 * (2 * u - 1))
-    w := w.insert name a
-  return w
+def randVitWeights (c : Vit.Config) (seed : Nat) : Std.HashMap String FloatArray :=
+  randWeights c.specs ⟨seed.toUInt64 * 7919 + 5⟩
+    (normOr (fun n => (n.splitOn "layernorm").length > 1 && (n.splitOn ".weight").length > 1) 0.8)
 
 /-- A backend's ViT on random models, two images each: the worst relative
 difference of its logits from `Vit.logits`. The pixels are `C·H·W` per image,
@@ -276,13 +262,9 @@ def vitTiny (dir : String) (fwd : Vit.Config → Std.HashMap String FloatArray �
     IO (Option (Float × Bool)) := do
   if !(← System.FilePath.pathExists s!"{dir}/.lake/vittiny/model.safetensors") then return none
   let c ← Vit.loadConfig s!"{dir}/.lake/vittiny/config.json"
-  let file ← Safetensors.load s!"{dir}/.lake/vittiny/model.safetensors"
-  let mut w : Std.HashMap String FloatArray := {}
-  for (nm, _) in c.specs do
-    let some t := file.get? nm | throw (IO.userError s!"ViT-Tiny: missing {nm}")
-    w := w.insert nm t.data
+  let w ← weightMap s!"{dir}/.lake/vittiny/model.safetensors" c.specs
   let fx ← Safetensors.load s!"{dir}/test/vittiny.safetensors"
-  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let get := fx.data
   let l ← fwd c w 1 (Vit.normalize (get "pixels"))
   let top := (Moe.topK l.data 5).map (·.1)
   return some (relDiff l (get "logits"), top.toArray == (get "top5").data.map (·.toUInt64.toNat))
@@ -301,19 +283,9 @@ def tinyClip (seed : Nat) : Clip.Config :=
     vocab := 30, maxPos := 9, imageSize := 8, patch := if seed % 2 == 0 then 4 else 2, channels := 3,
     projDim := 5, mean := #[0.4, 0.5, 0.6], std := #[0.2, 0.3, 0.25] }
 
-def randClipWeights (c : Clip.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 * 104729 + 3⟩
-  let mut w : Std.HashMap String FloatArray := {}
-  for (name, shape) in c.specs do
-    let n := shape.foldl (· * ·) 1
-    let ln := ((name.splitOn "norm").length > 1) && (name.splitOn ".weight").length > 1
-    let mut a := FloatArray.emptyWithCapacity n
-    for _ in [0:n] do
-      let (u, g') := g.uniform
-      g := g'
-      a := a.push (if ln then 0.5 + u else 0.8 * (2 * u - 1))
-    w := w.insert name a
-  return w
+def randClipWeights (c : Clip.Config) (seed : Nat) : Std.HashMap String FloatArray :=
+  randWeights c.specs ⟨seed.toUInt64 * 104729 + 3⟩
+    (normOr (fun n => (n.splitOn "norm").length > 1 && (n.splitOn ".weight").length > 1) 0.8)
 
 /-- A backend's CLIP towers on random models (two pictures, three captions of
 seven tokens): the worst relative differences of the image and text
@@ -348,13 +320,9 @@ its caption. `none` when the checkpoint is not fetched. -/
 def clipTiny (dir : String) (fwd : ClipFwd) : IO (Option (Float × Float × Float × Float × Bool)) := do
   if !(← System.FilePath.pathExists s!"{dir}/.lake/tinyclip/model.safetensors") then return none
   let c ← Clip.loadConfig s!"{dir}/.lake/tinyclip"
-  let file ← Safetensors.load s!"{dir}/.lake/tinyclip/model.safetensors"
-  let mut w : Std.HashMap String FloatArray := {}
-  for (nm, _) in c.specs do
-    let some t := file.get? nm | throw (IO.userError s!"TinyCLIP: missing {nm}")
-    w := w.insert nm t.data
+  let w ← weightMap s!"{dir}/.lake/tinyclip/model.safetensors" c.specs
   let fx ← Safetensors.load s!"{dir}/test/tinyclip.safetensors"
-  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let get := fx.data
   let ids := (get "ids").data.map (·.toUInt64.toNat)
   let lens := (get "lens").data.map (·.toUInt64.toNat)
   let n := lens[0]!
@@ -432,19 +400,10 @@ def tinyMamba (seed : Nat) : Mamba.Config :=
   { vocab := 19, dModel := 6, nLayers := 2, dInner := 8 + 2 * (seed % 3), nState := 1 + seed % 3,
     dtRank := 1 + seed % 2, convK := 2 + seed % 3, eps := 1e-5 }
 
-def randMambaWeights (c : Mamba.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 * 6151 + 11⟩
-  let mut w : Std.HashMap String FloatArray := {}
-  for (name, shape) in c.specs do
-    let n := shape.foldl (· * ·) 1
-    let norm := name.endsWith "norm.weight" || name.endsWith "norm_f.weight"
-    let mut a := FloatArray.emptyWithCapacity n
-    for _ in [0:n] do
-      let (u, g') := g.uniform
-      g := g'
-      a := a.push (if norm then 0.5 + u else if name.endsWith "A_log" then 2 * u - 1 else 0.8 * (2 * u - 1))
-    w := w.insert name a
-  return w
+def randMambaWeights (c : Mamba.Config) (seed : Nat) : Std.HashMap String FloatArray :=
+  randWeights c.specs ⟨seed.toUInt64 * 6151 + 11⟩ fun name =>
+    if name.endsWith "norm.weight" || name.endsWith "norm_f.weight" then fun u => 0.5 + u
+    else if name.endsWith "A_log" then fun u => 2 * u - 1 else fun u => 0.8 * (2 * u - 1)
 
 /-- A backend's Mamba (`ids ↦ logits`) on random models, 7 tokens each: the
 worst relative difference from `Mamba.logits`. -/
@@ -466,13 +425,9 @@ def mamba130m (dir : String) (fwd : Mamba.Config → Std.HashMap String FloatArr
     IO (Option Float) := do
   if !(← System.FilePath.pathExists s!"{dir}/.lake/mamba130m/model.safetensors") then return none
   let c ← Mamba.loadConfig s!"{dir}/.lake/mamba130m/config.json"
-  let file ← Safetensors.load s!"{dir}/.lake/mamba130m/model.safetensors"
-  let mut w : Std.HashMap String FloatArray := {}
-  for (nm, _) in c.specs do
-    let some t := file.get? nm | throw (IO.userError s!"Mamba-130M: missing {nm}")
-    w := w.insert nm t.data
+  let w ← weightMap s!"{dir}/.lake/mamba130m/model.safetensors" c.specs
   let fx ← Safetensors.load s!"{dir}/test/mamba130m.safetensors"
-  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let get := fx.data
   let ids := (get "ids").data.map (·.toUInt64.toNat)
   let cols := (get "cols").data.map (·.toUInt64.toNat)
   let l ← fwd c w ids
@@ -491,19 +446,9 @@ def tinyQwen (seed : Nat) : Qwen35.Config :=
     nHeads := 2, nKv := 1, headDim := 8, rotary := #[2, 4, 8][seed % 3]!, theta := 10000,
     kHeads := 1, vHeads := 1 + seed % 2, dk := 4, dv := 3 + seed % 2, convK := 2 + seed % 3, eps := 1e-6 }
 
-def randQwenWeights (c : Qwen35.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 * 7919 + 5⟩
-  let mut w : Std.HashMap String FloatArray := {}
-  for (name, shape) in c.specs do
-    let n := shape.foldl (· * ·) 1
-    let norm := name.endsWith "norm.weight"
-    let mut a := FloatArray.emptyWithCapacity n
-    for _ in [0:n] do
-      let (u, g') := g.uniform
-      g := g'
-      a := a.push (if norm then u - 0.5 else 0.8 * (2 * u - 1))
-    w := w.insert name a
-  return w
+def randQwenWeights (c : Qwen35.Config) (seed : Nat) : Std.HashMap String FloatArray :=
+  randWeights c.specs ⟨seed.toUInt64 * 7919 + 5⟩ fun name =>
+    if name.endsWith "norm.weight" then fun u => u - 0.5 else fun u => 0.8 * (2 * u - 1)
 
 /-- A backend's Qwen3.5 (`ids ↦ logits`, from the prepared weights
 `Lower.qwenWeights`) on random models, 7 tokens each: the worst relative
@@ -532,14 +477,9 @@ def qwen35Prefix (dir : String) (fwd : Qwen35.Config → Array (String × List N
   let c0 ← Qwen35.loadConfig s!"{dir}/.lake/qwen35/config.json"
   let c := { c0 with nLayers := layers, full := c0.full.extract 0 layers }
   let names := Std.HashSet.ofArray (c.specs.map (·.1))
-  let file ← Safetensors.load s!"{dir}/.lake/qwen35/model.safetensors" names.contains
-  let mut w : Std.HashMap String FloatArray := {}
-  for (nm, shape) in c.specs do
-    let some t := file.get? nm | throw (IO.userError s!"Qwen3.5: missing {nm}")
-    if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-    w := w.insert nm t.data
+  let w ← weightMap s!"{dir}/.lake/qwen35/model.safetensors" c.specs names.contains
   let fx ← Safetensors.load s!"{dir}/test/qwen35-{layers}layers.safetensors"
-  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let get := fx.data
   let ids := (get "ids").data.map (·.toUInt64.toNat)
   let cols := (get "cols").data.map (·.toUInt64.toNat)
   let l ← fwd c (prep c fun nm => w.getD nm .empty) ids
@@ -596,16 +536,8 @@ def ditRandomConfig : Dit.Config :=
     jointDim := 12, pooledDim := 10, posMax := 12 }
 
 /-- A diffusers SD3 transformer's weights, every one checked against `c.specs`. -/
-def ditWeights (c : Dit.Config) (path : System.FilePath) : IO (Std.HashMap String FloatArray) := do
-  let file ← Safetensors.load path
-  let mut out : Std.HashMap String FloatArray := {}
-  for (nm, shape) in c.specs do
-    match file.get? nm with
-    | some t =>
-      if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-      out := out.insert nm t.data
-    | none => throw (IO.userError s!"{path}: missing {nm}")
-  return out
+def ditWeights (c : Dit.Config) (path : System.FilePath) : IO (Std.HashMap String FloatArray) :=
+  weightMap path c.specs
 
 /-- A backend's run on the random 3-layer model and on tiny-sd3-pipe
 (`dir/.lake/sd3tiny`, if fetched), each against diffusers' float64 fixture
@@ -635,13 +567,8 @@ def fnoSmallConfig : Fno.Config :=
 
 /-- An FNO's weights from a safetensors file, every one checked against `c.specs`
 (names after `pre`). -/
-def fnoWeightsOf (c : Fno.Config) (path : System.FilePath) (pre : String := "") : IO (String → FloatArray) := do
-  let file ← Safetensors.load path
-  for (nm, shape) in c.specs do
-    match file.get? (pre ++ nm) with
-    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-    | none => throw (IO.userError s!"{path}: missing {pre ++ nm}")
-  return fun nm => ((file.get? (pre ++ nm)).map (·.data)).getD .empty
+def fnoWeightsOf (c : Fno.Config) (path : System.FilePath) (pre : String := "") : IO (String → FloatArray) :=
+  Safetensors.loadWeights path c.specs pre
 
 /-- A backend's run of the small random FNO (16 × 20) and, if fetched and
 `big`, The Well's FNO (`dir/.lake/fno`, 32 × 48), each against
@@ -649,7 +576,7 @@ neuraloperator's float64 output (`dir/test/fno.safetensors`). -/
 def fnoModels (dir : String) (prep : Fno.Config → (String → FloatArray) → Array (String × List Nat × FloatArray))
     (fwd : FnoFwd) (big : Bool := true) : IO (Array (String × Float)) := do
   let fx ← Safetensors.load s!"{dir}/test/fno.safetensors"
-  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let get := fx.data
   let c := fnoSmallConfig
   let w ← fnoWeightsOf c s!"{dir}/test/fno-random.safetensors"
   let mut out := #[("a small random FNO, 16 × 20", relDiff (← fwd c (prep c w) 16 20 (get "random.x")) (get "random.y"))]
@@ -678,15 +605,9 @@ def egnnModels (dir : String) (fwd : EgnnFwd) : IO (Array (String × Float)) := 
   let fd := s!"{dir}/.lake/egnn"
   unless ← System.FilePath.pathExists s!"{fd}/model.safetensors" do return #[]
   let c := Egnn.apholo
-  let file ← Safetensors.load s!"{fd}/model.safetensors"
-  let mut ws := #[]
-  for (nm, shape) in c.specs do
-    match file.get? nm with
-    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-                else ws := ws.push (nm, shape, t.data)
-    | none => throw (IO.userError s!"missing {nm}")
+  let ws := prepared c.specs (← Safetensors.loadWeights s!"{fd}/model.safetensors" c.specs)
   let fx ← Safetensors.load s!"{dir}/test/egnn.safetensors"
-  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let get := fx.data
   let e2 := get "edge_aa"
   let E := e2.size / 2
   let aa : Egnn.Edges := (Array.range E).map fun k => (e2[k]!.toUInt64.toNat, e2[E + k]!.toUInt64.toNat)
@@ -710,14 +631,9 @@ def evoModels (dir : String) (prep : Evoformer.Config → (String → FloatArray
   let path := s!"{dir}/.lake/esmfold/block0.safetensors"
   unless ← System.FilePath.pathExists path do return #[]
   let c := Evoformer.esmfold
-  let file ← Safetensors.load path
-  for (nm, shape) in c.specs do
-    match file.get? nm with
-    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-    | none => throw (IO.userError s!"missing {nm}")
-  let w := fun nm => ((file.get? nm).map (·.data)).getD .empty
+  let w ← Safetensors.loadWeights path c.specs
   let fx ← Safetensors.load s!"{dir}/test/evoformer.safetensors"
-  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let get := fx.data
   let (s, z) ← fwd (prep c w) 10 (get "s") (get "z")
   return #[("residue state", relDiff s (get "s_out")), ("pair state", relDiff z (get "z_out"))]
 

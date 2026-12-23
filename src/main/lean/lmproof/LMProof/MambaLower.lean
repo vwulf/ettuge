@@ -76,7 +76,7 @@ def forwardMamba (c : Mamba.Config) (w : String → T) (ids : Array Nat) : m T :
 
 instance referenceMamba : MambaOps Id FloatArray where
   conv n di K x w b := causalConv n di K x w b
-  silu x := ⟨x.data.map Mamba.silu⟩
+  silu x := ⟨x.data.map Model.silu⟩
   softplus x := ⟨x.data.map Mamba.softplus⟩
   scan n di N u dt aLog B C D := selectiveScan .seq n di N u dt aLog B C D
 

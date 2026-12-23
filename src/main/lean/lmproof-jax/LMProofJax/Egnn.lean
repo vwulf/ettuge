@@ -18,9 +18,7 @@ namespace LMProof.Jax
 
 open LMProof LMProof.Model
 
-def noGradEgnn (v : Val) : B Val := do
-  record v (.noGrad "EGNN") []
-  return v
+def noGradEgnn : Val → B Val := noGradAs "EGNN"
 
 instance egnnOps : Lower.EgnnOps B Val where
   graphNorm F x w b := do
@@ -47,9 +45,8 @@ instance egnnOps : Lower.EgnnOps B Val where
 def egnnFwd : BackendCheck.EgnnFwd := fun ws na nv xa pa xv pv aa => do
   let c := Egnn.apholo
   let outs ← run do
-    let mut vs : Std.HashMap String Val := {}
-    for (nm, shape, v) in ws do vs := vs.insert nm (← arg shape v)
-    let o ← Lower.forwardEgnn c (fun nm => vs.getD nm default) na nv (← arg [na, c.inputC] xa) (← arg [na, 3] pa)
+    let wv ← argsOf ws
+    let o ← Lower.forwardEgnn c wv na nv (← arg [na, c.inputC] xa) (← arg [na, 3] pa)
       (← arg [nv, c.inputC] xv) (← arg [nv, 3] pv) aa
     return [o.segmentation, o.posV, o.xV, o.confidence]
   return { segmentation := outs.getD 0 .empty, posV := outs.getD 1 .empty, xV := outs.getD 2 .empty,

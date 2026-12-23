@@ -1,3 +1,4 @@
+import LMProof.HfJson
 import LMProof.Kernels
 import LMProof.Hf
 import Std.Data.HashMap
@@ -171,8 +172,6 @@ structure Config where
   deriving Repr
 
 def softplus (x : Float) : Float := if x > 20 then x else Float.log (1 + Float.exp x)
-
-def silu (x : Float) : Float := x * sigmoid x
 
 /-- The scan to use for the recurrence: step by step, or `scanDC`. -/
 inductive Scan where
@@ -354,13 +353,13 @@ open Lean (Json)
 
 /-- A Mamba `config.json` (`model_type` `mamba`, RMSNorm, SiLU, conv bias, no projection biases). -/
 def config (j : Json) : Except String Config := do
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let bool (k : String) : Option Bool := (j.getObjVal? k >>= Json.getBool?).toOption
-  if (j.getObjVal? "model_type" >>= Json.getStr?).toOption != some "mamba" then throw "expected model_type mamba"
+  let nat := HfJson.nat j
+  let bool := HfJson.bool? j
+  HfJson.expectType j "mamba"
   if bool "use_bias" == some true then throw "projection biases are not supported"
   if bool "use_conv_bias" == some false then throw "a convolution without bias is not supported"
   if bool "rms_norm" == some false then throw "only RMSNorm"
-  let eps := ((j.getObjVal? "layer_norm_epsilon" >>= Json.getNum?).toOption.map (·.toFloat)).getD 1e-5
+  let eps := HfJson.numD j "layer_norm_epsilon" 1e-5
   let vocab ← nat "vocab_size"
   let dModel ← nat "hidden_size"
   let nLayers ← nat "num_hidden_layers"
@@ -370,9 +369,6 @@ def config (j : Json) : Except String Config := do
   let convK ← nat "conv_kernel"
   return { vocab, dModel, nLayers, dInner, nState, dtRank, convK, eps }
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 end LMProof.Mamba

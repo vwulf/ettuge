@@ -1,3 +1,4 @@
+import LMProof.HfJson
 import LMProof.Kernels
 import LMProof.Hf
 
@@ -360,22 +361,17 @@ open Lean (Json)
 
 /-- A `MixtralForCausalLM` `config.json`. -/
 def config (j : Json) : Except String Config := do
-  let arch ← (j.getObjVal? "architectures" >>= Json.getArr?)
-  if arch.toList.map (·.getStr?.toOption) != [some "MixtralForCausalLM"] then
-    throw "expected MixtralForCausalLM"
+  HfJson.expectArch j "MixtralForCausalLM"
   -- The attention and norms read as a Llama config does.
   let llama := j.setObjVal! "architectures" (Json.arr #["LlamaForCausalLM"])
   let base ← Hf.config llama
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let coef := ((j.getObjVal? "router_aux_loss_coef" >>= Json.getNum?).toOption.map (·.toFloat)).getD 0.02
+  let nat := HfJson.nat j
+  let coef := HfJson.numD j "router_aux_loss_coef" 0.02
   if let .ok s := j.getObjVal? "sliding_window" then
     if !s.isNull then throw s!"sliding_window {s.compress} is not supported"
   return { base, experts := ← nat "num_local_experts", topK := ← nat "num_experts_per_tok",
            auxCoef := coef }
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 end LMProof.Moe

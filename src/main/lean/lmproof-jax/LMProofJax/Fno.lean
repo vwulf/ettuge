@@ -17,9 +17,7 @@ namespace LMProof.Jax
 
 open LMProof LMProof.Model
 
-def noGradFno (v : Val) : B Val := do
-  record v (.noGrad "FNO") []
-  return v
+def noGradFno : Val → B Val := noGradAs "FNO"
 
 instance fnoOps : Lower.FnoOps B Val where
   spectral Ci Co N M m1 kc w x := do
@@ -54,10 +52,9 @@ instance fnoOps : Lower.FnoOps B Val where
 /-- `Lower.forwardFno` on XLA: one program, the weights and the input as arguments. -/
 def fnoFwd : BackendCheck.FnoFwd := fun c pw N M x => do
   let outs ← run do
-    let mut vs : Std.HashMap String Val := {}
-    for (nm, shape, v) in pw do vs := vs.insert nm (← arg shape v)
+    let wv ← argsOf pw
     let xv ← arg [N * M, c.inC] (Lower.transposeArr c.inC (N * M) x)
-    return [← Lower.forwardFno c (fun nm => vs.getD nm default) N M xv]
+    return [← Lower.forwardFno c wv N M xv]
   return outs.getD 0 .empty
 
 end LMProof.Jax

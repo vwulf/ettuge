@@ -251,7 +251,7 @@ def catCols (rows p q : Nat) (a b : FloatArray) : FloatArray := Id.run do
 
 /-- `Linear, SiLU, Linear` (`nm.0`, `nm.3`; the dropout between is off in eval). -/
 def mlp (w : String → FloatArray) (nm : String) (rows i h o : Nat) (x : FloatArray) : FloatArray :=
-  Dit.lin w s!"{nm}.3" rows o h (Bert.mapArr Dit.silu (Dit.lin w s!"{nm}.0" rows h i x))
+  Dit.lin w s!"{nm}.3" rows o h (Model.mapArr Model.silu (Dit.lin w s!"{nm}.0" rows h i x))
 
 /-- `‖row‖` of each row of a `rows × d` array: `rows × 1`. -/
 def rowNorm (rows d : Nat) (x : FloatArray) : FloatArray := Id.run do

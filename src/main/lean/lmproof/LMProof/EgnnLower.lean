@@ -37,9 +37,7 @@ variable [Monad m] [Ops m T] [EncOps m T] [MlaOps m T] [MambaOps m T] [EgnnOps m
 
 /-- `Linear, SiLU, Linear` (`nm.0`, `nm.3`). -/
 def egnnMlp (w : String → T) (nm : String) (rows i h o : Nat) (x : T) : m T := do
-  let lin (k : String) (o i : Nat) (x : T) : m T := do
-    EncOps.bias rows o (← Ops.linear rows o i (w s!"{nm}.{k}.weight") x) (w s!"{nm}.{k}.bias")
-  lin "3" o h (← MambaOps.silu (← lin "0" h i x))
+  linearB w s!"{nm}.3" rows o h (← MambaOps.silu (← linearB w s!"{nm}.0" rows h i x))
 
 /-- One `EGNNLayer`: `Egnn.egnnLayer`. -/
 def egnnConv (w : String → T) (p : String) (F Nd : Nat) (edges : Edges) (xs ps xd pd : T) : m (T × T) := do
@@ -73,7 +71,7 @@ def forwardEgnn (c : Egnn.Config) (w : String → T) (na nv : Nat) (xa pa xv pv 
   let av : Edges := (Array.range (nv * na)).map fun k => (k % na, k / na)
   let va : Edges := (Array.range (nv * na)).map fun k => (k / na, k % na)
   let inp (rows : Nat) (x : T) : m T := do
-    EncOps.bias rows F (← Ops.linear rows F c.inputC (w "input_mapping.weight") x) (w "input_mapping.bias")
+    linearB w "input_mapping" rows F c.inputC x
   let mut xa ← inp na xa
   let mut xv ← inp nv xv
   let mut pa := pa

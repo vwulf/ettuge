@@ -25,14 +25,6 @@ open LMProof LMProof.Check LMProof.Fno
 open LMProof.BackendCheck (relDiff)
 open LMProof.Model (sci Rng)
 
-def loadFno (c : Fno.Config) (path : System.FilePath) : IO (String → FloatArray) := do
-  let file ← Safetensors.load path
-  for (nm, shape) in c.specs do
-    match file.get? nm with
-    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-    | none => throw (IO.userError s!"{path}: missing {nm}")
-  return fun nm => ((file.get? nm).map (·.data)).getD .empty
-
 def smallConfig : Fno.Config :=
   { inC := 3, outC := 2, width := 8, liftC := 16, projC := 16, layers := 3, m1 := 6, m2 := 6 }
 
@@ -64,10 +56,10 @@ def bandLimited (C N M : Nat) (seed : UInt64) : FloatArray := Id.run do
 def main : IO UInt32 := do
   let mut failures := 0
   let fx ← Safetensors.load "test/fno.safetensors"
-  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let get := fx.data
   -- 1: the small random FNO.
   let c := smallConfig
-  let w ← loadFno c "test/fno-random.safetensors"
+  let w ← Safetensors.loadWeights "test/fno-random.safetensors" c.specs
   let e := relDiff (forward c w 16 20 (get "random.x")) (get "random.y")
   IO.println s!"a small random FNO (3 blocks, 8 channels, 6 × 6 modes), 16 × 20 grid, vs neuraloperator float64: {sci e} (relative)"
   if !(e < 1e-12) then IO.println "FAIL: random FNO"; failures := failures + 1
@@ -77,12 +69,7 @@ def main : IO UInt32 := do
     let cfg ← match Lean.Json.parse (← IO.FS.readFile s!"{dir}/config.json") >>= ofWell with
       | .ok c => pure c
       | .error err => throw (IO.userError err)
-    let file ← Safetensors.load s!"{dir}/model.safetensors"
-    let wt := fun nm => ((file.get? s!"model.{nm}").map (·.data)).getD .empty
-    for (nm, shape) in cfg.specs do
-      match file.get? s!"model.{nm}" with
-      | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-      | none => throw (IO.userError s!"missing model.{nm}")
+    let wt ← Safetensors.loadWeights s!"{dir}/model.safetensors" cfg.specs "model."
     let t0 ← IO.monoMsNow
     let e := relDiff (forward cfg wt 32 48 (get "trl.x")) (get "trl.y")
     IO.println s!"polymathic-ai/FNO-turbulent_radiative_layer_2D (4 blocks, 128 channels, 16 × 16 modes), 32 × 48 grid, vs neuraloperator float64: {sci e} (relative); {(← IO.monoMsNow) - t0} ms"

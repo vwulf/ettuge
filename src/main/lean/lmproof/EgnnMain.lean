@@ -48,16 +48,11 @@ def main : IO UInt32 := do
     IO.println "owkin/apholo8-egnn: skipped (run scripts/fetch-egnn.sh to fetch it)"
     return 0
   let c := apholo
-  let file ← Safetensors.load s!"{dir}/model.safetensors"
-  for (nm, shape) in c.specs do
-    match file.get? nm with
-    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-    | none => throw (IO.userError s!"missing {nm}")
-  let w := fun nm => ((file.get? nm).map (·.data)).getD .empty
+  let w ← Safetensors.loadWeights s!"{dir}/model.safetensors" c.specs
   let mut failures := 0
   let (na, nv) := (32, 8)
   let fx ← Safetensors.load "test/egnn.safetensors"
-  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let get := fx.data
   let e2 := get "edge_aa"
   let E := e2.size / 2
   let aa : Edges := (Array.range E).map fun k => (e2[k]!.toUInt64.toNat, e2[E + k]!.toUInt64.toNat)
@@ -86,8 +81,7 @@ def main : IO UInt32 := do
     if !(e < 1e-12) then IO.println s!"FAIL: equivariance of {nm}"; failures := failures + 1
   -- 3: the lowering on the reference instances.
   let r := Lower.referenceEgnnForward c w na nv xa pa xv pv aa
-  let same := fun (a b : FloatArray) => a.size == b.size && (Array.range a.size).all fun i => a[i]!.toBits == b[i]!.toBits
-  let exact := same r.segmentation o.segmentation && same r.posV o.posV && same r.xV o.xV && same r.confidence o.confidence
+  let exact := sameArr r.segmentation o.segmentation && sameArr r.posV o.posV && sameArr r.xV o.xV && sameArr r.confidence o.confidence
   IO.println s!"the lowering (Lower.forwardEgnn) on the reference instances vs Egnn.forward, bit for bit: {exact}"
   if !exact then IO.println "FAIL: the lowering"; failures := failures + 1
   if failures == 0 then IO.println "all EGNN checks pass" else IO.println s!"{failures} failures"

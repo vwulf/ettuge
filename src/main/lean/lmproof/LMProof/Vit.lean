@@ -1,3 +1,4 @@
+import LMProof.HfJson
 import LMProof.Bert
 
 /-!
@@ -205,7 +206,7 @@ def Config.seqLen (c : Config) : Nat := c.grid.N + 1
 def patchifyArr (g : Grid) (img : FloatArray) : FloatArray := ⟨g.patchify 0 img.data⟩
 
 /-- Pixels in `[0, 255]` to the model's input: `(v/255 − 0.5)/0.5`. -/
-def normalize (u8 : FloatArray) : FloatArray := Bert.mapArr (fun v => (v / 255 - 0.5) / 0.5) u8
+def normalize (u8 : FloatArray) : FloatArray := Model.mapArr (fun v => (v / 255 - 0.5) / 0.5) u8
 
 /-- The embeddings of `batch` images (`pixels`, `batch · C·H·W`, normalised):
 `(batch · n) × d` with `n = N + 1`: the class token, then each patch's
@@ -242,7 +243,7 @@ def encode (c : Config) (w : String → FloatArray) (batch : Nat) (pixels : Floa
     let v := lin "attention.attention.value" d d h
     x := ProofFormer.AD.addArr (lin "attention.output.dense" d d (Bert.attention batch n c.nHeads c.headDim q k v)) x
     let h := Bert.layerNorm c.eps rows d x (w (p ++ "layernorm_after.weight")) (w (p ++ "layernorm_after.bias"))
-    x := ProofFormer.AD.addArr (lin "output.dense" d c.ffn (Bert.mapArr Bert.gelu (lin "intermediate.dense" c.ffn d h))) x
+    x := ProofFormer.AD.addArr (lin "output.dense" d c.ffn (Model.mapArr Bert.gelu (lin "intermediate.dense" c.ffn d h))) x
   return Bert.layerNorm c.eps rows d x (w "vit.layernorm.weight") (w "vit.layernorm.bias")
 
 /-- The class token's rows of `(batch · n) × d`. -/
@@ -279,11 +280,11 @@ open Lean (Json)
 /-- A ViT `config.json` (`model_type` `vit`, `gelu`, biases on q/k/v), with
 its `id2label` names. -/
 def config (j : Json) : Except String Config := do
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let str (k : String) : Option String := (j.getObjVal? k >>= Json.getStr?).toOption
-  if str "model_type" != some "vit" then throw "expected model_type vit"
+  let nat := HfJson.nat j
+  let str := HfJson.str? j
+  HfJson.expectType j "vit"
   if (str "hidden_act").getD "gelu" != "gelu" then throw "only the erf GELU is supported"
-  let eps := ((j.getObjVal? "layer_norm_eps" >>= Json.getNum?).toOption.map (·.toFloat)).getD 1e-12
+  let eps := HfJson.numD j "layer_norm_eps" 1e-12
   let imageSize ← nat "image_size"
   let patch ← nat "patch_size"
   let channels := (nat "num_channels").toOption.getD 3
@@ -303,9 +304,6 @@ def config (j : Json) : Except String Config := do
   if c.imageSize % c.patch != 0 then throw "image_size is not a multiple of patch_size"
   return c
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 end LMProof.Vit

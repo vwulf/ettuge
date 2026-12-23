@@ -1,3 +1,4 @@
+import LMProof.HfJson
 import LMProof.DeltaNet
 import LMProof.Hf
 
@@ -59,11 +60,6 @@ def pre (i : Nat) : String := s!"model.language_model.layers.{i}."
 
 /-- Columns `c₀ … c₀ + k − 1` of a `rows × w` matrix. -/
 def cols (rows w c₀ k : Nat) (x : FloatArray) : FloatArray := Mamba.cols rows w c₀ k x
-
-def mapArr (f : Float → Float) (x : FloatArray) : FloatArray := ⟨x.data.map f⟩
-
-def zipArr (f : Float → Float → Float) (x y : FloatArray) : FloatArray :=
-  ⟨(Array.range x.size).map fun i => f x[i]! y[i]!⟩
 
 /-- RMSNorm with weight `1 + w`, on rows of width `d`. -/
 def norm1 (eps : Float) (rows d : Nat) (x w : FloatArray) : FloatArray :=
@@ -143,7 +139,7 @@ def deltaMixer (c : Config) (w : String → FloatArray) (p : String) (n : Nat) (
   let vd := c.valueDim
   let cd := c.convDim
   let qkv := matNT n cd d x (w (p ++ "in_proj_qkv.weight"))
-  let u := mapArr Mamba.silu (Mamba.causalConv n cd c.convK qkv (w (p ++ "conv1d.weight")) ⟨Array.replicate cd 0⟩)
+  let u := mapArr Model.silu (Mamba.causalConv n cd c.convK qkv (w (p ++ "conv1d.weight")) ⟨Array.replicate cd 0⟩)
   let q := mapArr (· * (1 / Float.sqrt c.dk.toFloat)) (l2normRows (n * c.kHeads) c.dk (cols n cd 0 kd u))
   let k := l2normRows (n * c.kHeads) c.dk (cols n cd kd kd u)
   let v := cols n cd (2 * kd) vd u
@@ -153,7 +149,7 @@ def deltaMixer (c : Config) (w : String → FloatArray) (p : String) (n : Nat) (
   let o := deltaHeads rule n c.kHeads c.vHeads c.dk c.dv q k v a b (w (p ++ "A_log")) (w (p ++ "dt_bias"))
   -- RMSNorm of each head (weight `w`, not `1 + w`), gated by SiLU(z).
   let normed := (rmsnormRows c.eps (n * c.vHeads) c.dv o (w (p ++ "norm.weight"))).1
-  let gated := zipArr (fun y zz => y * Mamba.silu zz) normed z
+  let gated := zipArr (fun y zz => y * Model.silu zz) normed z
   return matNT n d vd gated (w (p ++ "out_proj.weight"))
 
 /-- A gated attention layer's mixer on `n` normalised tokens. -/
@@ -229,7 +225,7 @@ def deltaMixerStep (c : Config) (w : String → FloatArray) (p : String) (x conv
   for ch in [0:cd] do
     let mut acc := 0.0
     for k in [0:K] do acc := acc + cw[ch * K + k]! * win k ch
-    u := u.push (Mamba.silu acc)
+    u := u.push (Model.silu acc)
   let mut conv' := FloatArray.emptyWithCapacity ((K - 1) * cd)
   for k in [1:K] do
     for ch in [0:cd] do conv' := conv'.push (win k ch)
@@ -252,7 +248,7 @@ def deltaMixerStep (c : Config) (w : String → FloatArray) (p : String) (x conv
     S := S.set! h S'
     o := ⟨o.data ++ oh.data⟩
   let normed := (rmsnormRows c.eps c.vHeads c.dv o (w (p ++ "norm.weight"))).1
-  let gated := zipArr (fun y zz => y * Mamba.silu zz) normed z
+  let gated := zipArr (fun y zz => y * Model.silu zz) normed z
   return (matNT 1 d vd gated (w (p ++ "out_proj.weight")), conv', S)
 
 /-- One token through a gated attention mixer at position `pos`, appending to
@@ -367,9 +363,8 @@ open Lean (Json)
 a text config). -/
 def config (j : Json) : Except String Config := do
   let t := (j.getObjVal? "text_config").toOption.getD j
-  let nat (k : String) : Except String Nat := (t.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let num (o : Json) (k : String) : Except String Float :=
-    (o.getObjVal? k >>= Json.getNum?).map (·.toFloat) |>.mapError (s!"{k}: " ++ ·)
+  let nat := HfJson.nat t
+  let num := HfJson.num
   if (t.getObjVal? "attn_output_gate" >>= Json.getBool?).toOption == some false then
     throw "only the gated attention is supported"
   let types ← (t.getObjVal? "layer_types" >>= Json.getArr?)
@@ -389,9 +384,6 @@ def config (j : Json) : Except String Config := do
            dv := ← nat "linear_value_head_dim", convK := ← nat "linear_conv_kernel_dim",
            eps := (num t "rms_norm_eps").toOption.getD 1e-6 }
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 end LMProof.Qwen35

@@ -98,7 +98,7 @@ instance fnoOps : Lower.FnoOps (Except String) FloatArray where
 
 /-- `Lower.forwardFno` as launches. -/
 def fnoFwd : BackendCheck.FnoFwd := fun c pw N M x => do
-  let get := fun nm => ((pw.find? (·.1 == nm)).map (·.2.2)).getD .empty
+  let get := BackendCheck.lookup pw
   IO.ofExcept (forwardFno (m := Except String) c get N M (transposeArr c.inC (N * M) x))
 
 end LMProof.Tile

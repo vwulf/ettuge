@@ -52,7 +52,7 @@ def lowerDiff (c : Dit.Config) (w : String → FloatArray) (fx : Safetensors.Fil
 def main : IO UInt32 := do
   let mut failures := 0
   let fx ← Safetensors.load "test/dit.safetensors"
-  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let get := fx.data
   -- 1: the schedule.
   let (sig, ts) := schedule 4 3.0
   let eS := relDiff ⟨sig⟩ (get "random.sigmas")

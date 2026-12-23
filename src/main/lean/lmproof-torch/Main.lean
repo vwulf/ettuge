@@ -400,7 +400,7 @@ def main : IO UInt32 := do
         ts := ts.insert nm (← Torch.ofArr t.data shape.toArray)
       pure ts
     let fx ← Safetensors.load "../lmproof/test/tinymixtral.safetensors"
-    let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+    let get := fx.data
     let ids := (get "ids").data.map (·.toUInt64.toNat)
     let b := c.base
     let z ← Torch.ofArr ⟨#[0]⟩ #[1]
