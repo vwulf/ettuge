@@ -101,6 +101,13 @@ WordPiece ids, hidden states and masked-LM logits against PyTorch when fetched. 
 lean_exe «lmproof-bert» where
   root := `BertMain
 
+/-- TAMEV-Micro, a tiny decision model: option order on integers, then the
+checkpoint's ids, pooled vectors, logits and calibrated probabilities against
+PyTorch, and reordered options on Float, when fetched. -/
+@[default_target]
+lean_exe «lmproof-tamev» where
+  root := `TamevMain
+
 /-- The Vision Transformer (A6): patchify against the convolution's layout and
 both round trips, then ViT-Tiny's embeddings, class token and logits against
 PyTorch when fetched. -/

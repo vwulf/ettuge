@@ -236,3 +236,15 @@ jobs:
 
       - name: An Evoformer block (A13), ESMFold's, against transformers, and relabelling
         run: .lake/build/bin/lmproof-evoformer
+
+      - name: Restore TAMEV-Micro
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/tamev
+          key: tamev-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-tamev.sh') }}
+
+      - name: Fetch TAMEV-Micro (pinned revision, SHA-256 checked)
+        run: scripts/fetch-tamev.sh
+
+      - name: TAMEV-Micro, a tiny decision model, against PyTorch, and option order
+        run: .lake/build/bin/lmproof-tamev
