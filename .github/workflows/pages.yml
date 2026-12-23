@@ -218,6 +218,7 @@ jobs:
           cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
+          cp src/main/md/pl/fourier-dependent-types.md docs/FP/
           cp src/main/md/pl/pingala-read-the-verse.md docs/FP/
           cp src/main/md/pl/virahanka-matra-meru.md docs/FP/
           cp src/main/md/pl/madhava-read-the-verse.md docs/FP/
@@ -1005,6 +1006,7 @@ jobs:
               ]),
               ('bucket-algebra-categories.md', 'Algebra and Categories', 2, [
                   ('monoids-and-semigroups.md',     'Monoids and Semigroups',      1),
+                  ('fourier-dependent-types.md',    'Fourier Transform of a Typing Rule (WIP)', 2),
               ]),
               ('bucket-algorithms.md', 'Algorithms, Functionally', 3, [
                   ('qsortof.md',                    'Lazy Min-K in Haskell',       1),
