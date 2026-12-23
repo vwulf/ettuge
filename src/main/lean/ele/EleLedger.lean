@@ -1,0 +1,180 @@
+import Ledger
+import Ele.Abort
+import Ele.Async
+import Ele.Chan
+import Ele.Clock
+import Ele.Core
+import Ele.Emit
+import Ele.Env
+import Ele.Examples
+import Ele.Files
+import Ele.Linearize
+import Ele.Lines
+import Ele.Meter
+import Ele.Progress
+import Ele.Resource
+import Ele.Retry
+import Ele.Row
+import Ele.Scope
+import Ele.Sse
+import Ele.TraceLaws
+import Ele.TracePure
+import Ele.TraceSched
+import Ele.Var
+import EleAi.Audio
+import EleRlm.Calls
+import EleRlm.Coverage
+import EleRlm.Plan
+import EleRlm.Rlm
+import EleTts.Metered
+import EleTts.Script
+
+/-! The claims of this package in the stack's ledger, checked as it builds:
+[`../ledger`](../ledger). -/
+
+area "Ele, fibers"
+
+claim "Every run of the pure scheduler is one of the schedules of the trace model" proved
+    Ele.Trace.traced_replays
+claim "Every program on the pure scheduler comes to a stop, and no fiber starves" proved
+    Ele.Trace.traced_ends Ele.Trace.turn Ele.Trace.pass_none
+claim "In a finished run, every finalizer was started exactly once" proved
+    Ele.Trace.finalizers_once Ele.Trace.traced_finalizers_once
+claim "A timeout ends by its deadline, on the virtual clock and one fiber" proved
+    Ele.Clock.timeout_by_deadline
+claim "A timeout as a race of fibers ends by its deadline" tested exe "ele-props/ele-props"
+claim "`collectAll` answers in order, or with its first failure" tested exe "ele-props/ele-props"
+claim "A semaphore of *k* permits admits at most *k*, and loses none to a timeout" tested
+    exe "ele-props/ele-props"
+claim "The scheduler with channels (`Chan.run`) is one of the model's schedules" open
+    "it shares the pure scheduler's steps, but the proof does not cover it"
+
+area "Ele, runtime"
+
+claim "Every run on real threads replays on the trace model" tested
+    exe "ele-props/ele-props" step "ele-soak.yml"
+claim "The recorder writes down what happened, in time" trusted "it runs in `IO`, outside Lean's logic"
+claim "Lean's tasks, `IO.Ref` and stop tokens do what their documentation says" trusted
+    "they are not Lean code that can be reasoned about"
+
+area "Ele, handlers"
+
+claim "The pure `Files` and `Http` handlers obey the rules of the model" proved
+    Ele.Trace.memory_follows Ele.Trace.served_follows
+claim "The real `Chan`, `Files`, `Clock`, `Random`, `Var` and `Http` handlers obey them" tested
+    exe "ele-props/ele-props"
+claim "A normalized path, and the temporary file beside it, stays inside the jail" proved
+    Ele.Files.Path.normalize_safe Ele.Files.Place.beside_dir
+claim "No link on the disk leads out of the jail" tested
+    guard "ele/Ele/FilesExamples.lean"
+    step "ele-check.yml" "Jailed filesystem MCP server survives a traversal suite"
+claim "The line decoder in use is the one whose laws are proved" tested exe "ele-props/ele-props"
+claim "`Http` over TLS and real networks" open "the checks use plain HTTP to a server on the same machine"
+claim "libcurl and the C binding to it are correct" trusted "C code; the tests exercise it"
+
+area "EleAi"
+
+claim "Model loops are bounded, answers are typed, streams are cut or retried as documented" tested
+    step "ele-check.yml" "Streams that are cut (ele-ai ask --stream)"
+    step "ele-check.yml" "Retries under injected 429s, through two providers"
+claim "`AI.chat` makes at most its number of model calls" open
+    "bounded by its fuel; no theorem states it yet"
+
+area "EleTts"
+
+claim "The plan keeps every turn once, in order, within the provider's limit on speakers" proved
+    EleTts.plan_flatten EleTts.plan_atMostTwo EleTts.plan_one
+claim "Audio passes through the native transport unchanged" tested
+    step "ele-check.yml" "Speech through the native transport (fake OpenAI and Gemini speech servers)"
+
+area "λ-RLM"
+
+claim "At most *k*ᵈ leaves, which read the text once, in order" proved EleRlm.leaves_le EleRlm.flatten_leaves
+claim "The walk makes the calls that the tree predicts" proved EleRlm.phi_walk_calls
+claim "The same from call sites down to model calls, with retries of typed answers and in parallel" open
+    "a typed call may take several completions"
+claim "Recorded runs give the same answer and count of calls" tested
+    step "ele-check.yml" "Cassettes (record, replay with no server, replay committed sessions)"
+
+paper "ele-paper"
+
+result "Proposition 2.5" "Monad laws" proved
+    Ele.Pending.pure_bind Ele.Pending.bind_pure Ele.Pending.bind_assoc
+result "Lemma 3.2" "Removal is derivable" proved (by_def Ele.Remove.head) (by_def Ele.Remove.tail)
+result "Theorem 4.2" "β-law" proved Ele.Pending.handle_send_bind Ele.Pending.handleS_send_bind
+result "Theorem 4.3" "Fusion" proved Ele.Pending.handle_bind
+result "Theorem 4.4" "Commutation" proved Ele.Pending.handle_bind_ret
+result "Lemma 5.2" "Handling a failure" proved Ele.Abort.handle_fail
+result "Theorem 5.3" "Laws of Abort" proved
+    Ele.Abort.fail_bind Ele.Abort.run_fail_bind Ele.Abort.run_pure Ele.Abort.recover_fail
+    Ele.Abort.tryCatch_fail_bind Ele.Abort.tryCatch_pure Ele.Abort.mapError_fail Ele.Abort.orElse_fail
+    Ele.Abort.fold_fail
+result "Theorem 5.4" "Laws of Env" proved Ele.Env.run_get_bind Ele.Env.run_bind
+result "Theorem 5.5" "Laws of Var" proved Ele.Var.run_set_get Ele.Var.run_set_set Ele.Var.run_update
+result "Theorem 5.6" "Laws of Emit" proved Ele.Emit.runFrom_emit_bind Ele.Emit.runForeach_emit_bind
+result "Theorem 6.2" "Release on success and on failure" proved
+    Ele.Resource.ensuring_pure Ele.Resource.ensuring_fail_bind Ele.Resource.acquireRelease_fail
+    Ele.Resource.acquireRelease_acquire_fail
+result "Theorem 6.4" "Laws of scopes" proved
+    Ele.Scope.run_ensure_pure Ele.Scope.run_ensure_fail Ele.Scope.run_ensure_ensure
+result "Theorem 6.5" "Exactly once, newest first" proved
+    Ele.Scope.run_ensureAll_pure Ele.Scope.run_ensureAll_fail
+result "Theorem 7.2" "A timeout ends by its deadline" proved Ele.Clock.timeout_by_deadline
+result "Theorem 7.3" "Retries are bounded" proved Ele.Retry.retry_attempts Ele.Retry.retry_stop
+result "Proposition 8.4" "Laws of the scheduler" proved
+    Ele.Async.run_zero Ele.Async.run_pure Ele.Async.run_yield_bind Ele.Async.run_awaitAll_bind
+    Ele.Async.run_sleep_bind
+result "Theorem 8.5" "Handler order is the memory model" proved
+    Ele.Examples.counter_shared Ele.Examples.counter_copied
+result "Theorem 8.6" "Interruption" proved
+    Ele.Async.interrupt_stops Ele.Async.stopped_over Ele.Async.stopped_ensuring
+result "Proposition 8.9" "Laws of channels" proved
+    Ele.Chan.run_make_recv Ele.Chan.run_send_recv Ele.Chan.run_bounded_full
+result "Theorem 9.1" "The rate law" proved Ele.Gcra.admits_spaced
+result "Theorem 11.3" "Laws of every trace" proved
+    Ele.Trace.finalizers_once Ele.Trace.finalizers_inside_out Ele.Trace.final_completes
+    Ele.Trace.interrupt_quiet Ele.Trace.joined_ended Ele.Trace.ended_children Ele.Trace.ended_silent
+    Ele.Trace.sleep_long
+result "Theorem 11.4" "The scheduler is a schedule" proved
+    Ele.Trace.traced_replays Ele.Trace.traced_finalizers_once
+result "Theorem 11.5" "Progress" proved
+    Ele.Trace.traced_ends Ele.Trace.traced_result Ele.Trace.pass_none Ele.Trace.turn
+result "Proposition 11.6" "What the search finds replays" proved Ele.Trace.linearize_replays
+result "Proposition 11.7" "Pure handlers obey the rules" proved
+    Ele.Trace.memory_follows Ele.Trace.served_follows
+result "Theorem 12.1" "Chunking does not matter" proved
+    Ele.Lines.feed_append Ele.Lines.feed_chunks Ele.Lines.feed_lossless Ele.Lines.feed_no_lf
+result "Proposition 12.2" "Comments" proved Ele.Sse.feed_comment
+result "Theorem 14.2" "Normalizing never leaves the jail" proved Ele.Files.Path.normalize_safe
+result "Proposition 14.3" "Temporary files" proved
+    Ele.Files.Place.beside_dir Ele.Files.Place.path_beside Ele.Files.tmpLabel_inj
+
+paper "eletts-paper"
+
+result "Theorem 3.2" "Chunking" proved EleTts.chunk_flatten EleTts.chunk_ne_nil EleTts.chunk_atMostTwo
+result "Theorem 3.5" "Plan" proved
+    EleTts.plan_flatten EleTts.runs_flatten EleTts.runs_one EleTts.plan_ne_nil EleTts.plan_atMostTwo
+    EleTts.plan_one
+result "Proposition 6.1" "Requests per chunk" proved EleTts.TtsConfig.schedule_limit Ele.Retry.retry_attempts
+result "Theorem 7.1" "Audio" proved EleAi.Wav.header_length EleAi.Wav.wav_size EleAi.Wav.join_size
+
+paper "rlm-paper"
+
+result "Lemma 3.2" "Cutting into chunks" proved
+    EleRlm.flatten_chunksOf EleRlm.length_le_of_mem_chunksOf EleRlm.ne_nil_of_mem_chunksOf
+result "Lemma 3.3" "Count" proved EleRlm.length_chunksOf_le
+result "Lemma 3.5" "Ceiling" proved EleRlm.le_mul_pieceSize EleRlm.pieceSize_le
+result "Theorem 3.6" "SPLIT" proved EleRlm.flatten_split EleRlm.length_split_le EleRlm.length_lt_of_mem_split
+result "Proposition 4.2" "Termination" proved (by_def EleRlm.build)
+result "Theorem 4.3" "Leaves" proved EleRlm.flatten_leaves EleRlm.length_le_of_mem_leaves
+result "Lemma 5.2" "The planned depth is enough" proved EleRlm.le_pow_self EleRlm.le_depth
+result "Theorem 5.3" "Leaf bound" proved EleRlm.leaves_le_pow
+result "Corollary 5.4" "Theorem 1 of λ-RLM" proved EleRlm.leaves_le
+result "Proposition 7.1" "Termination of φ" proved (by_def EleRlm.phi)
+result "Lemma 10.2" "Within the subtree" proved EleRlm.synthScopes_within EleRlm.synthScopesList_within
+result "Lemma 10.3" "No sibling covers all" proved EleRlm.synthScopesList_proper
+result "Theorem 10.4" "Only the root speaks for the whole" proved
+    EleRlm.phi_scopes EleRlm.phi_node_scopes_proper
+result "Theorem 11.1" "The walk is `execT`" proved EleRlm.run_mapTreeWith EleRlm.run_mapChildren
+result "Theorem 11.2" "φ's calls match the tree" proved
+    EleRlm.leafCalls_execT EleRlm.synthScopes_execT_sublist EleRlm.length_execT EleRlm.phi_walk_calls

@@ -1,8 +1,8 @@
 name: Ledger — every proof and test it names exists
 
-# The ledger (src/main/lean/ledger) says for each claim of the Lean stack whether it is
-# proved, tested, trusted or open. This checks that what it names is in the code and that
-# the page is current. Each package's own workflow has Lean check the proofs.
+# Each Lean package has a file of claims, whose proofs its own build checks. This
+# joins them (src/main/lean/ledger): the tests they name are run by a workflow, every
+# result of the papers is listed, and the page is current.
 
 on:
   push:
@@ -22,9 +22,22 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/ledger
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
       - name: Check the ledger and its page
-        run: python3 src/main/lean/ledger/ledger.py check
+        working-directory: src/main/lean/ledger
+        run: |
+          lake build
+          lake exe ledger check

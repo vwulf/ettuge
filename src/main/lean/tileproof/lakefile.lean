@@ -59,3 +59,11 @@ lean_exe «tileproof-metal» where
   moreLinkArgs :=
     let shim := (__dir__ / ".lake" / "metal").toString
     #[s!"-L{shim}", "-ltileproofmetal", s!"-Wl,-rpath,{shim}", "-Wl,-u,_lean_mk_io_user_error"]
+
+/-- The commands of the stack's ledger (`../ledger`). -/
+lean_lib Ledger where
+  srcDir := ".." / "ledger"
+
+/-- This package's claims, each with its proof or its test. -/
+@[default_target]
+lean_lib TileProofLedger

@@ -60,10 +60,11 @@ jobs:
       - name: Build (checks every proof)
         run: lake build
 
-      - name: The ledger's proofs are here, on the standard axioms
+      # The build above checked the claims in EleLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
         run: |
-          python3 ../ledger/ledger.py lean ele > "$RUNNER_TEMP/ledger.lean"
-          lake env lean "$RUNNER_TEMP/ledger.lean"
+          lake env lean --run ../ledger/Export.lean EleLedger > ../ledger/parts/EleLedger.json
+          git diff --exit-code ../ledger/parts/EleLedger.json
 
       - name: MCP over stdio (Ele's client against Ele's server)
         run: |

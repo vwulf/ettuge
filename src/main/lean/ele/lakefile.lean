@@ -68,3 +68,11 @@ lean_lib EleMedia where
 @[default_target]
 lean_exe «ele-media» where
   root := `EleMedia.Main
+
+/-- The commands of the stack's ledger (`../ledger`). -/
+lean_lib Ledger where
+  srcDir := ".." / "ledger"
+
+/-- This package's claims, each with its proof or its test. -/
+@[default_target]
+lean_lib EleLedger

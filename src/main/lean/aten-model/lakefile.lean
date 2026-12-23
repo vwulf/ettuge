@@ -31,3 +31,10 @@ lean_exe «aten-model-check» where
   root := `Check
   moreLinkArgs := shimLinkArgs
 
+/-- The commands of the stack's ledger (`../ledger`). -/
+lean_lib Ledger where
+  srcDir := ".." / "ledger"
+
+/-- This package's claims, each with its proof or its test. -/
+@[default_target]
+lean_lib AtenModelLedger

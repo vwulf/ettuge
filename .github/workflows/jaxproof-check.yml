@@ -57,10 +57,11 @@ jobs:
       - name: Build (proofs, the printer's #guard)
         run: lake build
 
-      - name: The ledger's proofs are here, on the standard axioms
+      # The build above checked the claims in JaxProofLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
         run: |
-          python3 ../ledger/ledger.py lean jaxproof > "$RUNNER_TEMP/ledger.lean"
-          lake env lean "$RUNNER_TEMP/ledger.lean"
+          lake env lean --run ../ledger/Export.lean JaxProofLedger > ../ledger/parts/JaxProofLedger.json
+          git diff --exit-code ../ledger/parts/JaxProofLedger.json
 
       - name: Check on XLA
         run: .lake/build/bin/jaxproof-check 500 out

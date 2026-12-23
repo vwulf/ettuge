@@ -153,3 +153,11 @@ lean_exe «lmproof-egnn» where
 @[default_target]
 lean_exe «lmproof-evoformer» where
   root := `EvoformerMain
+
+/-- The commands of the stack's ledger (`../ledger`). -/
+lean_lib Ledger where
+  srcDir := ".." / "ledger"
+
+/-- This package's claims, each with its proof or its test. -/
+@[default_target]
+lean_lib LMProofLedger

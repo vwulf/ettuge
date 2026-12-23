@@ -1,6 +1,6 @@
 name = "tileproof-proofs"
 version = "0.1.0"
-defaultTargets = ["TileProofProofs"]
+defaultTargets = ["TileProofProofs", "TileProofProofsLedger"]
 
 # The same Mathlib as ../aten-model-proofs and ../bhaskara.
 [[require]]
@@ -13,3 +13,12 @@ rev = "285667a9eefb81177d7fce8d1991dae7a2d3be88"
 [[lean_lib]]
 name = "TileProofProofs"
 roots = ["TileProofProofs"]
+
+# The commands of the stack's ledger (../ledger), and this package's claims,
+# each with its proof or its test.
+[[lean_lib]]
+name = "Ledger"
+srcDir = "../ledger"
+
+[[lean_lib]]
+name = "TileProofProofsLedger"

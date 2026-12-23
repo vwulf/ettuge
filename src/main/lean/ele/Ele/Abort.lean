@@ -110,7 +110,7 @@ makes them provable. -/
 section Laws
 variable [r : Remove (Abort ε) es es']
 
-private theorem handle_fail {γ : Type} (e : ε) (k : α → Pending es β)
+theorem handle_fail {γ : Type} (e : ε) (k : α → Pending es β)
     (ret : β → Pending es' γ)
     (op : (o : (Abort ε).Op) → ((Abort ε).Ret o → Pending es' γ) → Pending es' γ) :
     ((fail e : Pending es α).bind k).handle ret op = op (.fail e) (fun x => Empty.elim x) := by
