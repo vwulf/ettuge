@@ -115,6 +115,20 @@ jobs:
         working-directory: src/main/lean/lmproof
         run: scripts/fetch-mamba130m.sh
 
+      - name: Restore Qwen3.5-0.8B-Base
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/qwen35
+          key: qwen35-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-qwen35.sh') }}
+
+      - name: Fetch Qwen3.5-0.8B-Base (pinned revision, SHA-256 checked)
+        working-directory: src/main/lean/lmproof
+        run: scripts/fetch-qwen35.sh
+
+      - name: Fetch tiny-sd3-pipe's transformer (pinned revision, SHA-256 checked)
+        working-directory: src/main/lean/lmproof
+        run: scripts/fetch-sd3tiny.sh
+
       - name: Build
         run: lake build
 

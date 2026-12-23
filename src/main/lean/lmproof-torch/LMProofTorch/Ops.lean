@@ -3,6 +3,8 @@ import LMProof.MlaLower
 import LMProof.BertLower
 import LMProof.VitLower
 import LMProof.MambaLower
+import LMProof.Qwen35Lower
+import LMProof.DitLower
 import TorchProof
 
 /-!
@@ -32,6 +34,10 @@ another device, by `Placement`):
 * BERT (A5, `Lower.EncOps`): bias by broadcast `add`, `layer_norm`, `gelu`
   (erf), attention with no mask;
 * ViT (A6, `Lower.VitOps`): `cat` of rows, `reshape`; patchify is `embedding` (a gather).
+* Mamba (A8, `Lower.MambaOps`): grouped `conv1d`, a doubling selective scan.
+* Gated DeltaNet (A9, `Lower.DeltaOps`): `rsqrt` of summed squares; the rule
+  as a doubling scan of affine steps, batched `matmul`s of `dk × dk` and
+  `dk × dv` matrices (`gatedDelta`).
 
 Every result keeps torch's autograd graph, so `backward` on the loss gives
 gradients for any leaf that requires them.
@@ -256,5 +262,81 @@ instance mambaOps : MambaOps IO Tensor where
   silu x := Ops.silu x
   softplus x := Ops.softplus x
   scan n di N u dt aLog B C D := selectiveScan n di N u dt aLog B C D
+
+/-! ## Gated DeltaNet (A9) -/
+
+/-- The gated delta rule on libtorch, every value head at once: each token's
+step `S ↦ A S + B` with `A = e^g (I − β k kᵀ)` (`[vH, n, dk, dk]`) and
+`B = β k vᵀ` (`[vH, n, dk, dv]`), then a log-depth doubling scan along time
+(each round composes every step with the one `s` back: `A ← A · A₋ₛ`,
+`B ← A · B₋ₛ + B`), so `B` ends as each token's state from zero; then
+`o = Sᵀ q`. -/
+def gatedDelta (n kH vH dk dv : Nat) (q k v a b aLog dtB : Tensor) : IO Tensor := do
+  let rep := vH / kH
+  let heads (t : Tensor) (h d : Nat) : IO Tensor := Ops.reshape t #[i64 n, i64 h, i64 d]
+  let q ← Ops.repeat_interleave_self_int (← heads q kH dk) (i64 rep) (some 1) none
+  let k ← Ops.repeat_interleave_self_int (← heads k kH dk) (i64 rep) (some 1) none
+  let v ← heads v vH dv
+  let g ← Tensor.mul (← Tensor.mulScalar (← Ops.exp aLog) (-1)) (← Ops.softplus (← Tensor.add a dtB))
+  let beta ← Ops.sigmoid b
+  -- `[vH, n, 1, 1]` views of the per-token scalars.
+  let col (t : Tensor) : IO Tensor := do
+    Ops.reshape (← Ops.contiguous (← Ops.transpose t 0 1)) #[i64 vH, i64 n, 1, 1]
+  let eye : FloatArray := ⟨(Array.range (dk * dk)).map fun i => if i / dk == i % dk then 1 else 0⟩
+  let I ← ofArr eye #[1, 1, dk, dk]
+  let kk ← Ops.einsum "thi,thl->htil" #[k, k] none
+  let mut A ← Tensor.mul (← col (← Ops.exp g)) (← Tensor.sub I (← Tensor.mul (← col beta) kk))
+  let mut B ← Tensor.mul (← col beta) (← Ops.einsum "thi,thj->htij" #[k, v] none)
+  let mut s := 1
+  while s < n do
+    let ones ← ofArr ⟨(Array.range (vH * s)).foldl (fun acc _ => acc ++ eye.data) #[]⟩ #[vH, s, dk, dk]
+    let zs ← ofArr ⟨Array.replicate (vH * s * dk * dv) 0⟩ #[vH, s, dk, dv]
+    let aBack ← Ops.cat #[ones, ← Ops.narrow A 1 0 (i64 (n - s))] 1
+    let bBack ← Ops.cat #[zs, ← Ops.narrow B 1 0 (i64 (n - s))] 1
+    B ← Tensor.add (← Tensor.matmul A bBack) B
+    A ← Tensor.matmul A aBack
+    s := 2 * s
+  let o ← Ops.einsum "htij,thi->thj" #[B, q] none
+  Ops.reshape (← Ops.contiguous o) #[i64 n, i64 (vH * dv)]
+
+/-- `Lower.DeltaOps` on libtorch. -/
+instance deltaOps : DeltaOps IO Tensor where
+  l2norm _ _ x := do
+    let ss ← Ops.sum_dim_intlist (← Ops.square x) (some #[1]) true (-1)
+    let eps ← ofArr ⟨#[1e-6]⟩ #[1]
+    Tensor.mul x (← Ops.rsqrt (← Tensor.add ss eps))
+  sigmoidMul x g := do Tensor.mul x (← Ops.sigmoid g)
+  delta n kH vH dk dv q k v a b aLog dtB := gatedDelta n kH vH dk dv q k v a b aLog dtB
+
+/-! ## Stable Diffusion 3's transformer (A10) -/
+
+/-- `Lower.DitOps` on libtorch: `layer_norm` with no weights then
+`· (1 + scale) + shift` by broadcasting, the gated residual by broadcasting,
+and `gelu(approximate="tanh")`. -/
+instance ditOps : DitOps IO Tensor where
+  modulate _ d x s sh := do
+    let ln ← Ops.layer_norm x #[i64 d] none none 1e-6 false
+    Tensor.add (← Tensor.mul ln (← Ops.add_scalar s 1)) sh
+  gated _ _ x g y := do Tensor.add x (← Tensor.mul g y)
+  geluTanh x := Ops.gelu x "tanh"
+
+/-- A DiT's weights as Float64 tensors in `Lower.ditSpecs` shapes, requiring
+gradients if asked. -/
+def ditParams (c : LMProof.Dit.Config) (w : String → FloatArray) (grad := false) :
+    IO (Std.HashMap String Tensor) := do
+  let mut ts : Std.HashMap String Tensor := {}
+  for (nm, shape) in ditSpecs c do
+    let t ← ofArr (w nm) shape.toArray
+    ts := ts.insert nm (← if grad then t.setRequiresGrad true else pure t)
+  return ts
+
+/-- `Lower.forwardDit` on libtorch for a square `H × H` latent and host inputs:
+the latent as `(C·H·H/p) × p`, the timestep's embedding made on the host. -/
+def ditVelocity (c : LMProof.Dit.Config) (ts : Std.HashMap String Tensor) (H : Nat) (x : FloatArray) (t : Float)
+    (ctx pooled : FloatArray) : IO Tensor := do
+  let z ← ofArr ⟨#[0]⟩ #[1]
+  let m := ctx.size / c.jointDim
+  Lower.forwardDit c (fun nm => ts.getD nm z) H H m (← ofArr x #[c.inC * H * (H / c.patch), c.patch])
+    (← ofArr (LMProof.Dit.timestepEmb t) #[1, 256]) (← ofArr ctx #[m, c.jointDim]) (← ofArr pooled #[1, c.pooledDim])
 
 end LMProof.Torch

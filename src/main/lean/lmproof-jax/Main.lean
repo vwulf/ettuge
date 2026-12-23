@@ -8,6 +8,8 @@ import LMProof.MlaLower
 import LMProofJax.Bert
 import LMProof.ClipLower
 import LMProofJax.Mamba
+import LMProofJax.DeltaNet
+import LMProofJax.Dit
 
 /-!
 `lmproof-jax-check`: lmproof's models traced to StableHLO (`LMProof.Jax.ops`)
@@ -27,7 +29,11 @@ a failure.
    models against `Clip`'s and TinyCLIP against PyTorch when
    `../lmproof/.lake/tinyclip` exists; **Mamba** (A8): random models against
    `Mamba.logits` and Mamba-130M against PyTorch when
-   `../lmproof/.lake/mamba130m` exists;
+   `../lmproof/.lake/mamba130m` exists; **Gated DeltaNet** (A9): random
+   Qwen3.5-style models against `Qwen35.logits` and the first 4 layers of
+   Qwen3.5-0.8B-Base against PyTorch when `../lmproof/.lake/qwen35` exists;
+   **SD3's transformer** (A10): a random 3-layer model and tiny-sd3-pipe
+   against diffusers' float64 run (velocity, 4 guided steps, loss);
    and **MLA** (A4): random DeepSeek-style models against `Mla.logits`, and
    the tiny DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek`
    exists (forward only).
@@ -208,6 +214,26 @@ def main : IO UInt32 := do
     IO.println s!"Mamba-130M on XLA vs PyTorch float64: logits {sci e} (relative)"
     if !(e < 1e-12) then IO.println "FAIL: Mamba-130M on XLA"; failures := failures + 1
   | none => IO.println "Mamba-130M: skipped (run ../lmproof/scripts/fetch-mamba130m.sh to fetch it)"
+  -- Gated DeltaNet (A9): random models and Qwen3.5-0.8B's first 4 layers.
+  let qwenFwd := fun (c : Qwen35.Config) (pw : Array (String × List Nat × FloatArray)) (ids : Array Nat) => do
+    let outs ← run do
+      let mut vs : Std.HashMap String Val := {}
+      for (nm, shape, v) in pw do
+        vs := vs.insert nm (← arg shape v)
+      return [← Lower.forwardQwen35 c (fun nm => vs.getD nm default) ids]
+    return outs.getD 0 .empty
+  let worstQwen ← qwenRandom qwenFwd Lower.qwenWeights
+  IO.println s!"Gated DeltaNet (A9) on XLA vs lmproof, 6 random Qwen3.5-style models: logits {sci worstQwen} (relative)"
+  if !(worstQwen < 1e-12) then IO.println "FAIL: Gated DeltaNet on XLA"; failures := failures + 1
+  match ← qwen35Prefix "../lmproof" qwenFwd Lower.qwenWeights with
+  | some e =>
+    IO.println s!"Qwen3.5-0.8B-Base, first 4 layers, on XLA vs PyTorch float64: logits {sci e} (relative)"
+    if !(e < 1e-12) then IO.println "FAIL: Qwen3.5 on XLA"; failures := failures + 1
+  | none => IO.println "Qwen3.5: skipped (run ../lmproof/scripts/fetch-qwen35.sh to fetch it)"
+  -- SD3's transformer (A10), against diffusers.
+  for (what, eV, eSm, eL) in ← ditModels "../lmproof" fun c w => pure (Jax.ditRun c w) do
+    IO.println s!"{what} on XLA vs diffusers float64: velocity {sci eV}, 4 guided Euler steps {sci eSm}, flow-matching loss {sci eL} (relative)"
+    if !(eV < 1e-12 && eSm < 1e-12 && eL < 1e-12) then IO.println s!"FAIL: {what} on XLA"; failures := failures + 1
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

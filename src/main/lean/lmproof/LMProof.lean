@@ -25,5 +25,7 @@ import LMProof.MambaLower
 import LMProof.Mamba
 import LMProof.DeltaNet
 import LMProof.Qwen35
+import LMProof.Qwen35Lower
 import LMProof.Dit
+import LMProof.DitLower
 import LMProof.Fno
