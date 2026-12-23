@@ -575,7 +575,7 @@ and any schedule:
 | **Trusted** | the recorder; that `linearize` keeps each operation between its marks; `IO.Ref`, tasks and stop tokens |
 | **Open** | that the pure scheduler's runs are among those the model allows; rules for `Http`; fairness |
 
-The replay found these bugs, all fixed (Dec 23 2026):
+Building the replay turned up these bugs, all fixed (Dec 23 2026):
 
 - A timeout that hit while an inner finalizer was running started the outer
   one beside it, on the scheduler and on the runtime.
