@@ -19,7 +19,7 @@
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/d893bd07abbb871c453ad4149e3732d3ea2ecd57/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/1f4c7befba9be24e355be85906f820de790c4493/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
 \newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
@@ -139,7 +139,7 @@ limiter never starts more requests in a window than its rate allows. To say
 something about runs on real threads, a second model gives meaning to
 \emph{traces}: it leaves the schedule open, and laws such as ``every finalizer
 is started exactly once'' are proved for every trace that it accepts, while
-the runtime records what it did, with the real channels, files and clock, and
+the runtime records what it did, with the real channels, files, clock and network code, and
 tests look for a trace that explains it. Three
 observations about the design are stated as theorems on worked examples:
 that the order of handlers decides whether fibers share state or copy it,
@@ -161,11 +161,11 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{d893bd0}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{1f4c7be}; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
-Mathlib). This paper covers Ele itself, about 7{,}600 lines with its
+Mathlib). This paper covers Ele itself, about 7{,}700 lines with its
 examples, the YouTube and Spotify clients, 500 lines, $370$ lines of C
-that bind libcurl, and a separate package of property tests, 780 lines, the only
+that bind libcurl, and a separate package of property tests, 1{,}030 lines, the only
 part with a dependency (\cref{sec:props}). The libraries built on it, EleAi (3{,}700 lines with its
 tests), EleTts (1{,}700) and the $\lambda$-RLM port (1{,}500), have their
 own papers \cite{eleai-paper,eletts-paper,rlm-paper}. Every
@@ -246,8 +246,8 @@ because the effects' laws follow from three laws about handlers.
 \item A runtime that runs the same programs on Lean's tasks
   (\cref{sec:runtime}), and a trace semantics that ties it to the model:
   laws of finalizers, interruption, joins and sleeps proved for every
-  schedule, and real runs of fibers, channels, files and clocks explained by
-  such a trace, by a linearizability search; the work turned up four bugs
+  schedule, and real runs of fibers, channels, files, clocks and HTTP explained by
+  such a trace, by a linearizability search; the work turned up six bugs
   (\cref{sec:trace}).
 \item Effects for the edges of a program: a filesystem jailed to a root,
   with a proof that normalized paths cannot climb out of it
@@ -969,9 +969,9 @@ $\kw{Random}$ has one operation, $\kw{nat}(b)$, a number below $b$
 bound whatever the seed (\nm{nat\_lt} \ele{Random}{53}). $\kw{Log}$ writes
 entries with a level, a message and JSON fields \ele{Log}{48}; its test
 handler collects them \ele{Log}{69}, and the real one writes each entry at or
-above a level as one JSON line on standard error \ele{Live}{44}. Effects that
+above a level as one JSON line on standard error \ele{Live}{45}. Effects that
 run $\IO$ directly, $\kw{Sys}\,\alpha$, give an exception back as a value, and
-$\kw{Sys.attempt}\,f$ raises it as the typed error $f\,e$ \ele{Live}{68}:
+$\kw{Sys.attempt}\,f$ raises it as the typed error $f\,e$ \ele{Live}{69}:
 ZIO's \texttt{attempt}, which turns a defect into a failure at the edge.
 
 \paragraph{Schedules.}
@@ -1721,12 +1721,24 @@ For (6), a clock never goes back.
 \paragraph{Rules for the real handlers.}
 The rules for an effect say which answers are possible, given all that happened
 before. A $\kw{recv}$ gets the oldest value that was sent and not yet received,
-and a $\kw{send}$ must find room \ele{TraceRules}{47}. A clock never goes back,
+and a $\kw{send}$ must find room \ele{TraceRules}{49}. A clock never goes back,
 for all fibers together, and a fiber that slept $m$ next reads a time at least $m$
-later \ele{TraceRules}{32}. A draw is below its bound \ele{TraceRules}{41}. A file
+later \ele{TraceRules}{34}. A draw is below its bound \ele{TraceRules}{43}. A file
 operation answers as the step function of the pure handler of \cref{sec:files}
-does, up to the wording of system errors \ele{TraceRules}{69}. Semaphores, rate
+does, up to the wording of system errors \ele{TraceRules}{71}. Semaphores, rate
 limiters and retries are programs over these.
+
+For $\Http$ the rule needs to know the other side. It takes a function $f$ from
+requests to what the server does with them \ele{TraceRules}{131}: refuse, or send a
+status, headers and a body, and then end the answer, break the connection, or
+fall silent. A $\kw{send}$ must return the whole of $f(q)$, or a transport error if
+the server refuses or breaks off. For an open stream the state holds the bytes
+not yet read. Each $\kw{read}$ must give a prefix of them that is not empty, each
+$\kw{next}$ the next line, and the end must come when they are used up: as an end
+if the answer is whole, and as an error if it is not. Where the server falls
+silent there is no possible answer, so only an interruption gets a fiber out.
+Failures injected as in \cref{sec:faults} say that they are, and are allowed
+anywhere.
 
 \paragraph{Recording and linearizing.}
 $\kw{runTraced}$ \ele{Runtime}{325} is $\run$ with a recorder. An event is
@@ -1765,7 +1777,7 @@ earlier.
 
 \paragraph{What it found.}
 Ele's laws and property tests held, and still the first replays were refused,
-$12$ in $2{,}000$ random programs. Four bugs came out, all now fixed.
+$12$ in $2{,}000$ random programs. Six bugs came out, all now fixed.
 \begin{itemize}
 \item A timeout that fell while an inner finalizer was running started the outer
   finalizer beside it. A connection could be closed while the cleanup that uses
@@ -1785,17 +1797,26 @@ $12$ in $2{,}000$ random programs. Four bugs came out, all now fixed.
   from it afterwards. Comparing the real file handler with the pure one, to write
   their rule, brought this out. Writes to other directories left a file as well,
   and $\kw{list}$ showed the temporary files of writes under way.
+\item An interruption that cut a transfer short came back to the program as a
+  transport error, as if the network had failed. It is now like any other
+  interrupted operation, which ends without an answer.
+\item Two writes at the same time could pick the same temporary file, and one of
+  them then failed. Lean's \nm{IO.rand} reads its generator and later writes it
+  back, so two threads can draw the same number. The $\kw{Random}$ handler now
+  draws in one atomic step, and the names also carry a counter.
 \end{itemize}
 The comparison also corrected the model. The files in memory allowed what a disk
 refuses, such as a write into a directory that does not exist, which an example
-of Ele's own did.
+of Ele's own did, and the pure handler of $\Http$ turned a status such as $404$
+into an error of $\kw{send}$, where the real one returns the response.
 
 \paragraph{What is proved, tested and trusted.}
 \Cref{thm:trace} and \cref{prop:linearize} are proved. That real runs have a
 trace is tested, run by run. The recorder, Lean's tasks, references and stop
 tokens are trusted, and so is that $\kw{linearize}$ keeps each operation between
-its marks, which holds by construction and is not proved. $\Http$ has no rules
-yet. It is not proved that the scheduler of \cref{def:sched} is one of the
+its marks, which holds by construction and is not proved. For $\Http$ the check is
+of the client, over libcurl and plain HTTP to a server on the same machine; TLS
+and real networks are outside it. It is not proved that the scheduler of \cref{def:sched} is one of the
 schedules this model allows.
 
 %=============================================================================
@@ -1835,10 +1856,10 @@ a function $f$ from requests to responses, and serves a stream as the lines
 of $f$'s body, one per $\kw{next}$, and one line with its line ending per
 $\kw{read}$, so a test sees a body in several chunks; its state is the set
 of open streams, so a test can check that a stream was closed. The real
-handler \ele{Http}{561} is written over a \emph{transport} \ele{Http}{345},
+handler \ele{Http}{569} is written over a \emph{transport} \ele{Http}{346},
 a function from a request to a raw response: status, headers, an action
 that gives the next chunk of the body, and one that stops the transfer
-\ele{Http}{335}. $\kw{close}$ stops the transfer if it is still running, so
+\ele{Http}{336}. $\kw{close}$ stops the transfer if it is still running, so
 an early stop does not read the rest of a long answer, and $\kw{send}$ is a
 stream read to the end. A request may carry a time limit
 \ele{Http}{41}, which the transport enforces, for programs without fibers;
@@ -1849,7 +1870,7 @@ in a fiber, $\kw{Async.timeout}$ interrupts the request
 Lean's standard library has an HTTP server but no HTTP client and no TLS.
 The first executor ran the \texttt{curl} command for each request; Ele now
 binds libcurl directly, in about $370$ lines of C over libcurl's multi
-interface \cfile{1}, declared to Lean in \ele{Curl}{1} and used by \ele{Http}{359}. Two choices keep the binding small.
+interface \cfile{1}, declared to Lean in \ele{Curl}{1} and used by \ele{Http}{360}. Two choices keep the binding small.
 First, libcurl is loaded at run time with \texttt{dlopen}, so building Ele
 needs no curl headers and no link flags, and the Lean toolchain's linker
 never meets the system's libcurl; the few entry points and option numbers
@@ -1861,8 +1882,8 @@ reads is not read from the network either, and at most one write
 callback's worth of body is buffered. Headers, and the API keys in them,
 stay in the process's memory, where the \texttt{curl} command needed them
 in a temporary file. The command remains as a second transport
-\ele{Http}{394}, used where libcurl cannot be loaded or when
-\texttt{ELE\_HTTP=cli} asks for it \ele{Http}{451}; both are transports
+\ele{Http}{395}, used where libcurl cannot be loaded or when
+\texttt{ELE\_HTTP=cli} asks for it \ele{Http}{452}; both are transports
 under the same executor, so no program changes, and continuous integration
 runs $\lambda$-RLM over each.
 
@@ -1923,9 +1944,9 @@ whole block around it is abandoned, as a timeout abandons it. So
 $\kw{openScoped}$ \ele{Http}{247} opens a stream and registers its
 $\kw{close}$ with the enclosing scope (\cref{thm:ensureAll}); closing twice
 is harmless, since the second close finds nothing open. At the $\IO$ edge,
-$\kw{withStreams}$ \ele{Http}{493} runs a program with a fresh set of
+$\kw{withStreams}$ \ele{Http}{494} runs a program with a fresh set of
 streams and closes any left open, also when the program throws, and
-$\kw{openCount}$ \ele{Http}{482} counts the open ones. A check in continuous
+$\kw{openCount}$ \ele{Http}{483} counts the open ones. A check in continuous
 integration, \texttt{ele-ai leak-check}, reads an endless event stream under
 a timeout twice: scoped, no stream is open after the run; unscoped, one is,
 until $\kw{withStreams}$ closes it, and no transfer is left running.
@@ -2058,11 +2079,11 @@ stack starts empty.
 \end{proof}
 
 Text is not the whole story: a symbolic link inside the root may point
-anywhere. The real handler $\kw{Files.io}\,r$ \ele{Files}{378} therefore
+anywhere. The real handler $\kw{Files.io}\,r$ \ele{Files}{387} therefore
 also resolves the deepest existing part of the joined path through links,
 and refuses the operation if that lands outside the resolved root
 \ele{Files}{314}; writes are atomic, a temporary file and then a rename
-\ele{Files}{352}. The temporary file is in the same directory, inside the root, is
+\ele{Files}{361}. The temporary file is in the same directory, inside the root, is
 not shown by $\kw{list}$, and is removed if the write fails.
 The build runs a traversal suite against it in a temporary directory:
 \texttt{../outside.txt}, \texttt{a/../../outside.txt}, a link out of the
@@ -2198,18 +2219,27 @@ happened when, and a program that breaks a property is shrunk to a small one.
   broken on purpose, a counter that reads and then writes, a sleep that is too
   short, a $\kw{recv}$ that loses its value when stopped, a write in two steps and
   a channel without its bound, must each be refused within $2{,}000$ programs; in
-  our runs it took at most $104$.
+  our runs it took at most $477$.
+\item \emph{The network code follows its rule.} Programs of the same shape send
+  requests, retry them and read streams, over libcurl, from a small server in the
+  same process that refuses, stalls and breaks off for paths the rule knows, with
+  or without injected faults. No stream may be left open at the end. Five more
+  broken handlers must be refused: a body that breaks off and passes for whole,
+  chunks decoded one by one so that a character is cut, a request without its
+  headers, a stream that is not closed, and an answer whose status is ignored.
 \end{itemize}
 A run with $10{,}000$ inputs for each property, $2{,}000$ programs on threads and
 $2{,}000$ more replayed passes in about $50$ seconds, and $6{,}000$ programs on
-the real handlers passed, none left undecided by the search. To see that the properties can fail, we planted
+the real handlers passed, none left undecided by the search. Three soaks of eight
+minutes ran $16{,}400$ programs against the server, also with none refused or
+undecided, and the process did not grow. To see that the properties can fail, we planted
 bugs: a timer that does not yield, a permit whose finalizer is registered a
 step late, and a stopped fiber left waiting on its channel are each caught
 with a small counterexample; an $\kw{interrupt}$ that forgets descendants, and a
 runtime that does not look at the token, already break Ele's own examples.
 Continuous integration checks $2{,}000$ inputs of each, $300$ programs on
-threads, $300$ replayed traces and $300$ programs on the real handlers for every
-change. A weekly soak repeats rounds with new seeds in one
+threads, $300$ replayed traces, $300$ programs on the real handlers and $300$
+against the server for every change. A weekly soak repeats rounds with new seeds in one
 process, which must not grow in open files, threads or memory, and runs
 $\lambda$-RLM under injected faults with a new seed each time.
 
@@ -2318,9 +2348,8 @@ theorem about the code that runs.
 \item \textbf{Adequacy of the runtime.} Real runs are checked against the
   model one at a time (\cref{sec:trace}); that every run of the runtime
   replays is not proved, and cannot be inside Lean without a model of its tasks
-  and references. $\Http$ is the one executor of \cref{sec:runtime} whose answers
-  are not yet checked in this way; it needs a server whose answers the model
-  knows. The C binding to libcurl is trusted code, as the runtime is.
+  and references. The C binding to libcurl is C: the tests exercise it, and no
+  theorem is about it.
 \item \textbf{Cancellation.} An operation under $\kw{Sys}$ that never looks at
   its stop token delays an interruption until it is done, and a program
   cannot mark a region of its own as uninterruptible, only a finalizer. A
