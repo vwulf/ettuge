@@ -1,6 +1,8 @@
 import LMProof.Mla
 import LMProof.Check
 import LMProof.Safetensors
+import LMProof.MlaLower
+import LMProof.BackendCheck
 
 /-!
 `lmproof-mla`: multi-head latent attention (A4), checked. Exits non-zero on a
@@ -24,6 +26,7 @@ failure.
 -/
 
 open LMProof LMProof.Check LMProof.Mla
+open LMProof.BackendCheck (tinyMla randMlaWeights)
 open LMProof.Model (Rng sci)
 
 def rel (a b : FloatArray) : Float := Id.run do
@@ -43,29 +46,6 @@ def randInts (g : Rng) (n : Nat) : List Int × Rng := Id.run do
     g := g'
     out := out.push ((u * 11).floor.toInt64.toInt - 5)
   return (out.toList, g)
-
-/-- A small random config. -/
-def tinyCfg (seed : Nat) : Mla.Config :=
-  { vocab := 37, dModel := 12, nLayers := 2, nHeads := 1 + seed % 3,
-    qLora := if seed % 2 == 0 then some 6 else none, kvLora := 5 + seed % 3, nope := 4, rope := 4,
-    vDim := 3 + seed % 2, ffn := 20, eps := 1e-6, ropeTheta := 10000,
-    yarn := if seed % 3 == 0 then none else some { factor := 40, mscale := 1, mscaleAllDim := 1, origMax := 64 },
-    interleave := seed % 2 == 1, firstDense := 1, experts := 8, topK := 3, nGroup := 4, topKGroup := 2,
-    moeFfn := 6, nShared := 1, routedScale := 2.5, normTopK := true }
-
-def randWeights (c : Mla.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
-  let mut g : Rng := ⟨seed.toUInt64 * 7919 + 3⟩
-  let mut w : Std.HashMap String FloatArray := {}
-  for (name, shape) in c.specs do
-    let n := shape.foldl (· * ·) 1
-    let norm := name.endsWith "norm.weight"
-    let mut a := FloatArray.emptyWithCapacity n
-    for _ in [0:n] do
-      let (u, g') := g.uniform
-      g := g'
-      a := a.push (if norm then 0.5 + u else if name.endsWith "bias" then 0.2 * (2 * u - 1) else 0.7 * (2 * u - 1))
-    w := w.insert name a
-  return w
 
 def main : IO UInt32 := do
   let mut failures := 0
@@ -101,8 +81,8 @@ def main : IO UInt32 := do
   -- 2: the two forms on Float.
   let mut worst := 0.0
   for seed in [0:12] do
-    let c := tinyCfg seed
-    let w := randWeights c seed
+    let c := tinyMla seed
+    let w := randMlaWeights c seed
     let get := fun nm => w.getD nm .empty
     let ids := randTokens seed 14 c.vocab
     let (le, re) := logits c get 2 7 ids
@@ -111,11 +91,24 @@ def main : IO UInt32 := do
     for (x, y) in ra.zip re do worst := max worst (rel x y)
   IO.println s!"absorbed vs expanded attention, 12 random MLA models (with and without q rank, YaRN, interleave; dense and MoE layers): logits {sci worst} (relative)"
   if !(worst < 1e-12) then IO.println "FAIL: absorbed vs expanded"; failures := failures + 1
+  -- 2b: the decoder over any backend (`Lower.forwardMla`) on the reference instance.
+  let mut worstLower := 0.0
+  for seed in [0:12] do
+    let c := tinyMla seed
+    let w := randMlaWeights c seed
+    let get := fun nm => w.getD nm .empty
+    let ids := randTokens seed 14 c.vocab
+    let (le, re) := logits c get 2 7 ids
+    let (ll, rl) := Lower.forwardMla (m := Id) c get 2 7 ids
+    worstLower := max worstLower (rel ll le)
+    for (x, y) in rl.zip re do worstLower := max worstLower (rel x y)
+  IO.println s!"Lower.forwardMla (absorbed, as multi-query attention over latents) on the reference instance vs Mla.logits: {sci worstLower} (relative)"
+  if !(worstLower < 1e-12) then IO.println "FAIL: Lower.forwardMla"; failures := failures + 1
   -- 3: routing.
   let mut routeOk := true
   for seed in [0:20] do
-    let c := tinyCfg seed
-    let w := randWeights c seed
+    let c := tinyMla seed
+    let w := randMlaWeights c seed
     let (lg, _) := randArrPair seed (6 * c.experts)
     let bias := w.getD "model.layers.1.mlp.gate.e_score_correction_bias" .empty
     for r in [0:6] do

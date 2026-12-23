@@ -2,6 +2,7 @@ import LMProof.Check
 import LMProof.Eval
 import LMProof.Safetensors
 import LMProof.Moe
+import LMProof.Mla
 import Std.Data.HashMap
 
 /-!
@@ -61,6 +62,92 @@ def tinyMoe (nKv experts k seed : Nat) : Moe.Config × Std.HashMap String FloatA
       a := a.push (if norm then 0.5 + u else s * (2 * u - 1))
     w := w.insert name a
   return (c, w)
+
+/-- A small random DeepSeek-style MLA config (A4): one or two to three heads, with
+and without a query rank, YaRN and interleaved RoPE; a dense layer, then MoE. -/
+def tinyMla (seed : Nat) : Mla.Config :=
+  { vocab := 37, dModel := 12, nLayers := 2, nHeads := 1 + seed % 3,
+    qLora := if seed % 2 == 0 then some 6 else none, kvLora := 5 + seed % 3, nope := 4, rope := 4,
+    vDim := 3 + seed % 2, ffn := 20, eps := 1e-6, ropeTheta := 10000,
+    yarn := if seed % 3 == 0 then none else some { factor := 40, mscale := 1, mscaleAllDim := 1, origMax := 64 },
+    interleave := seed % 2 == 1, firstDense := 1, experts := 8, topK := 3, nGroup := 4, topKGroup := 2,
+    moeFfn := 6, nShared := 1, routedScale := 2.5, normTopK := true }
+
+def randMlaWeights (c : Mla.Config) (seed : Nat) : Std.HashMap String FloatArray := Id.run do
+  let mut g : Rng := ⟨seed.toUInt64 * 7919 + 3⟩
+  let mut w : Std.HashMap String FloatArray := {}
+  for (name, shape) in c.specs do
+    let n := shape.foldl (· * ·) 1
+    let norm := name.endsWith "norm.weight"
+    let mut a := FloatArray.emptyWithCapacity n
+    for _ in [0:n] do
+      let (u, g') := g.uniform
+      g := g'
+      a := a.push (if norm then 0.5 + u else if name.endsWith "bias" then 0.2 * (2 * u - 1) else 0.7 * (2 * u - 1))
+    w := w.insert name a
+  return w
+
+/-- A backend's MLA decoder (A4) on random models: the worst relative
+difference of its logits and router logits from `Mla.logits`. `fwd c w batch n ids`
+runs the backend on weights `w` by name. -/
+def mlaRandom (fwd : Mla.Config → Std.HashMap String FloatArray → Nat → Nat → Array Nat →
+    IO (FloatArray × Array FloatArray)) (seeds : Nat := 6) : IO Float := do
+  let mut worst := 0.0
+  for seed in [0:seeds] do
+    let c := tinyMla seed
+    let w := randMlaWeights c seed
+    let ids := randTokens seed 14 c.vocab
+    let (ref, refR) := Mla.logits c (fun nm => w.getD nm .empty) 2 7 ids
+    let (l, rs) ← fwd c w 2 7 ids
+    worst := max worst (relDiff l ref)
+    for (r, want) in rs.zip refR do worst := max worst (relDiff r want)
+  return worst
+
+/-- The tiny DeepSeek-V3.1 (`../lmproof/.lake/tinydeepseek`) on a backend against
+PyTorch's float64 run (`../lmproof/test/tinydeepseek.safetensors`): router
+logits and logits at the recorded entries, relative; the worst log-sum-exp
+difference; and whether `greedy` tokens decoded with it match. `none` when the
+checkpoint is not fetched. -/
+def tinyDeepseek (dir : String) (fwd : Mla.Config → Std.HashMap String FloatArray → Nat → Nat → Array Nat →
+    IO (FloatArray × Array FloatArray)) (greedy : Nat := 12) : IO (Option (Float × Float × Float × Bool)) := do
+  if !(← System.FilePath.pathExists s!"{dir}/.lake/tinydeepseek/model.safetensors") then return none
+  let c ← Mla.loadConfig s!"{dir}/.lake/tinydeepseek/config.json"
+  let file ← Safetensors.load s!"{dir}/.lake/tinydeepseek/model.safetensors"
+  let mut w : Std.HashMap String FloatArray := {}
+  for (nm, _) in c.specs do
+    let some t := file.get? nm | throw (IO.userError s!"tiny DeepSeek: missing {nm}")
+    w := w.insert nm t.data
+  let fx ← Safetensors.load s!"{dir}/test/tinydeepseek.safetensors"
+  let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+  let ids := (get "ids").data.map (·.toUInt64.toNat)
+  let (l, rs) ← fwd c w 1 ids.size ids
+  let rl := relDiff (rs.getD 0 .empty) (get "router_logits")
+  let cols := (get "cols").data.map (·.toUInt64.toNat)
+  let want := get "logits"
+  let lse := get "lse"
+  let mut worstL := 0.0
+  let mut scale := 1e-300
+  let mut worstLse := 0.0
+  for r in [0:ids.size] do
+    for (col, j) in cols.zipIdx do
+      worstL := max worstL (l[r * c.vocab + col]! - want[r * cols.size + j]!).abs
+      scale := max scale want[r * cols.size + j]!.abs
+    let mut mx := -1e300
+    for v in [0:c.vocab] do mx := max mx l[r * c.vocab + v]!
+    let mut z := 0.0
+    for v in [0:c.vocab] do z := z + Float.exp (l[r * c.vocab + v]! - mx)
+    worstLse := max worstLse ((mx + Float.log z) - lse[r]!).abs
+  let recorded := (get "greedy").data.map (·.toUInt64.toNat)
+  let target := recorded.extract 0 (min recorded.size (ids.size + greedy))
+  let mut seq := ids
+  while seq.size < target.size do
+    let (l, _) ← fwd c w 1 seq.size seq
+    let r := seq.size - 1
+    let mut best := 0
+    for v in [0:c.vocab] do
+      if l[r * c.vocab + v]! > l[r * c.vocab + best]! then best := v
+    seq := seq.push best
+  return some (rl, worstL / scale, worstLse, seq == target)
 
 structure ArcResult where
   questions : Nat

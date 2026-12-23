@@ -4,6 +4,7 @@ import LMProof.Hf
 import LMProof.HfTokenizer
 import LMProof.BackendCheck
 import LMProof.Moe
+import LMProof.MlaLower
 
 /-!
 `lmproof-tile-check`: lmproof's models as tileproof kernel launches
@@ -13,7 +14,9 @@ kernels. Exits non-zero on a failure.
 1. **A1**: logits and loss on random models (GQA, MHA, MQA, tied).
 2. **LoRA**: logits with adapters on q,v and on all seven projections; then
    **MoE** (A3): small random Mixtrals' logits and router logits against
-   `Moe.logits`.
+   `Moe.logits`; and **MLA** (A4): random DeepSeek-style models against
+   `Mla.logits`, and the tiny DeepSeek-V3.1 against PyTorch when
+   `../lmproof/.lake/tinydeepseek` exists (two greedy tokens: the interpreter is slow).
 3. When `../lmproof/.lake/smollm2` exists: **SmolLM2-135M**'s logits on a
    short prompt, timed (about a minute: the interpreter is a model of the
    kernels, not a fast way to run them).
@@ -79,6 +82,19 @@ def main : IO UInt32 := do
   IO.println s!"MoE (A3) as tileproof kernels vs lmproof, 4 small Mixtrals (3-8 experts, top 1-3): logits {sci worstMoe}, router logits {sci worstRouter} (relative)"
   if !(worstMoe < 1e-12 && worstRouter < 1e-12) then
     IO.println "FAIL: MoE as tileproof kernels"; failures := failures + 1
+  -- MLA (A4): random DeepSeek-style models and the tiny DeepSeek-V3.1.
+  let mlaFwd := fun (c : Mla.Config) (w : Std.HashMap String FloatArray) (batch n : Nat) (ids : Array Nat) =>
+    ok (Lower.forwardMla (m := Except String) c (fun nm => w.getD nm .empty) batch n ids)
+  let worstMla ← mlaRandom mlaFwd
+  IO.println s!"MLA (A4) as tileproof kernels vs lmproof, 6 random DeepSeek-style models (absorbed: causalAttention over latents): {sci worstMla} (relative)"
+  if !(worstMla < 1e-12) then IO.println "FAIL: MLA as tileproof kernels"; failures := failures + 1
+  let t0 ← IO.monoMsNow
+  match ← tinyDeepseek "../lmproof" mlaFwd (greedy := 2) with
+  | some (rl, lg, lse, same) =>
+    IO.println s!"tiny DeepSeek-V3.1 as tileproof kernels vs PyTorch float64: router logits {sci rl}, logits {sci lg} (relative), log-sum-exp {sci lse}; first 2 greedy tokens the same: {same} ({(← IO.monoMsNow) - t0} ms)"
+    if !(rl < 1e-12 && lg < 1e-12 && lse < 1e-11 && same) then
+      IO.println "FAIL: tiny DeepSeek as tileproof kernels"; failures := failures + 1
+  | none => IO.println "tiny DeepSeek-V3.1: skipped (run ../lmproof/scripts/fetch-tinydeepseek.sh to fetch it)"
   -- 3: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   do

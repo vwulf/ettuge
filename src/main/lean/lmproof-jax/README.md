@@ -1,6 +1,6 @@
 # lmproof-jax: lmproof's models on XLA
 
-lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts) traced to
+lmproof's language models (the A1 decoder, SmolLM2-135M, LoRA, the A3 mixture of experts, A4 DeepSeek-V3 MLA) traced to
 **StableHLO** and run on **XLA**'s CPU client through the PJRT C API, with the
 shim from [jaxproof](../jaxproof), and checked against [lmproof](../lmproof)'s
 own kernels. No Python: Lean prints the program and the shim hands it to XLA.
@@ -37,6 +37,7 @@ the cloud container (one process, CPU, f64):
 | gradients of every parameter, traced backward pass vs lmproof's tape | 1.3e-14 relative |
 | LoRA (q,v and all seven projections, tied and untied): logits, adapter gradients | 2.3e-15, 1.0e-14 relative |
 | MoE (A3), 4 small Mixtrals, one dense program: logits, router logits vs `Moe.logits` | 1.9e-15, 7.1e-16 relative (forward only) |
+| MLA (A4), 6 random DeepSeek-style models vs `Mla.logits`; tiny DeepSeek-V3.1 vs PyTorch float64 | 2.9e-15; router 1.8e-15, logits 1.1e-15, 12 greedy tokens the same (forward only) |
 | SmolLM2-135M, 10 tokens: logits vs lmproof | 1.3e-14 relative; lmproof 6.1 s, XLA 1.1 s with compiling, 0.66 s compiled |
 | ARC-Easy, 100 questions on XLA vs PyTorch's recorded scores | acc 0.58, acc_norm 0.52, log-likelihoods 1.4e-13; 5.4 min |
 
