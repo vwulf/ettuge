@@ -1,0 +1,190 @@
+ele-paper	Proposition 2.5	Monad laws	ele:Ele.Pending.pure_bind ele:Ele.Pending.bind_pure ele:Ele.Pending.bind_assoc
+ele-paper	Lemma 3.2	Removal is derivable	ele:Ele.Remove.head ele:Ele.Remove.tail
+ele-paper	Theorem 4.2	β-law	ele:Ele.Pending.handle_send_bind ele:Ele.Pending.handleS_send_bind
+ele-paper	Theorem 4.3	Fusion	ele:Ele.Pending.handle_bind
+ele-paper	Theorem 4.4	Commutation	ele:Ele.Pending.handle_bind_ret
+ele-paper	Lemma 5.2	Handling a failure	ele:Ele.Abort.handle_fail
+ele-paper	Theorem 5.3	Laws of Abort	ele:Ele.Abort.fail_bind ele:Ele.Abort.run_fail_bind ele:Ele.Abort.run_pure ele:Ele.Abort.recover_fail ele:Ele.Abort.tryCatch_fail_bind ele:Ele.Abort.tryCatch_pure ele:Ele.Abort.mapError_fail ele:Ele.Abort.orElse_fail ele:Ele.Abort.fold_fail
+ele-paper	Theorem 5.4	Laws of Env	ele:Ele.Env.run_get_bind ele:Ele.Env.run_bind
+ele-paper	Theorem 5.5	Laws of Var	ele:Ele.Var.run_set_get ele:Ele.Var.run_set_set ele:Ele.Var.run_update
+ele-paper	Theorem 5.6	Laws of Emit	ele:Ele.Emit.runFrom_emit_bind ele:Ele.Emit.runForeach_emit_bind
+ele-paper	Theorem 6.2	Release on success and on failure	ele:Ele.Resource.ensuring_pure ele:Ele.Resource.ensuring_fail_bind ele:Ele.Resource.acquireRelease_fail ele:Ele.Resource.acquireRelease_acquire_fail
+ele-paper	Theorem 6.4	Laws of scopes	ele:Ele.Scope.run_ensure_pure ele:Ele.Scope.run_ensure_fail ele:Ele.Scope.run_ensure_ensure
+ele-paper	Theorem 6.5	Exactly once, newest first	ele:Ele.Scope.run_ensureAll_pure ele:Ele.Scope.run_ensureAll_fail
+ele-paper	Theorem 7.2	A timeout ends by its deadline	ele:Ele.Clock.timeout_by_deadline
+ele-paper	Theorem 7.3	Retries are bounded	ele:Ele.Retry.retry_attempts ele:Ele.Retry.retry_stop
+ele-paper	Proposition 8.4	Laws of the scheduler	ele:Ele.Async.run_zero ele:Ele.Async.run_pure ele:Ele.Async.run_yield_bind ele:Ele.Async.run_awaitAll_bind ele:Ele.Async.run_sleep_bind
+ele-paper	Theorem 8.5	Handler order is the memory model	ele:Ele.Examples.counter_shared ele:Ele.Examples.counter_copied
+ele-paper	Theorem 8.6	Interruption	ele:Ele.Async.interrupt_stops ele:Ele.Async.stopped_over ele:Ele.Async.stopped_ensuring
+ele-paper	Proposition 8.9	Laws of channels	ele:Ele.Chan.run_make_recv ele:Ele.Chan.run_send_recv ele:Ele.Chan.run_bounded_full
+ele-paper	Theorem 9.1	The rate law	ele:Ele.Gcra.admits_spaced
+ele-paper	Theorem 11.3	Laws of every trace	ele:Ele.Trace.finalizers_once ele:Ele.Trace.finalizers_inside_out ele:Ele.Trace.final_completes ele:Ele.Trace.interrupt_quiet ele:Ele.Trace.joined_ended ele:Ele.Trace.ended_children ele:Ele.Trace.ended_silent ele:Ele.Trace.sleep_long
+ele-paper	Theorem 11.4	The scheduler is a schedule	ele:Ele.Trace.traced_replays ele:Ele.Trace.traced_finalizers_once
+ele-paper	Theorem 11.5	Progress	ele:Ele.Trace.traced_ends ele:Ele.Trace.traced_result ele:Ele.Trace.pass_none ele:Ele.Trace.turn
+ele-paper	Proposition 11.6	What the search finds replays	ele:Ele.Trace.linearize_replays
+ele-paper	Proposition 11.7	Pure handlers obey the rules	ele:Ele.Trace.memory_follows ele:Ele.Trace.served_follows
+ele-paper	Theorem 12.1	Chunking does not matter	ele:Ele.Lines.feed_append ele:Ele.Lines.feed_chunks ele:Ele.Lines.feed_lossless ele:Ele.Lines.feed_no_lf
+ele-paper	Proposition 12.2	Comments	ele:Ele.Sse.feed_comment
+ele-paper	Theorem 14.2	Normalizing never leaves the jail	ele:Ele.Files.Path.normalize_safe
+ele-paper	Proposition 14.3	Temporary files	ele:Ele.Files.Place.beside_dir ele:Ele.Files.Place.path_beside ele:Ele.Files.tmpLabel_inj
+eletts-paper	Theorem 3.2	Chunking	ele:EleTts.chunk_flatten ele:EleTts.chunk_ne_nil ele:EleTts.chunk_atMostTwo
+eletts-paper	Theorem 3.5	Plan	ele:EleTts.plan_flatten ele:EleTts.runs_flatten ele:EleTts.runs_one ele:EleTts.plan_ne_nil ele:EleTts.plan_atMostTwo ele:EleTts.plan_one
+eletts-paper	Proposition 6.1	Requests per chunk	ele:EleTts.TtsConfig.schedule_limit ele:Ele.Retry.retry_attempts
+eletts-paper	Theorem 7.1	Audio	ele:EleAi.Wav.header_length ele:EleAi.Wav.wav_size ele:EleAi.Wav.join_size
+rlm-paper	Lemma 3.2	Cutting into chunks	ele:EleRlm.flatten_chunksOf ele:EleRlm.length_le_of_mem_chunksOf ele:EleRlm.ne_nil_of_mem_chunksOf
+rlm-paper	Lemma 3.3	Count	ele:EleRlm.length_chunksOf_le
+rlm-paper	Lemma 3.5	Ceiling	ele:EleRlm.le_mul_pieceSize ele:EleRlm.pieceSize_le
+rlm-paper	Theorem 3.6	SPLIT	ele:EleRlm.flatten_split ele:EleRlm.length_split_le ele:EleRlm.length_lt_of_mem_split
+rlm-paper	Proposition 4.2	Termination	ele:EleRlm.build
+rlm-paper	Theorem 4.3	Leaves	ele:EleRlm.flatten_leaves ele:EleRlm.length_le_of_mem_leaves
+rlm-paper	Lemma 5.2	The planned depth is enough	ele:EleRlm.le_pow_self ele:EleRlm.le_depth
+rlm-paper	Theorem 5.3	Leaf bound	ele:EleRlm.leaves_le_pow
+rlm-paper	Corollary 5.4	Theorem 1 of λ-RLM	ele:EleRlm.leaves_le
+rlm-paper	Proposition 7.1	Termination of φ	ele:EleRlm.phi
+rlm-paper	Lemma 10.2	Within the subtree	ele:EleRlm.synthScopes_within ele:EleRlm.synthScopesList_within
+rlm-paper	Lemma 10.3	No sibling covers all	ele:EleRlm.synthScopesList_proper
+rlm-paper	Theorem 10.4	Only the root speaks for the whole	ele:EleRlm.phi_scopes ele:EleRlm.phi_node_scopes_proper
+rlm-paper	Theorem 11.1	The walk is `execT`	ele:EleRlm.run_mapTreeWith ele:EleRlm.run_mapChildren
+rlm-paper	Theorem 11.2	φ's calls match the tree	ele:EleRlm.leafCalls_execT ele:EleRlm.synthScopes_execT_sublist ele:EleRlm.length_execT ele:EleRlm.phi_walk_calls
+lmproof-core	Theorem 2.3	A merge that spells its parts keeps the bytes	lmproof:LMProof.BpeCore.flat_mergePair
+lmproof-core	Theorem 2.5	BPE keeps the bytes	lmproof:LMProof.BpeCore.flat_bpe
+lmproof-core	Lemma 2.7	Cutting loses nothing	lmproof:LMProof.BpeCore.flatten_splitLens
+lmproof-core	Lemma 2.8	Pieces that spell themselves	lmproof:LMProof.BpeCore.flat_catMap
+lmproof-core	Lemma 2.9	The same, for an encoder that cannot fail	lmproof:LMProof.BpeCore.flat_flatMap
+lmproof-core	Lemma 3.2	Cutting into words loses nothing	lmproof:LMProof.Bpe.flatten_chunks
+lmproof-core	Lemma 3.4	Folding pushes keeps the entries already there	lmproof:LMProof.Bpe.getD_foldl_push
+lmproof-core	Lemma 3.5	Bytes spell themselves	lmproof:LMProof.Bpe.tableFn_byte lmproof:LMProof.Bpe.flat_bytes
+lmproof-core	Theorem 3.6	Round trip	lmproof:LMProof.Bpe.decode_encode
+lmproof-core	Lemma 4.3	Byte ids	lmproof:LMProof.HfTokenizer.flat_byteIds
+lmproof-core	Lemma 4.4	A piece	lmproof:LMProof.HfTokenizer.flat_encodePiece
+lmproof-core	Lemma 4.5	Pre-tokenizing loses nothing	lmproof:LMProof.HfTokenizer.flatten_pretok
+lmproof-core	Lemma 4.6	UTF-8 of pieces	lmproof:LMProof.HfTokenizer.bytesOf_append lmproof:LMProof.HfTokenizer.flatMap_bytesOf
+lmproof-core	Lemma 4.7	A segment	lmproof:LMProof.HfTokenizer.flat_encodeSegment
+lmproof-core	Theorem 4.8	Round trip	lmproof:LMProof.HfTokenizer.decode_encodeChars lmproof:LMProof.HfTokenizer.decode_encode
+lmproof-core	Proposition 5.1	Row locality	
+lmproof-paper	Proposition 2.17	Resume is exact	
+lmproof-paper	Proposition 4.2	The cache is the recomputation	
+lmproof-paper	Theorem 6.2	The pick	lmproof:LMProof.Eval.argmax_picks lmproof:LMProof.Eval.judge_right
+lmproof-paper	Theorem 6.3	The count	lmproof:LMProof.Eval.runWith_counts
+lmproof-paper	Theorem 9.1	Dispatch then combine equals the dense mixture	lmproof:LMProof.Moe.dispatch_eq_dense
+lmproof-paper	Theorem 10.1	Absorption	lmproof:LMProof.Mla.headAbsorbed_eq
+lmproof-paper	Theorem 11.1	Permutation equivariance	lmproof:LMProof.Bert.attnLayer_reorder lmproof:LMProof.Bert.equivariant_encoder
+lmproof-paper	Theorem 12.1	Patchify is a bijection	lmproof:LMProof.Vit.Grid.unpatchify_patchify lmproof:LMProof.Vit.Grid.patchify_unpatchify
+lmproof-paper	Theorem 13.1	The loss is symmetric in the towers	lmproof:LMProof.Clip.clipLoss_swap
+lmproof-paper	Theorem 14.1	The parallel scan equals the recurrence	lmproof:LMProof.Mamba.scanDC_states
+lmproof-paper	Theorem 15.1	The chunked form equals the recurrent form	lmproof:LMProof.DeltaNet.chunked_eq
+lmproof-paper	Theorem 16.1	Euler is exact on the path	lmproof:LMProof.Dit.euler_on_path lmproof:LMProof.Dit.sample_exact_to_data
+lmproof-paper	Theorem 17.1	Discretisation invariance	lmproof:LMProof.Fno.coef_sample lmproof:LMProof.Fno.spectral_sample
+lmproof-paper	Theorem 18.1	E(n) equivariance	lmproof:LMProof.Egnn.conv_equivariant lmproof:LMProof.Egnn.run_equivariant
+lmproof-paper	Theorem 19.1	Residue-order independence	lmproof:LMProof.Evoformer.run_perm
+lmproof-paper	Theorem 20.2	Option order does not matter	lmproof:LMProof.Tamev.decide_reorder
+proofformer-paper	Theorem 3.3	Vec n is a lawful applicative	proofformer:ProofFormer.instLawfulApplicativeVec
+proofformer-paper	Lemma 3.4	The counit is the sum	proofformer:ProofFormer.Vec.foldl_add_eq proofformer:ProofFormer.Vec.get_sum
+proofformer-paper	Theorem 3.5	Agreement with linear algebra	proofformer:ProofFormer.Vec.dot_eq proofformer:ProofFormer.Vec.get_mulMV
+proofformer-paper	Lemma 5.2	Refinement is associative	proofformer:ProofFormer.Tree.zip_assoc
+proofformer-paper	Theorem 5.3	Tree is a lawful applicative	proofformer:ProofFormer.Tree.zip_assoc
+proofformer-paper	Theorem 5.5	Dist P is lawful when P is a monoid	proofformer:ProofFormer.Dist.items_seq
+proofformer-paper	Lemma 6.2	Softmax commutes with permutations	proofformer:ProofFormer.softmax_perm
+proofformer-paper	Theorem 6.3	Attention ignores the order of keys and values	proofformer:ProofFormer.attention_perm_keys
+proofformer-paper	Theorem 6.4	Self-attention is equivariant	proofformer:ProofFormer.attention_perm
+proofformer-paper	Theorem 6.5	A block is equivariant	proofformer:ProofFormer.Block.run_perm proofformer:ProofFormer.softmax_attention_perm
+proofformer-paper	Lemma 7.3	Integrals of U	proofformer:ProofFormer.integral_U proofformer:ProofFormer.integral_U'
+proofformer-paper	Theorem 7.4	Integrals of T	proofformer:ProofFormer.integral_T
+proofformer-paper	Theorem 7.5	The weight matrix is exact	proofformer:ProofFormer.integral_T_mul_T
+proofformer-paper	Theorem 7.6	The executable dot product is the integral	proofformer:ProofFormer.CFun.integral_eval_mul_eval proofformer:ProofFormer.CFun.dot_toCVec
+proofformer-paper	Corollary 7.7	The kernel application is exact on polynomials	
+proofformer-paper	Lemma 8.2	Softmax	proofformer:ProofFormer.Lowering.softmax_eq
+proofformer-paper	Theorem 8.3	Lowering a block	proofformer:ProofFormer.Lowering.block_run
+proofformer-paper	Lemma 8.5	The counits agree	proofformer:ProofFormer.Shaped.counit_scalar proofformer:ProofFormer.Shaped.counit_vec
+proofformer-paper	Theorem 8.6	Trees on vectors	proofformer:ProofFormer.Tree.block_run_leaves
+proofformer-paper	Theorem 8.7	The tensor block on Dense	proofformer:ProofFormer.Backend.BlockT.run_dense proofformer:ProofFormer.Backend.BlockT.run_dense_perm
+torchproof-paper	Theorem 5.1	The tensor block is the applicative block	proofformer:ProofFormer.Backend.BlockT.run_dense
+torchproof-proofs	Theorem 3.1	Vectors are a lawful applicative	proofformer:ProofFormer.instLawfulApplicativeVec
+torchproof-proofs	Lemma 3.2	The counit is the sum	proofformer:ProofFormer.Vec.foldl_add_eq proofformer:ProofFormer.Vec.counit_eq
+torchproof-proofs	Lemma 3.3	Sums of vectors, entry by entry	proofformer:ProofFormer.Vec.get_sum
+torchproof-proofs	Theorem 3.4	The generic operations are linear algebra	proofformer:ProofFormer.Vec.dot_eq proofformer:ProofFormer.Vec.get_mulMV
+torchproof-proofs	Lemma 4.1	Permutations commute with the vector operations	proofformer:ProofFormer.Vec.map_perm proofformer:ProofFormer.Vec.pair_perm proofformer:ProofFormer.Vec.sum_perm proofformer:ProofFormer.Vec.sum_perm_vec
+torchproof-proofs	Lemma 4.2	Softmax commutes with permutations	proofformer:ProofFormer.softmax_perm
+torchproof-proofs	Lemma 4.3	Attention ignores the order of keys	proofformer:ProofFormer.attention_perm_keys
+torchproof-proofs	Theorem 4.4	Self-attention is equivariant	proofformer:ProofFormer.attention_perm
+torchproof-proofs	Theorem 4.5	A block is equivariant	proofformer:ProofFormer.Block.run_perm
+torchproof-proofs	Lemma 5.1	The dense backend, operation by operation	proofformer:ProofFormer.Dense.add_pair proofformer:ProofFormer.Dense.linear_run
+torchproof-proofs	Theorem 5.2	The tensor block is the applicative block	proofformer:ProofFormer.Backend.BlockT.run_dense
+torchproof-proofs	Corollary 5.3	The tensor block is equivariant	proofformer:ProofFormer.Backend.BlockT.run_dense_perm
+torchproof-proofs	Theorem 6.2	Row-major order is a bijection	aten-model:AtenModel.ravel_lt aten-model:AtenModel.unravel_ravel aten-model:AtenModel.valid_unravel aten-model:AtenModel.ravel_unravel
+torchproof-proofs	Theorem 7.2	Every operation's specification is its index rule	aten-model:AtenModel.T.wf_tabulate aten-model:AtenModel.T.get_tabulate
+torchproof-proofs	Theorem 7.3	Extensionality	aten-model:AtenModel.T.ext_get aten-model:AtenModel.T.tabulate_get
+torchproof-proofs	Theorem 8.2	Pointwise operations	aten-model:AtenModel.T.get_map aten-model:AtenModel.T.get_zipWithCore aten-model:AtenModel.T.map_map aten-model:AtenModel.T.broadcastShapes_self
+torchproof-proofs	Theorem 9.1	Reshaping moves no data	aten-model:AtenModel.data_reshape
+torchproof-proofs	Theorem 9.2	The index rule of `permute`	aten-model:AtenModel.get_permuteCore
+torchproof-proofs	Theorem 10.2	A reduction folds exactly its group	aten-model:AtenModel.T.get_reduceWith
+torchproof-proofs	Lemma 11.1	Offsets from strides	aten-model:AtenModel.Decomp.Proofs.offsetOf_strides aten-model:AtenModel.Decomp.Proofs.strides_getD aten-model:AtenModel.Decomp.Proofs.ravel_shift
+torchproof-proofs	Theorem 11.2	The `as_strided` decomposition of `narrow`	aten-model:AtenModel.Decomp.Proofs.narrow_reads_same
+torchproof-proofs	Theorem 11.3	The decomposition of `t`	aten-model:AtenModel.Decomp.Proofs.t_eq
+torchproof-proofs	Lemma 12.1	Basis tensors	aten-model:AtenModel.Kernel.basis_shape aten-model:AtenModel.Kernel.basis_wf
+torchproof-proofs	Lemma 15.1	The loop is a fold	aten-model-proofs:AtenModel.Linalg.Proofs.luFactor_eq aten-model-proofs:AtenModel.Linalg.Proofs.triSolveVec_eq
+torchproof-proofs	Lemma 15.2	One step, entry by entry	aten-model-proofs:AtenModel.Linalg.Proofs.get_elim aten-model-proofs:AtenModel.Linalg.Proofs.get_scaleCol aten-model-proofs:AtenModel.Linalg.Proofs.get_swapR aten-model-proofs:AtenModel.Linalg.Proofs.pivot_bounds aten-model-proofs:AtenModel.Linalg.Proofs.pivot_zero
+torchproof-proofs	Theorem 16.2	The invariant	aten-model-proofs:AtenModel.Linalg.Proofs.inv_steps
+torchproof-proofs	Theorem 16.3	PLU = A	aten-model-proofs:AtenModel.Linalg.Proofs.luPLU_mul
+torchproof-proofs	Theorem 17.1	`linalg_det` is the determinant	aten-model-proofs:AtenModel.Linalg.Proofs.detMat_eq_det aten-model-proofs:AtenModel.Linalg.Proofs.detMat_mul aten-model-proofs:AtenModel.Linalg.Proofs.detMat_transpose
+torchproof-proofs	Theorem 18.1	Forward and back substitution	aten-model-proofs:AtenModel.Linalg.Proofs.triSolveVec_lower aten-model-proofs:AtenModel.Linalg.Proofs.triSolveVec_upper
+torchproof-proofs	Lemma 19.1	Info records a zero on U's diagonal	aten-model-proofs:AtenModel.Linalg.Proofs.diag_step aten-model-proofs:AtenModel.Linalg.Proofs.det_ne_zero_iff aten-model-proofs:AtenModel.Linalg.Proofs.info_steps
+torchproof-proofs	Theorem 19.2	`getrs` solves AX = B	aten-model-proofs:AtenModel.Linalg.Proofs.luSolve_mul
+torchproof-proofs	Theorem 19.3	`inv` is the inverse	aten-model-proofs:AtenModel.Linalg.Proofs.invMat_spec aten-model-proofs:AtenModel.Linalg.Proofs.invMat_mul aten-model-proofs:AtenModel.Linalg.Proofs.invMat_eq_none_iff
+torchproof-proofs	Theorem 20.1	The laws hold for the model's own rational code	aten-model-proofs:AtenModel.Linalg.Proofs.fieldish_rat aten-model-proofs:AtenModel.Linalg.Proofs.rat_luPLU_mul aten-model-proofs:AtenModel.Linalg.Proofs.rat_pivotOK aten-model-proofs:AtenModel.Linalg.Proofs.rat_invMat_eq_none_iff
+torchproof-proofs	Theorem 21.1	Transposed `getrs`	aten-model-proofs:AtenModel.Linalg.Proofs.luSolveT_mul
+torchproof-proofs	Theorem 22.1	Cholesky	aten-model-proofs:AtenModel.Linalg.Proofs.cholMat_lower aten-model-proofs:AtenModel.Linalg.Proofs.cholMat_upper aten-model-proofs:AtenModel.Linalg.Proofs.cholMat_posDef aten-model-proofs:AtenModel.Linalg.Proofs.cholMat_isSome_iff
+torchproof-proofs	Lemma 23.1	One reflector	aten-model-proofs:AtenModel.Linalg.Proofs.larfg_spec aten-model-proofs:AtenModel.Linalg.Proofs.Hm_mul_self
+torchproof-proofs	Theorem 23.2	QR	aten-model-proofs:AtenModel.Linalg.Proofs.qr_complete aten-model-proofs:AtenModel.Linalg.Proofs.qr_reduced
+torchproof-proofs	Lemma 24.1	The `eigh` angle	aten-model-proofs:AtenModel.Linalg.Proofs.eigh_t aten-model-proofs:AtenModel.Linalg.Proofs.eigh_rot_facts aten-model-proofs:AtenModel.Linalg.Proofs.eigh_rot_toM
+torchproof-proofs	Theorem 24.2	Jacobi invariants	aten-model-proofs:AtenModel.Linalg.Proofs.eighSweeps_inv aten-model-proofs:AtenModel.Linalg.Proofs.eighSweeps_diag aten-model-proofs:AtenModel.Linalg.Proofs.hestenesSweeps_inv aten-model-proofs:AtenModel.Linalg.Proofs.hestenesSweeps_factor aten-model-proofs:AtenModel.Linalg.Proofs.hestenesSweeps_orth aten-model-proofs:AtenModel.Linalg.Proofs.eighSweeps_spectral
+tileproof-paper	Theorem 3.1	In bounds	tileproof:TileProof.offset_lt
+tileproof-paper	Theorem 3.2	Injective	tileproof:TileProof.offset_inj
+tileproof-paper	Theorem 3.3	Covered once	tileproof:TileProof.covered_once
+tileproof-paper	Lemma 4.1	What a masked load reads	tileproof:TileProof.loadFrom_get
+tileproof-paper	Lemma 4.2	A write changes its own entry only	tileproof:TileProof.MatOf.write_read_self tileproof:TileProof.MatOf.write_read_other
+tileproof-paper	Lemma 4.3	Sequences of writes	tileproof:TileProof.foldl_writes_read
+tileproof-paper	Theorem 4.4	Stores	tileproof:TileProof.storeInto_read_mem tileproof:TileProof.storeInto_read_not_mem
+tileproof-paper	Lemma 12.1	Shift	tileproof-proofs:TileProofProofs.wsum_shift
+tileproof-paper	Theorem 12.2	The invariant	tileproof-proofs:TileProofProofs.step_inv tileproof-proofs:TileProofProofs.run_inv
+tileproof-paper	Theorem 12.3	Online softmax is softmax	tileproof-proofs:TileProofProofs.result_eq_softmax
+tileproof-paper	Theorem 12.4	No overflow	tileproof-proofs:TileProofProofs.factors_le_one
+tileproof-paper	Theorem 13.1	The linear kernels	tileproof:TileProof.KernelsExact.linear_run tileproof:TileProof.KernelsExact.linearBiasRelu_run tileproof:TileProof.KernelsExact.linearBiasRes_run
+tileproof-paper	Theorem 13.2	The fused attention kernel	tileproof:TileProof.AttentionExact.attentionRes_run tileproof:TileProof.SoftmaxExact.row_inv tileproof:TileProof.SoftmaxExact.attOut_eq
+tileproof-paper	Theorem 13.3	Fused attention is jaxproof's program	tileproof:TileProof.AttentionHlo.attentionRes_eq_hlo
+tileproof-paper	Theorem 13.4	The six launches are ProofFormer's block	tileproof:TileProof.BlockExact.blockProgram_eq_spec
+tileproof-proofs	Lemma 3.1	In bounds	tileproof:TileProof.offset_lt
+tileproof-proofs	Lemma 3.2	Distinct lanes, distinct entries	tileproof:TileProof.offset_inj
+tileproof-proofs	Theorem 3.3	The grid covers each row once	tileproof:TileProof.covered_once
+tileproof-proofs	Lemma 4.1	Tiles	tileproof:TileProof.TileOf.get_ofFn tileproof:TileProof.loadFrom_get
+tileproof-proofs	Lemma 4.2	A write changes its own entry only	tileproof:TileProof.MatOf.write_read_self tileproof:TileProof.MatOf.write_read_other
+tileproof-proofs	Lemma 4.3	A list of writes	tileproof:TileProof.foldl_writes_read
+tileproof-proofs	Theorem 4.4	Stores	tileproof:TileProof.storeInto_read_mem tileproof:TileProof.storeInto_read_not_mem
+tileproof-proofs	Theorem 4.5	Loops cover each index once	tileproof:TileProof.range_covers
+tileproof-proofs	Lemma 6.1	Sums	tileproof:TileProof.sumTo_succ tileproof:TileProof.sumTo_congr tileproof:TileProof.sumTo_add tileproof:TileProof.sumTo_blocks tileproof:TileProof.sumTo_trunc
+tileproof-proofs	Lemma 7.2	Tile operations	tileproof:TileProof.rep_ofFn tileproof:TileProof.rep_zipWith tileproof:TileProof.rep_zipWith_row tileproof:TileProof.rep_dotT tileproof:TileProof.AttentionExact.rep_dot tileproof:TileProof.AttentionExact.rep_rowFold tileproof:TileProof.AttentionExact.rep_maskCols
+tileproof-proofs	Lemma 8.1	The loop leaves the blocked sum	tileproof:TileProof.KernelsExact.step_exec tileproof:TileProof.KernelsExact.loop_fold tileproof:TileProof.KernelsExact.accLoop_exec
+tileproof-proofs	Lemma 8.2	The blocked sum is the plain sum	tileproof:TileProof.KernelsExact.blocked_eq_flat
+tileproof-proofs	Theorem 9.1	A tiled grid	tileproof:TileProof.KernelsExact.runGrid_eq tileproof:TileProof.KernelsExact.grid_read tileproof:TileProof.KernelsExact.runGrid_tiled
+tileproof-proofs	Theorem 10.1	The linear kernels	tileproof:TileProof.KernelsExact.linear_run tileproof:TileProof.KernelsExact.linearBiasRelu_run tileproof:TileProof.KernelsExact.linearBiasRes_run
+tileproof-proofs	Theorem 11.1	The linear kernels are jaxproof's programs	tileproof:TileProof.AgainstHlo.linear_eq_hlo tileproof:TileProof.AgainstHlo.linearBiasRelu_eq_hlo tileproof:TileProof.AgainstHlo.linearBiasRes_eq_hlo
+tileproof-proofs	Theorem 12.2	A model	tileproof:TileProof.SoftmaxModel.F4.model
+tileproof-proofs	Lemma 13.1	Loop invariants	tileproof:TileProof.AttentionExact.loop_inv
+tileproof-proofs	Lemma 13.2	One iteration	tileproof:TileProof.AttentionExact.loop_step
+tileproof-proofs	Theorem 13.3	The kernel computes the recurrence	tileproof:TileProof.AttentionExact.program tileproof:TileProof.AttentionExact.attentionRes_run
+tileproof-proofs	Lemma 14.1	Maxima	tileproof:TileProof.SoftmaxExact.max_fn tileproof:TileProof.SoftmaxExact.max_fin_left tileproof:TileProof.SoftmaxExact.foldl_max_fin
+tileproof-proofs	Lemma 14.2	Rescaling	tileproof:TileProof.SoftmaxExact.term_rescale
+tileproof-proofs	Theorem 14.3	The invariant	tileproof:TileProof.SoftmaxExact.row_inv
+tileproof-proofs	Theorem 14.4	Online softmax is softmax	tileproof:TileProof.SoftmaxExact.attOut_eq
+tileproof-proofs	Theorem 15.1	Fused attention is jaxproof's program	tileproof:TileProof.AttentionHlo.attentionRes_eq_hlo
+tileproof-proofs	Lemma 16.1	One launch	tileproof:TileProof.BlockExact.step_linear tileproof:TileProof.BlockExact.step_attention tileproof:TileProof.BlockExact.step_relu tileproof:TileProof.BlockExact.step_res
+tileproof-proofs	Theorem 16.2	The six launches are jaxproof's block	tileproof:TileProof.BlockExact.block_eq_hlo
+tileproof-proofs	Theorem 16.3	The six launches are ProofFormer's block	tileproof:TileProof.BlockExact.block_eq_spec tileproof:TileProof.BlockExact.blockProgram_eq_spec
+tileproof-proofs	Lemma 17.1	Shift	tileproof-proofs:TileProofProofs.wsum_shift tileproof-proofs:TileProofProofs.vsum_shift
+tileproof-proofs	Theorem 17.2	Invariant	tileproof-proofs:TileProofProofs.init_inv tileproof-proofs:TileProofProofs.step_inv tileproof-proofs:TileProofProofs.run_inv
+tileproof-proofs	Theorem 17.3	Online softmax is softmax	tileproof-proofs:TileProofProofs.result_shift_free tileproof-proofs:TileProofProofs.result_eq_softmax
+tileproof-proofs	Theorem 17.4	No factor exceeds one	tileproof-proofs:TileProofProofs.factors_le_one
+jaxproof-paper	Lemma 4.1	One per operation	jaxproof:JaxProof.Hlo.eval_linear jaxproof:JaxProof.Hlo.eval_relu
+jaxproof-paper	Theorem 4.2	The traced program computes the block of the dense backend	jaxproof:JaxProof.Hlo.eval_run
+jaxproof-paper	Theorem 4.3	The traced program computes ProofFormer's block	jaxproof:JaxProof.Hlo.eval_run_block
+jaxproof-paper	Theorem 8.1	The training program's first result is the block	jaxproof:JaxProof.Grad.eval_lossAndGrad_y

@@ -1,0 +1,30 @@
+name: Ledger — every proof and test it names exists
+
+# The ledger (src/main/lean/ledger) says for each claim of the Lean stack whether it is
+# proved, tested, trusted or open. This checks that what it names is in the code and that
+# the page is current. Each package's own workflow has Lean check the proofs.
+
+on:
+  push:
+    branches: ["master"]
+    paths: &paths
+      - "src/main/lean/**"
+      - "src/main/tex/**"
+      - "src/main/md/pl/lean-ledger.md"
+      - ".github/workflows/**"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the ledger and its page
+        run: python3 src/main/lean/ledger/ledger.py check

@@ -21,6 +21,7 @@ on:
       - "src/main/lean/proofformer/ProofFormer/**"
       - "src/main/lean/jaxproof/JaxProof/Hlo.lean"
       - "src/main/lean/jaxproof/JaxProof/Faithful.lean"
+      - "src/main/lean/ledger/**"
       - ".github/workflows/tileproof-check.yml"
   pull_request:
     paths:
@@ -28,6 +29,7 @@ on:
       - "src/main/lean/proofformer/ProofFormer/**"
       - "src/main/lean/jaxproof/JaxProof/Hlo.lean"
       - "src/main/lean/jaxproof/JaxProof/Faithful.lean"
+      - "src/main/lean/ledger/**"
       - ".github/workflows/tileproof-check.yml"
   workflow_dispatch:
 
@@ -61,6 +63,11 @@ jobs:
 
       - name: Build (checks the theorems and the build-time #guards)
         run: lake build
+
+      - name: The ledger's proofs are here, on the standard axioms
+        run: |
+          python3 ../ledger/ledger.py lean tileproof > "$RUNNER_TEMP/ledger.lean"
+          lake env lean "$RUNNER_TEMP/ledger.lean"
 
       - name: Every suite in the Lean interpreter against its reference; print the Triton
         run: .lake/build/bin/tileproof-check 500 out 24
