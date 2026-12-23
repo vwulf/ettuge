@@ -177,6 +177,11 @@ straight from [`../proofformer`](../proofformer) and never fetches Mathlib.
   (adaLN: a LayerNorm with no weights, then `· (1 + scale) + shift` from
   rows) and `geluTanh` (`tanh z = 1 − 2/(e^{2z} + 1)`, as the IR has `exp`).
   `lmproof-tile` runs Stable Diffusion 3's transformer with them.
+- `TileProof/Egnn.lean`: what the equivariant graph network adds.
+  `graphNorm` (`torch_geometric`'s graph-mode LayerNorm: the statistics of a
+  whole array laid out as one row, in passes), `rowNorm` (each row's length)
+  and `coors` (`CoorsNorm` times the position weight, with a floor on the
+  length). `lmproof-tile` runs owkin's VN-EGNN with them.
 - `TileProof/Examples.lean`, `TileProof/Farm.lean`: the example farm, fifteen
   small kernels, one idea each (vector add, a 2-D grid, broadcasting, transpose,
   shifted loads, matmul, row reductions, softmax in one block and across blocks,

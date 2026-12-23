@@ -11,6 +11,7 @@ import LMProofTile.Mamba
 import LMProofTile.DeltaNet
 import LMProofTile.Dit
 import LMProofTile.Fno
+import LMProofTile.Egnn
 
 /-!
 `lmproof-tile-check`: lmproof's models as tileproof kernel launches
@@ -38,7 +39,8 @@ kernels. Exits non-zero on a failure.
    against diffusers' float64 run (velocity, 4 guided steps, loss); the
    **FNO** (A11): a small random one against neuraloperator's float64 run
    (The Well's 128-channel one with `LMPROOF_TILE_FNO=1`), the DFT as
-   matrix products.
+   matrix products; owkin's **VN-EGNN** (A12) against owkin's code when
+   `../lmproof/.lake/egnn` exists.
 3. When `../lmproof/.lake/smollm2` exists: **SmolLM2-135M**'s logits on a
    short prompt, timed (about a minute: the interpreter is a model of the
    kernels, not a fast way to run them).
@@ -198,6 +200,12 @@ def main : IO UInt32 := do
     if !(e < 1e-12) then IO.println s!"FAIL: FNO as tileproof kernels ({what})"; failures := failures + 1
   IO.println s!"  ({(← IO.monoMsNow) - t0} ms)"
   if !wantFno then IO.println "The Well's FNO as tileproof kernels: skipped (set LMPROOF_TILE_FNO=1)"
+  -- The VN-EGNN (A12), against owkin's code.
+  let t0 ← IO.monoMsNow
+  for (what, e) in ← egnnModels "../lmproof" Tile.egnnFwd do
+    IO.println s!"owkin's VN-EGNN (A12) as tileproof kernels, {what}, vs owkin's code float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: VN-EGNN as tileproof kernels ({what})"; failures := failures + 1
+  IO.println s!"  ({(← IO.monoMsNow) - t0} ms)"
   -- 3: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   do

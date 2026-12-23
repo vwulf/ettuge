@@ -48,6 +48,9 @@ printed as Triton, which CI runs under `TRITON_INTERPRET=1` on the same cases.
 | [`deltaFix`](#deltafix) | the chunked delta rule whole: `deltaChunk`, `deltaCarry` on the totals, then each chunk's prefix maps against the state before it, vs the token-by-token recurrence | 4.4e-16 |
 | [`modulate`](#modulate) | adaLN: a LayerNorm with no weights, then `· (1 + scale) + shift` from rows | 5.3e-15 |
 | [`geluTanh`](#gelutanh) | the tanh GELU, `tanh` from `exp` | 6.7e-16 |
+| [`graphNorm`](#graphnorm) | statistics of a whole row in passes, then a store inside a loop | 1.6e-15 |
+| [`rowNorm`](#rownorm) | the length of each row: a one-column store | 0 |
+| [`coors`](#coors) | `max` against a scalar, columns broadcast across | 0 |
 
 ## vadd
 
@@ -1864,4 +1867,145 @@ def geluTanh_16x16(x_ptr, out_ptr, N, F, k: tl.float64, c: tl.float64):
     _r18 = (tl.program_id(0) * 16) + tl.arange(0, 16)
     _c19 = (tl.program_id(1) * 16) + tl.arange(0, 16)
     tl.store(out_ptr + _r18[:, None] * F + _c19[None, :], _t17, mask=(_r18[:, None] < N) & (_c19[None, :] < F))
+```
+
+## graphNorm
+
+Statistics of a whole row in passes, then a store inside a loop.
+
+```lean
+tile_kernel graphNorm [BN] (x : [1, M]) (w : [1, M]) (b : [1, M]) (out : [1, M])
+    (invM : Float) (eps : Float) where
+  grid (1, 1)
+  let s := zeros [1, 1]
+  for j in range(0, M, BN) do
+    s := s + rowSum x[0 +: 1, j +: BN]
+  let mean := s * invM
+  let q := zeros [1, 1]
+  for j in range(0, M, BN) do
+    let xc := maskCols j M 0 (x[0 +: 1, j +: BN] - mean)
+    q := q + rowSum (xc * xc)
+  let sd := sqrt (q * invM) + eps
+  for j in range(0, M, BN) do
+    out[0 +: 1, j +: BN] := (x[0 +: 1, j +: BN] - mean) / sd * w[0 +: 1, j +: BN] + b[0 +: 1, j +: BN]
+```
+
+As `graphNorm_64`, it prints to:
+
+```python
+@triton.jit
+def graphNorm_64(x_ptr, w_ptr, b_ptr, out_ptr, M, invM: tl.float64, eps: tl.float64):
+    _t0 = tl.full((1, 1), 0.0, tl.float64)
+    s = _t0
+    for j in range(0, M, 64):
+        _r1 = 0 + tl.arange(0, 1)
+        _c2 = j + tl.arange(0, 64)
+        _t3 = tl.load(x_ptr + _r1[:, None] * M + _c2[None, :], mask=(_r1[:, None] < 1) & (_c2[None, :] < M), other=0.0)
+        _t4 = tl.sum(_t3, axis=1)[:, None]
+        _t5 = s + _t4
+        s = _t5
+    _t6 = s * invM
+    mean = _t6
+    _t7 = tl.full((1, 1), 0.0, tl.float64)
+    q = _t7
+    for j in range(0, M, 64):
+        _r8 = 0 + tl.arange(0, 1)
+        _c9 = j + tl.arange(0, 64)
+        _t10 = tl.load(x_ptr + _r8[:, None] * M + _c9[None, :], mask=(_r8[:, None] < 1) & (_c9[None, :] < M), other=0.0)
+        _t11 = _t10 - mean
+        _t12 = tl.where((j + tl.arange(0, 64))[None, :] < M, _t11, 0.0)
+        xc = _t12
+        _t13 = xc * xc
+        _t14 = tl.sum(_t13, axis=1)[:, None]
+        _t15 = q + _t14
+        q = _t15
+    _t16 = q * invM
+    _t17 = tl.sqrt(_t16)
+    _t18 = _t17 + eps
+    sd = _t18
+    for j in range(0, M, 64):
+        _r19 = 0 + tl.arange(0, 1)
+        _c20 = j + tl.arange(0, 64)
+        _t21 = tl.load(x_ptr + _r19[:, None] * M + _c20[None, :], mask=(_r19[:, None] < 1) & (_c20[None, :] < M), other=0.0)
+        _t22 = _t21 - mean
+        _t23 = _t22 / sd
+        _r24 = 0 + tl.arange(0, 1)
+        _c25 = j + tl.arange(0, 64)
+        _t26 = tl.load(w_ptr + _r24[:, None] * M + _c25[None, :], mask=(_r24[:, None] < 1) & (_c25[None, :] < M), other=0.0)
+        _t27 = _t23 * _t26
+        _r28 = 0 + tl.arange(0, 1)
+        _c29 = j + tl.arange(0, 64)
+        _t30 = tl.load(b_ptr + _r28[:, None] * M + _c29[None, :], mask=(_r28[:, None] < 1) & (_c29[None, :] < M), other=0.0)
+        _t31 = _t27 + _t30
+        _r32 = 0 + tl.arange(0, 1)
+        _c33 = j + tl.arange(0, 64)
+        tl.store(out_ptr + _r32[:, None] * M + _c33[None, :], _t31, mask=(_r32[:, None] < 1) & (_c33[None, :] < M))
+```
+
+## rowNorm
+
+The length of each row: a one-column store.
+
+```lean
+tile_kernel rowNorm [BM BD] (x : [N, D]) (out : [N, 1]) where
+  grid (cdiv N BM, 1)
+  let r : index := pid 0 * BM
+  let t := x[r +: BM, 0 +: BD]
+  out[r +: BM, 0 +: 1] := sqrt (rowSum (t * t))
+```
+
+As `rowNorm_16x4`, it prints to:
+
+```python
+@triton.jit
+def rowNorm_16x4(x_ptr, out_ptr, N, D):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = 0 + tl.arange(0, 4)
+    _t2 = tl.load(x_ptr + _r0[:, None] * D + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < D), other=0.0)
+    t = _t2
+    _t3 = t * t
+    _t4 = tl.sum(_t3, axis=1)[:, None]
+    _t5 = tl.sqrt(_t4)
+    _r6 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c7 = 0 + tl.arange(0, 1)
+    tl.store(out_ptr + _r6[:, None] * 1 + _c7[None, :], _t5, mask=(_r6[:, None] < N) & (_c7[None, :] < 1))
+```
+
+## coors
+
+`max` against a scalar, columns broadcast across.
+
+```lean
+tile_kernel coors [BM BD] (dir : [N, D]) (dist : [N, 1]) (w : [N, 1]) (out : [N, D])
+    (scale : Float) (eps : Float) where
+  grid (cdiv N BM, 1)
+  let r : index := pid 0 * BM
+  let nrm := max dist[r +: BM, 0 +: 1] (zeros [BM, 1] + eps)
+  out[r +: BM, 0 +: BD] := dir[r +: BM, 0 +: BD] / nrm * scale * w[r +: BM, 0 +: 1]
+```
+
+As `coors_16x4`, it prints to:
+
+```python
+@triton.jit
+def coors_16x4(dir_ptr, dist_ptr, w_ptr, out_ptr, N, D, scale: tl.float64, eps: tl.float64):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = 0 + tl.arange(0, 1)
+    _t2 = tl.load(dist_ptr + _r0[:, None] * 1 + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < 1), other=0.0)
+    _t3 = tl.full((16, 1), 0.0, tl.float64)
+    _t4 = _t3 + eps
+    _t5 = tl.maximum(_t2, _t4)
+    nrm = _t5
+    _r6 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c7 = 0 + tl.arange(0, 4)
+    _t8 = tl.load(dir_ptr + _r6[:, None] * D + _c7[None, :], mask=(_r6[:, None] < N) & (_c7[None, :] < D), other=0.0)
+    _t9 = _t8 / nrm
+    _t10 = _t9 * scale
+    _r11 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c12 = 0 + tl.arange(0, 1)
+    _t13 = tl.load(w_ptr + _r11[:, None] * 1 + _c12[None, :], mask=(_r11[:, None] < N) & (_c12[None, :] < 1), other=0.0)
+    _t14 = _t10 * _t13
+    _r15 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c16 = 0 + tl.arange(0, 4)
+    tl.store(out_ptr + _r15[:, None] * D + _c16[None, :], _t14, mask=(_r15[:, None] < N) & (_c16[None, :] < D))
 ```

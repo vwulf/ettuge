@@ -14,6 +14,7 @@ import LMProof.MambaLower
 import LMProof.Qwen35Lower
 import LMProof.DitLower
 import LMProof.FnoLower
+import LMProof.EgnnLower
 
 /-!
 `lmproof-torch-check`: lmproof's models on libtorch (`LMProof.Torch.ops`)
@@ -43,7 +44,8 @@ against lmproof's own kernels. Exits non-zero on a failure.
    against finite differences of `Dit.forward`, and SGD steps that lower it;
    and the **FNO** (A11): a small random one and The Well's trained one
    against neuraloperator's float64 run, the spectral convolution by
-   `rfftn`/`irfftn`.
+   `rfftn`/`irfftn`; and owkin's **VN-EGNN** (A12) against owkin's code,
+   the scatters by `index_add`.
 4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
    prompt against lmproof's forward pass, and both timed.
 5. **TinyMixtral-4x248M-MoE**, when `../lmproof/.lake/tinymixtral` exists (it
@@ -349,6 +351,10 @@ def main : IO UInt32 := do
   for (what, e) in ← fnoModels "../lmproof" Lower.fnoWeights fnoFwd do
     IO.println s!"FNO (A11) on libtorch, {what}, vs neuraloperator float64: {sci e} (relative)"
     if !(e < 1e-12) then IO.println s!"FAIL: FNO on libtorch ({what})"; failures := failures + 1
+  -- The VN-EGNN (A12), against owkin's code.
+  for (what, e) in ← egnnModels "../lmproof" Torch.egnnForward do
+    IO.println s!"owkin's VN-EGNN (A12) on libtorch, {what}, vs owkin's code float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: VN-EGNN on libtorch ({what})"; failures := failures + 1
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then

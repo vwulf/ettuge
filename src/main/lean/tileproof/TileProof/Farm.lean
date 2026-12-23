@@ -5,6 +5,7 @@ import TileProof.Encoder
 import TileProof.Ssm
 import TileProof.Delta
 import TileProof.Dit
+import TileProof.Egnn
 import TileProof.Triton
 
 /-!
@@ -811,6 +812,55 @@ def exGeluTanh : Example :=
         0.5 * v * (1 + Float.tanh (kb * (v + 0.044715 * (v * v * v))))
       Case.build "geluTanh" (label s [("N", n), ("M", m)]) [("x", x), ("out", Mat.zeros n m)]
         (launch1 k [("k", kb), ("c", 0.044715)]) [("out", ref.data)] }
+def exGraphNorm : Example :=
+  let k := Egnn.graphNorm 64
+  { name := "graphNorm", kernel := k, source := Egnn.graphNorm.source
+    shows := "statistics of a whole row in passes, then a store inside a loop"
+    gen := fun s => do
+      let g := rng s
+      let (m, g) := size s g 300
+      let (x, g) := randMat g 1 m
+      let (w, g) := randMat g 1 m
+      let (b, _) := randMat g 1 m
+      let eps := 1e-5
+      let mf := m.toFloat
+      let mean := (sumCols x fun l => x.read 0 l) / mf
+      let sd := Float.sqrt ((sumCols x fun l => (x.read 0 l - mean) * (x.read 0 l - mean)) / mf) + eps
+      let ref := Mat.ofFn 1 m fun _ j => (x.read 0 j - mean) / sd * w.read 0 j + b.read 0 j
+      Case.build "graphNorm" (label s [("M", m)])
+        [("x", x), ("w", w), ("b", b), ("out", Mat.zeros 1 m)]
+        (launch1 k [("invM", 1 / mf), ("eps", eps)]) [("out", ref.data)] }
+
+def exRowNorm : Example :=
+  let k := Egnn.rowNorm 16 4
+  { name := "rowNorm", kernel := k, source := Egnn.rowNorm.source
+    shows := "the length of each row: a one-column store"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (d, g) := size s g 4
+      let (x, _) := randMat g n d
+      let ref := Mat.ofFn n 1 fun i _ => Float.sqrt (sumCols x fun l => x.read i l * x.read i l)
+      Case.build "rowNorm" (label s [("N", n), ("D", d)]) [("x", x), ("out", Mat.zeros n 1)]
+        (launch1 k) [("out", ref.data)] }
+
+def exCoors : Example :=
+  let k := Egnn.coors 16 4
+  { name := "coors", kernel := k, source := Egnn.coors.source
+    shows := "`max` against a scalar, columns broadcast across"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 70
+      let (dir, g) := randMat g n 3
+      let (w, _) := randMat g n 1
+      -- Some rows short, so the floor `eps` is taken.
+      let dist := Mat.ofFn n 1 fun i _ =>
+        if i % 5 == 0 then 1e-9 else Float.sqrt (dir.read i 0 ^ 2 + dir.read i 1 ^ 2 + dir.read i 2 ^ 2)
+      let eps := 1e-8
+      let sc := 0.37
+      let ref := Mat.ofFn n 3 fun i j => dir.read i j / max (dist.read i 0) eps * sc * w.read i 0
+      Case.build "coors" (label s [("N", n)]) [("dir", dir), ("dist", dist), ("w", w), ("out", Mat.zeros n 3)]
+        (launch1 k [("scale", sc), ("eps", eps)]) [("out", ref.data)] }
 
 
 def examples : List Example :=
@@ -819,7 +869,7 @@ def examples : List Example :=
    exRmsnorm, exRope, exCausalAttention, exSwiglu, exAddMat, exScaleMat, exAddRow, exGelu,
    exCausalConv, exSilu, exSoftplus, exSsmSteps, exScanChunk, exScanExcl, exScanFix, exAddMulRow, exMulCol,
    exL2norm, exSigmoidMul, exDeltaGates, exDeltaChunk, exDeltaCarry, exDeltaFix,
-   exModulate, exGeluTanh]
+   exModulate, exGeluTanh, exGraphNorm, exRowNorm, exCoors]
 
 -- At build time: one non-trivial seed of every example agrees with its reference.
 #guard examples.all fun e => match e.gen 5 with

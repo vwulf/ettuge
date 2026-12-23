@@ -6,3 +6,4 @@ import LMProofJax.Mamba
 import LMProofJax.DeltaNet
 import LMProofJax.Dit
 import LMProofJax.Fno
+import LMProofJax.Egnn

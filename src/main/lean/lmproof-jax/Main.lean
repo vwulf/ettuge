@@ -11,6 +11,7 @@ import LMProofJax.Mamba
 import LMProofJax.DeltaNet
 import LMProofJax.Dit
 import LMProofJax.Fno
+import LMProofJax.Egnn
 
 /-!
 `lmproof-jax-check`: lmproof's models traced to StableHLO (`LMProof.Jax.ops`)
@@ -37,6 +38,7 @@ a failure.
    against diffusers' float64 run (velocity, 4 guided steps, loss);
    the **FNO** (A11): a small random one and The Well's trained one against
    neuraloperator's float64 run, the DFT as matrices for the kept modes;
+   owkin's **VN-EGNN** (A12) against owkin's code, the scatters as products;
    and **MLA** (A4): random DeepSeek-style models against `Mla.logits`, and
    the tiny DeepSeek-V3.1 against PyTorch when `../lmproof/.lake/tinydeepseek`
    exists (forward only).
@@ -241,6 +243,10 @@ def main : IO UInt32 := do
   for (what, e) in ← fnoModels "../lmproof" Lower.fnoWeights Jax.fnoFwd do
     IO.println s!"FNO (A11) on XLA, {what}, vs neuraloperator float64: {sci e} (relative)"
     if !(e < 1e-12) then IO.println s!"FAIL: FNO on XLA ({what})"; failures := failures + 1
+  -- The VN-EGNN (A12), against owkin's code.
+  for (what, e) in ← egnnModels "../lmproof" Jax.egnnFwd do
+    IO.println s!"owkin's VN-EGNN (A12) on XLA, {what}, vs owkin's code float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: VN-EGNN on XLA ({what})"; failures := failures + 1
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
