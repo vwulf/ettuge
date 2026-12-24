@@ -14,8 +14,8 @@ part of it. Not a default target: only what this package imports is built. -/
 lean_lib ProofFormerCore where
   srcDir := ".." / "proofformer"
   roots := #[`ProofFormer.Tensor]
-  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Tensor,
-    `ProofFormer.TensorSuite, `ProofFormer.Autodiff].map .one
+  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Buffer, `ProofFormer.Tensor,
+    `ProofFormer.TensorSuite, `ProofFormer.Tape, `ProofFormer.Autodiff].map .one
 
 @[default_target]
 lean_lib JaxProof where

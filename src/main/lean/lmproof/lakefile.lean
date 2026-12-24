@@ -16,8 +16,8 @@ only what this package imports is built. -/
 lean_lib ProofFormerCore where
   srcDir := ".." / "proofformer"
   roots := #[`ProofFormer.Autodiff]
-  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Tensor,
-    `ProofFormer.Autodiff].map .one
+  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Buffer, `ProofFormer.Tensor,
+    `ProofFormer.Tape, `ProofFormer.Autodiff].map .one
 
 @[default_target]
 lean_lib LMProof where
