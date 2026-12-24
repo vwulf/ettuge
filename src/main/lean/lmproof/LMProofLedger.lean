@@ -17,6 +17,7 @@ import LMProof.Mla
 import LMProof.Moe
 import LMProof.Tamev
 import LMProof.Vit
+import ProofFormer.Tape
 
 /-! The claims of this package in the stack's ledger, checked as it builds:
 [`../ledger`](../ledger). -/
@@ -100,6 +101,7 @@ result "Theorem 4.8" "Round trip" proved
 result "Proposition 5.1" "Row locality" proved
     LMProof.CacheExact.matNT_row LMProof.CacheExact.rmsnorm_row LMProof.CacheExact.embed_row
     LMProof.CacheExact.rotate_row LMProof.CacheExact.tables_row LMProof.CacheExact.attention_row
+result "Theorem 6.3" "The backward pass does the chain rule" proved ProofFormer.AD.backwardOf_sound
 result "Theorem 9.1" "What every block preserves, the stack preserves" proved
     LMProof.Compose.stack_rel LMProof.Compose.stack_commutes LMProof.Compose.stack_swap
 result "Theorem 9.2" "A recurrence in pieces" proved

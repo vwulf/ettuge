@@ -179,6 +179,7 @@ One block, 64 tokens, d = 32, k = 16, h = 64, 5 runs:
 | `BlockT.run` on `Dense` *is* `Block.run`, for any scalar type | theorem (`BlockT.run_dense`, core Lean) |
 | `Flat` agrees with `Dense` | check, exact (0 difference) |
 | `Torch` agrees with `Block.run` | check, 4.4e-16 over 200 seeds |
+| tape gradients are the derivatives of the loss, over ℝ | theorem (`lossAndGrad_hasFDerivAt`, Mathlib) |
 | tape gradients agree with finite differences | check, 1.8e-7 relative |
 | torch autograd agrees with the tape | check, 7.7e-16 relative over 50 seeds |
 

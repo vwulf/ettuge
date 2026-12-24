@@ -1,0 +1,150 @@
+Speakers: Ravi (voice en-in-podcaster-7), Zoya (voice en-in-podcaster-10), Nikhil (voice en-in-storyteller-4), Lakshmi (voice en-in-training-1)
+Style instructions: Ravi is the host, a curious and friendly layman who enjoys being surprised. Zoya is brisk, practical and dry. Nikhil is quick, warm and loves explaining. Lakshmi is calm, precise and quietly amused.
+===== Cold open =====
+Ravi: Finish this sentence for me. Kannada is a Dravidian language spoken in.
+Lakshmi: Karnataka.
+Zoya: Karnataka.
+Ravi: Karnataka. That took about half a second. And now I'd like you to do it with no idea what Kannada is. Or Karnataka. Or a language. All you've got is a very long list of numbers. A hundred and thirty-four million, five hundred and fifteen thousand and eight of them.
+Zoya: That's a small one.
+Ravi: That's a small one, she says. I'm Ravi, and tonight we're going to follow that sentence through a real language model, from one end to the other. In at the front as letters, and out at the back as a guess. And we'll stop at every station and ask who's checked the track.
+Ravi: The driver is Nikhil Rao, the type theorist. The inspector is Zoya Khan, who does this for a living.
+Zoya: Tickets, please.
+Ravi: And the passenger is Lakshmi Iyer, the philosopher.
+Lakshmi: I have a window seat, and I intend to ask what everything is.
+===== Segment 1: Kann, and other crumbs =====
+Ravi: The model's called SmolLM. That's its real name. And what's odd about tonight's version, Nikhil, is what's missing.
+Nikhil: Python's missing. Nearly every language model you've ever talked to was run by a Python program somewhere. Here, somebody wrote all of it in Lean. They download the published numbers, and then Lean cuts up the sentence, Lean does the sums, and Lean picks the next word.
+Zoya: Where's the first station?
+Nikhil: Scissors. The model doesn't read words. It reads pieces, from a fixed list of forty-nine thousand. So the first job is to cut your sentence into pieces that are on the list.
+Ravi: And who decides where to cut?
+Nikhil: It's rather lovely, actually. You start with single letters. K, A, N, N, A, D, A. And there's a long list of glues, in the order they were learned. The earliest glue on the list that fits, you use. So the first A sticks to the N beside it. That one's very early, it's in thousands of words. Then the next A sticks to the D. Then A-N picks up the other N, and now there's a piece that says "ann". And right at the end, "ad" sticks to the last A.
+Ravi: So what's left?
+Nikhil: Three pieces. K. Ann. Ada.
+Zoya: It sounds like a law firm.
+Ravi: The name of the language has been cut into a letter and two women.
+Nikhil: And all of "language" is one piece, and "spoken" is one piece. Because those are common in what it was trained on. The commoner you are, the fewer cuts you get.
+Lakshmi: And if I write the word Kannada in Kannada?
+Nikhil: <short pause> I hoped somebody would ask that. We tried it today. In its own script it's five characters. Inside a computer, each of those is three bytes, so that's fifteen bytes. And there's no glue on the list for any of them. So it comes out in fifteen pieces.
+Lakshmi: Crumbs.
+Nikhil: Crumbs. In English letters, its name is three pieces. In its own letters, it's fifteen crumbs. The model's never properly been introduced.
+Zoya: That's not only sentimental. You pay by the piece, and it remembers by the piece.
+Lakshmi: So the first judgment about the sentence has already been made, and we've only just opened the scissors.
+===== Segment 2: Nothing falls on the floor =====
+Zoya: Inspector's question. Tokenizers are where I've lost more evenings than anywhere else. A space goes missing. A strange character turns into a question mark. And the model just gets a bit stupider, and never tells you why. How do I know nothing fell on the floor?
+Nikhil: There's a theorem. Cut the text up, and then stick the pieces back together. You get exactly the text you started with. Every byte. For any text at all.
+Zoya: For this tokenizer?
+Nikhil: For any tokenizer of this kind. And that's what surprised me. You'd think you'd have to know that the list of glues was right. You don't. The list could be nonsense. Somebody could have shuffled it. You'd get silly pieces, but you'd still get your text back.
+Zoya: How can that be?
+Nikhil: Because of one small check, every time you glue. Before "ann" is allowed to replace A-N and N, the program looks it up and asks, does this new piece really spell what the two old ones spelled? If it does, go on. If it doesn't, stop glueing. So no single step ever changes what the row spells. And if no step changes it, then a thousand steps don't change it.
+Ravi: So it's not that the list is trusted. It's that nobody has to trust it.
+Nikhil: Exactly. And fifteen crumbs go back together just as well as three pieces.
+Zoya: And if there's a character it can't do at all?
+Nikhil: Then it says so, and stops. It doesn't hand you a question mark.
+Zoya: <short pause> I'd like that one at work.
+Lakshmi: It's the square again, isn't it? A very plain one. Cut, then join. Or simply leave it alone.
+Nikhil: And you end up in the same place. It's the plainest square of the whole journey, and it's the one that people get wrong the most.
+===== Segment 3: Thirty floors =====
+Ravi: So we've got eleven pieces. What happens now?
+Nikhil: Every piece becomes a row of numbers. Five hundred and seventy-six of them. That's its place in a kind of space of meanings. And then the eleven rows go up in a lift. There are thirty floors, and the same thing happens on every floor. First, every piece looks back at the ones before it, and decides who to listen to. Then it goes off by itself and thinks.
+Ravi: That's the block. From the cook with the notebook.
+Nikhil: That's the block! So you can imagine that on some floor or other, "ada" looks back and finds "ann" and K, and they work out between them that they're one word. And a bit higher up, perhaps "in" looks back and finds "spoken" and "language". And by the top floor, that last little piece, "in", has collected everything the sentence knows.
+Zoya: It's allowed to look back. It's never allowed to look forward.
+Ravi: Why not?
+Zoya: Because that's cheating. It's learning to guess the next piece. If it can see the next piece, it'll learn to copy.
+Nikhil: And they test that. Change the last word of a sentence, and nothing that was worked out for the earlier words moves. Not by a hair.
+Ravi: So we're on the top floor with one row of numbers. How does that turn into a word?
+Nikhil: You hold it up against all forty-nine thousand pieces and ask, how well do you fit? Every piece gets a score. And the highest score wins.
+Ravi: And it's Karnataka.
+Nikhil: <short pause> It's "the".
+Ravi: The?
+Nikhil: "The". By a long way. It gives "the" about forty per cent. Then "India", with six. Then "Tamil", with five, which will upset people. "Southern". And then "Karnataka", with about four.
+Lakshmi: That isn't wrong, you know. Nobody said that the next word had to be the answer.
+Zoya: That's the thing people miss. It isn't answering a question. It's saying what usually comes next.
+Ravi: So what does it say after "the"?
+Nikhil: Then you put "the" on the end, and you go round again. And again. And you get this. Kannada is a Dravidian language spoken in the state of Karnataka. It is a member of the Dravidian family of languages. It is the official language of.
+Ravi: Of?
+Nikhil: That's where they stopped it. Twenty-four pieces.
+Ravi: It got there! It took the scenic route, but it got there.
+===== Segment 4: Two trains, one timetable =====
+Zoya: Now I'd like to see how you know. You've written a whole model again from nothing. Everybody who's ever done that has got one little thing wrong. A number that should be ten to the minus five and it's ten to the minus six. And it still talks. It just talks a bit worse.
+Nikhil: So you run two trains. You take PyTorch, with the very same numbers, and give it the same sentence. And you compare the scores at the end. For every one of the forty-nine thousand pieces.
+Zoya: And?
+Nikhil: They agree to about twelve decimal places. And then you let both of them write. Twenty-four pieces from this sentence, and twenty-four from another one about Lean. The same, piece for piece.
+Zoya: So Python was involved.
+Nikhil: Python was the witness. It was asked once, on another day, and somebody wrote down what it said. It isn't on the train.
+Ravi: And how fast is the train?
+Nikhil: Ah. Well. On one ordinary processor, reading ten pieces takes about seven seconds.
+Zoya: Seven seconds.
+Nikhil: Plain loops. Nobody's tried to make it fast. But remember the trick from the JAX episode? The paragraph with the verbs. It's here too. The model is written once, against nine verbs. If you hand it to somebody else who knows the nine verbs, the same text runs on them. Hand it to PyTorch's own engine, and seven seconds becomes six hundredths of a second.
+Zoya: That's more like it.
+Nikhil: Hand it to JAX's compiler, about two thirds of a second. And you can hand it to those little tile kernels, one step at a time, and that takes over a minute for half the sentence, because that one's for looking and not for speed.
+Ravi: And do they all say Karnataka?
+Nikhil: They all give the same scores, to about fourteen digits. One text, four trains.
+Lakshmi: So the slow one isn't there to be used. It's there to be agreed with.
+Nikhil: That's a very good way to put it.
+===== Segment 5: Remembering is the same as starting again =====
+Zoya: I've got a better one for you. You said, put "the" on the end and go round again. Nobody does that. Not really.
+Ravi: Why not?
+Zoya: Because it's mad. You've just worked out thirty floors for eleven pieces. Now you've got twelve, and you're going to do all the first eleven again? And then again for thirteen? So you keep your notes. For every floor, you write down what the old pieces had to say, and the new piece just looks at the notes. It's called a cache. Everything you've ever chatted with does this.
+Ravi: That sounds sensible.
+Zoya: It's sensible, and it's a wonderful place to hide a bug. You're off by one in the notes, and the piece looks at the wrong neighbour. And it still talks.
+Ravi: It always still talks.
+Zoya: That's the horror of the thing. So, Nikhil. Is remembering the same as starting again?
+Nikhil: Yes. And it's proved.
+Zoya: With perfect numbers.
+Nikhil: No.
+Zoya: <short pause> What do you mean, no?
+Nikhil: With real ones. With the computer's own numbers, rounding and all. For any weights, and any sentence. The notes give you the same answer as starting again, down to the very last bit.
+Zoya: You told us a computer can't even add three numbers twice and get the same thing.
+Nikhil: If you add them in a different order! That's the whole secret. The proof doesn't know anything about adding. It never uses a single rule of arithmetic. It walks along both roads and shows that they do the same operations, on the same numbers, in the same order. So whatever the rounding does on one road, it does exactly the same on the other.
+Lakshmi: Oh, that's elegant. You can't say what the answer is. But you can say it's the same answer.
+Nikhil: And you can only do it because there's one copy. There used to be two. The full version had its loops, and the version with notes had its own loops, which looked the same. Then somebody tidied up, and made both of them call the very same piece of code. After that it could be proved.
+Zoya: So the tidying up was what made it provable.
+Nikhil: It usually is.
+Zoya: And the compiler, that turns it into machine code?
+Nikhil: Trusted. So they test that as well, on the real model, bit for bit.
+Zoya: All right. I'm putting that one in my bag.
+===== Segment 6: Learning from one page =====
+Ravi: Does it learn, this thing? Or did it only borrow somebody's numbers?
+Nikhil: Both. There's a tiny one that they raised from birth. A hundred and fifty-eight thousand numbers, and it only knows five hundred and twelve pieces. And it read pages from the ettuge site, over and over.
+Ravi: The poor thing.
+Nikhil: On its first day it knows nothing. For any next piece, all five hundred and twelve look about equally likely. After six hundred rounds, it's as if it's choosing between about seventy.
+Ravi: Seventy still sounds like a lot.
+Zoya: From a page or so, that's respectable. What happens if the power goes?
+Nikhil: Halfway through? You save, and you go to bed. And in the morning it carries on, and what you get is identical to a run that never stopped. Every number. They test that bit for bit too.
+Zoya: And the backwards part? The blame?
+Nikhil: In this model, that's tested, not proved. You nudge a number by a hair, and see whether the error moves by as much as the blame says it should.
+Lakshmi: And can you teach it something new without it forgetting the old?
+Nikhil: Not for free. They tried two ways. One is that you let every number change. It learns the new page well, and forgets some of the old one. The other is that you freeze the whole model, and give it a small pad of sticky notes. That's about a tenth as many numbers. It learns the new page less well, and it forgets less.
+Lakshmi: So there's a price either way.
+Zoya: That's my entire career, in a sentence.
+===== Segment 7: Is it any good? =====
+Zoya: Last station. Is it clever?
+Nikhil: It isn't, no. It's tiny. They gave it a hundred easy science questions, from a school test. Four choices, mostly.
+Ravi: And?
+Nikhil: Fifty-eight right.
+Ravi: That's better than guessing.
+Zoya: I don't care about the fifty-eight. Did PyTorch get fifty-eight?
+Nikhil: The same fifty-eight. The same questions right, and the same ones wrong.
+Zoya: That I care about.
+Nikhil: And they'd want me to say that a hundred questions doesn't tell you how good the model is. It tells you that the marking's right. And marking is a funny thing, because nobody checks the examiner.
+Ravi: How can you get marking wrong?
+Zoya: Easily. You compare the choices, and there's a tie. Or you take a shortcut, because the question's the same for all four choices, so you only read it once. Or the right answer is always A, and your model likes A.
+Nikhil: So there are proofs for those. The shortcut gives the same scores as doing it the long way, bit for bit. And if you shuffle the choices, then as long as nothing's tied with the winner, the mark is the same.
+Lakshmi: The examiner has been examined.
+===== Segment 8: End to end =====
+Ravi: So let me ride it again, from the beginning. The sentence goes in, and it's cut into eleven pieces, and there's a proof that nothing falls on the floor. It goes up thirty floors, and we've got another train on the next track to say that we're on time. And when it remembers instead of starting again, that's proved, and it's proved about the real numbers. And at the end there's an examiner, and somebody's examined him.
+Nikhil: And you could do that because each station has its own square, and they share platforms. What comes out of the scissors goes into the lift. What comes out of the lift goes into the notes.
+Zoya: But it isn't all proved. The middle. The thirty floors.
+Nikhil: No. In the middle there's a clean version of the model with theorems about it, and a running version that's tested against PyTorch. That's the honest picture. Proved at the scissors, proved at the notes, and tested up the middle.
+Zoya: And nothing in any of that says it's telling the truth.
+Nikhil: Nothing at all. You could prove every bolt in the thing, and it would still say that Kannada is spoken on the moon, if that's what usually came next.
+Lakshmi: So we know exactly how it speaks. And it doesn't follow that it knows what it's saying. I find I can hold both of those at once.
+Zoya: For the first time, I've got a model where I can point at any part and somebody can tell me what kind of promise it is. I've never had that. <short pause> I'm still not converted.
+Ravi: Of course not.
+Zoya: It's seven seconds, Ravi.
+Ravi: There's one thing that I can't shake off. It only ever has the words so far. It doesn't know how the sentence ends. It just says the next piece, and then it finds out along with everybody else.
+Nikhil: That's right.
+Ravi: It's only that I know the feeling. I never have any idea what I'm going to say until I've said it.
+Lakshmi: Everybody says that.
+Ravi: Do they? <short pause> Next time, Nikhil's bringing eleven famous papers, and he says they'll fit on eleven pages. The paper tonight is called lmproof, on the ettuge site, and there's a second one beside it, about the scissors. Thanks to Zoya, Nikhil and Lakshmi. I'm Ravi. And Kannada is the official language of.

@@ -27,7 +27,8 @@ lean_lib ProofFormerCore where
   -- The core modules by name: the library's modules are precompiled, so it may
   -- not include the Mathlib proofs.
   globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Proofs.Tree,
-    `ProofFormer.Tensor, `ProofFormer.TensorSuite, `ProofFormer.Autodiff, `ProofFormer.Lower,
+    `ProofFormer.Buffer, `ProofFormer.Tensor, `ProofFormer.TensorSuite, `ProofFormer.Tape,
+    `ProofFormer.Autodiff, `ProofFormer.Lower,
     `ProofFormer.Cheb, `ProofFormer.ChebT, `ProofFormer.Train].map .one
   -- Compiled to shared libraries, so the pages below run ProofFormer's code
   -- natively when Lean elaborates them, instead of in the interpreter.

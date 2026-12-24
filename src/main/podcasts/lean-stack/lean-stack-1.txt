@@ -1,0 +1,152 @@
+Speakers: Ravi (voice en-in-podcaster-7), Zoya (voice en-in-podcaster-10), Nikhil (voice en-in-storyteller-4), Lakshmi (voice en-in-training-1)
+Style instructions: Ravi is the host, a curious and friendly layman who enjoys being surprised. Zoya is brisk, practical and dry. Nikhil is quick, warm and loves explaining. Lakshmi is calm, precise and quietly amused.
+===== Cold open =====
+Ravi: I want you to picture a smoke alarm. It works. You've tested it. You press the button, it screams, the neighbours complain. <short pause> Then somebody renovates the kitchen to make it faster. Same kitchen, same stove, same recipes. And nobody mentions that the new kitchen has no alarm.
+Zoya: That's a horrible way to start a show.
+Ravi: It's a true story, though. The kitchen is a piece of software called PyTorch, and an enormous amount of the world's artificial intelligence is cooked in it. I'm Ravi. I'm the layman here. You may remember that last time I became slightly less nervous of mathematics. Tonight I'd like to become slightly more nervous of software.
+Ravi: With me again is Nikhil Rao, the type theorist, who spends his life with a proof checker called Lean.
+Nikhil: Good to be back, Ravi.
+Ravi: Lakshmi Iyer, the philosopher, who works on what it means to know something.
+Lakshmi: And on what it means to be told something. Which I suspect is tonight's subject.
+Ravi: And somebody new. Zoya Khan trains models for a living. She uses PyTorch every day, and she has not come to be converted.
+Zoya: I've come because Nikhil said he had bugs. If he has bugs, I'm interested. If he has a philosophy, I have a train to catch.
+Ravi: Did you find the studio all right?
+Zoya: I suppose I must have. <short pause> I don't really remember the journey.
+===== Segment 1: One recipe, two kitchens =====
+Ravi: Zoya, start me from zero. What does PyTorch do?
+Zoya: You describe a model as a chain of small operations. Multiply these, add those, squash the result, keep the largest. PyTorch has more than two thousand such operations, and for each one there's fast, hand-tuned code that does the work. You write a line, it runs that line. We call that eager mode.
+Ravi: Eager because it does it at once.
+Zoya: At once, one line at a time. And that's lovely when you're debugging. But it's not the fastest way to run a big model. So there's another way. You ask PyTorch to compile the model. It looks at the whole recipe first, and reorganises it.
+Ravi: And that's the second kitchen.
+Zoya: That's the second kitchen. Now, a compiler doesn't want to learn two thousand dishes. So PyTorch keeps a book of rules. Each rule says: this fancy operation is really just these simpler ones, done in this order. The official word is decomposition.
+Ravi: So instead of teaching the new cook to make a biryani, you say it's rice, it's spices, it's this, then that.
+Zoya: Yes. And the promise, the one nobody says out loud, is that the biryani tastes the same.
+Lakshmi: May I hold on to that word? Promise. Who made it, and where is it written?
+Zoya: It's not exactly written. It's understood. And it's tested. PyTorch has a test suite that runs these rules next to the original operations and compares the answers.
+Lakshmi: On which inputs?
+Zoya: On sample inputs that people chose.
+Lakshmi: Thank you. That's all I wanted.
+Nikhil: Can I draw something? I know, it's radio. Put the recipe in one corner of a page, and the finished dish in the opposite corner. There are two roads from one to the other. One goes through the old kitchen, and one goes through the new. The promise is that both roads arrive at the same place.
+Ravi: That's just a square.
+Nikhil: It's just a square. When both roads do arrive at the same place, mathematicians say the square commutes. There's a branch of mathematics called category theory that cares a great deal about pictures like this one.
+Zoya: I was told there'd be bugs.
+Nikhil: A bug is a square that doesn't commute.
+Zoya: <short pause> All right. Carry on.
+===== Segment 2: Writing down what it means =====
+Ravi: Nikhil, where do you come in?
+Nikhil: With a slightly mad project on the ettuge site. It takes PyTorch's own operations and writes each one down again in Lean. Not to be fast. Only to say what the operation means. For each number in the answer, which input numbers does it look at, and what does it do with them?
+Zoya: So it's a third implementation.
+Nikhil: It's a third implementation that isn't trying to be clever. Three hundred and four operations. And then you play them against the real PyTorch, thousands of random cases each. Ordinary numbers, but also the nasty ones. Zero and minus zero. Infinity. Empty lists. And that strange value called NaN, not a number, which is what a computer says when you ask it something like zero divided by zero.
+Ravi: And who won?
+Nikhil: PyTorch did, at first! The first batch was a hundred and forty-two operations. On the first run, a hundred and thirty-three agreed and nine didn't. And in all nine, the Lean version was wrong. It had misunderstood what PyTorch does in some corner.
+Zoya: I like this story better already.
+Nikhil: You should. It's the honest part. You think you know what an operation means, you write it down, and the machine tells you that you didn't. After fixing those, and carrying on through the rest, all three hundred and four agree. Up to rounding, and more than half of them agree to the very last bit.
+Lakshmi: So by then you have three things on the table. The fast code. The rule book. And a plain statement of what each operation is supposed to mean.
+Nikhil: And now you can do something fun. You take the rule book, fifty-eight of its rules, and check each one against the other two.
+Ravi: And?
+Nikhil: Almost everywhere they agree. Outside rounding, there are ten kinds of input where they don't.
+Zoya: Ten. All right. Now I'd like to see the bodies.
+===== Segment 3: The missing alarm =====
+Nikhil: First body. A yes or no question. Is this email spam? The model answers with a probability, something between zero and one. And a standard operation tells the model how wrong it was. It's called binary cross entropy.
+Zoya: I use it all the time. I use it slightly wrong all the time.
+Ravi: How do you use it wrong?
+Zoya: Everyone's done it. The model's raw score isn't a probability yet. It might be one point five. You're supposed to squash it into the range from zero to one first, and you forget.
+Ravi: And then?
+Zoya: Then PyTorch stops and shouts at me. All elements of input should be between zero and one. I say a bad word, I fix it, I move on.
+Nikhil: That's the smoke alarm. Now compile the same model. Same mistake, same one point five.
+Zoya: And it shouts.
+Nikhil: <short pause> It doesn't. In PyTorch two point one five, the compiled version hands you back NaN. Not a number. No error, no message.
+Zoya: Wait. No message at all?
+Nikhil: None. The rule describes the arithmetic and leaves out the check.
+Ravi: Is that bad? It sounds like it's at least telling you something's odd.
+Zoya: Only if you happen to look at it. The program doesn't stop. It goes straight on to the next part, where it adjusts the model.
+Nikhil: And that's worse. Along with the answer, you get a number that says how hard to push the model, and in which direction. For this mistake, the push comes out as five hundred billion.
+Ravi: Is that a lot?
+Zoya: A normal push is a small number, Ravi. That's not a correction, that's a demolition. One step like that and the model has forgotten everything it learned. You come back after lunch, everything's rubble, and the actual mistake is a hundred steps behind you.
+Lakshmi: And did nobody know?
+Nikhil: Here's the part I love. Somebody did. If you open the rule in that version, there's a comment. It says, we cannot currently model this without introducing data-dependent control flow. And underneath it is the check itself. Commented out.
+Ravi: So a person stood in the new kitchen, holding the smoke alarm, and wrote a note saying there's nowhere to screw it in.
+Nikhil: Exactly that. And it was an honest note. In that form, the compiler had no good way to say, stop if you see a bad number.
+Zoya: You keep saying "in that version".
+Nikhil: Because it's fixed. In two point one six the rule carries its own check, and the compiled model shouts just like the eager one.
+Zoya: So PyTorch found it themselves.
+Nikhil: They fixed it themselves, yes. I'm not claiming any credit for Lean there. What I'd say is that the gap was real, it was in a released version, and the only thing marking it was a comment. And a comment can't fail a build.
+Lakshmi: A comment is a promise addressed to nobody in particular.
+===== Segment 4: Which one is right? =====
+Ravi: So the rule book is the villain.
+Nikhil: That's what I thought. Then comes the second body, and it's the other way round. Zoya, hard sigmoid.
+Zoya: It's a cheap squashing function. A flat bit, a ramp, a flat bit. Small models on phones like it because it's quick.
+Nikhil: And how steep is the ramp?
+Zoya: One sixth.
+Nikhil: One sixth. So when the model learns, somewhere there's a multiplication by one sixth. And computers can hold a number like that in different sizes. Ordinary precision keeps about seven digits. Double precision keeps about sixteen.
+Ravi: So if I ask for double, I get sixteen good digits.
+Nikhil: You'd think so. But the fast code computes its one sixth in ordinary precision, and then uses it even when you asked for double. So your one sixth is right for seven digits and then wanders off. The rule in the rule book uses the good one sixth.
+Zoya: So the compiled model is more accurate than the original.
+Nikhil: In that spot, yes. And it's still there in two point one six.
+Zoya: I'll be honest with you. That will never matter to me. I train in ordinary precision or less. Three parts in a hundred million is nothing.
+Nikhil: I agree. It's tiny. I didn't bring it because it's dangerous.
+Lakshmi: I think I see why you brought it. If all you have is two kitchens and they disagree, you know that something is wrong. You don't know which one.
+Nikhil: That's it. If you test the rule by comparing it with the original, then the original is right by definition. And here the original is the one that's off. You need to have said, separately, what the answer ought to be.
+Ravi: So that's what the third version is for. It's not another cook. It's the recipe.
+Nikhil: I'm stealing that.
+===== Segment 5: Six lockers =====
+Ravi: You said bodies, plural. Is there a worse one?
+Nikhil: There is. And it wasn't in the first ten. It came later, when the same check was run on the operations that work backwards.
+Ravi: Backwards?
+Zoya: That's how a model learns. You run it forward and get an answer. Then you walk back through every step and ask, how much was this step to blame?
+Nikhil: Good. So, there's an operation called max pooling. You slide a small window over an image, and from each window you keep only the largest value. Going forward, you also write down where you found it. Because on the way back, the blame has to be delivered to that exact spot.
+Ravi: Like leaving a note in the right locker.
+Nikhil: Let's use that. Say your input is a corridor with six lockers. Numbered from zero, so zero to five. For every window, going forward, you jot down a locker number. Coming back, you put a note in that locker.
+Ravi: Simple.
+Nikhil: Now, two settings. You're allowed to add empty padding around the edge of the image. And you're allowed to spread the window out, so it has gaps in it. Turn on both, in just the right way, and a window can land entirely on the padding. It never sees one real locker.
+Ravi: Then what's the largest value in it?
+Nikhil: Minus infinity. That's what PyTorch says, and it's reasonable. The largest of nothing. But it also has to write down a locker number. And for this corridor, the numbers it writes down are seven, six, seven, eight, nine, ten.
+Ravi: <short pause> There are six lockers.
+Nikhil: There are six lockers.
+Zoya: Tell me it checks.
+Nikhil: The rule book checks! The rule says index out of bounds and stops. The compiled path has the alarm this time.
+Zoya: And eager?
+Nikhil: Eager delivers the notes.
+Ravi: Into what?
+Zoya: Into whatever's next in memory. Somebody else's data. That's not a wrong answer, Ravi, that's the program writing on a wall that isn't its own.
+Nikhil: There's a small test for it. You put the six lockers at the front of a longer row, fill the rest with a marker value, and run the operation. The six real lockers come back empty. All zeros. And five of the markers beyond them have changed.
+Ravi: So everything went to the wrong place, and the part you'd look at says nothing happened.
+Nikhil: And in ordinary use, what breaks depends on who was living next door. While the Lean check was being built, it brought the whole program down. The error message said, cannot increase refcount after it reached zero.
+Zoya: Which has nothing to do with pooling. You could spend a week on that message.
+Ravi: And is this one fixed?
+Nikhil: Not in two point one six, no. I should say it's a strange combination of settings. Most people will never use it.
+Zoya: No, most won't. But I've seen automatic searches that try thousands of settings overnight. They don't know which ones are strange.
+===== Segment 6: Why aren't tests enough? =====
+Ravi: Zoya, you've got a face on.
+Zoya: I've got a question. You called this a proof checker. But everything you've told me is testing. Random inputs, compare, find a difference. I could do that in Python by Thursday.
+Nikhil: You could do a lot of it, yes.
+Zoya: Oh. I'd prepared for an argument.
+Nikhil: I'd rather be exact. These bugs were found by testing. Not one of them was found by a proof. The arithmetic on these ordinary computer numbers isn't proved here at all. It's compared.
+Lakshmi: Then what did Lean contribute?
+Nikhil: Two things. The first is dull and important. To write an operation in Lean you have to say what happens in every case. What if the list is empty? What if the locker doesn't exist? You can give up, but you have to say so, out loud. That's how the corners get looked at.
+Zoya: And the second?
+Nikhil: The second is that some questions aren't about arithmetic. They're about where to look. Which entry of the input does this entry of the output read? And that can be proved, for every size, forever. There's a rule for taking a slice out of a table that works by jumping straight into memory. There's a theorem that it reads exactly the entries it should. Nobody has to pick sample inputs for that. There aren't any samples.
+Zoya: So you prove the lockers, and you test the sums.
+Nikhil: Prove the lockers, test the sums. That's better than how I say it.
+Lakshmi: And it answers the question I began with. A test tells you that two things agreed when you looked. A proof tells you they agree whether or not you look. Both are useful. The mistake is to have the first and speak as if you had the second.
+Zoya: I'll give you that one. <short pause> But the real PyTorch code isn't proved. Your lockers are proved in your version.
+Nikhil: Correct. The link from my version to theirs is a test. A good one, run again on every change. But a test.
+Ravi: So there's still a gap.
+Nikhil: There's always a gap. The question is whether you know where it is.
+===== Segment 7: Between the kitchens =====
+Ravi: Let me try to say the whole thing back. One recipe, two kitchens. In the first story, the new kitchen lost the alarm. In the second, the old kitchen had the wrong measuring spoon. In the third, the old kitchen was putting food in the neighbour's fridge.
+Zoya: I'd eat at neither.
+Ravi: And in all three, everybody did their own job properly. The person who wrote the rule left an honest note. The person who wrote the fast code made it fast.
+Lakshmi: That's what I find interesting. If you ask whose fault it was, you get no good answer. The fault isn't in a person, or in a piece of code. It's in the space between two pieces of code, and nobody is employed to live there.
+Zoya: It's worse than you think. We've only talked about two layers. Underneath there's the language you write graphics card code in. Beside us there's a whole other world called JAX, with its own compiler. Every one of those joins is like this one.
+Nikhil: And every one of those joins is another square. That's why I like the picture. If this square is sound, and the one beside it is sound, you can glue them along the edge they share, and the big one is sound too. You don't have to check it again. You check small things, and you get to trust a large one.
+Ravi: From the very bottom to the very top?
+Nikhil: That's the hope. And when something does go wrong, you know which square to go and look at.
+Lakshmi: So it isn't only that the thing is right. It's that you can see why it's right, one piece at a time.
+Nikhil: And that's our next episode. Zoya, bring a compiler engineer. I'll bring a stack of paper.
+Zoya: I'll bring two. They won't agree with each other.
+Ravi: So, are you converted?
+Zoya: No. But I'm going to go and look at my pooling settings. <short pause> And I'm going to compile something with a mistake in it and see if it shouts.
+Ravi: Lakshmi, last word?
+Lakshmi: Only this. We trust a great many things because they've always agreed whenever we happened to check. It's worth asking, now and then, who was checking. And what they were given to look at.
+Ravi: The page behind tonight's show is called A Lean Model of libtorch, and it's on the ettuge site, bugs and all. Thanks to Zoya, Nikhil and Lakshmi. I'm Ravi. <short pause> It's a funny thing, you know. I always seem to arrive just as we begin.

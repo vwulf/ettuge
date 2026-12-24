@@ -304,9 +304,11 @@ its value, the nodes it read and a function from the gradient of its output to
 the gradients of its inputs (its vector--Jacobian product, VJP); \nm{backward}
 seeds the last node with $1$ and walks the tape from the end, adding each
 VJP's results into its parents' gradients (\src{proofformer/ProofFormer/Autodiff.lean}{133};
-the companion states the tape precisely). The VJPs are written by hand. Each
-one below is the derivative of the forward formula over $\R$; that the code
-computes it is checked, not proved (\cref{sec:a1checks}). Let $\bar y$ denote
+the companion states the tape precisely and proves that this walk does the chain
+rule on any graph, if each VJP is the transpose of its operation's derivative).
+The VJPs are written by hand. Each one below is the derivative of the forward
+formula over $\R$; that the code computes it is checked, not proved
+(\cref{sec:a1checks}). Let $\bar y$ denote
 the gradient arriving at an output $y$.
 
 \begin{definition}[Linear map, embedding, residual]\label{def:vjp-lin}

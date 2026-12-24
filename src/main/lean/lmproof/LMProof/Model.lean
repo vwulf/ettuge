@@ -30,8 +30,10 @@ layout a public one has (pipeline step 2 loads one).
 The arithmetic of each operation is in `LMProof.Kernels`, shared with the KV
 cache (`LMProof.Decode`). Training runs on ProofFormer's tape (`ProofFormer.AD`):
 each operation below records its value from a kernel and its vector–Jacobian
-product, and `AD.backward` walks the tape. The VJPs are written by hand and
-checked against central finite differences (`lmproof-model`), not proved:
+product, and `AD.backward` walks the tape. That this walk does the chain rule on
+any graph is proved (`ProofFormer.Tape`), given that each VJP is the transpose of
+its operation's derivative. The VJPs here are written by hand and checked against
+central finite differences (`lmproof-model`), not proved:
 floats are opaque to core Lean.
 
 Parameters are one flat array each, in `Config.params` order; code reaches them
