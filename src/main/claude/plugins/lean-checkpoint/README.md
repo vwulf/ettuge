@@ -28,6 +28,19 @@ Installing it enables it for your user account, so the edit hook runs on `.lean`
 edits in every project. A Claude Code session that was already open when you
 installed it does not get the hook or the server: start a new one.
 
+To update, refresh the marketplace and update every copy. Inside a project that
+also enables the plugin (ettuge's `.claude/settings.json` does), the plain update
+changes only the project's copy, and sessions can keep running the user copy's
+old hook:
+
+```
+claude plugin marketplace update ettuge
+claude plugin update lean-checkpoint@ettuge
+claude plugin update lean-checkpoint@ettuge --scope user
+```
+
+Then restart open sessions.
+
 `lean-checkpoint` is on PATH only inside Claude Code (from the plugin's `bin/`). In
 a terminal, run it by its path in the installed plugin, for example
 `~/.claude/plugins/cache/ettuge/lean-checkpoint/*/bin/lean-checkpoint`.
