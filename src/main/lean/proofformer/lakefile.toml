@@ -1,6 +1,6 @@
 name = "proofformer"
 version = "0.1.0"
-defaultTargets = ["ProofFormer", "proofformer-demo", "proofformer-tensor-suite", "proofformer-train", "ProofFormerLedger"]
+defaultTargets = ["ProofFormerCore", "ProofFormer", "proofformer-demo", "proofformer-tensor-suite", "proofformer-train", "ProofFormerLedger"]
 
 [[require]]
 name = "mathlib"
@@ -11,9 +11,38 @@ rev = "v4.36.0"
 # 2025): transformers written against an applicative and a counit, so `Vector n`
 # can be swapped for trees, distributions or functions. Executable on Float;
 # the proofs (ProofFormer.Proofs.*) are over ℝ and use Mathlib.
+#
+# Two libraries share the ProofFormer.* names. This one has the Mathlib proofs, the
+# pages, the checkpoints and the programs' mains. They are listed by name, because a
+# wildcard would also claim the core below; CI fails if a module is in neither list.
 [[lean_lib]]
 name = "ProofFormer"
-globs = ["ProofFormer.*"]
+globs = [
+  "ProofFormer", "ProofFormer.Demo", "ProofFormer.TensorSuiteMain", "ProofFormer.TrainMain",
+  "ProofFormer.Walkthrough",
+  "ProofFormer.Checkpoints.+",
+  "ProofFormer.Proofs.Real", "ProofFormer.Proofs.Vec", "ProofFormer.Proofs.Dist",
+  "ProofFormer.Proofs.Tensor", "ProofFormer.Proofs.Lower", "ProofFormer.Proofs.Cheb",
+  "ProofFormer.Proofs.Vjp", "ProofFormer.Proofs.Autodiff",
+]
+
+# The core: the modules others import that need only core Lean. They are compiled to
+# shared libraries, so the #evals and #guards of the pages and checkpoints that import
+# them run natively instead of in the interpreter. It may not include a module that
+# imports Mathlib (that would compile Mathlib too) or one from the library above, or a
+# program's main.
+# Keep it after that library: Lake gives a module to the last library that claims it,
+# and "ProofFormer" claims every ProofFormer.* name.
+[[lean_lib]]
+name = "ProofFormerCore"
+roots = ["ProofFormer.Basic"]
+globs = [
+  "ProofFormer.Basic", "ProofFormer.Instances", "ProofFormer.Buffer", "ProofFormer.Tensor",
+  "ProofFormer.TensorSuite", "ProofFormer.Tape", "ProofFormer.Autodiff", "ProofFormer.Lens",
+  "ProofFormer.Train", "ProofFormer.Cheb", "ProofFormer.ChebT", "ProofFormer.Lower",
+  "ProofFormer.Proofs.Tree",
+]
+precompileModules = true
 
 # Runs a tiny ProofFormer block on each instance and prints the results.
 [[lean_exe]]
@@ -30,7 +59,7 @@ root = "ProofFormer.TensorSuiteMain"
 # gradient checks, then a seeded training run on CPU. Exits non-zero on a failure.
 [[lean_exe]]
 name = "proofformer-train"
-root = "ProofFormer.Train"
+root = "ProofFormer.TrainMain"
 
 # The literate tour of the tensor path (ProofFormer.Walkthrough), rendered by
 # Verso as web pages (`lake query :literateHtml`). Documentation only: no

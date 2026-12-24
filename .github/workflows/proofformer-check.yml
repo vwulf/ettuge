@@ -61,6 +61,13 @@ jobs:
       - name: Build (checks every proof)
         run: lake build
 
+      # lakefile.toml lists the modules by name, so a new one could be left out and never checked.
+      - name: Every module is in a library
+        run: |
+          missing=$(find ProofFormer -name '*.lean' | sed 's/\.lean$//' | while read -r m; do
+            [ -f ".lake/build/lib/lean/$m.olean" ] || echo "$m"; done)
+          [ -z "$missing" ] || { echo "Not built; add to a lean_lib in lakefile.toml:"; echo "$missing"; exit 1; }
+
       # The build above checked the claims in ProofFormerLedger.lean; the page is made from this.
       - name: The ledger's copy of this package's claims is current
         run: |
