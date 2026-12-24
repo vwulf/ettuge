@@ -179,12 +179,13 @@ One block, 64 tokens, d = 32, k = 16, h = 64, 5 runs:
 | `BlockT.run` on `Dense` *is* `Block.run`, for any scalar type | theorem (`BlockT.run_dense`, core Lean) |
 | `Flat` agrees with `Dense` | check, exact (0 difference) |
 | `Torch` agrees with `Block.run` | check, 4.4e-16 over 200 seeds |
+| tape gradients are the derivatives of the loss, over ℝ | theorem (`lossAndGrad_hasFDerivAt`, Mathlib) |
 | tape gradients agree with finite differences | check, 1.8e-7 relative |
 | torch autograd agrees with the tape | check, 7.7e-16 relative over 50 seeds |
 
 The algebra is proved, and so is the claim that the tensor program is that algebra. libtorch is trusted only to compute matrix products and softmaxes to rounding, and that trust is retested on every CI run against code whose meaning is proved. A wrong transpose in the backend, a bug in the binding, or a change in a libtorch release shows up as a failed check, not as a model quietly training on the wrong function.
 
-Next on the path: the same backend on Apple's GPU (MPS) in `Float32`. The tile language that emits Triton is now written: see [GPU Kernels with tileproof](tileproof-use-examples), where the same ProofFormer block runs as six Triton kernels, checked against this reference. The [roadmap](../Essays/lean-stack) has the rest.
+The same backend now also runs on Apple's GPU (MPS) in `Float32`; [One Block, Three Ways](transformer-torch-jax-triton) has the numbers. The tile language that emits Triton is written too: see [GPU Kernels with tileproof](tileproof-use-examples), where the same ProofFormer block runs as six Triton kernels, checked against this reference. The [roadmap](../Essays/lean-stack) has the rest.
 
 ## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
 
@@ -200,6 +201,7 @@ Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to w
 - Write-ups of the two use cases: [ProofFormer on libtorch](torchproof-use-proofformer) and [Coursework on libtorch](torchproof-use-coursework).
 - The next layer down, kernels: [GPU Kernels with tileproof](tileproof-use-examples) and its paper, [tileproof](tileproof-paper.pdf) (PDF, draft).
 - The JAX counterpart: [jaxproof](jaxproof-paper.pdf) (PDF, draft), the same block traced to StableHLO and run on XLA through PJRT.
+- The models built on it: [lmproof](lmproof-paper.pdf) (PDF, draft), a language-model pipeline whose decoder and eleven other architectures run on libtorch through torchproof.
 - [Coursework on libtorch](https://vwulf.github.io/ettuge/FP/torchproof-course-literate/), Coursera's Mathematics for Machine Learning and NLP assignments redone with torchproof tensors: linear systems, eigenvectors, autodiff, regression, a two-layer network, logistic regression with cross-validation and CBOW word vectors, each checked against the course grader's own values.
 - [tch-rs](https://github.com/LaurentMazare/tch-rs), whose C shim torchproof binds.
 - [TorchLean](https://github.com/lean-dojo/TorchLean), the verified alternative: shape-indexed tensors and autograd with proved gradients.

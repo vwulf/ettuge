@@ -35,6 +35,10 @@
 \newcommand\ghc{https://github.com/vwulf/ettuge/blob/33f71a1000c3df6ef946dd69a6aa83d5035e2bbd/src/main/lean/}
 \newcommand\srcc[2]{\href{\ghc #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leanc[3]{\par\hfill{\footnotesize\nm{#1}, \srcc{#2}{#3}}}
+% The tape's backward pass is proved at a later commit.
+\newcommand\ghg{https://github.com/vwulf/ettuge/blob/478f73f9d87e73a5eafa4b02ec26d3831e1fd7ad/src/main/lean/}
+\newcommand\srcg[2]{\href{\ghg #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leang[3]{\par\hfill{\footnotesize\nm{#1}, \srcg{#2}{#3}}}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -87,7 +91,8 @@ three lemmas about cutting a list into pieces. The proofs are written in
 prose, step for step with the Lean. The second part writes the kernels that the
 decoder's training forward pass and its KV cache both call as exact sequences
 of floating-point operations, which is why the cache's logits equal the full
-recomputation's bit for bit. The third states the reverse-mode tape, and the
+recomputation's bit for bit. The third states the reverse-mode tape and proves that its
+backward pass does the chain rule, and the
 fourth the parameter names and the checkpoint format. The fifth covers what
 Roadmap~6's eleven architectures share: configuration readers, checkpoints
 checked against their specs, seeded random models, one lowering interface
@@ -113,7 +118,8 @@ bytes, and its theorems are proved in core Lean (axioms \nm{propext},
 \nm{Std.HashMap}). \Cref{part:kernels,part:tape,part:ckpt} are about
 \texttt{Float}, IEEE binary64, for which core Lean has no laws; there the
 paper writes down what is computed and says what is tested. One result needs no
-laws and is proved: the kernels work row by row (\cref{prop:local}). \Cref{part:arch}
+laws and is proved: the kernels work row by row (\cref{prop:local}). The tape's
+backward pass is proved over $\R$ (\cref{thm:tape}). \Cref{part:arch}
 is about both: the code the architectures share, which is tested, and the
 lemmas their proofs share.
 
@@ -572,12 +578,32 @@ its $k$-th parent $p_k$.
 
 Because parents precede children, $\bar v_i$ is complete when node $i$ is
 reached: every node that read node $i$ has a larger index and has already
-added its contribution. Over $\R$, if each VJP is the transpose of its
-operation's Jacobian, $\bar v_i$ is then the gradient of the loss with
-respect to $v_i$, by the chain rule summed over paths; a value read twice
-(the residual stream, a key/value head shared by several query heads) collects
-both contributions by the addition. The VJPs of the decoder's operations are in
-the models paper, \S2.3, and are tested against finite differences.
+added its contribution. That this computes the gradient is a theorem.
+
+\begin{theorem}[The backward pass does the chain rule]\label{thm:tape}
+Over $\R$, let the values $v_i$ depend differentiably on parameters, and let every
+node that is not a leaf have a VJP $B_i$ that is the transpose of its operation's
+derivative: $\langle g,\mathrm{d}v_i\rangle
+= \sum_k\langle B_i(g)_k,\mathrm{d}v_{p_k}\rangle$ for all $g$. Then
+$\mathrm{d}v_{T-1} = \sum_{i\text{ a leaf}}\langle\bar v_i,\mathrm{d}v_i\rangle$:
+the leaves' gradients are the gradient of the loss.
+\leang{backwardOf\_sound}{proofformer/ProofFormer/Tape.lean}{202}
+\end{theorem}
+\begin{proof}
+The sum of $\langle\bar v_i,\mathrm{d}v_i\rangle$ over the leaves and the nodes
+not yet processed is $\mathrm{d}v_{T-1}$ at the start, when only the seed is not
+zero. Processing a node takes its term out and, by the hypothesis, puts the same
+amount into its parents' terms. At the end only the leaves are left.
+\end{proof}
+
+A value read twice (the residual stream, a key/value head shared by several query
+heads) collects both contributions, and the proof covers any such graph. The Lean
+statement is about the loop that runs, for any type of value and any pairing that is
+additive, so it needs no Mathlib; the ProofFormer paper \cite{proofformer}, \S9,
+proves the hypothesis for the operations of its block, and so that its training
+gradient is the derivative of its loss. For the decoder's operations, whose VJPs
+are in the models paper, \S2.3, the hypothesis is tested against finite
+differences, not proved.
 
 %=============================================================================
 \part{Names and checkpoints}\label{part:ckpt}
@@ -876,8 +902,9 @@ kernels' rows in \cref{prop:local}.
 every link points to commit \texttt{02b2333}, except those of
 \cref{part:arch} and the architectures' theorems, which point to
 \texttt{0325024}, those of the KV cache's proofs, which point to
-\texttt{dc75391}, and those of the shared composition proofs, which point to
-\texttt{33f71a1}.
+\texttt{dc75391}, those of the shared composition proofs, which point to
+\texttt{33f71a1}, and \cref{thm:tape}'s, which points to
+\texttt{478f73f}.
 
 \paragraph{Generative AI.} Claude Opus~5.5 and~5.6 (Anthropic), used through Claude Code, wrote the Lean code and proofs and this companion, which
 follows them; the author asked for the shared core to be a companion of its
@@ -891,6 +918,8 @@ listed as an author.
 \begin{thebibliography}{9}
 \bibitem{models} V.~Srinivasan. \emph{The Models of lmproof, in Mathematical
   Notation}. Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf}
+\bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
+  Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
 \bibitem{arxivpolicy} arXiv.
 \newblock arXiv policy for authors' use of generative AI language tools, 2023.
 \newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.

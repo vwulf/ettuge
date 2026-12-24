@@ -239,11 +239,11 @@ theorem entries_size (f : Nat → Float) (k n : Nat) :
   rw [push_foldl]; show (#[] ++ _).size = _; simp
 
 theorem addArr_get (a b : FloatArray) (i : Nat) (h : i < a.data.size) :
-    (ProofFormer.AD.addArr a b)[i]! = ProofFormer.Flat.at! a i + ProofFormer.Flat.at! b i := by
-  unfold ProofFormer.AD.addArr ProofFormer.Flat.zipWith; loops; exact entries_get _ _ _ _ h
+    (ProofFormer.AD.addArr a b)[i]! = ProofFormer.Flat.at! a i + ProofFormer.Flat.at! b i :=
+  (get!_eq _ i).trans (ProofFormer.Buffer.at_zipWith (A := FloatArray) (· + ·) a b h)
 
-theorem size_addArr (a b : FloatArray) : (ProofFormer.AD.addArr a b).data.size = a.data.size := by
-  unfold ProofFormer.AD.addArr ProofFormer.Flat.zipWith; loops; exact entries_size _ _ _
+theorem size_addArr (a b : FloatArray) : (ProofFormer.AD.addArr a b).data.size = a.data.size :=
+  ProofFormer.Buffer.size_zipWith (A := FloatArray) (· + ·) a b
 
 theorem swiglu_get (a b : FloatArray) (i : Nat) (h : i < a.data.size) :
     (swigluArr a b)[i]! = a[i]! * sigmoid a[i]! * b[i]! := by

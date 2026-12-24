@@ -20,7 +20,7 @@ listed by name so the Mathlib proofs are never part of it. -/
 lean_lib ProofFormerCore where
   srcDir := ".." / "proofformer"
   roots := #[`ProofFormer.Tensor]
-  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Tensor,
+  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Buffer, `ProofFormer.Tensor,
     `ProofFormer.TensorSuite].map .one
 
 /-- jaxproof's StableHLO fragment and its meaning (`JaxProof.Hlo`), so the

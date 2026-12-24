@@ -1,6 +1,6 @@
 ---
-description: Check a Lean file's checkpoints and publish (or refresh) its review page; `sync` pulls sign-offs back
-argument-hint: "<file.lean>... [--name \"work name\"] [--workspace DIR] | sync [<file.lean>]"
+description: Check a Lean file's checkpoints and publish (or refresh) its review page; `sync` pulls sign-offs back, `serve` opens it with cells to edit and run, `edits` reads what the person sent from there
+argument-hint: "<file.lean>... [--name \"work name\"] [--workspace DIR] | sync [<file.lean>] | serve <file.lean> | edits"
 ---
 
 # /checkpoint
@@ -62,3 +62,18 @@ Pull reviews from the page into the ledger.
    otherwise confirm with them first.
 5. Commit `checkpoints.signoff.json` (and any fixes on a branch) and collect once more
    so the page shows the new state; republish it.
+
+## `/checkpoint serve <file.lean>`
+
+For a person who wants to try other values. Start `lean-checkpoint serve <file.lean>`
+in the background (it runs until stopped; pass `--workspace` and `--paper` as for
+`collect`) and give them the address it prints; it opens in their browser. It works
+only on the machine it runs on, so it is no use from a cloud session.
+
+## `/checkpoint edits`
+
+Read the newest file in `~/.cache/lean-checkpoint/edits/` (JSON: `file`, `at`, `note`,
+`diff`). Show the person the diff and their note, then apply the diff to `file` if the
+note or the person asks for that; an edit without a note may have been only an
+experiment, so ask. After applying, collect again. The diff is against the file as it
+was when `serve` started: if it no longer applies, say so and redo the edit by hand.
