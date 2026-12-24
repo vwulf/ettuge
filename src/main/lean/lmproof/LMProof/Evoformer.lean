@@ -1,4 +1,5 @@
 import LMProof.Bert
+import LMProof.Compose
 import LMProof.Dit
 
 /-!
@@ -70,7 +71,7 @@ def Stage.run (ix : List Nat) : Stage R → State R → State R
 
 /-- A block: its steps in order. -/
 def run (ix : List Nat) (steps : List (Stage R)) (st : State R) : State R :=
-  steps.foldl (fun st S => S.run ix st) st
+  Compose.stack (Stage.run ix) steps st
 
 theorem Stage.run_perm {ix₁ ix₂ : List Nat} (h : ix₁.Perm ix₂) (S : Stage R) (st : State R) :
     S.run ix₁ st = S.run ix₂ st := by
@@ -81,10 +82,8 @@ theorem Stage.run_perm {ix₁ ix₂ : List Nat} (h : ix₁.Perm ix₂) (S : Stag
 /-- **Order independence**: listing the residues in any order gives every
 residue and every pair the same state. -/
 theorem run_perm {ix₁ ix₂ : List Nat} (h : ix₁.Perm ix₂) (steps : List (Stage R)) (st : State R) :
-    run ix₁ steps st = run ix₂ steps st := by
-  induction steps generalizing st with
-  | nil => rfl
-  | cons S rest ih => simp only [run, List.foldl_cons] at ih ⊢; rw [Stage.run_perm h, ih]
+    run ix₁ steps st = run ix₂ steps st :=
+  Compose.stack_swap (fun _ => True) _ _ steps (fun S _ st _ => ⟨Stage.run_perm h S st, trivial⟩) st trivial
 
 end Proved
 

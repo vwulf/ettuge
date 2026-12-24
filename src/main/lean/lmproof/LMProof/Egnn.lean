@@ -1,4 +1,5 @@
 import LMProof.Fno
+import LMProof.Compose
 import LMProof.Dit
 
 /-!
@@ -187,18 +188,15 @@ theorem Layer.run_equivariant {H M : Type} (n na nv : Nat) (L : Layer R H M) (Q 
 
 /-- A VN-EGNN: the layers in order. -/
 def run {H M : Type} (n na nv : Nat) (layers : List (Layer R H M)) (s : State R H) : State R H :=
-  layers.foldl (fun s L => L.run n na nv s) s
+  Compose.stack (Layer.run n na nv) layers s
 
 /-- **E(n) equivariance of a VN-EGNN of any depth**: rotate, reflect or
 shift the input and the features are the same, the positions move with it. -/
 theorem run_equivariant {H M : Type} (n na nv : Nat) (layers : List (Layer R H M)) (Q : Nat → Nat → R)
     (hQ : Orthogonal n Q) (t : Nat → R) (s : State R H) :
-    run n na nv layers (s.move n Q t) = (run n na nv layers s).move n Q t := by
-  induction layers generalizing s with
-  | nil => rfl
-  | cons L rest ih =>
-    simp only [run, List.foldl_cons] at ih ⊢
-    rw [Layer.run_equivariant n na nv L Q hQ t s, ih]
+    run n na nv layers (s.move n Q t) = (run n na nv layers s).move n Q t :=
+  (Compose.stack_commutes (State.move n Q t) (fun _ => True) _ layers
+    (fun L _ s _ => ⟨Layer.run_equivariant n na nv L Q hQ t s, trivial⟩) s trivial).1
 
 end Proved
 

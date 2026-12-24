@@ -49,15 +49,19 @@ area "lmproof, models"
 
 claim "Decoder (SmolLM2-135M): logits are PyTorch's" tested exe "lmproof/lmproof-smol"
 claim "LoRA: loss, gradients and merge are PEFT's" tested exe "lmproof/lmproof-lora"
-claim "Mixture of experts: dispatch is the dense mixture" proved LMProof.Moe.dispatch_eq_dense
-claim "Latent attention: the absorbed form is the decompressed one" proved LMProof.Mla.headAbsorbed_eq
+claim "Mixture of experts: dispatch is the dense mixture" proved
+    LMProof.Moe.dispatch_eq_dense LMProof.Moe.net_dispatch_eq_dense
+claim "Latent attention: the absorbed form is the decompressed one" proved
+    LMProof.Mla.headAbsorbed_eq LMProof.Mla.net_absorbed_eq
 claim "BERT without positions: permuting the tokens permutes the output" proved
     LMProof.Bert.equivariant_encoder
 claim "ViT: cutting into patches is a bijection" proved
     LMProof.Vit.Grid.unpatchify_patchify LMProof.Vit.Grid.patchify_unpatchify
 claim "CLIP: the loss is symmetric in its two towers" proved LMProof.Clip.clipLoss_swap
-claim "Mamba: the parallel scan is the recurrence" proved LMProof.Mamba.scanDC_states
-claim "Gated DeltaNet: the chunked form is the recurrent one" proved LMProof.DeltaNet.chunked_eq
+claim "Mamba: the parallel scan is the recurrence" proved
+    LMProof.Mamba.scanDC_states LMProof.Mamba.net_parallel
+claim "Gated DeltaNet: the chunked form is the recurrent one" proved
+    LMProof.DeltaNet.chunked_eq LMProof.DeltaNet.net_chunked
 claim "Flow matching: along the exact field, Euler's method on any schedule returns the data" proved
     LMProof.Dit.sample_exact_to_data
 claim "Fourier neural operator: on band-limited functions, the spectral layer does not depend on the grid" proved
@@ -96,6 +100,10 @@ result "Theorem 4.8" "Round trip" proved
 result "Proposition 5.1" "Row locality" proved
     LMProof.CacheExact.matNT_row LMProof.CacheExact.rmsnorm_row LMProof.CacheExact.embed_row
     LMProof.CacheExact.rotate_row LMProof.CacheExact.tables_row LMProof.CacheExact.attention_row
+result "Theorem 9.1" "What every block preserves, the stack preserves" proved
+    LMProof.Compose.stack_rel LMProof.Compose.stack_commutes LMProof.Compose.stack_swap
+result "Theorem 9.2" "A recurrence in pieces" proved
+    LMProof.Compose.scanDC_states LMProof.Compose.chunked_eq LMProof.Compose.scanNet_eq
 
 paper "lmproof-paper"
 
@@ -106,15 +114,19 @@ result "Theorem 6.2" "The pick" proved LMProof.Eval.argmax_picks LMProof.Eval.ju
 result "Theorem 6.3" "The count" proved LMProof.Eval.runWith_counts
 result "Theorem 6.4" "The shortcut is exact" proved LMProof.Eval.scoreItem_eq
 result "Theorem 6.5" "The order of the choices" proved LMProof.Eval.scoreItem_shuffle
-result "Theorem 9.1" "Dispatch then combine equals the dense mixture" proved LMProof.Moe.dispatch_eq_dense
-result "Theorem 10.1" "Absorption" proved LMProof.Mla.headAbsorbed_eq
+result "Theorem 9.1" "Dispatch then combine equals the dense mixture" proved
+    LMProof.Moe.dispatch_eq_dense LMProof.Moe.net_dispatch_eq_dense
+result "Theorem 10.1" "Absorption" proved
+    LMProof.Mla.headAbsorbed_eq LMProof.Mla.net_absorbed_eq
 result "Theorem 11.1" "Permutation equivariance" proved
     LMProof.Bert.attnLayer_reorder LMProof.Bert.equivariant_encoder
 result "Theorem 12.1" "Patchify is a bijection" proved
     LMProof.Vit.Grid.unpatchify_patchify LMProof.Vit.Grid.patchify_unpatchify
 result "Theorem 13.1" "The loss is symmetric in the towers" proved LMProof.Clip.clipLoss_swap
-result "Theorem 14.1" "The parallel scan equals the recurrence" proved LMProof.Mamba.scanDC_states
-result "Theorem 15.1" "The chunked form equals the recurrent form" proved LMProof.DeltaNet.chunked_eq
+result "Theorem 14.1" "The parallel scan equals the recurrence" proved
+    LMProof.Mamba.scanDC_states LMProof.Mamba.net_parallel
+result "Theorem 15.1" "The chunked form equals the recurrent form" proved
+    LMProof.DeltaNet.chunked_eq LMProof.DeltaNet.net_chunked
 result "Theorem 16.1" "Euler is exact on the path" proved
     LMProof.Dit.euler_on_path LMProof.Dit.sample_exact_to_data
 result "Theorem 17.1" "Discretisation invariance" proved LMProof.Fno.coef_sample LMProof.Fno.spectral_sample

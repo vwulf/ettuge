@@ -31,7 +31,7 @@ import LMProof.BackendCheck
    the check the backends repeat.
 -/
 
-open LMProof LMProof.Check LMProof.DeltaNet
+open LMProof LMProof.Check LMProof.DeltaNet LMProof.Compose
 open LMProof.BackendCheck (relDiff qwenRandom qwen35Prefix tinyQwen randQwenWeights)
 open LMProof.Model (Rng sci)
 

@@ -143,13 +143,13 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 |---|---|---|
 | Decoder (SmolLM2-135M): logits are PyTorch's | tested | [`lmproof-smol`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | LoRA: loss, gradients and merge are PEFT's | tested | [`lmproof-lora`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
-| Mixture of experts: dispatch is the dense mixture | proved | [`dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean) |
-| Latent attention: the absorbed form is the decompressed one | proved | [`headAbsorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean) |
+| Mixture of experts: dispatch is the dense mixture | proved | [`dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean), [`net_dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean) |
+| Latent attention: the absorbed form is the decompressed one | proved | [`headAbsorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean), [`net_absorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean) |
 | BERT without positions: permuting the tokens permutes the output | proved | [`equivariant_encoder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Bert.lean) |
 | ViT: cutting into patches is a bijection | proved | [`unpatchify_patchify`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Vit.lean), [`patchify_unpatchify`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Vit.lean) |
 | CLIP: the loss is symmetric in its two towers | proved | [`clipLoss_swap`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Clip.lean) |
-| Mamba: the parallel scan is the recurrence | proved | [`scanDC_states`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mamba.lean) |
-| Gated DeltaNet: the chunked form is the recurrent one | proved | [`chunked_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/DeltaNet.lean) |
+| Mamba: the parallel scan is the recurrence | proved | [`scanDC_states`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mamba.lean), [`net_parallel`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mamba.lean) |
+| Gated DeltaNet: the chunked form is the recurrent one | proved | [`chunked_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/DeltaNet.lean), [`net_chunked`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/DeltaNet.lean) |
 | Flow matching: along the exact field, Euler's method on any schedule returns the data | proved | [`sample_exact_to_data`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Dit.lean) |
 | Fourier neural operator: on band-limited functions, the spectral layer does not depend on the grid | proved | [`spectral_sample`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Fno.lean) |
 | EGNN: turning and moving the input turns and moves the output | proved | [`run_equivariant`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Egnn.lean) |
@@ -160,7 +160,7 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 
 ## The papers
 
-Every theorem, proposition, lemma and corollary of the stack's papers: 192, of which 190 are proved in Lean. The others are argued on paper only:
+Every theorem, proposition, lemma and corollary of the stack's papers: 194, of which 192 are proved in Lean. The others are argued on paper only:
 
 - [ProofFormer](proofformer-paper.pdf), Corollary 7.7: The kernel application is exact on polynomials. It follows from Theorem 7.5 by linearity.
 - [The Models of lmproof](lmproof-paper.pdf), Proposition 2.17: Resume is exact. `lmproof-train --check` tests it bit for bit.
@@ -236,7 +236,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 192, of w
 
 ### The Shared Core of lmproof
 
-[PDF](lmproof-core.pdf) · 16 of 16 proved in Lean
+[PDF](lmproof-core.pdf) · 18 of 18 proved in Lean
 
 | | Claim | Proved by |
 |---|---|---|
@@ -256,6 +256,8 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 192, of w
 | Lemma 4.7 | A segment | [`flat_encodeSegment`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean) |
 | Theorem 4.8 | Round trip | [`decode_encodeChars`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean), [`decode_encode`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean) |
 | Proposition 5.1 | Row locality | [`matNT_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`rmsnorm_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`embed_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`rotate_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`tables_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`attention_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean) |
+| Theorem 9.1 | What every block preserves, the stack preserves | [`stack_rel`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean), [`stack_commutes`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean), [`stack_swap`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean) |
+| Theorem 9.2 | A recurrence in pieces | [`scanDC_states`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean), [`chunked_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean), [`scanNet_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean) |
 
 ### The Models of lmproof
 
@@ -269,13 +271,13 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 192, of w
 | Theorem 6.3 | The count | [`runWith_counts`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean) |
 | Theorem 6.4 | The shortcut is exact | [`scoreItem_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/EvalExact.lean) |
 | Theorem 6.5 | The order of the choices | [`scoreItem_shuffle`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/EvalExact.lean) |
-| Theorem 9.1 | Dispatch then combine equals the dense mixture | [`dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean) |
-| Theorem 10.1 | Absorption | [`headAbsorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean) |
+| Theorem 9.1 | Dispatch then combine equals the dense mixture | [`dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean), [`net_dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean) |
+| Theorem 10.1 | Absorption | [`headAbsorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean), [`net_absorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean) |
 | Theorem 11.1 | Permutation equivariance | [`attnLayer_reorder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Bert.lean), [`equivariant_encoder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Bert.lean) |
 | Theorem 12.1 | Patchify is a bijection | [`unpatchify_patchify`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Vit.lean), [`patchify_unpatchify`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Vit.lean) |
 | Theorem 13.1 | The loss is symmetric in the towers | [`clipLoss_swap`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Clip.lean) |
-| Theorem 14.1 | The parallel scan equals the recurrence | [`scanDC_states`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mamba.lean) |
-| Theorem 15.1 | The chunked form equals the recurrent form | [`chunked_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/DeltaNet.lean) |
+| Theorem 14.1 | The parallel scan equals the recurrence | [`scanDC_states`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mamba.lean), [`net_parallel`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mamba.lean) |
+| Theorem 15.1 | The chunked form equals the recurrent form | [`chunked_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/DeltaNet.lean), [`net_chunked`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/DeltaNet.lean) |
 | Theorem 16.1 | Euler is exact on the path | [`euler_on_path`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Dit.lean), [`sample_exact_to_data`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Dit.lean) |
 | Theorem 17.1 | Discretisation invariance | [`coef_sample`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Fno.lean), [`spectral_sample`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Fno.lean) |
 | Theorem 18.1 | E(n) equivariance | [`conv_equivariant`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Egnn.lean), [`run_equivariant`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Egnn.lean) |

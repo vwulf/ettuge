@@ -30,7 +30,7 @@ is the one-axis RoPE here.
 
 namespace LMProof.Qwen35
 
-open LMProof.Model LMProof.DeltaNet
+open LMProof.Model LMProof.DeltaNet LMProof.Compose
 
 structure Config where
   vocab : Nat

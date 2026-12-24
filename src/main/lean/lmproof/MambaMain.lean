@@ -21,7 +21,7 @@ import LMProof.HfTokenizer
    tokens.
 -/
 
-open LMProof LMProof.Check LMProof.Mamba
+open LMProof LMProof.Check LMProof.Mamba LMProof.Compose
 open LMProof.Model (Rng sci)
 
 def main : IO UInt32 := do
