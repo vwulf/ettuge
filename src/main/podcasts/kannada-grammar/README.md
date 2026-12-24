@@ -1,6 +1,8 @@
 # Kannada grammar, in two parts
 
-Two four-voice panels on why Kannada needs its own grammar. Lokesh (host, Fenrir) and Dr. Vani Hegde (linguist working on D. N. Shankara Bhat's grammar, Kore) are in both. Part 1 adds Farah (historian of the medieval Deccan, Leda) and Raghav Shastri (Sanskrit scholar, Rasalgethi). Part 2 keeps Raghav and adds Dr. Aiko Mori (Japanese linguist from Kyoto, Autonoe).
+Two four-voice panels on why Kannada needs its own grammar. Lokesh (host) and Dr. Vani Hegde (linguist working on D. N. Shankara Bhat's grammar) are in both. Part 1 adds Farah (historian of the medieval Deccan) and Raghav Shastri (Sanskrit scholar). Part 2 keeps Raghav and adds Dr. Aiko Mori (Japanese linguist from Kyoto).
+
+Voices: the Kannada episodes use Gemini's standard voices (Lokesh Fenrir, Farah Leda, Vani Kore, Raghav Rasalgethi, Aiko Autonoe). The English episodes use Indian English voices from Gemini's voice library, which carry the accent themselves: Lokesh `en-in-podcaster-7`, Farah `en-in-training-1`, Vani `en-in-podcaster-10`, Raghav `en-in-storyteller-4`, and Aiko `ja-jp-podcaster-10`.
 
 Essays: [Tense, Aspect, Mood: DNS Bhat vs Chomsky and Other Frameworks](https://vwulf.github.io/ettuge/kannaDa/grammar/tense-aspect-mood) and Bhat's [ನಿಜಕ್ಕೂ ಹಳೆಗನ್ನಡ ವ್ಯಾಕರಣ ಎಂತಹದು?](https://vwulf.github.io/ettuge/kannaDa/dnsbhat/14-nijakkU-haLegannaDa-vyAkaraNa-entahadu/) (Book 14).
 
@@ -8,7 +10,7 @@ Essays: [Tense, Aspect, Mood: DNS Bhat vs Chomsky and Other Frameworks](https://
 |---|---|---|
 | Part 1 script | [kannada-grammar-1.txt](kannada-grammar-1.txt) | [kannada-grammar-1.kn.txt](kannada-grammar-1.kn.txt) |
 | Part 2 script | [kannada-grammar-2.txt](kannada-grammar-2.txt) | [kannada-grammar-2.kn.txt](kannada-grammar-2.kn.txt) |
-| Spotify | not voiced yet | not voiced yet |
+| Spotify | [Kannada grammar 1: The borrowed mirror](https://open.spotify.com/episode/2fdduaWV2znISx4MZjTJv3) (25 min 50 s, Dec 24, 2026); [Kannada grammar 2: Then and not yet](https://open.spotify.com/episode/1Nl1cUILchhXUhto3b4C3u) (20 min 33 s, Dec 24, 2026) | [ಕನ್ನಡ ಸೊಲ್ಲರಿಮೆ 1: ಎರವಲು ಕನ್ನಡಿ](https://open.spotify.com/episode/7ClanZjbcfxeyqCQAM1Obk) (31 min 36 s, Dec 22, 2026); [ಕನ್ನಡ ಸೊಲ್ಲರಿಮೆ 2: ಆಗಿದ್ದು, ಇನ್ನೂ ಆಗದ್ದು](https://open.spotify.com/episode/1ZCADg2nBVlivjJuCloCaQ) (25 min 9 s, Dec 22, 2026) |
 
 ## Part 1: The borrowed mirror
 
