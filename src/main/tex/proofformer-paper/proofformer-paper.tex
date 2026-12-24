@@ -19,6 +19,9 @@
 \newcommand\gh{https://github.com/vwulf/ettuge/blob/7493310325915cea1b77397b68098b3fc57c7743/src/main/lean/proofformer/ProofFormer/}
 \newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
+% The gradient (\cref{sec:gradient}), pinned to a commit of its own.
+\newcommand\ghg{https://github.com/vwulf/ettuge/blob/478f73f9d87e73a5eafa4b02ec26d3831e1fd7ad/src/main/lean/proofformer/ProofFormer/}
+\newcommand\srcg[2]{\href{\ghg #1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leanref[1]{\hfill(#1)}
 
 % ---------------------------------------------------------------------------
@@ -110,14 +113,16 @@ transformer block is permutation-equivariant; and in the continuous case the
 closed-form Chebyshev weight matrix that the implementation uses computes the
 $L^2$ inner product on $[-1,1]$ exactly; and a block on any tree, read at its
 leaves, is the same block on the vector of leaves, and so the block written
-against a tensor interface. We say precisely what is not proved
+against a tensor interface; and the gradient that the training code computes
+is the derivative of the loss. We say precisely what is not proved
 (floating point, and the approximation of ReLU and softmax by truncated
 series) and end with exercises that extend the development.
 \end{abstract}
 
 \paragraph{How to read the links.}
 The small \src{Basic}{50} tags link to the Lean source on GitHub, pinned to
-commit \texttt{7493310}; names in sans serif, such as \nm{zip\_assoc}, are the
+commit \texttt{7493310}, or for \cref{sec:gradient} to commit
+\texttt{478f73f}; names in sans serif, such as \nm{zip\_assoc}, are the
 Lean names. The executable part (\texttt{Basic}, \texttt{Instances},
 \texttt{Cheb}, \texttt{Demo}) is core Lean~4.36 \cite{lean4}; the proofs
 (\texttt{Proofs/*}) use Mathlib \cite{mathlib20}, except those about trees,
@@ -876,6 +881,206 @@ read at its leaves, is the tensor block on the reference backend. The
 torchproof paper checks the libtorch backend against that reference.
 
 %=============================================================================
+\section{The gradient}\label{sec:gradient}
+%=============================================================================
+
+Training needs the derivative of a loss with respect to every weight. The
+repository computes it on a tape, as torch's autograd does: each operation
+records its value, the nodes it read, and its \emph{vector--Jacobian product}
+(VJP), a function from a gradient of its output to one gradient per input. A
+backward pass starts with the gradient $1$ at the loss and walks the tape from
+the end, adding each node's contributions into its inputs' gradients. This
+section proves that what comes out is the derivative of the loss.
+
+\paragraph{One program, two kinds of number.} The tape, its operations and the
+backward pass are written against an array type $A$ with entries in $K$ that has
+an empty array, a push, a size and an indexing function
+(\nm{Buffer}, \srcg{Buffer}{24}). Training runs them at \texttt{FloatArray}, with entries
+in \texttt{Float}; the theorems are about the same definitions at $K=\R$. What
+needs no arithmetic is proved for both. The first result is of that kind.
+
+\begin{theorem}[The tape computes the block]\label{thm:tape-forward}
+For every array type $A$ and every kind of number, with no law of arithmetic
+assumed, the forward value on the tape is the tensor block of
+\cref{sec:lowering} on arrays of type $A$. On \texttt{Float} this is equality bit
+for bit.
+\leanref{\srcg{Autodiff}{228}}
+\end{theorem}
+\begin{proof}
+Run the program on the empty tape. Each operation records the same expression
+that the backend computes, and the nodes it reads hold the values of the
+expressions before it.
+\end{proof}
+
+\subsection{The wiring}
+
+Let the tape have $T$ nodes, node $i$ with parents $p_{i,1},p_{i,2},\ldots$, all
+less than $i$, and VJP $B_i$. A \emph{leaf} is a node with no parents: a weight
+or an input. For each node, let $P_i(g)$ be an element of a commutative monoid $M$, thought of as
+what a gradient $g$ of node $i$ \emph{pairs to}. For training, $M$ is the space
+of linear maps $E\to\R$ on a space of parameters $E$, node $i$ has the value $v_i:E\to\R^{m_i}$, and
+\begin{equation}\label{eq:pair}
+  P_i(g) = \sum_{j<m_i} g_j\,\mathrm{d}v_{i,j}.
+\end{equation}
+
+\begin{theorem}[The backward pass does the chain rule]\label{thm:backward}
+Suppose that every $P_i$ is additive, and that every node $i$ that is not a leaf
+satisfies
+\begin{equation}\label{eq:adjoint}
+  P_i(g) = \sum_k P_{p_{i,k}}\big(B_i(g)_k\big)
+  \qquad\text{for all } g .
+\end{equation}
+Then the gradients $\bar v$ that the backward pass computes from the seed $s$ at the last node
+satisfy
+\[
+  P_{T-1}(s) = \sum_{i\text{ a leaf}} P_i(\bar v_i) .
+\]
+\leanref{\srcg{Tape}{202}}
+\end{theorem}
+\begin{proof}
+After the nodes $i\ge k$ have been processed, consider
+$S_k = \sum P_i(\bar v_i)$ over the nodes $i$ that are below $k$ or are leaves.
+At the start $k=T$, all gradients are zero but the seed, so $S_T = P_{T-1}(s)$.
+Processing node $k$ does not change the value: if $k$ is a leaf, nothing is
+added, and it stays in the sum. If not, it leaves the sum, which loses
+$P_k(\bar v_k)$, and its contributions go to parents, which are below $k$ and so in the
+sum, which by additivity gains $\sum_a P_{p_{k,a}}(B_k(\bar v_k)_a)$. By
+\eqref{eq:adjoint} the two are equal. At the end $k=0$ and only the leaves are
+left.
+\end{proof}
+
+Nothing here says that the graph is a chain. A value that is read twice, as the
+block's input is by the three projections and the residual connection, gets both
+contributions, and the sum keeps both. The theorem is in core Lean, about the loop that
+training runs, for any type of value; the sizes of the arrays, which the
+statement above leaves out, are tracked in the Lean one.
+
+\subsection{Layers as lenses}
+
+A layer with its backward pass is a pair of maps, $f : X\to Y$ and
+$f^\sharp : X\times Y'\to X'$: the second takes the input and a gradient of the
+output to a gradient of the input. Such a pair is a \emph{lens}, and lenses
+compose, with the backward maps running the other way
+\cite{gradient-lenses,backprop-functor}:
+\[
+  (g\circ f)^\sharp(x,\bar z) = f^\sharp\big(x,\ g^\sharp(f(x),\bar z)\big).
+\]
+Composition is associative and has a unit (both hold by unfolding,
+\srcg{Lens}{46}), so a stack of layers has one backward map however
+it is cut into pieces (\nm{stack\_append}, \srcg{Lens}{65}).
+
+\begin{proposition}[Transposes compose]\label{prop:lens}
+If each of two layers' backward maps is the transpose of its derivative, so is
+the backward map of the two one after the other, of the two side by side, and of
+$x\mapsto x+f(x)$ with $\bar y\mapsto\bar y+f^\sharp(x,\bar y)$.
+\leanref{\srcg{Lens}{86}, \srcg{Lens}{91}, \srcg{Lens}{98}}
+\end{proposition}
+\begin{proof}
+For the first, with $\langle\cdot,\cdot\rangle$ for the pairings,
+$\langle\bar z,\mathrm{d}g(\mathrm{d}f(\dot x))\rangle
+ = \langle g^\sharp\bar z,\mathrm{d}f(\dot x)\rangle
+ = \langle f^\sharp g^\sharp\bar z,\dot x\rangle$. The other two are additivity of
+the pairings.
+\end{proof}
+
+\begin{theorem}[The tape runs the composite]\label{thm:tape-lens}
+Record a list of layers one after another on a tape, each with a backward map
+that is additive in the gradient. The backward pass gives the input the gradient
+that the composite lens gives it.
+\leanref{\srcg{Lens}{210}}
+\end{theorem}
+\begin{proof}
+Apply \cref{thm:backward} with $M$ the gradients themselves and $P_i(g)$ the
+backward map of the first $i$ layers, applied to $g$. Then \eqref{eq:adjoint} is
+the composition law, $P_0(\bar v_0)=\bar v_0$, and $P_{T-1}(s)$ is the whole
+stack's backward map.
+\end{proof}
+
+\subsection{The operations}
+
+It remains to check \eqref{eq:adjoint} with \eqref{eq:pair} for each operation:
+$\langle g,\mathrm{d}y\rangle = \sum_k\langle B(g)_k,\mathrm{d}x_k\rangle$.
+
+\begin{lemma}[Each VJP is a transpose]\label{lem:vjp}
+Over $\R$, let the inputs of an operation depend differentiably on parameters.
+Then so does its output $y$, and \eqref{eq:adjoint} holds with these VJPs:
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Operation & VJP of $\bar y$ & Lean\\
+\midrule
+$y = xW^\top$ & $\bar W = \bar y^\top x,\quad \bar x = \bar yW$ & \srcg{Proofs/Vjp}{121}\\
+$y = qk^\top$ & $\bar q = \bar yk,\quad \bar k = \bar y^\top q$ & \srcg{Proofs/Vjp}{144}\\
+$y = av$ & $\bar a = \bar yv^\top,\quad \bar v = a^\top\bar y$ & \srcg{Proofs/Vjp}{166}\\
+$y = \soft_s(x)$, by rows & $\bar x_{rc} = y_{rc}\,(\bar y_{rc} - \sum_l\bar y_{rl}y_{rl})/s$ & \srcg{Proofs/Vjp}{245}\\
+$y = a + b$ & $\bar a = \bar b = \bar y$ & \srcg{Proofs/Vjp}{186}\\
+$y_{rc} = x_{rc} + b_c$ & $\bar x = \bar y,\quad \bar b_c = \sum_r\bar y_{rc}$ & \srcg{Proofs/Vjp}{201}\\
+$y = \relu(x)$, no $x_j = 0$ & $\bar x_j = \bar y_j$ if $x_j>0$, else $0$ & \srcg{Proofs/Vjp}{219}\\
+$y = \frac1m\sum_j(x_j-t_j)^2$ & $\bar x_j = 2\,(x_j-t_j)\,\bar y/m$ & \srcg{Proofs/Vjp}{321}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{lemma}
+\begin{proof}
+The first three are one identity about products of matrices
+(\nm{product\_transpose}, \srcg{Proofs/Vjp}{105}): for $y_{rc}=\sum_l a_{rl}b_{lc}$ the
+product rule gives $\mathrm{d}y_{rc}=\sum_l(a_{rl}\,\mathrm{d}b_{lc}+b_{lc}\,\mathrm{d}a_{rl})$, and exchanging sums,
+\[
+  \sum_{r,c}g_{rc}\,\mathrm{d}y_{rc}
+  = \sum_{r,l}\Big(\sum_c g_{rc}b_{lc}\Big)\mathrm{d}a_{rl}
+  + \sum_{l,c}\Big(\sum_r a_{rl}g_{rc}\Big)\mathrm{d}b_{lc}.
+\]
+For the softmax, $y_c = e^{x_c/s}/\sum_l e^{x_l/s}$ has
+$\mathrm{d}y_c = \frac{y_c}{s}\big(\mathrm{d}x_c-\sum_l y_l\,\mathrm{d}x_l\big)$, so
+\[
+  \sum_c g_c\,\mathrm{d}y_c
+  = \frac1s\sum_c g_cy_c\,\mathrm{d}x_c - \frac1s\Big(\sum_l g_ly_l\Big)\sum_c y_c\,\mathrm{d}x_c
+  = \sum_c\frac{y_c}{s}\Big(g_c-\sum_l g_ly_l\Big)\mathrm{d}x_c .
+\]
+Near a point with $x_j\ne0$, ReLU is the identity or zero. The others are
+linear, or a sum of squares.
+\end{proof}
+
+\subsection{Together}
+
+\begin{theorem}[The gradient is the derivative of the loss]\label{thm:gradient}
+Let the seven weight arrays $w_1,\ldots,w_7$ of a block depend differentiably
+on $e$ in a normed space $E$, and let $\mathcal L(e)$ be the loss that the
+training code's \nm{lossAndGrad} returns, for a fixed input and target. If no
+entry that the ReLU reads at $e_0$ is zero, then $\mathcal L$ is differentiable
+at $e_0$, and
+\[
+  \mathrm{d}\mathcal L(e_0) = \sum_{a=1}^{7}\sum_j (\bar w_a)_j\,\mathrm{d}w_{a,j}(e_0),
+\]
+where $\bar w_1,\ldots,\bar w_7$ are the gradients that \nm{lossAndGrad}
+returns.
+\leanref{\srcg{Proofs/Autodiff}{423}}
+\end{theorem}
+\begin{proof}
+Follow the program as it records. By \cref{lem:vjp} every node it adds has
+differentiable entries and satisfies \eqref{eq:adjoint}, given that the nodes
+before it do (\nm{Tracked.push}, \srcg{Proofs/Autodiff}{93}; for the
+block, \nm{gives\_block}, \srcg{Proofs/Autodiff}{342}).
+\Cref{thm:backward} with the seed $1$ then says that $\mathrm{d}\mathcal L$ is the sum
+over the leaves, which are the seven arrays and the input. The input does not depend on $e$, so its
+term is zero.
+\end{proof}
+
+\begin{corollary}[Along a line]\label{cor:slope}
+Under the same condition, for any change $\dot w$ of the weights,
+$\frac{\mathrm{d}}{\mathrm{d}t}\mathcal L(w+t\dot w)\big|_{t=0}=\sum_a\sum_j(\bar w_a)_j(\dot w_a)_j$.
+With $\dot w$ one at one entry and zero elsewhere, this is the partial derivative
+that the tests estimate by a finite difference.
+\leanref{\srcg{Proofs/Autodiff}{542}}
+\end{corollary}
+
+The condition on ReLU is there because at zero it has no derivative; the code,
+like torch, uses $0$. What is left to testing is rounding. On \texttt{Float} the gradients agree with central
+finite differences to a relative $1.8\cdot10^{-7}$ on 20 random cases
+(\texttt{lake exe proofformer-train}), about what a difference with step
+$10^{-5}$ can resolve.
+
+%=============================================================================
 \section{Running it}\label{sec:running}
 %=============================================================================
 
@@ -910,9 +1115,11 @@ counit sums the same leaves. \Cref{thm:tree-vec} proves it.
 \item \emph{Approximation.} The ReLU, MLP and softmax steps of the
   continuous block are approximations whose error is not bounded here.
 \item \emph{Training.} The repository now has a reverse-mode tape and a Lean
-  binding to libtorch built on the C shim of tch-rs \cite{tch}. Both are
-  checked against the definitions here \cite{torchproof}, but no theorem
-  covers gradients, and the Poisson experiment of the post is not reproduced.
+  binding to libtorch built on the C shim of tch-rs \cite{tch}.
+  \Cref{thm:gradient} covers the tape's gradients over $\R$; the binding is
+  checked against the definitions here \cite{torchproof}, not proved. That
+  training converges is only observed, and the Poisson experiment of the post
+  is not reproduced.
   TorchLean \cite{torchlean} and SciLean \cite{scilean} are the existing Lean
   alternatives.
 \item \emph{Scope.} A single head, no layer normalisation, no positional
@@ -995,7 +1202,10 @@ Funcformer is a Chebyshev-basis relative. On the Lean side, TorchLean
 \cite{torchlean} formalises neural networks with shape-indexed tensors and
 proved gradients over a LibTorch backend, and SciLean \cite{scilean} provides
 scientific computing and automatic differentiation; this development is
-smaller and only about the algebra of the forward pass. Hasktorch and tch-rs
+smaller: one block, its algebra, and its gradient on a tape. That
+backpropagation is compositional, a functor, is due to Fong, Spivak and
+Tuy\'eras \cite{backprop-functor}; Cruttwell et~al.\ \cite{gradient-lenses}
+put gradient-based learning in terms of lenses. Hasktorch and tch-rs
 \cite{tch} bind libtorch from Haskell and Rust.
 
 \paragraph{Since this draft.} The block now also runs as a tensor program
@@ -1057,6 +1267,18 @@ arXiv.
 L.~de~Moura and S.~Ullrich.
 \newblock The Lean~4 theorem prover and programming language.
 \newblock In \emph{CADE-28}, LNCS 12699, pages 625--635. Springer, 2021.
+
+\bibitem{gradient-lenses}
+G.~S.~H. Cruttwell, B.~Gavranovi\'c, N.~Ghani, P.~Wilson and F.~Zanasi.
+\newblock Categorical foundations of gradient-based learning.
+\newblock In \emph{ESOP 2022}, LNCS 13240, pages 1--28. Springer, 2022.
+\newblock \href{https://arxiv.org/abs/2103.01931}{arXiv:2103.01931}.
+
+\bibitem{backprop-functor}
+B.~Fong, D.~I. Spivak and R.~Tuy\'eras.
+\newblock Backprop as functor: a compositional perspective on supervised learning.
+\newblock In \emph{LICS 2019}, pages 1--13. IEEE, 2019.
+\newblock \href{https://arxiv.org/abs/1711.10455}{arXiv:1711.10455}.
 
 \bibitem{torchlean}
 R.~J. George, J.~Cruden, W.~Adkisson, X.~Zhong, H.~Zhang and A.~Anandkumar.
@@ -1172,12 +1394,19 @@ Result & Lean name & Source \\
 \Cref{lem:lower-counit} & \nm{counit\_scalar}, \nm{counit\_vec} & \src{Proofs/Lower}{43}\\
 \Cref{thm:tree-vec} & \nm{Tree.block\_run\_leaves} & \src{Proofs/Lower}{75}\\
 \Cref{thm:run-dense} & \nm{BlockT.run\_dense}, \nm{BlockT.run\_dense\_perm} & \src{Tensor}{176}\\
+\Cref{thm:tape-forward} & \nm{lossAndGrad\_forward} & \srcg{Autodiff}{228}\\
+\Cref{thm:backward} & \nm{backwardOf\_sound} & \srcg{Tape}{202}\\
+\Cref{prop:lens} & \nm{Adjoint.comp}, \nm{Adjoint.par}, \nm{Adjoint.residual} & \srcg{Lens}{86}\\
+\Cref{thm:tape-lens} & \nm{backward\_stack} & \srcg{Lens}{210}\\
+\Cref{lem:vjp} & \nm{linear\_adjoint} and seven more & \srcg{Proofs/Vjp}{121}\\
+\Cref{thm:gradient} & \nm{lossAndGrad\_hasFDerivAt} & \srcg{Proofs/Autodiff}{423}\\
+\Cref{cor:slope} & \nm{lossAndGrad\_directional} & \srcg{Proofs/Autodiff}{542}\\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \paragraph{Index of every theorem.} The table lists the results stated above.
-Below is every theorem and lemma in the Lean sources (84 in all), with a link;
+Below is every theorem and lemma in the Lean sources (163 in all), with a link;
 names in bold appear in the text, the others are helper lemmas. A name with a
 namespace prefix in Lean is listed by its last component.
 
@@ -1197,6 +1426,18 @@ namespace prefix in Lean is listed by its last component.
 \paragraph{\texttt{Proofs/Cheb}} \href{\gh Proofs/Cheb.lean\#L45}{\textsf{\textbf{dot\_eq}}}, \href{\gh Proofs/Cheb.lean\#L49}{\textsf{chebTPair\_eq}}, \href{\gh Proofs/Cheb.lean\#L62}{\textsf{\textbf{chebT\_eq}}}, \href{\gh Proofs/Cheb.lean\#L67}{\textsf{integral\_eval\_derivative}}, \href{\gh Proofs/Cheb.lean\#L72}{\textsf{intervalIntegrable\_eval}}, \href{\gh Proofs/Cheb.lean\#L77}{\textsf{\textbf{integral\_U}}}, \href{\gh Proofs/Cheb.lean\#L86}{\textsf{T\_eval\_neg\_one\_nat}}, \href{\gh Proofs/Cheb.lean\#L92}{\textsf{\textbf{integral\_U'}}}, \href{\gh Proofs/Cheb.lean\#L104}{\textsf{\textbf{integral\_T}}}, \href{\gh Proofs/Cheb.lean\#L149}{\textsf{\textbf{integral\_T\_mul\_T}}}, \href{\gh Proofs/Cheb.lean\#L170}{\textsf{eval\_eq}}, \href{\gh Proofs/Cheb.lean\#L176}{\textsf{\textbf{integral\_eval\_mul\_eval}}}, \href{\gh Proofs/Cheb.lean\#L197}{\textsf{\textbf{dot\_toCVec}}}, \href{\gh Proofs/Cheb.lean\#L210}{\textsf{\textbf{softmax\_attention\_perm}}}.
 
 \paragraph{\texttt{Proofs/Lower}} \href{\gh Proofs/Lower.lean\#L17}{\textsf{\textbf{sum\_eq\_sum\_leaves}}}, \href{\gh Proofs/Lower.lean\#L22}{\textsf{\textbf{get\_sum}}}, \href{\gh Proofs/Lower.lean\#L29}{\textsf{sum\_fin\_getElem}}, \href{\gh Proofs/Lower.lean\#L37}{\textsf{\textbf{sum\_leavesVec}}}, \href{\gh Proofs/Lower.lean\#L43}{\textsf{\textbf{counit\_scalar}}}, \href{\gh Proofs/Lower.lean\#L48}{\textsf{\textbf{counit\_vec}}}, \href{\gh Proofs/Lower.lean\#L64}{\textsf{\textbf{block\_run\_toVec}}}, \href{\gh Proofs/Lower.lean\#L75}{\textsf{\textbf{block\_run\_leaves}}}.
+
+\paragraph{\texttt{Buffer}} \href{\ghg Buffer.lean\#L93}{\textsf{sumTo\_succ}}, \href{\ghg Buffer.lean\#L103}{\textsf{foldl\_push}}, \href{\ghg Buffer.lean\#L122}{\textsf{size\_ofFn}}, \href{\ghg Buffer.lean\#L126}{\textsf{at\_ofFn}}, \href{\ghg Buffer.lean\#L131}{\textsf{size\_map}}, \href{\ghg Buffer.lean\#L132}{\textsf{at\_map}}, \href{\ghg Buffer.lean\#L134}{\textsf{size\_zipWith}}, \href{\ghg Buffer.lean\#L135}{\textsf{at\_zipWith}}, \href{\ghg Buffer.lean\#L139}{\textsf{tabulate\_spec}}, \href{\ghg Buffer.lean\#L166}{\textsf{size\_tabulate}}, \href{\ghg Buffer.lean\#L169}{\textsf{at\_tabulate}}, \href{\ghg Buffer.lean\#L173}{\textsf{foldl\_congr}}, \href{\ghg Buffer.lean\#L182}{\textsf{tabulate\_congr}}.
+
+\paragraph{\texttt{Tape}} \href{\ghg Tape.lean\#L95}{\textsf{zero\_add'}}, \href{\ghg Tape.lean\#L98}{\textsf{total\_append}}, \href{\ghg Tape.lean\#L105}{\textsf{total\_range\_succ}}, \href{\ghg Tape.lean\#L111}{\textsf{total\_congr}}, \href{\ghg Tape.lean\#L116}{\textsf{total\_update}}, \href{\ghg Tape.lean\#L130}{\textsf{get\_set!}}, \href{\ghg Tape.lean\#L153}{\textsf{backwardOf\_eq}}, \href{\ghg Tape.lean\#L167}{\textsf{push\_spec}}, \href{\ghg Tape.lean\#L202}{\textsf{\textbf{backwardOf\_sound}}}.
+
+\paragraph{\texttt{Autodiff}} \href{\ghg Autodiff.lean\#L203}{\textsf{run\_leaf}}, \href{\ghg Autodiff.lean\#L210}{\textsf{lossTape\_run}}, \href{\ghg Autodiff.lean\#L228}{\textsf{\textbf{lossAndGrad\_forward}}}, \href{\ghg Autodiff.lean\#L237}{\textsf{\textbf{lossAndGrad\_loss}}}.
+
+\paragraph{\texttt{Lens}} \href{\ghg Lens.lean\#L46}{\textsf{\textbf{comp\_assoc}}}, \href{\ghg Lens.lean\#L48}{\textsf{id\_comp}}, \href{\ghg Lens.lean\#L49}{\textsf{comp\_id}}, \href{\ghg Lens.lean\#L65}{\textsf{\textbf{stack\_append}}}, \href{\ghg Lens.lean\#L81}{\textsf{Adjoint.id}}, \href{\ghg Lens.lean\#L86}{\textsf{\textbf{Adjoint.comp}}}, \href{\ghg Lens.lean\#L91}{\textsf{\textbf{Adjoint.par}}}, \href{\ghg Lens.lean\#L98}{\textsf{\textbf{Adjoint.residual}}}, \href{\ghg Lens.lean\#L134}{\textsf{push\_get!}}, \href{\ghg Lens.lean\#L141}{\textsf{isStack\_push}}, \href{\ghg Lens.lean\#L183}{\textsf{isStack\_runAll}}, \href{\ghg Lens.lean\#L197}{\textsf{isStack\_tape}}, \href{\ghg Lens.lean\#L210}{\textsf{\textbf{backward\_stack}}}.
+
+\paragraph{\texttt{Proofs/Vjp}} \href{\ghg Proofs/Vjp.lean\#L31}{\textsf{sumTo\_eq}}, \href{\ghg Proofs/Vjp.lean\#L47}{\textsf{Smooth.has}}, \href{\ghg Proofs/Vjp.lean\#L54}{\textsf{Smooth.of\_has}}, \href{\ghg Proofs/Vjp.lean\#L61}{\textsf{sum\_flat}}, \href{\ghg Proofs/Vjp.lean\#L67}{\textsf{flat\_lt}}, \href{\ghg Proofs/Vjp.lean\#L72}{\textsf{Smooth.of\_table}}, \href{\ghg Proofs/Vjp.lean\#L92}{\textsf{pair\_table}}, \href{\ghg Proofs/Vjp.lean\#L105}{\textsf{\textbf{product\_transpose}}}, \href{\ghg Proofs/Vjp.lean\#L121}{\textsf{\textbf{linear\_adjoint}}}, \href{\ghg Proofs/Vjp.lean\#L144}{\textsf{\textbf{scores\_adjoint}}}, \href{\ghg Proofs/Vjp.lean\#L166}{\textsf{\textbf{mix\_adjoint}}}, \href{\ghg Proofs/Vjp.lean\#L186}{\textsf{\textbf{add\_adjoint}}}, \href{\ghg Proofs/Vjp.lean\#L201}{\textsf{\textbf{addBias\_adjoint}}}, \href{\ghg Proofs/Vjp.lean\#L219}{\textsf{\textbf{relu\_adjoint}}}, \href{\ghg Proofs/Vjp.lean\#L245}{\textsf{\textbf{softmaxRows\_adjoint}}}, \href{\ghg Proofs/Vjp.lean\#L321}{\textsf{\textbf{mse\_adjoint}}}.
+
+\paragraph{\texttt{Proofs/Autodiff}} \href{\ghg Proofs/Autodiff.lean\#L78}{\textsf{Ext.trans}}, \href{\ghg Proofs/Autodiff.lean\#L81}{\textsf{Reads.ext}}, \href{\ghg Proofs/Autodiff.lean\#L84}{\textsf{get!\_push}}, \href{\ghg Proofs/Autodiff.lean\#L93}{\textsf{\textbf{Tracked.push}}}, \href{\ghg Proofs/Autodiff.lean\#L174}{\textsf{run\_then}}, \href{\ghg Proofs/Autodiff.lean\#L178}{\textsf{Gives.bind}}, \href{\ghg Proofs/Autodiff.lean\#L188}{\textsf{run\_val}}, \href{\ghg Proofs/Autodiff.lean\#L197}{\textsf{gives$_2$}}, \href{\ghg Proofs/Autodiff.lean\#L216}{\textsf{gives$_1$}}, \href{\ghg Proofs/Autodiff.lean\#L237}{\textsf{gives\_linear}}, \href{\ghg Proofs/Autodiff.lean\#L248}{\textsf{gives\_scores}}, \href{\ghg Proofs/Autodiff.lean\#L259}{\textsf{gives\_mix}}, \href{\ghg Proofs/Autodiff.lean\#L270}{\textsf{gives\_softmaxRows}}, \href{\ghg Proofs/Autodiff.lean\#L283}{\textsf{gives\_add}}, \href{\ghg Proofs/Autodiff.lean\#L292}{\textsf{gives\_addBias}}, \href{\ghg Proofs/Autodiff.lean\#L301}{\textsf{gives\_relu}}, \href{\ghg Proofs/Autodiff.lean\#L309}{\textsf{gives\_mse}}, \href{\ghg Proofs/Autodiff.lean\#L342}{\textsf{\textbf{gives\_block}}}, \href{\ghg Proofs/Autodiff.lean\#L373}{\textsf{total\_eq\_sum}}, \href{\ghg Proofs/Autodiff.lean\#L381}{\textsf{backward\_tracked}}, \href{\ghg Proofs/Autodiff.lean\#L423}{\textsf{\textbf{lossAndGrad\_hasFDerivAt}}}, \href{\ghg Proofs/Autodiff.lean\#L504}{\textsf{line\_zero}}, \href{\ghg Proofs/Autodiff.lean\#L512}{\textsf{smooth\_line}}, \href{\ghg Proofs/Autodiff.lean\#L542}{\textsf{\textbf{lossAndGrad\_directional}}}.
 
 \paragraph{\texttt{Proofs/Tensor}} \href{\gh Proofs/Tensor.lean\#L18}{\textsf{\textbf{run\_dense\_perm}}}.
 

@@ -8,7 +8,7 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 33 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 36 |
 | **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 29 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
 | **open** | not known to hold, or not stated yet | 7 |
@@ -78,7 +78,10 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | The block does not depend on the order of its tokens | proved | [`run_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | The tensor block is the block of the proofs | proved | [`run_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Tensor.lean) |
 | The fast CPU backend (`Flat`) agrees with the proved one (`Dense`) | tested | [`proofformer-tensor-suite`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer) |
-| The tape's gradients are the derivatives | tested | [`proofformer-train`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer) |
+| The tape's forward pass is the tensor block, bit for bit on floats | proved | [`lossAndGrad_forward`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Autodiff.lean) |
+| The backward pass sums the chain rule over any graph of operations | proved | [`backwardOf_sound`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Tape.lean) |
+| The tape's gradients are the derivatives, over the reals | proved | [`lossAndGrad_hasFDerivAt`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Autodiff.lean), [`lossAndGrad_directional`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Autodiff.lean) |
+| On floats, the tape's gradients agree with finite differences | tested | [`proofformer-train`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer) |
 | The continuous block in tensor form is the one on functions | tested | [`proofformer-tensor-suite`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer) |
 | How well truncated series approximate ReLU and softmax | open | no theorem bounds the error |
 | How far results in `Float` are from those over the reals | open | Lean's `Float` is opaque; every numeric check has a tolerance |
@@ -160,7 +163,7 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 
 ## The papers
 
-Every theorem, proposition, lemma and corollary of the stack's papers: 194, of which 192 are proved in Lean. The others are argued on paper only:
+Every theorem, proposition, lemma and corollary of the stack's papers: 202, of which 200 are proved in Lean. The others are argued on paper only:
 
 - [ProofFormer](proofformer-paper.pdf), Corollary 7.7: The kernel application is exact on polynomials. It follows from Theorem 7.5 by linearity.
 - [The Models of lmproof](lmproof-paper.pdf), Proposition 2.17: Resume is exact. `lmproof-train --check` tests it bit for bit.
@@ -236,7 +239,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 194, of w
 
 ### The Shared Core of lmproof
 
-[PDF](lmproof-core.pdf) · 18 of 18 proved in Lean
+[PDF](lmproof-core.pdf) · 19 of 19 proved in Lean
 
 | | Claim | Proved by |
 |---|---|---|
@@ -256,6 +259,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 194, of w
 | Lemma 4.7 | A segment | [`flat_encodeSegment`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean) |
 | Theorem 4.8 | Round trip | [`decode_encodeChars`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean), [`decode_encode`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/HfTokenizer.lean) |
 | Proposition 5.1 | Row locality | [`matNT_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`rmsnorm_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`embed_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`rotate_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`tables_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`attention_row`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean) |
+| Theorem 6.3 | The backward pass does the chain rule | [`backwardOf_sound`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Tape.lean) |
 | Theorem 9.1 | What every block preserves, the stack preserves | [`stack_rel`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean), [`stack_commutes`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean), [`stack_swap`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean) |
 | Theorem 9.2 | A recurrence in pieces | [`scanDC_states`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean), [`chunked_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean), [`scanNet_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Compose.lean) |
 
@@ -286,7 +290,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 194, of w
 
 ### ProofFormer
 
-[PDF](proofformer-paper.pdf) · 19 of 20 proved in Lean
+[PDF](proofformer-paper.pdf) · 26 of 27 proved in Lean
 
 | | Claim | Proved by |
 |---|---|---|
@@ -310,6 +314,13 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 194, of w
 | Lemma 8.5 | The counits agree | [`counit_scalar`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Lower.lean), [`counit_vec`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Lower.lean) |
 | Theorem 8.6 | Trees on vectors | [`block_run_leaves`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Lower.lean) |
 | Theorem 8.7 | The tensor block on Dense | [`run_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Tensor.lean), [`run_dense_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Tensor.lean) |
+| Theorem 9.1 | The tape computes the block | [`lossAndGrad_forward`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Autodiff.lean), [`lossAndGrad_loss`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Autodiff.lean) |
+| Theorem 9.2 | The backward pass does the chain rule | [`backwardOf_sound`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Tape.lean) |
+| Proposition 9.3 | Transposes compose | [`comp`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Lens.lean), [`par`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Lens.lean), [`residual`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Lens.lean) |
+| Theorem 9.4 | The tape runs the composite | [`backward_stack`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Lens.lean) |
+| Lemma 9.5 | Each VJP is a transpose | [`linear_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vjp.lean), [`scores_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vjp.lean), [`mix_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vjp.lean), [`softmaxRows_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vjp.lean), [`add_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vjp.lean), [`addBias_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vjp.lean), [`relu_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vjp.lean), [`mse_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vjp.lean) |
+| Theorem 9.6 | The gradient is the derivative of the loss | [`lossAndGrad_hasFDerivAt`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Autodiff.lean) |
+| Corollary 9.7 | Along a line | [`lossAndGrad_directional`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Autodiff.lean) |
 
 ### torchproof
 
