@@ -9,6 +9,7 @@ lean-checkpoint collect <file.lean>... [--name N] [--out report.json] [--html re
                         [--no-build] [--no-math] [--workspace DIR] [--paper file.tex]...
 lean-checkpoint render <report.json> <review.html>
 lean-checkpoint status <report.json>
+lean-checkpoint ready <file.lean>
 lean-checkpoint signoff <file.lean> <id> <hash> <approved|flagged> <reviewer> [--note T] [--date D]
 lean-checkpoint set-artifact <file.lean> <name> <slug>
 ```
@@ -132,6 +133,85 @@ open Lean Elab Command Meta in
       logInfo m!\"LCMATH \{(Json.mkObj [(\"cp\", Json.str cp), (\"name\", Json.str c.toString), (\"tex\", Json.str tex), (\"kind\", Json.str kind), (\"module\", Json.str mod), (\"line\", toJson line), (\"endLine\", toJson endLine)]).compress}\"
 "
 
+/-! ## Before the first run
+
+Lake clones every dependency of a package before it checks any file, whether or not
+the file uses them, and it compiles Mathlib from source if its prebuilt files are
+missing. Both can take minutes (the second, hours), so say so, show Lake's own
+progress, and fetch Mathlib's prebuilt files when the file needs them. -/
+
+/-- The git dependencies in the workspace's manifest whose clones are missing. -/
+def missingDeps (ws : System.FilePath) : IO (Array String) := do
+  let manifest := ws / "lake-manifest.json"
+  unless ← manifest.pathExists do return #[]
+  let .ok j := Json.parse (← IO.FS.readFile manifest) | return #[]
+  let dir := (j.getObjValAs? String "packagesDir").toOption.getD ".lake/packages"
+  let pkgs := (j.getObjValAs? (Array Json) "packages").toOption.getD #[]
+  pkgs.filterMapM fun p => do
+    let .ok "git" := p.getObjValAs? String "type" | return none
+    let .ok name := p.getObjValAs? String "name" | return none
+    return if ← (ws / dir / name).pathExists then none else some name
+
+/-- The modules a file imports, from its header. -/
+def importsOf (source : String) : List String :=
+  (source.splitOn "\n").filterMap fun l =>
+    let ws := (l.splitOn " ").filter (!·.isEmpty)
+    match ws.dropWhile (["public", "meta"].contains ·) with
+    | "import" :: rest => (rest.dropWhile (["all"].contains ·)).head?.map (·.trimAscii.toString)
+    | _ => none
+
+/-- Whether `file` imports Mathlib, directly or through modules of its own package. -/
+partial def needsMathlib (pkg file : System.FilePath) : IO Bool := do
+  let rec go (seen : Std.HashSet String) : List System.FilePath → IO Bool
+    | [] => return false
+    | f :: rest => do
+      if seen.contains f.toString || !(← f.pathExists) then go seen rest
+      else
+        let ms := importsOf (← IO.FS.readFile f)
+        if ms.any (fun m => m == "Mathlib" || m.startsWith "Mathlib.") then return true
+        go (seen.insert f.toString) (ms.map (fun m => pkg / (m.replace "." "/" ++ ".lean")) ++ rest)
+  go {} [file]
+
+/-- Whether the workspace depends on Mathlib and lacks its built files. -/
+def mathlibUnbuilt (ws : System.FilePath) : IO Bool := do
+  let manifest := ws / "lake-manifest.json"
+  unless ← manifest.pathExists do return false
+  let .ok j := Json.parse (← IO.FS.readFile manifest) | return false
+  let dir := (j.getObjValAs? String "packagesDir").toOption.getD ".lake/packages"
+  let pkgs := (j.getObjValAs? (Array Json) "packages").toOption.getD #[]
+  unless pkgs.any (fun p => (p.getObjValAs? String "name").toOption == some "mathlib"
+      && (p.getObjValAs? String "type").toOption == some "git") do return false
+  return !(← (ws / dir / "mathlib" / ".lake" / "build" / "lib" / "lean" / "Mathlib").pathExists)
+
+/-- Run a command with its output on our stderr, so its progress shows. -/
+def runShown (cmd : String) (args : Array String) (cwd : System.FilePath) : IO UInt32 := do
+  let child ← IO.Process.spawn { cmd := "sh", args := #["-c", "exec \"$@\" >&2", "sh", cmd] ++ args, cwd }
+  child.wait
+
+/-- Fetch what a first run needs, saying what is being waited for. -/
+def prepare (ws pkg file : System.FilePath) : IO Unit := do
+  let missing ← missingDeps ws
+  if !missing.isEmpty then
+    IO.eprintln s!"lean-checkpoint: first run in {ws}: Lake downloads {missing.size} dependencies before it can check anything ({", ".intercalate missing.toList}). This happens once and can take a few minutes."
+    if (← runShown "lake" #["env", "true"] ws) != 0 then
+      IO.eprintln "lean-checkpoint: the download failed; Lean's own error follows."
+      return
+  if (← needsMathlib pkg file) && (← mathlibUnbuilt ws) then
+    IO.eprintln "lean-checkpoint: this file uses Mathlib, whose prebuilt files are missing. Running `lake exe cache get` (once; a few GB)."
+    if (← runShown "lake" #["exe", "cache", "get"] ws) != 0 then
+      throw (IO.userError s!"`lake exe cache get` failed in {ws}; not checking, because Lake would compile Mathlib from source")
+
+/-- What a check of `file` would have to download first, if anything. -/
+def notReady (path : String) : IO (Option String) := do
+  let file ← IO.FS.realPath path
+  let pkg ← packageDir file
+  let missing ← missingDeps pkg
+  if !missing.isEmpty then
+    return some s!"{missing.size} dependencies are not downloaded yet; run `lake env true` in {pkg}"
+  if (← needsMathlib pkg file) && (← mathlibUnbuilt pkg) then
+    return some s!"Mathlib's prebuilt files are missing; run `lake exe cache get` in {pkg}"
+  return none
+
 /-- Run Lean on `target` in `ws`; JSON messages, and the build error if Lean never ran. -/
 def elaborate (ws : System.FilePath) (target : String) (noBuild : Bool) : IO (Array Msg × String) := do
   let args := if noBuild then #["env", "lean", "--json", target] else #["lean", target, "--", "--json"]
@@ -157,6 +237,7 @@ def collectFile (path : String) (noBuild : Bool) (workspace : Option String) (ma
   let ws ← match workspace with
     | some w => IO.FS.realPath w
     | none => pure pkg
+  prepare ws pkg file
   let root ← runOr "git" #["-C", pkg.toString, "rev-parse", "--show-toplevel"] (dflt := pkg.toString)
   let rel := relTo pkg file
   let source ← IO.FS.readFile file
@@ -269,6 +350,10 @@ def loadReport (p : String) : IO Report := do
 def main (args : List String) : IO UInt32 := do
   match args with
   | "collect" :: rest => collect rest
+  | ["ready", file] =>
+    match ← notReady file with
+    | some why => IO.println why; return 3
+    | none => return 0
   | ["render", rep, out] =>
     writeOut out (htmlOf (← loadReport rep)); return 0
   | ["status", rep] =>

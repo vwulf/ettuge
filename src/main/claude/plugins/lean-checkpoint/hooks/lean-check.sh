@@ -18,6 +18,13 @@ done
 [ -n "$pkg" ] || exit 0
 abs="$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
 rel="${abs#"$pkg"/}"
+# A first run would download dependencies, or compile Mathlib from source, inside
+# this hook with nothing on screen. Say what is missing instead.
+why="$("$(dirname "${BASH_SOURCE[0]}")/../bin/lean-checkpoint" ready "$abs" 2>/dev/null)"
+if [ $? = 3 ]; then
+  echo "Lean did not check $rel: $why. Tell the user it can take a few minutes, run it, then check the file." >&2
+  exit 2
+fi
 out="$(cd "$pkg" && lake lean "$rel" -- --json 2>&1)"
 code=$?
 [ "$code" = 0 ] && exit 0
