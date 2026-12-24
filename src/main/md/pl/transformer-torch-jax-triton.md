@@ -228,4 +228,4 @@ The proofs chain in one direction. `Block.run` is the specification. `run_dense`
 - **What the code is about.** torch and JAX code is about whole tensors. Triton code is about one program's tile of them: program ids, block sizes, masks.
 - **Where the proofs reach.** The torch backend can only be tested, because libtorch is a black box. The JAX backend is proved down to the program text. The Triton kernels are proved down to every load and store, which is the deepest of the three, and they have to be, because that is where Triton's bugs live.
 
-To read further, the papers go into each backend in depth, and the READMEs list every file. The quickest way to see all three in one place is the files linked in section 2, read side by side.
+To read further, the papers go into each backend in depth, and the READMEs list every file. [lmproof](lmproof-paper.pdf) (PDF, draft) takes the comparison past one block: a Llama-style decoder and eleven other architectures, each written once and run on all three. The quickest way to see all three in one place is the files linked in section 2, read side by side.
