@@ -172,4 +172,8 @@ The anusvara ಂ is **never** written as standalone `M`. It always assimilates t
 | Vocalic ṛ / ṝ | `x` / `X` | Same |
 | Vocalic ḷ / ḹ | `q` / `Q` | Same |
 
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Sonnet 4.6 and Opus 5.5 (Anthropic), used through Claude Code, were used extensively to write this page from the original specification, at the author's direction; the commits record this. The original, [Eke.md](https://github.com/vwulf/ettuge/blob/master/src/main/md/kannada/Eke.md), was written by the author, not by AI, apart from the NotebookLM output it quotes and labels as such. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI systems are therefore acknowledged here rather than listed as authors.
+
 Full specification: [Eke.md](https://github.com/vwulf/ettuge/blob/master/src/main/md/kannada/Eke.md) (153KB, authoritative).

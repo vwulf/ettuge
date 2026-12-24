@@ -207,6 +207,10 @@ This essay has been speculative throughout. The following questions require furt
 
 ---
 
+## Tool and computational resource disclosure
+
+This essay was developed and drafted in an extended conversation with an AI system, at the author's direction. Claude Sonnet 4.6 (Anthropic), used through Claude Code, made the illustrated version; the commits record that part. Its claims have since been checked in [a rebuttal](eke/zero-speculation-rebuttal.md), which found most of them wrong or unsupported. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI systems are therefore acknowledged here rather than listed as authors.
+
 ## References
 
 ### Primary Inscriptions
