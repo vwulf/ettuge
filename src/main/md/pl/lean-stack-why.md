@@ -251,7 +251,7 @@ It answers a different question from a Lean proof:
 
 Neither one by itself ties the model to the code that runs. Ele closes part of that gap by [recording real runs](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Trace.lean) and [searching for an order of events](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Linearize.lean) that its model allows, and the laws are proved for every trace the model accepts. Blood's `requires` and `ensures` contracts are described as runtime checks, not proofs.
 
-**Why not Blood.** The stack needs laws that hold for every program and every tensor shape, and Blood has no proof language to state them in. I found no compute-kernel path to a GPU, and `@derive` in place of a general macro system leaves no room for a kernel DSL like `tile_kernel`. It is also an early pre-alpha (0.0.x) that promises no stability before 1.0, and its ownership checker is known to accept some unsafe programs.
+**Why not Blood.** The stack needs laws that hold for every program and every tensor shape, and Blood has no proof language to state them in. Its site and the articles show no compute-kernel path to a GPU, and `@derive` in place of a general macro system leaves no room for a kernel DSL like `tile_kernel`. It is also an early pre-alpha (0.0.x) that promises no stability before 1.0, and its ownership checker is known to accept some unsafe programs.
 
 **What to borrow.** An exhaustive search with a shortest counterexample would be a useful step before a proof: explore every schedule of a small Ele program first, and prove the general law once no small case breaks it. Ele has the model of every schedule but does not yet enumerate it.
 
