@@ -158,7 +158,7 @@ The first four Kannada episodes were voiced with EleTts on 2026-12-16, and Mādh
 | magnifying glass | ಹಿರಿಗನ್ನಡಿ | hirigannaDi | coined; big-mirror |
 | infinity | ಕೊನೆಯಿಲ್ಲದ್ದು | koneyilladdu | coined; that which has no end |
 | suspects | ಕಣ್ಣಿಟ್ಟವರು | kaNNiTTavaru | coined; those kept an eye on |
-| good night (a parting greeting) | ಕಯ್ಮುಗಿಯುತ್ತೀನಿ | kaymugiyuttIni | native; "I fold my hands". In place of ಶುಬ ರಾತ್ರಿ, which the published episode still says |
+| greetings, good night | ಕಯ್ಮುಗಿಯುತ್ತೀನಿ | kaymugiyuttIni | native; "I fold my hands". In place of ಶುಬ ರಾತ್ರಿ, which the published episode still says; the Lean Stack scripts use it for ನಮಸ್ಕಾರ too |
 
 ## Mādhava's Pi: the series for π
 
