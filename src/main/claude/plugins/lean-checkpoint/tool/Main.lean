@@ -13,6 +13,9 @@ lean-checkpoint signoff <file.lean> <id> <hash> <approved|flagged> <reviewer> [-
 lean-checkpoint set-artifact <file.lean> <name> <slug>
 ```
 
+`serve` (the page with cells you can edit and run) is `serve/server.py`, which
+`bin/lean-checkpoint` starts; it calls `collect` for the page.
+
 `collect` exits 1 when a checkpoint fails, so it can gate a hook or CI.
 -/
 
@@ -293,5 +296,5 @@ def main (args : List String) : IO UInt32 := do
     ({ l with artifacts := l.artifacts.insert name slug }).save pkg
     return 0
   | _ =>
-    IO.eprintln "usage: lean-checkpoint collect|render|status|signoff|set-artifact (see Main.lean)"
+    IO.eprintln "usage: lean-checkpoint collect|serve|render|status|signoff|set-artifact (see Main.lean)"
     return 2
