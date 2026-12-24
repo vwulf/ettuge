@@ -190,8 +190,10 @@ handling one, \texttt{Abort.run[E]}, removes it from wherever it is. The
 ergonomics are those of a row-polymorphic effect language such as Koka
 \cite{koka} or Effekt \cite{effekt}, obtained in a library.
 
-Lean has no subtyping, so a direct transcription is not possible, but Lean
-offers what Scala does not: proofs. The aim of Ele is an effect system that
+Lean has no subtyping, so a direct transcription is not possible. For its
+rows, Ele therefore borrows freely from Koka: a computation's type carries an
+explicit row of effects, and a handler removes one of them. What Lean offers
+in return, and Scala does not, is proofs. The aim of Ele is an effect system that
 keeps Kyo's application stack, with typed errors, resources, fibers and
 channels, while being small enough to read in full and precise enough that
 the laws one relies on when programming with it are theorems. It is a
@@ -2442,7 +2444,9 @@ automatically found proofs of membership in a dependently typed language.
 Koka \cite{koka} and Effekt \cite{effekt} have effect rows or capabilities in
 the language, with inference; Kyo \cite{kyo} and Effect-TS \cite{effect-ts}
 recover similar ergonomics in a library through intersection and union
-types. Ele obtains handling anywhere in the row from type-class resolution,
+types. Ele takes its application stack from Kyo and the idea of its rows from
+Koka. Koka's rows are inferred and equal up to reordering; Ele's are lists,
+and it obtains handling anywhere in the row from type-class resolution,
 at the price of ordered rows and explicit lifting.
 
 \paragraph{Scoped and higher-order effects.}
