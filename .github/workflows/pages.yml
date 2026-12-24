@@ -85,7 +85,7 @@ jobs:
           path: |
             ${{ env.PKG_DIR }}/.lake
             !${{ env.PKG_DIR }}/.lake/packages/mathlib/.lake
-          key: literate-lake-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
+          key: literate-lake-v2-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
 
       # Packages whose pages call libtorch (they require torchproof) need its shim.
       - name: Restore libtorch and the torchproof shim
@@ -106,6 +106,7 @@ jobs:
 
       - name: Render
         if: steps.html.outputs.cache-hit != 'true'
+        shell: bash  # with pipefail, so a failed render stops here
         run: |
           if grep -q '"name": *"mathlib"' lake-manifest.json; then lake exe cache get; fi
           # Projects with a math index: build, then write math-index.js for the module pages.
@@ -117,16 +118,19 @@ jobs:
           echo "Verso output: $out"
           mkdir -p "$OUT_DIR"
           cp -R "$out"/. "$OUT_DIR"/
-          ls "$OUT_DIR" | head
+          ls "$OUT_DIR"
 
+      # Only after a successful render. A run that is cancelled or fails halfway can
+      # leave a half-written page file behind, and a saved cache is never replaced:
+      # every later run would restore the damaged file and fail (Dec 23, 2026).
       - name: Save Lake build
-        if: always() && steps.html.outputs.cache-hit != 'true' && steps.lake.outputs.cache-hit != 'true'
+        if: success() && steps.html.outputs.cache-hit != 'true' && steps.lake.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
             ${{ env.PKG_DIR }}/.lake
             !${{ env.PKG_DIR }}/.lake/packages/mathlib/.lake
-          key: literate-lake-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
+          key: literate-lake-v2-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
 
       - name: Save rendered pages
         if: steps.html.outputs.cache-hit != 'true'

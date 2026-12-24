@@ -63,3 +63,13 @@ jobs:
 
       - name: Build (elaborates the pages; each checkpoint calls libtorch and checks a grader value)
         run: lake build
+
+      - name: TEMPORARY render test
+        shell: bash
+        run: |
+          out=$(scripts/literate.sh | tail -n 1)
+          echo "Verso output: $out"
+          test -n "$out" && test -f "$out/index.html"
+          find "$out" -name '*.html' -size +0 | head -20
+          find .lake/build/literate -name '*.json' -size 0 | tee /tmp/empty; test ! -s /tmp/empty
+          if grep -rl "Could not find native implementation" "$out"; then exit 1; fi
