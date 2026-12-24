@@ -1,6 +1,6 @@
 name = "proofformer"
 version = "0.1.0"
-defaultTargets = ["ProofFormer", "proofformer-demo", "proofformer-tensor-suite", "proofformer-train"]
+defaultTargets = ["ProofFormer", "proofformer-demo", "proofformer-tensor-suite", "proofformer-train", "ProofFormerLedger"]
 
 [[require]]
 name = "mathlib"
@@ -39,3 +39,12 @@ root = "ProofFormer.Train"
 name = "verso"
 git = "https://github.com/leanprover/verso"
 rev = "v4.36.0"
+
+# The commands of the stack's ledger (../ledger), and this package's claims,
+# each with its proof or its test.
+[[lean_lib]]
+name = "Ledger"
+srcDir = "../ledger"
+
+[[lean_lib]]
+name = "ProofFormerLedger"

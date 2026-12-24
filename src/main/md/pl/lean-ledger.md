@@ -2,7 +2,7 @@
 
 *Dec 23, 2026 · Vishwas*
 
-> This page is written by a script from [`src/main/lean/ledger`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ledger). For every change, CI checks that each proof named here is in the code and rests on Lean's three standard axioms only (the page says where one also trusts compiled code), and that each test named here is run by a workflow.
+> The ledger is written in Lean, one file in each package ([how](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ledger)), and a Lean program makes this page from those. A claim marked proved names its theorem in code: if the name is wrong, or the proof uses `sorry` or an axiom beyond Lean's three standard ones, the package does not build. The page says where a proof also trusts compiled code. CI checks that each test named here is run by a workflow.
 
 The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the code around them. It is easy to read a proof as saying more than it does. This page says for each claim which it is.
 
@@ -14,7 +14,6 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 | **open** | not known to hold, or not stated yet | 7 |
 
 Where numbers appear, most proofs are about exact arithmetic, and that `Float` comes close is tested, never proved. A few hold on `Float` bit for bit, because the two programs they compare do the same operations in the same order. Their claims say so.
-
 
 ## Ele, fibers
 
@@ -89,8 +88,8 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | Claim | Mark | By |
 |---|---|---|
 | The model's index operations read the entries that their rules say | proved | [`get_tabulate`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model/AtenModel/Tensor.lean), [`get_permuteCore`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model/AtenModel/Shape.lean), [`get_reduceWith`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model/AtenModel/Reduce.lean) |
-| LU, determinant, solve, inverse, Cholesky, QR and Jacobi in the model satisfy their laws | proved | [`luPLU_mul`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model-proofs/AtenModelProofs/LU.lean), [`detMat_eq_det`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model-proofs/AtenModelProofs/Det.lean), [`luSolve_mul`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model-proofs/AtenModelProofs/Solve.lean), [`invMat_spec`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model-proofs/AtenModelProofs/Solve.lean) |
 | libtorch computes what the model says, for 306 operations, and for the backward ones | tested | [`aten-model-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model) |
+| LU, determinant, solve, inverse, Cholesky, QR and Jacobi in the model satisfy their laws | proved | [`luPLU_mul`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model-proofs/AtenModelProofs/LU.lean), [`detMat_eq_det`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model-proofs/AtenModelProofs/Det.lean), [`luSolve_mul`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model-proofs/AtenModelProofs/Solve.lean), [`invMat_spec`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/aten-model-proofs/AtenModelProofs/Solve.lean) |
 
 ## torchproof
 
@@ -112,10 +111,10 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | Claim | Mark | By |
 |---|---|---|
 | The six kernels compute ProofFormer's block, for every shape and tile size, in exact arithmetic | proved | [`blockProgram_eq_spec`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof/TileProof/BlockExact.lean) |
-| Online softmax is softmax, and no factor exceeds one | proved | [`result_eq_softmax`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof-proofs/TileProofProofs/OnlineSoftmax.lean), [`factors_le_one`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof-proofs/TileProofProofs/OnlineSoftmax.lean) |
 | The interpreter agrees with the references in `Float` | tested | [`tileproof-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof) |
 | Triton's compiler accepts every printed kernel and computes the same | tested | [tileproof-check.yml](https://github.com/vwulf/ettuge/blob/master/.github/workflows/tileproof-check.yml), [`tileproof-compile`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof) |
 | The kernels on an NVIDIA GPU | open | never run on one; the checks run Triton's IR on a CPU |
+| Online softmax is softmax, and no factor exceeds one | proved | [`result_eq_softmax`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof-proofs/TileProofProofs/OnlineSoftmax.lean), [`factors_le_one`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/tileproof-proofs/TileProofProofs/OnlineSoftmax.lean) |
 
 ## lmproof, shared core
 
@@ -159,13 +158,12 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | Those models on real or random weights agree with their Python references | tested | [`lmproof-moe`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-mla`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-bert`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-vit`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-clip`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-mamba`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-deltanet`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-dit`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-fno`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-egnn`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-evoformer`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-tamev`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | On libtorch, XLA and tileproof the models (all but TAMEV-Micro) compute the same | tested | [`lmproof-torch-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-torch), [`lmproof-jax-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-jax), [`lmproof-tile-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-tile) |
 
-
 ## The papers
 
 Every theorem, proposition, lemma and corollary of the stack's papers: 192, of which 190 are proved in Lean. The others are argued on paper only:
 
-- [The Models of lmproof](lmproof-paper.pdf), Proposition 2.17: Resume is exact. `lmproof-train --check` tests it bit for bit.
 - [ProofFormer](proofformer-paper.pdf), Corollary 7.7: The kernel application is exact on polynomials. It follows from Theorem 7.5 by linearity.
+- [The Models of lmproof](lmproof-paper.pdf), Proposition 2.17: Resume is exact. `lmproof-train --check` tests it bit for bit.
 
 ### Ele
 
@@ -290,12 +288,12 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 192, of w
 
 | | Claim | Proved by |
 |---|---|---|
-| Theorem 3.3 | Vec n is a lawful applicative | [`instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Instances.lean) |
+| Theorem 3.3 | Vec n is a lawful applicative | [`Vec.instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Instances.lean) |
 | Lemma 3.4 | The counit is the sum | [`foldl_add_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`get_sum`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 3.5 | Agreement with linear algebra | [`dot_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`get_mulMV`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Lemma 5.2 | Refinement is associative | [`zip_assoc`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Tree.lean) |
-| Theorem 5.3 | Tree is a lawful applicative | [`instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Tree.lean) |
-| Theorem 5.5 | Dist P is lawful when P is a monoid | [`instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Dist.lean) |
+| Theorem 5.3 | Tree is a lawful applicative | [`Tree.instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Tree.lean) |
+| Theorem 5.5 | Dist P is lawful when P is a monoid | [`Dist.instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Dist.lean) |
 | Lemma 6.2 | Softmax commutes with permutations | [`softmax_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 6.3 | Attention ignores the order of keys and values | [`attention_perm_keys`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 6.4 | Self-attention is equivariant | [`attention_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
@@ -325,7 +323,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 192, of w
 
 | | Claim | Proved by |
 |---|---|---|
-| Theorem 3.1 | Vectors are a lawful applicative | [`instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Instances.lean) |
+| Theorem 3.1 | Vectors are a lawful applicative | [`Vec.instLawfulApplicative`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Instances.lean) |
 | Lemma 3.2 | The counit is the sum | [`foldl_add_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`counit_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Lemma 3.3 | Sums of vectors, entry by entry | [`get_sum`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |
 | Theorem 3.4 | The generic operations are linear algebra | [`dot_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean), [`get_mulMV`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/proofformer/ProofFormer/Proofs/Vec.lean) |

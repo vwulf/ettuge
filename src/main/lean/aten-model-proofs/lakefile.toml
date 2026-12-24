@@ -1,6 +1,6 @@
 name = "aten-model-proofs"
 version = "0.1.0"
-defaultTargets = ["AtenModelProofs"]
+defaultTargets = ["AtenModelProofs", "AtenModelProofsLedger"]
 
 # The same Mathlib as ../bhaskara.
 [[require]]
@@ -18,3 +18,12 @@ globs = ["AtenModel.+"]
 [[lean_lib]]
 name = "AtenModelProofs"
 roots = ["AtenModelProofs"]
+
+# The commands of the stack's ledger (../ledger), and this package's claims,
+# each with its proof or its test.
+[[lean_lib]]
+name = "Ledger"
+srcDir = "../ledger"
+
+[[lean_lib]]
+name = "AtenModelProofsLedger"
