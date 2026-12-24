@@ -4,7 +4,7 @@
     "spotify_id": "6T5ZixK4IqO6KSfdrGF1aJ",
     "url": "https://open.spotify.com/show/6T5ZixK4IqO6KSfdrGF1aJ"
   },
-  "checked": "2026-12-20",
+  "checked": "2026-12-24",
   "podcasts": [
     {
       "slug": "pingala",
@@ -74,6 +74,18 @@
       "episodes": [
         { "lang": "en", "script": "en", "title": "The Kannada knowledge gap", "spotify_id": "2ZuTZWS9xJFzwvmax5BGZj", "length": "16:38", "released": "2026-12-20" },
         { "lang": "kn", "script": "kn", "title": "ಅರಿವಿನ ಬಿಡುಕು", "spotify_id": "6sj7nI2iGqRURYeT6rpkI6", "length": "18:26", "released": "2026-12-20" }
+      ]
+    },
+    {
+      "slug": "kannada-grammar",
+      "title": "Kannada grammar",
+      "essay": "https://vwulf.github.io/ettuge/kannaDa/grammar/tense-aspect-mood",
+      "scripts": { "en-1": "kannada-grammar/kannada-grammar-1.txt", "en-2": "kannada-grammar/kannada-grammar-2.txt", "kn-1": "kannada-grammar/kannada-grammar-1.kn.txt", "kn-2": "kannada-grammar/kannada-grammar-2.kn.txt" },
+      "episodes": [
+        { "lang": "en", "script": "en-1", "title": "Kannada grammar 1: The borrowed mirror", "spotify_id": "2fdduaWV2znISx4MZjTJv3", "length": "25:50", "released": "2026-12-24" },
+        { "lang": "en", "script": "en-2", "title": "Kannada grammar 2: Then and not yet", "spotify_id": "1Nl1cUILchhXUhto3b4C3u", "length": "20:33", "released": "2026-12-24" },
+        { "lang": "kn", "script": "kn-1", "title": "ಕನ್ನಡ ಸೊಲ್ಲರಿಮೆ 1: ಎರವಲು ಕನ್ನಡಿ", "spotify_id": "7ClanZjbcfxeyqCQAM1Obk", "length": "31:36", "released": "2026-12-22" },
+        { "lang": "kn", "script": "kn-2", "title": "ಕನ್ನಡ ಸೊಲ್ಲರಿಮೆ 2: ಆಗಿದ್ದು, ಇನ್ನೂ ಆಗದ್ದು", "spotify_id": "1ZCADg2nBVlivjJuCloCaQ", "length": "25:09", "released": "2026-12-22" }
       ]
     },
     {
