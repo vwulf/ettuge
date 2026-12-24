@@ -100,6 +100,10 @@ The transition from Semitic and Greek prototypes to Brāhmī involved several sy
 
 ---
 
+## Tool and computational resource disclosure
+
+AI was used to draft this page, at the author's direction, and GitHub Copilot's coding agent cleaned up its formatting. The sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI systems are therefore acknowledged here rather than listed as authors.
+
 ## 5. Bibliography
 
 1. Pillai, Karan Damodaram (2023). 'The Hybrid Origin of Brāhmī Script from Aramaic, Phoenician and Greek Letters.' (<https://doi.org/10.5565/rev/indialogs.213>) — Primary source for the hybrid origin theory and specific letter-by-letter derivations.

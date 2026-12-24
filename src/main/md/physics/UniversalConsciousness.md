@@ -244,6 +244,10 @@ Collectively, this cluster demonstrates that the paper is not proposing new phys
 
 ---
 
+## Tool and computational resource disclosure
+
+NotebookLM (Google) was used to draft this report, at the author's direction; the sources are listed below. GitHub Copilot's coding agent then formatted it and added the supplementary reference notes; the commits record that part. The mathematics has not been machine-checked. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI systems are therefore acknowledged here rather than listed as authors.
+
 ## References
 
 - [Universal consciousness as foundational field — AIP Advances (Primary)](https://pubs.aip.org/aip/adv/article/15/11/115319/3372193/Universal-consciousness-as-foundational-field-A)

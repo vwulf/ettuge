@@ -201,6 +201,10 @@ vivaravAda oTTakShara kOShTakagaLu mattu hancikegaLigAgi, mUla dastAvEjannu nODi
 
 Eke lipyantaraNada udAharaNegaLigAgi mattu English mattu kannaDa lipiyalli hOlikegaLigAgi, mUla dastAvEjannu mattu sections directoryyallina vivaravAda udAharaNe file‌gaLannu nODi.
 
+## Tool and computational resource disclosure
+
+GitHub Copilot's coding agent was used extensively to romanise this page in Eke, at the author's direction; the commits record this. The original, [Eke.md](Eke.md), was written by the author, not by AI, apart from the NotebookLM output it quotes and labels as such. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
+
 ## ullEkhagaLu (References)
 
 [^1]: Unicode support details

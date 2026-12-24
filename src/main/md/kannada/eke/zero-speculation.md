@@ -9,7 +9,7 @@ nav_order: 4
 
 Linking the *puḷḷi* (virama dot), *śūnya* etymology, and the K-127 Cambodia inscription.
 
-> **Work in progress.** This is the original April 2026 essay, text unchanged. [Zero Speculation, Checked Against the Stones](zero-speculation-rebuttal) tests its claims against the inscriptions: of 22 claims checked, 2 hold, 2 are half right, 2 are unverified and 16 are wrong, unsupported or self-contradicting. [Other Roads to Zero](zero-other-origins) adds the rival claims (Babylon, Greek astronomy, Chinese rods and the abacus) and the earlier Indian zeros in Piṅgala and Pāṇini. Revising the essay to address both is work in progress. The [illustrated version](zero-speculation-illustrated.html) has the same text.
+> **Work in progress.** This is the original April 2026 essay, text unchanged apart from the [disclosure](#tool-and-computational-resource-disclosure) added in December 2026. [Zero Speculation, Checked Against the Stones](zero-speculation-rebuttal) tests its claims against the inscriptions: of 22 claims checked, 2 hold, 2 are half right, 2 are unverified and 16 are wrong, unsupported or self-contradicting. [Other Roads to Zero](zero-other-origins) adds the rival claims (Babylon, Greek astronomy, Chinese rods and the abacus) and the earlier Indian zeros in Piṅgala and Pāṇini. Revising the essay to address both is work in progress. The [illustrated version](zero-speculation-illustrated.html) has the same text.
 
 ## Contents {#contents}
 
@@ -22,7 +22,8 @@ Linking the *puḷḷi* (virama dot), *śūnya* etymology, and the K-127 Cambodi
 7.  [Synthesis: A Dravidian Archaeology of Zero](#s6)
 8.  [The *Pūrṇam Adaḥ* Paradox](#s7)
 9.  [Open Questions and Further Research](#s8)
-10. [References](#refs)
+10. [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
+11. [References](#refs)
 
 ## Abstract {#abstract}
 
@@ -247,6 +248,10 @@ This essay has been speculative throughout. The following questions require phil
 5.  **Anusvāra extension timeline:** When did the anusvāra in Kadamba tradition extend from *-m* specifically to all homorganic nasals? Did Tamil-Brāhmī influence this, or was it internal?
 6.  **Euphonic *-u* dating:** When did the euphonic *-u* epenthesis become systematic in spoken Kannada? If this correlates with the fading of the explicit virama in inscriptions, it provides direct phonological evidence for the script-change mechanism proposed in §4.
 7.  **Tamil astronomical texts:** Did Tamil astronomers (post-*Āryabhaṭīya*, 499 CE) ever use the *puḷḷi* in numerical contexts as a zero placeholder? The answer would clarify whether the dot was ever consciously identified with zero in Tamil scribal practice.
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+This essay was developed and drafted in an extended conversation with an AI system, at the author's direction. Claude Sonnet 4.6 (Anthropic), used through Claude Code, made the illustrated version; the commits record that part. Its claims have since been checked in [a rebuttal](zero-speculation-rebuttal), which found most of them wrong or unsupported. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI systems are therefore acknowledged here rather than listed as authors.
 
 ## References {#refs}
 
