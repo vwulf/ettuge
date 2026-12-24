@@ -107,22 +107,22 @@ structure State (es : List Sig) (τ α : Type) where
   senders : List (Sender es τ α) := []
   bufs    : List (List τ × Option Nat) := []
 
-/-- The ids of the fibers waiting on channels. -/
-def State.parked (s : State es τ α) : List Nat := s.waiting.map (·.fiber.id) ++ s.senders.map (·.fiber.id)
+/-- The fibers waiting on channels. -/
+def State.parked (s : State es τ α) : List (Async.Fiber es α) := s.waiting.map (·.fiber) ++ s.senders.map (·.fiber)
 
 /-- Replace the queue. -/
 def State.queue (s : State es τ α) (q : List (Async.Fiber es α)) : State es τ α :=
   { s with sched := { s.sched with queue := q } }
 
-/-- Take the fibers in `gone` off their channels. Their finalizers, if they
-have any, join the queue. -/
-def State.unpark {es₁ : List Sig} [Remove Async es es₁] (s : State es τ α) (gone : List Nat) : State es τ α :=
+/-- Take the fibers in `gone` off their channels, unless they are finalizers.
+They join the queue, interrupted. -/
+def State.unpark (s : State es τ α) (gone : List Nat) : State es τ α :=
   if gone.isEmpty then s else
-  let stopped := ((s.waiting.map (·.fiber)) ++ (s.senders.map (·.fiber))).filter (gone.contains ·.id)
+  let hit := fun (f : Async.Fiber es α) => gone.contains f.id && !f.final
   { s with
-    sched := { s.sched with queue := s.sched.queue ++ stopped.flatMap (Async.Fiber.finish s.sched.tree) }
-    waiting := s.waiting.filter (!gone.contains ·.fiber.id)
-    senders := s.senders.filter (!gone.contains ·.fiber.id) }
+    sched := { s.sched with queue := s.sched.queue ++ (s.parked.filter hit).map (·.interrupt gone) }
+    waiting := s.waiting.filter (!hit ·.fiber)
+    senders := s.senders.filter (!hit ·.fiber) }
 
 /-- Perform one channel operation of the front fiber `f`, whose continuation
 is `k`, with `rest` behind it. -/
@@ -162,13 +162,17 @@ def step [ra : Remove Async es es₁] [rc : Remove (Chan τ) es₁ es₂] :
     match s.sched.queue with
     | [] => .pure s.sched.res
     | f :: rest =>
-      if s.sched.now < f.wake then step n { s with sched := s.sched.pass s.parked f rest }
+      if f.blocked s.sched.now (s.sched.queue ++ s.parked) then
+        match s.sched.pass s.parked with
+        | some sched => step n { s with sched }
+        | none => .pure s.sched.result
+      else if f.over then step n { s with sched := s.sched.close f rest }
       else match f.comp with
-        | .pure a => step n { s with sched := s.sched.finish f rest a }
+        | .pure _ => step n { s with sched := s.sched.close f rest }
         | .suspend u k =>
           match ra.view u with
           | .hit o h =>
-            let (sched, gone) := s.sched.act s.parked f rest o fun x => k (cast h.symm x)
+            let (sched, gone) := s.sched.act f rest o fun x => k (cast h.symm x)
             step n ({ s with sched }.unpark gone)
           | .miss u₁ h₁ =>
             match rc.view u₁ with
@@ -182,7 +186,7 @@ The run ends when no fiber can run any more: all have ended, or the
 rest are waiting on channels. Its result is the main fiber's. -/
 def run (τ : Type) [Remove Async es es₁] [Remove (Chan τ) es₁ es₂] (fuel : Nat) (x : Pending es α) :
     Pending es₂ (Option α) :=
-  step (τ := τ) fuel { sched := { queue := [{ id := 0, parent := 0, comp := x }] } }
+  step (τ := τ) fuel { sched := { queue := [{ id := 0, parent := 0, under := 0, comp := x }] } }
 
 /-! ## Laws -/
 
@@ -198,7 +202,7 @@ theorem run_send_recv (n : Nat) (v : τ) (k : τ → Pending [Async, Chan τ] α
     run τ (es₁ := [Chan τ]) (es₂ := []) (n + 3)
       ((make (τ := τ)).bind fun c => (send c v).bind fun _ => (recv c).bind k) =
       step (τ := τ) (es₁ := [Chan τ]) n
-        { sched := { queue := [{ id := 0, parent := 0, comp := k v }] }, bufs := [([], none)] } := by
+        { sched := { queue := [{ id := 0, parent := 0, under := 0, comp := k v }] }, bufs := [([], none)] } := by
   rfl
 
 /-- A full bounded channel makes its sender wait: with no other fiber to

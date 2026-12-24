@@ -24,7 +24,8 @@ then end the fiber with `done`.
 A scheduler switches between fibers, so it does not recurse on a part of one
 computation, and Lean cannot see that it terminates. Instead of `partial`,
 `Async.run` takes fuel: each scheduling step costs one unit, and running out
-returns `none`. The model stays total; a real runtime will not need fuel.
+returns `none`. The model stays total, and `Ele.Progress` proves that for every
+program some amount of fuel is enough. A real runtime needs none.
 
 ## Semantics
 
@@ -36,9 +37,12 @@ returns `none`. The model stays total; a real runtime will not need fuel.
   asleep or waiting for one that is, and then straight to the next waking
   time. So a sleep takes no real time in a test, and fibers wake in the order
   of their waking times. `Async.now` reads this clock.
-- `awaitAll` waits until every other fiber has ended.
-- The run ends when every fiber has ended, and its result is the main
-  fiber's (structured concurrency: no fiber outlives the run).
+- `awaitAll` waits until every fiber that this one started has ended.
+- A fiber ends when its body is over, all that it started has ended, and its
+  finalizers have run (structured concurrency: no fiber outlives the one that
+  started it). The run ends when the main fiber has, with its result.
+- If every fiber waits and none is asleep, nothing can happen any more, and the
+  run ends there.
 - Other effects pass through to handlers further out, so output, state and
   failures of all fibers interleave as scheduled. A failure in any fiber that
   is not handled inside it fails the whole run.
@@ -49,7 +53,7 @@ Every fiber has an id (the main fiber's is 0) and remembers its parent.
 
 - `Async.forkWith child` starts `child` with its own id and gives the parent
   that id: the fiber tree is explicit.
-- `Async.join ids` waits until those fibers have ended, with all that they
+- `Async.join ids` waits until those fibers have ended, and so all that they
   started, and no others. This
   is what lets `collectAll` nest: an inner `collectAll` waits for its own
   children, not for every fiber in the run.
@@ -67,13 +71,14 @@ and then `fin`, also when the fiber is interrupted during `x`.
 `fin` is a computation in the fiber's own row, which an operation cannot
 carry, so `guard` uses `fork`'s trick: it returns `false` now, and the
 scheduler keeps the same continuation applied to `true`, which runs `fin`.
-Either `release` (at the end of `x`) or the interruption takes that
-continuation off the fiber, never both, so `fin` runs exactly once.
+Either `release` (at the end of `x`) or the end of the fiber takes that
+continuation off the fiber, never both, so `fin` runs exactly once. It runs in
+a fiber of its own.
 
 - Finalizers cannot be interrupted, and `join` on an interrupted fiber waits
   for them.
 - A `guard` right after another operation belongs to it: if the fiber is
-  interrupted in between, the guard still counts. So in `recv` then
+  interrupted in between, the guard still counts, and those after it. So in `recv` then
   `ensuring`, no value (a semaphore's permit, say) is taken and then lost.
 -/
 
@@ -122,7 +127,7 @@ def done [Member Async es] : Pending es α :=
 pure scheduler, of real time on the runtime. -/
 def sleep [Member Async es] (ms : Nat) : Pending es Unit := send Async (.sleep ms)
 
-/-- Wait until every other fiber has ended. -/
+/-- Wait until every fiber that this one started has ended. -/
 def awaitAll [Member Async es] : Pending es Unit := send Async .awaitAll
 
 /-- Start `child` in a new fiber; the current fiber carries on. -/
@@ -160,21 +165,22 @@ def ensuringOn (ε : Type) [Member Async es] [Remove (Abort ε) es es'] (fin : P
   (ensuring fin (Abort.tryCatch (ε := ε) (x.bind fun a => .pure (Except.ok a))
     fun e => .pure (Except.error e))).bind Abort.get
 
-/-- A fiber on the pure scheduler: its id, its parent's, and what is left of
-it. -/
+/-- A fiber on the pure scheduler: its id, and what is left of it. -/
 structure Fiber (es : List Sig) (α : Type) where
-  id     : Nat
-  parent : Nat
-  comp   : Pending es α
-  /-- Asleep until the clock reads this. -/
-  wake   : Nat := 0
+  id      : Nat
+  /-- Whose interruption stops it too. A finalizer's is itself. -/
+  parent  : Nat
+  /-- The fiber that waits for it before it ends itself. -/
+  under   : Nat
+  comp    : Pending es α
+  /-- It is in a `sleep`, until the clock reads this. -/
+  wake    : Option Nat := none
   /-- Its finalizers, newest first. -/
-  fins   : List (Pending es α) := []
-  /-- It is running finalizers, so it cannot be interrupted. -/
-  final  : Bool := false
-  /-- The fiber of the last finalizer that `release` started, which may still
-  be running. -/
-  closing : Option Nat := none
+  fins    : List (Pending es α) := []
+  /-- It was interrupted. -/
+  stopped : Bool := false
+  /-- It is a finalizer, so it cannot be interrupted. -/
+  final   : Bool := false
 
 /-- The ids in `ids` and all their descendants, following the parent links
 recorded in `tree` (every fiber ever started, with its parent). Each round
@@ -188,110 +194,116 @@ where
       | [] => acc
       | new => grow n (acc ++ new)
 
-/-- The fibers that must have ended before the fiber `f`, whose body is over,
-runs another finalizer: those it forked, and the finalizer that `release`
-started last, which may still be running if `f` was stopped while it waited for
-it. `tree` has every fiber's parent. -/
-def Fiber.inside (tree : List (Nat × Nat)) (f : Fiber es α) : List Nat :=
-  ((tree.filter fun (c, p) => p == f.id && c != f.id).map (·.1)) ++ f.closing.toList
+/-- Whether a fiber with `c` left is over: it finished, or it was `stopped`. A
+`guard` that comes next is registered first. -/
+def over [r : Remove Async es es'] (c : Pending es α) (stopped : Bool) : Bool :=
+  match c with
+  | .pure _ => true
+  | .suspend u _ => match r.view u with
+    | .hit .done _ => true
+    | .hit .guard _ => false
+    | _ => stopped
 
-/-- `c`, once the fibers `ids` have ended. -/
-def after [Remove Async es es'] (ids : List Nat) (c : Pending es α) : Pending es α :=
-  if ids.isEmpty then c else (join ids).bind fun _ => c
+/-- Whether its body is over. -/
+def Fiber.over [Remove Async es es'] (f : Fiber es α) : Bool := Async.over f.comp f.stopped
 
-/-- What a fiber leaves when it ends or is stopped: itself, running its
-newest finalizer, or nothing if it has none left. Finalizers run from the
-inside out: one at a time, newest first, and after the fibers forked under
-them have ended, which may have finalizers of their own. -/
-def Fiber.finish [Remove Async es es'] (tree : List (Nat × Nat)) (f : Fiber es α) : List (Fiber es α) :=
-  match f.fins, f.closing with
-  | [], none => []
-  | [], some id => [{ f with comp := after [id] done, wake := 0, final := true, closing := none }]
-  | c :: cs, _ => [{ f with comp := after (f.inside tree) c, fins := cs, wake := 0, final := true, closing := none }]
+/-- Whether one of `all` has to end before fiber `i` can. -/
+def busy (all : List (Fiber es α)) (i : Nat) : Bool := all.any fun g => g.under == i && g.id != i
 
-/-- Stop a fiber. If its next operation is a `guard`, the finalizer it
-registers counts. -/
-def Fiber.stop [r : Remove Async es es'] (tree : List (Nat × Nat)) (f : Fiber es α) : List (Fiber es α) :=
-  match f.comp with
-  | .pure _ => f.finish tree
-  | .suspend u k =>
-    match r.view u with
-    | .hit .guard h => { f with fins := k (cast h.symm true) :: f.fins }.finish tree
-    | _ => f.finish tree
-
-/-- Whether a fiber waits for another one, of those in the queue `q` or
-waiting elsewhere (`parked`, by id). -/
-def Fiber.waits [r : Remove Async es es'] (tree : List (Nat × Nat)) (parked : List Nat) (q : List (Fiber es α)) (f : Fiber es α) : Bool :=
+/-- Whether `f` waits for one of `all`, the fibers that have not ended. A
+fiber whose body is over waits for those it started and for its last
+finalizer. A `release` with nothing to release waits for ever. -/
+def Fiber.waits [r : Remove Async es es'] (all : List (Fiber es α)) (f : Fiber es α) : Bool :=
+  if f.over then busy all f.id else
   match f.comp with
   | .pure _ => false
-  | .suspend u _ =>
-    match r.view u with
-    | .hit .awaitAll _ => q.any (·.id != f.id)
-    | .hit (.join ids) _ =>
-      let there := fun (ids : List Nat) => q.any (fun g => g.id != f.id && ids.contains g.id) || parked.any ids.contains
-      there ids || there (descendants tree ids)
+  | .suspend u _ => match r.view u with
+    | .hit .awaitAll _ => busy all f.id
+    | .hit (.join ids) _ => all.any fun g => ids.contains g.id
+    | .hit .release _ => f.fins.isEmpty
     | _ => false
 
+/-- Whether `f` can do nothing now: it is asleep, or waits for another. -/
+def Fiber.blocked [Remove Async es es'] (now : Nat) (all : List (Fiber es α)) (f : Fiber es α) : Bool :=
+  f.wake.any (now < ·) || f.waits all
+
 /-- The scheduler's state. `res` is the main fiber's (id 0) result once it
-has one; `next` is the next fiber id; `tree` records each fiber's parent;
-`now` is the virtual clock; `queue` holds the fibers. -/
+has ended; `next` is the next fiber id; `tree` records each fiber's parent;
+`now` is the virtual clock; `queue` holds the fibers that have not ended. -/
 structure Sched (es : List Sig) (α : Type) where
   res   : Option α := none
   next  : Nat := 1
-  tree  : List (Nat × Nat) := []
+  tree  : List (Nat × Nat) := [(0, 0)]
   now   : Nat := 0
   queue : List (Fiber es α)
 
-/-- Pass over a front fiber that is asleep. If every fiber is asleep or
-waits for another, time moves to the next waking time; otherwise the fiber
-goes to the back. -/
-def Sched.pass [Remove Async es es'] (parked : List Nat) (s : Sched es α) (f : Fiber es α)
-    (rest : List (Fiber es α)) : Sched es α :=
-  if s.queue.all fun g => s.now < g.wake || g.waits s.tree parked s.queue then
-    { s with now := (rest.filter (s.now < ·.wake)).foldl (fun t g => min t g.wake) f.wake }
-  else { s with queue := rest ++ [f] }
+/-- The main fiber's result, if it has one: also while it waits for others. -/
+def Sched.result (s : Sched es α) : Option α := s.res <|> s.queue.findSome? fun f => match f.comp with
+  | .pure a => if f.id = 0 then some a else none
+  | _ => none
 
-/-- The front fiber `f` ends, with the value `a` if it is the main one. -/
-def Sched.finish [Remove Async es es'] (s : Sched es α) (f : Fiber es α) (rest : List (Fiber es α)) (a : α) : Sched es α :=
-  { s with res := if f.id == 0 then some a else s.res, queue := f.finish s.tree ++ rest }
+/-- `Sched.pass`, given all fibers that have not ended. -/
+def Sched.passAmong [Remove Async es es'] (all : List (Fiber es α)) (s : Sched es α) : Option (Sched es α) :=
+  match s.queue.dropWhile (·.blocked s.now all) with
+  | [] => (s.queue.filterMap (·.wake)).min?.map fun t => { s with now := max s.now t }
+  | g :: post => some { s with queue := g :: post ++ s.queue.takeWhile (·.blocked s.now all) }
+
+/-- Pass over the fibers at the front that are blocked: they go to the back, in
+their order. If every fiber is blocked, time moves to the next waking time
+instead; if none is asleep, nothing can ever happen again (`none`). `parked` are
+fibers waiting outside the queue (on channels, in `Chan.run`). -/
+def Sched.pass [Remove Async es es'] (parked : List (Fiber es α)) (s : Sched es α) : Option (Sched es α) :=
+  s.passAmong (s.queue ++ parked)
+
+/-- The body of the front fiber `f` is over, and all that it waits for has
+ended: its newest finalizer starts, as a fiber of its own, or if it has none
+left it ends. So finalizers run from the inside out, one at a time. -/
+def Sched.close (s : Sched es α) (f : Fiber es α) (rest : List (Fiber es α)) : Sched es α :=
+  match f.fins with
+  | c :: cs => { s with next := s.next + 1, tree := (s.next, s.next) :: s.tree,
+                        queue := { id := s.next, parent := s.next, under := f.id, comp := c, final := true } ::
+                          rest ++ [{ f with fins := cs }] }
+  | [] => { s with res := if f.id = 0 then (match f.comp with | .pure a => some a | _ => none) else s.res,
+                   queue := rest }
+
+/-- Interrupt a fiber, if it is one of `gone`. -/
+def Fiber.interrupt (gone : List Nat) (f : Fiber es α) : Fiber es α :=
+  if gone.contains f.id && !f.final then { f with stopped := true, wake := none } else f
 
 /-- Perform one `Async` operation of the front fiber `f`, whose continuation
-is `k`, with `rest` behind it. `parked` are the ids of fibers waiting outside
-the queue (on channels, in `Chan.run`). Also gives the ids an `interrupt`
-stopped, for the caller to stop those parked. -/
-def Sched.act [Remove Async es es'] (parked : List Nat) (s : Sched es α) (f : Fiber es α)
-    (rest : List (Fiber es α)) : (o : AsyncOp) → (Async.Ret o → Pending es α) → Sched es α × List Nat
+is `k`, with `rest` behind it. It is not blocked. Also gives the ids that an
+`interrupt` stopped, for the caller to stop those parked. -/
+def Sched.act (s : Sched es α) (f : Fiber es α) (rest : List (Fiber es α)) :
+    (o : AsyncOp) → (Async.Ret o → Pending es α) → Sched es α × List Nat
   | .fork, k =>
     ({ s with next := s.next + 1, tree := (s.next, f.id) :: s.tree,
-              queue := { f with comp := k false } :: rest ++ [{ id := s.next, parent := f.id, comp := k true }] }, [])
+              queue := { f with comp := k false } :: rest ++
+                [{ id := s.next, parent := f.id, under := f.id, comp := k true }] }, [])
   | .spawn, k =>
     ({ s with next := s.next + 1, tree := (s.next, f.id) :: s.tree,
               queue := { f with comp := k (false, s.next) } :: rest ++
-                [{ id := s.next, parent := f.id, comp := k (true, s.next) }] }, [])
+                [{ id := s.next, parent := f.id, under := f.id, comp := k (true, s.next) }] }, [])
   | .yield, k => ({ s with queue := rest ++ [{ f with comp := k () }] }, [])
-  | .sleep ms, k => ({ s with queue := rest ++ [{ f with comp := k (), wake := s.now + ms }] }, [])
+  | .sleep ms, k => match f.wake with
+    | none => ({ s with queue := rest ++ [{ f with wake := some (s.now + ms) }] }, [])
+    | some _ => ({ s with queue := { f with comp := k (), wake := none } :: rest }, [])
   | .now, k => ({ s with queue := { f with comp := k s.now } :: rest }, [])
-  | .done, _ => ({ s with queue := f.finish s.tree ++ rest }, [])
-  | .awaitAll, k =>
-    if rest.isEmpty then ({ s with queue := [{ f with comp := k () }] }, [])
-    else ({ s with queue := rest ++ [f] }, [])
-  | .join ids, k =>
-    let ids := descendants s.tree ids
-    if rest.any (ids.contains ·.id) || parked.any ids.contains then ({ s with queue := rest ++ [f] }, [])
-    else ({ s with queue := { f with comp := k () } :: rest }, [])
+  | .done, _ => (s.close f rest, [])
+  | .awaitAll, k | .join _, k => ({ s with queue := { f with comp := k () } :: rest }, [])
   | .interrupt ids, k =>
     let gone := descendants s.tree ids
-    let stop := fun (g : Fiber es α) => if gone.contains g.id && !g.final then g.stop s.tree else [g]
-    ({ s with queue := stop { f with comp := k () } ++ rest.flatMap stop }, gone)
+    ({ s with queue := ({ f with comp := k () } :: rest).map (·.interrupt gone) }, gone)
   | .guard, k => ({ s with queue := { f with comp := k false, fins := k true :: f.fins } :: rest }, [])
-  | .release, k =>
-    let me := { f with comp := k s.next, fins := f.fins.drop 1, closing := some s.next }
-    let fin := f.fins.head?.toList.map fun c => { id := s.next, parent := s.next, comp := c, final := true }
-    ({ s with next := s.next + 1, queue := fin ++ me :: rest }, [])
+  | .release, k => match f.fins with
+    | [] => (s, [])
+    | c :: cs =>
+      ({ s with next := s.next + 1, tree := (s.next, s.next) :: s.tree,
+                queue := { id := s.next, parent := s.next, under := f.id, comp := c, final := true } ::
+                  { f with comp := k s.next, fins := cs } :: rest }, [])
 
 /-- One scheduling step per unit of fuel: the front fiber performs one
-operation, ends, or is passed over because it is asleep. The run ends when
-the queue is empty. -/
+operation, closes, or is passed over, with those behind it that are blocked too. The run ends when
+the queue is empty, or when nothing in it can ever happen. -/
 def step [r : Remove Async es es'] : Nat → Sched es α → Pending es' (Option α)
   | 0, s => match s.queue with
     | [] => .pure s.res
@@ -300,18 +312,22 @@ def step [r : Remove Async es es'] : Nat → Sched es α → Pending es' (Option
     match s.queue with
     | [] => .pure s.res
     | f :: rest =>
-      if s.now < f.wake then step n (s.pass [] f rest)
+      if f.blocked s.now s.queue then
+        match s.pass [] with
+        | some s => step n s
+        | none => .pure s.result
+      else if f.over then step n (s.close f rest)
       else match f.comp with
-        | .pure a => step n (s.finish f rest a)
+        | .pure _ => step n (s.close f rest)
         | .suspend u k =>
           match r.view u with
-          | .hit o h => step n (s.act [] f rest o fun x => k (cast h.symm x)).1
+          | .hit o h => step n (s.act f rest o fun x => k (cast h.symm x)).1
           | .miss u' h => .suspend u' fun x => step n { s with queue := { f with comp := k (cast h.symm x) } :: rest }
 
 /-- Run `x` as the main fiber with at most `fuel` scheduling steps. The run
 ends when every fiber has ended; its result is the main fiber's. -/
 def run [Remove Async es es'] (fuel : Nat) (x : Pending es α) : Pending es' (Option α) :=
-  step fuel { queue := [{ id := 0, parent := 0, comp := x }] }
+  step fuel { queue := [{ id := 0, parent := 0, under := 0, comp := x }] }
 
 /-! ## Laws -/
 
@@ -326,59 +342,58 @@ theorem run_pure [Remove Async es es'] (n : Nat) (a : α) :
 /-- With no other fiber, `yield` only costs a step. -/
 theorem run_yield_bind [r : Remove Async es es'] (n : Nat) (k : Unit → Pending es α) :
     run (n + 1) ((yield (es := es)).bind k) = run n (k ()) := by
-  simp [run, yield, send, Pending.bind, step, Sched.act, Member.inj, r.view_inj]
+  simp [run, yield, send, Pending.bind, step, Sched.act, Member.inj, r.view_inj, Fiber.blocked, Fiber.waits, Fiber.over, Async.over]
 
 /-- With no other fiber, `awaitAll` only costs a step. -/
 theorem run_awaitAll_bind [r : Remove Async es es'] (n : Nat) (k : Unit → Pending es α) :
     run (n + 1) ((awaitAll (es := es)).bind k) = run n (k ()) := by
-  simp [run, awaitAll, send, Pending.bind, step, Sched.act, Member.inj, r.view_inj]
+  simp [run, awaitAll, send, Pending.bind, step, Sched.act, Member.inj, r.view_inj, Fiber.blocked, Fiber.waits, Fiber.over, Async.over, busy]
 
 /-- With no other fiber, a sleep moves the clock by exactly its length. -/
 theorem run_sleep_bind [r : Remove Async es es'] (n ms : Nat) (h : 0 < ms) (k : Unit → Pending es α) :
-    run (n + 2) ((sleep (es := es) ms).bind k) =
-      step n { now := ms, queue := [{ id := 0, parent := 0, comp := k (), wake := ms }] } := by
-  simp [run, sleep, send, Pending.bind, step, Sched.act, Sched.pass, Member.inj, r.view_inj, h]
-
-theorem finish_final [Remove Async es es'] (tree : List (Nat × Nat)) (f g : Fiber es α) (h : g ∈ f.finish tree) : g.final = true := by
-  unfold Fiber.finish at h
-  split at h <;> simp_all
-
-theorem stop_final [r : Remove Async es es'] (tree : List (Nat × Nat)) (f g : Fiber es α) (h : g ∈ f.stop tree) : g.final = true := by
-  unfold Fiber.stop at h
-  split at h
-  · exact finish_final _ _ _ h
-  · split at h <;> exact finish_final _ _ _ h
+    run (n + 3) ((sleep (es := es) ms).bind k) =
+      step n { now := ms, queue := [{ id := 0, parent := 0, under := 0, comp := k () }] } := by
+  simp [run, sleep, send, Pending.bind, step, Sched.act, Sched.pass, Sched.passAmong, Member.inj, r.view_inj, h, Fiber.blocked, Fiber.waits,
+    Fiber.over, Async.over, List.min?]
 
 /-- **An interrupted fiber does nothing more, except its finalizers.** After
-`interrupt ids`, whatever is left in the queue under the id of a stopped
-fiber (one of `ids`, or a descendant of one) is running finalizers. -/
-theorem interrupt_stops [Remove Async es es'] (parked ids : List Nat) (s : Sched es α) (f : Fiber es α)
-    (rest : List (Fiber es α)) (k : Unit → Pending es α) :
-    ∀ g ∈ (s.act parked f rest (.interrupt ids) k).1.queue,
-      (descendants s.tree ids).contains g.id → g.final = true := by
+`interrupt ids`, whatever is left in the queue under the id of a fiber named,
+or of a descendant of one, is stopped or is a finalizer … -/
+theorem interrupt_stops (ids : List Nat) (s : Sched es α) (f : Fiber es α) (rest : List (Fiber es α))
+    (k : Unit → Pending es α) :
+    ∀ g ∈ (s.act f rest (.interrupt ids) k).1.queue,
+      (descendants s.tree ids).contains g.id → g.final = true ∨ g.stopped = true := by
   intro g hg hid
-  have key : ∀ x : Fiber es α,
-      g ∈ (if (descendants s.tree ids).contains x.id && !x.final then x.stop s.tree else [x]) → g.final = true := by
-    intro x hx
-    split at hx
-    · exact stop_final _ _ _ hx
-    · next h =>
-      simp only [List.mem_singleton] at hx
-      subst hx
-      simp only [Bool.and_eq_true, Bool.not_eq_true', not_and, Bool.not_eq_false] at h
-      exact h hid
-  simp only [Sched.act, List.mem_append, List.mem_flatMap] at hg
-  rcases hg with hg | ⟨x, _, hx⟩
-  · exact key { f with comp := k () } hg
-  · exact key x hx
+  simp only [Sched.act, List.mem_map] at hg
+  obtain ⟨x, -, rfl⟩ := hg
+  unfold Fiber.interrupt at hid ⊢
+  split
+  · exact .inr rfl
+  · next h =>
+    rw [ite_eq_right h] at hid
+    simp only [Bool.and_eq_true, Bool.not_eq_true', not_and, Bool.not_eq_false] at h
+    exact .inl (h hid)
 
-/-- Stopping a fiber that is about to run `ensuring fin x` leaves `fin`, even
-if `x` has not started: no finalizer is lost between an operation and the
-`ensuring` that follows it. -/
-theorem stop_ensuring [r : Remove Async es es'] (tree : List (Nat × Nat)) (f : Fiber es α) (fin : Pending es Unit) (x : Pending es α)
-    (h : f.comp = ensuring fin x) :
-    f.stop tree = [{ f with comp := after (f.inside tree) (fin.bind fun _ => done), wake := 0, final := true, closing := none }] := by
-  simp [Fiber.stop, Fiber.finish, Fiber.inside, h, ensuring, send, Pending.bind, Member.inj, r.view_inj]
+/-- … and the body of a stopped fiber is over, unless a `guard` comes next. -/
+theorem stopped_over [r : Remove Async es es'] (f : Fiber es α) (h : f.stopped = true) :
+    f.over = true ∨ ∃ u k h', f.comp = .suspend u k ∧ r.view u = .hit .guard h' := by
+  unfold Fiber.over Async.over
+  split
+  · exact .inl rfl
+  · next u k hc =>
+    split
+    · exact .inl rfl
+    · next h' hv => exact .inr ⟨u, k, h', hc, hv⟩
+    · exact .inl h
+
+/-- A fiber that was stopped when it was about to run `ensuring fin x` still
+registers `fin`, though `x` never starts: no finalizer is lost between an
+operation and the `ensuring` that follows it. -/
+theorem stopped_ensuring [r : Remove Async es es'] (n : Nat) (s : Sched es α) (f : Fiber es α) (rest : List (Fiber es α))
+    (fin : Pending es Unit) (x : Pending es α) (hw : f.wake = none) (h : f.comp = ensuring fin x) (hq : s.queue = f :: rest) :
+    ∃ y, step (n + 1) s = step n { s with queue := { f with comp := y, fins := (fin.bind fun _ => done) :: f.fins } :: rest } := by
+  refine ⟨x.bind fun a => (send Async .release).bind fun id => (join [id]).bind fun _ => .pure a, ?_⟩
+  simp [step, hq, Fiber.blocked, Fiber.waits, Fiber.over, Async.over, hw, h, ensuring, send, Pending.bind, Member.inj, r.view_inj, Sched.act]
 
 end Async
 end Ele

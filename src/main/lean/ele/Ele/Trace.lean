@@ -37,8 +37,8 @@ The laws are proved; that a *given* run replays is checked, run by run. That
 the runtime can only produce traces that replay is tested (`ele-props`), not
 proved: its threads, `IO.Ref`s and stop tokens are outside Lean's logic. The
 recorder is trusted too. Operations of other effects may overlap in time, and
-`Ele.Linearize` looks for an order of them that the rules allow. Nor does this file prove that the pure scheduler's own runs
-are among those the model allows.
+`Ele.Linearize` looks for an order of them that the rules allow. That the pure scheduler (`Async.run`) can only produce traces that replay
+is proved, in `Ele.TraceSched`.
 
 ## One step of grace
 
@@ -160,13 +160,7 @@ def Fiber.mark (s : Stop) (f : Fiber es α) : Fiber es α :=
 
 /-- Whether its body is over: it finished, or it was interrupted. A `guard`
 that comes next has to be registered first. -/
-def Fiber.over [r : Remove Async es es'] (f : Fiber es α) : Bool :=
-  match f.comp with
-  | .pure _ => true
-  | .suspend u _ => match r.view u with
-    | .hit .done _ => true
-    | .hit .guard _ => false
-    | _ => f.stop != .no
+def Fiber.over [Remove Async es es'] (f : Fiber es α) : Bool := Async.over f.comp (f.stop != .no)
 
 /-- What an event does, seen from the fiber that did it: what is left of it,
 the fiber it started, and the state of the other effects. -/
