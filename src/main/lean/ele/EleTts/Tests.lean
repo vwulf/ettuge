@@ -1,4 +1,5 @@
 import EleTts.Metered
+import EleTts.Vtt
 
 /-!
 # Tests, at two levels
@@ -365,3 +366,29 @@ def viaFakeWith (cfg : TtsConfig) (o : Options) (s : String)
 #guard openai.decide (.status 429 "" []) == .retryAfter 60000
 
 end EleTts.Tests
+
+/-! ## Timed transcripts -/
+section
+open EleTts.Vtt
+
+#guard clean "Hi. <short pause> Which row?" == "Hi. Which row?"
+#guard stamp 3723456 == "01:02:03.456"
+#guard pcmMs 48000 == 1000
+-- Short sentences are joined into pieces of at least the given length.
+#guard pieces 10 "Yes. No. A longer sentence here. End." == ["Yes. No. A longer sentence here. End."]
+#guard pieces 5 "One two. Three four." == ["One two.", "Three four."]
+-- Two chunks of one second each, with a 300 ms gap: the second starts at 1300.
+#guard (cues 300 [([⟨"A", "Hi there"⟩], 48000), ([⟨"B", "Hello"⟩], 48000)]).map (fun c => (c.startMs, c.endMs, c.text)) ==
+  [(0, 1000, "A: Hi there"), (1300, 2300, "B: Hello")]
+-- Inside a chunk, time is shared by length.
+#guard (chunkCues 0 1000 [⟨"A", "aaa"⟩, ⟨"B", "b"⟩]).map (fun c => (c.startMs, c.endMs)) == [(0, 750), (750, 1000)]
+#guard render [{ startMs := 0, endMs := 1500, text := "A: Hi" }] == "WEBVTT\n\n00:00:00.000 --> 00:00:01.500\nA: Hi\n"
+-- Chapters: one per heading, at its first turn; the first at 00:00.
+def chapterScript : String :=
+  "Speakers: A (voice Kore), B (voice Puck)\n===== Opening =====\nA: aaaa\nB: bbbb\n===== Part two =====\nA: cccc"
+#guard headings chapterScript == [("Opening", 0), ("Part two", 2)]
+#guard turnStarts 0 [([⟨"A", "aaaa"⟩, ⟨"B", "bbbb"⟩], 48000 * 60), ([⟨"A", "cccc"⟩], 48000)] == [0, 30000, 60000]
+#guard chapters 0 chapterScript [([⟨"A", "aaaa"⟩, ⟨"B", "bbbb"⟩], 48000 * 60), ([⟨"A", "cccc"⟩], 48000)] ==
+  "00:00 Opening\n01:00 Part two\n"
+#guard clock 3725000 == "1:02:05"
+end

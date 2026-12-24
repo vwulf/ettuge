@@ -1,6 +1,7 @@
 import EleTts.Metered
 import EleTts.Check
 import EleTts.UsageIO
+import EleTts.Vtt
 import Std.Time
 
 /-!
@@ -75,7 +76,8 @@ open Ele EleAi EleTts
 def usage : String :=
   "usage: GEMINI_API_KEY=… lake exe ele-tts script.txt out.wav [Speaker=Voice,Speaker=Voice]\n" ++
   "       ELE_TTS_PROVIDER=gemini|openai|elevenlabs   (ELE_TTS_BASE_URL for a local server)\n" ++
-  "       lake exe ele-tts --check   (Gemini quotas and usage, through gcloud)"
+  "       lake exe ele-tts --check   (Gemini quotas and usage, through gcloud)\n" ++
+  "       lake exe ele-tts --vtt script.txt out.wav [voices]   (out.vtt + out.chapters.txt from saved chunks; no requests)"
 
 /-- The provider `ELE_TTS_PROVIDER` names, Gemini by default. -/
 def provider : IO (Except String SpeechProvider) := do
@@ -134,6 +136,62 @@ def report (e : TtsError) (debug : Bool) (maxWaitMs saved total : Nat)
   | .input _ | .unsupported _ => pure ()
   | _ => IO.eprintln "once that is fixed, run the same command again; saved chunks are not made again"
 
+/-- One cache directory per configuration, so changing a voice or a style
+does not reuse audio made with the old one. (Gemini's key is as it always
+was, so chunks saved before other providers came are reused.) -/
+def cacheDirFor (p : SpeechProvider) (baseUrl model : String) (voices styles : List (String × String))
+    (outPath : String) : System.FilePath :=
+  let config := toString (hash (if p.name == "gemini" then s!"{model}|{voices}|{styles}"
+    else s!"{p.name}|{baseUrl}|{model}|{voices}|{styles}"))
+  s!"{outPath}.chunks" / config
+
+/-- `out.wav` → `out.vtt`. -/
+def vttPath (outPath : String) : String :=
+  ((outPath : System.FilePath).withExtension "vtt").toString
+
+/-- `out.wav` → `out.chapters.txt`. -/
+def chaptersPath (outPath : String) : String :=
+  ((outPath : System.FilePath).withExtension "chapters.txt").toString
+
+/-- Write the timed transcript of a script whose chunks are all saved, from
+their audio lengths alone. Returns the chunks that are missing, if any. -/
+def writeVtt (scriptPath outPath : String) (cacheDir : System.FilePath) (opts : Options) :
+    IO (List Nat) := do
+  let script ← IO.FS.readFile scriptPath
+  let chunks := plan opts.maxSpeakers opts.maxChunk (parse script)
+  let mut sized : List (List Turn × Nat) := []
+  let mut missing : List Nat := []
+  for (c, i) in chunks.zipIdx do
+    let path := cacheDir / s!"{chunkKey c}.pcm"
+    if ← path.pathExists then
+      sized := sized ++ [(c, (← IO.FS.readBinFile path).size)]
+    else missing := missing ++ [i + 1]
+  if missing.isEmpty then
+    IO.FS.writeFile (vttPath outPath) (Vtt.render (Vtt.cues opts.gapMs sized))
+    IO.FS.writeFile (chaptersPath outPath) (Vtt.chapters opts.gapMs script sized)
+  return missing
+
+/-- `--vtt`: the transcript alone. Reads the saved chunks the voicing run
+left in `out.wav.chunks/` and never calls the provider, so it needs no key
+and spends no quota. -/
+def runVtt (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := do
+  let p ← match ← provider with
+    | .ok p => pure p
+    | .error m => IO.eprintln m; return 2
+  let baseUrl := (← IO.getEnv "ELE_TTS_BASE_URL").filter (!·.isEmpty)
+  let script ← IO.FS.readFile scriptPath
+  let chosen := (voiceArg.map parseVoices).getD [] ++ headerVoices script
+  let voices := p.chooseVoices (speakers (parse script)) chosen
+  let styles := headerStyles script
+  let model ← modelFor p
+  let cacheDir := cacheDirFor p (p.config none (some model) baseUrl).baseUrl model voices styles outPath
+  let missing ← writeVtt scriptPath outPath cacheDir
+    { maxSpeakers := p.maxSpeakers, voices, styles }
+  if missing.isEmpty then
+    IO.println s!"wrote {vttPath outPath} and {chaptersPath outPath}"; return 0
+  IO.eprintln s!"{missing.length} chunk(s) are not saved in {cacheDir} (chunks {missing}); voice the script first, with the same script, voices and model"
+  return 1
+
 def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := do
   let p ← match ← provider with
     | .ok p => pure p
@@ -153,12 +211,7 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
   let debug := (← IO.getEnv "ELE_DEBUG").any (· != "0")
   let model ← modelFor p
   let cfg : TtsConfig := { provider := p, speech := p.config apiKey (some model) baseUrl, maxWaitMs }
-  -- One cache directory per configuration, so changing a voice or a style
-  -- does not reuse audio made with the old one. (Gemini's key is as it
-  -- always was, so chunks saved before other providers came are reused.)
-  let config := toString (hash (if p.name == "gemini" then s!"{model}|{voices}|{styles}"
-    else s!"{p.name}|{cfg.speech.baseUrl}|{model}|{voices}|{styles}"))
-  let cacheDir : System.FilePath := s!"{outPath}.chunks" / config
+  let cacheDir := cacheDirFor p cfg.speech.baseUrl model voices styles outPath
   IO.FS.createDirAll cacheDir
   IO.println s!"{p.name} model {model}; saving chunks in {cacheDir}"
   -- Request counts per model, shared by every run on this machine.
@@ -181,6 +234,8 @@ def run (scriptPath outPath : String) (voiceArg : Option String) : IO UInt32 := 
   | some (.ok wav) =>
     IO.FS.writeBinFile outPath wav
     IO.println s!"wrote {outPath} ({wav.size} bytes)"
+    if (← writeVtt scriptPath outPath cacheDir opts).isEmpty then
+      IO.println s!"wrote {vttPath outPath} (timed transcript) and {chaptersPath outPath}"
     return 0
   | some (.error e) =>
     let chunks := plan opts.maxSpeakers opts.maxChunk (parse script)
@@ -197,6 +252,8 @@ def main (args : List String) : IO UInt32 :=
   | ["--check"] => do
     let model ← EleTts.Main.modelFor .gemini
     EleTts.Check.run model ((← IO.getEnv "ELE_DEBUG").any (· != "0"))
+  | ["--vtt", script, out]         => EleTts.Main.runVtt script out none
+  | ["--vtt", script, out, voices] => EleTts.Main.runVtt script out (some voices)
   | [script, out]         => EleTts.Main.run script out none
   | [script, out, voices] => EleTts.Main.run script out (some voices)
   | _ => do IO.eprintln EleTts.Main.usage; return 2
