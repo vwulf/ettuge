@@ -1,4 +1,5 @@
 import LMProof.Bert
+import LMProof.Compose
 import LMProof.Dit
 
 /-!
@@ -70,7 +71,7 @@ def Stage.run (ix : List Nat) : Stage R → State R → State R
 
 /-- A block: its steps in order. -/
 def run (ix : List Nat) (steps : List (Stage R)) (st : State R) : State R :=
-  steps.foldl (fun st S => S.run ix st) st
+  Compose.stack (Stage.run ix) steps st
 
 theorem Stage.run_perm {ix₁ ix₂ : List Nat} (h : ix₁.Perm ix₂) (S : Stage R) (st : State R) :
     S.run ix₁ st = S.run ix₂ st := by
@@ -81,10 +82,8 @@ theorem Stage.run_perm {ix₁ ix₂ : List Nat} (h : ix₁.Perm ix₂) (S : Stag
 /-- **Order independence**: listing the residues in any order gives every
 residue and every pair the same state. -/
 theorem run_perm {ix₁ ix₂ : List Nat} (h : ix₁.Perm ix₂) (steps : List (Stage R)) (st : State R) :
-    run ix₁ steps st = run ix₂ steps st := by
-  induction steps generalizing st with
-  | nil => rfl
-  | cons S rest ih => simp only [run, List.foldl_cons] at ih ⊢; rw [Stage.run_perm h, ih]
+    run ix₁ steps st = run ix₂ steps st :=
+  Compose.stack_swap (fun _ => True) _ _ steps (fun S _ st _ => ⟨Stage.run_perm h S st, trivial⟩) st trivial
 
 end Proved
 
@@ -115,9 +114,6 @@ def ln (w : String → FloatArray) (nm : String) (rows d : Nat) (x : FloatArray)
 def linNB (w : String → FloatArray) (nm : String) (rows o i : Nat) (x : FloatArray) : FloatArray :=
   matNT rows o i x (w s!"{nm}.weight")
 
-def zipArr (f : Float → Float → Float) (a b : FloatArray) : FloatArray :=
-  ⟨(Array.range a.size).map fun k => f a[k]! b[k]!⟩
-
 /-- Softmax of `v` (a row of scores), the maximum subtracted first. -/
 def softmaxRow (v : Array Float) : Array Float :=
   let m := v.foldl max (-(1 / 0))
@@ -146,22 +142,17 @@ def attend (n H D : Nat) (q k v : FloatArray) (scale : Float) (bias : Nat → Na
 
 /-- `x + Linear(ReLU(Linear(LayerNorm x)))`, `nm.mlp.0`, `.1`, `.3`; inner width `4d`. -/
 def residueMlp (w : String → FloatArray) (nm : String) (rows d : Nat) (x : FloatArray) : FloatArray :=
-  let h := Bert.mapArr (fun t => max t 0) (Dit.lin w s!"{nm}.mlp.1" rows (4 * d) d (ln w s!"{nm}.mlp.0" rows d x))
+  let h := Model.mapArr (fun t => max t 0) (Dit.lin w s!"{nm}.mlp.1" rows (4 * d) d (ln w s!"{nm}.mlp.0" rows d x))
   ProofFormer.AD.addArr x (Dit.lin w s!"{nm}.mlp.3" rows d (4 * d) h)
 
 /-- The transpose of a pair state: `x[i, j] = z[j, i]`, rows `i · n + j` of width `C`. -/
 def transposePairs (n C : Nat) (z : FloatArray) : FloatArray :=
   ⟨(Array.range (n * n * C)).map fun t => let r := t / C; z[((r % n) * n + r / n) * C + t % C]!⟩
 
-/-- The triangle multiplicative update (`outgoing`: `Σ_k a_ik b_jk`; else
-`Σ_k a_ki b_kj`), with its gates and norms; `z` is `(n·n) × C`. -/
-def triMul (w : String → FloatArray) (nm : String) (n C : Nat) (outgoing : Bool) (z : FloatArray) : FloatArray :=
-  let P := n * n
-  let zn := ln w s!"{nm}.layer_norm_in" P C z
-  let gp (g p : String) := zipArr (· * ·) (Bert.mapArr sigmoid (Dit.lin w s!"{nm}.{g}" P C C zn)) (Dit.lin w s!"{nm}.{p}" P C C zn)
-  let a := gp "linear_a_g" "linear_a_p"
-  let b := gp "linear_b_g" "linear_b_p"
-  let x : FloatArray := ⟨(Array.range (P * C)).map fun t =>
+/-- The triangle product on `(n·n) × C` pair arrays: `Σ_k a_ik b_jk`
+(`outgoing`) or `Σ_k a_ki b_kj`, channel by channel. -/
+def triProduct (n C : Nat) (outgoing : Bool) (a b : FloatArray) : FloatArray :=
+  ⟨(Array.range (n * n * C)).map fun t =>
     let r := t / C
     let c := t % C
     let i := r / n
@@ -169,8 +160,18 @@ def triMul (w : String → FloatArray) (nm : String) (n C : Nat) (outgoing : Boo
     (List.range n).foldl (fun acc k =>
       if outgoing then acc + a[(i * n + k) * C + c]! * b[(j * n + k) * C + c]!
       else acc + a[(k * n + i) * C + c]! * b[(k * n + j) * C + c]!) 0⟩
+
+/-- The triangle multiplicative update (`outgoing`: `Σ_k a_ik b_jk`; else
+`Σ_k a_ki b_kj`), with its gates and norms; `z` is `(n·n) × C`. -/
+def triMul (w : String → FloatArray) (nm : String) (n C : Nat) (outgoing : Bool) (z : FloatArray) : FloatArray :=
+  let P := n * n
+  let zn := ln w s!"{nm}.layer_norm_in" P C z
+  let gp (g p : String) := zipArr (· * ·) (Model.mapArr sigmoid (Dit.lin w s!"{nm}.{g}" P C C zn)) (Dit.lin w s!"{nm}.{p}" P C C zn)
+  let a := gp "linear_a_g" "linear_a_p"
+  let b := gp "linear_b_g" "linear_b_p"
+  let x := triProduct n C outgoing a b
   let y := Dit.lin w s!"{nm}.linear_z" P C C (ln w s!"{nm}.layer_norm_out" P C x)
-  zipArr (· * ·) y (Bert.mapArr sigmoid (Dit.lin w s!"{nm}.linear_g" P C C zn))
+  zipArr (· * ·) y (Model.mapArr sigmoid (Dit.lin w s!"{nm}.linear_g" P C C zn))
 
 /-- Triangle attention around the starting node: in each row `i`, query `ij`
 attends over keys `ik` with the bias `Linear(x)_jk` per head; around the
@@ -186,7 +187,7 @@ def triAtt (w : String → FloatArray) (nm : String) (c : Config) (n : Nat) (sta
   let q := linNB w s!"{nm}.mha.linear_q" P (H * D) C x
   let k := linNB w s!"{nm}.mha.linear_k" P (H * D) C x
   let v := linNB w s!"{nm}.mha.linear_v" P (H * D) C x
-  let g := Bert.mapArr sigmoid (Dit.lin w s!"{nm}.mha.linear_g" P (H * D) C x)
+  let g := Model.mapArr sigmoid (Dit.lin w s!"{nm}.mha.linear_g" P (H * D) C x)
   let W := H * D
   let mut o := FloatArray.emptyWithCapacity (P * W)
   for i in [0:n] do
@@ -214,7 +215,7 @@ def block (c : Config) (w : String → FloatArray) (n : Nat) (s z : FloatArray) 
     let h := (u % S) / D
     t[r * 3 * S + h * 3 * D + o * D + u % D]!⟩
   let att := attend n H D (part 0) (part 1) (part 2) (Float.pow D.toFloat (-0.5)) (fun h a b => bias[(a * n + b) * H + h]!)
-  let gated := zipArr (· * ·) (Bert.mapArr sigmoid (Dit.lin w "seq_attention.g_proj" n S S y)) att
+  let gated := zipArr (· * ·) (Model.mapArr sigmoid (Dit.lin w "seq_attention.g_proj" n S S y)) att
   let mut s := ProofFormer.AD.addArr s (Dit.lin w "seq_attention.o_proj" n S S gated)
   s := residueMlp w "mlp_seq" n S s
   -- The residue state into the pair state: `[q_j k_i, q_j − k_i]`.

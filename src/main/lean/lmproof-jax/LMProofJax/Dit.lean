@@ -21,9 +21,7 @@ namespace LMProof.Jax
 
 open LMProof LMProof.Model
 
-def noGradDit (v : Val) : B Val := do
-  record v (.noGrad "DiT") []
-  return v
+def noGradDit : Val → B Val := noGradAs "DiT"
 
 /-- A `1 × d` row (or a `d` vector) broadcast to `rows × d`. -/
 def rowDown (r : Val) (rows d : Nat) : B Val := do
@@ -52,10 +50,7 @@ square `H × H` latent: one program, the weights and inputs as arguments. -/
 def ditRun (c : Dit.Config) (w : Std.HashMap String FloatArray) : BackendCheck.DitRun :=
   let prog (H : Nat) (x : FloatArray) (t : Float) (texts : List (FloatArray × FloatArray)) (g : Float) : IO FloatArray := do
     let outs ← run do
-      let mut vs : Std.HashMap String Val := {}
-      for (nm, shape) in Lower.ditSpecs c do
-        vs := vs.insert nm (← arg shape (w.getD nm .empty))
-      let wf := fun nm => vs.getD nm default
+      let wf ← argsOf ((Lower.ditSpecs c).map fun (nm, shape) => (nm, shape, w.getD nm .empty))
       let p := c.patch
       let xv ← arg [c.inC * H * (H / p), p] x
       let tv ← arg [1, 256] (Dit.timestepEmb t)

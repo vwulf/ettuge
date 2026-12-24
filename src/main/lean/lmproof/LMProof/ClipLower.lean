@@ -40,15 +40,15 @@ def clipLayers (t : Clip.Tower) (w : String → T) (pre : String) (batch n : Nat
   for i in [0:t.nLayers] do
     let p := s!"{pre}.encoder.layers.{i}."
     let lin (nm : String) (o inp : Nat) (h : T) : m T := do
-      EncOps.bias rows o (← Ops.linear rows o inp (w (p ++ nm ++ ".weight")) h) (w (p ++ nm ++ ".bias"))
-    let h ← EncOps.layerNorm t.eps rows d x (w (p ++ "layer_norm1.weight")) (w (p ++ "layer_norm1.bias"))
+      linearB w (p ++ nm) rows o inp h
+    let h ← layerNormB t.eps w (p ++ "layer_norm1") rows d x
     let q ← lin "self_attn.q_proj" d d h
     let k ← lin "self_attn.k_proj" d d h
     let v ← lin "self_attn.v_proj" d d h
     let a ← if causal then Ops.attention batch n t.nHeads t.nHeads t.headDim q k v
       else EncOps.attentionBi batch n t.nHeads t.headDim q k v
     x ← Ops.add (← lin "self_attn.out_proj" d d a) x
-    let h ← EncOps.layerNorm t.eps rows d x (w (p ++ "layer_norm2.weight")) (w (p ++ "layer_norm2.bias"))
+    let h ← layerNormB t.eps w (p ++ "layer_norm2") rows d x
     x ← Ops.add (← lin "mlp.fc2" d t.ffn (← EncOps.gelu (← lin "mlp.fc1" t.ffn d h))) x
   return x
 
@@ -66,10 +66,10 @@ def imageTower (c : Clip.Config) (w : String → T) (batch : Nat) (pixels : T) :
   let order := (Array.range rows).map fun r => if r % n == 0 then 0 else 1 + (r / n) * g.N + (r % n - 1)
   let x ← Ops.add (← Ops.embed d order stacked)
     (← Ops.embed d ((Array.range rows).map (· % n)) (w "vision_model.embeddings.position_embedding.weight"))
-  let x ← EncOps.layerNorm t.eps rows d x (w "vision_model.pre_layrnorm.weight") (w "vision_model.pre_layrnorm.bias")
+  let x ← layerNormB t.eps w "vision_model.pre_layrnorm" rows d x
   let x ← clipLayers t w "vision_model" batch n false x
   let cls ← Ops.embed d ((Array.range batch).map (· * n)) x
-  let y ← EncOps.layerNorm t.eps batch d cls (w "vision_model.post_layernorm.weight") (w "vision_model.post_layernorm.bias")
+  let y ← layerNormB t.eps w "vision_model.post_layernorm" batch d cls
   Ops.linear batch c.projDim d (w "visual_projection.weight") y
 
 /-- The text tower's projected embeddings, `batch × projDim`, for `batch`
@@ -81,7 +81,7 @@ def textTower (c : Clip.Config) (w : String → T) (batch n : Nat) (ids : Array 
   let x ← Ops.add (← Ops.embed d ids (w "text_model.embeddings.token_embedding.weight"))
     (← Ops.embed d ((Array.range rows).map (· % n)) (w "text_model.embeddings.position_embedding.weight"))
   let x ← clipLayers t w "text_model" batch n true x
-  let x ← EncOps.layerNorm t.eps rows d x (w "text_model.final_layer_norm.weight") (w "text_model.final_layer_norm.bias")
+  let x ← layerNormB t.eps w "text_model.final_layer_norm" rows d x
   let eot := (Array.range batch).map fun b => b * n + Clip.eotPos (ids.extract (b * n) ((b + 1) * n))
   Ops.linear batch c.projDim d (w "text_projection.weight") (← Ops.embed d eot x)
 

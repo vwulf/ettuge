@@ -19,7 +19,7 @@
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/d9976f8a45e28e560fd9b841cbba2c0f6521158a/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/b2bca72e08781e6c644fed263d52dc961bdcc634/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
 \newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
@@ -117,7 +117,8 @@ coherence condition on it makes the equational laws of every effect provable
 for any row. On this core we build typed errors, reader, state and output
 effects, resource safety (release on failure, and scopes that collect
 finalizers), fibers on a deterministic round-robin scheduler written as a
-handler, with fiber identities, joins and interruption, parallel collection
+handler, with fiber identities, joins, virtual time, interruption with
+finalizers, and timeouts that interrupt, parallel collection
 of results that nests, typed channels, bounded or not, with deadlock
 detection, and a runtime that runs the same programs on Lean's tasks. The
 same method then gives what a production stack needs around these: a clock
@@ -125,15 +126,22 @@ with a virtual handler, retry schedules, randomness and structured logs; a
 filesystem effect jailed to a root; semaphores and a rate limiter;
 configuration and layers; and fault injection. Every
 definition in the model is total, without \texttt{partial}; the scheduler is
-made total by fuel. We state and prove the laws of each effect: the monad
+made total by fuel, of which some amount is proved to be enough for every program. We state and prove the laws of each effect: the monad
 laws, a $\beta$-law and fusion law for handlers, the algebraic laws of
 errors, reader, state and output, that a resource is released when its use
 fails, that a scope runs each finalizer registered in it exactly once,
 newest first, on success and on failure, and the basic laws of the
 scheduler and of channels; that a timeout ends by its deadline under the
-virtual clock; that a retry makes at most its schedule's limit of attempts
+virtual clock; that an interrupted fiber does nothing more except its
+finalizers; that a retry makes at most its schedule's limit of attempts
 plus one; that a normalized path cannot leave its root; and that the rate
-limiter never starts more requests in a window than its rate allows. Three
+limiter never starts more requests in a window than its rate allows. To say
+something about runs on real threads, a second model gives meaning to
+\emph{traces}: it leaves the schedule open, and laws such as ``every finalizer
+is started exactly once'' are proved for every trace that it accepts. The pure
+scheduler is proved to be one of these schedules, and to starve no fiber, while
+the runtime records what it did, with the real channels, files, clock and network code, and
+tests look for a trace that explains it. Three
 observations about the design are stated as theorems on worked examples:
 that the order of handlers decides whether fibers share state or copy it,
 that a failing fiber's typed error reaches its parent, and that parallel
@@ -154,11 +162,12 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{d9976f8}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{b2bca72}; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
-Mathlib). This paper covers Ele itself, about 5{,}500 lines with its
-examples, the YouTube and Spotify clients, 500 lines, and $360$ lines of C
-that bind libcurl. The libraries built on it, EleAi (3{,}700 lines with its
+Mathlib). This paper covers Ele itself, about 9{,}400 lines with its
+examples, the YouTube and Spotify clients, 500 lines, $370$ lines of C
+that bind libcurl, and a separate package of property tests, 1{,}030 lines, the only
+part with a dependency (\cref{sec:props}). The libraries built on it, EleAi (3{,}700 lines with its
 tests), EleTts (1{,}700) and the $\lambda$-RLM port (1{,}500), have their
 own papers \cite{eleai-paper,eletts-paper,rlm-paper}. Every
 theorem in it depends on at most Lean's standard axioms (\cref{app:table}).
@@ -181,8 +190,10 @@ handling one, \texttt{Abort.run[E]}, removes it from wherever it is. The
 ergonomics are those of a row-polymorphic effect language such as Koka
 \cite{koka} or Effekt \cite{effekt}, obtained in a library.
 
-Lean has no subtyping, so a direct transcription is not possible, but Lean
-offers what Scala does not: proofs. The aim of Ele is an effect system that
+Lean has no subtyping, so a direct transcription is not possible. For its
+rows, Ele therefore borrows freely from Koka: a computation's type carries an
+explicit row of effects, and a handler removes one of them. What Lean offers
+in return, and Scala does not, is proofs. The aim of Ele is an effect system that
 keeps Kyo's application stack, with typed errors, resources, fibers and
 channels, while being small enough to read in full and precise enough that
 the laws one relies on when programming with it are theorems. It is a
@@ -231,14 +242,21 @@ because the effects' laws follow from three laws about handlers.
   nest, and channels, bounded or not, on a deterministic scheduler
   written as a handler and made total by fuel, with deadlock detection; and
   the observation, proved on examples, that \emph{handler order is the memory
-  model} (\cref{sec:concurrency}). On them, a semaphore and a rate limiter
+  model} (\cref{sec:concurrency}). A timeout is a race of two fibers that
+  interrupts the loser, inside a blocked operation too, with finalizers that
+  run exactly once (\cref{sec:interrupt}). On them, a semaphore and a rate limiter
   whose spacing law is proved (\cref{sec:meter}).
 \item A runtime that runs the same programs on Lean's tasks
-  (\cref{sec:runtime}).
+  (\cref{sec:runtime}), and a trace semantics that ties it to the model:
+  laws of finalizers, interruption, joins and sleeps proved for every
+  schedule; a proof that the pure scheduler is one of them, and fair; and real runs of fibers, channels, files, clocks and HTTP explained by
+  such a trace, by a linearizability search; the work turned up six bugs
+  (\cref{sec:trace}).
 \item Effects for the edges of a program: a filesystem jailed to a root,
   with a proof that normalized paths cannot climb out of it
   (\cref{sec:files}); configuration and layers (\cref{sec:config}); and
-  fault injection into $\Http$ with seeded sweeps (\cref{sec:faults}).
+  fault injection into $\Http$ with seeded sweeps, and property tests that run
+  random concurrent programs on the model and on threads (\cref{sec:faults}).
 \item Streaming HTTP and Server-Sent Events as an effect with a pure handler
   for tests and a native one over libcurl, lines cut from chunks by a
   decoder whose model is proved chunking-invariant, and paged APIs that
@@ -892,20 +910,20 @@ ones in production, as with ZIO's \texttt{TestClock} \cite{zio}.
 
 \paragraph{Clock.}
 $\kw{Clock}$ has $\kw{now} : \Nat$, milliseconds on a monotonic clock, and
-$\kw{sleep}(n) : \Unit$ \ele{Clock}{40}. Derived from them,
+$\kw{sleep}(n) : \Unit$ \ele{Clock}{38}. Derived from them,
 $\kw{timed}\,x = \kw{now} \bind \lambda t_0.\ x \bind \lambda a.\ \kw{now}
-\bind \lambda t_1.\ \pure(t_1 - t_0, a)$ \ele{Clock}{56}. The virtual clock
-$\kw{runTest}_t$ \ele{Clock}{64} is the stateful handler whose state is the
+\bind \lambda t_1.\ \pure(t_1 - t_0, a)$ \ele{Clock}{54}. The virtual clock
+$\kw{runTest}_t$ \ele{Clock}{62} is the stateful handler whose state is the
 time, starting at $t$: $\kw{now}$ answers it and $\kw{sleep}(n)$ adds $n$ to
 it, so time moves only when the program sleeps, and by exactly what it asked.
 The real handler reads Lean's monotonic clock and sleeps \ele{Live}{33}. Two
 laws follow from the $\beta$-law: $\kw{runTest}_t(\kw{sleep}\,n) =
 \pure(t + n, ())$, and $\kw{runTest}_t(\kw{timed}(\kw{sleep}\,n)) = \pure(t +
-n, (n, ()))$ \leanref{\nm{runTest\_timed\_sleep} \ele{Clock}{110}}.
+n, (n, ()))$ \leanref{\nm{runTest\_timed\_sleep} \ele{Clock}{108}}.
 
 \paragraph{Timeouts.}
-$\kw{timeout}_n\,x$ \ele{Clock}{87} reads the time $t_0$ and runs
-$\kw{within}_{t_0 + n}\,x$ \ele{Clock}{73}, which watches $x$'s operations
+$\kw{timeout}_n\,x$ \ele{Clock}{85} reads the time $t_0$ and runs
+$\kw{within}_{t_0 + n}\,x$ \ele{Clock}{71}, which watches $x$'s operations
 against the deadline $D$: a $\kw{sleep}(m)$ that would pass $D$ sleeps only
 until $D$ and gives $\none$; after any other operation, it gives $\none$ if
 the time is past $D$; and a value $a$ gives $\some\,a$. The clock must be at
@@ -926,10 +944,10 @@ For every computation $x$ of row $\kw{Clock} :: \rho$ and all $n$, $t$,
 \kw{All}\ (\lambda (t', \_).\ t' \le t + n)\ (\kw{runTest}_t(\kw{timeout}_n\,x)).
 \]
 Whatever $x$'s other operations answer, the virtual clock ends at or before
-the deadline. \leanref{\nm{timeout\_by\_deadline} \ele{Clock}{148}}
+the deadline. \leanref{\nm{timeout\_by\_deadline} \ele{Clock}{146}}
 \end{theorem}
 \begin{proof}
-The lemma \nm{runTest\_within} \ele{Clock}{120} states that
+The lemma \nm{runTest\_within} \ele{Clock}{118} states that
 $\kw{All}\,(\lambda (t',\_).\ t' \le D)\,(\kw{runTest}_{t}(\kw{within}_D\,x))$
 for every $t \le D$; since $\kw{now}$ answers $t$, it gives the theorem with
 $D = t + n$. The lemma is by induction on $x$, generalizing
@@ -941,12 +959,11 @@ exactly $D$. Any other operation is passed on, then $\kw{now}$ answers $t
 answer.
 \end{proof}
 
-The timeout is \emph{cooperative}: on the real runtime an operation that
-blocks, such as an HTTP request, cannot be cut short by it, so requests carry
-their own limit (\cref{sec:http}), and $\kw{timeout}$ gives up as soon as the
-operation returns. A true race that cancels a blocked fiber is future work
-(\cref{sec:future}). What the timeout abandons is released by its scope
-(\cref{thm:ensureAll}).
+This timeout is \emph{cooperative}: it needs no fibers, but on the real
+runtime it waits for an operation that blocks, such as an HTTP request, and
+gives up when the operation returns. The timeout of \cref{sec:interrupt}
+interrupts the operation instead. What a timeout abandons is released by its
+scope (\cref{thm:ensureAll}).
 
 \paragraph{Randomness and logs.}
 $\kw{Random}$ has one operation, $\kw{nat}(b)$, a number below $b$
@@ -955,9 +972,9 @@ $\kw{Random}$ has one operation, $\kw{nat}(b)$, a number below $b$
 bound whatever the seed (\nm{nat\_lt} \ele{Random}{53}). $\kw{Log}$ writes
 entries with a level, a message and JSON fields \ele{Log}{48}; its test
 handler collects them \ele{Log}{69}, and the real one writes each entry at or
-above a level as one JSON line on standard error \ele{Live}{44}. Effects that
+above a level as one JSON line on standard error \ele{Live}{45}. Effects that
 run $\IO$ directly, $\kw{Sys}\,\alpha$, give an exception back as a value, and
-$\kw{Sys.attempt}\,f$ raises it as the typed error $f\,e$ \ele{Live}{68}:
+$\kw{Sys.attempt}\,f$ raises it as the typed error $f\,e$ \ele{Live}{69}:
 ZIO's \texttt{attempt}, which turns a defect into a failure at the edge.
 
 \paragraph{Schedules.}
@@ -1021,12 +1038,13 @@ is in \cref{sec:http}, and the model handlers of \cite{eleai-paper} retry with i
 
 \subsection{Fibers on a scheduler written as a handler}
 
-\begin{definition}[$\Async$ \ele{Async}{72}]
+\begin{definition}[$\Async$ \ele{Async}{110}]
 $\Async$ has operations $\kw{fork} : \Bool$, $\kw{yield} : \Unit$,
 $\kw{done} : \Emp$, $\kw{awaitAll} : \Unit$ and $\kw{sleep}(n) : \Unit$,
 and, for the fiber tree, $\kw{spawn} : \Bool \times \Nat$,
 $\kw{join}(\mathit{ids}) : \Unit$ and $\kw{interrupt}(\mathit{ids}) : \Unit$
-for lists $\mathit{ids}$ of fiber identities.
+for lists $\mathit{ids}$ of fiber identities. For time and finalizers it has
+$\kw{now} : \Nat$, $\kw{guard} : \Bool$ and $\kw{release} : \Nat$.
 \end{definition}
 
 \paragraph{Fork returns twice.}
@@ -1037,7 +1055,7 @@ scheduler resumes the \emph{same} continuation with both values, which a
 continuation, being a function, allows. The child's body lives in the
 continuation:
 \[
-\kw{fork}\,c = \send{\Async}{\kw{fork}} \bind \lambda b.\ \text{if } b \text{ then } c \then \kw{done} \text{ else } \pure\,(). \tag*{\ele{Async}{95}}
+\kw{fork}\,c = \send{\Async}{\kw{fork}} \bind \lambda b.\ \text{if } b \text{ then } c \then \kw{done} \text{ else } \pure\,(). \tag*{\ele{Async}{134}}
 \]
 This is the multi-shot use of continuations that also underlies
 nondeterminism (Kyo's \texttt{Choice}), and the resumption-passing
@@ -1045,72 +1063,117 @@ concurrency of Claessen \cite{claessen}.
 
 \paragraph{Fuel.}
 A scheduler moves between fibers: it does not recurse on a sub-tree of one
-computation, so its termination is not structural, and in general a program
-with a fiber that never stops does not terminate. Rather than leave the model
+computation, so its termination is not structural, and Lean cannot see it. Rather than leave the model
 for \texttt{partial}, the scheduler takes \emph{fuel}, one unit per scheduling
 step, and gives no result when it runs out. The alternatives are a
 coinductive type of computations, as in interaction trees \cite{itrees} or
 Capretta's delay monad \cite{capretta}, which Lean does not support natively,
-or well-founded recursion on a measure, which a general program does not
-have. Fuel keeps the model total and every statement about it decidable by
-computation; the runtime of \cref{sec:runtime} needs none.
+or well-founded recursion on a measure. There is such a measure, though not a
+number: \cref{thm:progress} proves that for every program some amount of fuel is
+enough. Fuel keeps every statement about a run decidable by
+computation, which recursion on that measure would not; the runtime of \cref{sec:runtime} needs none.
 
-\begin{definition}[Scheduler \ele{Async}{127}, \ele{Async}{161}]\label{def:sched}
+\begin{definition}[Fibers \ele{Async}{169}]\label{def:fiber}
+A \emph{fiber} is $f = (i, j, x, w, F, \sigma, \varphi)$: its identity $i$, the
+fiber $j$ that waits for it before it ends itself, which we call the one it is
+\emph{under}, what is left of it $x : \Pd{\rho}{A}$, the time $w :
+\kw{Option}\,\Nat$ until which it sleeps, its finalizers $F$, a list of
+computations with the newest first, whether it was \emph{stopped}, $\sigma$, and
+whether it is itself a finalizer, $\varphi$. We write $f[x']$ for $f$ with $x'$
+left to do, and leave out components that are $\none$, $[\,]$ or $\kw{false}$.
+\begin{itemize}
+\item The body of $f$ is \emph{over} if $x = \pure\,a$, if its next operation is
+  $\kw{done}$, or if $\sigma = \kw{true}$ and its next operation is not
+  $\kw{guard}$ \ele{Async}{199}.
+\item A fiber $i$ is \emph{busy} in $Q$ if a fiber of $Q$ other than $i$ is under
+  $i$ \ele{Async}{211}.
+\item $f$ is \emph{blocked} in $Q$ at time $t$ if it sleeps, $w = \some\,t'$ with
+  $t < t'$, or \emph{waits}: its body is over or its next operation is
+  $\kw{awaitAll}$, and it is busy; or its next operation is
+  $\kw{join}(\mathit{ids})$, and a fiber of $Q$ is in $\mathit{ids}$; or it is a
+  $\kw{release}$, and $F = [\,]$ \ele{Async}{216},
+  \ele{Async}{227}.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Scheduler \ele{Async}{276}, \ele{Async}{307}, \ele{Async}{329}]\label{def:sched}
 For $\rem{\Async}{\rho}{\rho'}$, a \emph{configuration} is the main fiber's
 result so far $\mathit{res} : \kw{Option}\,A$, the next fiber identity
 $\nu$, the fiber tree $T$, a list of pairs (child, parent) of every fiber
-started, and a queue $Q$ of fibers $(i, p, x)$ with identity $i$, parent $p$
-and $x : \Pd{\rho}{A}$; the main fiber is $0$. We write
-$\step_n(\mathit{res}, Q)$ for $\step_n(\mathit{res}, \nu, T, Q) :
-\Pd{\rho'}{(\kw{Option}\,A)}$ where $\nu$ and $T$ do not change. It is
-defined by recursion on the fuel $n$:
-\begin{align*}
-\step_n(\mathit{res}, [\,]) &= \pure\ \mathit{res}\\
-\step_0(\mathit{res}, \_ :: \_) &= \pure\ \none\\
-\step_{n+1}(\mathit{res}, (i, p, \pure\,a) :: Q) &=
-  \step_n(\text{if } i = 0 \text{ then } \some\,a \text{ else } \mathit{res},\ Q)
-\end{align*}
-and, for $\step_{n+1}(\mathit{res}, f :: Q)$ with $f = (i, p, \susp(u,k))$,
-by cases on $\view\,u$, writing $f[v]$ for $(i, p, k\,v)$:
+started, the time $t$, and a queue $Q$ of the fibers that have not ended; the
+main fiber is $0$. We write $\step_n(\dots) : \Pd{\rho'}{(\kw{Option}\,A)}$ with
+only the components that change. It is defined by recursion on the fuel $n$:
+$\step_n([\,]) = \pure\ \mathit{res}$, $\step_0(\_ :: \_) = \pure\ \none$, and
+for $\step_{n+1}(f :: Q)$ with $f = (i, j, x, w, F, \sigma, \varphi)$:
+\begin{itemize}
+\item If $f$ is blocked in $f :: Q$, it is passed over, with those behind it that are
+  blocked too: $\step_n(g :: Q' \cdot P)$ if $f :: Q = P \cdot (g :: Q')$, all of $P$
+  are blocked and $g$ is not.
+  If every fiber of $f :: Q$ is blocked, time moves: $\step_n(t', f :: Q)$ with
+  $t'$ the least waking time; and if none of them sleeps, nothing can happen
+  again, and the run ends, with the main fiber's result if its body has one
+  \ele{Async}{255}.
+\item Otherwise, if the body of $f$ is over, $f$ \emph{closes}: its newest
+  finalizer starts, as a fiber of its own, or if it has none left it ends
+  \ele{Async}{261}:
+\end{itemize}
 \[
 \begin{array}{@{}l@{\quad}l@{}}
-\hit(\kw{fork}) & \step_n(\mathit{res}, \nu{+}1, (\nu, i) :: T,\ f[\kw{false}] :: Q \cdot [(\nu, i, k\,\kw{true})])\\
-\hit(\kw{spawn}) & \text{the same, with } f[(\kw{false}, \nu)] \text{ and } (\nu, i, k\,(\kw{true}, \nu))\\
-\hit(\kw{yield}),\ \hit(\kw{sleep}(\_)) & \step_n(\mathit{res},\ Q \cdot [f[()]])\\
-\hit(\kw{done}) & \step_n(\mathit{res},\ Q)\\
-\hit(\kw{awaitAll}) & \step_n(\mathit{res}, [f[()]]) \text{ if } Q = [\,];\
-  \text{else } \step_n(\mathit{res},\ Q \cdot [f])\\
-\hit(\kw{join}(\mathit{ids})) & \step_n(\mathit{res},\ Q \cdot [f]) \text{ if a fiber of } Q \text{ is in } \mathit{ids};\
-  \text{else } \step_n(\mathit{res},\ f[()] :: Q)\\
-\hit(\kw{interrupt}(\mathit{ids})) & \text{with } G = \kw{desc}_T(\mathit{ids}) \text{ and } Q' \text{ the fibers of } Q \text{ not in } G\text{:}\\
-  & \step_n(\mathit{res}, Q') \text{ if } i \in G; \text{ else } \step_n(\mathit{res}, f[()] :: Q')\\
-\miss(u') & \susp(u',\ \lambda x.\ \step_n(\mathit{res}, f[x] :: Q))
+F = c :: F' & \step_n(\nu{+}1,\ (\nu, \nu) :: T,\ (\nu, i, c, \varphi := \kw{true}) :: Q \cdot [f \text{ with } F := F'])\\
+F = [\,] & \step_n(Q)\text{, with } \mathit{res} := \some\,a \text{ if } i = 0 \text{ and } x = \pure\,a
 \end{array}
 \]
-where $\kw{desc}_T(\mathit{ids})$ \ele{Async}{119} is $\mathit{ids}$ and all
-their descendants in $T$. Finally $\run^{\Async}_n\,x = \step_n(\none, 1,
-[\,], [(0, 0, x)])$.
+\begin{itemize}
+\item Otherwise $x = \susp(u,k)$, by cases on $\view\,u$:
+\end{itemize}
+\[
+\begin{array}{@{}l@{\quad}l@{}}
+\hit(\kw{fork}) & \step_n(\nu{+}1,\ (\nu, i) :: T,\ f[k\,\kw{false}] :: Q \cdot [(\nu, i, k\,\kw{true})])\\
+\hit(\kw{spawn}) & \text{the same, with } k\,(\kw{false}, \nu) \text{ and } k\,(\kw{true}, \nu)\\
+\hit(\kw{yield}) & \step_n(Q \cdot [f[k\,()]])\\
+\hit(\kw{sleep}(m)) & \step_n(Q \cdot [f \text{ with } w := \some(t + m)]) \text{ if } w = \none,\\
+  & \step_n(f[k\,()] :: Q) \text{ with } w := \none \text{ otherwise}\\
+\hit(\kw{now}) & \step_n(f[k\,t] :: Q)\\
+\hit(\kw{awaitAll}) & \step_n(f[k\,()] :: Q)\text{; the same for } \kw{join}(\mathit{ids})\\
+\hit(\kw{interrupt}(\mathit{ids})) & \step_n(f[k\,()] :: Q)\text{, where each fiber } g \text{ with identity in } \kw{desc}_T(\mathit{ids})\\
+  & \quad \text{and } \varphi_g = \kw{false} \text{ gets } \sigma := \kw{true},\ w := \none\\
+\hit(\kw{guard}) & \step_n(f[k\,\kw{false}] :: Q) \text{ with } F := k\,\kw{true} :: F\\
+\hit(\kw{release}) & \step_n(\nu{+}1,\ (\nu, \nu) :: T,\ (\nu, i, c, \varphi := \kw{true}) :: f[k\,\nu] :: Q)\\
+  & \quad \text{with } F := F' \text{ in } f \text{, where } F = c :: F'\\
+\miss(u') & \susp(u',\ \lambda y.\ \step_n(f[k\,y] :: Q))
+\end{array}
+\]
+where $\kw{desc}_T(\mathit{ids})$ \ele{Async}{188} is $\mathit{ids}$ and all
+their descendants in $T$. Finally
+\[
+\run^{\Async}_n\,x = \step_n(\none,\ 1,\ [(0, 0)],\ 0,\ [(0, 0, x)]).
+\]
 \end{definition}
 
-The front fiber runs until it yields, waits or ends; a forked child joins the
-back of the queue; the run ends when the queue is empty, with the main
-fiber's result, so no fiber outlives the run (structured concurrency). The
-last case makes the scheduler a \emph{handler}: an operation of any other
+The front fiber runs until it yields, sleeps, waits or ends; a forked child
+joins the back of the queue; the run ends when the queue is empty, with the
+main fiber's result, so no fiber outlives the run (structured concurrency).
+The last case makes the scheduler a \emph{handler}: an operation of any other
 effect is re-suspended in the residual row, so output, state and failures of
 all fibers reach the handlers further out in the order the scheduler runs
-them. A failure that a fiber does not handle therefore ends the whole run. In
-the model $\kw{sleep}$ is a $\kw{yield}$, there being no clock, and
-$\kw{awaitAll}$ waits by rejoining the queue.
+them. A failure that a fiber does not handle therefore ends the whole run.
+A fiber that waits rejoins the queue until it can go on.
+
+\paragraph{Virtual time.}
+Time in the model stands still while any fiber can run, and then jumps to
+the next waking time. So sleeping costs a few steps of fuel however long it
+is, fibers that sleep side by side wake in the order real ones would, and a
+test can state exactly when each thing happened. $\kw{Clock.viaAsync}$
+\ele{Timeout}{63} performs the $\kw{Clock}$ of \cref{sec:time} on this clock.
 
 \paragraph{The fiber tree.}
 $\kw{fork}$ is enough for a fiber that never needs to be named; the
-identities make the tree explicit. $\kw{forkWith}\,c$ \ele{Async}{100}
+identities make the tree explicit. $\kw{forkWith}\,c$ \ele{Async}{139}
 sends $\kw{spawn}$ and runs $c\,i$ in the child, which knows its own
 identity $i$, while the parent gets $i$. $\kw{join}(\mathit{ids})$ waits for
-exactly those fibers, where $\kw{awaitAll}$ waits for every other fiber in
-the run. $\kw{interrupt}(\mathit{ids})$ stops those fibers and all their
-descendants: on the scheduler they leave the queue at once, so an
-interrupted fiber performs no further effect. In Ele's example, a worker
+exactly those fibers and all that they started, where $\kw{awaitAll}$ waits for every fiber
+that the current one started. $\kw{interrupt}(\mathit{ids})$ stops those fibers and all their
+descendants. In Ele's example, a worker
 that started a child of its own is interrupted while a sibling runs: the
 sibling's output reaches its end and the program its $\kw{join}$, while
 neither the worker nor its child emits again \ele{Examples}{459}.
@@ -1121,12 +1184,14 @@ $\run^{\Async}_0\,x = \pure\,\none$;
 $\run^{\Async}_{n+1}(\pure\,a) = \pure(\some\,a)$;
 and with no other fiber, $\kw{yield}$ and $\kw{awaitAll}$ cost one step:
 $\run^{\Async}_{n+1}(\kw{yield} \bind k) = \run^{\Async}_n(k\,())$, and
-likewise for $\kw{awaitAll}$.
-\leanref{\nm{run\_zero} \ele{Async}{167}, \nm{run\_pure} \ele{Async}{170},
-\nm{run\_yield\_bind} \ele{Async}{175}, \nm{run\_awaitAll\_bind} \ele{Async}{180}}
+likewise for $\kw{awaitAll}$; a $\kw{sleep}(m)$ with $m > 0$ costs three and
+moves the clock by exactly $m$.
+\leanref{\nm{run\_zero} \ele{Async}{335}, \nm{run\_pure} \ele{Async}{338},
+\nm{run\_yield\_bind} \ele{Async}{343}, \nm{run\_awaitAll\_bind} \ele{Async}{348},
+\nm{run\_sleep\_bind} \ele{Async}{353}}
 \end{proposition}
 \begin{proof}
-By the defining equations; the last two use coherence to see the operation
+By the defining equations; the last three use coherence to see the operation
 as a hit, as in the $\beta$-law, and the second needs a case split on $n$ to
 expose the empty queue after the main fiber finishes.
 \end{proof}
@@ -1206,13 +1271,101 @@ finish and the error then reaches the caller,
 \kw{trace}\,(\kw{synthAll}\ 2) = ([\kw{start}_1, \kw{start}_2, \kw{start}_3, \kw{end}_1, \kw{end}_3],\ \err\ \texttt{"chunk 2 failed"}).
 \]
 That $\kw{collectAll}$ of $n$ fibers gives $n$ results or the first failure
-for every program, and that no fiber performs an effect after its
-interruption is acknowledged, hold in these tests but are not yet proved;
-stating them needs a trace semantics of the scheduler (\cref{sec:future}).
+for every program is checked on random inputs (\cref{sec:props}) but not yet
+proved (\cref{sec:future}).
+
+\subsection{Interruption, finalizers and timeouts}\label{sec:interrupt}
+
+An interrupted fiber never reaches the code after the point where it was
+stopped, so cleanup written there would be lost: a semaphore's permit that is
+never given back, a stream that is never closed.
+
+\paragraph{Finalizers.}
+$\kw{ensuring}\,\mathit{fin}\,x$ \ele{Async}{156} runs $x$ and then
+$\mathit{fin}$, also when the fiber is interrupted during $x$. The finalizer
+is a computation in the fiber's own row, which no operation can carry, and
+the scopes of \cref{sec:scope} avoid that by running theirs in an earlier
+row. Here $\kw{fork}$'s trick works again:
+\[
+\kw{ensuring}\,\mathit{fin}\,x = \send{\Async}{\kw{guard}} \bind \lambda b.\
+\begin{cases}
+\mathit{fin} \then \kw{done} & b = \kw{true}\\
+x \bind \lambda a.\ \send{\Async}{\kw{release}} \bind \lambda i.\ \kw{join}\,[i] \then \pure\,a & b = \kw{false}
+\end{cases}
+\]
+$\kw{guard}$ answers $\kw{false}$ now, and the scheduler keeps the \emph{same}
+continuation applied to $\kw{true}$, which is the finalizer. Either
+$\kw{release}$ or the interruption takes it off the fiber, never both, so it
+runs once. A finalizer runs with $\varphi = \kw{true}$ and cannot be
+interrupted, and a $\kw{join}$ on the interrupted fiber waits for it, because
+it is under that fiber. Finalizers run from the inside out: an outer one
+starts when the inner one has ended, and all fibers forked under it with their
+own finalizers, since those may still use what the outer one cleans up. $\kw{ensuringOn}_\varepsilon$ \ele{Async}{163}
+also covers an $\varepsilon$ failure of $x$.
+
+\begin{theorem}[Interruption]\label{thm:interrupt}
+\begin{enumerate}
+\item Let the front fiber perform $\kw{interrupt}(\mathit{ids})$, and let $g$
+  be a fiber of the new queue whose identity is in
+  $\kw{desc}_T(\mathit{ids})$. Then $g$ is a finalizer or is stopped, and if it is
+  stopped, its body is over unless its next operation is $\kw{guard}$.
+  \leanref{\nm{interrupt\_stops} \ele{Async}{362}, \nm{stopped\_over}
+  \ele{Async}{378}}
+\item If $f = (i, j, \kw{ensuring}\,\mathit{fin}\,x, \none, F, \kw{true}, \varphi)$, then
+  $\step_{n+1}(f :: Q) = \step_n(f[y] :: Q)$ with $F := (\mathit{fin} \then
+  \kw{done}) :: F$, for some $y$: a fiber stopped just before an
+  $\kw{ensuring}$ still registers its finalizer.
+  \leanref{\nm{stopped\_ensuring} \ele{Async}{392}}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) $g$ comes from some fiber $h$ of the old queue. If $h$ was stopped, so is $g$.
+If not, $g = h$, and since its identity is in $\kw{desc}_T(\mathit{ids})$, the
+only reason to leave it was $\varphi_h = \kw{true}$. The second part is by cases on
+what is left of $g$. (2) By computation, with coherence to see the $\kw{guard}$ as
+a hit.
+\end{proof}
+
+These are about one step. That over a whole run each finalizer is started exactly
+once and runs to its end is \cref{thm:sched}.
+
+Part (2) is what makes acquisition safe. In
+$\kw{recv}\,s \bind \lambda \_.\ \kw{ensuring}\,(\kw{send}\,s\,())\,x$, the
+shape of a semaphore (\cref{sec:meter}), a fiber that has taken the value and
+is then stopped has $\kw{ensuring}$ as its next step, so the value is given
+back; one stopped while it waits has taken nothing.
+
+\paragraph{A timeout as a race.}
+$\kw{Async.timeout}_\varepsilon\,m\,x$ \ele{Timeout}{41} starts two fibers. One
+runs $x$, catches its $\varepsilon$ failure and stores the outcome in a slot, as
+$\kw{collectAll}$'s children do. The other sleeps $m$ milliseconds, yields once,
+and interrupts the first. The caller joins the first, interrupts the timer,
+and reads the slot: a value gives $\some$, a failure is raised again, and an
+empty slot gives $\none$. The $\kw{yield}$ lets work that ends exactly at the
+deadline finish, however many steps it takes to get there; without it, work of
+two sleeps that add up to $m$ was cut and a single sleep of $m$ was not. The
+caller continues only when $x$ has ended, finalizers included, so nothing of
+it runs on unseen. Theorems by evaluation fix the behaviour under a limit of
+$50$\,ms, with the log and the time taken: work of $20$\,ms gives its result
+at $20$ (\nm{in\_time} \ele{Timeout}{98}), of $50$ at $50$
+(\nm{at\_deadline} \ele{Timeout}{101}), and of $1{,}000{,}000$ gives $\none$ at
+$50$ and logs nothing (\nm{too\_late} \ele{Timeout}{109}); a failure in time is
+raised and one that would come too late is not
+(\nm{fails\_in\_time} \ele{Timeout}{112}, \nm{fails\_too\_late}
+\ele{Timeout}{115}); and a finalizer that itself sleeps $5$\,ms runs once each
+way, so the timeout that needs it returns at $55$
+(\nm{cleaned\_after\_timeout}, \nm{cleaned\_after\_success},
+\nm{cleaned\_after\_failure} \ele{Timeout}{136}). A limit that comes while an
+inner finalizer runs, from $20$ to $60$\,ms, lets it finish before the outer one
+starts (\nm{cleaned\_in\_turn} \ele{Timeout}{150}), also when the inner one
+belongs to the fiber of a nested timeout (\nm{cleaned\_across\_fibers}
+\ele{Timeout}{156}). That every timeout ends by
+its deadline when its work has no slow finalizer is checked on random
+programs (\cref{sec:props}), not proved.
 
 \subsection{Typed channels}\label{sec:chan}
 
-\begin{definition}[$\Chan$ \ele{Chan}{44}, \ele{Chan}{48}]
+\begin{definition}[$\Chan$ \ele{Chan}{45}, \ele{Chan}{49}]
 A channel handle $\kw{ChanId}\,\tau$ is a number tagged with the type of its
 messages. $\Chan\,\tau$ has $\kw{make} : \kw{ChanId}\,\tau$,
 $\kw{makeBounded}(m) : \kw{ChanId}\,\tau$ for a capacity $m$,
@@ -1230,16 +1383,17 @@ blocked on a channel must be set aside and woken later, and a handler outside
 the scheduler cannot pause a fiber. So channels are handled by an extension
 of the scheduler.
 
-\begin{definition}[Scheduler with channels \ele{Chan}{107}, \ele{Chan}{190}]
+\begin{definition}[Scheduler with channels \ele{Chan}{156}, \ele{Chan}{187}]
 A configuration adds to that of \cref{def:sched} a list $W$ of fibers
-waiting to receive, $(c, i, p, \kappa)$ with $\kappa : \tau \to
-\Pd{\rho}{A}$, a list $S$ of fibers waiting to send, $(c, i, p, v,
+waiting to receive, $(c, f, \kappa)$ with $\kappa : \tau \to
+\Pd{\rho}{A}$, a list $S$ of fibers waiting to send, $(c, f, v,
 \kappa')$, both oldest first, and the channels' buffers $B$, a list indexed
 by channel number of a buffer and a capacity ($\none$ for unbounded). With
 $\rem{\Async}{\rho}{\rho_1}$ and $\rem{\Chan\,\tau}{\rho_1}{\rho_2}$, the
 cases of \cref{def:sched} are kept, $\kw{join}$ also waits for fibers in $W$
-and $S$, and $\kw{interrupt}$ also removes them. A $\Chan$ operation of the
-front fiber $(i, p, \susp(u,k))$ gives, with $k'$ its continuation:
+and $S$, and $\kw{interrupt}$ also takes them off and puts them on the queue,
+stopped, to close \ele{Chan}{119}. A $\Chan$ operation of the
+front fiber $f$ gives \ele{Chan}{129}, with $k'$ its continuation:
 \[
 \begin{array}{@{}l@{\quad}l@{}}
 \kw{make},\ \kw{makeBounded}(m) & \text{continue } k'\,|B| \text{ at the front},\\
@@ -1247,23 +1401,23 @@ front fiber $(i, p, \susp(u,k))$ gives, with $k'$ its continuation:
 \kw{send}(c, v) & \text{if a fiber waits in } W \text{ on } c\text{: remove it, continue } k'\,() \text{ at the front},\\
   & \quad\text{and put it, resumed with } v, \text{ at the back;}\\
   & \text{else if } B_c \text{ has room: append } v \text{ to } B_c \text{ and continue } k'\,();\\
-  & \text{else add } (c, i, p, v, k') \text{ to } S\\
+  & \text{else add } (c, f, v, k') \text{ to } S\\
 \kw{recv}(c) & \text{if } B_c = v :: vs\text{: continue } k'\,v \text{ at the front; if a sender } (c, \dots, v', \kappa') \\
   & \quad \text{waits in } S\text{, } B_c := vs \cdot [v'] \text{ and resume it at the back, else } B_c := vs;\\
   & \text{if } B_c \text{ is empty: take a waiting sender's value directly (a rendezvous),}\\
-  & \quad \text{or add } (c, i, p, k') \text{ to } W
+  & \quad \text{or add } (c, f, k') \text{ to } W
 \end{array}
 \]
 As before, the run ends when the queue is empty, with $\pure\,\mathit{res}$.
 \end{definition}
 
 \paragraph{Deadlock.}
-When every fiber still running waits on a channel, the queue is empty and
+When every fiber still running waits on a channel, and none is asleep, the queue is empty and
 nothing can happen again. The run then ends, with the main fiber's result if
 it had finished and none otherwise; a deadlock is detected instead of
 spending fuel.
 
-\begin{proposition}[Laws of channels \ele{Chan}{198}, \ele{Chan}{204}, \ele{Chan}{212}]
+\begin{proposition}[Laws of channels \ele{Chan}{195}, \ele{Chan}{201}, \ele{Chan}{210}]
 A fiber alone that receives on a fresh channel ends the run without a
 result: $\run^{\Chan}_{n+2}(\kw{make} \bind \lambda c.\ \kw{recv}\,c \bind k)
 = \pure\,\none$. A value sent and then received by the same fiber comes back:
@@ -1290,9 +1444,9 @@ channel of capacity $1$ to a consumer gives the log $[\kw{sent}\,1,
 first; capacity $0$ alternates strictly.
 
 \paragraph{Hubs.}
-A hub \ele{Chan}{249} hands every published value to each of $n$
+A hub \ele{Chan}{254} hands every published value to each of $n$
 subscribers, through one bounded channel each, so $\kw{publish}$
-\ele{Chan}{262} waits on the fullest and the slowest consumer sets the
+\ele{Chan}{267} waits on the fullest and the slowest consumer sets the
 producer's pace, as with Kyo's and ZIO's bounded hubs. On real threads, ten
 values through a hub of capacity $1$ to a fast consumer and one that takes
 $20$\,ms per value take about $160$\,ms to publish, and both consumers see all
@@ -1310,8 +1464,9 @@ effects already built.
 \paragraph{Semaphores.}
 A semaphore \ele{Meter}{44} is a channel of $\Unit$ holding its free
 permits: $\kw{make}(k)$ sends $k$ permits, and
-$\kw{withPermit}\,s\,x = \kw{recv}\,s \then x \bind \lambda a.\ \kw{send}\,s\,()
-\then \pure\,a$ \ele{Meter}{59}. Waiting is the channel's, so it works on
+$\kw{withPermit}\,s\,x = \kw{recv}\,s \then \kw{ensuring}\,(\kw{send}\,s\,())\,x$
+\ele{Meter}{60}, which gives the permit back also when its fiber is
+interrupted, while it runs $x$ or just as it gets the permit (\cref{thm:interrupt}). Waiting is the channel's, so it works on
 the scheduler of \cref{sec:chan} and on real threads with no new machinery,
 and at most $k$ computations run inside $\kw{withPermit}$ at once. A
 computation that fails inside it would lose the permit with the rest of the
@@ -1324,11 +1479,11 @@ time} $\mathit{tat}$ of the next request \cite{gcra}. With an interval $T$
 $T$), a request arriving at $t$ starts at
 \[
 a = \max(t,\ \mathit{tat} - \tau),\qquad \mathit{tat} := \max(a, \mathit{tat}) + T.
-\tag*{\ele{Meter}{89}}
+\tag*{\ele{Meter}{87}}
 \]
-$\kw{admitsFrom}_{T,\tau}(\mathit{tat}, i, ts)$ \ele{Meter}{95} lists the
+$\kw{admitsFrom}_{T,\tau}(\mathit{tat}, i, ts)$ \ele{Meter}{93} lists the
 start times of requests arriving at the times $ts$, numbered from $i$; it is
-$\kw{admit}$ applied in turn (\nm{admit\_fst} \ele{Meter}{102}).
+$\kw{admit}$ applied in turn (\nm{admit\_fst} \ele{Meter}{100}).
 
 \begin{theorem}[The rate law]\label{thm:gcra}
 For all $T$, $\tau$, $\mathit{tat}$, $i$ and arrival times $ts$, any two
@@ -1339,13 +1494,13 @@ a + (j' - j)\,T \le a' + \tau .
 \]
 So requests started $m$ apart start at least $mT - \tau$\,ms apart, and over
 any window of $w$\,ms at most $(w + \tau)/T + 1$ requests start.
-\leanref{\nm{admits\_spaced} \ele{Meter}{128}}
+\leanref{\nm{admits\_spaced} \ele{Meter}{126}}
 \end{theorem}
 \begin{proof}
 First, every request starts no earlier than the schedule allows: for
 $(a', j')$ in $\kw{admitsFrom}(\mathit{tat}, i, ts)$, $i \le j'$ and
 $\mathit{tat} + (j' - i)\,T \le a' + \tau$ (\nm{admitsFrom\_lower}
-\ele{Meter}{108}), by induction on $ts$ generalizing $\mathit{tat}$ and $i$:
+\ele{Meter}{106}), by induction on $ts$ generalizing $\mathit{tat}$ and $i$:
 the head starts at $\max(t, \mathit{tat} - \tau) \ge \mathit{tat} - \tau$, and
 the rest start from $\max(a, \mathit{tat}) + T \ge \mathit{tat} + T$, which
 pays for one more interval. Then the statement is \nm{List.Pairwise} by
@@ -1355,15 +1510,16 @@ first fact applied to the tail, which starts from $\max(a, \mathit{tat}) + T
 \end{proof}
 
 $\kw{RateLimiter}$ is a $\Var$ of this state shared by every fiber
-\ele{Meter}{158}: $\kw{limited}\,x$ reads the $\kw{Clock}$, takes its slot by
+\ele{Meter}{156}: $\kw{limited}\,x$ reads the $\kw{Clock}$, takes its slot by
 one atomic update, sleeps until the slot's start, and runs $x$. The update
 must give back the state it wrote, because on real threads a separate
 $\kw{update}$ and $\kw{get}$ can interleave with another fiber's; so $\Var$
 gained $\kw{updateGet}(f)$ \ele{Var}{39}, which the runtime performs as one
-\texttt{modifyGet} on a reference \ele{Runtime}{74}, as $\kw{update}$
+\texttt{modifyGet} on a reference \ele{Runtime}{99}, as $\kw{update}$
 already was (\cref{sec:runtime}). The theorem is about $\kw{admitsFrom}$;
 that $\kw{limited}$ starts its computations on that schedule, and that a
-semaphore admits at most $k$, are tested on runs, not proved.
+semaphore admits at most $k$ and loses no permit, are tested, the second on
+random programs (\cref{sec:props}), not proved.
 
 %=============================================================================
 \section{Running for real}\label{sec:runtime}
@@ -1372,7 +1528,7 @@ semaphore admits at most $k$, are tested on runs, not proved.
 The model interprets effects by handlers into values. The runtime is where
 the remaining effects meet the world.
 
-\begin{definition}[Executors \ele{Runtime}{83}, \ele{Runtime}{91}]
+\begin{definition}[Executors \ele{Runtime}{108}, \ele{Runtime}{116}]
 An executor for a row is a way to perform each of its operations in $\IO$:
 $\kw{Exec}\,\rho = (u : \U{\rho}) \to \IO\,(\R{\rho}(u))$, built from
 $\kw{Exec}\,[\,]$ (vacuous) and one function $(o : \Op_e) \to
@@ -1380,35 +1536,59 @@ $\kw{Exec}\,[\,]$ (vacuous) and one function $(o : \Op_e) \to
 \end{definition}
 
 An executor is an algebra for the residual row in $\IO$. $\kw{runFiber}$
-\ele{Runtime}{151} folds a computation of a row with $\rem{\Async}{\rho}{\rho'}$
+\ele{Runtime}{261} folds a computation of a row with $\rem{\Async}{\rho}{\rho'}$
 into $\IO$: $\kw{fork}$ and $\kw{spawn}$ give the child the next identity,
 record its parent, start a Lean task for the child's branch and continue
 with the parent's; $\kw{awaitAll}$ waits for the tasks the current fiber
 forked, and $\kw{join}$ for the tasks of the fibers named; $\kw{sleep}$
-sleeps; any other operation is performed by the executor and its result
-passed to the continuation. $\kw{runFiber}$ is
-structurally recursive like a handler. A fiber's task ends only after the
+sleeps, and $\kw{now}$ reads the monotonic clock; any other operation is performed by the executor and its result
+passed to the continuation \ele{Runtime}{286}. When the operations end, the
+finalizers the fiber still has run one at a time, newest first, after the
+fibers it forked. A fiber's task ends only after the
 fibers it forked, so here too no fiber outlives the run. Each child task is
-started on a dedicated thread \ele{Runtime}{163}, so a fiber that blocks in
+started on a dedicated thread \ele{Runtime}{250}, so a fiber that blocks in
 a system call, an HTTP transfer or a file read, cannot starve the others of
 the thread pool: the simple form of a separate pool for blocking calls.
 
 \paragraph{Interruption.}
-$\kw{interrupt}(\mathit{ids})$ adds $\mathit{ids}$ to a shared set, and
-before each operation a fiber checks whether it or an ancestor is in it, by
-the parent links \ele{Runtime}{128}; if so, it ends. So an interrupted fiber
-and its descendants stop at their next operation, and an operation already
-running, such as an HTTP request, finishes first. Interruption is therefore
-between operations: a single release operation is never cut in half, but a
-release of several steps can be, and Ele has no uninterruptible regions yet.
-On the runtime, a fiber counting in $1$\,ms sleeps, once interrupted and
-joined, counts no further \ele{RuntimeExamples}{118}, and a $4 \times 4$
-nested $\kw{collectAll}$ on real threads gives $[6, 46, 86, 126]$, as on the
-scheduler.
+On the runtime a fiber may be blocked inside an operation, which then holds
+its thread. To stop it now and not when the operation is done, the operation
+has to be told. Every fiber has a \emph{stop token}, Lean's
+\texttt{Std.CancellationToken}, and $\kw{interrupt}(\mathit{ids})$ marks those
+fibers and their descendants in one atomic step and cancels their tokens
+\ele{Runtime}{208}; a child started by a stopped fiber is stopped from the
+start \ele{Runtime}{162}. A fiber looks at its token before each operation,
+except before a $\kw{guard}$, which belongs to the operation before it, as in
+\cref{def:fiber}. The code that performs an operation finds the token of the
+fiber it runs for by its thread \ele{Interrupt}{44}, so executors keep their
+type, and there is one way to stop for each way to block:
+\begin{itemize}
+\item a sleep, of $\Async$ or $\kw{Clock}$, naps for at most $10$\,ms between
+  two looks at the token \ele{Interrupt}{70};
+\item a $\kw{recv}$ waits for the channel and the token together
+  \ele{Interrupt}{86}, and if the token wins it has taken nothing; a
+  $\kw{send}$ on a full channel asks each millisecond whether there is room,
+  since a queued send cannot be withdrawn \ele{Chan}{224};
+\item a $\kw{join}$ waits for the task or the token \ele{Interrupt}{94};
+\item an HTTP transfer through libcurl waits for the network at most $50$\,ms
+  at a time and then asks whether its task was cancelled \cfile{240}, and the
+  \texttt{curl} command is killed.
+\end{itemize}
+An operation that looks at nothing, such as an $\IO$ action under $\kw{Sys}$,
+still finishes first. Seven kinds of blocking for ten seconds, each under a
+timeout of $50$\,ms, all end at the deadline with their cleanup done once
+\ele{RuntimeExamples}{191}. Receivers that keep giving up after one or two
+milliseconds lose none of a producer's values \ele{RuntimeExamples}{286}, and
+no permit is lost when ten fibers at a time are stopped while they hold or
+await one of two \ele{RuntimeExamples}{309}. These run whenever Ele is built.
 
-The model has no \texttt{partial} definition; the shells have seven: the
+The model has no \texttt{partial} definition; the shells have thirteen: the
+three that start a fiber, run it and perform its operations, since a
+finalizer is a fiber that may have finalizers; the two naps of an
+interruptible wait \ele{Interrupt}{59}; the
 loop that waits for a set of tasks that may grow while it waits
-\ele{Runtime}{106}, one that resolves the existing part of a path through
+\ele{Runtime}{131}, a $\kw{join}$ that looks again if the fiber's task is not
+yet stored \ele{Runtime}{195}, one that resolves the existing part of a path through
 symbolic links (\cref{sec:files}), three in $\Http$'s executor that read
 until the network says something (the next line of a stream, the rest of a
 body, and the head of a response from the \texttt{curl} command,
@@ -1420,7 +1600,8 @@ A program written against a row runs unchanged on the pure scheduler, with
 pure handlers for the other effects, or on the runtime, with executors: $\Var$
 on a shared reference, $\Chan$ on Lean's \texttt{Std.Channel} (a
 $\kw{recv}$ blocks its fiber's task), $\Http$ over libcurl (\cref{sec:http}), and so on.
-$\kw{collectAll}$ gives the same results in both.
+$\kw{collectAll}$ gives the same results in both, and random programs agree
+(\cref{sec:props}).
 
 \paragraph{Errors and defects.}
 Ele provides no executor for $\Abort$: a program is run after its typed
@@ -1429,8 +1610,8 @@ remain exceptions. The two are kept apart, as ZIO keeps failures apart from
 defects \cite{zio}.
 
 \paragraph{Atomicity.}
-In the model, fibers switch only at $\kw{yield}$, $\kw{sleep}$, $\kw{fork}$,
-$\kw{done}$, $\kw{awaitAll}$ and $\kw{join}$, so $\kw{get}$ followed by $\kw{set}$ is
+In the model, fibers switch only at $\kw{yield}$, $\kw{sleep}$,
+$\kw{done}$, $\kw{awaitAll}$, $\kw{join}$ and waits on channels, so $\kw{get}$ followed by $\kw{set}$ is
 atomic. On real threads it is not. In a local run, 1{,}000 fibers each
 incrementing a shared counter by $\kw{get}$, $\kw{yield}$, $\kw{set}$ counted
 $236$; with the single operation $\kw{update}$, which the executor performs
@@ -1440,10 +1621,331 @@ and why $\kw{updateGet}$, which also returns the state it wrote, is one too
 (\cref{sec:meter}).
 
 \paragraph{Adequacy.}
-The runtime is not proved to agree with the model. A statement would have to
-be relative to schedules: for programs whose fibers do not race on shared
-state, the runtime's result should be the model's for some fuel. This is
-future work (\cref{sec:future}).
+The runtime is not proved to agree with the model. Its results are compared
+with the scheduler's on random programs (\cref{sec:props}), and what it did is
+compared with a model of every schedule, which is the subject of the next
+section.
+
+%=============================================================================
+\section{Traces: tying real runs to the model}\label{sec:trace}
+%=============================================================================
+
+The scheduler of \cref{def:sched} runs fibers in one fixed order. Threads run
+them in an order that nobody chose, so a law of the scheduler says nothing by
+itself about a run on threads. This section gives a second model, of
+\emph{every} schedule, and proves laws for all of them. A real run is tied to
+it by a trace, a list of what each fiber did, with the answers it got.
+
+\begin{definition}[Events \ele{Trace}{56}]
+For the row $\rho'$ of the effects other than $\Async$, an \emph{event} is one
+of: $\kw{op}(i, o, y)$, fiber $i$ finished the $\Async$ operation $o$, where $y$
+is the identity of the fiber it started or the time it read;
+$\kw{other}(i, u, y)$, fiber $i$ performed $u : \U{\rho'}$ and got $y :
+\R{\rho'}(u)$; $\kw{finalize}(i, j)$, the body of $i$ is over and its newest
+finalizer starts as fiber $j$; and $\kw{ended}(i)$.
+\end{definition}
+
+\begin{definition}[Replay \ele{Trace}{271}, \ele{Trace}{295}]\label{def:replay}
+A \emph{state} has the fibers by identity, the tree $T$, and a state $W$ for
+the effects $\rho'$. A fiber has what is left of it, its finalizers $F$, whether
+it is a finalizer, whether it has ended, the fiber $j$ that waits for it, which
+we call the one it is \emph{under}, a clock, below which it can read no time,
+and a mark $\sigma \in \{\kw{no}, \kw{asked}, \kw{halted}\}$ that says whether
+it was interrupted \ele{Trace}{121}. The partial function $\kw{step}(s, e)$ is
+defined when all of these hold, for $e$ an event of fiber $i$:
+\begin{itemize}
+\item $i$ is there and has not ended, and $e$ is what its program does next:
+  the operation of the event is the one in $\susp(u, k)$, and the state is
+  continued with $k$ applied to the recorded answer \ele{Trace}{198};
+\item the answer is possible: a time read is not below the fiber's clock, a new
+  fiber's identity is new, and an answer of another effect satisfies the rules
+  given for it, a function of $W$ \ele{Trace}{78}. For $\Var$, a $\kw{get}$
+  gives what the last change left \ele{Trace}{100}; for $\Emit$, what is
+  recorded is what the program emits \ele{Trace}{109};
+\item whoever had to end first has ended \ele{Trace}{237}: the fibers named, for
+  $\kw{join}$; every fiber under $i$, for $\kw{awaitAll}$, $\kw{finalize}$ and
+  $\kw{ended}$;
+\item an operation other than $\kw{guard}$ needs $\sigma \neq \kw{halted}$, and
+  $\kw{finalize}$ and $\kw{ended}$ need the body to be over, by itself or by an
+  interruption \ele{Trace}{150}, \ele{Trace}{163}.
+\end{itemize}
+$\kw{interrupt}(\mathit{ids})$ gives the fibers of $\kw{desc}_T(\mathit{ids})$
+the mark $\kw{asked}$, unless they are finalizers or have ended, in one step;
+the first operation of a fiber so marked turns it into $\kw{halted}$. The fiber
+that performs the $\kw{interrupt}$ has no operation left to finish, so if it
+stops itself it is $\kw{halted}$ at once, and a fiber started by a marked one is
+marked too. A $\kw{sleep}(m)$ adds $m$ to the fiber's clock, and a wait raises
+it to the clocks of those waited for. $\kw{replay}(x, \mathit{tr})$
+folds $\kw{step}$ over the trace from one fiber $0$ with the program $x$. A
+state is \emph{complete} if every fiber has ended.
+\end{definition}
+
+Which fiber moves next is left open, and nothing else is. The mark
+$\kw{asked}$ is a step of grace that threads need: a fiber looks at its stop
+token and then performs an operation, and an interruption may fall between the
+two.
+
+\begin{theorem}[Laws of every trace]\label{thm:trace}
+Let $x$ be a program, and let a trace $\mathit{tr}$ of it replay, giving the
+state $s$.
+\begin{enumerate}
+\item If $s$ is complete, every fiber has started exactly as many finalizers in
+  $\mathit{tr}$ as it registered. Each start takes the newest off the fiber's
+  list, so each finalizer is started exactly once.
+  \leanref{\nm{finalizers\_once} \ele{TraceLaws}{605}}
+\item When a fiber whose body is over starts a finalizer, every fiber under it
+  has ended, the previous finalizer included.
+  \leanref{\nm{finalizers\_inside\_out} \ele{TraceLaws}{312}}
+\item A finalizer that has ended ran to its end: it was not cut short.
+  \leanref{\nm{final\_completes} \ele{TraceLaws}{620}}
+\item After $\kw{interrupt}(\mathit{ids})$, a fiber of
+  $\kw{desc}_T(\mathit{ids})$ that is not a finalizer performs at most one more
+  operation in the rest of the trace, not counting $\kw{guard}$.
+  \leanref{\nm{interrupt\_quiet} \ele{TraceLaws}{350}}
+\item When $\kw{join}(\mathit{ids})$ returns, the fibers $\mathit{ids}$ have
+  ended; if a fiber of $s$ has ended, so has every fiber under it; and a fiber
+  that has ended does nothing more.
+  \leanref{\nm{joined\_ended} \ele{TraceLaws}{303}, \nm{ended\_children}
+  \ele{TraceLaws}{627}, \nm{ended\_silent} \ele{TraceLaws}{288}}
+\item If a fiber reads the time $t$, later does $\kw{sleep}(m)$, and later reads
+  $t'$, then $t + m \le t'$.
+  \leanref{\nm{sleep\_long} \ele{TraceLaws}{430}}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(2) and the first part of (5) are conditions of $\kw{step}$. The others are
+inductions on the trace over one lemma, which says what a single
+event may do to a fiber that is there (\nm{step\_fiber} \ele{TraceLaws}{210})
+and to one that is not (\nm{step\_new} \ele{TraceLaws}{228}). For (1), the
+finalizers a fiber has left plus those it started equal those it registered
+(\nm{run\_fins} \ele{TraceLaws}{456}), and an ended fiber has none left. That,
+(3) and the middle part of (5) are parts of an invariant kept by every step
+(\nm{run\_sound} \ele{TraceLaws}{588}): an ended fiber has no finalizers and
+only ended fibers under it, and a finalizer is never marked. For (4), the mark
+only moves from $\kw{asked}$ to $\kw{halted}$, and the first operation moves it.
+For (6), a clock never goes back.
+\end{proof}
+
+\subsection{The pure scheduler is one of the schedules}
+
+The scheduler of \cref{def:sched} chooses who moves next. It should be one of the
+schedules above, and then \cref{thm:trace} holds for it. For the other effects,
+let an \emph{answerer} be a function that, given the state $W$ and an operation,
+gives an answer that the rules allow and the next state
+\ele{TraceSched}{33}. For a program $x$, fuel $n$ and an answerer
+$A$, let $\kw{traced}_n(A, x)$ be the events of the run $\run^{\Async}_n\,x$ with
+$A$'s answers, and how it stopped: \emph{done} with a result, when the queue is
+empty; \emph{stuck}, when every fiber is blocked and none sleeps; or \emph{out of
+fuel} \ele{TraceSched}{799}. Its result is that of $\run^{\Async}_n\,x$
+\leanref{\nm{traced\_run} \ele{TraceSched}{803}}.
+
+\begin{theorem}[The scheduler is a schedule]\label{thm:sched}
+For all $x$, $n$ and $A$, the trace of $\kw{traced}_n(A, x)$ replays from $x$. If
+the run is done with the result $r$, the state it gives is complete, and its main
+fiber's result is $r$.
+\leanref{\nm{traced\_replays} \ele{TraceSched}{811}}
+So \cref{thm:trace} holds for it; in particular every finalizer is started exactly
+once in a run that is done.
+\leanref{\nm{traced\_finalizers\_once} \ele{TraceSched}{816}}
+\end{theorem}
+\begin{proof}
+By simulation. Let a configuration and a state be related if they have the same
+tree, every fiber of the queue has the same work, finalizers and place in both,
+with the model's clock not after the scheduler's, and every other fiber of the
+state has ended \ele{TraceSched}{147}. The start is related. Passing a
+fiber over, moving time and falling asleep are no event and keep the relation.
+Closing is $\kw{finalize}$ or $\kw{ended}$; what they need, that every fiber under
+$i$ has ended, is that $i$ is not busy. Every operation is its own event, a sleep
+when the fiber wakes: then the time is at least that at which it fell asleep plus
+$m$. A fiber stopped by an $\kw{interrupt}$ is one marked in the model
+(\nm{Sim.act} \ele{TraceSched}{499}, \nm{Sim.close}
+\ele{TraceSched}{421}).
+\end{proof}
+
+\begin{theorem}[Progress]\label{thm:progress}
+Let $x$ be a program and $A$ an answerer.
+\begin{enumerate}
+\item There is an $n$ such that $\kw{traced}_n(A, x)$ is not out of fuel, and
+  $\kw{traced}_{n+m}(A, x)$ is the same for every $m$.
+  \leanref{\nm{traced\_ends} \ele{Progress}{500}, \nm{traced\_result}
+  \ele{Progress}{558}}
+\item If a run is stuck, every fiber left in the queue waits for another.
+  \leanref{\nm{pass\_none} \ele{Progress}{506}}
+\item Let the queue be $P \cdot (g :: Q)$ with $P \neq [\,]$, every fiber of $P$
+  blocked and $g$ not. Then after one step it is $g :: Q \cdot P$, and nothing else
+  has changed.
+  \leanref{\nm{turn} \ele{Progress}{391}}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(3) is the definition. For (1), a computation is a well-founded tree, and performing an
+operation goes from a tree to one of its branches. Take the multiset of what is
+left of each fiber and of each finalizer not yet started. A $\kw{fork}$ or a
+$\kw{guard}$ replaces one tree by two of its branches, and other operations by one.
+To each tree add a rank: $2$ for a finalizer that has not started, $1$ for a fiber,
+and $0$ for one that is asleep or stopped; so starting a finalizer, falling asleep
+and being stopped, which leave the tree as it is, go down too. Every step of a fiber
+that is not blocked thus replaces one element of the multiset by finitely many
+smaller ones, and an $\kw{interrupt}$ makes further ones smaller. This relation is
+well-founded, the theorem of Dershowitz and Manna \cite{multiset}, which is proved
+here for lists up to reordering \ele{Progress}{75}. Passing over leaves the
+multiset as it is, but by (3) a fiber that can go on is then next, if there is one:
+whether a fiber is blocked does not depend on the order of the queue. If none can and one is asleep, time moves to the least waking time,
+and a fiber with that time can go on, since one that sleeps is not stopped.
+\end{proof}
+
+So the scheduler is fair: no fiber can keep the others from their turn, and a run
+that is not done is a deadlock, such as two fibers that $\kw{join}$ each other. The
+theorem holds because programs are well-founded trees. A server that runs for ever
+is a loop in the runtime's shell and not a program of the model.
+
+\subsection{Real runs}
+
+\paragraph{Rules for the real handlers.}
+The rules for an effect say which answers are possible, given all that happened
+before. A $\kw{recv}$ gets the oldest value that was sent and not yet received,
+and a $\kw{send}$ must find room \ele{TraceRules}{49}. A clock never goes back,
+for all fibers together, and a fiber that slept $m$ next reads a time at least $m$
+later \ele{TraceRules}{34}. A draw is below its bound \ele{TraceRules}{43}. A file
+operation answers as the step function of the pure handler of \cref{sec:files}
+does, up to the wording of system errors \ele{TraceRules}{71}. Semaphores, rate
+limiters and retries are programs over these.
+
+For $\Http$ the rule needs to know the other side. It takes a function $f$ from
+requests to what the server does with them \ele{TraceRules}{123}: refuse, or send a
+status, headers and a body, and then end the answer, break the connection, or
+fall silent. A $\kw{send}$ must return the whole of $f(q)$, or a transport error if
+the server refuses or breaks off. For an open stream the state holds the bytes
+not yet read. Each $\kw{read}$ must give a prefix of them that is not empty, each
+$\kw{next}$ the next line, and the end must come when they are used up: as an end
+if the answer is whole, and as an error if it is not. Where the server falls
+silent there is no possible answer, so only an interruption gets a fiber out.
+Failures injected as in \cref{sec:faults} say that they are, and are allowed
+anywhere.
+
+\paragraph{Recording and linearizing.}
+$\kw{runTraced}$ \ele{Runtime}{346} is $\run$ with a recorder. An event is
+written before anything that depends on it can happen: a $\kw{fork}$ before the
+child starts, $\kw{ended}$ before a $\kw{join}$ on it returns. An interruption is
+written in the locked step that stops the fibers. An operation of another effect
+takes time, though, and may overlap with others or wait for them. A lock around
+it would hide a handler that is not atomic, and would keep out the $\kw{send}$ a
+$\kw{recv}$ waits for. So it is written twice, when it begins and when it is
+done \ele{Runtime}{234}, and runs in between as it does without a recorder.
+
+What is recorded is then not yet a trace. $\kw{linearize}$ \ele{Linearize}{121}
+looks for one: a moment for each operation, between its two marks, such that
+the model allows the whole. This is \emph{linearizability} \cite{linearizability},
+and the search is that of Wing and Gong \cite{wing-gong}: each operation takes
+effect as late as it can, and earlier only when another needs it. An operation
+that began and was cut short by an interruption must have had no effect. The
+search may take exponential time, so it has a budget, and says when it gave up.
+
+\begin{proposition}\label{prop:linearize}
+If $\kw{linearize}$ finds $\mathit{tr}$ for a recorded run of $x$, then
+$\mathit{tr}$ replays from $x$, so \cref{thm:trace} holds for it.
+\leanref{\nm{linearize\_replays} \ele{Linearize}{130}}
+\end{proposition}
+\begin{proof}
+$\kw{linearize}$ replays what the search returns before it answers. The search
+itself is not trusted for this.
+\end{proof}
+
+Every random program of \cref{sec:props} is run this way and must have a trace
+that ends in a complete state. For the check to mean something it must also be
+able to refuse: the same trace with one event missing or doubled, or with a
+fiber's end moved to the back, must not replay, for each such change to a fiber
+that was not interrupted; an interrupted one could have been stopped a little
+earlier.
+
+\paragraph{What it found.}
+Ele's laws and property tests held, and still the first replays were refused,
+$12$ in $2{,}000$ random programs. Six bugs came out, all now fixed.
+\begin{itemize}
+\item A timeout that fell while an inner finalizer was running started the outer
+  finalizer beside it. A connection could be closed while the cleanup that uses
+  it was still going on. The scheduler did the same.
+\item A finalizer did not wait for the finalizers of fibers forked under it, and
+  on the scheduler $\kw{join}$ did not either. The strengthened property that
+  blocks close from the inside out found this one.
+\item $\kw{join}$ returned at once for a fiber that had passed on its own
+  identity before its parent had stored its task. This was found by reading the
+  code for what the model demands. It never showed in $1{,}500$ runs; with a
+  delay of $5$\,ms put in that place it showed in $78$ of $100$, and after the
+  repair, with the same delay, in none.
+\item A write to the empty path, the root itself, failed but left its temporary
+  file \emph{beside} the root, outside the jail, although \cref{thm:normalize}
+  holds: the theorem is about the path, and the temporary file's name was made
+  from it afterwards. Comparing the real file handler with the pure one, to write
+  their rule, brought this out. Writes to other directories left a file as well,
+  and $\kw{list}$ showed the temporary files of writes under way.
+\item An interruption that cut a transfer short came back to the program as a
+  transport error, as if the network had failed. It is now like any other
+  interrupted operation, which ends without an answer.
+\item Two writes at the same time could pick the same temporary file, and one of
+  them then failed. Lean's \nm{IO.rand} reads its generator and later writes it
+  back, so two threads can draw the same number. The $\kw{Random}$ handler now
+  draws in one atomic step, and the names also carry a counter.
+\end{itemize}
+The comparison also corrected the model. The files in memory allowed what a disk
+refuses, such as a write into a directory that does not exist, which an example
+of Ele's own did, and the pure handler of $\Http$ turned a status such as $404$
+into an error of $\kw{send}$, where the real one returns the response.
+
+\paragraph{From tests to proofs.}
+A test finds a bug, and a proof keeps its kind from coming back, as far as Lean can
+see. For each of these we asked what could be proved.
+\begin{proposition}[Pure handlers obey the rules]\label{prop:pure}
+The rules of this section hold for the pure handlers of files and $\Http$.
+\begin{enumerate}
+\item Each answer of $\kw{runMemory}$ is the one that the rule for files allows,
+  with the same next state. \leanref{\nm{memory\_follows} \ele{TracePure}{32}}
+\item Let $f$ give a response or a transport failure for each request. The
+  rule for $\Http$, for a server that sends $f$'s responses whole and closes the
+  connection where $f$ fails, allows every answer of $\kw{runWith}_f$ to a program
+  that does not read one stream both by lines and by chunks, and the open
+  streams stay the same in both. \leanref{\nm{served\_follows} \ele{TracePure}{102}}
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(1) The rule runs the same step function and compares; the comparison is
+reflexive. (2) By cases on the operation, with the invariant that both states
+have the same streams with the same bytes left. A line that is cut off is a
+prefix of the bytes, and decoding the bytes of a string gives the string.
+\end{proof}
+So a program tested with a pure handler sees only answers that the real one may
+give, if the real one passes its tests. The other repairs are now small functions
+with their property proved, which the runtime calls: $\kw{join}$ goes on only past
+a fiber that is not in the table of running fibers
+\leanref{\nm{look\_over} \ele{Runtime}{187}}, a failure is never
+reported by an operation whose fiber was interrupted
+\leanref{\nm{report\_interrupted} \ele{Interrupt}{118}}, and a
+temporary file is inside the root under a name of its own (\cref{prop:tmp}). That
+a table is updated in time, a counter in one step, or a transfer cut when asked, is
+code that runs in $\IO$, and there tests are all there is.
+
+The proof about temporary files brought out a further bug. A link out of the root
+to a directory with a link back in passed the check, since what it leads to is
+inside; a $\kw{write}$ there replaced a file outside the root. No test had
+tried it. The directory is now checked as well, and the build tries it.
+
+Preparing the proof of \cref{thm:sched} found three more, in the pure scheduler. It
+ran a fiber's finalizers in the fiber itself. A second interruption of a fiber
+whose finalizer was already running dropped that finalizer and stopped what it had
+started; an interruption during a sleep still entered the $\kw{ensuring}$ after it;
+and one before two nested $\kw{ensuring}$s entered only the first. The runtime did
+right in all three, and the random programs had shown none of them. Now each finalizer is a fiber of its own, as in the
+model, and \cref{def:sched} is that scheduler.
+
+\paragraph{What is proved, tested and trusted.}
+\Cref{thm:trace,thm:sched,thm:progress} and \cref{prop:linearize,prop:pure} are proved. That real runs have a
+trace is tested, run by run. The recorder, Lean's tasks, references and stop
+tokens are trusted, and so is that $\kw{linearize}$ keeps each operation between
+its marks, which holds by construction and is not proved. For $\Http$ the check is
+of the client, over libcurl and plain HTTP to a server on the same machine; TLS
+and real networks are outside it. \Cref{thm:sched} is about the scheduler of
+\cref{def:sched}; the one with channels (\cref{sec:chan}) shares its steps, but is
+not covered.
 
 %=============================================================================
 \section{Streaming HTTP}\label{sec:http}
@@ -1468,35 +1970,35 @@ next chunk of its bytes, as the network delivered it, each $\none$ at the
 end, and $\kw{HttpError}$ is a transport failure or a status outside
 $200$--$299$ \ele{Http}{74}. A stream is a resource in the sense of
 \cref{sec:resources}, but it is closed by the folds that read it rather than
-by a scope: $\kw{foldOpen}(s, a, f, n)$ \ele{Http}{182} reads at most $n$
+by a scope: $\kw{foldOpen}(s, a, f, n)$ \ele{Http}{200} reads at most $n$
 lines, folding each into $a$ with $f$, which may stop early, and closes $s$
 on every path out (end of body, early stop, failure, or fuel). Fuel keeps
 the fold structurally recursive, as it does the scheduler; the default is a
-million lines. $\kw{foldLines}$ \ele{Http}{225} opens a request and folds
-its body; $\kw{foldOpenChunks}$ and $\kw{foldChunks}$ \ele{Http}{199},
-\ele{Http}{216} do the same with $\kw{read}$, for bodies that are not lines.
+million lines. $\kw{foldLines}$ \ele{Http}{235} opens a request and folds
+its body; $\kw{foldOpenChunks}$ and $\kw{foldChunks}$ \ele{Http}{209},
+\ele{Http}{226} do the same with $\kw{read}$, for bodies that are not lines.
 
 \paragraph{Two handlers.}
-The pure handler $\kw{runWith}_f$ \ele{Http}{280} answers every request with
+The pure handler $\kw{runWith}_f$ \ele{Http}{326} answers every request with
 a function $f$ from requests to responses, and serves a stream as the lines
 of $f$'s body, one per $\kw{next}$, and one line with its line ending per
 $\kw{read}$, so a test sees a body in several chunks; its state is the set
 of open streams, so a test can check that a stream was closed. The real
-handler \ele{Http}{524} is written over a \emph{transport} \ele{Http}{326},
+handler \ele{Http}{582} is written over a \emph{transport} \ele{Http}{357},
 a function from a request to a raw response: status, headers, an action
 that gives the next chunk of the body, and one that stops the transfer
-\ele{Http}{316}. $\kw{close}$ stops the transfer if it is still running, so
+\ele{Http}{347}. $\kw{close}$ stops the transfer if it is still running, so
 an early stop does not read the rest of a long answer, and $\kw{send}$ is a
 stream read to the end. A request may carry a time limit
-\ele{Http}{41}, which the transport enforces: the cooperative timeout of
-\cref{sec:time} cannot stop a blocked request, but the request can stop
-itself.
+\ele{Http}{41}, which the transport enforces, for programs without fibers;
+in a fiber, $\kw{Async.timeout}$ interrupts the request
+(\cref{sec:interrupt}).
 
 \paragraph{The native transport.}
 Lean's standard library has an HTTP server but no HTTP client and no TLS.
 The first executor ran the \texttt{curl} command for each request; Ele now
-binds libcurl directly, in about $360$ lines of C over libcurl's multi
-interface \cfile{1}, declared to Lean in \ele{Curl}{1} and used by \ele{Http}{340}. Two choices keep the binding small.
+binds libcurl directly, in about $370$ lines of C over libcurl's multi
+interface \cfile{1}, declared to Lean in \ele{Curl}{1} and used by \ele{Http}{371}. Two choices keep the binding small.
 First, libcurl is loaded at run time with \texttt{dlopen}, so building Ele
 needs no curl headers and no link flags, and the Lean toolchain's linker
 never meets the system's libcurl; the few entry points and option numbers
@@ -1508,8 +2010,8 @@ reads is not read from the network either, and at most one write
 callback's worth of body is buffered. Headers, and the API keys in them,
 stay in the process's memory, where the \texttt{curl} command needed them
 in a temporary file. The command remains as a second transport
-\ele{Http}{375}, used where libcurl cannot be loaded or when
-\texttt{ELE\_HTTP=cli} asks for it \ele{Http}{427}; both are transports
+\ele{Http}{406}, used where libcurl cannot be loaded or when
+\texttt{ELE\_HTTP=cli} asks for it \ele{Http}{463}; both are transports
 under the same executor, so no program changes, and continuous integration
 runs $\lambda$-RLM over each.
 
@@ -1567,15 +2069,21 @@ so a bad byte costs one odd character rather than the line.
 \paragraph{Streams in scopes.}
 A fold closes its stream on every path out of the fold, but not when the
 whole block around it is abandoned, as a timeout abandons it. So
-$\kw{openScoped}$ \ele{Http}{237} opens a stream and registers its
+$\kw{openScoped}$ \ele{Http}{247} opens a stream and registers its
 $\kw{close}$ with the enclosing scope (\cref{thm:ensureAll}); closing twice
 is harmless, since the second close finds nothing open. At the $\IO$ edge,
-$\kw{withStreams}$ \ele{Http}{469} runs a program with a fresh set of
+$\kw{withStreams}$ \ele{Http}{505} runs a program with a fresh set of
 streams and closes any left open, also when the program throws, and
-$\kw{openCount}$ \ele{Http}{458} counts the open ones. A check in continuous
+$\kw{openCount}$ \ele{Http}{494} counts the open ones. A check in continuous
 integration, \texttt{ele-ai leak-check}, reads an endless event stream under
 a timeout twice: scoped, no stream is open after the run; unscoped, one is,
 until $\kw{withStreams}$ closes it, and no transfer is left running.
+A stream whose fiber may be interrupted is closed by a finalizer:
+$\kw{foldLinesEnsured}$ \ele{Http}{264} is $\kw{foldLines}$ with $\kw{close}$
+under $\kw{ensuring}$. The same check runs it under $\kw{Async.timeout}$
+against a server that streams without end, one that falls silent in the
+middle, and one that accepts the request and never answers; over libcurl and
+over the \texttt{curl} command, each ends at its deadline with no stream open.
 
 \paragraph{What to retry.}
 A status error carries the response headers. $\kw{Http.classify}$
@@ -1592,7 +2100,7 @@ empty line; \texttt{data} lines accumulate, \texttt{event} and \texttt{id}
 set the event's type and identifier, and lines that begin with a colon are
 comments. $\kw{Sse.feed}$ \ele{Sse}{40} is the parser's step function, from
 a state and a line to a state and possibly a completed event, and
-$\kw{foldSse}$ \ele{Sse}{92} folds $\kw{feed}$ over $\kw{foldLines}$, so that
+$\kw{foldSse}$ \ele{Sse}{111} folds $\kw{feed}$ over $\kw{foldLines}$, so that
 a program folds events as they arrive.
 
 \begin{proposition}[Comments \ele{Sse}{77}]\label{prop:sse}
@@ -1681,29 +2189,53 @@ $\kw{resolve}([\,], \text{the segments of } p \text{ split at } \texttt{/})$.
 So a leading \texttt{/} names the root, and a \texttt{..} at the root is
 refused, not clamped: \texttt{a/../../x} is an error rather than
 \texttt{x}. A segment is \emph{safe} if it is not empty, \texttt{.} or
-\texttt{..}.
+\texttt{..}, and has no \texttt{/} in it.
 
 \begin{theorem}[Normalizing never leaves the jail]\label{thm:normalize}
 If $\kw{normalize}(p) = \some\,\mathit{segs}$, every segment of
 $\mathit{segs}$ is safe; so $\mathit{segs}$ joined under any root names
 something under it.
-\leanref{\nm{normalize\_safe} \ele{Files}{137}}
+\leanref{\nm{normalize\_safe} \ele{Files}{160}}
 \end{theorem}
 \begin{proof}
 By induction on the segments still to read, generalizing the stack, with the
 invariant that every segment on the stack is safe (\nm{resolve\_safe}
-\ele{Files}{107}). At the end the result is the reversed stack. A skipped
+\ele{Files}{129}). At the end the result is the reversed stack. A skipped
 segment and a pop keep the invariant; a pushed segment is neither empty nor
-\texttt{.} (the first test failed) nor \texttt{..} (the second did). The
-stack starts empty.
+\texttt{.} (the first test failed) nor \texttt{..} (the second did), and what is
+between two separators has no separator in it. The stack starts empty.
 \end{proof}
 
 Text is not the whole story: a symbolic link inside the root may point
-anywhere. The real handler $\kw{Files.io}\,r$ \ele{Files}{326} therefore
+anywhere. The real handler $\kw{Files.io}\,r$ \ele{Files}{523} therefore
 also resolves the deepest existing part of the joined path through links,
-and refuses the operation if that lands outside the resolved root
-\ele{Files}{271}; writes are atomic, a temporary file and then a rename.
-The build runs a traversal suite against it in a temporary directory:
+and of its directory, and refuses the operation if either lands outside the
+resolved root \ele{Files}{404}. Writes are atomic, a temporary file and then a rename
+\ele{Files}{491}. The temporary file is not shown by $\kw{list}$, and is removed if
+the write fails.
+
+The handler makes every path it uses, the temporary ones too, from a
+\emph{place}: a list of safe segments, with the proof that they are safe
+\ele{Files}{354}. So a path that climbs out cannot be written down.
+\begin{proposition}[Temporary files]\label{prop:tmp}
+Let $q$ be the place of a temporary file for a place $p$ under the root $r$.
+\begin{enumerate}
+\item $q$ is in the directory of $p$, and its path is $r$, the way to that
+  directory, \texttt{/} and its name. The root itself has no such $q$.
+  \leanref{\nm{beside\_dir} \ele{Files}{384}, \nm{path\_beside}
+  \ele{Files}{392}}
+\item If the files for write $n$ of process $a$ and write $n'$ of process $a'$
+  have the same name, then $a = a'$ and $n = n'$.
+  \leanref{\nm{tmpLabel\_inj} \ele{Files}{464}}
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(1) By definition of $q$: the last segment of $p$ is replaced by the name. (2) The
+name is a prefix, $a$, $n$ and a random number, with dashes between; decimal
+digits have no dash, so the parts can be read back.
+\end{proof}
+
+The build tries to climb out of a root in a temporary directory:
 \texttt{../outside.txt}, \texttt{a/../../outside.txt}, a link out of the
 root and the link itself, and a NUL are refused, while \texttt{/inside.txt}
 and \texttt{./sub/../inside.txt} are read; a write through \texttt{..} is
@@ -1714,12 +2246,15 @@ calls. The jail is a guard against an agent's mistakes, not against a
 hostile local user.
 
 \paragraph{The model.}
-$\kw{runMemory}$ \ele{Files}{233} keeps files and directories in a list, by
-normalized path, and the laws are about it: a program that writes $t$ to a
-path inside the root and then reads it gets $t$
-\leanref{\nm{runMemory\_write\_read} \ele{Files}{257}}, and a write to a path
+$\kw{runMemory}$ \ele{Files}{296} keeps files and directories in a list, by
+normalized path, and the laws are about it. An operation fails where it does on a
+disk: a file is written only into a directory that exists, and a directory is not
+read, written or removed as a file \ele{Files}{250}; the real handler is tested
+against this step function (\cref{sec:trace}). A program that writes $t$ to a
+path, is told that it worked, and then reads it gets $t$
+\leanref{\nm{runMemory\_write\_read} \ele{Files}{326}}, and a write to a path
 that leaves the root is refused and changes nothing
-\leanref{\nm{step\_write\_outside} \ele{Files}{264}}. Both are by the
+\leanref{\nm{step\_write\_outside} \ele{Files}{333}}. Both are by the
 $\beta$-law of the stateful handler and computation on the step function.
 \texttt{ele-ai mcp-files} serves the four tools \texttt{read\_file},
 \texttt{write\_file}, \texttt{list\_dir} and \texttt{make\_dir} over MCP,
@@ -1763,7 +2298,7 @@ and model by a $\kw{Config}$ program (\cite{eleai-paper}), so the choice is test
 over fixed settings.
 
 %=============================================================================
-\section{Fault injection}\label{sec:faults}
+\section{Fault injection and property tests}\label{sec:faults}
 %=============================================================================
 
 Retries, timeouts and cleanup should be exercised on purpose. A $\kw{Faults}$
@@ -1780,8 +2315,7 @@ goes through unchanged, after the two draws
 \leanref{\nm{faulty\_none\_send} \ele{Faults}{91}}.
 
 $\kw{Faults.sweep}$ \ele{Faults}{52} runs a seeded check over many seeds and
-lists those that fail: a small stand-in for property-based testing, with no
-dependency. In the model library's tests, $50$ seeded runs at $30\%$
+lists those that fail, with no dependency. In the model library's tests, $50$ seeded runs at $30\%$
 injected failures with five retries all answer, while with no retries $15$
 of $50$ fail; transport failures are retried too; at $100\%$ the $503$
 surfaces once the retries run out; and a stream cut part way is an error,
@@ -1792,9 +2326,72 @@ fibers, and the command-line tools turn it on with \texttt{ELE\_FAULTS}
 $\lambda$-RLM at $30\%$ injected failures against a fake model server, each
 of which must find its answer and leave no transfer running.
 
-One finding: a stream cut after some of a model's answer has been passed on
-is not retried, since that text has already reached the program; a cut
-before the first piece could be.
+\subsection{Random programs}\label{sec:props}
+
+Most of the theorems above are about single steps, single operations or worked
+examples, and \cref{thm:trace} is about traces that replay. Statements about
+every run of every program, on the scheduler or on threads, are
+tested, with Plausible \cite{plausible}, Lean's port of the QuickCheck
+idea \cite{quickcheck}, in a package of their own, so that Ele keeps no
+dependency. The main input is a random concurrent program, a tree of
+eight constructs: say something, sleep, yield, fail, one thing after another,
+fork, a timeout, and a finalizer. It is interpreted in Ele, logs what
+happened when, and a program that breaks a property is shrunk to a small one.
+\begin{itemize}
+\item \emph{Any program} finishes; every finalizer whose block was entered runs
+  exactly once, after those of the blocks inside it; time never goes back; once a timeout has given up, nothing
+  under it happens any more, except finalizers; and every timeout ends by its
+  deadline (these finalizers take no time).
+\item \emph{One timeout} over a list of sleeps says exactly what adding up the
+  sleeps predicts, at the times it predicts.
+\item $\kw{collectAll}$ answers in order, in the time of its slowest child, or
+  with its first failure. Channels of any capacity deliver every value once,
+  each producer's in order.
+\item At most $k$ fibers hold a semaphore of $k$ permits, no permit is lost to
+  a timeout, and the wait for one is cut at the deadline.
+\item $\kw{retry}$ makes the attempts and waits of its schedule, and the rate
+  limiter keeps \cref{thm:gcra}'s bound in every window.
+\item Lines do not depend on where a body is cut, also inside a character;
+  Server-Sent Events survive being written and read; normalizing a path twice
+  is normalizing it once.
+\item \emph{The runtime agrees with the model}: the same random programs run on
+  real threads. Those without timeouts must say what they say on the scheduler, in some
+  order, and
+  those with them, whose races real time decides, must keep the rules on
+  finalizers and silence.
+\item \emph{Real runs replay}: the trace of each such run is accepted by
+  \cref{def:replay} to its end, and broken copies of it are refused.
+\item \emph{Real handlers follow their rules.} A second kind of random program has
+  up to five fibers, each under a timeout, that share channels of several
+  capacities, a semaphore, a rate limiter, a counter and a few files, with the
+  real handlers and a real directory. What they did must have an order that the
+  model allows, and the files left on the disk must be the model's. Five handlers
+  broken on purpose, a counter that reads and then writes, a sleep that is too
+  short, a $\kw{recv}$ that loses its value when stopped, a write in two steps and
+  a channel without its bound, must each be refused within $2{,}000$ programs; in
+  our runs it took at most $477$.
+\item \emph{The network code follows its rule.} Programs of the same shape send
+  requests, retry them and read streams, over libcurl, from a small server in the
+  same process that refuses, stalls and breaks off for paths the rule knows, with
+  or without injected faults. No stream may be left open at the end. Five more
+  broken handlers must be refused: a body that breaks off and passes for whole,
+  chunks decoded one by one so that a character is cut, a request without its
+  headers, a stream that is not closed, and an answer whose status is ignored.
+\end{itemize}
+A run with $10{,}000$ inputs for each property, $2{,}000$ programs on threads and
+$2{,}000$ more replayed passes in about $50$ seconds, and $6{,}000$ programs on
+the real handlers passed, none left undecided by the search. Three soaks of eight
+minutes ran $16{,}400$ programs against the server, also with none refused or
+undecided, and the process did not grow. To see that the properties can fail, we planted
+bugs: a timer that does not yield, a permit whose finalizer is registered a
+step late, and a stopped fiber left waiting on its channel are each caught
+with a small counterexample; an $\kw{interrupt}$ that forgets descendants, and a
+runtime that does not look at the token, already break Ele's own examples.
+Continuous integration checks $2{,}000$ inputs of each, $300$ programs on
+threads, $300$ replayed traces, $300$ programs on the real handlers and $300$
+against the server for every change. A weekly soak repeats rounds with new seeds in one
+process, which must not grow in open files, threads or memory, and runs
+$\lambda$-RLM under injected faults with a new seed each time.
 
 %=============================================================================
 \section{Libraries built on Ele}\label{sec:built}
@@ -1847,7 +2444,9 @@ automatically found proofs of membership in a dependently typed language.
 Koka \cite{koka} and Effekt \cite{effekt} have effect rows or capabilities in
 the language, with inference; Kyo \cite{kyo} and Effect-TS \cite{effect-ts}
 recover similar ergonomics in a library through intersection and union
-types. Ele obtains handling anywhere in the row from type-class resolution,
+types. Ele takes its application stack from Kyo and the idea of its rows from
+Koka. Koka's rows are inferred and equal up to reordering; Ele's are lists,
+and it obtains handling anywhere in the row from type-class resolution,
 at the price of ordered rows and explicit lifting.
 
 \paragraph{Scoped and higher-order effects.}
@@ -1868,8 +2467,11 @@ and fuel, so that every statement is decided by computation, and leaves
 non-termination to the runtime. ZIO \cite{zio} and Kyo implement fibers on
 the JVM; cats-effect \cite{cats-effect} grounds them in type classes with
 laws, which are checked by property-based tests \cite{cats-effect}; Ele
-states the corresponding laws as theorems, checked whenever the code is
-built. Its schedules, retries, semaphores, configuration and layers follow
+states what it can of the corresponding laws as theorems, checked whenever the
+code is built, and tests the rest the same way (\cref{sec:props}). Its
+finalizers that cannot be interrupted, and a $\kw{join}$ that waits for them,
+follow ZIO and cats-effect, which let a program mark any region
+uninterruptible; Ele has only the finalizer and the step before it. Its schedules, retries, semaphores, configuration and layers follow
 ZIO's \cite{zio}, and its rate limiter is the generic cell rate algorithm of
 ATM traffic management \cite{gcra}, whose spacing guarantee is here a
 theorem about the code that runs.
@@ -1884,26 +2486,25 @@ theorem about the code that runs.
   $\kw{collectAll}$ behaviours on examples. General statements need facts
   relating removal evidence across rows, and an equivalence of programs up
   to scheduling.
-\item \textbf{Laws that are tested, not proved.} That no fiber performs an
-  effect after its interruption is acknowledged, that $\kw{collectAll}$ of
+\item \textbf{Laws that are tested, not proved.} That a timeout ends by its
+  deadline, that $\kw{collectAll}$ of
   $n$ fibers returns $n$ results or the first failure, that a semaphore of
   $k$ permits admits at most $k$, and that $\kw{RateLimiter.limited}$ starts
-  its computations on the schedule of \cref{thm:gcra}, hold in the tests.
-  Stating them needs a trace semantics of the scheduler, a list of the
-  effects each fiber performed, in order.
-\item \textbf{Fairness.} Under the round-robin scheduler, every ready fiber
-  should eventually run, given enough fuel. This is not yet proved: it needs a
-  measure on configurations.
-\item \textbf{Adequacy of the runtime.} The runtime should agree with the
-  model for programs without races on shared state. This is the main gap:
-  the proofs are about the pure handlers, and nothing yet ties them to
-  threads, network transfers and the real clock. The C binding to libcurl
-  is trusted code, as the runtime is.
-\item \textbf{Timeouts and cancellation.} Timeouts are cooperative. A true
-  race, which cancels a blocked fiber and so stops a transfer part way,
-  needs a $\kw{joinAny}$ and streams registered with their fiber; the same
-  race would give hedged requests. Interruption has no uninterruptible
-  regions for release code yet.
+  its computations on the schedule of \cref{thm:gcra}, hold on random programs
+  and in tests (\cref{sec:props}). They can now be stated on the traces of
+  \cref{sec:trace}, whose laws hold for the scheduler of \cref{def:sched} by
+  \cref{thm:sched}. The same is to be proved for the scheduler with channels, on
+  which semaphores run.
+\item \textbf{Adequacy of the runtime.} Real runs are checked against the
+  model one at a time (\cref{sec:trace}); that every run of the runtime
+  replays is not proved, and cannot be inside Lean without a model of its tasks
+  and references. The C binding to libcurl is C: the tests exercise it, and no
+  theorem is about it.
+\item \textbf{Cancellation.} An operation under $\kw{Sys}$ that never looks at
+  its stop token delays an interruption until it is done, and a program
+  cannot mark a region of its own as uninterruptible, only a finalizer. A
+  race that takes the first of several results, as hedged requests need, is
+  not yet built; $\kw{Async.timeout}$ shows its shape.
 \item \textbf{Ergonomics.} Rows are ordered, widening is explicit, and some
   handlers need their effect's type named ($\run_\varepsilon$,
   $\run^{\Chan}_\tau$) where nothing else determines it. The result slots
@@ -1914,13 +2515,9 @@ theorem about the code that runs.
   stay about the reference model.
 \item \textbf{HTTP.} The Spotify client has not yet been run against the
   real API. The line decoder is checked against its proved model, not proved
-  equal to it. A stream cut before its first piece of text is not yet
-  retried. A request body is text, so multipart uploads (audio to be
+  equal to it. A request body is text, so multipart uploads (audio to be
   transcribed, say) cannot be sent yet. The limitations of the libraries
   built on Ele are in their own papers.
-\item \textbf{Testing.} Seeded sweeps stand in for property-based tests;
-  Plausible would add generators and shrinking at the cost of a dependency.
-  The soak in continuous integration is ten short runs, not hours.
 \end{itemize}
 
 \appendix
@@ -1934,7 +2531,7 @@ reported by \texttt{\#print axioms}: \textsf{p} is \nm{propext}, \textsf{q}
 (through the tactics \nm{simp} and \nm{omega} on decidable propositions); a
 dash means none.
 
-\begin{center}\small\setlength\tabcolsep{4pt}
+\begin{center}\small\setlength\tabcolsep{3pt}
 \begin{tabular}{@{}lll@{\qquad}lll@{}}
 \toprule
 Result & Lean & Ax. & Result & Lean & Ax.\\
@@ -1944,8 +2541,8 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:beta} & \nm{handle\_send\_bind} & pq & \ref{thm:resource}(3) & \nm{acquireRelease\_fail} & pq\\
 \ref{thm:beta} & \nm{handleS\_send\_bind} & pq & \ref{thm:resource}(4) & \nm{acquireRelease\_acquire\_fail} & q\\
 \ref{thm:fusion} & \nm{handle\_bind} & pq & \ref{thm:scope}(1--3) & \nm{run\_ensure\_\{pure,fail,ensure\}} & pq\\
-\ref{thm:commute} & \nm{handle\_bind\_ret} & pq & \S\ref{sec:concurrency} & \nm{Async.run\_zero}, \nm{run\_pure} & --\\
-\ref{thm:abort}(1) & \nm{fail\_bind} & q & \S\ref{sec:concurrency} & \nm{run\_yield\_bind}, \nm{run\_awaitAll\_bind} & p\\
+\ref{thm:commute} & \nm{handle\_bind\_ret} & pq & \S\ref{sec:concurrency} & \nm{Async.run\_zero}, \nm{run\_pure} & p\\
+\ref{thm:abort}(1) & \nm{fail\_bind} & q & \S\ref{sec:concurrency} & \nm{run\_yield\_bind}, \nm{run\_awaitAll\_bind} & p, pcq\\
 \ref{thm:abort}(2) & \nm{run\_fail\_bind} & q & \S\ref{sec:chan} & \nm{run\_make\_recv}, \nm{run\_send\_recv} & p\\
 \ref{thm:abort}(2) & \nm{Abort.run\_pure} & -- & \ref{thm:memory} & \nm{counter\_shared}, \nm{counter\_copied} & p\\
 \ref{thm:abort}(3) & \nm{recover\_fail} & q & examples & 10 further theorems by \texttt{rfl} & p\\
@@ -1964,11 +2561,43 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:normalize} & \nm{normalize\_safe} & pcq & \S\ref{sec:files} & \nm{runMemory\_write\_read} & pcq\\
 \S\ref{sec:files} & \nm{step\_write\_outside} & pcq & \S\ref{sec:config} & \nm{runWith\_get\_bind} & pcq\\
 \S\ref{sec:config} & \nm{provide\_succeed} & -- & \S\ref{sec:config} & \nm{provide\_fail} & q\\
+\ref{thm:interrupt}(1) & \nm{interrupt\_stops} & pq & \ref{thm:interrupt}(2) & \nm{stopped\_ensuring} & pq\\
+\S\ref{sec:concurrency} & \nm{run\_sleep\_bind} & pcq & \S\ref{sec:interrupt} & 13 timeout theorems by \texttt{rfl} & p\\
 \S\ref{sec:faults} & \nm{faulty\_none\_send} & pq & \ref{thm:lines}(1,2) & \nm{feed\_append}, \nm{feed\_chunks} & pq\\
 \ref{thm:lines}(3) & \nm{feed\_lossless} & p & \ref{thm:lines}(4) & \nm{feed\_no\_lf} & pq\\
+\ref{thm:trace}(1) & \nm{finalizers\_once} & pcq & \ref{thm:trace}(2) & \nm{finalizers\_inside\_out} & pcq\\
+\ref{thm:trace}(3) & \nm{final\_completes} & pcq & \ref{thm:trace}(4) & \nm{interrupt\_quiet} & pcq\\
+\ref{thm:trace}(5) & \nm{joined\_ended} & pq & \ref{thm:trace}(5) & \nm{ended\_children}, \nm{ended\_silent} & pcq\\
+\ref{thm:trace}(6) & \nm{sleep\_long} & pcq & \ref{prop:linearize} & \nm{linearize\_replays} & pq\\
+\ref{prop:tmp}(1) & \nm{beside\_dir}, \nm{path\_beside} & pcq & \ref{prop:tmp}(2) & \nm{tmpLabel\_inj} & pcq\\
+\ref{prop:pure}(1) & \nm{memory\_follows} & pcq & \ref{prop:pure}(2) & \nm{served\_follows} & pcq\\
+\S\ref{sec:trace} & \nm{look\_over} & pcq & \S\ref{sec:trace} & \nm{report\_interrupted} & p\\
+\ref{thm:sched} & \nm{traced\_replays}, \nm{\dots\_finalizers\_once} & pcq & \S\ref{sec:trace} & \nm{traced\_run} & p\\
+\ref{thm:progress}(1) & \nm{traced\_ends}, \nm{traced\_result} & pcq & \ref{thm:progress}(2,3) & \nm{pass\_none}, \nm{turn} & pq\\
 \bottomrule
 \end{tabular}
 \end{center}
+
+%=============================================================================
+\section*{Tool and computational resource disclosure}
+%=============================================================================
+
+\paragraph{Proof checking.} The code is in the ettuge repository, under
+\texttt{src/main/lean/ele}, in core Lean~4.36.0 \cite{lean4} with no Mathlib.
+CI builds the package, which checks the proofs and fails if any of them does.
+The proofs in this paper are prose renderings of those Lean proofs and are
+\emph{not} themselves machine-checked; each links to its source line. The
+paper is typeset with pdf\LaTeX.
+
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through
+Claude Code, were used extensively: the Lean development, its tests and this
+paper were written in sessions with Claude at the author's direction, and the
+commits record this with \texttt{Co-Authored-By} trailers. What Lean checks is
+checked; the prose is not.
+The author takes responsibility for the paper's content. In line with arXiv's
+policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
+belong to humans \cite{tao26}, the AI system is acknowledged here rather than
+listed as an author.
 
 \begin{thebibliography}{99}\small
 
@@ -1976,9 +2605,17 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \newblock Containers: constructing strictly positive types.
 \newblock \emph{Theoretical Computer Science} 342(1), 2005.
 
+\bibitem{arxivpolicy} arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+
 \bibitem{hefty} C.~Bach Poulsen, C.~van der Rest.
 \newblock Hefty algebras: modular elaboration of higher-order algebraic effects.
 \newblock \emph{POPL}, 2023.
+
+\bibitem{multiset} N.~Dershowitz, Z.~Manna.
+\newblock Proving termination with multiset orderings.
+\newblock \emph{Communications of the ACM} 22(8), 1979.
 
 \bibitem{effekt} J.~I.~Brachth\"auser, P.~Schuster, K.~Ostermann.
 \newblock Effects as capabilities: effect handlers and lightweight effect polymorphism.
@@ -2028,6 +2665,14 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \newblock Traffic Management Specification, version 4.0, af-tm-0056.000.
 \newblock 1996.
 
+\bibitem{quickcheck} K.~Claessen, J.~Hughes.
+\newblock QuickCheck: a lightweight tool for random testing of Haskell programs.
+\newblock \emph{ICFP}, 2000.
+
+\bibitem{plausible} Lean community.
+\newblock Plausible: a property testing framework for Lean 4.
+\newblock \url{https://github.com/leanprover-community/plausible}.
+
 \bibitem{plotkin-power} G.~Plotkin, J.~Power.
 \newblock Algebraic operations and generic effects.
 \newblock \emph{Applied Categorical Structures} 11, 2003.
@@ -2066,9 +2711,22 @@ machine-checked termination and leaf bound, on an effect system.
 \newblock Data types \`a la carte.
 \newblock \emph{Journal of Functional Programming} 18(4), 2008.
 
+\bibitem{tao26} T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
+
 \bibitem{wu-scope} N.~Wu, T.~Schrijvers, R.~Hinze.
 \newblock Effect handlers in scope.
 \newblock \emph{Haskell Symposium}, 2014.
+
+\bibitem{linearizability} M.~P.~Herlihy, J.~M.~Wing.
+\newblock Linearizability: a correctness condition for concurrent objects.
+\newblock \emph{ACM Transactions on Programming Languages and Systems} 12(3), 1990.
+
+\bibitem{wing-gong} J.~M.~Wing, C.~Gong.
+\newblock Testing and verifying concurrent objects.
+\newblock \emph{Journal of Parallel and Distributed Computing} 17(1--2), 1993.
 
 \bibitem{itrees} L.~Xia, Y.~Zakowski, P.~He, C.-K.~Hur, G.~Malecha, B.~C.~Pierce, S.~Zdancewic.
 \newblock Interaction trees: representing recursive and impure programs in Coq.

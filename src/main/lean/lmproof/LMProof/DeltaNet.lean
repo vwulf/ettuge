@@ -23,125 +23,30 @@ that respects them and distributes over `+`), steps compose,
 every chunk's prefix maps and total map need only that chunk's steps (in
 parallel, on hardware), and only the totals are carried from chunk to chunk.
 `chunked_eq` proves its states are exactly the step-by-step recurrence's
-(`seqScan`). Core Lean, no Mathlib. On `Float` the regrouping changes the
+(`seqScan`), and `net_chunked` the same for a whole network. The proofs are in
+`LMProof.Compose`, shared with Mamba. Core Lean, no Mathlib. On `Float` the regrouping changes the
 rounding, so there it is tested: on integer matrices exactly, and on the model
 against the recurrence.
 -/
 
 namespace LMProof.DeltaNet
 
-/-- `R` acts on states `M`: matrices on matrices, here. -/
-class Act (R M : Type) where
-  act : R → M → M
-
-/-- The laws `chunked_eq` needs: `R`'s product is associative, the action
-respects it, and distributes over `+`, which is associative. Square matrices
-acting on `dk × dv` matrices over any semiring satisfy them. -/
-class Lawful (R M : Type) [Mul R] [Add M] [Act R M] : Prop where
-  mul_assoc : ∀ a b c : R, a * b * c = a * (b * c)
-  act_mul : ∀ (a b : R) (h : M), Act.act (a * b) h = Act.act a (Act.act b h)
-  act_add : ∀ (a : R) (h k : M), Act.act a (h + k) = Act.act a h + Act.act a k
-  add_assoc : ∀ h k l : M, h + k + l = h + (k + l)
-
-section Defs
-
-variable {R M : Type} [Mul R] [Add M] [Act R M]
-
-/-- A step `h ↦ A h + B`. -/
-def apply (s : R × M) (h : M) : M := Act.act s.1 h + s.2
-
-/-- `s`, then `t`. -/
-def comb (s t : R × M) : R × M := (t.1 * s.1, Act.act t.1 s.2 + t.2)
-
-/-- The states of the recurrence from `h`, one per step. -/
-def seqScan (h : M) : List (R × M) → List M
-  | [] => []
-  | s :: l => apply s h :: seqScan (apply s h) l
-
-/-- Each step composed onto the ones before it, from `s`: the map from the
-chunk's starting state to each state in it. -/
-def prefixesFrom (s : R × M) : List (R × M) → List (R × M)
-  | [] => []
-  | t :: l => comb s t :: prefixesFrom (comb s t) l
-
-def prefixes : List (R × M) → List (R × M)
-  | [] => []
-  | s :: l => s :: prefixesFrom s l
-
-/-- A nonempty chunk's total: all its steps composed. -/
-def total (s : R × M) (l : List (R × M)) : R × M := l.foldl comb s
-
-/-- **The chunked form.** Chunks of `k + 1` steps: inside each, the prefix maps
-applied to the state the chunk starts from; the next chunk starts from the
-chunk's total applied to that state. -/
-def chunked (k : Nat) (h : M) : List (R × M) → List M
-  | [] => []
-  | s :: l =>
-    let c := (s :: l).take (k + 1)
-    let rest := l.drop k
-    (prefixes c).map (apply · h) ++
-      chunked k (apply (total (c.headD s) c.tail) h) rest
-termination_by l => l.length
-decreasing_by simp only [List.length_drop, List.length_cons]; omega
-
-end Defs
+open LMProof.Compose
 
 section Proofs
 
 variable {R M : Type} [Mul R] [Add M] [Act R M] [Lawful R M]
 
-theorem apply_comb (s t : R × M) (h : M) : apply (comb s t) h = apply t (apply s h) := by
-  simp only [apply, comb, Lawful.act_mul, Lawful.act_add]
-  exact (Lawful.add_assoc (R := R) _ _ _).symm
+/-- **The chunked form equals the recurrent form**: `Compose.chunked_eq`. -/
+theorem chunked_eq (k : Nat) (h : M) (l : List (R × M)) : chunked k h l = seqScan h l :=
+  Compose.chunked_eq k h l
 
-theorem comb_assoc (s t u : R × M) : comb (comb s t) u = comb s (comb t u) := by
-  simp only [comb, Lawful.act_mul, Lawful.act_add]
-  exact Prod.ext (Lawful.mul_assoc (M := M) _ _ _).symm (Lawful.add_assoc (R := R) _ _ _)
-
-theorem prefixesFrom_states (s : R × M) (h : M) :
-    ∀ l : List (R × M), (prefixesFrom s l).map (apply · h) = seqScan (apply s h) l
-  | [] => rfl
-  | t :: l => by
-    simp only [prefixesFrom, seqScan, List.map_cons, apply_comb]
-    rw [prefixesFrom_states (comb s t) h l, apply_comb]
-
-theorem prefixes_states (h : M) (l : List (R × M)) : (prefixes l).map (apply · h) = seqScan h l := by
-  cases l with
-  | nil => rfl
-  | cons s l => simp only [prefixes, seqScan, List.map_cons, prefixesFrom_states]
-
-/-- The state after the last step of `seqScan`, or `h` for none. -/
-theorem apply_total (s : R × M) (h : M) :
-    ∀ l : List (R × M), apply (total s l) h = (seqScan h (s :: l)).getLastD h
-  | [] => by simp [total, seqScan]
-  | t :: l => by
-    have ih := apply_total (comb s t) h l
-    simp only [total, List.foldl_cons] at ih ⊢
-    rw [ih]
-    simp only [seqScan, apply_comb]
-    cases l <;> simp [seqScan, List.getLastD]
-
-omit [Mul R] [Lawful R M] in
-theorem seqScan_append (h : M) :
-    ∀ a b : List (R × M), seqScan h (a ++ b) = seqScan h a ++ seqScan ((seqScan h a).getLastD h) b
-  | [], b => rfl
-  | s :: a, b => by
-    simp only [List.cons_append, seqScan]
-    rw [seqScan_append (apply s h) a b]
-    cases a <;> simp [seqScan, List.getLastD]
-
-/-- **The chunked form equals the recurrent form.** -/
-theorem chunked_eq (k : Nat) (h : M) : ∀ l : List (R × M), chunked k h l = seqScan h l
-  | [] => by simp [chunked, seqScan]
-  | s :: l => by
-    rw [chunked]
-    simp only [List.take_succ_cons, List.headD_cons, List.tail_cons]
-    rw [prefixes_states, chunked_eq k _ (l.drop k), apply_total]
-    have hs : s :: l = (s :: l.take k) ++ l.drop k := by simp
-    conv => rhs; rw [hs]
-    rw [seqScan_append]
-termination_by l => l.length
-decreasing_by simp only [List.length_drop, List.length_cons]; omega
+/-- **A whole network, of any depth, is the same function with the chunked rule.** What a
+layer does around the rule is any function, so the softmax-attention layers between
+(which run no rule) are covered. -/
+theorem net_chunked {X I : Type} (k : Nat) (layers : List (ScanBlock X I R M)) (x : X) :
+    stack (ScanBlock.run (chunked k)) layers x = stack (ScanBlock.run seqScan) layers x :=
+  scanNet_eq _ (chunked_eq k) layers x
 
 end Proofs
 

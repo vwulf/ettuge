@@ -177,22 +177,32 @@ def close [Member Http es] (s : StreamId) : Pending es Unit :=
   send Http (.close s)
 
 /-- Read up to `fuel` lines of an open stream, folding each into the state,
-and close it. Stops early when `step` answers `.done`. A transport failure
-part way closes the stream and is returned with the state so far. -/
-def foldOpen [Member Http es] (s : StreamId) (init : σ)
+and close it. Stops early when `step` answers `.done`. Gives the state it
+got to, and the transport failure that ended the stream part way, if one
+did. -/
+def foldOpenTo [Member Http es] (s : StreamId) (init : σ)
     (step : σ → String → Pending es (ForInStep σ)) (fuel : Nat) :
-    Pending es (Except HttpError σ) :=
-  let rec go : Nat → σ → Pending es (Except HttpError σ)
-    | 0, acc => do close s; pure (.ok acc)
+    Pending es (σ × Option HttpError) :=
+  let rec go : Nat → σ → Pending es (σ × Option HttpError)
+    | 0, acc => do close s; pure (acc, none)
     | n + 1, acc => do
       match ← next s with
-      | .error e    => do close s; pure (.error e)
-      | .ok none    => do close s; pure (.ok acc)
+      | .error e    => do close s; pure (acc, some e)
+      | .ok none    => do close s; pure (acc, none)
       | .ok (some line) =>
         match ← step acc line with
-        | .done acc'  => do close s; pure (.ok acc')
+        | .done acc'  => do close s; pure (acc', none)
         | .yield acc' => go n acc'
   go fuel init
+
+/-- `foldOpenTo` for a caller with no use for part of a stream: the final
+state, or the failure. -/
+def foldOpen [Member Http es] (s : StreamId) (init : σ)
+    (step : σ → String → Pending es (ForInStep σ)) (fuel : Nat) :
+    Pending es (Except HttpError σ) := do
+  match ← foldOpenTo s init step fuel with
+  | (acc, none) => pure (.ok acc)
+  | (_, some e) => pure (.error e)
 
 /-- Read up to `fuel` chunks of an open stream, folding each into the state,
 and close it; `foldOpen` for raw bytes. -/
@@ -249,6 +259,15 @@ def foldLinesScoped {fs : List Sig} [Member Http es] [Member (Scope fs) es] [Mem
   | .error e => pure (.error e)
   | .ok o    => foldOpen o.stream init step fuel
 
+/-- `foldLines` for a fiber that may be interrupted, by `Async.timeout` say:
+the stream is closed then too, wherever the fiber was stopped. -/
+def foldLinesEnsured [Member Http es] [Member Async es] (req : Request) (init : σ)
+    (step : σ → String → Pending es (ForInStep σ)) (fuel : Nat := 1000000) :
+    Pending es (Except HttpError σ) :=
+  (send Http (.openStream req)).bind fun
+    | .error e => .pure (.error e)
+    | .ok o    => Async.ensuring (close o.stream) (foldOpen o.stream init step fuel)
+
 /-! ## The pure handler -/
 
 /-- The lines of a body, as a stream reads them: split at line feeds, with a
@@ -260,42 +279,54 @@ def bodyLines (body : String) : List String :=
   | "" :: rest => rest.reverse
   | _ => ls
 
-/-- The first line of a body, with its line ending, and the rest; `none`
-once the body is used up. -/
-def takeLine (body : String) : Option (String × String) :=
-  if body.isEmpty then none
-  else match body.splitOn "\n" with
-    | [l] => some (l, "")
-    | l :: rest => some (l ++ "\n", "\n".intercalate rest)
-    | [] => none
+/-- The text of a line's bytes, without the carriage return that may end it. -/
+def lineText (l : List UInt8) : String :=
+  Lines.decode ⟨(if l.getLast? = some 13 then l.dropLast else l).toArray⟩
 
-/-- A line without its line ending. -/
-def chompLine (l : String) : String :=
-  let l := if l.endsWith "\n" then (l.dropEnd 1).toString else l
-  if l.endsWith "\r" then (l.dropEnd 1).toString else l
+/-- The bytes of the first line and those after its line feed, if there is one. -/
+def cutLine : List UInt8 → Option (List UInt8 × List UInt8)
+  | [] => none
+  | b :: bs => if b = Lines.lf then some ([], bs) else (cutLine bs).map fun (l, rest) => (b :: l, rest)
+
+/-- The state of the pure handler: the next stream's number, and for each open
+stream the bytes not yet read. -/
+structure Served where
+  next  : Nat := 0
+  open_ : List (Nat × List UInt8) := []
+
+/-- `id` has `rest` left. -/
+def Served.put (st : Served) (id : Nat) (rest : List UInt8) : Served :=
+  { st with open_ := (id, rest) :: st.open_.filter (·.1 != id) }
+
+/-- One operation of the pure handler. -/
+def Served.step (f : Request → Except HttpError Response) (st : Served) : (o : Http.Op) → Served × Http.Ret o
+  -- Any status is an answer here, as with `io`; `attempt` checks it.
+  | .send req => (st, f req)
+  | .openStream req => match check (f req) with
+    | .ok resp => ({ next := st.next + 1, open_ := (st.next, resp.body.toUTF8.data.toList) :: st.open_ },
+        .ok { stream := ⟨st.next⟩, status := resp.status, headers := resp.headers })
+    | .error e => (st, .error e)
+  | .next s => match st.open_.lookup s.id with
+    | none | some [] => (st, .ok none)
+    | some (b :: bs) => match cutLine (b :: bs) with
+      | some (l, rest) => (st.put s.id rest, .ok (some (lineText l)))
+      | none => (st.put s.id [], .ok (some (lineText (b :: bs))))
+  | .read s => match st.open_.lookup s.id with
+    | none | some [] => (st, .ok none)
+    | some (b :: bs) => match cutLine (b :: bs) with
+      | some (l, _) => (st.put s.id ((b :: bs).drop (l.length + 1)), .ok (some ⟨((b :: bs).take (l.length + 1)).toArray⟩))
+      | none => (st.put s.id [], .ok (some ⟨(b :: bs).toArray⟩))
+  | .close s => ({ st with open_ := st.open_.filter (·.1 != s.id) }, ())
 
 /-- Answer every request with `f`: a pure, deterministic handler for tests.
 A stream reads the body that `f` gives: one line per `next`, and one line,
-with its line ending, per `read`, so a test sees a body in several chunks. -/
+with its line ending, per `read`, so a test sees a body in several chunks.
+`Ele.Trace.served_follows` proves that it obeys the rule the real handler is
+tested against. -/
 def runWith [Remove Http es es'] (f : Request → Except HttpError Response) (x : Pending es α) :
     Pending es' α :=
   Pending.handleS (e := Http) (fun _ a => .pure a)
-    (fun (st : Nat × List (Nat × String)) o k =>
-      let take (s : StreamId) : Option String × (Nat × List (Nat × String)) :=
-        match (st.2.lookup s.id).bind takeLine with
-        | some (l, rest) => (some l, (st.1, st.2.map fun p => if p.1 == s.id then (p.1, rest) else p))
-        | none => (none, st)
-      match o with
-      | .send req => k st (check (f req))
-      | .openStream req =>
-        match check (f req) with
-        | .ok resp => k (st.1 + 1, (st.1, resp.body) :: st.2)
-            (.ok { stream := ⟨st.1⟩, status := resp.status, headers := resp.headers })
-        | .error e => k st (.error e)
-      | .next s => let (l, st') := take s; k st' (.ok (l.map chompLine))
-      | .read s => let (l, st') := take s; k st' (.ok (l.map String.toUTF8))
-      | .close s => k (st.1, st.2.filter (·.1 != s.id)) ())
-    (0, []) x
+    (fun (st : Served) o k => let (st', x) := st.step f o; k st' x) {} x
 
 /-! ## The real handler
 
@@ -401,13 +432,18 @@ def cli : Transport := fun req => do
       let err := match stderr.get with | .ok s => s.trimAscii.toString | .error e => toString e
       finished.set (some (code, err))
       pure (code, err)
-    match ← readHead child.stdout.getLine with
+    let head ← try readHead (Interrupt.blocking child.stdout.getLine) catch e =>
+      -- Interrupted: stop `curl`, which also ends the read left behind.
+      try child.kill catch _ => pure ()
+      let _ ← finish
+      throw e
+    match head with
     | none =>
       let (code, err) ← finish
       return .error (.transport s!"curl exited with {code}: {err}")
     | some (status, headers) =>
       let readChunk : IO ByteArray := do
-        let b ← child.stdout.read 65536
+        let b ← Interrupt.blocking (child.stdout.read 65536)
         if !b.isEmpty then return b
         let (code, err) ← finish
         if code != 0 then throw (IO.userError s!"curl exited with {code}: {err}")
@@ -470,6 +506,19 @@ def withStreams {β : Type} (f : Streams → IO β) (transport : Option Transpor
   let s ← Streams.new transport
   try f s finally s.closeAll
 
+/-- Close a stream and forget it. Closing it twice is harmless. -/
+def Streams.close (s : Streams) (id : Nat) : IO Unit := do
+  let live ← s.open_.modifyGet fun l => (l.lookup id, l.filter (·.1 != id))
+  if let some live := live then
+    -- Closing early stops the transfer, whose body may never end (an event
+    -- stream).
+    try live.raw.close catch _ => pure ()
+
+/-- After a read of stream `id`: if the read was cut short because its fiber
+was interrupted, close the stream, since the fiber will not. -/
+private def Streams.closeIfInterrupted (s : Streams) (id : Nat) : IO Unit := do
+  if ← Interrupt.requested then s.close id
+
 private def transportError (e : IO.Error) : HttpError := .transport (toString e)
 
 /-- The next line of a live stream, reading chunks until one completes it. -/
@@ -519,18 +568,27 @@ def perform (transport : Transport) (req : Request) : IO (Except HttpError Respo
   | .ok raw =>
     return (← drain raw).map fun body => { status := raw.status, body := Lines.decode body, headers := raw.headers }
 
+/-- The answer, unless it is a failure and the fiber was interrupted: then the
+failure is only the transfer being cut short, and like any other operation
+this one ends without an answer. -/
+private def unlessStopped {β : Type} (r : Except HttpError β) : IO (Except HttpError β) := do
+  -- The transfer is cut short only after the token is cancelled, so looking now is not too early.
+  match Interrupt.report (← Interrupt.requested) r with
+  | some r => return r
+  | none => throw Interrupt.stopped
+
 /-- The `Exec` handler for `Http`: perform requests for real, over
 `streams`' transport, keeping open streams in `streams`. -/
 def io (streams : Streams) : (o : Http.Op) → IO (Http.Ret o)
-  | .send req => perform streams.transport req
+  | .send req => do unlessStopped (← perform streams.transport req)
   | .openStream req => do
     match ← streams.transport req with
-    | .error e => return .error e
+    | .error e => unlessStopped (.error e)
     | .ok raw =>
       if !ok raw.status then
-        return match ← drain raw with
+        return ← unlessStopped (match ← drain raw with
           | .ok body => .error (.status raw.status (Lines.decode body) raw.headers)
-          | .error e => .error e
+          | .error e => .error e)
       let n ← streams.next.modifyGet fun n => (n, n + 1)
       let live : Live := { raw, decoder := ← IO.mkRef {}, queued := ← IO.mkRef [], ended := ← IO.mkRef false }
       streams.open_.modify ((n, live) :: ·)
@@ -538,19 +596,12 @@ def io (streams : Streams) : (o : Http.Op) → IO (Http.Ret o)
   | .next s => do
     match (← streams.open_.get).lookup s.id with
     | none => return .ok none
-    | some live => live.nextLine
+    | some live => do let r ← live.nextLine; streams.closeIfInterrupted s.id; unlessStopped r
   | .read s => do
     match (← streams.open_.get).lookup s.id with
     | none => return .ok none
-    | some live => live.nextChunk
-  | .close s => do
-    match (← streams.open_.get).lookup s.id with
-    | none => pure ()
-    | some live =>
-      streams.open_.modify (·.filter (·.1 != s.id))
-      -- Closing early stops the transfer, whose body may never end (an
-      -- event stream).
-      try live.raw.close catch _ => pure ()
+    | some live => do let r ← live.nextChunk; streams.closeIfInterrupted s.id; unlessStopped r
+  | .close s => streams.close s.id
 
 end Http
 

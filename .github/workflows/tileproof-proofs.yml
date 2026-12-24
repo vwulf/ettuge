@@ -11,10 +11,12 @@ on:
     branches: ["master"]
     paths:
       - "src/main/lean/tileproof-proofs/**"
+      - "src/main/lean/ledger/**"
       - ".github/workflows/tileproof-proofs.yml"
   pull_request:
     paths:
       - "src/main/lean/tileproof-proofs/**"
+      - "src/main/lean/ledger/**"
       - ".github/workflows/tileproof-proofs.yml"
   workflow_dispatch:
 
@@ -51,6 +53,12 @@ jobs:
 
       - name: Build (checks every proof)
         run: lake build
+
+      # The build above checked the claims in TileProofProofsLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean TileProofProofsLedger > ../ledger/exported/TileProofProofsLedger.json
+          git diff --exit-code ../ledger/exported/TileProofProofsLedger.json
 
       - name: No sorry, and only the standard axioms
         run: |

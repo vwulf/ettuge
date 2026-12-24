@@ -27,12 +27,14 @@ Guest: Which turns out to be binary numbers.
 def opts : Options := { maxChunk := 80 }
 
 /-- Run the rest of the pipeline once `Speech` has been handled: the
-scheduler, the shared slots, typed errors, and the log. Returns the log and
-the WAV size or the error. -/
-def finish {es : List Sig} [Remove Async es [Slots (Except TtsError LaneResult), Abort TtsError, Console]]
+scheduler, the shared slots, typed errors, the clock and jitter of retries,
+and the log. Returns the log and the WAV size or the error. -/
+def finish {es : List Sig}
+    [Remove Async es [Slots (Except TtsError LaneResult), Abort TtsError, Clock, Random, Console]]
     (x : Pending es ByteArray) : List String × Except String Nat :=
-  let r := x |> Async.run 10000 |> Var.run ([] : List (Nat × Except TtsError LaneResult))
-    |> Abort.run TtsError |> Console.run |> Pending.run
+  let (log, _, r) := x |> Async.run 10000 |> Var.run ([] : List (Nat × Except TtsError LaneResult))
+    |> Abort.run TtsError |> Clock.runTest 0 |> Random.runSeeded 1 |> Console.run |> Pending.run
+  let r := (log, r)
   (r.1, match r.2 with
     | .ok (_, some wav) => .ok wav.size
     | .ok (_, none)     => .error "out of fuel"
@@ -246,12 +248,63 @@ def tooMany (delay : String) : String :=
 #guard SpeechGemini.retryDelayMs (tooMany "32s") == some 32000
 #guard SpeechGemini.retryDelayMs (tooMany "32.45s") == some 33000
 #guard SpeechGemini.retryDelayMs "not json" == none
-#guard waitFor gemini 2000 (.status 429 (tooMany "32s")) == some 60000
-#guard waitFor gemini 2000 (.status 429 (tooMany "90s")) == some 90000
+#guard gemini.decide (.status 429 (tooMany "32s")) == .retryAfter 60000
+#guard gemini.decide (.status 429 (tooMany "90s")) == .retryAfter 90000
 -- Transport errors (such as DNS) and server errors back off; a 400 is final.
-#guard waitFor gemini 2000 (.transport "Could not resolve host") == some 2000
-#guard waitFor gemini 4000 (.status 503 "") == some 4000
-#guard waitFor gemini 2000 (.status 400 "") == none
+#guard gemini.decide (.transport "Could not resolve host") == .retry
+#guard gemini.decide (.status 503 "") == .retry
+#guard gemini.decide (.status 400 "") == .stop
+-- The backoff doubles from 2 s up to a minute, or up to the longest wait we
+-- will sit through; its jitter is EleAi's, a fifth either way.
+#guard (List.range 8).map gemini.schedule.delay == [2000, 4000, 8000, 16000, 32000, 60000, 60000, 60000]
+#guard (List.range 4).map { gemini with maxWaitMs := 5000 }.schedule.delay == [2000, 4000, 5000, 5000]
+#guard gemini.schedule.jitter == 20
+
+/-- One chunk whose first requests meet `failures`, in order, and whose next
+one works: the log, the time its retries took, and whether it got audio. -/
+def chunkAfter (cfg : TtsConfig) (failures : List HttpError) : List String × Nat × Bool :=
+  let req : EleAi.Speech.Request := { turns := [⟨"Host", "Hi"⟩], voices := [("Host", "Kore")] }
+  -- The failures still to come, and the bodies of open streams.
+  let State := List HttpError × List ByteArray
+  let (log, t, r) := Speech.viaMeteredChunk
+      (es := [Async, Usage, Http, Var State, Clock, Random, Console]) cfg req
+    |> Async.run 1000 |> Usage.unlimited
+    |> Pending.handle (e := Http) .pure (fun o k => match o with
+      | .openStream _ => do
+        match ← Var.get (σ := State) with
+        | (e :: rest, bodies) => do Var.set (σ := State) (rest, bodies); k (.error e)
+        | ([], _) => do
+          Var.set (σ := State) ([], [okResponse.body.toUTF8])
+          k (.ok { stream := ⟨0⟩, status := 200, headers := [] })
+      | .read _ => do
+        let (es, bodies) ← Var.get (σ := State)
+        Var.set (σ := State) (es, [])
+        k (.ok bodies.head?)
+      | .close _ => k ()
+      | .send _ => k (.error (.transport "not a stream"))
+      | .next _ => k (.ok none))
+    |> Var.run ((failures, []) : State) |> Clock.runTest 0 |> Random.runSeeded 1 |> Console.run |> Pending.run
+  (log, t, r matches (_, some (.ok _)))
+
+def noJitter : TtsConfig := { gemini with speech := { gemini.speech with jitterPct := 0 } }
+
+-- The waits: the backoff's 2 and 4 s, a minute for a rate limit, and a
+-- server's own `Retry-After` where the backoff would have been 16 s.
+#guard chunkAfter noJitter
+    [.transport "reset", .status 503 "", .status 429 "", .status 503 "" [("retry-after", "30")]] ==
+  (["  retrying in 2 s (no answer (reset))", "  retrying in 4 s (HTTP 503 (service unavailable))",
+    "  retrying in 60 s (HTTP 429 (too many requests))", "  retrying in 30 s (HTTP 503 (service unavailable))"],
+   96000, true)
+-- The jitter moves a backoff by at most a fifth, and never shortens a wait
+-- that was asked for.
+#guard let (_, t, ok) := chunkAfter gemini [.transport "reset", .status 503 ""]
+  ok && 4800 ≤ t && t ≤ 7200 && t != 6000
+#guard (chunkAfter gemini [.status 429 ""]).2 == (60000, true)
+-- With `retries` failures the last attempt still counts; with one more it is over.
+#guard (chunkAfter { noJitter with retries := 3 } (List.replicate 3 (.status 500 ""))).2 == (14000, true)
+#guard (chunkAfter { noJitter with retries := 3 } (List.replicate 4 (.status 500 ""))).2 == (14000, false)
+-- An hour's `Retry-After` is not waited out, whatever the status.
+#guard chunkAfter noJitter [.status 503 "" [("retry-after", "3600")]] == ([], 0, false)
 
 -- A rate limit that asks for longer than `maxWaitMs` (an hourly or daily
 -- quota) is not waited out: the chunk fails at once with `TtsError.quota`,
@@ -308,7 +361,7 @@ def viaFakeWith (cfg : TtsConfig) (o : Options) (s : String)
   (viaFakeWith openai {} panel fun _ => .ok { status := 200, body := "abcd" }).2
 
 -- A `Retry-After` header sets the wait after a 429 when it is longer than a minute.
-#guard waitFor openai 2000 (.status 429 "" [("retry-after", "90")]) == some 90000
-#guard waitFor openai 2000 (.status 429 "" []) == some 60000
+#guard openai.decide (.status 429 "" [("retry-after", "90")]) == .retryAfter 90000
+#guard openai.decide (.status 429 "" []) == .retryAfter 60000
 
 end EleTts.Tests

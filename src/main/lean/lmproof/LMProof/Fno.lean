@@ -349,7 +349,7 @@ def forward (c : Config) (w : String → FloatArray) (N M : Nat) (x : FloatArray
   let P := N * M
   let kc := c.cols
   let mlp (nm : String) (i h o : Nat) (x : FloatArray) : FloatArray :=
-    let h1 := Bert.mapArr Bert.gelu (pointwise i h P (w s!"{nm}.fcs.0.weight") (some (w s!"{nm}.fcs.0.bias")) x)
+    let h1 := Model.mapArr Bert.gelu (pointwise i h P (w s!"{nm}.fcs.0.weight") (some (w s!"{nm}.fcs.0.bias")) x)
     pointwise h o P (w s!"{nm}.fcs.1.weight") (some (w s!"{nm}.fcs.1.bias")) h1
   let mut h := mlp "lifting" c.inC c.liftC c.width x
   let bias := w "fno_blocks.convs.bias"
@@ -358,7 +358,7 @@ def forward (c : Config) (w : String → FloatArray) (N M : Nat) (x : FloatArray
     let sk := pointwise W W P (w s!"fno_blocks.fno_skips.{l}.weight") none h
     let sp := spectralConv W W N M c.m1 kc (w s!"fno_blocks.convs.weight.{l}.tensor") h
     let y : FloatArray := ⟨(Array.range (W * P)).map fun i => (sp[i]! + bias[l * W + i / P]!) + sk[i]!⟩
-    h := if l + 1 < c.layers then Bert.mapArr Bert.gelu y else y
+    h := if l + 1 < c.layers then Model.mapArr Bert.gelu y else y
   return mlp "projection" W c.projC c.outC h
 
 /-- Every weight the model reads, with its shape. -/

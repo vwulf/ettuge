@@ -10,6 +10,7 @@
 - [1. Was Pāṇini's rigor about meaning, not just form?](#s1)
 - [2. Do kaṭapayādi and word-numerals hide meaning?](#s2)
 - [3. Papers that bear on this](#s3)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [Sources](#sources)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section, e.g. `#s6` for section 6.*
@@ -57,6 +58,12 @@ Often, and on purpose, but the semantic layer is under-studied.
 Not yet read for this note: Kiparsky & Staal, Cardona, Joshi & Roodbergen, Kunjunni Raja, Matilal, and the number-encoding papers (S. R. Sarma, Jadhav, Misra) beyond the pages listed below.
 
 The [Mādhava entry](madhava-read-the-verse.md) decodes word-numerals (bhūtasaṅkhyā) but doesn't discuss double meanings; section 2 could feed it.
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to adapt this page from earlier research notes, at the author's direction; the commits record this. The text is not machine-checked; the sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

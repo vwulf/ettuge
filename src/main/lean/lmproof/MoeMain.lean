@@ -109,9 +109,9 @@ def main (args : List String) : IO UInt32 := do
   if ← System.FilePath.pathExists s!"{dir}/model-00001-of-00001.safetensors" then
     let c ← Moe.loadConfig s!"{dir}/config.json"
     let file ← Safetensors.load s!"{dir}/model-00001-of-00001.safetensors"
-    let w := fun nm => ((file.get? nm).map (·.data)).getD .empty
+    let w := file.data
     let fx ← Safetensors.load "test/tinymixtral.safetensors"
-    let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+    let get := fx.data
     let ids := (get "ids").data.map (·.toUInt64.toNat)
     let t0 ← IO.monoMsNow
     let (l, routers) := Moe.logits c w 1 ids.size ids

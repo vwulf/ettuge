@@ -70,7 +70,7 @@ theorem zip_assoc (a : Tree α) (b : Tree β) (c : Tree γ) :
       | leaf z => simp [zip_map_right, Function.comp_def]
       | node l'' r'' => simp [ihl, ihr]
 
-instance : LawfulApplicative Tree where
+instance instLawfulApplicative : LawfulApplicative Tree where
   map_const := rfl
   id_map t := map_id' t
   comp_map f g t := (map_map f g t).symm

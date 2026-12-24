@@ -29,14 +29,15 @@ list instead of running anything.
 namespace Ele
 
 /-- Perform `Clock` for real: a monotonic clock in milliseconds, and real
-sleeps. -/
+sleeps, which end early if the fiber is interrupted. -/
 def Clock.io : (o : Clock.Op) → IO (Clock.Ret o)
   | .now => IO.monoMsNow
-  | .sleep ms => IO.sleep ms.toUInt32
+  | .sleep ms => Interrupt.sleep ms
 
-/-- Perform `Random` with Lean's global generator. -/
+/-- Perform `Random` with Lean's global generator. Each draw is one atomic
+step, which `IO.rand` is not: with it, two fibers could draw the same number. -/
 def Random.io : (o : Random.Op) → IO (Random.Ret o)
-  | .nat bound => if bound = 0 then pure 0 else IO.rand 0 (bound - 1)
+  | .nat bound => if bound = 0 then pure 0 else IO.stdGenRef.modifyGet fun g => randNat g 0 (bound - 1)
 
 /-- Perform `Log` for real: each entry at or above `minLevel` becomes one JSON
 line on `out` (standard error by default), with `ts`, the wall-clock time in

@@ -2,7 +2,8 @@
 
 Found by tier M7 of the aten-model check (see the README one level up). This is
 a standalone C++ test against libtorch 2.15.0 on the CPU. It **fails while the
-bug is present** (exit status 1).
+bug is present** (exit status 1). Reported upstream as
+[pytorch/pytorch#211042](https://github.com/pytorch/pytorch/issues/211042).
 
 ```bash
 (cd ../../torchproof && ./scripts/build-shim.sh)   # fetches libtorch, once

@@ -7,6 +7,7 @@ import Ele.Emit
 import Ele.Resource
 import Ele.Scope
 import Ele.Async
+import Ele.Interrupt
 import Ele.Chan
 import Ele.Collect
 import Ele.Runtime
@@ -18,6 +19,12 @@ import Ele.Live
 import Ele.Files
 import Ele.Config
 import Ele.Meter
+import Ele.Timeout
+import Ele.TraceLaws
+import Ele.TraceSched
+import Ele.Progress
+import Ele.TraceRules
+import Ele.TracePure
 import Ele.Curl
 import Ele.Lines
 import Ele.Http

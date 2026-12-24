@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Checkpoint review</title>
-<meta name="claude:search" content="A review page for Lean code written by an agent. Each checkpoint shows its code with Lean's own output, values and errors inline, a pass or fail result, and buttons to sign it off or flag it with a note. It works like a code review checklist or a notebook's checked cells.">
+<meta name="claude:search" content="A review page for Lean code written by an agent. Each checkpoint shows its code with Lean's own output, values and errors inline, the statements it proves typeset as mathematics beside the code, a pass or fail result, and buttons to sign it off or flag it with a note. It works like a code review checklist or a notebook's checked cells.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#eee9e2);--soft:light-dark(#5d5850,#a9a197);--panel:light-dark(#fff,#221f1c);--rule:light-dark(#cfcac2,#3a3530);--acc:#c8371e;--warn:light-dark(#9a6200,#e0a43a);--ok:light-dark(#1d5b57,#7cc7bf);--code:light-dark(#f6f4f0,#1b1917)}
@@ -41,6 +43,22 @@ td a{text-decoration:none;font-weight:600}td a:hover{text-decoration:underline}
 .msg{display:block;margin:4px 12px 6px 4.2em;padding:6px 10px;white-space:pre-wrap;border-left:3px solid var(--ok);background:var(--panel)}
 .msg.warning{border-left-color:var(--warn)}.msg.error{border-left-color:var(--acc)}
 .msg small{display:block;font-family:"Schibsted Grotesk",sans-serif;color:var(--soft);font-size:12px}
+.body{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}
+.body.nomath{grid-template-columns:minmax(0,1fr)}
+.math{background:var(--code);border:1px solid var(--rule);padding:10px 14px}
+.math h4{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--soft)}
+.mi{margin:0 0 12px}.mi:last-child{margin:0}.mi code{font-size:12.5px;color:var(--soft)}
+.tex{overflow-x:auto;padding:4px 0}.tex .katex-display{margin:4px 0;text-align:left}
+.msg .tex{font-family:inherit}
+.mi.paper h5{margin:0 0 4px;font-size:14px;font-weight:700}.mi.paper h5 span{font-weight:400}
+.stmt p{margin:0 0 6px;font-style:italic}.stmt .tex{font-style:normal}
+.mi details{margin-top:4px}.mi summary{cursor:pointer;color:var(--soft);font-size:13px}
+.cell textarea[data-edit],.try textarea{font:13.5px/1.5 "JetBrains Mono",ui-monospace,monospace;white-space:pre;overflow:auto;background:var(--code);min-height:0;tab-size:2}
+.cell .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.cell button,.try button{min-height:36px;padding:0 12px;font-size:14px}
+button.plain{background:transparent;color:var(--ink);border-color:var(--rule)}
+.out .msg{margin:4px 0;font:13.5px/1.5 "JetBrains Mono",ui-monospace,monospace;overflow-wrap:anywhere}.out.old{opacity:.5}
+.try{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;margin-top:12px}.try .out{grid-column:1/-1}
+@media(max-width:900px){.body{grid-template-columns:minmax(0,1fr)}}
 .review{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:14px;align-items:start}
 textarea{font:16px/1.4 inherit;font-family:inherit;width:100%;min-height:44px;padding:9px 10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:3px;resize:vertical}
 .btns{display:flex;gap:8px}
@@ -62,7 +80,79 @@ button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid va
 const R = JSON.parse(document.getElementById('report').textContent);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Doc text: paragraphs at blank lines, `code` spans; everything else is text.
-const md = s => String(s ?? '').trim().split(/\n\s*\n/).map(p => '<p>' + esc(p.replace(/\s*\n\s*/g, ' ')).replace(/`([^`]+)`/g, '<code>$1</code>') + '</p>').join('');
+const md = s => String(s ?? '').trim().split(/\n\s*\n/).map(p => '<p>' + esc(p.replace(/\s*\n\s*/g, ' '))
+  .replace(/`([^`]+)`/g, '<code>$1</code>')
+  .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>') + '</p>').join('');
+// LaTeX, typeset by KaTeX once it has loaded; until then (or without it) the source.
+const tex = t => `<div class="tex" data-tex="${esc(t)}"><code>${esc(t)}</code></div>`;
+// The papers' \newcommands, so their statements typeset as they do in the PDF.
+const MACROS = Object.fromEntries((R.macros || []).map(([n, b]) => [n, b]));
+function typeset() {
+  if (!window.katex) return;
+  for (const d of document.querySelectorAll('[data-tex]')) {
+    const inline = d.classList.contains('itex');
+    try { katex.render(d.dataset.tex, d, {displayMode: !inline, throwOnError: false, macros: {...MACROS}}); d.removeAttribute('data-tex'); } catch {}
+  }
+}
+// A paper's statement: LaTeX prose. Math goes to KaTeX; the text around it gets
+// the few text commands statements use, and any other command is dropped.
+const MATH = /\\begin\{(equation\*?|align\*?|gather\*?|multline\*?)\}([\s\S]*?)\\end\{\1\}|\\\[([\s\S]*?)\\\]|\$\$([\s\S]*?)\$\$|\\\(([\s\S]*?)\\\)|\$((?:\\.|[^$])+?)\$/;
+function prose(src) {
+  const parts = [];
+  let rest = String(src ?? '');
+  const re = MATH;
+  let m;
+  while ((m = re.exec(rest))) {
+    parts.push({t: rest.slice(0, m.index)});
+    if (m[1]) parts.push({d: /^(align|gather|multline)/.test(m[1]) ? `\\begin{aligned}${m[2]}\\end{aligned}` : m[2]});
+    else if (m[3] != null) parts.push({d: m[3]});
+    else if (m[4] != null) parts.push({d: m[4]});
+    else parts.push({i: m[5] ?? m[6]});
+    rest = rest.slice(m.index + m[0].length);
+  }
+  parts.push({t: rest});
+  const text = t => esc(t.replace(/``|''/g, '"'))
+    .replace(/\\(?:emph|textit)\{([^{}]*)\}/g, '<em>$1</em>').replace(/\\textbf\{([^{}]*)\}/g, '<b>$1</b>')
+    .replace(/\\(?:texttt|nm|lean|code)\{([^{}]*)\}/g, '<code>$1</code>')
+    .replace(/\\(?:c?ref|eqref|Cref|autoref)\{([^{}]*)\}/g, '($1)').replace(/\\cite[pt]?(?:\[[^\]]*\])?\{[^{}]*\}/g, '')
+    .replace(/\\item\b/g, '<br>• ').replace(/\\(?:begin|end)\{(?:itemize|enumerate)\}/g, '')
+    .replace(/~/g, '\u00a0').replace(/---/g, '\u2014').replace(/--/g, '\u2013')
+    .replace(/\\[,;:! ]/g, ' ').replace(/\\([%&#_$])/g, '$1').replace(/\\[A-Za-z]+\*?/g, '').replace(/[{}]/g, '')
+    .replace(/\n\s*\n/g, '</p><p>');
+  return '<p>' + parts.map(p => p.t != null ? text(p.t)
+    : p.d != null ? `<div class="tex" data-tex="${esc(p.d)}"><code>${esc(p.d)}</code></div>`
+    : `<span class="itex" data-tex="${esc(p.i)}"><code>${esc(p.i)}</code></span>`).join('') + '</p>';
+}
+// LeanTeX writes every binder, instances too; a reader wants the statement.
+function dropInstances(t) {
+  let out = '', i = 0;
+  const pat = /\\forall inst'*\s*:/y;
+  while (i < t.length) {
+    pat.lastIndex = i;
+    if (pat.test(t)) {
+      let j = pat.lastIndex, depth = 0;
+      for (; j < t.length; j++) { const ch = t[j]; if (ch === '{') depth++; else if (ch === '}') depth--; else if (ch === ',' && depth === 0) break; }
+      i = j + 1; if (t.startsWith('\\ ', i)) i += 2;
+      continue;
+    }
+    out += t[i++];
+  }
+  return out;
+}
+const KIND = {theorem: 'Theorem', proposition: 'Proposition', lemma: 'Lemma', corollary: 'Corollary', definition: 'Definition'};
+// A definition in the checkpoint's own file is the code beside it, and a
+// signature alone ("x : Float") says nothing the code doesn't.
+const shown = (f, x) => x.paper || x.kind !== 'def' || (x.module !== f.module && /=/.test(x.tex));
+function mathItem(x) {
+  const lean = tex(x.kind === 'theorem' ? dropInstances(x.tex) : x.tex);
+  if (!x.paper) return `<div class="mi"><code>${esc(x.name)}</code>${lean}</div>`;
+  const p = x.paper;
+  return `<div class="mi paper"><h5>${KIND[p.kind] || esc(p.kind)}${p.title ? ` <span>(${prose(p.title).slice(3, -4)})</span>` : ''}</h5>
+    <div class="stmt">${prose(p.body)}</div>
+    <p class="meta">From <code>${esc(p.paper)}</code>, proved by <code>${esc(x.name)}</code></p>
+    <details><summary>The Lean statement, typeset</summary>${lean}</details></div>`;
+}
+addEventListener('load', typeset);
 const key = (f, c) => (f.module + '--' + c.id).replace(/[^A-Za-z0-9_-]/g, '_');
 const RES = {pass:'pass', warn:'warning', fail:'fails'};
 const REV = {'signed-off':'signed off', flagged:'flagged', changed:'changed since sign-off', open:'awaiting review'};
@@ -92,9 +182,90 @@ function codeHtml(f, c) {
   for (let n = c.codeStart; n <= c.codeEnd; n++) {
     out += `<span class="ln"><i>${n}</i>${esc(lines[n - 1])}</span>`;
     for (const m of c.messages.filter(m => Math.max(c.codeStart, Math.min(Math.max(m.endLine, m.line), c.codeEnd)) === n))
-      out += `<span class="msg ${esc(m.severity)}"><small>${esc(m.severity === 'information' ? 'output' : m.severity)}, line ${m.line}</small>${esc(m.text)}</span>`;
+      { const t = m.text.trim(), isTex = t.length > 4 && t.startsWith('$$') && t.endsWith('$$');
+        out += `<span class="msg ${esc(m.severity)}"><small>${esc(m.severity === 'information' ? (isTex ? 'math' : 'output') : m.severity)}, line ${m.line}</small>${isTex ? tex(t.slice(2, -2)) : esc(m.text)}</span>`; }
   }
   return out || '<span class="ln"><i></i>(no code)</span>';
+}
+// Live cells: `lean-checkpoint serve` serves this page with a token and a Lean
+// process behind it. Each cell is a checkpoint's code; the page holds the edits.
+const LIVE = window.LIVE || null;
+const cells = LIVE ? R.files[0].checkpoints.map(c => {
+  const text = R.files[0].source.split('\n').slice(c.codeStart - 1, c.codeEnd).join('\n');
+  return {c, original: text, text, ranWith: null, ms: null, error: '', scratch: '', tried: null,
+    messages: c.messages.map(m => ({...m, line: m.line - c.codeStart + 1}))};
+}) : [];
+let running = -1;
+cells.forEach((x, i) => { x.ranWith = cells.slice(0, i + 1).map(y => y.text); });
+const outHtml = ms => ms.map(m => { const t = m.text.trim(), isTex = t.length > 4 && t.startsWith('$$') && t.endsWith('$$');
+  return `<div class="msg ${esc(m.severity)}"><small>${esc(m.severity === 'information' ? (isTex ? 'math' : 'output') : m.severity)}${m.line > 0 ? `, line ${m.line} of this cell` : ', before this cell'}</small>${isTex ? tex(t.slice(2, -2)) : esc(m.text)}</div>`; }).join('');
+const resultOf = ms => ms.some(m => m.severity === 'error') ? 'fail' : ms.some(m => m.severity === 'warning') ? 'warn' : 'pass';
+const cellHtml = i => `<div class="cell" data-cell="${i}">
+  <textarea data-edit="${i}" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Lean code: ${esc(cells[i].c.title)}" rows="${cells[i].text.split('\n').length + 1}">${esc(cells[i].text)}</textarea>
+  <div class="bar"><button data-live="run" data-i="${i}">Run</button><button class="plain" data-live="rest" data-i="${i}">Run from here down</button>
+  <button class="plain" data-live="reset" data-i="${i}">Reset</button><button class="plain" data-live="stop" data-i="${i}">Stop</button>
+  <span class="meta" role="status" id="cs-${i}"></span></div>
+  <div class="out" id="co-${i}"></div>
+  <div class="try"><textarea data-try="${i}" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Try Lean after this cell" placeholder="Try something after this cell, e.g. #eval 1 + 1">${esc(cells[i].scratch)}</textarea>
+  <button class="plain" data-live="try" data-i="${i}">Try</button><div class="out" id="ct-${i}"></div></div></div>`;
+function paint(i) {
+  const x = cells[i], st = document.getElementById('cs-' + i), out = document.getElementById('co-' + i);
+  if (!st) return;
+  const edited = x.ranWith[i] !== x.text;
+  const stale = !edited && x.ranWith.slice(0, i).some((t, j) => t !== cells[j].text);
+  st.textContent = running === i ? 'Running…' : x.error ? x.error : edited ? 'Edited: Shift+Enter to run'
+    : stale ? 'Out of date: a cell above has changed' : (x.ms != null ? `Ran in ${x.ms < 1000 ? x.ms + ' ms' : (x.ms / 1000).toFixed(1) + ' s'}` : 'As checked in the file')
+      + (x.text !== x.original ? ' · differs from the file' : '');
+  out.className = 'out' + (edited || stale ? ' old' : '');
+  out.innerHTML = outHtml(x.messages);
+  document.getElementById('ct-' + i).innerHTML = x.tried ? outHtml(x.tried) || '<p class="meta">Lean accepted it and printed nothing.</p>' : '';
+  const pill = document.getElementById('st-' + key(R.files[0], x.c)).previousElementSibling, r = resultOf(x.messages);
+  pill.className = 'pill r-' + r; pill.textContent = RES[r];
+  for (const b of document.querySelectorAll('[data-live]')) b.disabled = (running >= 0) !== (b.dataset.live === 'stop');
+}
+// Edits go to a file on this machine that the agent reads; the Lean file stays as it is.
+const sendHtml = () => `<section class="cp cell" id="send"><header><h3>Send your edits to the agent</h3></header>
+  <p class="meta" id="send-list"></p>
+  <div class="review"><textarea id="send-note" aria-label="Note for the agent" placeholder="What the agent should do with these edits (optional)">${esc(sendNote)}</textarea>
+  <div class="btns"><button data-live="send" data-i="0">Send edits</button></div><div class="state" role="status" id="send-state"></div></div></section>`;
+let sendNote = '';
+function paintSend() {
+  const ed = cells.filter(x => x.text !== x.original).map(x => x.c.title), l = document.getElementById('send-list');
+  if (l) l.textContent = ed.length ? 'Edited: ' + ed.join('; ') : 'No cell differs from the file yet.';
+}
+async function sendEdits() {
+  const st = document.getElementById('send-state');
+  try { const r = await ask('/send', {texts: cells.map(x => x.text), note: sendNote}); st.textContent = `Saved for the agent in ${r.saved}. In Claude Code, run /lean-checkpoint:checkpoint edits`; }
+  catch (e) { st.textContent = e.message; }
+}
+const paintAll = () => { cells.forEach((_, i) => paint(i)); paintSend(); typeset(); };
+async function ask(path, body) {
+  let r;
+  try { r = await fetch(path, {method: 'POST', headers: {'X-Live-Token': LIVE, 'Content-Type': 'application/json'}, body: JSON.stringify(body)}); }
+  catch { throw new Error('lean-checkpoint serve is not running any more. Start it again in the terminal.'); }
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+async function runCell(i, scratch) {
+  if (running >= 0) return false;
+  const texts = cells.map(x => x.text), x = cells[i];
+  running = i; x.error = ''; paintAll();
+  try {
+    const r = scratch ? await ask('/try', {i, texts, text: x.scratch}) : await ask('/run', {i, texts});
+    for (const [k, v] of Object.entries(r.cells)) Object.assign(cells[k], {messages: v.messages, ms: v.ms, error: '', ranWith: texts.slice(0, +k + 1)});
+    if (scratch) x.tried = r.scratch.messages;
+    return true;
+  } catch (e) { x.error = e.message; return false; }
+  finally { running = -1; paintAll(); }
+}
+async function live(act, i) {
+  if (act === 'stop') return ask('/stop', {}).catch(() => {});
+  if (act === 'send') return sendEdits();
+  if (act === 'try') return cells[i].scratch.trim() && runCell(i, true);
+  if (act === 'reset') { cells[i].text = cells[i].original; document.querySelector(`[data-edit="${i}"]`).value = cells[i].text; return runCell(i); }
+  if (act === 'run') return runCell(i);
+  for (let k = i; k < cells.length; k++) if (!await runCell(k)) return;
 }
 function stateLine(f, c) {
   const r = reviews[key(f, c)], s = reviewState(f, c);
@@ -104,7 +275,7 @@ function stateLine(f, c) {
     return `${r.status === 'approved' ? 'Signed off' : 'Flagged'} here ${esc(when)}${r.note ? ': “' + esc(r.note) + '”' : ''}.${stale}`;
   }
   if (c.signoff) return `Ledger: ${esc(c.signoff.status)} by ${esc(c.signoff.reviewer)} on ${esc(c.signoff.date.slice(0,10))}${c.signoff.note ? ': “' + esc(c.signoff.note) + '”' : ''}${s === 'changed' ? '. Changed since.' : '.'}`;
-  if (dbState === 'none') return 'Sign-off is saved when this page is open on claude.ai. Copy the command below to sign off from a terminal instead.';
+  if (dbState === 'none') return 'Sign-off is saved when this page is open on claude.ai. Here, run the command below instead: lean-checkpoint is on PATH inside Claude Code; in a terminal, use the plugin\'s bin/lean-checkpoint.';
   return 'Not reviewed yet.';
 }
 function render() {
@@ -130,15 +301,18 @@ function render() {
     h += `<h2>${esc(f.title)}</h2><p class="meta"><code>${esc(f.path)}</code></p>`;
     if (f.intro) h += `<div class="intro">${md(f.intro)}</div>`;
     if (f.buildError) h += `<div class="banner">This file did not build, so nothing below was checked:\n${esc(f.buildError.slice(0, 2000))}</div>`;
+    if (f.mathNote) h += `<p class="quiet">${esc(f.mathNote.split('\n')[0])}</p>`;
     if (!f.checkpoints.length) h += `<p class="quiet">No checkpoints in this file. Mark one with a module doc that starts <code>## Checkpoint: Title</code>.</p>`;
     for (const c of f.checkpoints) {
       const k = key(f, c), gh = ghLink(f, c.docLine, c.codeEnd), live = liveLink(f, c);
+      const math = (c.math || []).filter(x => shown(f, x));
       h += `<section class="cp ${esc(c.result)}" id="${esc(k)}">
         <header><h3>${esc(c.title)}</h3><span class="pill r-${esc(c.result)}">${RES[c.result]}</span>
         <span class="v-${reviewState(f, c)}" id="st-${esc(k)}">${REV[reviewState(f, c)]}</span></header>
         ${c.note ? `<div class="note">${md(c.note)}</div>` : ''}
-        <div class="links">${gh ? `<a href="${esc(gh)}">Source on GitHub</a>` : ''}${live ? `<a href="${esc(live)}">Open in the Lean live editor</a>` : `<span class="meta">Edit and re-run in VS Code: lines ${c.codeStart}–${c.codeEnd}</span>`}<span class="meta">hash <code>${esc(c.hash)}</code></span></div>
-        <pre class="src">${codeHtml(f, c)}</pre>
+        <div class="links">${gh ? `<a href="${esc(gh)}">Source on GitHub</a>` : ''}${live ? `<a href="${esc(live)}">Open in the Lean live editor</a>` : `<span class="meta">${LIVE ? `Lines ${c.codeStart}–${c.codeEnd}. Edits here are not saved to the file` : `Edit and re-run in VS Code: lines ${c.codeStart}–${c.codeEnd}`}</span>`}<span class="meta">hash <code>${esc(c.hash)}</code></span></div>
+        <div class="body ${math.length ? '' : 'nomath'}">${LIVE ? cellHtml(f.checkpoints.indexOf(c)) : `<pre class="src">${codeHtml(f, c)}</pre>`}
+        ${math.length ? `<aside class="math"><h4>${math.some(x => x.paper) ? 'The mathematics, from the paper and from Lean' : 'The mathematics, from Lean'}</h4>${math.map(mathItem).join('')}</aside>` : ''}</div>
         <div class="review">
           <textarea id="note-${esc(k)}" data-k="${esc(k)}" placeholder="Note for the agent (needed to flag)" aria-label="Review note">${esc(drafts[k] || '')}</textarea>
           <div class="btns"><button data-act="approved" data-k="${esc(k)}" ${dbState !== 'ready' ? 'disabled' : ''}>Sign off</button>
@@ -150,9 +324,12 @@ function render() {
     if (f.outside.some(m => m.severity !== 'information'))
       h += `<div class="quiet"><b>Outside the checkpoints:</b>\n${f.outside.filter(m => m.severity !== 'information').map(m => `line ${m.line} ${esc(m.severity)}: ${esc(m.text)}`).join('\n')}</div>`;
   }
+  if (LIVE) h += sendHtml();
   const app = document.getElementById('app');
   const y = scrollY;
   app.innerHTML = h;
+  if (LIVE) paintAll();
+  typeset();
   scrollTo(0, y);
 }
 let pending = false;
@@ -182,8 +359,20 @@ else {
   document.addEventListener('click', e => {
     const b = e.target.closest('button[data-act]');
     if (b) save(b.dataset.k, b.dataset.act);
+    const l = e.target.closest('button[data-live]');
+    if (l) live(l.dataset.live, +l.dataset.i);
   });
-  document.addEventListener('input', e => { if (e.target.dataset.k) drafts[e.target.dataset.k] = e.target.value; });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !(e.shiftKey || e.metaKey || e.ctrlKey)) return;
+    const d = e.target.dataset;
+    if (d.edit) { e.preventDefault(); live('run', +d.edit); }
+    if (d.try) { e.preventDefault(); live('try', +d.try); }
+  });
+  document.addEventListener('input', e => {
+    const d = e.target.dataset;
+    if (d.edit) { cells[+d.edit].text = e.target.value; e.target.rows = e.target.value.split('\n').length + 1; paintAll(); }
+    if (e.target.id === 'send-note') sendNote = e.target.value;
+    if (d.try) { cells[+d.try].scratch = e.target.value; e.target.rows = e.target.value.split('\n').length; } if (e.target.dataset.k) drafts[e.target.dataset.k] = e.target.value; });
   const t = setTimeout(() => { if (dbState === 'connecting') { dbState = 'none'; rerender(); } }, 10000);
   (async () => {
     try { db = window.claude?.use ? await window.claude.use('db') : null; } catch { db = null; }

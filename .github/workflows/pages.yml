@@ -85,10 +85,11 @@ jobs:
           path: |
             ${{ env.PKG_DIR }}/.lake
             !${{ env.PKG_DIR }}/.lake/packages/mathlib/.lake
-          key: literate-lake-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
+          key: literate-lake-v2-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
 
       # Packages whose pages call libtorch (they require torchproof) need its shim.
       - name: Restore libtorch and the torchproof shim
+        id: shim
         if: steps.html.outputs.cache-hit != 'true' && hashFiles(format('src/main/lean/{0}/scripts/literate.sh', matrix.pkg)) != ''
         uses: actions/cache/restore@v6
         with:
@@ -96,7 +97,7 @@ jobs:
             src/main/lean/torchproof/.lake/libtorch
             src/main/lean/torchproof/.lake/tch
             src/main/lean/torchproof/.lake/shim
-          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**', 'src/main/lean/torchproof/lean-toolchain') }}
           restore-keys: torchproof-shim-v1-
 
       - name: Build the torchproof shim
@@ -104,8 +105,19 @@ jobs:
         working-directory: src/main/lean/torchproof
         run: ./scripts/build-shim.sh
 
+      - name: Save libtorch and the compiled shim
+        if: steps.html.outputs.cache-hit != 'true' && steps.shim.outputs.cache-hit != 'true' && hashFiles(format('src/main/lean/{0}/scripts/literate.sh', matrix.pkg)) != ''
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            src/main/lean/torchproof/.lake/libtorch
+            src/main/lean/torchproof/.lake/tch
+            src/main/lean/torchproof/.lake/shim
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**', 'src/main/lean/torchproof/lean-toolchain') }}
+
       - name: Render
         if: steps.html.outputs.cache-hit != 'true'
+        shell: bash  # with pipefail, so a failed render stops here
         run: |
           if grep -q '"name": *"mathlib"' lake-manifest.json; then lake exe cache get; fi
           # Projects with a math index: build, then write math-index.js for the module pages.
@@ -117,16 +129,19 @@ jobs:
           echo "Verso output: $out"
           mkdir -p "$OUT_DIR"
           cp -R "$out"/. "$OUT_DIR"/
-          ls "$OUT_DIR" | head
+          ls "$OUT_DIR"
 
+      # Only after a successful render. A run that is cancelled or fails halfway can
+      # leave a half-written page file behind, and a saved cache is never replaced:
+      # every later run would restore the damaged file and fail (Dec 23, 2026).
       - name: Save Lake build
-        if: always() && steps.html.outputs.cache-hit != 'true' && steps.lake.outputs.cache-hit != 'true'
+        if: success() && steps.html.outputs.cache-hit != 'true' && steps.lake.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
             ${{ env.PKG_DIR }}/.lake
             !${{ env.PKG_DIR }}/.lake/packages/mathlib/.lake
-          key: literate-lake-v1-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
+          key: literate-lake-v2-${{ matrix.pkg }}-${{ steps.keys.outputs.deps }}
 
       - name: Save rendered pages
         if: steps.html.outputs.cache-hit != 'true'
@@ -210,6 +225,7 @@ jobs:
           cp src/main/md/pl/tileproof-use-examples.md docs/FP/
           cp src/main/md/pl/transformer-torch-jax-triton.md docs/FP/
           cp src/main/md/pl/lean-stack-why.md docs/FP/
+          cp src/main/md/pl/lean-ledger.md docs/FP/
           cp src/main/md/pl/tileproof-paper.pdf docs/FP/
           cp src/main/md/pl/tileproof-proofs.pdf docs/FP/
           cp src/main/md/pl/lmproof-paper.pdf docs/FP/
@@ -218,6 +234,7 @@ jobs:
           cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
           cp src/main/md/pl/lean-type-theory-reading.md docs/FP/
+          cp src/main/md/pl/fourier-dependent-types.md docs/FP/
           cp src/main/md/pl/pingala-read-the-verse.md docs/FP/
           cp src/main/md/pl/virahanka-matra-meru.md docs/FP/
           cp src/main/md/pl/madhava-read-the-verse.md docs/FP/
@@ -1005,6 +1022,7 @@ jobs:
               ]),
               ('bucket-algebra-categories.md', 'Algebra and Categories', 2, [
                   ('monoids-and-semigroups.md',     'Monoids and Semigroups',      1),
+                  ('fourier-dependent-types.md',    'Fourier Transform of a Typing Rule (WIP)', 2),
               ]),
               ('bucket-algorithms.md', 'Algorithms, Functionally', 3, [
                   ('qsortof.md',                    'Lazy Min-K in Haskell',       1),
@@ -1098,6 +1116,7 @@ jobs:
                   ('docs/FP/torchproof-use-coursework.md',  'Use Case: Coursework on libtorch', 6),
                   ('docs/FP/tileproof-use-examples.md',     'Use Case: GPU Kernels with tileproof', 7),
                   ('docs/FP/transformer-torch-jax-triton.md', 'One Block, Three Ways: torch, JAX, Triton', 8),
+                  ('docs/FP/lean-ledger.md',              'The Ledger: Proved, Tested, Trusted', 9),
               ]),
           ]
 
@@ -1134,6 +1153,7 @@ jobs:
               ('bhaskara',     "Bhāskara's 0/0",  6),
               ('knowledge-gap', 'ಅರಿವಿನ ಬಿಡುಕು (Knowledge Gap)', 7),
               ('kannada-grammar', 'Kannada grammar', 8),
+              ('lean-stack',   'The Lean Stack',  9),
           ]
 
           def pod_links(body, slug=None):

@@ -91,7 +91,7 @@ def toList (v : Vec n α) : List α := List.ofFn v.get
 
 instance [Repr α] : Repr (Vec n α) := ⟨fun v p => reprPrec v.toList p⟩
 
-instance : LawfulApplicative (Vec n) where
+instance instLawfulApplicative : LawfulApplicative (Vec n) where
   map_const := rfl
   id_map v := by ext; simp
   comp_map f g v := by ext; simp

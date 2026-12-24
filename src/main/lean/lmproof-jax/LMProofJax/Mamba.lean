@@ -22,9 +22,7 @@ namespace LMProof.Jax
 
 open LMProof LMProof.Model
 
-def noGradMamba (v : Val) : B Val := do
-  record v (.noGrad "Mamba") []
-  return v
+def noGradMamba : Val → B Val := noGradAs "Mamba"
 
 /-- `x` moved down `k` rows along dimension 0, zeros in front (`k ≤ rows`). -/
 def shiftDown (x : Val) (k : Nat) (fill : Float) : B Val := do

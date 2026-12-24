@@ -23,6 +23,7 @@
 - [9. The recursion schemes, all in one table](#s9)
 - [10. And Fibonacci?](#s10)
 - [11. Next in the series](#s11)
+- [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
 *Every heading links to itself: hover (or tap the link icon) and copy the link to share a section.*
@@ -305,6 +306,12 @@ So the honest name depends on what you are crediting. If it is the first written
 
 1. **Virahāṅka and Hemacandra**: [the mātrā-meru](virahanka-matra-meru.md), as above.
 2. **Mādhava of Saṅgamagrāma**: [the series for π, by Mādhava's route](madhava-read-the-verse.md), proved in Lean.
+
+[↑ Contents](#contents)
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to write the Lean development and to draft and revise this page, at the author's direction; the commits record this. Lean checks the proofs. The readings of the verses and the prose are interpretation, which Lean does not check. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 

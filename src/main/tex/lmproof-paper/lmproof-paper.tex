@@ -5,6 +5,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
 \usepackage{booktabs}
+\usepackage{graphicx}
 \usepackage{microtype}
 \usepackage{enumitem}
 \usepackage[dvipsnames]{xcolor}
@@ -26,6 +27,26 @@
 \newcommand\ghl{https://github.com/vwulf/ettuge/blob/33070a8f19660056823dcb8fd397e4916be2b8a7/src/main/lean/}
 \newcommand\srcl[2]{\href{\ghl #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leanl[3]{\par\hfill{\footnotesize\nm{#1}, \srcl{#2}{#3}}}
+% Roadmap 6's architectures (Sections~\ref{sec:arch}--\ref{sec:evo}) are pinned to a later commit still.
+\newcommand\gha{https://github.com/vwulf/ettuge/blob/0325024d258e40d06144a6a7a031612ae1976ddd/src/main/lean/}
+\newcommand\srca[2]{\href{\gha #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leana[3]{\par\hfill{\footnotesize\nm{#1}, \srca{#2}{#3}}}
+% TAMEV-Micro (Section~\ref{sec:tamev}) is pinned to a later commit still.
+\newcommand\ght{https://github.com/vwulf/ettuge/blob/93893386d425a74c9c3a69d6c3fd6012519eea9e/src/main/lean/}
+\newcommand\srct[2]{\href{\ght #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leant[3]{\par\hfill{\footnotesize\nm{#1}, \srct{#2}{#3}}}
+% The evals (Section~\ref{sec:eval}), with their proofs, are pinned to the latest.
+\newcommand\ghe{https://github.com/vwulf/ettuge/blob/263bd76f7dc53437df881acb6e413e8a7d2814dd/src/main/lean/}
+\newcommand\srce[2]{\href{\ghe #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leane[3]{\par\hfill{\footnotesize\nm{#1}, \srce{#2}{#3}}}
+% The proofs about the KV cache and the evals' shortcut.
+\newcommand\ghk{https://github.com/vwulf/ettuge/blob/dc75391a10b5cb9d51ce1f8d26aa24c33f636f42/src/main/lean/}
+\newcommand\srck[2]{\href{\ghk #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leank[3]{\par\hfill{\footnotesize\nm{#1}, \srck{#2}{#3}}}
+% ... and at the shared composition proofs' commit:
+\newcommand\ghc{https://github.com/vwulf/ettuge/blob/33f71a1000c3df6ef946dd69a6aa83d5035e2bbd/src/main/lean/}
+\newcommand\srcc[2]{\href{\ghc #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leanc[3]{\par\hfill{\footnotesize\nm{#1}, \srcc{#2}{#3}}}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -51,7 +72,7 @@
 \newcommand\fl{\operatorname{fl}}
 
 \title{The Models of lmproof, in Mathematical Notation\\[2pt]
-\large A Llama-Style Decoder, SmolLM2-135M and LoRA, Read off the Lean}
+\large From a Llama-Style Decoder to an Evoformer Block and a Decision Model, Read off the Lean}
 \author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
 \date{December 2026 \quad (draft)}
 
@@ -62,19 +83,32 @@
 lmproof is a small language-model pipeline written in core Lean: tokenizers,
 the safetensors checkpoint format, a Llama-style decoder with hand-written
 gradients, training with AdamW and exact resume, a KV cache with sampling,
-loading a public checkpoint, and LoRA fine-tuning with merge. This paper
+loading a public checkpoint, LoRA fine-tuning with merge, and evals scored as
+lm-evaluation-harness scores them. This paper
 writes out, in ordinary mathematical notation, what the Lean code computes for
 each model it covers: the A1 decoder trained from scratch, SmolLM2-135M loaded
-from Hugging Face, and LoRA adapters on either. Each section gives the forward
-pass, the vector--Jacobian products the tape uses, and the checks that tie the
-Lean to PyTorch and PEFT, with every definition linked to the Lean declaration
-it is read from. A last section lowers the same models onto three frameworks
-(libtorch, XLA through StableHLO, and tile kernels printed as Triton and Metal)
-through one interface, and checks each against the Lean kernels. The model code is tested, not proved: floating point is opaque
-to core Lean. A companion paper \cite{core} covers what the models share and
-what is proved: the BPE core with both tokenizers' round-trip theorems, the
-kernels as exact sequences of floating-point operations, the tape, and the
-checkpoint format.
+from Hugging Face, LoRA adapters on either, and eleven architectures from the
+years since the transformer: mixture of experts, multi-head latent attention,
+BERT, the Vision Transformer, CLIP, Mamba, Gated DeltaNet, a diffusion
+transformer with flow matching, the Fourier neural operator, an
+E($n$)-equivariant graph network and an Evoformer block; and TAMEV-Micro, a
+22.8M-parameter decision model that picks one of a list of options. Each is checked
+against a small public checkpoint and its reference library in float64, to
+about $10^{-15}$, and lowered onto three frameworks (libtorch, XLA through
+StableHLO, and tile kernels printed as Triton and Metal) through one
+interface. For each of the eleven, one property is proved in core Lean about
+the model over an algebraic structure (the absorption of MLA, the
+equivariances of BERT and the EGNN, the parallel scans of Mamba and Gated
+DeltaNet, the exactness of flow matching's sampler on its path, the
+discretisation invariance of the FNO, the residue-order independence of the
+Evoformer, and that the decision model's choice does not depend on the
+order of its options) and tested on the Float model. Every definition is linked to the
+Lean declaration it is read from. About the code that runs, on floats, it is
+proved that decoding with the KV cache equals recomputing the sequence bit for
+bit, and that the evals' shared cache does not change a score. A companion paper \cite{core} covers what
+the models share: the BPE core with both tokenizers' round-trip theorems, the
+kernels as exact sequences of floating-point operations, the tape, the
+checkpoint format, and the pieces the architectures share.
 \end{abstract}
 
 %=============================================================================
@@ -88,14 +122,45 @@ computation, the paper writes the formula the loop computes; where the order of
 floating-point operations matters (it does, for the KV cache), the companion
 \cite{core} writes the order out.
 
-\paragraph{What is proved and what is tested.} Nothing in this paper is a
-theorem about the models. Lean's \texttt{Float} is IEEE binary64 and core Lean
-has no laws for it, so a statement such as ``the gradient is the derivative of
-the loss'' cannot be proved about the code as written. The statements below
-are therefore of two kinds: \emph{definitions}, which say exactly what the code
-computes (read with real numbers, they are the usual formulas), and
-\emph{checks}, which say what was compared with what and how closely. The
-proved results of lmproof are about tokenizers and are in the companion.
+\paragraph{What is proved and what is tested.} Few theorems in this paper are
+about the Float code: that decoding with the KV cache is the recomputation
+(\cref{prop:cache}), and that the evals turn the model into the right accuracy
+(\cref{sec:eval}). They hold because operations are the same, or for scores
+that can be ranked. Otherwise, Lean's \texttt{Float} is IEEE binary64 and core
+Lean has no laws for it, so a statement such as ``the gradient is the
+derivative of the loss'' cannot be proved about the code as written. The
+statements about the first four models (\cref{sec:a1,sec:smol,sec:decode,sec:lora})
+and the lowering (\cref{sec:lower}) are otherwise of two kinds:
+\emph{definitions}, which say exactly what the code computes (read with real
+numbers, they are the usual formulas), and \emph{checks}, which say what was
+compared with what and how closely. The eleven architectures of
+\cref{sec:arch} each add a third kind: a \emph{theorem} about the model over
+a semiring, a ring, a field or $\N$, written so that the Float model has the
+same shape, and tested on Float. The tokenizers' theorems are in the
+companion.
+
+\paragraph{The pipeline.} \Cref{tab:pipeline} lists the stages a model
+goes through in lmproof and where each is described. Every stage is core Lean;
+Python appears only in the scripts that record the reference numbers.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Stage & Lean & Where \\
+\midrule
+Tokenize (BPE, Hugging Face \texttt{tokenizer.json}, WordPiece) & \nm{Bpe}, \nm{HfTokenizer}, \nm{Bert.Vocab} & \cite{core}, \cref{sec:smol,sec:bert} \\
+Load a checkpoint (\texttt{config.json}, safetensors) & \nm{Hf}, \nm{Safetensors}, \nm{HfJson} & \cref{sec:smol}, \cite{core} \\
+Forward and backward pass & \nm{Model}, \nm{Kernels} & \cref{sec:a1} \\
+Train from scratch, checkpoint, resume & \nm{Train} & \cref{sec:train} \\
+Fine-tune (LoRA, merge, PEFT's format) & \nm{Lora} & \cref{sec:lora} \\
+Generate (KV cache, sampling) & \nm{Decode} & \cref{sec:decode} \\
+Evaluate (multiple choice, bits per byte) & \nm{Eval} & \cref{sec:eval} \\
+Run on libtorch, XLA, tile kernels & \nm{Lower} and its instances & \cref{sec:lower} \\
+\bottomrule
+\end{tabular}
+\caption{The pipeline, stage by stage.}\label{tab:pipeline}
+\end{table}
 
 \paragraph{Notation.} Indices are zero-based. Matrices are row-major arrays;
 an $n\times i$ matrix $x$ has entries $x_{r,l}$ at position $ri + l$. A
@@ -239,9 +304,11 @@ its value, the nodes it read and a function from the gradient of its output to
 the gradients of its inputs (its vector--Jacobian product, VJP); \nm{backward}
 seeds the last node with $1$ and walks the tape from the end, adding each
 VJP's results into its parents' gradients (\src{proofformer/ProofFormer/Autodiff.lean}{133};
-the companion states the tape precisely). The VJPs are written by hand. Each
-one below is the derivative of the forward formula over $\R$; that the code
-computes it is checked, not proved (\cref{sec:a1checks}). Let $\bar y$ denote
+the companion states the tape precisely and proves that this walk does the chain
+rule on any graph, if each VJP is the transpose of its operation's derivative).
+The VJPs are written by hand. Each one below is the derivative of the forward
+formula over $\R$; that the code computes it is checked, not proved
+(\cref{sec:a1checks}). Let $\bar y$ denote
 the gradient arriving at an output $y$.
 
 \begin{definition}[Linear map, embedding, residual]\label{def:vjp-lin}
@@ -459,23 +526,35 @@ prompt token by token.
 \lean{Cache.step, prefill}{\lm/Decode.lean}{55}
 \end{definition}
 
-\begin{proposition}[The cache is the recomputation]\label{prop:cache}
-For one sequence $w_0,\ldots,w_{n-1}$, the logits that \nm{prefill} returns
-after $w_t$ equal row $t$ of the forward pass on the whole sequence, bit for
-bit.
-\end{proposition}
+\begin{theorem}[The cache is the recomputation]\label{prop:cache}
+Let the key/value heads divide the query heads. For any weights, one for each
+parameter, and any sequence $w_0,\ldots,w_{n-1}$, the logits that \nm{prefill}
+returns after $w_t$ equal row $t$ of the forward pass on the whole sequence, bit
+for bit.
+\end{theorem}
+\begin{proof}
+Both are made of the same kernels, called on the same numbers in the same
+order, so no law of floating-point arithmetic is needed. Each kernel but
+attention works row by row, and row $t$ of the forward pass sees only row $t$ of
+its input; the RoPE angle of position $t$ is the same expression whether the
+table starts at $0$ or at $t$; and row $t$ of the forward pass's attention is one
+call per head of the per-query kernel \nm{attendHead} over key rows
+$0,\ldots,t$ (row locality, in the companion \cite{core}). By induction on $t$,
+and inside a step on the layers, the cache before $w_t$ holds the first $t$ rows
+of every $K^{(i)}$ and $V^{(i)}$ of the forward pass: the step appends row $t$ of
+each, so its call of \nm{attendHead} reads the same $t+1$ rows. The residual
+stream then has row $t$ of the forward pass after every layer, and so do the
+logits. Last, recording an operation on the tape does not change its value, so
+the forward pass on the tape is the one without it.
+\end{proof}
+\leank{step\_exact}{\lm/CacheExact.lean}{621}
+\leank{logits\_eq}{\lm/CacheExact.lean}{898}
+\leank{prefill\_logits}{\lm/CacheExact.lean}{910}
 
-The reason is that both are made of the same kernels, called on the same
-numbers in the same order. Each kernel but attention works row by row, and
-row $t$ of the forward pass sees only row $t$ of its input; the RoPE angle of
-position $t$ is the same expression whether the table starts at $0$ or at $t$;
-and row $t$ of the forward pass's attention is one call of the per-query kernel
-\nm{attendHead} over key rows $0,\ldots,t$, which is exactly the call the cached
-step makes over its $t+1$ rows (\nm{attendRow}, \src{\lm/Decode.lean}{45}).
-The companion writes the kernels as sequences of floating-point operations.
-This is an argument, not a Lean proof; \texttt{lmproof-decode} checks the
-conclusion on GQA, MHA and tied MQA models (10 seeds each), and
-\texttt{lmproof-smol} on SmolLM2-135M.
+\noindent The theorem is about the definitions that run, with Lean's
+\texttt{Float} left opaque. It does not cover the compiler:
+\texttt{lmproof-decode} checks the compiled code on GQA, MHA and tied MQA models
+(10 seeds each), and \texttt{lmproof-smol} on SmolLM2-135M, bit for bit.
 
 \begin{definition}[Sampling]\label{def:sample}
 From one row of logits $\ell$, at temperature $T = 0$ the next token is
@@ -598,6 +677,132 @@ sentence take the training loss from $5.61$ to $0.77$ at about 57\,s a step on
 one core.
 
 %=============================================================================
+\section{Evals}\label{sec:eval}
+%=============================================================================
+
+\nm{Eval} computes the two measurements most language-model benchmarks reduce
+to, as EleutherAI's lm-evaluation-harness \cite{lmeval} computes them. Write
+$\ell(t\mid u)$ for the log-probability the model gives token $t$ after the
+tokens $u$, $\log\sm(z)_t = z_t - \max z - \log\sum_s e^{z_s-\max z}$.
+\leane{Eval.logProb}{\lm/Eval.lean}{63}
+
+\begin{definition}[Multiple choice]
+An item is a context $x$, choices $y_1,\dots,y_m$ (strings) and the index of
+the right one. Let $u=\operatorname{enc}(x)$ and $w_j=\operatorname{enc}(x\,y_j)$,
+and let the continuation $c_j$ be $w_j$ after its first $|u|$ tokens. The score of
+choice $j$ is
+\[
+  s_j=\sum_{k<|c_j|}\ell\bigl(c_{j,k}\bigm| w_{j,<|u|+k}\bigr).
+\]
+The item counts towards \emph{acc} if $\arg\max_j s_j$ is the right choice and
+towards \emph{acc\_norm} if $\arg\max_j s_j/|y_j|$ is, with $|y_j|$ in
+characters; ties go to the first.
+\end{definition}
+\leane{Eval.scoreItem}{\lm/Eval.lean}{91}
+\leane{Eval.judge}{\lm/Eval.lean}{119}
+
+The context runs through the model once: the KV cache of \cref{sec:decode}
+after $u$ is shared by every choice, which continues from it with its own
+tokens only, so an item costs $|u|+\sum_j|c_j|$ token steps rather than
+$\sum_j|w_j|$. Where a BPE merge crosses the boundary between context and
+choice, the first $|u|$ tokens of $w_j$ are not $u$, and that choice runs its
+own prefix. Items are scored in parallel, one task each.
+\leane{Eval.continuation}{\lm/Eval.lean}{72}
+\leane{Eval.run}{\lm/Eval.lean}{148}
+
+\paragraph{The pick and the count.} Two steps lie between the scores and an
+accuracy: taking the largest, and counting. Both are proved for the code that
+runs. Call scores $s_0,\dots,s_{m-1}$ \emph{ranked} if $s_i<s_j$ never holds
+both ways and ``not less'' is transitive: $s_i\not<s_j$ and $s_j\not<s_k$ give
+$s_i\not<s_k$. Numbers are always ranked, and so are floats unless one is NaN.
+
+\begin{theorem}[The pick]\label{thm:pick}
+Let $m\ge 1$ and let the scores be ranked. Then $b=\arg\max_j s_j$, as computed,
+satisfies $b<m$, $s_b\not<s_j$ for all $j<m$, and $s_j<s_b$ for all $j<b$; and
+no other index does. So an item counts towards acc exactly when no choice
+scores higher than the right one and every choice before it scores lower. The
+same holds for acc\_norm if the normalised scores are ranked.
+\end{theorem}
+\begin{proof}
+By induction on the loop: after the entries before $n$, the running $b$ has the
+three properties for $n$ in place of $m$. If $s_b\not<s_n$ it keeps them. If
+$s_b<s_n$, the loop moves to $n$, and every $j<n$ has $s_j<s_n$: otherwise
+$s_b\not<s_j$ and $s_j\not<s_n$ would give $s_b\not<s_n$. Two different indices
+with the properties would each have to be smaller than the other's score.
+\end{proof}
+\leane{Eval.argmax\_picks}{\lm/Eval.lean}{219}
+\leane{Eval.judge\_right}{\lm/Eval.lean}{273}
+
+\begin{theorem}[The count]\label{thm:count}
+If a run over $n$ items gives a result, then every item was scored, the scores
+are returned in the order of the items, and acc and acc\_norm are the numbers of
+items judged right by each measure, divided as floats by $\max(1,n)$.
+\end{theorem}
+\leane{Eval.runWith\_counts}{\lm/Eval.lean}{313}
+
+\noindent The items are scored in tasks, but in Lean's logic a task's value is
+the value of its function, whatever order the tasks finish in; that the
+compiled tasks do this is part of what is trusted. Lean's \texttt{Float}
+comparison has no laws, so that the scores are ranked cannot be proved once and
+for all. It can be decided for given scores, and \texttt{lmproof-eval} does so
+for every question it scores and fails otherwise.
+
+\paragraph{The shortcut and the order.} A mistake in the shared cache would
+change scores without an error, so the shortcut is proved against the eval that
+has none: every $w_j$ run in full through the forward pass of \cref{def:forward},
+and the log-probabilities of its tokens after the first $|u|$ added up.
+
+\begin{theorem}[The shortcut is exact]\label{thm:shortcut}
+Under the assumptions of \cref{prop:cache}, the scores computed from the shared
+cache are, for every item, those of running every choice in full, bit for bit;
+and the one fails exactly when the other does.
+\end{theorem}
+\begin{proof}
+If the first $|u|$ tokens of $w_j$ are $u$, the shared cache is the cache after
+them; if not, the choice runs them itself. Either way it continues from the
+cache of $w_j$'s first $|u|$ tokens, and by \cref{prop:cache} the logits after
+each further token are the forward pass's rows. The sum runs over the same
+numbers in the same order.
+\end{proof}
+\leank{Eval.scoreItem\_eq}{\lm/EvalExact.lean}{183}
+
+\begin{theorem}[The order of the choices]\label{thm:order}
+Let an item be scored with ranked scores, and let no other choice tie with the
+pick, for $s_j$ and for $s_j/|y_j|$. After any permutation of the choices, with
+the right answer's index moved along, the scores are the old ones permuted, and
+the item counts towards acc and acc\_norm exactly when it did before.
+\end{theorem}
+\begin{proof}
+Each score depends on the context and its own choice, so the scores move with
+the choices. The new pick is not smaller than any other entry, so it is the one
+entry that is larger than all others.
+\end{proof}
+\leank{Eval.scoreItem\_shuffle}{\lm/EvalExact.lean}{330}
+
+\noindent With a tie the order does matter, since the first of the tied choices
+is picked. What remains tested only is that the model's log-likelihoods are the
+right ones.
+
+\begin{definition}[Bits per byte]
+For a text with tokens $t_0,\dots,t_{n-1}$ and $B$ bytes of UTF-8, the
+negative log-likelihood is $\mathrm{nll}=-\sum_{k=1}^{n-1}\ell(t_k\mid t_{<k})$
+in nats, and the bits per byte are $\mathrm{nll}/(B\ln 2)$. Unlike
+perplexity, it does not depend on the tokenizer.
+\end{definition}
+\leane{Eval.bitsPerByte}{\lm/Eval.lean}{365}
+
+\paragraph{Checks.} The first 100 questions of ARC-Easy's test split
+\cite{arc}, in the harness's \texttt{arc\_easy} format
+(\texttt{Question: \{q\}\textbackslash nAnswer:}, choices \texttt{\ \{text\}}),
+scored by SmolLM2-135M in Lean and in PyTorch float64 (Hugging Face's float32
+casts removed). The 399 choices' log-likelihoods are within
+$2.1\cdot10^{-13}$; the same questions are right and wrong by both measures
+(acc $0.58$, acc\_norm $0.52$ in both); the bits per byte of a 235-byte text
+are $0.6023$, with the nll $1.4\cdot10^{-13}$ apart. All 100 questions take 12
+minutes on 4 cores; CI scores the first 20. A hundred questions check the
+harness, not SmolLM2: they are not a benchmark score.
+
+%=============================================================================
 \section{Lowering to three frameworks}\label{sec:lower}
 %=============================================================================
 
@@ -708,38 +913,699 @@ tileproof's interpreter to $6.7\cdot10^{-16}$ on the farm's cases. The tile
 kernels are forward only: backward kernels would be new tile programs.
 
 %=============================================================================
+\part*{Roadmap 6: eleven architectures}
+%=============================================================================
+
+\section{The architectures, and what changes from here on}\label{sec:arch}
+
+Roadmap~6 adds eleven architectures that changed practice after the
+transformer (A3--A13), each in the same shape: a Lean reference that reads a
+small public checkpoint and matches the reference implementation in float64;
+one \emph{property}, the one the roadmap names for it, proved in core Lean
+about an abstract version of the model; a lowering onto the three frameworks
+of \cref{sec:lower}; and, where the frameworks lack an operation, new
+tileproof kernels.
+
+\paragraph{What is proved here.} The proved statements are about the model
+over an algebraic structure (a commutative semiring or ring, a field, or the
+natural numbers), written so that the Float model has the same shape: the
+same function, generic in its number type, or a structure (a list of stages,
+a message function) that the Float code instantiates. Each property fails on
+\texttt{Float} as stated (addition does not associate, $0\cdot y$ can be
+$-0$ or NaN), so each is also \emph{tested} on Float, on the checkpoint. The
+proofs use Lean's \texttt{grind} over \nm{Lean.Grind} algebra and no Mathlib;
+each section's theorem has its axioms pinned with \texttt{\#print axioms}
+(\texttt{propext}, \texttt{Quot.sound}, and for most also
+\texttt{Classical.choice}).
+
+\paragraph{The checks.} Every reference model is compared in float64 with the
+library its checkpoint was written for (transformers, diffusers,
+neuraloperator, or the authors' own code), patched where that library casts
+to float32 internally; differences are relative to the largest entry,
+$\max_i|a_i-b_i|/\max_i|b_i|$. A lowering is checked twice: on the reference
+instance it must equal the reference model bit for bit, and on each framework
+it is compared with the same float64 fixture. \Cref{tab:arch} collects the
+results; the sections that follow write each model out.
+
+\begin{table}[ht]
+\centering\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllll@{}}
+\toprule
+& Checkpoint & Proved (over) & Reference & libtorch & XLA / tile \\
+\midrule
+A3 MoE & TinyMixtral-4x248M & dispatch = dense mixture (any unit) & $2.7\cdot10^{-15}$ & $5.8\cdot10^{-15}$* & $1.9$ / $2.6\cdot10^{-15}$* \\
+A4 MLA & tiny DeepSeek-V3.1 & absorption (semiring) & $8.9\cdot10^{-16}$ & $6.4\cdot10^{-16}$ & $1.1\cdot10^{-15}$ / $5.7\cdot10^{-16}$ \\
+A5 BERT & BERT-Tiny & permutation equivariance (semiring) & $2.6\cdot10^{-15}$ & $1.2\cdot10^{-15}$ & $1.5$ / $1.8\cdot10^{-15}$ \\
+A6 ViT & ViT-Tiny & patchify is a bijection ($\N$) & $4.5\cdot10^{-15}$ & $1.2\cdot10^{-15}$ & $4.3$ / $3.9\cdot10^{-15}$ \\
+A7 CLIP & TinyCLIP & loss symmetric in the towers & $1.9\cdot10^{-15}$ & $1.1\cdot10^{-15}$ & $9.7\cdot10^{-16}$ / $1.3\cdot10^{-15}$ \\
+A8 Mamba & Mamba-130M & parallel scan = recurrence (semiring) & $1.2\cdot10^{-14}$ & $4.5\cdot10^{-15}$ & $6.5$ / $5.0\cdot10^{-15}$ \\
+A9 Gated DeltaNet & Qwen3.5-0.8B & chunked = recurrent (module laws) & $4.5\cdot10^{-15}$ & $1.3\cdot10^{-15}$ & $1.9$ / $2.2\cdot10^{-15}$ \\
+A10 DiT & tiny-sd3-pipe & Euler exact on the path (ring) & $6.4\cdot10^{-16}$ & $6.4\cdot10^{-16}$ & $6.4$ / $6.4\cdot10^{-16}$ \\
+A11 FNO & The Well's FNO & discretisation invariance (field) & $2.2\cdot10^{-15}$ & $1.9\cdot10^{-15}$ & $2.4$ / $2.0\cdot10^{-15}$ \\
+A12 EGNN & owkin's VN-EGNN & E($n$) equivariance (field) & $8.1\cdot10^{-15}$ & $3.6\cdot10^{-15}$ & $9.1$ / $9.5\cdot10^{-14}$ \\
+A13 Evoformer & ESMFold, block 0 & residue-order independence (ring) & $4.4\cdot10^{-15}$ & $5.8\cdot10^{-16}$ & $2.8$ / $2.3\cdot10^{-15}$ \\
+\bottomrule
+\end{tabular}}
+\caption{The eleven architectures. ``Reference'' is the Lean model against
+the library in float64 (logits, or the worst output); the framework columns
+are the lowering on each framework against the same fixture (for A9, the
+first four layers; for A6 and A11 the tileproof run is by hand, being slow in
+the interpreter). *A3 on the frameworks: four small random Mixtrals against the Lean model; TinyMixtral itself is run on libtorch by hand, needing about 12\,GB in float64.}\label{tab:arch}
+\end{table}
+
+\paragraph{Shared pieces.} Each architecture reuses the earlier ones where it
+can: the encoder's LayerNorm, GELU and attention (\cref{sec:bert}) serve ViT,
+CLIP, DiT and the FNO; MoE's dispatch serves DeepSeek's experts in MLA; the
+scan structure of Mamba is generalised, with noncommuting steps, by Gated
+DeltaNet. The proofs share as well: a fact about each block becomes a fact about
+the network by one theorem of the companion \cite{core}, used by MoE, MLA, BERT,
+Mamba, Gated DeltaNet, the EGNN and the Evoformer. ViT's, CLIP's and the DiT's
+properties are about the input, the loss and the sampler, and the FNO's holds
+for one spectral layer: a nonlinearity between two of them breaks it. The lowering classes stack the same way: each architecture adds a
+few operations to the interface and reuses the rest
+(\cref{tab:ops}). How the architectures share configuration readers,
+checkpoint loading, random test models and proof lemmas is in the companion
+\cite{core}.
+
+\begin{table}[ht]
+\centering\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+Class & Operations & First used by \\
+\midrule
+\nm{Ops} & linear, add, scale, embed (a row gather), RMSNorm, RoPE, attention, SwiGLU & A1 (\cref{sec:lower}) \\
+\nm{EncOps} & row bias, LayerNorm, erf GELU, unmasked attention & A5 BERT \\
+\nm{MlaOps} & narrow, concat, transpose, RoPE with tables, attention with $d_k\ne d_v$, DeepSeek MoE & A4 MLA \\
+\nm{VitOps} & stack rows, view & A6 ViT \\
+\nm{MambaOps} & depthwise causal convolution, SiLU, softplus, the selective scan & A8 Mamba \\
+\nm{DeltaOps} & L2 norm per head, $x\,\sigma(g)$, the gated delta rule & A9 Gated DeltaNet \\
+\nm{DitOps} & adaLN modulate, gated residual, tanh GELU & A10 DiT \\
+\nm{FnoOps} & the spectral convolution & A11 FNO \\
+\nm{EgnnOps} & graph LayerNorm, row norm, CoorsNorm update, scatter mean & A12 EGNN \\
+\nm{EvoOps} & entrywise product, ReLU, attention with a per-head bias, triangle product & A13 Evoformer \\
+\bottomrule
+\end{tabular}}
+\caption{The lowering interface, class by class. A model's lowering is written
+once against the classes it needs; libtorch, XLA, tileproof and the reference
+(\texttt{FloatArray}) each give every class an instance.}\label{tab:ops}
+\end{table}
+
+%-----------------------------------------------------------------------------
+\section{A3: Mixture of experts}\label{sec:moe}
+%-----------------------------------------------------------------------------
+
+A Mixtral layer \cite{mixtral} replaces the decoder's MLP with $E$ SwiGLU experts and a
+router $W_r\in\R^{E\times d}$. For a row $x$ the router's probabilities are
+$p=\sm(W_r x)$; the row goes to the set $S(x)$ of its $k$ largest, with
+weights $p_e/\sum_{e'\in S(x)}p_{e'}$, and the layer's output is the weighted
+sum of those experts:
+\[
+  \mathrm{moe}(x) \;=\; \sum_{e\in S(x)} \frac{p_e}{\sum_{e'\in S(x)}p_{e'}}\;
+  \mathrm{expert}_e(x).
+\]
+\leana{Moe.route}{\lm/Moe.lean}{220}
+The model computes it the way Hugging Face does: \emph{dispatch} loops over
+the experts, gathers the rows routed to expert $e$, runs the expert once on
+all of them, and adds each output, times its weight, into its row.
+\leana{Moe.dispatch}{\lm/Moe.lean}{68}
+Mixtral also adds the Switch Transformer load-balancing loss, $E\sum_e
+f_e P_e$, with $f_e$ the fraction of rows routed to $e$ and $P_e$ the mean
+router probability.
+\leana{Moe.auxLoss}{\lm/Moe.lean}{289}
+
+\begin{theorem}[Dispatch then combine equals the dense mixture]\label{thm:moe}
+Let $V$ have an addition with unit $z$ and a scalar action with $0\cdot v=z$,
+and let each expert work row by row, $\mathrm{expert}_e(\text{rows}) =
+\text{rows}.\mathrm{map}(f_e)$. Then for every row $r$, the dispatched
+output is $\mathrm{out}_r + \sum_{e<E} g_{r,e}\, f_e(x_r)$, where
+$g_{r,e}$ is the routing weight of $e$ for row $r$, or $0$ when $r$ was not
+routed to $e$. So a network of any depth is the same function with its layers
+dispatched as with them dense.
+\end{theorem}
+\leanc{Moe.dispatch\_eq\_dense}{\lm/Moe.lean}{155}
+\leanc{Moe.net\_dispatch\_eq\_dense}{\lm/Moe.lean}{205}
+
+The proof is by induction on the experts: the rows routed to one expert are
+distinct (\nm{routedTo\_nodup}), so scattering their outputs touches each
+row at most once (\nm{scatter\_get}), and a row not routed to $e$ gets weight
+$0$, whose action is the unit (\nm{gate\_of\_not\_routed}).
+
+\paragraph{Checks.} On Float the laws can fail ($0\cdot y=-0$), so the
+equality is tested: 40 random layers, bit for bit. TinyMixtral-4x248M-MoE
+(12 layers, 4 experts, top 2) against PyTorch in float64: router logits
+$2.5\cdot10^{-15}$, the same experts on every token, logits
+$2.7\cdot10^{-15}$, and greedy decoding the same.
+
+\paragraph{On the frameworks.} \nm{Ops} gains one operation, the MoE MLP.
+libtorch routes as Hugging Face (\texttt{softmax}, \texttt{topk},
+\texttt{index\_select}, \texttt{index\_add}); XLA runs one dense program, the
+top-$k$ mask built from rank comparisons and every expert on every row,
+weighted (the dense side of \cref{thm:moe}); tileproof launches the experts on
+their rows and dispatches on the host.
+
+%-----------------------------------------------------------------------------
+\section{A4: Multi-head latent attention}\label{sec:mla}
+%-----------------------------------------------------------------------------
+
+DeepSeek's MLA \cite{deepseekv3} projects each token $h_j$ to a small latent
+$c_j=\rms(W_{DKV}h_j)\in\R^{d_c}$ and one RoPE key $k^r_j$ shared by every
+head; a head's keys and values are $W_{UK}c_j$ and $W_{UV}c_j$. Head $i$ with
+query $(q^n,q^r)$ (a part without position and a rotated part) attends with
+scores $s_j = q^n\cdot W_{UK}c_j + q^r\cdot k^r_j$ and outputs
+\[
+  o \;=\; \sum_j p_j\, W_{UV} c_j, \qquad p = w(s)
+\]
+for the attention weights $w$ (the scaled, masked softmax).
+\leana{Mla.attendExpanded}{\lm/Mla.lean}{375}
+Because the score is linear in $c_j$ and the output linear in the $p_jc_j$, a
+head can instead fold $W_{UK}$ into its query and apply $W_{UV}$ once,
+after the sum, attending over the latents themselves:
+$s_j=(W_{UK}^\T q^n)\cdot c_j + q^r\cdot k^r_j$ and $o = W_{UV}\sum_j p_jc_j$.
+Decoding then caches only $c_j$ and $k^r_j$.
+\leana{Mla.attendAbsorbed}{\lm/Mla.lean}{402}
+
+\begin{theorem}[Absorption]\label{thm:mla}
+Over any commutative semiring, for any weights map $w$, any $W_{UK}$, $W_{UV}$
+with rows of width $d_c$, any latents of width $d_c$ and any RoPE keys, the
+absorbed head equals the expanded head. So a network of any depth, whose
+latents are any function of the rows with that width, is the same function
+absorbed.
+\end{theorem}
+\leanc{Mla.headAbsorbed\_eq}{\lm/Mla.lean}{196}
+\leanc{Mla.net\_absorbed\_eq}{\lm/Mla.lean}{257}
+
+The proof is two identities, $q\cdot(Wc)=(W^\T q)\cdot c$
+(\nm{dot\_matVec}) and $W\sum_jp_jc_j=\sum_jp_j(Wc_j)$ (\nm{matVec\_wsum}),
+each by induction on lists.
+
+\paragraph{The decoder.} \nm{Mla.logits} is DeepSeek-V3 as transformers
+computes it: an optional low-rank query, RoPE on interleaved pairs with
+YaRN's frequencies and $\mathrm{mscale}^2$ in the scale $1/\sqrt{d_n+d_r}$,
+dense MLPs in the first layers and DeepSeek's MoE after (sigmoid scores, a
+correction bias used only to choose, the best groups by their top-two sums,
+then the top $k$ experts in them, renormalised and scaled, plus shared
+experts), dispatched by MoE's \nm{dispatch}.
+\leana{Mla.logits}{\lm/Mla.lean}{493}
+
+\paragraph{Checks.} On integers the two heads agree exactly (200 random
+heads); on Float within $1.8\cdot10^{-15}$. The only small MLA checkpoint in
+the stock format has random weights (yujiepan/deepseek-v3.1-tiny-random):
+logits $8.9\cdot10^{-16}$ from PyTorch with absorption, router logits
+$1.1\cdot10^{-15}$, 12 greedy tokens the same.
+
+\paragraph{On the frameworks.} The lowering uses the absorbed form, which is
+multi-query attention over the latents, so tileproof reuses its causal
+attention kernel. \nm{MlaOps} adds narrowing, concatenation, transposition,
+RoPE from tables, attention with $d_k\ne d_v$ and the DeepSeek MoE.
+
+%-----------------------------------------------------------------------------
+\section{A5: BERT}\label{sec:bert}
+%-----------------------------------------------------------------------------
+
+A bidirectional encoder \cite{bert}: word, position and token-type embeddings summed and
+LayerNormed, then post-LN layers $x\leftarrow\mathrm{LN}(x+\attn(x))$,
+$x\leftarrow\mathrm{LN}(x+W_2\,\mathrm{gelu}(W_1x+b_1)+b_2)$ with attention
+over every token (no mask) and biases throughout, and a masked-LM head
+(dense, GELU, LayerNorm, the tied embeddings plus a bias). LayerNorm is
+$\mathrm{LN}(x)=w\odot(x-\mu)/\sqrt{\sigma^2+\varepsilon}+b$, with the biased
+variance. GELU is $x\,\Phi(x)=\tfrac x2(1+\operatorname{erf}(x/\sqrt2))$.
+\leana{Bert.mlmLogits}{\lm/Bert.lean}{322}
+Lean's core has no $\operatorname{erf}$: \nm{erf} is the Maclaurin series
+for $|x|<1.5$ and the continued fraction for $\operatorname{erfc}$ beyond
+(200 terms), within $5.6\cdot10^{-16}$ of PyTorch's on $[-8,8]$.
+\leana{Bert.erf}{\lm/Bert.lean}{203}
+
+\begin{theorem}[Permutation equivariance]\label{thm:bert}
+Call $f$ on lists of rows \emph{equivariant} if for every permutation $\pi$
+of the row indices, $f(\pi\cdot xs)=\pi\cdot f(xs)$ and $f$ keeps the length.
+Over any commutative semiring, a multi-head attention layer followed by any
+per-row map, with any score function and normaliser, is equivariant; and so
+is a per-row embedding followed by any list of equivariant layers.
+\end{theorem}
+\leana{Bert.attnLayer\_reorder}{\lm/Bert.lean}{129}
+\leanc{Bert.equivariant\_encoder}{\lm/Bert.lean}{160}
+
+The key lemma is that a sum over a list does not depend on the order of the
+list (\nm{sumL\_perm}, by induction on the permutation). With position
+embeddings the encoder is not equivariant, which the check shows.
+
+\paragraph{Checks.} BERT-Tiny (2 layers, 128 wide) without its position
+embeddings, 8 random sequences: permuted outputs within $1.0\cdot10^{-15}$;
+with them, at least $0.36$ apart. Against PyTorch in float64: hidden states
+$1.2\cdot10^{-15}$, logits $2.6\cdot10^{-15}$, the WordPiece ids and the top
+five at \texttt{[MASK]} the same.
+
+\paragraph{On the frameworks.} \nm{EncOps} adds the row bias, LayerNorm,
+GELU and unmasked attention. tileproof has neither $\operatorname{erf}$ nor a
+select, so its new \nm{Encoder.gelu} kernel runs both of \nm{erf}'s formulas
+and blends them with 0/1 masks made from ReLU and min.
+
+%-----------------------------------------------------------------------------
+\section{A6: Vision Transformer}\label{sec:vit}
+%-----------------------------------------------------------------------------
+
+The Vision Transformer \cite{vit}. An image of $C$ channels and $G_h\times G_w$ patches of $p\times p$ pixels is
+cut into $N=G_hG_w$ tokens of $F=Cp^2$ numbers each; pixel $(c,y,x)$ goes to
+token $t=(y/p)G_w+x/p$ and feature $f=(c\,p+y\bmod p)\,p+x\bmod p$.
+\leana{Vit.toPatch}{\lm/Vit.lean}{69}
+The patch embedding is one linear map per token (the stride-$p$ convolution's
+weight $[d,C,p,p]$ read as $d\times F$); a class token goes first, positions
+are added, and a pre-LN encoder follows,
+$x\leftarrow x+\attn(\mathrm{LN}\,x)$, $x\leftarrow x+\mathrm{mlp}(\mathrm{LN}\,x)$,
+with BERT's pieces. The class token's final state, LayerNormed, is classified.
+\leana{Vit.logits}{\lm/Vit.lean}{257}
+
+\begin{theorem}[Patchify is a bijection]\label{thm:vit}
+Let $p>0$, $G_w>0$. The map from a pixel's index to its (token, feature) pair
+and the map back undo each other and stay in range; on arrays,
+$\mathrm{unpatchify}(\mathrm{patchify}(\mathit{img}))=\mathit{img}$ for every
+image of $C\,H\,W$ entries, and
+$\mathrm{patchify}(\mathrm{unpatchify}(\mathit{toks}))=\mathit{toks}$ for
+every $N F$ tokens.
+\end{theorem}
+\leana{Vit.unpatchify\_patchify}{\lm/Vit.lean}{145}
+\leana{Vit.patchify\_unpatchify}{\lm/Vit.lean}{157}
+
+The proof is arithmetic on $\N$: $(an+b)/n=a$ and $(an+b)\bmod n=b$ for $b<n$,
+with \texttt{omega} for the bounds.
+
+\paragraph{Checks.} On 200 random grids, patchify is the convolution's
+layout and both round trips are exact. ViT-Tiny (12 layers, 197 tokens)
+against PyTorch in float64 on one photograph: logits $4.5\cdot10^{-15}$, the
+same top five.
+
+\paragraph{On the frameworks.} Seen as rows of $p$ pixels, each token is
+$C\,p$ rows of the image, so patchify is a row gather (\nm{Ops.embed}), and so
+are the class token's place and the class-token rows at the end.
+\nm{VitOps} adds stacking rows and viewing as another shape.
+
+%-----------------------------------------------------------------------------
+\section{A7: CLIP}\label{sec:clip}
+%-----------------------------------------------------------------------------
+
+Two towers and a contrastive loss \cite{clip}. The image tower is a ViT (no patch bias, a
+LayerNorm before the encoder, the class token projected without bias); the
+text tower is a causal pre-LN encoder, a caption's embedding being its state
+at the end-of-text token, projected. With unit embeddings $u_i$ (images) and
+$v_j$ (captions), the similarity is $S_{ij}=e^{\tau}\,u_i\cdot v_j$, and the
+loss averages cross-entropy over the rows and over the columns:
+\[
+  \mathcal L(S) \;=\; \tfrac12\bigl(\CE_{\text{rows}}(S)+\CE_{\text{rows}}(S^\T)\bigr).
+\]
+\leana{Clip.clipLoss}{\lm/Clip.lean}{45}
+
+\begin{theorem}[The loss is symmetric in the towers]\label{thm:clip}
+For any dot product that commutes and any addition that commutes, and any
+row-wise cross-entropy, the loss with images and captions swapped is the
+same: the swapped similarity matrix is the transpose, and transposing twice
+is the identity.
+\end{theorem}
+\leana{Clip.clipLoss\_swap}{\lm/Clip.lean}{54}
+
+\paragraph{Checks.} IEEE addition and multiplication commute, so on Float the
+theorem's hypotheses hold and the swap is checked bit for bit (100 random
+batches). TinyCLIP against PyTorch in float64, 2 pictures and 3 captions:
+image and text embeddings $1.9$ and $1.7\cdot10^{-15}$, the loss
+$7.6\cdot10^{-13}$ relative, the right caption for each picture.
+
+\paragraph{On the frameworks.} No new operations: each tower is a ViT or a
+causal encoder already lowered, and the logits and loss are computed on the
+host.
+
+%-----------------------------------------------------------------------------
+\section{A8: Mamba}\label{sec:mamba}
+%-----------------------------------------------------------------------------
+
+A selective state-space layer \cite{mamba} projects each token to $x$ and a gate $z$, runs
+a causal depthwise convolution of width 4 and SiLU over $x$, and derives an
+input-dependent step $\Delta_t=\mathrm{softplus}(\cdot)$ and vectors $B_t$,
+$C_t$. Every channel $c$ and state $n$ then runs the recurrence
+\[
+  h_t \;=\; e^{\Delta_t[c]A[c,n]}\,h_{t-1} + \Delta_t[c]\,B_t[n]\,x_t[c],
+  \qquad y_t[c]=\sum_n C_t[n]\,h_t[c,n] + D[c]\,x_t[c],
+\]
+with $A=-e^{A_{\log}}$; $y$ is gated by $\silu(z)$ and projected back. There
+is no attention.
+\leana{Mamba.logits}{\lm/Mamba.lean}{251}
+A step $h\mapsto ah+b$ is the pair $(a,b)$; two steps compose to
+$\mathrm{comb}((a_1,b_1),(a_2,b_2))=(a_2a_1,\ a_2b_1+b_2)$, which is
+associative (\nm{comb\_assoc}). The divide-and-conquer scan \nm{scanDC}
+scans the two halves independently and composes the left half's total onto
+the right half's prefixes, the parallel form of the recurrence.
+
+\begin{theorem}[The parallel scan equals the recurrence]\label{thm:mamba}
+Over any commutative semiring, for every starting state $h$ and list of
+steps, the prefixes computed by \nm{scanDC}, applied to $h$, are exactly the
+states of the step-by-step recurrence. So a network of any depth, whatever its
+layers do around their recurrences, is the same function with the parallel scan.
+\end{theorem}
+\leanc{Mamba.scanDC\_states}{\lm/Mamba.lean}{53}
+\leanc{Mamba.net\_parallel}{\lm/Mamba.lean}{58}
+
+The proof never commutes two steps, so it is the companion's theorem about
+affine steps \cite{core}, shared with Gated DeltaNet (\cref{sec:deltanet}).
+
+\paragraph{Checks.} 300 random recurrences: equal on integers, within
+$1.1\cdot10^{-15}$ on Float. Mamba-130M (24 layers) against PyTorch in
+float64: logits $1.2\cdot10^{-14}$ ($1.4\cdot10^{-14}$ with the parallel
+scan); decoding token by token with only the convolution window and the
+$d_{\text{inner}}\times N$ state equals the whole-sequence forward bit for
+bit, and 8 greedy tokens are Hugging Face's.
+
+\paragraph{On the frameworks.} \nm{MambaOps} adds the convolution, SiLU,
+softplus and the scan. libtorch and XLA run a log-depth doubling scan over
+the whole state; tileproof's new \nm{TileProof.Ssm} kernels scan chunks
+locally, scan the chunk totals, and fix up, the three phases of
+\cref{thm:mamba}; its softplus is an $\operatorname{artanh}$ series, there
+being no logarithm in the IR.
+
+%-----------------------------------------------------------------------------
+\section{A9: Gated DeltaNet}\label{sec:deltanet}
+%-----------------------------------------------------------------------------
+
+Linear attention keeps, per head, a $d_k\times d_v$ state $S$. The gated
+delta rule \cite{gdn} updates it for each token with key $k$, value $v$, query $q$, gate
+$g<0$ and rate $\beta\in(0,1)$:
+\[
+  S_t=(I-\beta kk^\T)\,e^{g}S_{t-1}+\beta kv^\T,\qquad o_t=S_t^\T q .
+\]
+The step is affine in the state, $S\mapsto AS+B$, but $A$ is a matrix, so
+unlike Mamba's the steps do not commute. Qwen3.5 interleaves three such layers
+with one gated softmax-attention layer; \nm{Qwen35.logits} is its text model
+(L2-normalised query and key heads, $\beta=\sigma(b)$,
+$g=-e^{A_{\log}}\mathrm{softplus}(a+b_{dt})$, a gated RMSNorm on the output,
+RoPE on a quarter of each attention head, and the attention output times
+$\sigma(\text{gate})$).
+\leana{Qwen35.logits}{\lm/Qwen35.lean}{191}
+Steps compose as before, $\mathrm{comb}(s,t)=(A_tA_s,\ A_tB_s+B_t)$, now
+over any $R$ acting on $M$ with the laws of a module: associative products,
+an action that respects them and distributes over an associative addition
+(\nm{Lawful}). The chunked form cuts the sequence into chunks of $k+1$ steps;
+each chunk's prefix maps need only that chunk (computed in parallel), and
+only chunk totals are carried from chunk to chunk.
+\leanc{Compose.chunked}{\lm/Compose.lean}{129}
+
+\begin{theorem}[The chunked form equals the recurrent form]\label{thm:delta}
+For any lawful action, any chunk size and starting state, the chunked form's
+states are exactly the step-by-step recurrence's. So a network of any depth,
+with any other layers between, is the same function with the chunked rule.
+\end{theorem}
+\leanc{DeltaNet.chunked\_eq}{\lm/DeltaNet.lean}{41}
+\leanc{DeltaNet.net\_chunked}{\lm/DeltaNet.lean}{47}
+
+\paragraph{Checks.} On integer matrices exactly, and on Float within
+$3.7\cdot10^{-16}$. Qwen3.5-0.8B-Base (24 layers, 18 of them Gated DeltaNet)
+against PyTorch in float64: logits $4.5\cdot10^{-15}$; decoding with
+constant-size DeltaNet states and a KV cache for the attention layers equals
+the whole sequence, and 8 greedy tokens are Hugging Face's.
+
+\paragraph{On the frameworks.} \nm{DeltaOps} adds the per-head L2 norm,
+$x\,\sigma(g)$ and the rule. libtorch and XLA run a doubling scan of the
+affine steps with batched matrix products; tileproof's new
+\nm{TileProof.Delta} kernels run chunks from zero, carry the totals and fix
+up. The full model in float64 does not fit twice in memory, so the frameworks
+are checked on its first four layers ($1.3$ to $2.2\cdot10^{-15}$).
+
+%-----------------------------------------------------------------------------
+\section{A10: Diffusion transformer and flow matching}\label{sec:dit}
+%-----------------------------------------------------------------------------
+
+Flow matching \cite{flowmatching} joins data $x_0$ and noise $\varepsilon$ by the straight path
+$x_\sigma=(1-\sigma)x_0+\sigma\varepsilon$, whose velocity is
+$\varepsilon-x_0$; a model $v(x,\sigma)$ is trained on
+$\|v(x_\sigma,\sigma)-(\varepsilon-x_0)\|^2$ and sampled by Euler steps
+$x\leftarrow x+(\sigma'-\sigma)\,v(x,\sigma)$ from $\sigma=1$ down to $0$.
+The sampler is written once, generic in the number type, the state and the
+field; the Float sampler is the same function.
+\leana{Dit.sample}{\lm/Dit.lean}{51}
+
+\begin{theorem}[Euler is exact on the path]\label{thm:dit}
+Over any commutative ring, an Euler step along the exact velocity
+$\varepsilon-x_0$ from the path at $\sigma$ lands on the path at $\sigma'$.
+Hence from pure noise, along any schedule $1=\sigma_0,\dots,\sigma_m=0$, the
+sampler ends at $x_0$.
+\end{theorem}
+\leana{Dit.euler\_on\_path}{\lm/Dit.lean}{81}
+\leana{Dit.sample\_exact\_to\_data}{\lm/Dit.lean}{111}
+
+\paragraph{The model.} \nm{Dit.forward} is diffusers' SD3 MMDiT \cite{sd3}: patches
+embedded with 2-D sine-cosine positions, a conditioning vector from the
+timestep and the pooled text, and blocks that run image and text tokens with
+their own weights through \emph{one} joint attention, each LayerNorm shifted
+and scaled and each residual gated by a linear map of $\silu(c)$ (adaLN-Zero).
+\leana{Dit.forward}{\lm/Dit.lean}{302}
+
+\paragraph{Checks.} The sampler along the exact field returns $x_0$ to
+$2.2\cdot10^{-16}$ for schedules of 1 to 8 steps. A random 3-layer SD3
+transformer and hf-internal-testing/tiny-sd3-pipe against diffusers in
+float64: velocity $8.5$ and $4.4\cdot10^{-16}$, four guided Euler steps
+$8.2\cdot10^{-15}$ and $5.3\cdot10^{-16}$.
+
+\paragraph{On the frameworks.} \nm{DitOps} adds the adaLN modulation, the
+gated residual and the tanh GELU (two new tileproof kernels). The sampler on a
+framework is the same \nm{sample} in a monad, proved equal to the pure one
+(\nm{sampleM\_pure}); on libtorch the field is also trained, its gradient
+within $8.8\cdot10^{-12}$ of finite differences.
+
+%-----------------------------------------------------------------------------
+\section{A11: Fourier neural operator}\label{sec:fno}
+%-----------------------------------------------------------------------------
+
+An FNO \cite{fno} lifts a function on a grid to $w$ channels pointwise, applies blocks of
+a spectral convolution (keep the lowest Fourier modes, multiply each by its
+own $w\times w$ complex matrix, transform back) plus a pointwise skip, and
+projects pointwise. With the transforms normalised as \texttt{norm="forward"},
+the coefficients of $N$ samples are $\hat f_j=\frac1N\sum_{n<N}f(n)\,\omega^{-jn}$,
+$\omega=e^{2\pi i/N}$. \nm{Fno.forward} is neuraloperator's 2-D FNO, with the
+transforms written as sums over the grid for the kept modes only.
+\leana{Fno.forward}{\lm/Fno.lean}{348}
+
+\begin{theorem}[Discretisation invariance]\label{thm:fno}
+Over any field with a primitive $N$-th root of unity $\omega$, with $N\ne0$
+in the field: for every $K\le N$ and coefficients $c$, the coefficients of the
+samples of $\sum_{k<K}c_k\omega^{kn}$ are the $c_k$; and so a spectral layer
+with weights $w$ maps the samples of that function to the samples of
+$\sum_{k<K}w_kc_k\omega^{kn}$, on every grid fine enough.
+\end{theorem}
+\leana{Fno.coef\_sample}{\lm/Fno.lean}{142}
+\leana{Fno.spectral\_sample}{\lm/Fno.lean}{194}
+
+The proof swaps the two sums and uses the roots-of-unity sum
+$\sum_{n<N}q^n=0$ for $q^N=1$, $q\ne1$ (\nm{geom\_root}). So the layer is
+an operator on band-limited functions, not on grids.
+
+\paragraph{Checks.} A spectral convolution of a band-limited function on
+$16\times20$ and on $32\times40$ agrees at the shared points to
+$3.8\cdot10^{-16}$. The Well's \cite{well} trained FNO (turbulent radiative layer, 4
+blocks, 128 channels, $16\times16$ modes) on a $32\times48$ grid against
+neuraloperator in float64: $2.2\cdot10^{-15}$.
+
+\paragraph{On the frameworks.} \nm{FnoOps} adds the spectral convolution.
+libtorch uses its real FFT; XLA and tileproof multiply by the DFT's matrices
+for the kept modes, so the cost is the grid times the modes.
+
+%-----------------------------------------------------------------------------
+\section{A12: E(n)-equivariant graph network}\label{sec:egnn}
+%-----------------------------------------------------------------------------
+
+An EGNN \cite{egnn} passes messages over a graph of points with features $h_i$ and
+positions $x_i\in\R^n$: $m_{ij}=\varphi_e(h_i,h_j,\|x_i-y_j\|^2)$,
+$x_i'=x_i+\sum_j(x_i-y_j)\,\varphi_x(m_{ij})$, $h_i'=\varphi_h(h_i,m_i)$. A
+VN-EGNN \cite{vnegnn} adds virtual nodes with their own positions, and each layer passes
+atoms$\to$atoms, atoms$\to$virtual nodes, virtual nodes$\to$atoms.
+\nm{Egnn.forward} is owkin's VN-EGNN as torch\_geometric runs it (graph-wide
+LayerNorm of the edge features, the distance into the message MLP, the
+direction normalised times a learnt scale, mean aggregation, residuals).
+\leana{Egnn.forward}{\lm/Egnn.lean}{317}
+In the proved part, one round of messages (\nm{Conv}) is any message function
+and any weight function that see positions only through the squared
+distances; a layer is three rounds whose functions may depend on the current
+features.
+\leana{Egnn.conv}{\lm/Egnn.lean}{124}
+
+\begin{theorem}[E($n$) equivariance]\label{thm:egnn}
+Over any field, for any orthogonal $Q$ ($Q^\T Q=1$) and translation $t$:
+moving every input point by $x\mapsto Qx+t$ leaves every message unchanged and
+moves every output point the same way; hence a VN-EGNN of any depth, run on
+the moved state, gives the same features and the moved positions.
+\end{theorem}
+\leana{Egnn.conv\_equivariant}{\lm/Egnn.lean}{131}
+\leanc{Egnn.run\_equivariant}{\lm/Egnn.lean}{195}
+
+The lemmas are that $Q$ keeps squared distances (\nm{sqDist\_move}) and is
+linear over sums (\nm{act\_sum}).
+
+\paragraph{Checks.} A reflection and rotation followed by a shift, on Float:
+the features and logits unchanged to $2.5\cdot10^{-15}$, the virtual nodes
+moved to $5.3\cdot10^{-16}$. owkin/apholo8-egnn (5 layers, 8 virtual nodes)
+on a 32-residue protein against owkin's code in float64: the four outputs
+within $8.1\cdot10^{-15}$.
+
+\paragraph{On the frameworks.} \nm{EgnnOps} adds the graph LayerNorm, row
+norms, the coordinate update and the scatter mean (three new tileproof
+kernels). XLA and tileproof take the mean as a product with an $N\times E$
+matrix of $1/\deg$, and land near $10^{-13}$, against libtorch's $3.6\cdot10^{-15}$
+with \texttt{index\_add}; the reference with the same matrix stays at
+$8\cdot10^{-15}$, so the cause is not the matrix, and it is not yet known.
+
+%-----------------------------------------------------------------------------
+\section{A13: An Evoformer block}\label{sec:evo}
+%-----------------------------------------------------------------------------
+
+AlphaFold's Evoformer \cite{alphafold} keeps a state per residue and a \emph{pair} state per
+pair of residues, and passes information around triangles: the triangle
+multiplicative update combines the edges $ik$ and $jk$ (outgoing),
+\[
+  z_{ij}\leftarrow z_{ij}+g_{ij}\odot W\,\mathrm{LN}\Bigl(\sum_k a_{ik}\odot b_{jk}\Bigr),
+\]
+or $ki$ and $kj$ (incoming), and triangle attention lets $ij$ attend over the
+$ik$ with a bias from $jk$. ESMFold \cite{esmfold} runs it on a single sequence, so the MSA
+stack becomes attention over residues with a bias from the pair state.
+\nm{Evoformer.block} is transformers' ESMFold trunk block, with the weights of
+the first block of biohub/esmfold\_v1.
+\leana{Evoformer.block}{\lm/Evoformer.lean}{204}
+Every step is pointwise in a residue or a pair except for sums over all
+residues $k$. A step (\nm{Stage}) sets each residue's or pair's state from
+the state and some sums over $k$; a block is a list of steps.
+\leana{Evoformer.Stage}{\lm/Evoformer.lean}{62}
+
+\begin{theorem}[Residue-order independence]\label{thm:evo}
+Over any commutative ring, for any two listings of the residues that are
+permutations of each other, any block gives every residue and every pair the
+same state.
+\end{theorem}
+\leanc{Evoformer.run\_perm}{\lm/Evoformer.lean}{84}
+
+\paragraph{Checks.} Relabelling ten residues on ESMFold's weights: the block
+on the reordered states is the reordered block to $1.2\cdot10^{-15}$. Against
+transformers in float64: residue state $2.0\cdot10^{-15}$, pair state
+$4.4\cdot10^{-15}$.
+
+\paragraph{On the frameworks.} \nm{EvoOps} adds the entrywise product,
+ReLU, attention with a bias per head shared by groups of rows, and the
+triangle product. libtorch and XLA batch the attention over groups and heads
+and the triangle product over channels; tileproof runs its causal attention
+kernel with the bias as the mask, a matrix product per channel, and one new
+kernel, \nm{Evoformer.mulMat}.
+
+%=============================================================================
+\section{A decision model: TAMEV-Micro}\label{sec:tamev}
+%=============================================================================
+
+A decision model picks one of a list of options for a context, with a
+probability for each: which queue handles a ticket, yes or no, a rating from
+1 to 5. The options are an argument of each call, not classes fixed in the
+weights. TAMEV-Micro \cite{tamev} (22.8M parameters) is the smallest open one we found.
+It is a MiniLM-L6 encoder \cite{minilm} (the 6-layer, 384-wide BERT of
+sentence-transformers' all-MiniLM-L6-v2 \cite{sbert}, fine-tuned) and a
+bilinear pointer head.
+
+\begin{definition}[TAMEV's decision]
+The context $x$ (the state, a newline and the question) and each option
+$y_1,\dots,y_K$ are tokenized alone (uncased WordPiece, at most 128 and 48
+tokens), encoded alone by the BERT encoder of \cref{sec:bert}, and mean-pooled
+over their tokens, giving $c$ and $o_1,\dots,o_K\in\R^{384}$. With
+$W_q,W_k\in\R^{64\times384}$ and the checkpoint's temperature $T=\max(1.66,0.05)$,
+\[
+  s_i=\frac{(W_qc)\cdot(W_ko_i)}{\sqrt{64}},\qquad
+  p=\sm(s/T),\qquad
+  \hat p_i=\frac{p_i^{\delta_K}}{\sum_j p_j^{\delta_K}},
+\]
+with $p_i$ clamped below at $10^{-12}$ and $\delta_K$ the per-option-count
+calibration of the checkpoint's \texttt{config.json} (none for counts it does
+not list). The choice is $\arg\max_i\hat p_i$.
+\end{definition}
+\leant{Tamev.decideIds}{\lm/Tamev.lean}{192}
+\leant{Tamev.pooled}{\lm/Tamev.lean}{158}
+\leant{Tamev.calibrate}{\lm/Tamev.lean}{179}
+
+Both normalisations have the shape $\nu_f(xs)_i=f(x_i)\cdot\iota\bigl(\sum_jf(x_j)\bigr)$:
+the softmax with $f=\exp(\cdot/T)$ and $\iota(z)=1/z$, the calibration with
+$f=(\cdot)^{\delta_K}$. A decision is $\nu_{\mathrm{cal}}\circ\nu_e\circ\operatorname{map}\,s$.
+\leant{Tamev.normalize}{\lm/Tamev.lean}{50}
+
+\begin{theorem}[Option order does not matter]\label{thm:tamev}
+Over any commutative semiring, for any score map $s$ and any maps $e$,
+$\iota$ and $\mathrm{cal}$, and any permutation $\pi$ of the option indices,
+the decision on the options reordered by $\pi$ is the decision reordered by
+$\pi$.
+\end{theorem}
+\leant{Tamev.decide\_reorder}{\lm/Tamev.lean}{74}
+
+The proof is BERT's: a normalisation is a layer whose rows see the others
+only through a sum (\nm{layer\_reorder}), and a sum ignores order
+(\nm{sumL\_perm}). The model card's ``0.0 drift under option permutation'' is
+this property, measured. It holds because each option is encoded and scored
+alone; a head that let options see each other would need its own argument.
+
+\paragraph{Checks.} The model's own code is not run. A float64 rebuild from
+transformers' stock \texttt{BertModel}, checked once against the authors' ONNX
+export (logits within $1.4\cdot10^{-6}$, probabilities within
+$2.5\cdot10^{-7}$: float32 rounding), records five decisions with 2 to 6
+options. Against it, Lean's WordPiece ids are the same, the pooled vectors are
+within $3.3\cdot10^{-15}$, the logits $2.4\cdot10^{-15}$ and the calibrated
+probabilities $5.9\cdot10^{-16}$, and the five choices are the same. With the
+options reversed and rotated, the Float probabilities are the reordered ones
+to $1.7\cdot10^{-16}$. A decision takes about 5\,s on one core, a separate
+encoder pass for each text.
+
+%=============================================================================
 \section*{What is not proved}
 %=============================================================================
 
-Everything in this paper is tested, not proved. In particular:
+Statements about the Float code are tested, not proved, except that the cached
+decode is the recomputation (\cref{prop:cache}) and what an eval makes of the
+model (\cref{thm:pick,thm:count,thm:shortcut,thm:order}). These need no
+law of floating-point arithmetic. In particular, tested only are:
 \begin{itemize}[nosep]
 \item that the hand-written VJPs are the derivatives of the forward pass
   (\cref{sec:vjp}), which the finite-difference checks test;
-\item that the cached decode equals recomputation (\cref{prop:cache}) and that
-  resume is exact (\cref{prop:resume}), which are arguments about the code,
-  tested bit for bit;
-\item that the forward pass computes what PyTorch's \texttt{LlamaForCausalLM}
-  computes, and that LoRA computes what PEFT does, which the fixtures test to
-  about $10^{-13}$;
-\item that the three backends of \cref{sec:lower} compute what the reference
-  computes, which their checks test to about $10^{-14}$.
+\item that resume is exact (\cref{prop:resume}), which is an argument about the
+  code, tested bit for bit;
+\item that each model computes what its reference library computes, which
+  the float64 fixtures test to about $10^{-13}$ (the A1 family) and
+  $10^{-14}$ (the eleven architectures and TAMEV-Micro), and that the evals
+  score as the harness does, which the ARC-Easy fixture tests to
+  $2\cdot10^{-13}$;
+\item that the three backends compute what the reference computes, which their
+  checks test to about $10^{-14}$ (and $10^{-13}$ for the EGNN on XLA and
+  tileproof, for a reason not yet found);
+\item that the eleven theorems of \cref{sec:arch} and \cref{thm:tamev} hold for the Float models:
+  each is proved over an algebraic structure that Float is not, and tested on
+  Float instead. Where the Float model is the proved function itself, generic
+  in its number type (the flow-matching sampler, CLIP's loss), only the laws
+  are missing; elsewhere the Float model is written in the same shape as the
+  proved one but is a separate definition.
 \end{itemize}
 A proof of the first would need the forward pass over a scalar type with laws,
 as tileproof does for its kernels \cite{tileproof}, and a differentiation
 theory, which core Lean does not have; the dead-end rule of the roadmap was to
 ship these tested rather than stall on them.
 
-\section*{Declarations}
+\section*{Tool and computational resource disclosure}
 
-The Lean sources are in the ettuge repository under
+\paragraph{Code and checks.} The Lean sources are in the ettuge repository under
 \texttt{src/main/lean/lmproof}, built with Lean~4.36.0 and no Mathlib; every
 link points to commit \texttt{02b2333}, except those of \cref{sec:lower}, which
-point to \texttt{33070a8}. Claude Opus~5.5 (Anthropic), through
-Claude Code, wrote the Lean code and this paper, which follows it; the author
-set the scope and the order of the work and reviews each change. The numbers
+point to \texttt{33070a8}, and those of \cref{sec:arch} to \cref{sec:evo}, which
+point to \texttt{0325024}, those of \cref{sec:tamev}, which point to
+\texttt{9389338}, and those of \cref{sec:eval}, which point to
+\texttt{263bd76}; the proofs about the KV cache and the evals' shortcut
+(\cref{prop:cache,thm:shortcut,thm:order}) are at \texttt{dc75391},
+and the proofs that share the composition theorems at \texttt{33f71a1}. The numbers
 are from the checks' output at those commits.
 
-\begin{thebibliography}{9}
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code, wrote the Lean code and this paper, which follows it; the author
+set the scope and the order of the work, chose the eleven architectures with
+it (and the Evoformer as the last), asked for the decision model, and reviews each change.
+The author takes responsibility for the paper's content. In line with arXiv's
+policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
+belong to humans \cite{tao26}, the AI system is acknowledged here rather than
+listed as an author.
+
+\begin{thebibliography}{99}
 \bibitem{core} V.~Srinivasan. \emph{The Shared Core of lmproof, in Mathematical
   Notation}. Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/lmproof-core.pdf}
 \bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
@@ -753,9 +1619,55 @@ are from the checks' output at those commits.
 \bibitem{jaxproof} V.~Srinivasan. \emph{jaxproof: a Transformer Block Traced to
   StableHLO and Run on XLA from Lean, with No Python}. Draft, 2026.
   \url{https://vwulf.github.io/ettuge/FP/jaxproof-paper.pdf}
+\bibitem{lmeval} L.~Gao et al. A framework for few-shot language model evaluation
+  (lm-evaluation-harness). Zenodo, \url{https://github.com/EleutherAI/lm-evaluation-harness}, 2023.
+\bibitem{arc} P.~Clark et al. Think you have solved question answering? Try ARC, the AI2
+  reasoning challenge. arXiv:1803.05457, 2018.
+\bibitem{tamev} TAMEV authors. TAMEV-Micro-MiniLM. Hugging Face model
+  \texttt{Tamkimd/tamev-micro-minilm}, revision \texttt{c1b9567}, 2026.
+\bibitem{minilm} W.~Wang, F.~Wei, L.~Dong, H.~Bao, N.~Yang and M.~Zhou. MiniLM: deep
+  self-attention distillation for task-agnostic compression of pre-trained
+  transformers. NeurIPS, 2020.
+\bibitem{sbert} N.~Reimers and I.~Gurevych. Sentence-BERT: sentence embeddings using
+  Siamese BERT-networks. EMNLP, 2019.
 \bibitem{lora} E.~J.~Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang,
   L.~Wang, W.~Chen. \emph{LoRA: Low-Rank Adaptation of Large Language Models}.
   ICLR 2022. \url{https://arxiv.org/abs/2106.09685}
+\bibitem{mixtral} A.~Q.~Jiang et al. Mixtral of experts. arXiv:2401.04088, 2024.
+\bibitem{deepseekv3} DeepSeek-AI. DeepSeek-V3 technical report. arXiv:2412.19437, 2024.
+\bibitem{bert} J.~Devlin, M.-W.~Chang, K.~Lee and K.~Toutanova. BERT: pre-training of
+  deep bidirectional transformers for language understanding. NAACL, 2019.
+\bibitem{vit} A.~Dosovitskiy et al. An image is worth 16x16 words: transformers for
+  image recognition at scale. ICLR, 2021.
+\bibitem{clip} A.~Radford et al. Learning transferable visual models from natural
+  language supervision. ICML, 2021.
+\bibitem{mamba} A.~Gu and T.~Dao. Mamba: linear-time sequence modeling with selective
+  state spaces. arXiv:2312.00752, 2023.
+\bibitem{gdn} S.~Yang, J.~Kautz and A.~Hatamizadeh. Gated delta networks: improving
+  Mamba2 with delta rule. arXiv:2412.06464, 2024.
+\bibitem{flowmatching} Y.~Lipman, R.~T.~Q.~Chen, H.~Ben-Hamu, M.~Nickel and M.~Le.
+  Flow matching for generative modeling. ICLR, 2023.
+\bibitem{sd3} P.~Esser et al. Scaling rectified flow transformers for high-resolution
+  image synthesis. ICML, 2024.
+\bibitem{fno} Z.~Li et al. Fourier neural operator for parametric partial
+  differential equations. ICLR, 2021.
+\bibitem{well} R.~Ohana et al. The Well: a large-scale collection of diverse physics
+  simulations for machine learning. NeurIPS Datasets and Benchmarks, 2024.
+\bibitem{egnn} V.~G.~Satorras, E.~Hoogeboom and M.~Welling. E($n$) equivariant graph
+  neural networks. ICML, 2021.
+\bibitem{vnegnn} F.~Sestak et al. VN-EGNN: E(3)-equivariant graph neural networks with
+  virtual nodes enhance protein binding site identification. 2024.
+\bibitem{alphafold} J.~Jumper et al. Highly accurate protein structure prediction with
+  AlphaFold. Nature 596, 2021.
+\bibitem{esmfold} Z.~Lin et al. Evolutionary-scale prediction of atomic-level protein
+  structure with a language model. Science 379, 2023.
+\bibitem{arxivpolicy} arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+\bibitem{tao26} T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
 \end{thebibliography}
 
 \end{document}

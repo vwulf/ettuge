@@ -1,3 +1,4 @@
+import ProofFormer.Buffer
 import ProofFormer.Instances
 
 /-!
@@ -184,59 +185,48 @@ theorem BlockT.run_dense {d k h n : Nat} (blk : Block (Vec d) (Vec k) (Vec h) α
 
 end Backend
 
-/-! ## A flat backend: row-major `FloatArray`, as torch stores a tensor -/
+/-! ## A flat backend: a row-major array, as torch stores a tensor -/
 
-/-- A tensor of shape `s` as `numel s` floats in row-major order. -/
-structure Flat (s : List Nat) where
-  data : FloatArray
+/-- A tensor of shape `s` as `numel s` entries in row-major order, in any array
+type `A` (`ProofFormer.Buffer`). -/
+structure Buf (A : Type) (s : List Nat) where
+  data : A
+
+namespace Buf
+open Buffer
+variable {A α : Type} [Buffer A α] [Add α] [Mul α] [Div α] [Zero α] [Max α] [Exp α]
+
+/-- Row-wise softmax of `x / scale`, `n` rows of `m`. -/
+@[inline] def softmaxRows (n m : Nat) (scale : α) (x : A) : A :=
+  let e : A := map (fun x => Exp.exp (x / scale)) x
+  tabulate n m fun r c => at! e (r * m + c) / sumTo m fun l => at! e (r * m + l)
+
+@[specialize] instance backend : Backend (Buf A) α where
+  ofDense {s} x := ⟨(Dense.toList s x).foldl push (empty (Dense.numel s))⟩
+  toDense {s} x := Dense.ofList 0 s ((List.range (size x.data)).map (at! x.data))
+  linear {o i n} w x := ⟨tabulate n o fun r c => rowDot w.data x.data i c r⟩
+  scores {n m k} q kk := ⟨tabulate n m fun r c => rowDot q.data kk.data k r c⟩
+  mix {n m d} a v := ⟨tabulate n d fun r c => sumTo m fun l => at! a.data (r * m + l) * at! v.data (l * d + c)⟩
+  softmaxRows {n m} scale a := ⟨softmaxRows n m scale a.data⟩
+  add a b := ⟨zipWith (· + ·) a.data b.data⟩
+  addBias {n o} x b := ⟨tabulate n o fun r c => at! x.data (r * o + c) + at! b.data c⟩
+  relu a := ⟨map ProofFormer.relu a.data⟩
+
+end Buf
+
+/-- A tensor of shape `s` as `numel s` floats: what runs. -/
+abbrev Flat : List Nat → Type := Buf FloatArray
 
 namespace Flat
 
 /-- Entry `i` (zero past the end, which the shapes rule out). -/
 @[inline] def at! (a : FloatArray) (i : Nat) : Float := a.get! i
 
-/-- `out[r, c] = f r c` for an `n × m` result. -/
-@[inline] def tabulate (n m : Nat) (f : Nat → Nat → Float) : FloatArray := Id.run do
-  let mut out := FloatArray.emptyWithCapacity (n * m)
-  for r in [0:n] do
-    for c in [0:m] do
-      out := out.push (f r c)
-  return out
+def map (f : Float → Float) (a : FloatArray) : FloatArray := Buffer.map f a
 
-/-- `∑ l < len, f l`, added from `l = 0` upwards starting at `0`, the order
-`Vec.sum` uses, so results match `Dense` exactly. -/
-@[inline] def sumTo (len : Nat) (f : Nat → Float) : Float := Id.run do
-  let mut acc : Float := 0
-  for l in [0:len] do
-    acc := acc + f l
-  return acc
+def zipWith (f : Float → Float → Float) (a b : FloatArray) : FloatArray := Buffer.zipWith f a b
 
-/-- `Σ l, a[ra, l] * b[rb, l]` over rows of width `k`. -/
-@[inline] def rowDot (a b : FloatArray) (k ra rb : Nat) : Float :=
-  sumTo k fun l => at! a (ra * k + l) * at! b (rb * k + l)
-
-def map (f : Float → Float) (a : FloatArray) : FloatArray := Id.run do
-  let mut out := FloatArray.emptyWithCapacity a.size
-  for x in a do out := out.push (f x)
-  return out
-
-def zipWith (f : Float → Float → Float) (a b : FloatArray) : FloatArray := Id.run do
-  let mut out := FloatArray.emptyWithCapacity a.size
-  for i in [0:a.size] do out := out.push (f (at! a i) (at! b i))
-  return out
-
-instance backend : Backend Flat Float where
-  ofDense {s} x := ⟨⟨(Dense.toList s x).toArray⟩⟩
-  toDense {s} x := Dense.ofList 0 s x.data.toList
-  linear {o i n} w x := ⟨tabulate n o fun r c => rowDot w.data x.data i c r⟩
-  scores {n m k} q kk := ⟨tabulate n m fun r c => rowDot q.data kk.data k r c⟩
-  mix {n m d} a v := ⟨tabulate n d fun r c => sumTo m fun l => at! a.data (r * m + l) * at! v.data (l * d + c)⟩
-  softmaxRows {n m} scale a :=
-    let e := map (fun x => Float.exp (x / scale)) a.data
-    ⟨tabulate n m fun r c => at! e (r * m + c) / sumTo m fun l => at! e (r * m + l)⟩
-  add a b := ⟨zipWith (· + ·) a.data b.data⟩
-  addBias {n o} x b := ⟨tabulate n o fun r c => at! x.data (r * o + c) + at! b.data c⟩
-  relu a := ⟨map ProofFormer.relu a.data⟩
+instance backend : Backend Flat Float := Buf.backend
 
 end Flat
 

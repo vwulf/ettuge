@@ -11,11 +11,13 @@ on:
     paths:
       - "src/main/lean/aten-model-proofs/**"
       - "src/main/lean/aten-model/AtenModel/**"
+      - "src/main/lean/ledger/**"
       - ".github/workflows/aten-model-proofs.yml"
   pull_request:
     paths:
       - "src/main/lean/aten-model-proofs/**"
       - "src/main/lean/aten-model/AtenModel/**"
+      - "src/main/lean/ledger/**"
       - ".github/workflows/aten-model-proofs.yml"
   workflow_dispatch:
 
@@ -52,6 +54,12 @@ jobs:
 
       - name: Build (checks every proof)
         run: lake build
+
+      # The build above checked the claims in AtenModelProofsLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean AtenModelProofsLedger > ../ledger/exported/AtenModelProofsLedger.json
+          git diff --exit-code ../ledger/exported/AtenModelProofsLedger.json
 
       - name: No sorry, and only the standard axioms
         run: |

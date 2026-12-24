@@ -81,8 +81,18 @@ T="$root/libtorch"
 CXXFLAGS="-std=c++20 -O2 -fPIC -I$T/include -I$T/include/torch/csrc/api/include -I$root/tch -I$LEAN_INCLUDE -D_GLIBCXX_USE_CXX11_ABI=1"
 CXX=${CXX:-c++}
 
+# An object is up to date when its stamp matches: the hash of its source, our
+# header, Lean's header and the compiler's flags. File times would not do: a fresh
+# checkout is newer than objects restored from CI's cache, so all were recompiled.
+if command -v sha256sum >/dev/null; then sha() { sha256sum; }; else sha() { shasum -a 256; }; fi
 build() { # source object
-  if [ ! -f "$2" ] || [ "$1" -nt "$2" ] || [ ffi/torchproof.h -nt "$2" ]; then echo "compiling $(basename "$1")"; $CXX $CXXFLAGS -c "$1" -o "$2"; fi
+  local stamp
+  stamp=$({ cat "$1" ffi/torchproof.h "$LEAN_INCLUDE/lean/lean.h"; echo "$CXXFLAGS $TORCH_VERSION $TCH_COMMIT"; "$CXX" --version; } | sha)
+  if [ ! -f "$2" ] || [ "$(cat "$2.stamp" 2>/dev/null)" != "$stamp" ]; then
+    echo "compiling $(basename "$1")"
+    $CXX $CXXFLAGS -c "$1" -o "$2"
+    echo "$stamp" > "$2.stamp"
+  fi
 }
 build "$root/tch/torch_api.cpp" "$root/shim/torch_api.o"
 build "$root/tch/torch_api_generated.cpp" "$root/shim/torch_api_generated.o"

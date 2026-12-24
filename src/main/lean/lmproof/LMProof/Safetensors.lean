@@ -230,4 +230,24 @@ private def tiny : List (String × Tensor) :=
 #guard match serialize tiny with | .ok bs => (readLE bs 0 8).toNat % 8 == 0 | .error _ => false
 #guard (serialize [("x", ⟨.f32, [2], ⟨#[1]⟩⟩)]).toOption.isNone
 
+/-- The data of the tensor named `name`, or an empty array. -/
+def File.data (f : File) (name : String) : FloatArray := ((f.get? name).map (·.data)).getD .empty
+
+/-- Check that `f` has every tensor of `specs` (named with `pre` in front)
+with its shape, and look tensors up by their name in `specs`. -/
+def File.weights (f : File) (specs : Array (String × List Nat)) (what : String) (pre : String := "") :
+    Except String (String → FloatArray) := do
+  for (nm, shape) in specs do
+    match f.get? (pre ++ nm) with
+    | some t => if t.shape != shape then throw s!"{nm}: shape {t.shape}, expected {shape}"
+    | none => throw s!"{what}: missing {pre ++ nm}"
+  return fun nm => f.data (pre ++ nm)
+
+/-- `load path`, then `File.weights`: a checkpoint's tensors, checked against `specs`. -/
+def loadWeights (path : System.FilePath) (specs : Array (String × List Nat)) (pre : String := "")
+    (keep : String → Bool := fun _ => true) : IO (String → FloatArray) := do
+  match (← load path keep).weights specs path.toString pre with
+  | .ok w => return w
+  | .error e => throw (IO.userError e)
+
 end LMProof.Safetensors

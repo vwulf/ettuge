@@ -1,0 +1,13 @@
+name = "ledger"
+version = "0.1.0"
+defaultTargets = ["ledger", "Ledger"]
+
+# The commands in which each package writes its claims. The packages build this
+# file themselves, from here.
+[[lean_lib]]
+name = "Ledger"
+
+# lake exe ledger check | page
+[[lean_exe]]
+name = "ledger"
+root = "Main"

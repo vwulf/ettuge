@@ -23,6 +23,7 @@ Each Kannada script says the technical term in English first, then "ಅಂದರ
 | Bhāskara's 0/0 | [bhaskara.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.txt) | [bhaskara.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/bhaskara/bhaskara.kn.txt) | [A surreal take on Bhaskara's 0/0](https://open.spotify.com/episode/7a9NGdFSGnKwvaV68JnzlJ) | [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) | [Read the Verse](../../Essays/read-the-verse) |
 | ಅರಿವಿನ ಬಿಡುಕು | [knowledge-gap.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/knowledge-gap/knowledge-gap.txt) | [knowledge-gap.kn.txt](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/knowledge-gap/knowledge-gap.kn.txt) | [The Kannada knowledge gap](https://open.spotify.com/episode/2ZuTZWS9xJFzwvmax5BGZj) | [ಅರಿವಿನ ಬಿಡುಕು](https://open.spotify.com/episode/6sj7nI2iGqRURYeT6rpkI6) | [Kannada Knowledge Gap](../dnsbhat/kannada-knowledge-gap-analysis) |
 | Kannada grammar | [part 1](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/kannada-grammar/kannada-grammar-1.txt), [part 2](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/kannada-grammar/kannada-grammar-2.txt) | [part 1](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/kannada-grammar/kannada-grammar-1.kn.txt), [part 2](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/kannada-grammar/kannada-grammar-2.kn.txt) | [The borrowed mirror](https://open.spotify.com/episode/2fdduaWV2znISx4MZjTJv3), [Then and not yet](https://open.spotify.com/episode/1Nl1cUILchhXUhto3b4C3u) | [ಎರವಲು ಕನ್ನಡಿ](https://open.spotify.com/episode/7ClanZjbcfxeyqCQAM1Obk), [ಆಗಿದ್ದು, ಇನ್ನೂ ಆಗದ್ದು](https://open.spotify.com/episode/1ZCADg2nBVlivjJuCloCaQ) | [Tense, Aspect, Mood](../grammar/tense-aspect-mood) |
+| The Lean Stack | part [1](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-1.txt) · [2](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-2.txt) · [3](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-3.txt) · [4](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-4.txt) · [5](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-5.txt) · [6](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-6.txt) · [7](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-7.txt) · [8](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-8.txt) | part [1](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-1.kn.txt) · [2](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-2.kn.txt) · [3](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-3.kn.txt) · [4](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-4.kn.txt) · [5](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-5.kn.txt) · [6](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-6.kn.txt) · [7](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-7.kn.txt) · [8](https://github.com/vwulf/ettuge/blob/master/src/main/podcasts/lean-stack/lean-stack-8.kn.txt) | not voiced yet | not voiced yet | [The Lean Stack](../../Essays/lean-stack) |
 
 The first four Kannada episodes were voiced with EleTts on 2026-12-16, and Mādhava's Pi in both languages by 2026-12-17, and Bhāskara's 0/0 (a four-person panel: an expert presents the surreal reading, three critics push back) in both languages on 2026-12-19. Each podcast's scripts, descriptions in English and Ellara Kannada, and Spotify links are in [`src/main/podcasts`](https://github.com/vwulf/ettuge/tree/master/src/main/podcasts). Sonne still has the 605 date and the open Chandravalli question, like the English episode.
 
@@ -157,6 +158,7 @@ The first four Kannada episodes were voiced with EleTts on 2026-12-16, and Mādh
 | magnifying glass | ಹಿರಿಗನ್ನಡಿ | hirigannaDi | coined; big-mirror |
 | infinity | ಕೊನೆಯಿಲ್ಲದ್ದು | koneyilladdu | coined; that which has no end |
 | suspects | ಕಣ್ಣಿಟ್ಟವರು | kaNNiTTavaru | coined; those kept an eye on |
+| good night / good morning | ನಲ್ಲಿರುಳು / ನಲ್ಬೆಳಗು | nalliruLu / nalbeLagu | coined; Book 31's ನಲ್- (good) + ಇರುಳು (night), ಬೆಳಗು. In place of ಶುಬ ರಾತ್ರಿ, which the published episode still says |
 
 ## Mādhava's Pi: the series for π
 
@@ -349,3 +351,62 @@ Sine, cosine, tangent and π keep the [Maths](maths) page's ನೇರಪಾಲ�
 | word order | ಪದವರಸೆ | padavarase | coined; ಪದ + ವರಸೆ (sequence, turn) |
 | register (of speech) | ಮಾತಿನ ಮಟ್ಟ | mAtina maTTa | native |
 | Sanskrit's chair (the court seat) | ಸಂಸ್ಕ್ರುತದ ಗದ್ದುಗೆ | samskxtada gadduge | Book 31 (throne: ಗದ್ದುಗೆ) |
+
+## The Lean Stack: PyTorch to agents
+
+| English | Kannada | Eke | Source / breakdown |
+|---------|---------|-----|--------------------|
+| hello (a greeting) | ಕಯ್ಮುಗಿಯುತ್ತೀನಿ | kaymugiyuttIni | native; "I fold my hands", in place of ನಮಸ್ಕಾರ. Good night is ನಲ್ಲಿರುಳು, as in Sonne |
+| operation | ಗೆಯ್ಮೆ | geyme | coined; ಗೆಯ್ (do) + -ಮೆ |
+| decomposition | ತುಂಡರಿಕೆ | tuNDarike | coined; ತುಂಡರಿಸು (cut up) + -ಇಕೆ |
+| rule book | ಕಟ್ಟಲೆಹೊತ್ತಗೆ | kaTTalehottage | coined; ಕಟ್ಟಲೆ (rule) + ಹೊತ್ತಗೆ (book) |
+| square (figure) | ನಾಲ್ಮೂಲೆ, ನಾಲ್ಬದಿ | nAlmUle, nAlbadi | Book 31 (quadrangle, quadrilateral); four-corner, four-side. The scripts use ನಾಲ್ಮೂಲೆ, like ಮುಮ್ಮೂಲೆ for triangle |
+| the square commutes | ನಾಲ್ಮೂಲೆ ಕೂಡುತ್ತೆ | nAlmUle kUDutte | coined; "the square meets" |
+| category theory | ಜೋಡಣೆಯರಿಮೆ | jODaNeyarime | coined; ಜೋಡಣೆ (joining) + ಅರಿಮೆ |
+| dot / arrow | ಚುಕ್ಕೆ / ಅಂಬು | cukke / ambu | native / Book 31 |
+| layman | ನಾಡಾಡಿ | nADADi | Book 31 |
+| probability | ಆಗುವಳವು | AguvaLavu | coined; ಆಗುವ (happening) + ಅಳವು (extent); Book 31 has ಅಮಗ, ತೆರಹು |
+| rounding | ದುಂಡುಮಾಡಿಕೆ | duNDumADike | coined; making round |
+| double precision | ಇಮ್ಮಡಿ ಅಳತೆ | immaDi aLate | coined from Book 31's ಇಮ್ಮಡಿ (double) + ಅಳತೆ (measure) |
+| minus sign | ಕಳೆಯುವ ಗುರುತು | kaLeyuva gurutu | native |
+| minus infinity | ಕೆಳಗಣ ಕೊನೆಯಿಲ್ಲದ್ದು | keLagaNa koneyilladdu | coined; the endless one below |
+| padding | ಮೆತ್ತೆ | mette | native (a cushion) |
+| locker | ಬೀಗದ ಗೂಡು | bIgada gUDu | native |
+| layer | ಹದಿ | hadi | Book 31 |
+| training | ಪಳಗಿಕೆ | paLagike | Book 31 |
+| build | ಕಟ್ಟೋಣ | kaTTONa | native |
+| kernel (graphics card) | ಕಿರುಗೆಯ್ಕ | kirugeyka | coined; ಕಿರು (small) + ಗೆಯ್ಕ (doer) |
+| equation | ಎಣಿಕೆಸಾಲು | eNikesAlu | coined; ಎಣಿಕೆ + ಸಾಲು (line) |
+| computer scientist | ಎಣ್ಣುಕದರಿಗ | eNNukadariga | coined; ಎಣ್ಣುಕ (computer) + ಅರಿಗ (knower) |
+| literature | ನಲ್ಬರಹ | nalbaraha | Book 31 |
+| stack | ಬಣವೆ | baNave | Book 31 |
+| tracer | ಹೆಜ್ಜೆಗುರುತುಕ | hejjegurutuka | coined; ಹೆಜ್ಜೆಗುರುತು (footprint) + -ಕ |
+| pure | ಚೊಕ್ಕ | cokka | Book 31 |
+| interface | ಒಡಂಬಡಿಕೆ | oDambaDike | native (an agreement) |
+| transformer block | ದಿಮ್ಮಿ | dimmi | native (a block of wood) |
+| attention | ಕಿವಿಗೊಡಿಕೆ | kivigoDike | coined; ಕಿವಿಗೊಡು (lend an ear) + -ಇಕೆ |
+| notebook | ಕಿರುಹೊತ್ತಗೆ | kiruhottage | coined; ಕಿರು + ಹೊತ್ತಗೆ |
+| gradient | ಇಳಿಜಾರು | iLijAru | Book 31 (slope) |
+| weights | ತೂಕಗಳು | tUkagaLu | Book 31 |
+| tile / tiler | ಹಂಚು / ಹಾಸುಗ | hancu / hAsuga | Book 31 / coined; ಹಾಸು (lay) + -ಗ |
+| memory address | ನೆಲೆ | nele | native (a place) |
+| shelf | ಅರೆ | are | Book 31 |
+| mask | ಮುಸುಕು | musuku | Book 31 |
+| exponential | ಮಡಿಯೇರಿಕೆ | maDiyErike | as in Piṅgala |
+| monoid | ಒಗ್ಗೂಟ | oggUTa | coined; ಒಗ್ಗೂಡು (come together) + -ಟ |
+| perfect (exact) numbers | ಕುಂದಿಲ್ಲದ ಎಣಿಕೆಗಳು | kundillada eNikegaLu | Book 31 (perfect: ಕುಂದಿಲ್ಲದ) |
+| token / tokenizer | ತುಣುಕು / ತುಣುಕಿಸುಕ | tuNuku / tuNukisuka | native / coined |
+| cache | ಬಚ್ಚಿಡುಗೆ | bacciDuge | coined from Book 31's ಬಚ್ಚು (cache); ಬಚ್ಚಿಡು + -ಗೆ |
+| noise | ಗದ್ದಲ | gaddala | native |
+| flow matching | ಹರಿವುಹೊಂದಿಕೆ | harivuhondike | coined; ಹರಿವು (flow) + ಹೊಂದಿಕೆ (matching) |
+| molecule | ಅಣುಕೂಟ | aNukUTa | coined; ಅಣು + ಕೂಟ (gathering) |
+| experts | ಅರಿವಿಗರು | arivigaru | Book 31 |
+| grid | ಚವುಕಳಿ | cavukaLi | native (chequerwork) |
+| agent | ಗೆಯ್ಯಾಳು | geyyALu | coined; ಗೆಯ್ (do) + ಆಳು (person) |
+| loop | ಸುತ್ತು | suttu | native (a round) |
+| effects | ಹೊರಗೆಲಸಗಳು | horagelasagaLu | coined; ಹೊರ (outside) + ಕೆಲಸ (work) |
+| link | ಕೊಂಡಿ | koNDi | Book 31 |
+| tape | ಸುರುಳಿ | suruLi | Book 31 |
+| folder | ಕಡತಕೋಣೆ | kaDatakONe | coined; ಕಡತ (file) + ಕೋಣೆ (room) |
+| log | ದಿನಚರಿ | dinacari | everyday (a diary) |
+| script (of a play) | ಆಡುಬರಹ | ADubaraha | coined; ಆಡು (perform, speak) + ಬರಹ |

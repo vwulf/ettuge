@@ -20,7 +20,7 @@ listed by name so the Mathlib proofs are never part of it. -/
 lean_lib ProofFormerCore where
   srcDir := ".." / "proofformer"
   roots := #[`ProofFormer.Tensor]
-  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Tensor,
+  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Buffer, `ProofFormer.Tensor,
     `ProofFormer.TensorSuite].map .one
 
 /-- jaxproof's StableHLO fragment and its meaning (`JaxProof.Hlo`), so the
@@ -59,3 +59,11 @@ lean_exe «tileproof-metal» where
   moreLinkArgs :=
     let shim := (__dir__ / ".lake" / "metal").toString
     #[s!"-L{shim}", "-ltileproofmetal", s!"-Wl,-rpath,{shim}", "-Wl,-u,_lean_mk_io_user_error"]
+
+/-- The commands of the stack's ledger (`../ledger`). -/
+lean_lib Ledger where
+  srcDir := ".." / "ledger"
+
+/-- This package's claims, each with its proof or its test. -/
+@[default_target]
+lean_lib TileProofLedger

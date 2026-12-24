@@ -10,7 +10,7 @@ row-major `FloatArray`s, with no tape and no gradients. Two callers use them:
 
 Because both call the same functions, a cached decode does the same floating
 point operations in the same order as the full forward pass, and their logits
-agree bit for bit (`lmproof-decode`, `lmproof-smol`).
+agree bit for bit (proved in `LMProof.CacheExact`).
 
 Part of namespace `LMProof.Model`. Core Lean only.
 -/
@@ -163,6 +163,15 @@ def attentionRows (batch n nh nkv hd : Nat) (Q K V : FloatArray) : FloatArray ×
 /-! ## SwiGLU and the loss -/
 
 def sigmoid (x : Float) : Float := 1 / (1 + Float.exp (-x))
+
+def silu (x : Float) : Float := x * sigmoid x
+
+/-- `f` on every entry. -/
+def mapArr (f : Float → Float) (a : FloatArray) : FloatArray := ⟨a.data.map f⟩
+
+/-- `f` on matching entries of `a` and `b` (as long as `a`). -/
+def zipArr (f : Float → Float → Float) (a b : FloatArray) : FloatArray :=
+  ⟨(Array.range a.size).map fun k => f a[k]! b[k]!⟩
 
 /-- `silu(g) ⊙ u`, entrywise. -/
 def swigluArr (G U : FloatArray) : FloatArray := Id.run do

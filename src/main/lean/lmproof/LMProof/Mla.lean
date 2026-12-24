@@ -1,5 +1,7 @@
+import LMProof.HfJson
 import LMProof.Kernels
 import LMProof.Moe
+import LMProof.Compose
 
 /-!
 # Multi-head latent attention (Roadmap 6, A4)
@@ -210,6 +212,63 @@ theorem headAbsorbed_eq (weights : List α → List α) (Wuk Wuv : List (List α
   rw [hs, matVec_wsum Wuv _ cs (zerosV dc) (fun c h => by rw [hz]; exact hc c h)
     (fun w h => by rw [hz]; exact hv w h), matVec_zeros]
 
+/-- A head of latent attention, as functions of a row: its latent (`W_DKV`, then a
+norm), the content part `qn` of its query, the positional parts of query and key
+(which also see the row's place), and `W_UK` and `W_UV` that decompress a latent. -/
+structure Head (α : Type) where
+  latent : List α → List α
+  qn : List α → List α
+  Wuk : List (List α)
+  Wuv : List (List α)
+  qr : Nat → List α → List α
+  kr : Nat → List α → List α
+
+/-- The widths fit: latents have width `dc`, which `W_UK` and `W_UV` take, and the
+query is as wide as a decompressed key. -/
+structure Head.Fits (dc : Nat) (h : Head α) : Prop where
+  latent : ∀ x, (h.latent x).length = dc
+  q : ∀ x, (h.qn x).length = h.Wuk.length
+  uk : ∀ w ∈ h.Wuk, w.length = dc
+  uv : ∀ w ∈ h.Wuv, w.length = dc
+
+/-- The head at row `t` (`x`) over the rows `ctx`, on decompressed keys and values. -/
+def Head.expanded (weights : List α → List α) (h : Head α) (ctx : List (List α)) (t : Nat) (x : List α) : List α :=
+  headExpanded weights h.Wuk h.Wuv (h.qn x) (h.qr t x) (ctx.map h.latent) (ctx.mapIdx h.kr)
+
+/-- The same head on the latents themselves, of width `dc`. -/
+def Head.absorbed (weights : List α → List α) (dc : Nat) (h : Head α) (ctx : List (List α)) (t : Nat)
+    (x : List α) : List α :=
+  headAbsorbed weights h.Wuk h.Wuv (h.qn x) (h.qr t x) (ctx.map h.latent) (ctx.mapIdx h.kr) dc
+
+/-- A layer: its heads, the rows that row `t` sees (the earlier ones, for a decoder),
+and what becomes of the row and its heads' outputs (projection, residual, norm, MLP). -/
+structure Layer (α : Type) where
+  heads : List (Head α)
+  sees : Nat → List (List α) → List (List α)
+  out : List α → List (List α) → List α
+
+/-- A layer on all rows, its heads run by `head`. -/
+def Layer.run (head : Head α → List (List α) → Nat → List α → List α) (l : Layer α) (xs : List (List α)) :
+    List (List α) :=
+  xs.mapIdx fun t x => l.out x (l.heads.map fun h => head h (l.sees t xs) t x)
+
+/-- **A whole network, of any depth, is the same function absorbed**, so it may cache
+the latents only. -/
+theorem net_absorbed_eq (weights : List α → List α) (dc : Nat) (layers : List (Layer α))
+    (hf : ∀ l ∈ layers, ∀ h ∈ l.heads, h.Fits dc) (xs : List (List α)) :
+    Compose.stack (Layer.run (Head.absorbed weights dc)) layers xs =
+      Compose.stack (Layer.run (Head.expanded weights)) layers xs := by
+  refine Compose.stack_swap (fun _ => True) _ _ layers (fun l hl xs _ => ⟨?_, trivial⟩) xs trivial
+  unfold Layer.run
+  congr 1
+  funext t x
+  congr 1
+  apply List.map_congr_left
+  intro h hh
+  have f := hf l hl h hh
+  refine headAbsorbed_eq _ _ _ _ _ _ _ _ (fun c hc => ?_) f.uk f.uv (f.q x)
+  obtain ⟨y, _, rfl⟩ := List.mem_map.mp hc
+  exact f.latent y
 
 end Proofs
 
@@ -552,14 +611,11 @@ open Lean (Json)
 does not compute: biases, `q_lora_rank` with V2's `group_limited_greedy`,
 softmax scoring, tied embeddings. -/
 def config (j : Json) : Except String Config := do
-  let arch ← (j.getObjVal? "architectures" >>= Json.getArr?)
-  if arch.toList.map (·.getStr?.toOption) != [some "DeepseekV3ForCausalLM"] then
-    throw "expected DeepseekV3ForCausalLM"
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let num (k : String) (o : Json := j) : Except String Float := do
-    return (← (o.getObjVal? k >>= Json.getNum?).mapError (s!"{k}: " ++ ·)).toFloat
-  let str (k : String) : Option String := (j.getObjVal? k >>= Json.getStr?).toOption
-  let flag (k : String) (dflt : Bool) : Bool := ((j.getObjVal? k >>= Json.getBool?).toOption).getD dflt
+  HfJson.expectArch j "DeepseekV3ForCausalLM"
+  let nat := HfJson.nat j
+  let num (k : String) (o : Json := j) : Except String Float := HfJson.num o k
+  let str := HfJson.str? j
+  let flag := HfJson.flag j
   if flag "attention_bias" false then throw "attention_bias is not supported"
   if flag "tie_word_embeddings" false then throw "tied embeddings are not supported"
   if (str "scoring_func").getD "sigmoid" != "sigmoid" then throw "only sigmoid scoring is supported"
@@ -592,9 +648,6 @@ def config (j : Json) : Except String Config := do
     nShared := (nat "n_shared_experts").toOption.getD 0, routedScale := (num "routed_scaling_factor").toOption.getD 1,
     normTopK := flag "norm_topk_prob" true }
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 end LMProof.Mla

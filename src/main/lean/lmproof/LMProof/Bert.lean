@@ -1,4 +1,6 @@
+import LMProof.HfJson
 import LMProof.Kernels
+import LMProof.Compose
 import LMProof.Hf
 import Std.Data.HashMap
 
@@ -138,18 +140,10 @@ theorem attnLayer_reorder {R Q K : Type} [Inhabited R] [Inhabited K] (H dv : Nat
   apply List.map_congr_left; intro d _
   exact attnCoord_perm _ _ _ _ (hc.map _)
 
-/-- Equivariance survives composition, so a whole encoder of such layers (and
-any per-row maps between them) is permutation-equivariant. -/
+/-- `f` on reordered rows is `f`'s output reordered, and `f` keeps their number. -/
 def Equivariant {R : Type} [Inhabited R] (f : List R → List R) : Prop :=
   ∀ (π : List Nat) (xs : List R), π.Perm (List.range xs.length) →
     f (reorder π xs) = reorder π (f xs) ∧ (f xs).length = xs.length
-
-theorem Equivariant.comp {R : Type} [Inhabited R] {f g : List R → List R}
-    (hf : Equivariant f) (hg : Equivariant g) : Equivariant (g ∘ f) := by
-  intro π xs hπ
-  obtain ⟨h1, l1⟩ := hf π xs hπ
-  obtain ⟨h2, l2⟩ := hg π (f xs) (by rw [l1]; exact hπ)
-  exact ⟨by simp only [Function.comp, h1, h2], by simp only [Function.comp, l2, l1]⟩
 
 theorem equivariant_attnLayer {R Q K : Type} [Inhabited R] [Inhabited K] (H dv : Nat) (qOf : Nat → R → Q)
     (kOf : Nat → R → K) (vOf : Nat → R → List α) (e : Q → K → α) (inv : α → α)
@@ -161,23 +155,18 @@ theorem equivariant_map {R : Type} [Inhabited R] (f : R → R) : Equivariant (Li
   refine ⟨map_reorder f π xs (fun i hi => ?_), by simp⟩
   simpa using hπ.mem_iff.mp hi
 
-theorem equivariant_foldl {R : Type} [Inhabited R] (layers : List (List R → List R))
-    (h : ∀ f ∈ layers, Equivariant f) :
-    ∀ g : List R → List R, Equivariant g → Equivariant (fun xs => layers.foldl (fun acc f => f acc) (g xs)) := by
-  induction layers with
-  | nil => intro g hg; simpa using hg
-  | cons f fs ih =>
-    intro g hg
-    have := ih (fun g' hg' => h g' (by simp [hg'])) (f ∘ g) (Equivariant.comp hg (h f (by simp)))
-    simpa [Function.comp] using this
-
-/-- An encoder: a per-row embedding (no positions), then layers that are each
-equivariant. -/
+/-- **An encoder of any depth is permutation-equivariant**: a per-row embedding
+(no positions), then layers that each are. -/
 theorem equivariant_encoder {R : Type} [Inhabited R] (embed : R → R) (layers : List (List R → List R))
     (h : ∀ f ∈ layers, Equivariant f) :
-    Equivariant (fun xs => layers.foldl (fun acc f => f acc) (xs.map embed)) :=
-  equivariant_foldl layers h _ (equivariant_map embed)
-
+    Equivariant (fun xs => Compose.stack id layers (xs.map embed)) := by
+  intro π xs hπ
+  have he := equivariant_map embed π xs hπ
+  have := Compose.stack_commutes (reorder π) (fun ys => ys.length = xs.length) id layers
+    (fun f hf ys hy => by
+      have := h f hf π ys (by rw [hy]; exact hπ)
+      exact ⟨this.1, this.2.trans hy⟩) (xs.map embed) (by simp)
+  simpa only [he.1] using this
 
 end Proofs
 
@@ -255,11 +244,6 @@ def dense (rows o i : Nat) (x W b : FloatArray) : FloatArray := Id.run do
   let mut out := FloatArray.emptyWithCapacity y.size
   for r in [0:rows] do
     for j in [0:o] do out := out.push (y[r * o + j]! + b[j]!)
-  return out
-
-def mapArr (f : Float → Float) (a : FloatArray) : FloatArray := Id.run do
-  let mut out := FloatArray.emptyWithCapacity a.size
-  for v in a do out := out.push (f v)
   return out
 
 /-- Bidirectional multi-head attention over `batch` sequences of `n` tokens
@@ -357,12 +341,12 @@ open Lean (Json)
 /-- A BERT `config.json` (`model_type` `bert`, `gelu` activation, absolute
 positions). -/
 def config (j : Json) : Except String Config := do
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let str (k : String) : Option String := (j.getObjVal? k >>= Json.getStr?).toOption
-  if str "model_type" != some "bert" then throw "expected model_type bert"
+  let nat := HfJson.nat j
+  let str := HfJson.str? j
+  HfJson.expectType j "bert"
   if (str "hidden_act").getD "gelu" != "gelu" then throw "only the erf GELU is supported"
   if (str "position_embedding_type").getD "absolute" != "absolute" then throw "only absolute positions"
-  let eps := ((j.getObjVal? "layer_norm_eps" >>= Json.getNum?).toOption.map (·.toFloat)).getD 1e-12
+  let eps := HfJson.numD j "layer_norm_eps" 1e-12
   let vocab ← nat "vocab_size"
   let dModel ← nat "hidden_size"
   let nLayers ← nat "num_hidden_layers"
@@ -374,10 +358,7 @@ def config (j : Json) : Except String Config := do
   if c.dModel % c.nHeads != 0 then throw "hidden_size is not a multiple of the heads"
   return c
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 /-! ## WordPiece -/
 

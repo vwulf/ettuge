@@ -16,8 +16,8 @@ only what this package imports is built. -/
 lean_lib ProofFormerCore where
   srcDir := ".." / "proofformer"
   roots := #[`ProofFormer.Autodiff]
-  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Tensor,
-    `ProofFormer.Autodiff].map .one
+  globs := #[`ProofFormer.Basic, `ProofFormer.Instances, `ProofFormer.Buffer, `ProofFormer.Tensor,
+    `ProofFormer.Tape, `ProofFormer.Autodiff].map .one
 
 @[default_target]
 lean_lib LMProof where
@@ -101,6 +101,13 @@ WordPiece ids, hidden states and masked-LM logits against PyTorch when fetched. 
 lean_exe «lmproof-bert» where
   root := `BertMain
 
+/-- TAMEV-Micro, a tiny decision model: option order on integers, then the
+checkpoint's ids, pooled vectors, logits and calibrated probabilities against
+PyTorch, and reordered options on Float, when fetched. -/
+@[default_target]
+lean_exe «lmproof-tamev» where
+  root := `TamevMain
+
 /-- The Vision Transformer (A6): patchify against the convolution's layout and
 both round trips, then ViT-Tiny's embeddings, class token and logits against
 PyTorch when fetched. -/
@@ -146,3 +153,11 @@ lean_exe «lmproof-egnn» where
 @[default_target]
 lean_exe «lmproof-evoformer» where
   root := `EvoformerMain
+
+/-- The commands of the stack's ledger (`../ledger`). -/
+lean_lib Ledger where
+  srcDir := ".." / "ledger"
+
+/-- This package's claims, each with its proof or its test. -/
+@[default_target]
+lean_lib LMProofLedger

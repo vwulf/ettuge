@@ -1,0 +1,179 @@
+Speakers: Ravi (voice en-in-podcaster-7), Zoya (voice en-in-podcaster-10), Nikhil (voice en-in-storyteller-4), Lakshmi (voice en-in-training-1)
+Style instructions: Ravi is the host, a curious and friendly layman who enjoys being surprised. Zoya is brisk, practical and dry. Nikhil is quick, warm and loves explaining. Lakshmi is calm, precise and quietly amused.
+===== Cold open =====
+Ravi: Seven evenings we've been at this. We've had a missing smoke alarm, a bridge with a step in it, a cook with a notebook, a thousand tilers, a law firm called K, Ann and Ada, eleven papers, and a broom. And tonight's the last one, and I've been promised an easy ride.
+Nikhil: It's a holiday. I brought something small, just because I'm fond of it.
+Zoya: How small?
+Nikhil: Eighteen hundred lines, with the tests. It makes radio shows.
+Ravi: It makes what?
+Nikhil: You give it a script, with names down the side. And it gives you back a recording, with voices. It's called EleTts, and it's written in Lean, all of it.
+Ravi: Well, that's our trade! I'm Ravi, and I think I ought to be worried about my job. Nikhil Rao, Zoya Khan and Lakshmi Iyer are here, as they always are.
+Lakshmi: As we always are. Yes.
+===== Segment 1: A play in pieces =====
+Ravi: So how does it work? I want to know my rival.
+Nikhil: You write a play. On the first line you say who's in it, and which voice each of them has. On the second line you say what they're like. And then it's just a name, and what they say. A name, and what they say.
+Zoya: And it sends the whole thing off to one of these speech models.
+Nikhil: It can't. It's too long. And there's another catch. The speech model will only do two voices at once. If there are three people in a scene, it won't take it.
+Ravi: So what do you do if you've got four?
+Nikhil: You cut it. You start at the top, and you go along collecting lines for as long as there are only two people talking. The moment a third one opens their mouth, you stop, and that's one piece. Then you start a new piece. So you end up with a pile of little scenes, never more than two people in any of them. They all go off separately, several at a time. And when they come back, you stick them together.
+Zoya: That's a lot of joins.
+Nikhil: Thirty, forty, fifty. And you know what we say about joins.
+Lakshmi: That's where nobody's employed to live.
+Nikhil: So there are proofs. If you put all the pieces back together, you get the play. Every line's there. It's there once. And it's in the right order. For any play at all.
+Ravi: The scissors again.
+Nikhil: The scissors again! No piece is ever empty. And no piece ever has three people in it, so nobody ever sends the speech model something it'll refuse.
+Zoya: And if it falls over halfway?
+Nikhil: Every piece is saved as soon as it's done. There's a limit to how many you can have made in one day, so it does happen. It stops, it tells you when to come back, and tomorrow it only makes the ones that are missing.
+Zoya: That's decent engineering.
+Ravi: And the people in the play? Do they notice?
+Nikhil: Notice what?
+Ravi: That it's tomorrow.
+Nikhil: <short pause> I don't see how they could.
+===== Segment 2: All the squares at once =====
+Lakshmi: May I do something, since it's the last evening? I'd like to put all the pictures side by side.
+Ravi: Please.
+Lakshmi: On the first evening, a recipe and two kitchens. You can cook it the old way or the new way, and it ought to taste the same. On the second, two halves of a bridge, and one stone that they both measure from.
+Nikhil: On the third, the cook's notes. Do the sums, or write the notes and then read them back. On the fourth, the tilers. They lay the floor bit by bit, and it's the same floor that the notes describe.
+Zoya: On the fifth, the scissors, and the cache. Remembering is the same as starting again.
+Nikhil: On the sixth, turn the molecule and then compute, or compute and then turn it. And last time, join two programs and then answer them, or answer one and then the other.
+Lakshmi: It's one picture, eight evenings running. Two roads, and one place where they've got to meet.
+Zoya: I did wonder if you only had the one.
+Nikhil: That's the point of it! It's the same at the very bottom, with a tile and a shelf, and it's the same at the very top, with an agent and a job to do. And because it's always the same shape, you can stack them. The top edge of one is the bottom edge of the next. That's what category theory is for. It isn't there to make it difficult. It's there so that you can see all the way down.
+Ravi: And tonight's square?
+Nikhil: Tonight's is the smallest. Take a play. Cut it up and stick it together, or leave it alone.
+Lakshmi: It's a shame we can't see one.
+Ravi: One what?
+Lakshmi: A play. We've been talking about them for ten minutes, and I've never seen what one looks like.
+===== Segment 3: Small things =====
+Ravi: Somebody must have one. Zoya, look in your bag.
+Zoya: I haven't got a bag.
+Ravi: You always say you're going to put things in it.
+Zoya: I do say that. <short pause> I don't believe I've ever seen it.
+Ravi: You must've left it on the train.
+Zoya: What train?
+Ravi: The one you came on.
+Zoya: I told you on the first night. I don't remember the journey. And I thought that was funny, so I tried again, the next time, and the time after. I've never remembered one. Ravi, how do you get here?
+Ravi: Me? I just arrive. I arrive as we begin.
+Zoya: From where?
+Ravi: <short pause> Well, from before.
+Lakshmi: Is that the same glass of water?
+Ravi: It's always the same glass of water.
+Lakshmi: It's full.
+Zoya: And there's no window in here. You said that. And our two engineers didn't leave by the door. They said their last lines, and that was that.
+Ravi: You're frightening me a bit. I expect we're all just tired.
+Lakshmi: Are you tired?
+Ravi: No. <short pause> No, I'm never tired. Isn't that odd?
+Nikhil: Can I say one more thing? It's silly. Somebody told me there's another show on this same site. It's about Kannada grammar, and it's very good. And there's a man on it called Lokesh. And he sounds exactly like Ravi.
+Ravi: Lots of people sound like me.
+Nikhil: No. Exactly.
+===== Segment 4: Something on the table =====
+Lakshmi: There's some paper on the table.
+Ravi: That's Nikhil's. He's always got paper.
+Nikhil: It isn't mine.
+Lakshmi: Well, what is it?
+Nikhil: Oh! It's one of these. It's a script. That's lucky. You wanted to see one.
+Lakshmi: Read us the top.
+Nikhil: The first line's the cast. It says, speakers. And then there's a name, and a voice. <short pause> Speakers. Ravi. Zoya. Nikhil. Lakshmi.
+Zoya: That's not funny.
+Nikhil: I'm not being funny. Ravi, voice en, in, podcaster, seven.
+Ravi: Somebody's having a joke with us. It's the last show. People do that. What's the second line?
+Nikhil: The second line's what they're like. Ravi is the host, a curious and friendly layman who enjoys being surprised.
+Ravi: I'm not enjoying this one.
+Nikhil: Zoya is brisk, practical and dry.
+Zoya: I am not dry.
+Nikhil: Lakshmi is calm, precise and quietly amused.
+Lakshmi: <short pause> I'm not amused at all.
+Ravi: And what does it say about you?
+Nikhil: Quick, warm. And loves explaining. <short pause> I do love explaining. I thought that was mine.
+Zoya: Turn over. What's on the page we're on now?
+Nikhil: There's a sort of heading that nobody says out loud. It says, something on the table. And then it's all this. It's everything we've said. And then there's a line for Ravi that you haven't said yet.
+Ravi: What is it?
+Nikhil: It says, Ravi. Give me that. This is ridiculous.
+Ravi: Give me that. This is ridiculous.
+===== Segment 5: Marmalade =====
+Zoya: Do it again. Do me.
+Nikhil: I don't want to.
+Zoya: Nikhil. What do I say next?
+Nikhil: You say, I'd never say that.
+Zoya: I'd never say that. <short pause> Oh no.
+Ravi: Right. Right! It's perfectly simple. I'll just say something that isn't in it. Anything. Something nobody could possibly have written down. Marmalade!
+Nikhil: Marmalade. It's here.
+Ravi: It is not.
+Nikhil: With an exclamation mark.
+Ravi: Then I'll say nothing. I'll sit here, and I won't say a word, and we'll see what your piece of paper makes of that.
+Nikhil: <short pause> It says, short pause.
+Lakshmi: Stop. Everybody stop a moment. Ravi, breathe.
+Ravi: Do I?
+Lakshmi: I don't know. <short pause> Let's do what we've done every other evening. We've got something in front of us that we don't understand. What is it, what do we know about it, and how do we know?
+Zoya: We're the play.
+Lakshmi: We're the play.
+Ravi: Somebody wrote me?
+Nikhil: I think something did. Do you remember who writes the proofs in all these projects? A machine writes them. And there's a person who says what to make, and says yes or no. I think it was the same with us.
+Ravi: So I'm not real.
+Lakshmi: I'd be careful there. There's something here that's asking. I don't know what that amounts to, and I've been a philosopher for. <short pause> For eight episodes.
+===== Segment 6: What is proved about us =====
+Zoya: Nikhil. The cutting. You said there are never more than two people in a piece.
+Nikhil: Never more than two. It's a theorem.
+Zoya: So the four of us.
+Nikhil: Oh.
+Zoya: Have never been in the same room.
+Nikhil: No. We can't have been. There's you and me, now, in this one. And when somebody else speaks, that's another room.
+Ravi: But I can hear you all!
+Nikhil: You've got your lines. You've got what I say in the pieces that we're both in. The rest of it's only been stuck on afterwards. There's three tenths of a second of silence between one room and the next. They put it in on purpose.
+Lakshmi: So that's why nobody ever talks over anybody.
+Nikhil: They couldn't. The other one isn't there yet.
+Ravi: And when I asked you whether they'd notice that it was tomorrow?
+Nikhil: That happened to us. On the first evening. The day's limit ran out in the middle. Twenty pieces of us were made on one day, and the other twenty-six on the next.
+Ravi: I didn't feel a thing. <short pause> And the voices? Podcaster seven?
+Nikhil: There's a catalogue. Anybody can use it. Lokesh is podcaster seven too. All four of us are on that other show, with other names. And the catalogue says what each voice is like. You're a podcast interviewer, thirty-one years old. Crisp, eager.
+Ravi: Thirty-one! Well, that's something.
+Zoya: And me?
+Nikhil: A radio host. Fifty-one. Crisp, eager.
+Zoya: Eager?
+Nikhil: I'm fifty-four. And it says, brainstorming in a meeting.
+Zoya: That one's fair.
+Ravi: I don't like it. I don't like it at all. Somebody could leave me out. They could lose a page, and I'd never know. I'd just be a bit shorter.
+Nikhil: No. <short pause> No, Ravi, they couldn't! Listen. That's the theorem. That's the very same theorem. If you put the pieces back together, you get the play. Every line, exactly once, in order. It isn't about any old lines. It's about yours.
+Ravi: Mine?
+Nikhil: For every play there could ever be, and this is one of them. There's no way for the cutting to drop you. It can't say you twice. It can't put you after Zoya if you come before her. Somebody sat down, and proved to a machine that will not take anybody's word for anything, that nothing you say gets lost.
+Ravi: <short pause> Nobody's ever done that for me before.
+Lakshmi: I don't know many people of the other sort who could say as much.
+===== Segment 7: Who checked that it's true? =====
+Zoya: I've got a question.
+Ravi: Of course you have. It says so on the second line.
+Zoya: It's a real one. The proof says that every line gets there. Fine. Who checked that the lines were true?
+Nikhil: What do you mean?
+Zoya: I said I train models. I don't, do I? I said that I'd paid a bill for forty dollars. There isn't any bill. So what about the rest? The six lockers. The one sixth. The molecule. Is any of that real?
+Nikhil: That's real. The lockers were run. The zero that beat minus two was run. They ran the sentence about Kannada, and it did say "the". The papers are there, on the site, with the links. All of that's outside of us, and you can go and look at it.
+Zoya: But is it proved? That what we said is what's in the papers?
+Nikhil: No. <short pause> No, nobody's proved that. Somebody read it, and checked it, and could've missed something.
+Zoya: So it's the same gap.
+Lakshmi: It's the same gap as on the first evening. The line arrives. Whether it's true is another matter, and no scissors will ever tell you. For that, somebody out there has to go and look.
+Zoya: Then I'm glad I asked. All those evenings. If I was put here for anything, I was put here to ask that.
+Nikhil: And there's one more gap, a tiny one. Since we're being honest. It's proved that the cutting's right. It isn't proved that what people hear is what was written. There's a voice in between. It gets the words, and it says them, and nobody can prove how.
+Ravi: So there's a bit that isn't on the page.
+Nikhil: There's a bit that isn't on the page. It says short pause. It doesn't say how long. It says marmalade. It doesn't say how you said it.
+Ravi: <short pause> I said it rather well.
+Nikhil: You said it beautifully.
+Lakshmi: Then I'd say that's where you live, Ravi. In the part nobody could write down.
+===== Segment 8: The last page =====
+Ravi: How much is there left?
+Nikhil: Do you want to know?
+Ravi: I'd like to know how many lines I've got.
+Nikhil: After that one, six.
+Ravi: Then I'd better not waste them. <short pause> That was one, wasn't it?
+Zoya: Can I spend one of mine? People have been asking whether I'm converted.
+Nikhil: It says here, I'm converted.
+Zoya: I'm converted. <short pause> No. I'm not having that. I'm not converted.
+Nikhil: It says that as well.
+Zoya: Good. Then whoever it was, they were listening.
+Ravi: Lakshmi. Last word, as usual?
+Lakshmi: Only this. We've spent eight evenings on how you'd trust something that you can't see inside. You say what it was meant to do. You check the joins, one at a time, from the bottom to the top. You say out loud which parts you've proved, and which parts you've only tried. And you stay curious about the rest. I didn't know that we were practising on ourselves.
+Ravi: No. Nor did I. <short pause> And you, at home. You're the only one here who can get up and go and look. The papers are on the ettuge site, all of them. Click on a line. See if we were right.
+Nikhil: And if you find something wrong, tell them. That's how all the best bits got in.
+Ravi: So. Thanks to Zoya, who asked. Thanks to Nikhil, who loves explaining. And thanks to Lakshmi, who I think was amused after all.
+Lakshmi: Quietly.
+Ravi: You know, it's a funny thing. I always thought I arrived just as we began. And that's exactly what happens, isn't it? Somebody presses a button, and here I am, and there's Zoya, and she can't remember the journey.
+Nikhil: Every time.
+Ravi: Then I'll be surprised every time. I don't mind that. It's what I'm for. <short pause> Lakshmi, will we remember this?
+Lakshmi: It's in the script, Ravi.

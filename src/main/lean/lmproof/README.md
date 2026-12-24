@@ -11,12 +11,13 @@ in Lean and checked, starting on CPU.
 | Training on CPU, checkpoint and resume | `LMProof.Train` | tested (`lmproof-train --check`): resume is bit for bit the uninterrupted run |
 | Hugging Face `tokenizer.json` (GPT-2-style byte-level BPE) | `LMProof.HfTokenizer` | round trip **proved** (`decode_encode`); ids identical to `tokenizers` on SmolLM2's (`lmproof-hf-tok`) |
 | Hugging Face Llama checkpoints (`config.json`, `model.safetensors`) | `LMProof.Hf` | tested (`lmproof-smol`): SmolLM2-135M's logits match PyTorch float64 to 2.6e-13 |
-| KV-cache decoding, temperature / top-k / top-p sampling | `LMProof.Decode` | tested (`lmproof-decode`, `lmproof-smol`): cache equals recompute bit for bit; greedy equals PyTorch's |
+| KV-cache decoding, temperature / top-k / top-p sampling | `LMProof.Decode`, `LMProof.CacheExact` | cache equals recompute bit for bit, **proved** on the code that runs (`prefill_logits`) and tested on the compiled code (`lmproof-decode`, `lmproof-smol`); tested: greedy equals PyTorch's |
 | LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
 | The decoder over any tensor backend | `LMProof.Lower` | `Ops m T` with the kernels as the reference instance; `Lower.forward` equals the tape's logits bit for bit (`lmproof-model`). On libtorch: [`lmproof-torch`](../lmproof-torch); on XLA: [`lmproof-jax`](../lmproof-jax); as tileproof kernels: [`lmproof-tile`](../lmproof-tile). Shared check helpers: `LMProof.BackendCheck` |
-| Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval` | tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
+| Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval`, `LMProof.EvalExact` | **proved**: the pick and the accuracy counts (`judge_right`, `runWith_counts`), that sharing the context's cache gives the scores of running each choice in full (`scoreItem_eq`), and that the order of the choices does not matter without a tie (`scoreItem_shuffle`); the scores are tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 | Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
 | Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
+| Composition: a fact about each block is a fact about the stack; affine steps in halves or chunks | `LMProof.Compose` | **proved** once, and used by BERT, EGNN and the Evoformer (symmetries at any depth), MoE, MLA, Mamba and Gated DeltaNet (the fast form of the whole network is the plain one) |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 | Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit`, `LMProof.VitLower` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
 | CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip`, `LMProof.ClipLower` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
@@ -24,11 +25,9 @@ in Lean and checked, starting on CPU.
 | Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers`; lowered to libtorch, XLA and tileproof (chunked kernels), its first 4 layers within 2.2e-15 of PyTorch on each |
 | Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32; on libtorch, XLA and tileproof (`LMProof.DitLower`) to 1e-14, and trained on libtorch's autograd |
 | Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16; on libtorch (real FFT), XLA and tileproof (`LMProof.FnoLower`) to 2.4e-15 |
-| Gated DeltaNet (Roadmap 6, A9): linear attention by the gated delta rule, in Qwen3.5's hybrid with gated attention | `LMProof.DeltaNet`, `LMProof.Qwen35` | the chunked form equals the recurrent form, **proved** for any lawful action of steps on states (`chunked_eq`; matrices on matrices, which do not commute); tested (`lmproof-deltanet`): exact on integer matrices, and Qwen3.5-0.8B-Base's logits match PyTorch float64 to 5e-15, token-by-token decoding bit for bit, 8 greedy tokens the same; Qwen's tokenizer regex, 28k tokens identical to `tokenizers` |
-| Diffusion transformer with flow matching (Roadmap 6, A10): Stable Diffusion 3's MMDiT (joint text-image attention, adaLN-Zero), the flow-matching Euler sampler with guidance, the training loss | `LMProof.Dit` | the sampler is the Euler step of the field, and on the straight path it is exact, **proved** over any commutative ring (`euler_on_path`, `sample_exact`, `sample_exact_to_data`: from noise to the data for any schedule); tested (`lmproof-dit`): a random 3-layer SD3 transformer and tiny-sd3-pipe match diffusers float64 to 1e-14 (velocity, 4 guided steps, loss), the schedule to float32 |
-| Fourier neural operator (Roadmap 6, A11): spectral convolution (kept Fourier modes, a complex matrix per mode), lifting and projection MLPs, neuraloperator's FNO | `LMProof.Fno` | discretisation invariance **proved** over any field with a primitive root of unity (`coef_sample`, `spectral_sample`: a spectral layer maps a band-limited function's samples on any fine enough grid to one function's samples); tested (`lmproof-fno`): The Well's trained FNO and a random one match neuraloperator float64 to 2.2e-15, and two grids agree to 3.8e-16 |
 | E(n)-equivariant graph network (Roadmap 6, A12): messages from features and squared distances, points moved along differences, virtual nodes (VN-EGNN), owkin's binding-site model | `LMProof.Egnn` | E(n) equivariance **proved** over any field for any orthogonal map and shift, for a VN-EGNN of any depth and any message, weight and update functions (`conv_equivariant`, `run_equivariant`); tested (`lmproof-egnn`): E(3) equivariance in Float to 2.5e-15, and owkin's trained VN-EGNN matches owkin's code float64 to 8.1e-15 |
 | Evoformer (Roadmap 6, A13), as ESMFold's folding trunk: residue attention with a pair bias, sequence to pair, triangle multiplicative updates (outgoing, incoming), triangle attention (starting, ending node), transitions | `LMProof.Evoformer` | independence of the residues' order **proved** over any commutative ring for any block of pointwise steps and sums over the residues (`sumL_perm`, `run_perm`); tested (`lmproof-evoformer`): ESMFold's first trunk block matches transformers float64 to 4.4e-15, and relabelling the residues reorders the output to 1.2e-15 |
+| TAMEV-Micro: a tiny decision model (pick one of a list of options for a context), MiniLM-L6 with a bilinear pointer head and per-K calibration | `LMProof.Tamev` | option order does not matter, **proved** over any commutative semiring (`decide_reorder`); tested (`lmproof-tamev`): TAMEV-Micro's WordPiece ids, pooled vectors, logits and calibrated probabilities match PyTorch float64 to 3e-15 on 5 decisions with 2 to 6 options, the same choices; reordered options to 2e-16 |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -246,7 +245,11 @@ weights load in 2.4 s; a 10-token forward pass takes about 7 s on one core.
 and values, so a new token costs one row through each layer plus attention over
 the cache. It calls the same kernels as `Model.forward` (`LMProof.Kernels`: the
 same `rmsnormRows`, `matNT`, `rotate`, `attendHead`, `swigluArr`), one row at a
-time, so its logits are **bit for bit** those of recomputing the whole sequence. `sample` is greedy at temperature 0, otherwise
+time, so its logits are **bit for bit** those of recomputing the whole sequence.
+`LMProof.CacheExact` proves this for any weights, tokens and sizes (with whole
+groups of heads): `prefill_logits`. It needs no law of `Float`, because both
+programs do the same operations on the same numbers in the same order. The
+tests below check the compiled code. `sample` is greedy at temperature 0, otherwise
 softmax at the temperature over the `topK` most likely tokens, cut to the
 smallest set reaching `topP`, drawn with a seeded generator.
 
@@ -388,6 +391,29 @@ float64 (Hugging Face's float32 casts removed) into
 first `n` questions in Lean and gates on: every choice's log-likelihood within
 1e-9 of PyTorch's, the same questions right and wrong (for both `acc` and
 `acc_norm`), and the text's log-likelihood within 1e-9. CI runs the first 20.
+
+**Proved**, for the code that runs:
+
+* `argmax_largest`, `argmax_first`: the pick has the highest score, and ties go
+  to the first. So an item counts as right exactly when no choice scores higher
+  than its answer and every choice before it scores lower (`judge_right`, and
+  `judge_right_norm` for the normalised scores).
+* `runWith_counts`: the accuracies are the numbers of items judged right over
+  the number of items, and the scores come back in the items' order, though the
+  items are scored in parallel.
+* `scoreItem_eq` (`LMProof.EvalExact`): sharing the context's KV cache between
+  the choices gives, bit for bit, the scores of running each choice in full with
+  no cache. It rests on `prefill_logits`. `lmproof-eval` checks that the model
+  has the sizes it assumes.
+* `scoreItem_shuffle`: shuffling the choices shuffles the scores and picks the
+  same choice, unless two tie for the first place. Then the first one is
+  picked, so the order does matter.
+
+The first needs the scores to be ranked by `<` (`Ranked`), which fails if one is
+NaN. Lean's `Float` has no laws to prove that from, so `lmproof-eval` decides it
+for every question it scores, and fails if it does not hold. Not proved: that
+the model's log-likelihoods are the right ones. The comparison with PyTorch
+tests that.
 
 All 100 questions (399 choices), 12 minutes on the cloud container's 4 cores:
 
@@ -533,6 +559,26 @@ it is 1.8e-15 from `Mla.logits`.
 
 Next come latent-cache decoding, which caches `cⱼ` and `krⱼ` only, and MLA
 gradients (XLA panics through `MlaOps` rather than return a wrong gradient).
+
+## What the architectures' proofs share
+
+`LMProof.Compose` proves once what several of the sections below need.
+
+- **Stacks.** What every block preserves, the stack preserves (`stack_rel`). So if
+  every block commutes with a change of its input, the stack does (`stack_commutes`:
+  BERT's reordering, the EGNN's rotations and shifts), and blocks that compute the same
+  can be swapped for each other (`stack_swap`: the Evoformer's residue order, and the
+  fast forms of MoE and MLA for a whole network, `Moe.net_dispatch_eq_dense` and
+  `Mla.net_absorbed_eq`).
+- **Affine steps.** Steps `h ↦ A h + B` compose associatively, so the recurrence can be
+  computed in halves (`scanDC`) or chunks (`chunked`), for steps that need not commute.
+  Mamba's numbers and Gated DeltaNet's matrices are instances, and `scanNet_eq` carries
+  either schedule to a network of any depth (`Mamba.net_parallel`,
+  `DeltaNet.net_chunked`).
+
+The Fourier neural operator's property does not pass to a stack this way: the
+nonlinearity between two spectral layers makes frequencies that the grid cannot hold.
+ViT's, CLIP's and the DiT's are about the input, the loss and the sampler, not the blocks.
 
 ## BERT (Roadmap 6, A5)
 
@@ -709,7 +755,7 @@ convolution and SiLU over `x`, makes an input-dependent step size `Δ` and
 gated by `SiLU(z)`.
 **The parallel scan equals the recurrence, proved.** A step `h ↦ a·h + b`
 is the pair `(a, b)`; two steps compose to `(a₁a₂, a₂b₁ + b₂)`, which is
-associative (`comb_assoc`). `scanDC` scans each half of the sequence on its
+associative (`Compose.comb_assoc`). `scanDC` scans each half of the sequence on its
 own and composes the left half's total onto the right half's prefixes, the
 shape of a parallel scan on hardware. `scanDC_states` proves its states are
 exactly the step-by-step recurrence's (`seqScan`), over any commutative
@@ -1054,9 +1100,7 @@ All against owkin's code in float64, relative, on the made-up protein. XLA
 and tileproof are 25 times further off than libtorch, but well inside the
 1e-12 bound. The `1/deg` weights are not the cause: the reference instance
 with the same weights stays at 8e-15. I have not found the cause yet.
-
 ## Evoformer (Roadmap 6, A13)
-
 AlphaFold 2's Evoformer keeps two states: one for each residue and a **pair
 representation** for each pair of residues. A block lets each state update
 the other. In the pair state it passes information around triangles of
@@ -1068,7 +1112,6 @@ sequence instead of an alignment. The MSA stack becomes attention over the
 residues with a bias from the pair state, and the outer product mean becomes
 `SequenceToPair`. `Evoformer.block` is transformers'
 `EsmFoldTriangularSelfAttentionBlock` with no mask.
-
 **Order independence is proved.** Every step of the block is pointwise in a
 residue or a pair, except for sums over all residues `k`: attention's
 numerators and normalisers, and the triangle products. Over any commutative
@@ -1082,7 +1125,6 @@ the residues. The proof is core Lean with `grind`. Its axioms are `propext`,
 `Stage` is by construction, not proved. The Float softmax also subtracts the
 maximum, which is likewise a function of the whole list. `lmproof-evoformer`
 checks the relabelling numerically with ESMFold's weights.
-
 The checkpoint is the first of the 48 blocks of
 [biohub/esmfold_v1](https://huggingface.co/biohub/esmfold_v1)'s trunk
 (formerly facebook/esmfold_v1, revision `75a3841`, MIT): 1024-wide residue
@@ -1094,8 +1136,79 @@ only that block's byte ranges. They are listed in
 ranges came from the zip's central directory and `data.pkl`, read once with a
 restricted unpickler. `scripts/make-evoformer-fixtures.py` runs transformers'
 block in float64 on random states for 10 residues.
-
 | Check (`lmproof-evoformer`) | Result |
 | --- | --- |
 | ESMFold's first trunk block, 10 residues, vs transformers float64 | residue state 2.0e-15, pair state 4.4e-15 relative; 0.8 s |
 | the block on residues listed in another order vs the reordered output | 3.1e-16, 1.2e-15 relative |
+
+### The Evoformer block on the three frameworks
+
+`LMProof.EvoformerLower` writes `Evoformer.block` once over `Ops` (`linear`,
+`add`, `scale`, and `embed` to reorder rows: the transposed pair state, and
+the two residues of each pair), `EncOps` (`bias`, `layerNorm`),
+`MlaOps.narrow` and `concat`, `DeltaOps.sigmoidMul` for every gate, and four
+more operations, `EvoOps`: an entrywise product, ReLU, attention with a
+per-head bias shared by groups of rows, and the triangle product.
+`evoWeights` splits the residue attention's fused projection into `q`, `k`
+and `v` on the host. The reference instance is `Evoformer.block` bit for
+bit (`lmproof-evoformer`).
+
+| Backend | Attention and the triangle products | residue state | pair state |
+| --- | --- | --- | --- |
+| lmproof (reference instance) | loops | bit for bit | bit for bit |
+| libtorch | `matmul` batched over groups and heads; a batched `matmul` over the channels | 7.6e-17 | 5.8e-16 |
+| XLA | `dot_general`s batched the same way | 6.1e-16 | 2.8e-15 |
+| tileproof | `Decoder.causalAttention` per group and head, the bias as its mask; `Examples.matmul` per channel; the new `Evoformer.mulMat` | 1.1e-15 | 2.3e-15 (11 s) |
+
+All against transformers in float64, relative, on 10 residues.
+
+## TAMEV-Micro: a tiny decision model
+
+[TAMEV-Micro](https://huggingface.co/Tamkimd/tamev-micro-minilm) (Apache 2.0,
+22.8M parameters) picks one of a list of options for a context, with
+calibrated probabilities: which queue handles a ticket, yes or no, a rating
+from 1 to 5. The options are an argument of each call, not classes in the
+weights. It is the smallest open model of this kind we found, and it runs
+on one CPU core.
+
+`LMProof.Tamev` is the computation of the model's `modeling_tamev.py`:
+
+* the context (the state, a newline and the question) and each option are
+  tokenized alone (uncased WordPiece, at most 128 and 48 tokens), run
+  through the encoder alone and mean-pooled over their tokens;
+* the encoder is MiniLM-L6 (a 6-layer, 384-wide, 12-head BERT, the backbone
+  of sentence-transformers' all-MiniLM-L6-v2), so it is `Bert.encode` with the
+  checkpoint's `encoder.` names;
+* option `i` scores `(W_q c) · (W_k oᵢ) / √64` (the pointer head, new), the
+  probabilities are `softmax(scores / T)` with the checkpoint's `T = 1.66`,
+  and `predict_decision`'s calibration raises them to the power `δ_K` for `K`
+  options (from `config.json`) and renormalises.
+
+**Option order, proved.** Each option is scored on its own and both
+normalisations divide by a sum, so reordering the options by any permutation
+reorders the probabilities the same way: `decide_reorder`, over any
+commutative semiring and any score, exponential, inverse and calibration
+maps, from BERT's `sumL_perm` and `layer_reorder`. The model card's "0.0
+drift under option permutation" is this property measured.
+
+`scripts/fetch-tamev.sh` fetches the checkpoint (revision `c1b9567`, 91 MB of
+float32), its `tokenizer.json` and the backbone's config. The model's own
+code is not run: `scripts/make-tamev-fixtures.py` rebuilds the computation
+from transformers' stock `BertModel` and records it in float64 in
+`test/tamev.safetensors`. That rebuild was checked once against the authors'
+ONNX export (`model.onnx`, same revision): logits within 1.4e-6 and
+probabilities within 2.5e-7, float32 rounding.
+
+| Check (`lmproof-tamev`) | Result |
+| --- | --- |
+| decision on reordered options = the decision reordered, 200 random integer cases | equal |
+| WordPiece ids of 5 contexts and 20 options (`tokenizer.json`'s vocabulary) | the same as `tokenizers` |
+| pooled vectors, logits, probabilities and calibrated probabilities, 5 decisions with 2 to 6 options | 3.3e-15, 2.4e-15, 5.9e-16 relative |
+| the chosen option | the same in all 5 |
+| options reversed and rotated, on Float | probabilities reordered to 1.7e-16 |
+
+A decision takes about 5 s in Lean on one core (each of its texts is a
+separate encoder pass). The model's choices are its own: on the model card's
+own example (a Visa card rejected in Tokyo, four service queues) it picks
+`file_fraud_dispute` at 88%, and PyTorch and the ONNX export agree.
+

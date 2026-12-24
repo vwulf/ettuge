@@ -25,7 +25,8 @@ A visible "nothing in this place" mark was invented at least three times before 
 6. [India before the digit: Piṅgala and Pāṇini](#india-before)
 7. [What this does to the essay](#verdict)
 8. [Still to read](#to-read)
-9. [Sources](#sources)
+9. [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
+10. [Sources](#sources)
 
 ## Four kinds of zero {#kinds}
 
@@ -105,6 +106,10 @@ Piṅgala's tables also contain a zero he never names. In *uddiṣṭa* (pattern
 - [ ] **Piṅgala 8.28–31 with Halāyudha's commentary**: confirm that *śūnya* is written as a mark.
 - [ ] **Allen, "Zero and Pāṇini" (1955)**: Allen's reading of 1.1.60–62.
 - [ ] **Lam and Ang, *Fleeting Footsteps* (1992)**: the full rod-numeral transmission argument.
+
+## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
+
+Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to draft and revise this page, at the author's direction; the commits record this. The sources are listed below, and those not yet read are under [Still to read](#to-read). The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 ## Sources {#sources}
 

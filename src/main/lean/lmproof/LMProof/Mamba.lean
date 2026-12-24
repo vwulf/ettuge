@@ -1,5 +1,7 @@
+import LMProof.HfJson
 import LMProof.Kernels
 import LMProof.Hf
+import LMProof.Compose
 import Std.Data.HashMap
 
 /-!
@@ -21,13 +23,14 @@ embedding (tied). There is no attention.
 
 **The parallel scan equals the sequential recurrence, proved.** A step
 `h ↦ a·h + b` is the pair `(a, b)`, and two steps compose to
-`comb (a₁, b₁) (a₂, b₂) = (a₁a₂, a₂b₁ + b₂)`, which is associative
-(`comb_assoc`). `scanDC` scans the two halves of the sequence independently
+`comb (a₁, b₁) (a₂, b₂) = (a₂a₁, a₂b₁ + b₂)`, which is associative
+(`Compose.comb_assoc`). `scanDC` scans the two halves of the sequence independently
 (in parallel, on hardware) and composes the left half's total onto the
 right half's prefixes. `scanDC_states` proves that its prefixes, applied to
 the starting state, are exactly the states of the step-by-step recurrence
 (`seqScan`), over any commutative semiring (`Lean.Grind.CommSemiring`, core
-Lean). On `Float` the regrouping changes the rounding, so there it is tested
+Lean), and `net_parallel` the same for a whole network. The proof is
+`LMProof.Compose`'s, shared with Gated DeltaNet, whose steps are matrices. On `Float` the regrouping changes the rounding, so there it is tested
 (`lmproof-mamba`: within 1e-15 of the sequential scan, whole model included).
 `stepDecode` runs the model token by token with only the convolution window
 and the `d_inner × N` state, Mamba's constant-memory decoding, and is checked
@@ -37,124 +40,29 @@ bit for bit against the whole-sequence forward.
 namespace LMProof.Mamba
 
 open LMProof.Model
+open LMProof.Compose
 
 /-! ## The parallel scan equals the recurrence, proved -/
-
-section Defs
-
-variable {α : Type} [Add α] [Mul α] [OfNat α 0] [OfNat α 1]
-
-/-- A step `h ↦ a·h + b` of the recurrence, as the pair `(a, b)`. -/
-def apply (e : α × α) (h : α) : α := e.1 * h + e.2
-
-/-- `x` then `y`, composed: `(a₁a₂, a₂b₁ + b₂)`. -/
-def comb (x y : α × α) : α × α := (x.1 * y.1, y.1 * x.2 + y.2)
-
-/-- The recurrence run step by step from `h`: every state. -/
-def seqScan (h : α) : List (α × α) → List α
-  | [] => []
-  | e :: es => apply e h :: seqScan (apply e h) es
-
-/-- Every prefix composed onto `acc`, one after another. -/
-def prefixesFrom (acc : α × α) : List (α × α) → List (α × α)
-  | [] => []
-  | e :: es => comb acc e :: prefixesFrom (comb acc e) es
-
-/-- The inclusive scan of `comb`, sequentially. -/
-def prefixes : List (α × α) → List (α × α)
-  | [] => []
-  | e :: es => e :: prefixesFrom e es
-
-/-- The parallel (divide and conquer) scan: scan both halves independently,
-then compose the left half's total onto every prefix of the right. -/
-def scanDC : List (α × α) → List (α × α)
-  | [] => []
-  | [e] => [e]
-  | a :: b :: t =>
-    let k := (t.length + 2) / 2
-    let pl := scanDC ((a :: b :: t).take k)
-    let pr := scanDC ((a :: b :: t).drop k)
-    pl ++ pr.map (comb (pl.getLastD (1, 0)))
-termination_by l => l.length
-decreasing_by all_goals simp only [List.length_take, List.length_drop, List.length_cons]; all_goals omega
-
-end Defs
 
 section Proofs
 
 variable {α : Type} [Lean.Grind.CommSemiring α]
 
-theorem apply_comb (x y : α × α) (h : α) : apply (comb x y) h = apply y (apply x h) := by
-  simp only [apply, comb]; grind
+/-- **The parallel scan equals the sequential recurrence**: `Compose.scanDC_states`, for
+steps `h ↦ a·h + b` on numbers. -/
+theorem scanDC_states (h : α) (l : List (α × α)) : (scanDC l).map (apply · h) = seqScan h l :=
+  Compose.scanDC_states h l
 
-theorem comb_assoc (x y z : α × α) : comb (comb x y) z = comb x (comb y z) := by
-  simp only [comb, Prod.mk.injEq]; constructor <;> grind
-
-
-
-
-theorem prefixesFrom_eq (acc : α × α) (l : List (α × α)) :
-    prefixesFrom acc l = (prefixes l).map (comb acc) := by
-  induction l generalizing acc with
-  | nil => rfl
-  | cons e es ih =>
-    simp only [prefixesFrom, prefixes, List.map_cons, ih (comb acc e), ih e, List.map_map]
-    congr 1
-    apply List.map_congr_left
-    intro x _
-    simp [Function.comp, comb_assoc]
-
-
-theorem prefixesFrom_append (acc : α × α) (A B : List (α × α)) :
-    prefixesFrom acc (A ++ B) = prefixesFrom acc A ++ prefixesFrom (A.foldl comb acc) B := by
-  induction A generalizing acc with
-  | nil => rfl
-  | cons e es ih => simp [prefixesFrom, ih]
-
-theorem getLastD_prefixesFrom (acc d : α × α) (l : List (α × α)) :
-    (acc :: prefixesFrom acc l).getLastD d = l.foldl comb acc := by
-  induction l generalizing acc d with
-  | nil => rfl
-  | cons e es ih =>
-    simp only [prefixesFrom, List.foldl_cons]
-    rw [List.getLastD_cons, ih]
-
-theorem prefixes_append (L R : List (α × α)) (hL : L ≠ []) :
-    prefixes (L ++ R) = prefixes L ++ (prefixes R).map (comb ((prefixes L).getLastD (1, 0))) := by
-  match L, hL with
-  | e :: es, _ =>
-    simp only [List.cons_append, prefixes, prefixesFrom_append, prefixesFrom_eq (es.foldl comb e) R,
-      getLastD_prefixesFrom]
-
-theorem scanDC_eq (l : List (α × α)) : scanDC l = prefixes l := by
-  fun_induction scanDC l with
-  | case1 => rfl
-  | case2 e => rfl
-  | case3 a b t k pl pr ihl ihr =>
-    simp only [pl, pr] at ihl ihr ⊢
-    rw [ihl, ihr]
-    have hk : (a :: b :: t).take k ≠ [] := by simp [k]
-    rw [← prefixes_append _ _ hk, List.take_append_drop]
-
-/-- The states of the recurrence are the scan's prefixes applied to the start. -/
-theorem seqScan_eq (h : α) (l : List (α × α)) : seqScan h l = (prefixes l).map (apply · h) := by
-  induction l generalizing h with
-  | nil => rfl
-  | cons e es ih =>
-    rw [seqScan, ih, prefixes, List.map_cons, prefixesFrom_eq, List.map_map]
-    congr 1
-    apply List.map_congr_left
-    intro x _
-    simp [Function.comp, apply_comb]
-
-/-- **The parallel scan equals the sequential recurrence.** -/
-theorem scanDC_states (h : α) (l : List (α × α)) : (scanDC l).map (apply · h) = seqScan h l := by
-  rw [scanDC_eq, seqScan_eq]
-
+/-- **A whole Mamba, of any depth, is the same function with the parallel scan.** What a
+layer does around its scans (norm, projections, convolution, gate) is any function. -/
+theorem net_parallel {X I : Type} (layers : List (ScanBlock X I α α)) (x : X) :
+    stack (ScanBlock.run fun h l => (scanDC l).map (apply · h)) layers x =
+      stack (ScanBlock.run seqScan) layers x :=
+  scanNet_eq _ scanDC_states layers x
 
 end Proofs
 
-/-- info: 'LMProof.Mamba.scanDC_states' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'LMProof.Mamba.scanDC_states' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms scanDC_states
 
 /-! ## The model -/
@@ -171,8 +79,6 @@ structure Config where
   deriving Repr
 
 def softplus (x : Float) : Float := if x > 20 then x else Float.log (1 + Float.exp x)
-
-def silu (x : Float) : Float := x * sigmoid x
 
 /-- The scan to use for the recurrence: step by step, or `scanDC`. -/
 inductive Scan where
@@ -354,13 +260,13 @@ open Lean (Json)
 
 /-- A Mamba `config.json` (`model_type` `mamba`, RMSNorm, SiLU, conv bias, no projection biases). -/
 def config (j : Json) : Except String Config := do
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let bool (k : String) : Option Bool := (j.getObjVal? k >>= Json.getBool?).toOption
-  if (j.getObjVal? "model_type" >>= Json.getStr?).toOption != some "mamba" then throw "expected model_type mamba"
+  let nat := HfJson.nat j
+  let bool := HfJson.bool? j
+  HfJson.expectType j "mamba"
   if bool "use_bias" == some true then throw "projection biases are not supported"
   if bool "use_conv_bias" == some false then throw "a convolution without bias is not supported"
   if bool "rms_norm" == some false then throw "only RMSNorm"
-  let eps := ((j.getObjVal? "layer_norm_epsilon" >>= Json.getNum?).toOption.map (·.toFloat)).getD 1e-5
+  let eps := HfJson.numD j "layer_norm_epsilon" 1e-5
   let vocab ← nat "vocab_size"
   let dModel ← nat "hidden_size"
   let nLayers ← nat "num_hidden_layers"
@@ -370,9 +276,6 @@ def config (j : Json) : Except String Config := do
   let convK ← nat "conv_kernel"
   return { vocab, dModel, nLayers, dInner, nState, dtRank, convK, eps }
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 end LMProof.Mamba

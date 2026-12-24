@@ -1182,16 +1182,22 @@ Every theorem and lemma in the Lean files this companion draws on, with a link t
 
 }
 
-\section*{Declarations}
+\section*{Tool and computational resource disclosure}
 
-The Lean sources are in the ettuge repository under
+\paragraph{Code and checks.} The Lean sources are in the ettuge repository under
 \texttt{src/main/lean/proofformer}, \texttt{src/main/lean/aten-model} and
 \texttt{src/main/lean/aten-model-proofs} (Mathlib at commit
 \texttt{285667a}), built with Lean~4.36.0; every link points to commit
-\texttt{d55bada}. Claude Opus~5.5 (Anthropic), through Claude Code, wrote the Lean proofs and this
+\texttt{d55bada}.
+
+\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude Code, wrote the Lean proofs and this
 companion, which follows them; the author set the scope (only the proofs
 behind torchproof) and reviews each change. Lean checks the proofs; the prose
 here is not checked.
+The author takes responsibility for the paper's content. In line with arXiv's
+policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
+belong to humans \cite{tao26}, the AI system is acknowledged here rather than
+listed as an author.
 
 \begin{thebibliography}{9}
 \bibitem{torchproof} V.~Srinivasan. \emph{torchproof: libtorch from Lean,
@@ -1202,6 +1208,13 @@ here is not checked.
 \bibitem{laakkonen} T.~Laakkonen. \emph{Generalized Transformers from
   Applicative Functors}. Cybercat Institute blog, 2025.
   \url{https://cybercat.institute/2025/02/12/transformers-applicative-functors/}
+\bibitem{arxivpolicy} arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+\bibitem{tao26} T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
 \end{thebibliography}
 
 \end{document}

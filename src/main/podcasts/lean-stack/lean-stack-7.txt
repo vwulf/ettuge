@@ -1,0 +1,145 @@
+Speakers: Ravi (voice en-in-podcaster-7), Zoya (voice en-in-podcaster-10), Nikhil (voice en-in-storyteller-4), Lakshmi (voice en-in-training-1)
+Style instructions: Ravi is the host, a curious and friendly layman who enjoys being surprised. Zoya is brisk, practical and dry. Nikhil is quick, warm and loves explaining. Lakshmi is calm, precise and quietly amused.
+===== Cold open =====
+Ravi: There's an old story about a sorcerer's apprentice. The sorcerer goes out for the day, and the apprentice is supposed to fetch water. It's heavy and it's dull. So he picks up a broom, says a few words over it, and the broom gets up and fetches the water for him. It's marvellous. Bucket after bucket.
+Lakshmi: And then the bath is full.
+Ravi: And then the bath is full, and the broom keeps going. And that's when the apprentice finds out that he knows the word for start, and he doesn't know the word for stop.
+Zoya: I've had that broom. I got a bill for it.
+Ravi: I'm Ravi. In tonight's show the broom is called an agent. It's an artificial intelligence that doesn't only talk, it goes off and does things. And we have three questions for it. What is it allowed to touch? When does it stop? And what happens when somebody leaves a window open?
+Ravi: Zoya Khan has paid the bill.
+Zoya: Forty dollars, over one weekend. It was trying to rename a file.
+Ravi: Lakshmi Iyer knows what we ought to have asked before we spoke to the broom.
+Lakshmi: Usually, "are you sure?"
+Ravi: And Nikhil Rao, I believe, has got the other word.
+Nikhil: I've got the other word. But it isn't a word you shout at it afterwards.
+===== Segment 1: The list on the door =====
+Ravi: What is an agent, then? Because last time but one, we had a model that finishes sentences. That didn't seem dangerous.
+Zoya: It's the same model. It still only finishes sentences. But you tell it, if you'd like to read a file, write down the word read and the name of the file. And then there's an ordinary program round the outside, watching. When it sees the word read, it goes and reads the file, and pastes what's in it at the end. And the model carries on from there.
+Ravi: So it's a man in a room, passing notes under the door.
+Zoya: And there's somebody outside who does whatever the note says. And then you put a loop round it. Ask, do, paste, ask again. That's an agent. That's really all it is. It's about fifty lines, and everybody writes it in an afternoon.
+Lakshmi: I'm more interested in the person outside the door than in the one inside it.
+Nikhil: So am I! Because the one inside, nobody can prove anything about. It might write any note at all. But the program outside is ours. We wrote it. So we can say things about it.
+Ravi: What sort of things?
+Nikhil: Well, first of all, what can it touch? In most programs you can't tell, unless you read the whole thing. There's a function called summarise, and in the middle of it there's a line that sends an email. In this one, it's written on the door. Every program carries a list of the things it can do. Talk to a model. Look at the clock. Roll some dice. Print something on the screen. Fail. And if it isn't on the list, the program can't do it. It won't even build.
+Zoya: So you write the list in a comment.
+Nikhil: It's not a comment, it's part of the type. It's like the shape of a plug. If somebody sneaks an email into summarise, then the list changes, and then every place that uses it stops fitting.
+Zoya: So on a review, I'd read the list and not the code.
+Nikhil: You'd read the list first. The list tells you what's the worst it could do.
+Lakshmi: So it isn't a description of what the broom will do. It's the edge of what it could do.
+Nikhil: These are called effects, and the library's called Ele. There's a long story behind that, with some very stubborn people in it, and I want to tell it properly another time.
+===== Segment 2: The other word =====
+Ravi: And now, stop.
+Nikhil: Stop. So here's the loop. Ask, do, paste, ask again. When does it end?
+Zoya: When the model says it's finished.
+Nikhil: And if it never says it?
+Zoya: Forty dollars.
+Nikhil: So you give it a number. Eight goes, to begin with. Every time round the loop, there's one fewer. And everybody does that, that's not clever. What's different is that Lean won't take my word for it. Lean wants to see that the loop stops before it'll accept the program at all.
+Ravi: How would it see that?
+Nikhil: Because the number is what the loop walks down. Eight, seven, six. It isn't a counter off to one side that somebody has to remember to look at. The loop is defined on the number. There's a line for nought, and in that line there's nothing left to do but give up and say so. There isn't any way to write the version that goes on for ever.
+Zoya: I thought nobody could tell if a program stops. That's a famous thing.
+Nikhil: It's a very famous thing! It's Turing. There's no method that works for every program. But this isn't every program, it's mine. And I'm only allowed to write the ones where I can show it.
+Lakshmi: So the freedom that you give up is the freedom to write a program whose ending nobody can explain.
+Zoya: I can live without that one.
+Ravi: And at nought, what does it do?
+Nikhil: It fails. Politely, with a name. It says, the model kept calling tools and never gave me an answer. And that's on the list on the door as well. Whoever called it has to decide what to do about it.
+Ravi: So the other word was there from the start. You say it before the broom gets up.
+===== Segment 3: A very long letter =====
+Zoya: Show me one doing something useful.
+Nikhil: Here's one I like. A model can only read so much at one sitting. So suppose you've got something much longer than that. A log from a machine, twelve hundred lines long. And somewhere in it, on line seven hundred and eighty, somebody has written the code to the safe.
+Ravi: As one does.
+Nikhil: So you cut it. If it's too long, cut it in half. Is a half still too long? Cut that in half. Go on until each piece is short enough. Then ask the same question of every piece at the same time. Is the code in here? And then you put the answers together on the way back up.
+Ravi: It's a family tree, upside down.
+Nikhil: And because it's a tree, and it's drawn before anybody's asked anything, you can prove things about it. One. It stops. Every piece is smaller than the one it was cut from, so you can't go on cutting for ever. Two. The pieces at the bottom, read from left to right, are the letter. The whole letter, once, in order. Nobody skipped a page.
+Zoya: That's the scissors again. From the tokenizer.
+Nikhil: It's the same idea exactly. And three. You know the most it can cost, before you start. If it's four times too long, there are at most four pieces at the bottom. For this log, four pieces. Plus one question at the start, to work out what kind of job it is. Plus one at the end. Six, if everybody answers properly the first time.
+Zoya: And how many did it use?
+Nikhil: Six. On a real model, over the internet, in two point one seconds. Three of the pieces said, it's not here. And the fourth one had the code.
+Zoya: And if it had used seven?
+Nikhil: Seven's allowed. Somebody might've muddled an answer and had to be asked again. Each of the six gets eight goes, like any other loop. So the ceiling's forty-eight. And the program counts its own calls and holds them up against that number, and if it ever went over, it would say so and call it an error.
+Zoya: So on the worst night of its life, it's forty-eight. <short pause> I'd have liked to have that on the weekend with the forty dollars.
+===== Segment 4: One quarter speaks for the whole =====
+Nikhil: And now I have to tell you what went wrong.
+Zoya: Finally.
+Nikhil: Same log, another question. Don't find me something. Give me a summary. And the summary was good. And then it said, this log covers entries three hundred to five hundred and ninety-nine.
+Ravi: And it doesn't?
+Nikhil: It covers twelve hundred of them. That was one quarter. One of the four pieces.
+Lakshmi: One reader had a quarter of the letter, and didn't know that it was a quarter.
+Nikhil: Nobody had told it! It was handed some pages, and it said, very reasonably, this log is about such and such. And then its note goes up the tree, and the next one reads the note, and it's been told, you can rely on these notes. So one reader's opinion about its own pages became a fact about everything.
+Zoya: That isn't a computer problem. That's every company I've ever worked at.
+Ravi: So who was wrong?
+Nikhil: Nobody was wrong! Every theorem held. Every page had been read once, in order. The proofs were about the pages. They had nothing to say about what each reader was told.
+Zoya: So they fixed it.
+Nikhil: Twice. The first time, they told everybody who was putting notes together, say how much the whole log covers. And then somebody in the middle, who only had the first half, announced that the first half was the full log.
+Lakshmi: Oh dear. A middle manager.
+Nikhil: A middle manager. So the second time, each one's told exactly where it stands. You've got piece two of four. You have the notes for pieces one to two, and you don't speak for the rest. And only the one at the very top is told, you speak for the whole letter.
+Zoya: But you can't prove that the model listens.
+Nikhil: No. No theorem in the world is about what the model writes. But I can prove what it was told. And there is a proof now, for a letter of any length, however it's cut. Nobody below the top is ever told that they speak for everything. And exactly one of them is.
+Ravi: So you can't promise that they'll behave. You can promise that they were asked properly.
+Lakshmi: Which is more than most of us can say about anyone.
+===== Segment 5: The garden door =====
+Ravi: I was promised a window.
+Nikhil: The window. Yes. This is my favourite thing in the whole series. So, your agent's allowed to use files. But not all your files. You give it one folder, and you say, this is your room, and you can do what you like in it, and you can't leave.
+Zoya: A sandbox.
+Nikhil: And you test it. People have been climbing out of these for fifty years, so all the tricks are known. You ask for the folder above this one. You ask for it in a roundabout way. You find a link, a sort of secret door inside the room that leads outside, and you walk through it. And it caught those.
+Zoya: So it's safe.
+Nikhil: The tests said so. And then somebody had been fixing another bug, a small one, about where the temporary files go. And they said, let's not just fix it. Let's prove that this kind of thing can't happen again.
+Ravi: And they proved it.
+Nikhil: They tried. And you know how it is, when you have to explain something slowly to a person who doesn't let anything go. You've got to say what it means for a file to be inside. And while they were writing down that sentence, they saw it.
+Ravi: Saw what?
+Nikhil: Imagine the room has got a garden door. You go out into the garden. And in the garden, there's another door that leads back into the room. Now, the guard doesn't watch you walk. The guard only asks one question. Where does this road end up? And you say, truthfully, in the room.
+Ravi: And he lets me go.
+Nikhil: And he lets you go. And on the way, you're in the garden. And when this program saves a file, it doesn't write on the old one. It puts a new one in its place. And the place where that road's last door stands is in the garden. So you've changed something outside.
+Zoya: Hold on. All right. The path goes out through one link, and the last bit of it is a second link that points back in. You follow it, it's inside. But when you save, you're not following the link, you're replacing it. And the link itself is sitting outside.
+Nikhil: Yes. That's it exactly.
+Zoya: <short pause> That's nasty. I would not have written a test for that.
+Nikhil: Nobody had. The guard asks two questions now. Where does it end, and where's the door?
+Lakshmi: And I want to be sure that I've understood. It wasn't the proof that found it.
+Nikhil: No. It was the writing of the proof.
+Lakshmi: Because it made somebody say what they meant by inside.
+Nikhil: And now there's a test for it as well, because what a real disk does with a real link, Lean can't see. So the names are proved, and the links are tested. But I promise you, nobody would have thought of the test without the proof.
+===== Segment 6: The same play, on tape =====
+Zoya: I've got a practical one. I can't test an agent. Every time I run it, it talks to a real model. That costs money, and it says something different every time.
+Nikhil: So you go back to the list on the door. The program says, I need to talk to a model. It doesn't say which one. It doesn't say how. It only says, here's my question, I'm waiting. And somebody outside has to answer. So on Monday it's a real model that answers. And you tape it.
+Zoya: And on Tuesday it's the tape.
+Nikhil: On Tuesday it's the tape. Same program, not one letter changed. It asks its question, and the tape gives Monday's answer. There's no network, it doesn't cost anything, and it comes out the same every time.
+Zoya: And if it asks four questions at once, and they come back in a different order?
+Nikhil: The tape isn't in order. You look things up in it by the question. So nobody ever gets somebody else's answer. And if it asks something that isn't on the tape, that's an error. It doesn't make something up.
+Ravi: And the program can't tell?
+Nikhil: The program can't tell. How could it? It asks, and there's an answer.
+Lakshmi: So from the inside, there's no difference at all between the evening itself and a recording of it.
+Nikhil: None.
+Ravi: <short pause> I didn't care for that.
+Zoya: For what?
+Ravi: I don't know. I just had the oddest wish to check what was on my own list.
+===== Segment 7: First this, then that =====
+Lakshmi: Where's the square tonight? I've been waiting for it.
+Nikhil: I've been saving it. An agent is a chain. First do this, then with whatever you've found out, do that. That's the whole shape of it. And the program and whoever answers it are two separate things. So here's the question. Suppose I take two pieces of a program, and I join them up into one, and then I let somebody answer the whole of it. Or I let them answer the first piece, and then hand the result to the second, and let them answer that.
+Ravi: Two roads.
+Nikhil: Two roads, same place. Proved, for the way these answers are built, for any two pieces. So you can work out what the first half of an agent does, and what the second half does, and that tells you what the whole thing does.
+Zoya: And if that weren't true?
+Nikhil: Then cutting your program in two would change what it does. You'd tidy it up, and it'd behave differently. And you'd never be able to understand a big one by understanding small ones.
+Zoya: I've met programs like that.
+Lakshmi: And there's a name.
+Nikhil: There is, and it's the most frightening word in programming, so I'll only say it once. First this, then that, with a rule that it doesn't matter how you bracket it. That's a monad. The mathematicians had it before there was anybody to write a program with it.
+Ravi: That's it? That's the famous one?
+Nikhil: That's it. It's "and then".
+Ravi: I've been afraid of "and then".
+Zoya: So what's not proved? Come on. You know I'll ask.
+Nikhil: What the model says. What the disk does, and the network. And that when a lot of things really run at once, on a real machine, they behave the way the clean version says. They've got a clean version of all the ways it could go, and they check real runs against it, thousands of them. That's found bugs. But it's a test.
+Zoya: And the list on the door, and the stopping, and the counting?
+Nikhil: Proved, or it doesn't build.
+===== Segment 8: Before the broom gets up =====
+Ravi: So here's the apprentice's notebook. Before you wake the broom, write on the door what it's allowed to touch. Give it a number and make it count down, so that stopping isn't a word you have to remember. If the job's too big, cut it up, and tell everybody which piece they've got. And when somebody goes out by the garden door, ask where the door is, and not only where they end up.
+Nikhil: That's the whole paper. There's three papers, actually.
+Lakshmi: And I notice that not one of those four things makes the broom any wiser.
+Nikhil: No. They're all about the room.
+Lakshmi: I think that's the right way round. We don't know how to promise that a mind will be good. We do know how to build a room.
+Ravi: Zoya. Seven evenings.
+Zoya: I'm going to say something, and nobody's to make a fuss.
+Ravi: Nobody's making a fuss.
+Zoya: I started a project on Monday, and I wrote the list first. On paper. What it's allowed to touch. And then I wrote the number.
+Nikhil: Zoya!
+Zoya: That's a fuss.
+Ravi: One more to go. And next time it's a small one, it's almost a holiday. There's a little program that takes a script, with people's names down the side, and turns it into voices. Nikhil says it's rather charming.
+Nikhil: It is charming! And there's a theorem in it that no line is ever lost.
+Ravi: How comforting for the people in it. <short pause> The papers tonight are called Ele, EleAi and lambda R L M, and they're on the ettuge site. Thanks to Zoya, Nikhil and Lakshmi. I'm Ravi. And then we stop.

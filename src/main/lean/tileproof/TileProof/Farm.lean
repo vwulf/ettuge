@@ -6,6 +6,7 @@ import TileProof.Ssm
 import TileProof.Delta
 import TileProof.Dit
 import TileProof.Egnn
+import TileProof.Evoformer
 import TileProof.Triton
 
 /-!
@@ -861,6 +862,19 @@ def exCoors : Example :=
       let ref := Mat.ofFn n 3 fun i j => dir.read i j / max (dist.read i 0) eps * sc * w.read i 0
       Case.build "coors" (label s [("N", n)]) [("dir", dir), ("dist", dist), ("w", w), ("out", Mat.zeros n 3)]
         (launch1 k [("scale", sc), ("eps", eps)]) [("out", ref.data)] }
+def exMulMat : Example :=
+  let k := Evoformer.mulMat 16 16
+  { name := "mulMat", kernel := k, source := Evoformer.mulMat.source
+    shows := "the entrywise product, on a 2-D grid"
+    gen := fun s => do
+      let g := rng s
+      let (n, g) := size s g 50
+      let (m, g) := size s g 50
+      let (a, g) := randMat g n m
+      let (b, _) := randMat g n m
+      let ref := Mat.ofFn n m fun i j => a.read i j * b.read i j
+      Case.build "mulMat" (label s [("N", n), ("M", m)]) [("a", a), ("b", b), ("out", Mat.zeros n m)]
+        (launch1 k) [("out", ref.data)] }
 
 
 def examples : List Example :=
@@ -869,7 +883,7 @@ def examples : List Example :=
    exRmsnorm, exRope, exCausalAttention, exSwiglu, exAddMat, exScaleMat, exAddRow, exGelu,
    exCausalConv, exSilu, exSoftplus, exSsmSteps, exScanChunk, exScanExcl, exScanFix, exAddMulRow, exMulCol,
    exL2norm, exSigmoidMul, exDeltaGates, exDeltaChunk, exDeltaCarry, exDeltaFix,
-   exModulate, exGeluTanh, exGraphNorm, exRowNorm, exCoors]
+   exModulate, exGeluTanh, exGraphNorm, exRowNorm, exCoors, exMulMat]
 
 -- At build time: one non-trivial seed of every example agrees with its reference.
 #guard examples.all fun e => match e.gen 5 with

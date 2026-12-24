@@ -15,6 +15,7 @@ import LMProof.Qwen35Lower
 import LMProof.DitLower
 import LMProof.FnoLower
 import LMProof.EgnnLower
+import LMProof.EvoformerLower
 
 /-!
 `lmproof-torch-check`: lmproof's models on libtorch (`LMProof.Torch.ops`)
@@ -45,7 +46,8 @@ against lmproof's own kernels. Exits non-zero on a failure.
    and the **FNO** (A11): a small random one and The Well's trained one
    against neuraloperator's float64 run, the spectral convolution by
    `rfftn`/`irfftn`; and owkin's **VN-EGNN** (A12) against owkin's code,
-   the scatters by `index_add`.
+   the scatters by `index_add`; and **ESMFold's first trunk block** (A13,
+   the Evoformer) against transformers.
 4. **SmolLM2-135M**, when `../lmproof/.lake/smollm2` exists: logits on a
    prompt against lmproof's forward pass, and both timed.
 5. **TinyMixtral-4x248M-MoE**, when `../lmproof/.lake/tinymixtral` exists (it
@@ -355,6 +357,10 @@ def main : IO UInt32 := do
   for (what, e) in ← egnnModels "../lmproof" Torch.egnnForward do
     IO.println s!"owkin's VN-EGNN (A12) on libtorch, {what}, vs owkin's code float64: {sci e} (relative)"
     if !(e < 1e-12) then IO.println s!"FAIL: VN-EGNN on libtorch ({what})"; failures := failures + 1
+  -- The Evoformer block (A13), against transformers.
+  for (what, e) in ← evoModels "../lmproof" Lower.evoWeights Torch.evoForward do
+    IO.println s!"ESMFold's first trunk block (A13) on libtorch, {what}, vs transformers float64: {sci e} (relative)"
+    if !(e < 1e-12) then IO.println s!"FAIL: Evoformer block on libtorch ({what})"; failures := failures + 1
   -- 4: SmolLM2-135M.
   let dir := "../lmproof/.lake/smollm2"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
@@ -394,7 +400,7 @@ def main : IO UInt32 := do
         ts := ts.insert nm (← Torch.ofArr t.data shape.toArray)
       pure ts
     let fx ← Safetensors.load "../lmproof/test/tinymixtral.safetensors"
-    let get := fun nm => ((fx.get? nm).map (·.data)).getD .empty
+    let get := fx.data
     let ids := (get "ids").data.map (·.toUInt64.toNat)
     let b := c.base
     let z ← Torch.ofArr ⟨#[0]⟩ #[1]

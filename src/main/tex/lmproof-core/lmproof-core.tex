@@ -22,6 +22,23 @@
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
 \newcommand\lm{lmproof/LMProof}
+% Part~\ref{part:arch} and the architectures' theorems are pinned to a later commit.
+\newcommand\ght{https://github.com/vwulf/ettuge/blob/93893386d425a74c9c3a69d6c3fd6012519eea9e/src/main/lean/}
+\newcommand\gha{https://github.com/vwulf/ettuge/blob/0325024d258e40d06144a6a7a031612ae1976ddd/src/main/lean/}
+\newcommand\srca[2]{\href{\gha #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leana[3]{\par\hfill{\footnotesize\nm{#1}, \srca{#2}{#3}}}
+% The proofs about the KV cache and the evals' shortcut.
+\newcommand\ghk{https://github.com/vwulf/ettuge/blob/dc75391a10b5cb9d51ce1f8d26aa24c33f636f42/src/main/lean/}
+\newcommand\srck[2]{\href{\ghk #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leank[3]{\par\hfill{\footnotesize\nm{#1}, \srck{#2}{#3}}}
+% ... and at the shared composition proofs' commit:
+\newcommand\ghc{https://github.com/vwulf/ettuge/blob/33f71a1000c3df6ef946dd69a6aa83d5035e2bbd/src/main/lean/}
+\newcommand\srcc[2]{\href{\ghc #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leanc[3]{\par\hfill{\footnotesize\nm{#1}, \srcc{#2}{#3}}}
+% The tape's backward pass is proved at a later commit.
+\newcommand\ghg{https://github.com/vwulf/ettuge/blob/478f73f9d87e73a5eafa4b02ec26d3831e1fd7ad/src/main/lean/}
+\newcommand\srcg[2]{\href{\ghg #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leang[3]{\par\hfill{\footnotesize\nm{#1}, \srcg{#2}{#3}}}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -74,9 +91,14 @@ three lemmas about cutting a list into pieces. The proofs are written in
 prose, step for step with the Lean. The second part writes the kernels that the
 decoder's training forward pass and its KV cache both call as exact sequences
 of floating-point operations, which is why the cache's logits equal the full
-recomputation's bit for bit. The third states the reverse-mode tape, and the
-fourth the parameter names and the checkpoint format. An index lists every
-theorem in lmproof.
+recomputation's bit for bit. The third states the reverse-mode tape and proves that its
+backward pass does the chain rule, and the
+fourth the parameter names and the checkpoint format. The fifth covers what
+Roadmap~6's eleven architectures share: configuration readers, checkpoints
+checked against their specs, seeded random models, one lowering interface
+whose reference instance is checked bit for bit against each model, and the
+few lemmas their eleven proofs share. An index lists every theorem in lmproof
+(224).
 \end{abstract}
 
 %=============================================================================
@@ -95,7 +117,11 @@ bytes, and its theorems are proved in core Lean (axioms \nm{propext},
 \nm{Classical.choice} and \nm{Quot.sound}; the second enters through
 \nm{Std.HashMap}). \Cref{part:kernels,part:tape,part:ckpt} are about
 \texttt{Float}, IEEE binary64, for which core Lean has no laws; there the
-paper writes down what is computed and says what is tested.
+paper writes down what is computed and says what is tested. One result needs no
+laws and is proved: the kernels work row by row (\cref{prop:local}). The tape's
+backward pass is proved over $\R$ (\cref{thm:tape}). \Cref{part:arch}
+is about both: the code the architectures share, which is tested, and the
+lemmas their proofs share.
 
 \paragraph{Notation.} Lists are written $[x_0,\ldots,x_{n-1}]$, $\cat$ is
 concatenation, and $x :: xs$ puts $x$ in front. For a list of lists,
@@ -495,23 +521,36 @@ output row $t$ of a sequence from its query row $t$ and its key/value rows
 $0,\ldots,t$, by one call of \nm{attendHead} per head, whose operations depend
 only on those rows and on $\ell = t+1$.
 \end{proposition}
+\leank{matNT\_row}{\lm/CacheExact.lean}{177}
+\leank{rmsnorm\_row}{\lm/CacheExact.lean}{197}
+\leank{embed\_row}{\lm/CacheExact.lean}{215}
+\leank{rotate\_row}{\lm/CacheExact.lean}{327}
+\leank{tables\_row}{\lm/CacheExact.lean}{369}
+\leank{attention\_row}{\lm/CacheExact.lean}{412}
 
-This is read off the definitions above; it is not a Lean theorem. It is the
-reason the KV cache (\nm{Cache.step}, \src{\lm/Decode.lean}{55}) reproduces the
-full forward pass bit for bit: the cached step at position $t$ runs every
+\noindent In Lean each statement compares two runs of a kernel: row $r$ of its
+output on a whole sequence is its output on row $r$ alone, bit for bit. For
+\nm{attentionRows} it is stated for one sequence, and the row on its own is
+\nm{attendRow}, which the cache calls. The entrywise kernels (\nm{swigluArr},
+\nm{addArr}) are covered inside the proof about a layer (\nm{finish\_row}). The
+loops write into arrays in place; the proofs follow both runs in step and show
+that no other row's turn touches row $r$.
+
+This is why the KV cache (\nm{Cache.step}, \src{\lm/Decode.lean}{55}) reproduces
+the full forward pass bit for bit: the cached step at position $t$ runs every
 kernel on one row, with the RoPE table started at $t$ (the same expression
 $\phi_{t,j}$), and calls \nm{attendHead} on the cached rows $0,\ldots,t$, so it
 performs the same operations on the same operands as row $t$ of the full pass.
-The residual additions are entrywise in both (\nm{addArr}). Tested on random
-GQA, MHA and tied MQA models and on SmolLM2-135M (\texttt{lmproof-decode},
-\texttt{lmproof-smol}).
+The models paper \cite{models} states that theorem (\nm{prefill\_logits}).
+The compiled code is tested on random GQA, MHA and tied MQA models and on
+SmolLM2-135M (\texttt{lmproof-decode}, \texttt{lmproof-smol}).
 
 \begin{remark}[Why one copy matters]
 Before the refactoring, the cache had its own copies of these loops. Two
 copies of a kernel that differ only in summation order agree to rounding, not
 to the bit, and the bit-for-bit test would have caught the difference only if
-the orders happened to diverge on the test inputs. With one copy, equality is
-a matter of reading \nm{Cache.step} against \nm{forwardWith}.
+the orders happened to diverge on the test inputs. With one copy, equality can
+be proved with no law of floating-point arithmetic.
 \end{remark}
 
 %=============================================================================
@@ -539,15 +578,217 @@ its $k$-th parent $p_k$.
 
 Because parents precede children, $\bar v_i$ is complete when node $i$ is
 reached: every node that read node $i$ has a larger index and has already
-added its contribution. Over $\R$, if each VJP is the transpose of its
-operation's Jacobian, $\bar v_i$ is then the gradient of the loss with
-respect to $v_i$, by the chain rule summed over paths; a value read twice
-(the residual stream, a key/value head shared by several query heads) collects
-both contributions by the addition. The VJPs of the decoder's operations are in
-the models paper, \S2.3, and are tested against finite differences.
+added its contribution. That this computes the gradient is a theorem.
+
+\begin{theorem}[The backward pass does the chain rule]\label{thm:tape}
+Over $\R$, let the values $v_i$ depend differentiably on parameters, and let every
+node that is not a leaf have a VJP $B_i$ that is the transpose of its operation's
+derivative: $\langle g,\mathrm{d}v_i\rangle
+= \sum_k\langle B_i(g)_k,\mathrm{d}v_{p_k}\rangle$ for all $g$. Then
+$\mathrm{d}v_{T-1} = \sum_{i\text{ a leaf}}\langle\bar v_i,\mathrm{d}v_i\rangle$:
+the leaves' gradients are the gradient of the loss.
+\leang{backwardOf\_sound}{proofformer/ProofFormer/Tape.lean}{202}
+\end{theorem}
+\begin{proof}
+The sum of $\langle\bar v_i,\mathrm{d}v_i\rangle$ over the leaves and the nodes
+not yet processed is $\mathrm{d}v_{T-1}$ at the start, when only the seed is not
+zero. Processing a node takes its term out and, by the hypothesis, puts the same
+amount into its parents' terms. At the end only the leaves are left.
+\end{proof}
+
+A value read twice (the residual stream, a key/value head shared by several query
+heads) collects both contributions, and the proof covers any such graph. The Lean
+statement is about the loop that runs, for any type of value and any pairing that is
+additive, so it needs no Mathlib; the ProofFormer paper \cite{proofformer}, \S9,
+proves the hypothesis for the operations of its block, and so that its training
+gradient is the derivative of its loss. For the decoder's operations, whose VJPs
+are in the models paper, \S2.3, the hypothesis is tested against finite
+differences, not proved.
 
 %=============================================================================
 \part{Names and checkpoints}\label{part:ckpt}
+%=============================================================================
+\part{What the architectures share}\label{part:arch}
+%=============================================================================
+
+Roadmap~6's eleven architectures (A3--A13, \cite{models})
+each read a Hugging Face configuration, load a checkpoint, build random test
+models, lower onto three frameworks and prove one property. Written one at a
+time, each had its own copy of the first three; a refactoring
+(commit \texttt{0325024}) left one copy of each, and every check printed the same
+numbers after it as before (thirteen reference programs and the three framework
+suites, timings aside). This part describes what is shared, and how the eleven
+proofs share their lemmas.
+
+\section{Reading configurations and checkpoints}\label{sec:cfg}
+
+\paragraph{Configurations.} A \texttt{config.json} is a JSON object, and every
+architecture's reader asks it the same questions: a required natural number
+or float, an optional one with a default, a string, a flag, and whether
+\texttt{architectures} is exactly $[\mathit{name}]$ or \texttt{model\_type} is
+$t$. \nm{HfJson} answers them, each failure naming the field, and \nm{load}
+parses a file and names the file on failure. Each model's \nm{config} is then a
+list of these questions and its own consistency checks; the nine readers
+(Llama, Mixtral, DeepSeek-V3, BERT, ViT, CLIP, Mamba, Qwen3.5, SD3) use them.
+\leana{HfJson.load}{\lm/HfJson.lean}{48}
+
+\paragraph{Checkpoints against specs.} Every model has a list of
+\emph{specs}, the names and shapes of its tensors, as Hugging Face names them.
+\nm{File.weights} checks that a safetensors file has every tensor of the specs
+(optionally under a prefix, as The Well's FNO stores \texttt{model.}$n$) with
+exactly its shape, and returns the lookup by name; \nm{loadWeights} reads the
+file first, keeping only the tensors asked for when the file is large
+(Qwen3.5's first four layers out of 24).
+\leana{Safetensors.File.weights}{\lm/Safetensors.lean}{238}
+\leana{Safetensors.loadWeights}{\lm/Safetensors.lean}{247}
+The checks then run against a checkpoint known to have the right shape, which
+the earlier copies did not all ensure.
+
+\paragraph{Random models.} The framework checks run each lowering on random
+models as well as on the checkpoint. \nm{randWeights} fills every tensor of
+the specs from one stream of uniform numbers $u\in[0,1)$ (lmproof's own
+generator, seeded per model), the entry being $\mathit{init}(\mathit{name},u)$;
+\nm{normOr} is the usual choice, norm scales near~1 ($0.5+u$) and everything else
+uniform in $[-s,s]$. The seven random-model makers (Mixtral, DeepSeek, BERT,
+ViT, CLIP, Mamba, Qwen3.5) are now each one call, with the streams and
+initialisations they had, so the random models are the same ones as before.
+\leana{BackendCheck.randWeights}{\lm/BackendCheck.lean}{74}
+
+\section{One lowering, many instances}\label{sec:lowering}
+
+A model is lowered once, as a function of an interface: a stack of type
+classes over a monad $m$ and a tensor type $T$, each adding the operations an
+architecture needed that the earlier ones lacked (\nm{Ops}, then \nm{EncOps},
+\nm{MlaOps}, \nm{VitOps}, \nm{MambaOps}, \nm{DeltaOps}, \nm{DitOps},
+\nm{FnoOps}, \nm{EgnnOps}, \nm{EvoOps}; the list is in \cite{models}). Each
+backend gives every class an instance: libtorch tensors in \texttt{IO},
+StableHLO values in a tracing monad, tileproof kernel launches in
+\texttt{Except}, and the \emph{reference instance}, \texttt{FloatArray} in
+\texttt{Id}, whose operations are the reference model's own functions.
+
+\paragraph{The reference instance is the model.} For every architecture the
+check program runs the lowering on the reference instance and compares it with
+the reference model \emph{bit for bit}. This is the one check that ties the
+lowering, which is what the frameworks run, to the model that was compared with
+the checkpoint's library: if the two printed the same numbers only to
+$10^{-15}$, a wrong index in the lowering could hide in the rounding. Since
+\texttt{Float} has no laws, bit-for-bit equality holds only if the lowering
+performs the same operations in the same order as the model; the lowering is
+written to, and the check confirms it for all eleven.
+
+\paragraph{Named layers.} Most layers are a linear map with a bias, or a
+LayerNorm, whose weights are named \texttt{$n$.weight} and \texttt{$n$.bias}.
+\nm{linearB} and \nm{layerNormB} take the name, so a lowering reads like the
+checkpoint's module tree; BERT, ViT, CLIP, the DiT, the FNO, the EGNN and the
+Evoformer use them.
+\leana{Lower.linearB}{\lm/BertLower.lean}{35}
+
+\paragraph{Elementwise helpers.} \nm{mapArr}, \nm{zipArr} and \nm{silu} live
+with the decoder's kernels, once; five models had their own copies.
+\leana{Model.mapArr}{\lm/Kernels.lean}{170}
+
+\section{How the eleven proofs share}\label{sec:proofs}
+
+The eleven proved properties need little algebra, and core Lean's
+\texttt{grind} supplies it: each proof works over one of the classes
+\nm{Lean.Grind.CommSemiring}, \nm{CommRing} or \nm{Field}, and \texttt{grind}
+closes the ring identities. What remains is a handful of lemmas about sums and
+compositions, shared where the shapes agree. Two ideas carry most of the
+sharing, and both are about composition: a network is a stack of blocks, and a
+linear recurrence is a stack of affine steps.
+
+\paragraph{Stacks.} Let a block $l$ act on states by $f_l$, and a stack of
+blocks $l_1,\ldots,l_n$ by $f_{l_n}\circ\cdots\circ f_{l_1}$.
+
+\begin{theorem}[What every block preserves, the stack preserves]\label{thm:stack}
+Let every block $l$ of a stack have two readings, $f_l$ on states $X$ and $g_l$
+on states $Y$, and let $r$ relate $X$ and $Y$. If $r(x,y)$ implies
+$r(f_l(x),g_l(y))$ for every block, then it does for the stack. In particular:
+\begin{enumerate}
+\item if $f_l(Tx)=T f_l(x)$ for every block, on states with a property that the
+  blocks keep, then the stack commutes with $T$;
+\item if $f_l(x)=g_l(x)$ for every block, on states with a property that the
+  blocks keep, then the two stacks are the same function on them.
+\end{enumerate}
+\end{theorem}
+\leanc{Compose.stack\_rel}{\lm/Compose.lean}{37}
+\leanc{Compose.stack\_commutes}{\lm/Compose.lean}{47}
+\leanc{Compose.stack\_swap}{\lm/Compose.lean}{55}
+
+The proof is an induction on the blocks. The first case gives symmetries at any
+depth: BERT's, where $T$ reorders the rows and the property is their number, and
+the EGNN's, where $T$ moves the positions. The second gives the Evoformer's
+order independence, and carries a fast form of one block to the whole network:
+MoE's dispatch, MLA's absorption, and the scans below. What it does not give is
+the FNO's property for a stack: the nonlinearity between two spectral layers
+makes frequencies that the grid cannot hold, so the layers do not keep the
+band limit that the theorem about one layer needs.
+
+\paragraph{Affine steps.} Let $R$ act on $M$ with the laws of a module. Steps
+$h\mapsto Ah+B$ compose to steps, and composition is associative
+(\nm{comb\_assoc}), so the states of a recurrence can be computed in pieces.
+
+\begin{theorem}[A recurrence in pieces]\label{thm:pieces}
+For any starting state and list of steps, the states of the recurrence are those
+computed by halves (each half's prefixes on their own, then the left half's
+total composed onto the right's), and those computed by chunks of any size
+(each chunk's prefixes applied to the state that it starts from). A network of
+any depth, whose blocks use the states of recurrences in any way, is the same
+function by either.
+\end{theorem}
+\leanc{Compose.scanDC\_states}{\lm/Compose.lean}{212}
+\leanc{Compose.chunked\_eq}{\lm/Compose.lean}{236}
+\leanc{Compose.scanNet\_eq}{\lm/Compose.lean}{267}
+
+Mamba's steps are numbers in a commutative semiring, Gated DeltaNet's are
+matrices, which need not commute; the theorem asks for neither. So the halving
+scan, proved for Mamba at first, holds for Gated DeltaNet too.
+
+\paragraph{Sums and indices.} The rest is shared lemma by lemma.
+
+\begin{itemize}
+\item \emph{A sum does not depend on the order of its terms.} BERT's
+  equivariance and the Evoformer's order independence both rest on it, for a
+  sum over a list and for a sum $\sum_{k\in l}f(k)$ over a list of indices; each
+  is an induction on the permutation, three cases and \texttt{grind}.
+\item \emph{Sums over $\{0,\ldots,n-1\}$.} The FNO's roots-of-unity argument
+  needs $\sum$ to respect pointwise equality, addition, scaling and swapping
+  two sums, and to pick out a single nonzero term. The EGNN reuses those five
+  lemmas from the FNO for its orthogonality argument, adding subtraction and
+  scaling on the right.
+\item \emph{Natural-number arithmetic.} ViT's patchify bijection is
+  $(an+b)/n=a$, $(an+b)\bmod n=b$ and \texttt{omega}.
+\end{itemize}
+
+\paragraph{Axioms.} Each architecture's theorem has its axioms pinned in its
+file with \texttt{\#guard\_msgs in \#print axioms}, so a proof that started to
+depend on something else would fail to build. \Cref{tab:axioms} lists them.
+Where \nm{Classical.choice} appears it comes from the library lemmas and
+tactics the proofs use; none of the eleven uses \texttt{sorry} or an axiom of
+its own.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Theorem & Over & Axioms \\
+\midrule
+\nm{Moe.dispatch\_eq\_dense} & any unit and action & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Mla.headAbsorbed\_eq} & commutative semiring & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Bert.equivariant\_encoder} & commutative semiring & \nm{propext}, \nm{Quot.sound} \\
+\nm{Vit.Grid.unpatchify\_patchify}, \nm{patchify\_unpatchify} & $\N$ & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Clip.clipLoss\_swap} & commuting $+$ and dot & \nm{propext}, \nm{Quot.sound} \\
+\nm{Mamba.scanDC\_states} & commutative semiring & \nm{propext}, \nm{Quot.sound} \\
+\nm{DeltaNet.chunked\_eq} & module laws & \nm{propext}, \nm{Quot.sound} \\
+\nm{Dit.sample\_exact\_to\_data} & commutative ring & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Fno.spectral\_sample} & field & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Egnn.run\_equivariant} & field & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\nm{Evoformer.run\_perm} & commutative ring & \nm{propext}, \nm{Classical.choice}, \nm{Quot.sound} \\
+\bottomrule
+\end{tabular}
+\caption{The architectures' theorems and their axioms, as pinned in the Lean.}\label{tab:axioms}
+\end{table}
+
 %=============================================================================
 
 \section{Named parameters and the checkpoint format}\label{sec:names}
@@ -605,8 +846,13 @@ value bit for bit, round-trips 900 seeded tensors, and refuses 7 broken files.
 \section*{Index of theorems}\label{sec:index}
 %=============================================================================
 
-Every theorem in \texttt{src/main/lean/lmproof} at the pinned commit (19), each
-linked; all are stated in the text above.
+Every theorem in \texttt{src/main/lean/lmproof} (229), each linked. The
+tokenizers' 19 are linked at commit \texttt{02b2333} and stated in the text
+above; the architectures' 100 are linked at commits \texttt{0325024} (31) and
+\texttt{33f71a1} (69, those that use \cref{thm:stack,thm:pieces}), and TAMEV-Micro's
+4 at commit \texttt{9389338}; the 106 about the evals and the KV cache at commit
+\texttt{dc75391}. Their main results are stated in \cite{models}, and the
+kernels' rows in \cref{prop:local}.
 
 {\small
 \paragraph{\texttt{lmproof/LMProof/BpeCore.lean}} \href{\gh lmproof/LMProof/BpeCore.lean\#L42}{\textsf{flat\_mergePair}} (\cref{thm:merge}), \href{\gh lmproof/LMProof/BpeCore.lean\#L83}{\textsf{flat\_bpe}} (\cref{thm:bpe}), \href{\gh lmproof/LMProof/BpeCore.lean\#L103}{\textsf{flatten\_splitLens}} (\cref{lem:cut}), \href{\gh lmproof/LMProof/BpeCore.lean\#L118}{\textsf{flat\_catMap}} (\cref{lem:catmap}), \href{\gh lmproof/LMProof/BpeCore.lean\#L136}{\textsf{flat\_flatMap}} (\cref{lem:flatmap}).
@@ -614,22 +860,73 @@ linked; all are stated in the text above.
 \paragraph{\texttt{lmproof/LMProof/Bpe.lean}} \href{\gh lmproof/LMProof/Bpe.lean\#L63}{\textsf{flatten\_chunks}} (\cref{lem:chunks}), \href{\gh lmproof/LMProof/Bpe.lean\#L139}{\textsf{getD\_foldl\_push}} (\cref{lem:push}), \href{\gh lmproof/LMProof/Bpe.lean\#L151}{\textsf{tableFn\_byte}}, \href{\gh lmproof/LMProof/Bpe.lean\#L156}{\textsf{flat\_bytes}} (\cref{lem:byte}), \href{\gh lmproof/LMProof/Bpe.lean\#L163}{\textsf{decode\_encode}} (\cref{thm:bpe-rt}).
 
 \paragraph{\texttt{lmproof/LMProof/HfTokenizer.lean}} \href{\gh lmproof/LMProof/HfTokenizer.lean\#L133}{\textsf{flat\_byteIds}} (\cref{lem:byteids}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L161}{\textsf{flat\_encodePiece}} (\cref{lem:piece}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L177}{\textsf{flatten\_flatMap\_split}}, \href{\gh lmproof/LMProof/HfTokenizer.lean\#L184}{\textsf{flatten\_pretok}} (\cref{lem:pretok}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L199}{\textsf{bytesOf\_append}}, \href{\gh lmproof/LMProof/HfTokenizer.lean\#L202}{\textsf{flatMap\_bytesOf}} (\cref{lem:bytesof}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L207}{\textsf{flat\_encodeSegment}} (\cref{lem:segment}), \href{\gh lmproof/LMProof/HfTokenizer.lean\#L253}{\textsf{decode\_encodeChars}}, \href{\gh lmproof/LMProof/HfTokenizer.lean\#L261}{\textsf{decode\_encode}} (\cref{thm:hf-rt}).
+
+\paragraph{\texttt{lmproof/LMProof/Compose.lean}} \href{\ghc lmproof/LMProof/Compose.lean\#L37}{\textsf{stack\_rel}} (\cref{thm:stack}), \href{\ghc lmproof/LMProof/Compose.lean\#L47}{\textsf{stack\_commutes}} (\cref{thm:stack}), \href{\ghc lmproof/LMProof/Compose.lean\#L55}{\textsf{stack\_swap}} (\cref{thm:stack}), \href{\ghc lmproof/LMProof/Compose.lean\#L145}{\textsf{apply\_comb}}, \href{\ghc lmproof/LMProof/Compose.lean\#L149}{\textsf{comb\_assoc}}, \href{\ghc lmproof/LMProof/Compose.lean\#L153}{\textsf{prefixesFrom\_states}}, \href{\ghc lmproof/LMProof/Compose.lean\#L161}{\textsf{prefixes\_states}}, \href{\ghc lmproof/LMProof/Compose.lean\#L166}{\textsf{prefixesFrom\_eq}}, \href{\ghc lmproof/LMProof/Compose.lean\#L178}{\textsf{prefixesFrom\_append}}, \href{\ghc lmproof/LMProof/Compose.lean\#L186}{\textsf{getLastD\_prefixesFrom}}, \href{\ghc lmproof/LMProof/Compose.lean\#L194}{\textsf{prefixes\_append}}, \href{\ghc lmproof/LMProof/Compose.lean\#L201}{\textsf{scanDC\_eq}}, \href{\ghc lmproof/LMProof/Compose.lean\#L212}{\textsf{scanDC\_states}} (\cref{thm:pieces}), \href{\ghc lmproof/LMProof/Compose.lean\#L216}{\textsf{apply\_total}}, \href{\ghc lmproof/LMProof/Compose.lean\#L227}{\textsf{seqScan\_append}}, \href{\ghc lmproof/LMProof/Compose.lean\#L236}{\textsf{chunked\_eq}} (\cref{thm:pieces}), \href{\ghc lmproof/LMProof/Compose.lean\#L267}{\textsf{scanNet\_eq}} (\cref{thm:pieces}).
+
+\paragraph{\texttt{lmproof/LMProof/Moe.lean}} \href{\ghc lmproof/LMProof/Moe.lean\#L79}{\textsf{lookup\_map\_self}}, \href{\ghc lmproof/LMProof/Moe.lean\#L90}{\textsf{zip\_map\_self}}, \href{\ghc lmproof/LMProof/Moe.lean\#L96}{\textsf{mem\_of\_lookup}}, \href{\ghc lmproof/LMProof/Moe.lean\#L110}{\textsf{scatter\_get}}, \href{\ghc lmproof/LMProof/Moe.lean\#L133}{\textsf{routedTo\_nodup}}, \href{\ghc lmproof/LMProof/Moe.lean\#L136}{\textsf{gate\_of\_not\_routed}}, \href{\ghc lmproof/LMProof/Moe.lean\#L155}{\textsf{dispatch\_eq\_dense}}, \href{\ghc lmproof/LMProof/Moe.lean\#L205}{\textsf{net\_dispatch\_eq\_dense}}.
+
+\paragraph{\texttt{lmproof/LMProof/Mla.lean}} \href{\ghc lmproof/LMProof/Mla.lean\#L65}{\textsf{dot\_addV}}, \href{\ghc lmproof/LMProof/Mla.lean\#L72}{\textsf{dot\_smulV}}, \href{\ghc lmproof/LMProof/Mla.lean\#L77}{\textsf{dot\_zeros}}, \href{\ghc lmproof/LMProof/Mla.lean\#L82}{\textsf{length\_addV}}, \href{\ghc lmproof/LMProof/Mla.lean\#L83}{\textsf{length\_smulV}}, \href{\ghc lmproof/LMProof/Mla.lean\#L86}{\textsf{dot\_matVec}}, \href{\ghc lmproof/LMProof/Mla.lean\#L103}{\textsf{dot\_addV\_right}}, \href{\ghc lmproof/LMProof/Mla.lean\#L109}{\textsf{dot\_smulV\_right}}, \href{\ghc lmproof/LMProof/Mla.lean\#L114}{\textsf{addV\_cons}}, \href{\ghc lmproof/LMProof/Mla.lean\#L116}{\textsf{matVec\_addV}}, \href{\ghc lmproof/LMProof/Mla.lean\#L126}{\textsf{matVec\_smulV}}, \href{\ghc lmproof/LMProof/Mla.lean\#L136}{\textsf{matVec\_wsum}}, \href{\ghc lmproof/LMProof/Mla.lean\#L152}{\textsf{zipWith\_congr}}, \href{\ghc lmproof/LMProof/Mla.lean\#L178}{\textsf{dot\_zeros\_right}}, \href{\ghc lmproof/LMProof/Mla.lean\#L186}{\textsf{matVec\_zeros}}, \href{\ghc lmproof/LMProof/Mla.lean\#L196}{\textsf{headAbsorbed\_eq}}, \href{\ghc lmproof/LMProof/Mla.lean\#L257}{\textsf{net\_absorbed\_eq}}.
+
+\paragraph{\texttt{lmproof/LMProof/Bert.lean}} \href{\ghc lmproof/LMProof/Bert.lean\#L49}{\textsf{sumL\_perm}}, \href{\ghc lmproof/LMProof/Bert.lean\#L62}{\textsf{attnCoord\_perm}}, \href{\ghc lmproof/LMProof/Bert.lean\#L77}{\textsf{map\_range\_getElem}}, \href{\ghc lmproof/LMProof/Bert.lean\#L83}{\textsf{reorder\_perm}}, \href{\ghc lmproof/LMProof/Bert.lean\#L91}{\textsf{layer\_reorder}}, \href{\ghc lmproof/LMProof/Bert.lean\#L109}{\textsf{map\_reorder}}, \href{\ghc lmproof/LMProof/Bert.lean\#L130}{\textsf{attnLayer\_reorder}}, \href{\ghc lmproof/LMProof/Bert.lean\#L148}{\textsf{equivariant\_attnLayer}}, \href{\ghc lmproof/LMProof/Bert.lean\#L153}{\textsf{equivariant\_map}}, \href{\ghc lmproof/LMProof/Bert.lean\#L160}{\textsf{equivariant\_encoder}}.
+
+\paragraph{\texttt{lmproof/LMProof/Vit.lean}} \href{\gha lmproof/LMProof/Vit.lean\#L34}{\textsf{mix\_lt}}, \href{\gha lmproof/LMProof/Vit.lean\#L39}{\textsf{mix\_div}}, \href{\gha lmproof/LMProof/Vit.lean\#L43}{\textsf{mix\_mod}}, \href{\gha lmproof/LMProof/Vit.lean\#L46}{\textsf{div\_mix}}, \href{\gha lmproof/LMProof/Vit.lean\#L87}{\textsf{ofPatch\_toPatch}}, \href{\gha lmproof/LMProof/Vit.lean\#L96}{\textsf{toPatch\_ofPatch}}, \href{\gha lmproof/LMProof/Vit.lean\#L107}{\textsf{toPatch\_lt}}, \href{\gha lmproof/LMProof/Vit.lean\#L124}{\textsf{ofPatch\_lt}}, \href{\gha lmproof/LMProof/Vit.lean\#L145}{\textsf{unpatchify\_patchify}}, \href{\gha lmproof/LMProof/Vit.lean\#L157}{\textsf{patchify\_unpatchify}}.
+
+\paragraph{\texttt{lmproof/LMProof/Clip.lean}} \href{\gha lmproof/LMProof/Clip.lean\#L47}{\textsf{tr\_tr}}, \href{\gha lmproof/LMProof/Clip.lean\#L49}{\textsf{sim\_swap}}, \href{\gha lmproof/LMProof/Clip.lean\#L54}{\textsf{clipLoss\_swap}}.
+
+\paragraph{\texttt{lmproof/LMProof/Mamba.lean}} \href{\ghc lmproof/LMProof/Mamba.lean\#L53}{\textsf{scanDC\_states}}, \href{\ghc lmproof/LMProof/Mamba.lean\#L58}{\textsf{net\_parallel}}.
+
+\paragraph{\texttt{lmproof/LMProof/DeltaNet.lean}} \href{\ghc lmproof/LMProof/DeltaNet.lean\#L41}{\textsf{chunked\_eq}}, \href{\ghc lmproof/LMProof/DeltaNet.lean\#L47}{\textsf{net\_chunked}}.
+
+\paragraph{\texttt{lmproof/LMProof/Dit.lean}} \href{\gha lmproof/LMProof/Dit.lean\#L62}{\textsf{sampleM\_pure}}, \href{\gha lmproof/LMProof/Dit.lean\#L81}{\textsf{euler\_on\_path}}, \href{\gha lmproof/LMProof/Dit.lean\#L87}{\textsf{sample\_exact}}, \href{\gha lmproof/LMProof/Dit.lean\#L98}{\textsf{path\_one}}, \href{\gha lmproof/LMProof/Dit.lean\#L101}{\textsf{path\_zero}}, \href{\gha lmproof/LMProof/Dit.lean\#L104}{\textsf{getLast\_snoc'}}, \href{\gha lmproof/LMProof/Dit.lean\#L111}{\textsf{sample\_exact\_to\_data}}.
+
+\paragraph{\texttt{lmproof/LMProof/Fno.lean}} \href{\gha lmproof/LMProof/Fno.lean\#L55}{\textsf{sumR\_congr}}, \href{\gha lmproof/LMProof/Fno.lean\#L62}{\textsf{sumR\_add}}, \href{\gha lmproof/LMProof/Fno.lean\#L67}{\textsf{sumR\_mul}}, \href{\gha lmproof/LMProof/Fno.lean\#L72}{\textsf{sumR\_comm}}, \href{\gha lmproof/LMProof/Fno.lean\#L85}{\textsf{sumR\_single}}, \href{\gha lmproof/LMProof/Fno.lean\#L104}{\textsf{pow\_mul'}}, \href{\gha lmproof/LMProof/Fno.lean\#L109}{\textsf{one\_pow'}}, \href{\gha lmproof/LMProof/Fno.lean\#L115}{\textsf{geom}}, \href{\gha lmproof/LMProof/Fno.lean\#L121}{\textsf{geom\_root}}, \href{\gha lmproof/LMProof/Fno.lean\#L142}{\textsf{coef\_sample}}, \href{\gha lmproof/LMProof/Fno.lean\#L194}{\textsf{spectral\_sample}}.
+
+\paragraph{\texttt{lmproof/LMProof/Egnn.lean}} \href{\ghc lmproof/LMProof/Egnn.lean\#L43}{\textsf{sumR\_sub}}, \href{\ghc lmproof/LMProof/Egnn.lean\#L48}{\textsf{sumR\_mul\_right}}, \href{\ghc lmproof/LMProof/Egnn.lean\#L65}{\textsf{act\_sub}}, \href{\ghc lmproof/LMProof/Egnn.lean\#L71}{\textsf{act\_add}}, \href{\ghc lmproof/LMProof/Egnn.lean\#L78}{\textsf{act\_sum}}, \href{\ghc lmproof/LMProof/Egnn.lean\#L87}{\textsf{sqNorm\_act}}, \href{\ghc lmproof/LMProof/Egnn.lean\#L108}{\textsf{sqDist\_move}}, \href{\ghc lmproof/LMProof/Egnn.lean\#L132}{\textsf{conv\_equivariant}}, \href{\ghc lmproof/LMProof/Egnn.lean\#L179}{\textsf{Layer.run\_equivariant}}, \href{\ghc lmproof/LMProof/Egnn.lean\#L195}{\textsf{run\_equivariant}}.
+
+\paragraph{\texttt{lmproof/LMProof/Evoformer.lean}} \href{\ghc lmproof/LMProof/Evoformer.lean\#L47}{\textsf{sumL\_perm}}, \href{\ghc lmproof/LMProof/Evoformer.lean\#L76}{\textsf{Stage.run\_perm}}, \href{\ghc lmproof/LMProof/Evoformer.lean\#L84}{\textsf{run\_perm}}.
+
+\paragraph{\texttt{lmproof/LMProof/Tamev.lean}} \href{\ght lmproof/LMProof/Tamev.lean\#L53}{\textsf{normalize\_eq\_layer}}, \href{\ght lmproof/LMProof/Tamev.lean\#L56}{\textsf{length\_normalize}}, \href{\ght lmproof/LMProof/Tamev.lean\#L60}{\textsf{normalize\_reorder}}, \href{\ght lmproof/LMProof/Tamev.lean\#L74}{\textsf{decide\_reorder}}.
+
+\paragraph{\texttt{lmproof/LMProof/Eval.lean}} \href{\ghk lmproof/LMProof/Eval.lean\#L186}{\textsf{picks\_step}}, \href{\ghk lmproof/LMProof/Eval.lean\#L203}{\textsf{argmax\_eq}}, \href{\ghk lmproof/LMProof/Eval.lean\#L222}{\textsf{argmax\_picks}}, \href{\ghk lmproof/LMProof/Eval.lean\#L239}{\textsf{argmax\_largest}}, \href{\ghk lmproof/LMProof/Eval.lean\#L244}{\textsf{argmax\_first}}, \href{\ghk lmproof/LMProof/Eval.lean\#L249}{\textsf{argmax\_iff}}, \href{\ghk lmproof/LMProof/Eval.lean\#L259}{\textsf{ranked\_int}}, \href{\ghk lmproof/LMProof/Eval.lean\#L276}{\textsf{judge\_right}}, \href{\ghk lmproof/LMProof/Eval.lean\#L280}{\textsf{judge\_right\_norm}}, \href{\ghk lmproof/LMProof/Eval.lean\#L291}{\textsf{tally\_counts}}, \href{\ghk lmproof/LMProof/Eval.lean\#L316}{\textsf{runWith\_counts}}.
+
+\paragraph{\texttt{lmproof/LMProof/CacheExact.lean}} \href{\ghk lmproof/LMProof/CacheExact.lean\#L44}{\textsf{get!\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L49}{\textsf{get!\_set!}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L56}{\textsf{size\_set!}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L59}{\textsf{ext'}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L67}{\textsf{foldl\_congr}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L76}{\textsf{foldl\_fst}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L82}{\textsf{foldl\_snd}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L88}{\textsf{forIn\_congr}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L105}{\textsf{push\_foldl}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L115}{\textsf{tab\_foldl}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L129}{\textsf{size\_tab}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L135}{\textsf{idx\_lt}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L140}{\textsf{get\_tab}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L162}{\textsf{split\_idx}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L172}{\textsf{matNT\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L177}{\textsf{matNT\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L187}{\textsf{rmsnorm\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L197}{\textsf{rmsnorm\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L206}{\textsf{embed\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L215}{\textsf{embed\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L223}{\textsf{size\_matNT}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L226}{\textsf{size\_embed}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L230}{\textsf{entries\_get}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L237}{\textsf{entries\_size}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L241}{\textsf{addArr\_get}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L245}{\textsf{size\_addArr}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L248}{\textsf{swiglu\_get}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L252}{\textsf{size\_swiglu}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L263}{\textsf{Is.set}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L275}{\textsf{idx\_ne}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L283}{\textsf{Is.other}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L292}{\textsf{size\_zeros}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L294}{\textsf{get\_zeros}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L297}{\textsf{is\_zeros}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L303}{\textsf{foldl\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L321}{\textsf{foldl\_inv}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L327}{\textsf{rotate\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L354}{\textsf{tables\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L369}{\textsf{tables\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L383}{\textsf{bind\_congr$_2$}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L387}{\textsf{attendHead\_congr}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L412}{\textsf{attention\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L445}{\textsf{appendRow\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L500}{\textsf{hidden\_succ}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L519}{\textsf{step\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L529}{\textsf{size\_rmsnorm}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L532}{\textsf{finish\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L554}{\textsf{upto\_append}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L574}{\textsf{get\_set}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L579}{\textsf{turns}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L621}{\textsf{step\_exact}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L645}{\textsf{Fed.next}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L663}{\textsf{prefill\_exact}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L708}{\textsf{Ext.refl}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L710}{\textsf{Ext.trans}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L713}{\textsf{Reads.ext}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L716}{\textsf{runs\_bind}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L719}{\textsf{runs\_mono}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L722}{\textsf{val\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L727}{\textsf{runs\_val}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L736}{\textsf{gives\_record}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L743}{\textsf{gives\_pure}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L747}{\textsf{gives\_bind}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L753}{\textsf{gives\_linear}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L757}{\textsf{gives\_embed}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L760}{\textsf{gives\_rmsnorm}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L764}{\textsf{gives\_rope}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L768}{\textsf{gives\_attention}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L773}{\textsf{gives\_swiglu}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L776}{\textsf{gives\_add}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L783}{\textsf{Params.On.ext}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L786}{\textsf{runs\_leaves}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L819}{\textsf{complete\_of\_size}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L833}{\textsf{gives\_forward}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L898}{\textsf{logits\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L910}{\textsf{prefill\_logits}}.
+
+\paragraph{\texttt{lmproof/LMProof/EvalExact.lean}} \href{\ghk lmproof/LMProof/EvalExact.lean\#L52}{\textsf{after\_succ}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L58}{\textsf{size\_after}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L65}{\textsf{after\_get}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L82}{\textsf{prefill\_eq}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L91}{\textsf{step\_row}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L101}{\textsf{forIn\_inv}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L117}{\textsf{continuation\_eq}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L142}{\textsf{after\_extract}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L149}{\textsf{afterIds\_eq}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L162}{\textsf{choice\_eq}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L183}{\textsf{scoreItem\_eq}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L209}{\textsf{Shuffled.get}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L213}{\textsf{Shuffled.size}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L223}{\textsf{argmax\_shuffle}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L243}{\textsf{right\_shuffle}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L263}{\textsf{mapM\_ok}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L299}{\textsf{scoreItem\_each}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L309}{\textsf{shuffled\_scores}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L330}{\textsf{scoreItem\_shuffle}}.
 }
 
-\section*{Declarations}
+\section*{Tool and computational resource disclosure}
 
-The Lean sources are in the ettuge repository under
+\paragraph{Code and checks.} The Lean sources are in the ettuge repository under
 \texttt{src/main/lean/lmproof} (and the tape in
 \texttt{src/main/lean/proofformer}), built with Lean~4.36.0 and no Mathlib;
-every link points to commit \texttt{02b2333}. Claude Opus~5.5 (Anthropic),
-through Claude Code, wrote the Lean code and proofs and this companion, which
+every link points to commit \texttt{02b2333}, except those of
+\cref{part:arch} and the architectures' theorems, which point to
+\texttt{0325024}, those of the KV cache's proofs, which point to
+\texttt{dc75391}, those of the shared composition proofs, which point to
+\texttt{33f71a1}, and \cref{thm:tape}'s, which points to
+\texttt{478f73f}.
+
+\paragraph{Generative AI.} Claude Opus~5.5 and~5.6 (Anthropic), used through Claude Code, wrote the Lean code and proofs and this companion, which
 follows them; the author asked for the shared core to be a companion of its
 own and reviews each change. Lean checks the proofs; the prose here is not
 checked.
+The author takes responsibility for the paper's content. In line with arXiv's
+policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
+belong to humans \cite{tao26}, the AI system is acknowledged here rather than
+listed as an author.
 
 \begin{thebibliography}{9}
 \bibitem{models} V.~Srinivasan. \emph{The Models of lmproof, in Mathematical
   Notation}. Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf}
+\bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
+  Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
+\bibitem{arxivpolicy} arXiv.
+\newblock arXiv policy for authors' use of generative AI language tools, 2023.
+\newblock \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+\bibitem{tao26} T.~Tao.
+\newblock Mathematics in the age of AI.
+\newblock Essay based on a public lecture at ICM 2026, 2026.
+\newblock \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
 \end{thebibliography}
 
 \end{document}

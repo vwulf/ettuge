@@ -55,9 +55,17 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
 - `ProofFormer/ChebT.lean`: the continuous block as a tensor program over any
   backend, with three constant `n × n` matrices (the weights `∫ T_j T_k`,
   evaluation at the nodes, interpolation). Core Lean.
-- `ProofFormer/Autodiff.lean`: reverse-mode autodiff (roadmap phase T3). A tape
-  of the backend's ops on flat arrays, each with its vector–Jacobian product, a
+- `ProofFormer/Buffer.lean`: the loops that the flat backend and the tape run,
+  written once for any array type. Training uses `FloatArray`; the proofs use
+  `Array ℝ`. Core Lean.
+- `ProofFormer/Tape.lean`: the tape and its backward pass, for any type of value,
+  with the proof that it does the chain rule over any graph. Core Lean.
+- `ProofFormer/Autodiff.lean`: reverse-mode autodiff (roadmap phase T3). The
+  backend's ops on the tape, each with its vector–Jacobian product, a
   mean-squared-error loss, and the block on the tape. Core Lean.
+- `ProofFormer/Lens.lean`: a layer with its backward map as a lens, how lenses
+  compose, and that the tape's backward pass on a stack of layers is the composite
+  lens. Core Lean.
 - `ProofFormer/Train.lean`: `lake exe proofformer-train` checks the tape's forward
   value against `BlockT.run` (bit for bit), its gradients against central finite
   differences, and trains a student block to imitate a random teacher with AdamW
@@ -96,6 +104,16 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
   `BlockT.run_dense`, a tree block is a tensor block. Distributions do not lower
   this way, since their `pair` is the independent product.
 
+- **The gradients are the derivatives.** `lossAndGrad_hasFDerivAt`: over `ℝ`, the
+  gradient that `lossAndGrad` returns is the derivative of the loss (Mathlib's
+  `HasFDerivAt`) with respect to all seven weight tensors, unless an entry that the
+  ReLU reads is exactly zero. `lossAndGrad` is the function that training runs, at
+  `Array ℝ` in place of `FloatArray`. It rests on one lemma per operation
+  (`Proofs/Vjp.lean`) and on `backwardOf_sound` (core Lean), which covers any graph,
+  so values that are read twice too.
+- **The tape's forward pass is the block.** `lossAndGrad_forward` (core Lean, any
+  kind of number): on `Float`, bit for bit.
+
 ## What is not proved
 
 - Anything about `Float` rounding: the theorems are over `ℝ`, about the same
@@ -105,8 +123,8 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
 - The tensor form of the continuous block, `CSeq.blockT`. It agrees with
   `CSeq.block` to 5.6e-16 on 100 random inputs; the two only group sums
   differently.
-- The gradients. The tape's VJPs are checked against finite differences (relative
-  error under 1e-6), not proved.
+- How far rounding moves the gradients. On `Float` they are checked against finite
+  differences (relative error under 1e-6).
 
 ## Build
 

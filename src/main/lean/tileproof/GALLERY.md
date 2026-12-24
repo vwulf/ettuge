@@ -51,6 +51,7 @@ printed as Triton, which CI runs under `TRITON_INTERPRET=1` on the same cases.
 | [`graphNorm`](#graphnorm) | statistics of a whole row in passes, then a store inside a loop | 1.6e-15 |
 | [`rowNorm`](#rownorm) | the length of each row: a one-column store | 0 |
 | [`coors`](#coors) | `max` against a scalar, columns broadcast across | 0 |
+| [`mulMat`](#mulmat) | the entrywise product, on a 2-D grid | 0 |
 
 ## vadd
 
@@ -2008,4 +2009,33 @@ def coors_16x4(dir_ptr, dist_ptr, w_ptr, out_ptr, N, D, scale: tl.float64, eps: 
     _r15 = (tl.program_id(0) * 16) + tl.arange(0, 16)
     _c16 = 0 + tl.arange(0, 4)
     tl.store(out_ptr + _r15[:, None] * D + _c16[None, :], _t14, mask=(_r15[:, None] < N) & (_c16[None, :] < D))
+```
+
+## mulMat
+
+The entrywise product, on a 2-D grid.
+
+```lean
+tile_kernel mulMat [BM BN] (a : [N, M]) (b : [N, M]) (out : [N, M]) where
+  grid (cdiv N BM, cdiv M BN)
+  let r : index := pid 0 * BM
+  let c : index := pid 1 * BN
+  out[r +: BM, c +: BN] := a[r +: BM, c +: BN] * b[r +: BM, c +: BN]
+```
+
+As `mulMat_16x16`, it prints to:
+
+```python
+@triton.jit
+def mulMat_16x16(a_ptr, b_ptr, out_ptr, N, M):
+    _r0 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c1 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t2 = tl.load(a_ptr + _r0[:, None] * M + _c1[None, :], mask=(_r0[:, None] < N) & (_c1[None, :] < M), other=0.0)
+    _r3 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c4 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    _t5 = tl.load(b_ptr + _r3[:, None] * M + _c4[None, :], mask=(_r3[:, None] < N) & (_c4[None, :] < M), other=0.0)
+    _t6 = _t2 * _t5
+    _r7 = (tl.program_id(0) * 16) + tl.arange(0, 16)
+    _c8 = (tl.program_id(1) * 16) + tl.arange(0, 16)
+    tl.store(out_ptr + _r7[:, None] * M + _c8[None, :], _t6, mask=(_r7[:, None] < N) & (_c8[None, :] < M))
 ```

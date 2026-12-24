@@ -48,7 +48,7 @@ variable [Monad m] [Ops m T] [EncOps m T] [MlaOps m T] [FnoOps m T]
 def forwardFno (c : Fno.Config) (w : String → T) (N M : Nat) (x : T) : m T := do
   let P := N * M
   let lin (nm : String) (o i : Nat) (h : T) : m T := do
-    EncOps.bias P o (← Ops.linear P o i (w (nm ++ ".weight")) h) (w (nm ++ ".bias"))
+    linearB w nm P o i h
   let mlp (nm : String) (i hd o : Nat) (h : T) : m T := do
     lin s!"{nm}.fcs.1" o hd (← EncOps.gelu (← lin s!"{nm}.fcs.0" hd i h))
   let W := c.width

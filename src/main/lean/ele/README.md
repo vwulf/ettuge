@@ -194,15 +194,57 @@ def synthAll : Pending Par (List Nat) :=
 
 **Fiber trees.** Every fiber has an id and a parent. `Async.forkWith child`
 starts a child that knows its own id and gives the parent that id;
-`Async.join ids` waits for exactly those fibers; `Async.interrupt ids` stops
-them and all their descendants. `collectAll` keys each result by its fiber's
+`Async.join ids` waits for exactly those fibers and all that they started; `Async.interrupt ids` stops
+them and all their descendants, after their finalizers (see Interruption).
+`collectAll` keys each result by its fiber's
 id and joins only its own children, so it nests: λ-RLM's MAP runs as a tree
-of fibers, each node's `collectAll` inside its parent's. On the pure scheduler
-an interrupted fiber is dropped from the queue at once; on the runtime a fiber
-checks before each operation, so a call already in flight finishes first.
+of fibers, each node's `collectAll` inside its parent's.
 Each runtime fiber has its own thread (`Task.Priority.dedicated`), so a
 blocking call (an HTTP transfer, a file read) does not starve the other
 fibers of Lean's worker pool.
+
+**Virtual time.** The pure scheduler has a clock (`Async.now`). `Async.sleep
+ms` puts a fiber to sleep until that clock reads `ms` more, and the clock
+moves only when every fiber is asleep or waiting for one that is, straight to
+the next waking time. So sleeps take no time in a test, and fibers wake in the
+order real ones would. `Clock.viaAsync` performs `Clock` on the same clock.
+
+## Interruption and timeouts
+
+`Async.timeout ε ms x` runs `x` for at most `ms` milliseconds. It is a race
+between two fibers: one runs `x`, the other sleeps and then interrupts it.
+
+```lean
+Async.timeout HttpError 2000 do          -- some n, or none at the deadline
+  match ← Http.foldLinesEnsured { url } 0 fun n _ => pure (.yield (n + 1)) with
+  | .ok n => pure n
+  | .error e => Abort.fail e
+```
+
+- **It stops a blocked operation.** On the runtime every fiber has a stop
+  token (`Ele.Interrupt`). Interrupting the fiber cancels the token, and the
+  operation it is blocked in gives up: a sleep, a wait on a channel or on
+  other fibers, and an HTTP request at any point, also one whose server never
+  answers (the libcurl binding looks at the token at least every 50 ms). The
+  fibers `x` started are interrupted with it. An operation that never looks,
+  such as an `IO` action under `Sys`, still finishes first.
+- **Nothing is left running.** The timeout returns when `x` has ended,
+  finalizers included.
+- **Finalizers.** An interrupted fiber never reaches the code after the point
+  it was stopped at. `Async.ensuring fin x` runs `fin` after `x`, also then,
+  exactly once, and `fin` itself cannot be interrupted. Finalizers run from the
+  inside out: one at a time, newest first, each after the fibers forked under
+  it have ended, with their own finalizers. `ensuringOn ε` also
+  covers an `ε` failure. A finalizer is a computation in the fiber's own row,
+  which no operation can carry, so it uses `fork`'s trick: `guard` returns
+  `false` now, and the scheduler keeps the same continuation applied to
+  `true`, which runs `fin`.
+- **No value is lost on the way.** A `guard` right after another operation
+  belongs to it. `Semaphore.withPermit` takes its permit with a `recv` and
+  then `ensuring`, so a fiber stopped just as it gets the permit gives it back.
+  A `recv` that is interrupted has taken nothing from the channel.
+
+`Clock.timeout` stays for a program with no fibers (below).
 
 ## Channels
 
@@ -314,12 +356,12 @@ server said how long to wait, in which case the longer wait wins.
 (including 529, "overloaded") are retried, honouring `Retry-After` and
 `retry-after-ms`; every other 4xx is not.
 
-**Timeouts are cooperative for now.** `Clock.timeout` caps sleeps at the
+**Two timeouts.** `Clock.timeout` needs only `Clock`. It caps sleeps at the
 deadline and checks it after every other operation, so under the test clock it
-returns by its deadline (proved). A blocking operation on the real runtime
-cannot be stopped part way: an HTTP request carries its own limit
-(`Http.Request.timeoutMs`, libcurl's `CURLOPT_TIMEOUT_MS`). Cancelling a running fiber
-belongs to structured concurrency (phase 3).
+returns by its deadline (proved), but it waits for an operation that blocks.
+`Async.timeout` interrupts it (see Interruption and timeouts). An HTTP request
+can also carry its own limit (`Http.Request.timeoutMs`, libcurl's
+`CURLOPT_TIMEOUT_MS`).
 
 **In EleAi.** `LLM.via` now retries with the configuration's schedule on
 `Clock`, with jitter from `Random`, and writes every completion (`llm.complete`,
@@ -335,11 +377,17 @@ each retry with its wait.
 `Http.faulty f` sits between a handler and the network and fails a share of
 requests (a 503 or a transport error) or cuts streams short, drawing from
 `Random`, so a seed replays one exact run. `Faults.sweep seeds check` runs a
-check over many seeds and lists the ones that fail: a dependency-free stand-in
-for property tests. In `EleAi.Tests`, 50 seeded runs with 30% of requests
+check over many seeds and lists the ones that fail, with no dependency
+(`ele-props`, below, has real property tests). In `EleAi.Tests`, 50 seeded runs with 30% of requests
 failing and five retries all answer (18 retries in all); without retries, 15
-of the 50 fail. A stream cut mid-body is an error rather than a hang, and is
-not retried, since part of the answer may already have been shown.
+of the 50 fail.
+
+**Streams that are cut.** A stream cut before any of its text went to
+`onDelta` is retried like a refused request. One cut after that is an error,
+not a second attempt, which would show the answer again from its start. Over
+200 seeds with one read in ten cut, 69 runs end before any text without
+retries and none with five, and no text is ever shown twice. CI checks both
+cases against a server that drops the connection (`EleAi/cut-stream.js`).
 
 At the `IO` edge, `Http.faultyIO` wraps the real handler, and `ele-ai ask` and
 `ele-rlm` turn it on with `ELE_FAULTS=pct` (`ELE_FAULTS_CUT=pct` for stream
@@ -359,6 +407,41 @@ transport failure, whether it looks like DNS, a refused connection, a timeout
 or TLS. `ele-tts`, `ele-ai`, `ele-rlm` and `ele-media` print it on failure;
 `ELE_DEBUG=1` adds the raw response and headers. `TtsError.explain` and
 `AiError.explain` do the same for their own errors.
+
+## Property tests and soaks (`ele-props`)
+
+[`../ele-props`](../ele-props) checks Ele on random inputs with
+[Plausible](https://github.com/leanprover-community/plausible). It is a package
+of its own, so Ele itself still depends only on core Lean.
+
+    cd ../ele-props && lake exe ele-props [--runs N] [--seed S] [--real N] [--soak SECONDS]
+
+Its main input is a random concurrent program (`EleProps.Prog`: say, sleep,
+yield, fail, fork, timeout, finalizer), and a failure is shrunk to a small one.
+
+| Property | |
+|---|---|
+| any program | finishes; each finalizer runs exactly once, from the inside out; nothing under a timeout happens after it, except finalizers; every timeout ends by its deadline |
+| one timeout | what is said and when agrees with adding up the sleeps |
+| `collectAll` | results in order, in the time of the slowest, or the first failure |
+| channels, semaphores | every value arrives once and in order for any capacity; never more inside than permits, and no permit is lost to a timeout |
+| `Retry`, `Gcra` | attempts and waits follow the schedule; the rate holds in every window |
+| `Lines`, `Sse`, `Files.Path` | lines do not depend on how a body is cut; events survive writing and reading; normalized paths are stable |
+| the runtime | the same random programs on real threads do what the model does; with timeouts, the finalizer and silence rules hold |
+| traces | the trace of a real run replays on the model to its end; the same trace with an event missing or doubled, or a fiber's end moved to the back, is refused |
+| handlers | random programs on the real channels, files, clock, semaphore, rate limiter and counter have an order that the model allows, and leave the model's files on the disk; broken handlers are caught |
+| `Http` | random programs send requests and read streams, over libcurl, from a local server that refuses, stalls and breaks off, with faults injected and timeouts: every answer is one the server's model allows, and no stream stays open; broken handlers are caught |
+
+They found one thing while being written: work made of several sleeps that
+ends exactly at its deadline was cut off, while a single sleep of that length
+was not. Both are now in time.
+
+CI checks 2,000 inputs of each, and 300 programs on threads (300 more
+replayed, 300 on the real handlers and 300 against the server), for every
+change.
+`ele-soak.yml` runs weekly, and on demand for as long as asked: rounds of new
+seeds in one process, which must not grow in open files, threads or memory,
+beside `ele-rlm` under injected faults with a new seed each time.
 
 ## Meters, budgets and breakers
 
@@ -386,11 +469,16 @@ that refuses a third request in flight, and checks no request was refused.
 tools need it. Every path is relative to the handler's root: a leading `/`
 means the root and `..` goes up, but a `..` at the root is refused
 (`FilesError.outside`), not clamped. `normalize_safe` proves a normalized path
-has no `..`, `.` or empty segment, so joining it under the root cannot climb
-out. The real handler, `Files.io root`, also resolves symbolic links and
-refuses anything that lands outside the resolved root, and writes atomically
-(a temporary file, then a rename). `Files.runMemory` is the pure model, with
-read-after-write proved (`runMemory_write_read`).
+has no `..`, `.` or empty segment and no `/` inside one, so joining it under the
+root cannot climb out. The real handler, `Files.io root`, also resolves symbolic
+links and refuses a path if it, or its directory, lands outside the resolved
+root, and writes atomically
+(a temporary file, then a rename; `list` does not show the temporary ones).
+`Files.runMemory` is the pure model, with read-after-write proved
+(`runMemory_write_read`). It fails where a disk does: a file is written only
+into a directory that exists, and a directory is not read or removed as a
+file. Making several levels with one `mkdirs` is several steps on a disk, and
+another fiber can see it half done.
 
 `ele-ai mcp-files ROOT` serves `read_file`, `write_file`, `list_dir` and
 `make_dir` over MCP, jailed to `ROOT`. The build runs a traversal suite
@@ -425,12 +513,136 @@ def runIncrements (n : Nat) : IO (Option Nat) := do
 - **Typed errors stay values.** `Abort` has no `IO` handler: handle it with
   `Abort.run` before running. `IO.Error`s (defects) stay exceptions.
 - **Structured concurrency.** A fiber's task ends after the fibers it forked;
-  `awaitAll` waits for the current fiber's children.
-- The model is total; the runtime shell has one `partial` loop
-  (`awaitTasks`), where `IO` makes it harmless.
+  `awaitAll` waits for the current fiber's children. Interrupting a fiber
+  stops the operation it is blocked in, and its descendants.
+- The model is total; the runtime shell has `partial` loops (`awaitTasks`,
+  `Ctx.join`, and the fiber loop, whose finalizers may have finalizers), where `IO` makes
+  them harmless.
 
 `RuntimeExamples.lean` runs these on real tasks during the build, and
 `#guard_msgs` checks the results, so CI tests the runtime too.
+
+## Traces: tying real runs to the model (`Ele.Trace`)
+
+The laws of the scheduler are about one fixed order of fibers. Threads run in
+an order nobody chose, so those laws say nothing about a real run by
+themselves. A trace closes part of that gap:
+
+```lean
+let (result, log) ← Runtime.runTraced ex program      -- run, and write down what each fiber did
+Trace.linearize rules program log                     -- a trace that the model allows, or refused
+Trace.replay rules program trace                      -- some state, or none if the model refuses it
+```
+
+`Trace.step` says what each event may do. It leaves open which fiber moves
+next, and is strict about the rest: the operation must be the one the program
+asked for, the answer must be possible, and whoever had to end first must have
+ended. `Trace.Rules` gives the same for the other effects:
+
+| Rule | A real handler must |
+|---|---|
+| `varRule`, `emitRule` | answer what the last change left; emit what the program did |
+| `chanRule` | give a `recv` the oldest value not yet received; let a `send` in only if there is room |
+| `clockRule` | never go back, and sleep at least as long as asked |
+| `randomRule` | draw below the bound |
+| `filesRule` | answer as the pure `Files.Memory.step`, up to the wording of system errors |
+| `httpRule f` | give what a server that answers `r` with `f r` sends: the status, headers and whole body; whole lines, or all bytes in order; an error where the connection breaks |
+
+Semaphores, rate limiters and retries are programs over these.
+
+**Operations that overlap.** A `recv` or a write to a file takes time, and on
+threads such operations overlap. The runtime writes down when each began and
+when it was done, and holds no lock in between. `Ele.Linearize` then looks for a
+moment for each, between its two marks, such that the model allows the whole:
+Herlihy and Wing's linearizability. What it finds is proved to replay
+(`linearize_replays`), so the laws below hold for it. A handler that is not
+atomic, or a channel that loses a value when its reader is stopped, has no such
+order and is refused.
+
+`Ele.TraceLaws` proves laws of **every trace that replays**, for any program
+and any schedule:
+
+| Law | |
+|---|---|
+| `finalizers_once` | in a complete run, each fiber started as many finalizers as it registered, each one once |
+| `finalizers_inside_out` | the finalizer of a body that is over starts when all that the fiber started has ended |
+| `final_completes` | a finalizer is never cut short |
+| `interrupt_quiet` | an interrupted fiber finishes at most the operation it was in |
+| `joined_ended`, `ended_children`, `ended_silent` | when `join` returns, those fibers have ended; a fiber ends after all it started; then it does nothing more |
+| `sleep_long` | a `sleep ms` between two readings of the clock takes at least `ms` |
+
+| | |
+|---|---|
+| **Proved** | the laws above, for every trace that replays |
+| **Proved** | the pure scheduler (`Async.run`) gives only such traces, for every program, so the laws hold for it (`Ele.TraceSched`) |
+| **Proved** | every program on it comes to a stop, and no fiber starves (`Ele.Progress`) |
+| **Tested** | that real runs replay: random programs on real threads, for every change and in the soak (`ele-props`) |
+| **Tested** | the real `Chan`, `Files`, `Clock`, `Random`, `Var` and `Http` handlers against their rules, with semaphores, a rate limiter and retries on top; ten handlers broken on purpose must be caught |
+| **Trusted** | the recorder; that `linearize` keeps each operation between its marks; `IO.Ref`, tasks and stop tokens |
+| **Open** | the same for `Chan.run`, the scheduler with channels; that every run on threads replays, which Lean cannot see |
+
+**The pure scheduler.** `traced_replays` says that `Async.run` is one of the
+schedules the model allows: whatever the program, its trace replays, and when
+the run comes to its end, so has the model's, with the same result. It holds
+for any fuel, and however the other effects are performed, if that follows
+their rules.
+
+`traced_ends` says that some amount of fuel is enough for every program, and
+`traced_result` that more changes nothing. So a run stops in one of two ways:
+every fiber has ended, or every one that is left waits for another and none is
+asleep (`pass_none`), as when two fibers `join` each other. `turn` says that the
+first fiber that can go on is next, after one step that passes over the blocked
+ones before it. The proof counts the work left as a multiset of programs: a step replaces one
+by smaller ones.
+
+Building the replay turned up these bugs, all fixed (Dec 23 2026):
+
+- A timeout that hit while an inner finalizer was running started the outer
+  one beside it, on the scheduler and on the runtime.
+- A finalizer did not wait for the finalizers of fibers forked under it, and on
+  the scheduler `join` returned before they were done.
+- `join` returned at once for a fiber that had told its id to others before its
+  parent had stored its task. This was never seen by chance, only with a delay
+  put there on purpose.
+- A write to the path `""`, the root itself, failed but left its temporary file
+  beside the root, outside the jail. A write to any directory left one too, and
+  `list` showed the temporary files of writes under way.
+- The in-memory files allowed what a disk refuses, such as a write into a
+  directory that does not exist. Ele's own example did that.
+- An interruption that cut an HTTP transfer short was handed to the program as
+  a transport error, so for a moment it looked like a failure of the network.
+  Now the operation ends without an answer, as every other does.
+- Two writes at once could share a temporary file, and one of them failed.
+  Lean's `IO.rand` reads its generator and then writes it back, so two threads
+  can draw the same number. `Random` now draws in one atomic step, and the
+  file's name also has a counter in it.
+- The pure `Http.runWith` turned a status such as 404 into an error for `send`,
+  where the real handler returns the response.
+- On the pure scheduler, a second interruption of a fiber whose finalizer was
+  already running dropped that finalizer and what it had started. An
+  interruption during a sleep still entered the `ensuring` after it, and one
+  before two nested `ensuring`s entered only the first. The runtime did all three
+  right. Preparing the proof brought these out; the scheduler now runs each
+  finalizer in a fiber of its own, as the model does.
+
+**What rules each of them out now.** A test finds a bug; a proof keeps its kind
+from coming back, as far as Lean can see. What a disk, a thread or libcurl does
+is outside Lean, and there the tests are all there is.
+
+| Kind of bug | Proved | Only tested |
+|---|---|---|
+| a temporary file outside the jail | every path the handler uses is made from a `Place`, a list of plain names under the root; a temporary file has the directory of its file (`Place.beside_dir`, `Place.path_beside`) | where links lead, on a disk |
+| two writes share a temporary file | the name gives back the process and the write's number (`tmpLabel_inj`) | that the counter's step is atomic |
+| `join` returns too early | it goes on only past a fiber that is not entered (`Runtime.look_over`) | that a fiber is entered before it starts and leaves last |
+| an interruption reported as a failure | `Interrupt.report_interrupted`, for every `Http` operation | that the transfer is cut |
+| the pure handler differs from the real one | `Trace.served_follows` (`Http`) and `Trace.memory_follows` (`Files`): the pure handlers obey the rules | that the real ones do |
+| finalizers beside each other, or before what they wait for | for every trace that replays (`finalizers_inside_out`, `ended_children`), and so for every run of the pure scheduler (`traced_replays`) | that real runs replay |
+| a finalizer cut short, dropped or started twice | the same (`finalizers_once`, `final_completes`; `traced_finalizers_once` for the scheduler) | the same |
+
+Writing the first row's proof turned up one more bug. A link out of the root, to
+a directory with a link back in, passed the check, because where the path ends is
+inside; so a `write` could replace a file outside. The directory is now checked
+too.
 
 ## The TTS tool
 
@@ -476,8 +688,11 @@ checked by simulation to never hold more than the limit. The counts live in
 between runs and scripts; a run prints how many requests are left, and stops
 before sending when the day's count is used up. A rate limit
 (429) is retried after the wait the provider asks for (Gemini's
-`retryDelay`, a `Retry-After` header) or a minute, whichever is longer; transport errors (DNS, say) and server errors back off from 2 s up to
-a minute. A rate limit that asks for longer than `ELE_TTS_MAX_WAIT` seconds
+`retryDelay`, a `Retry-After` header) or a minute, whichever is longer;
+transport errors (DNS, say) and server errors back off from about 2 s up to a
+minute, with a fifth of jitter either way so that lanes do not come back
+together. The loop is Ele's `Retry`, so a chunk is sent at most `retries + 1`
+times (`retry_attempts`). A rate limit that asks for longer than `ELE_TTS_MAX_WAIT` seconds
 (default 300), as Gemini does once an hourly or daily quota is used up, is not
 waited out: the run stops with `TtsError.quota`, says which quota ran out, how
 many chunks are saved and the clock time to run again. Each finished chunk is
@@ -494,7 +709,7 @@ exponential backoff, and joins the audio, in order, into one WAV file.
 
   ```lean
   def synthesize (opts : Options) (script : String) :
-      Pending [Async, Speech, Cache, Slots (…), Abort TtsError, Console] ByteArray
+      Pending [Async, Speech, Cache, Slots (…), Abort TtsError, Clock, Random, Console] ByteArray
   ```
 
   `Speech.viaMetered cfg` interprets `Speech` in terms of `Http` for any
@@ -637,7 +852,8 @@ def find : Pending [LLM, Conversation, Abort AiError] Finding :=
   (OpenAI, and llama-server for local Liquid models, Ollama, vLLM, LM
   Studio, OpenRouter), Anthropic messages, and Gemini `generateContent`
   (Gemini's thought signatures are sent back with tool calls). Transient
-  failures are retried with backoff. With `stream := true` the answer is read
+  failures are retried with backoff, a stream only while none of its text has
+  been shown. With `stream := true` the answer is read
   as events and each piece of text goes to `onDelta` as it arrives; the
   program gets the same completion either way.
 - **Tests replay a model.** `LLM.replay replies` answers with fixed
@@ -816,7 +1032,7 @@ that the four leaves were in flight at once.
 | Emit | for any row with `Emit ω`: `runFrom acc (emit w *> k ()) = runFrom (w :: acc) (k ())`; `runForeach f (emit w *> k ()) = f w *> runForeach f (k ())` |
 | Resource | for any row with `Abort ε`: `ensuring ε fin (pure a) = fin *> pure a`; `ensuring ε fin (fail e >>= k) = fin *> fail e`; a resource is released after a failing use and the failure raised again; a failed acquire releases nothing |
 | Scope | for a block in `Scope fs :: Abort ε :: fs`: a finalizer runs after success; a finalizer registered before a failure still runs and the failure is reported; finalizers run newest first; `run_ensureAll_pure`, `run_ensureAll_fail`: any number of finalizers each run exactly once, in reverse order of registration, on success and on failure |
-| Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step; `nested_collect` (Examples): a `collectAll` of `collectAll`s gives every result and leaves no slot behind |
+| Async | for any row with `Async`: out of fuel there is no result; a finished main fiber gives its result; with no other fiber, `yield` and `awaitAll` only cost a step, and `run_sleep_bind`: a sleep moves the clock by exactly its length; `interrupt_stops`: after an `interrupt`, each of those fibers and their descendants is stopped, or is a finalizer; `stopped_over`: the body of a stopped fiber is over, unless a `guard` comes next; `stopped_ensuring`: a fiber stopped when it is about to run `ensuring fin x` still registers `fin`; `nested_collect` (Examples): a `collectAll` of `collectAll`s gives every result and leaves no slot behind |
 | EleTts | `chunk_flatten`: chunking keeps every turn exactly once, in order; `chunk_ne_nil`: no chunk is empty; `chunk_atMostTwo`: no chunk has more than two speakers; `plan_flatten`, `plan_ne_nil`: the plan for any provider keeps every turn once, in order, with no empty request; `plan_atMostTwo`, `plan_one`: each request has at most two speakers for Gemini, one for one-voice providers; `header_length`: the WAV header is 44 bytes; `wav_size`: a WAV file is header plus audio; `join_size`: joining adds exactly the gaps |
 | Chan | waiting on a channel no one sends to ends the run without a result; a value sent and then received by the same fiber comes back; `run_bounded_full`: a second send to a full channel of capacity 1, with no receiver, never returns |
 | Faults | `faulty_none_send`: with no faults configured, a request reaches the real handler unchanged |
@@ -824,11 +1040,14 @@ that the four leaves were in flight at once.
 | Sse | a comment line leaves the event being read as it was (`feed_comment`) |
 | EleRlm | `flatten_split`, `length_split_le`, `length_lt_of_mem_split`: SPLIT keeps the text, makes at most `k` pieces, each shorter; `flatten_leaves`: the leaves read the text once, in order; `length_le_of_mem_leaves`: each fits `τ`; `leaves_le`: at most `kᵈ` leaves for the planned depth `d` (Theorem 1) |
 | Clock | `runTest_sleep`: a sleep moves the virtual clock by exactly its length; `runTest_timed_sleep`: `timed` measures it exactly; `timeout_by_deadline`: under the virtual clock, `timeout ms x` ends by `t + ms` on every branch, whatever `x` does |
+| Timeout (examples, by evaluation) | `in_time`, `at_deadline`, `too_late`, `fails_too_late`: work under a limit; `cleaned_after_timeout`, `cleaned_after_success`, `cleaned_after_failure`: a finalizer runs once each way; `cleaned_in_turn`, `cleaned_across_fibers`: finalizers wait for those inside them; `interrupted_twice`: a second interruption leaves a running finalizer alone |
+| Trace | for every trace that replays, whatever the schedule: `finalizers_once`, `finalizers_inside_out`, `final_completes`, `interrupt_quiet`, `joined_ended`, `ended_children`, `ended_silent`, `sleep_long` (see Traces); `linearize_replays`: what the search finds is such a trace |
+| Scheduler, over whole runs | `traced_replays`: every run of `Async.run` is such a trace; `traced_finalizers_once`; `traced_ends`, `traced_result`: some fuel is enough, and more changes nothing; `turn`, `pass_none`: no fiber starves |
 | Retry | `retry_attempts`: `retry` never asks for an attempt numbered above the schedule's limit, so it makes at most `limit + 1`; `retry_stop`: a permanent failure is not retried; `both_assoc`, `either_assoc`, `both_comm`: schedule composition |
 | Abort (fallbacks) | `orElse ε (fail e) y = y`; `orElse ε (pure a) y = pure a`; `fold f g (fail e) = pure (f e)`; `fold f g (pure a) = pure (g a)` |
 | Random | `nat_lt`: a seeded draw is below its bound |
 | Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
-| Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: read after write gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes |
+| Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes; `Place.beside_dir`, `Place.path_beside`: a temporary file is inside the root; `tmpLabel_inj`: no two share a name |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap
@@ -884,11 +1103,21 @@ that the four leaves were in flight at once.
 
 ### TBD
 
+- **More about schedules**: the scheduler with channels (`Chan.run`) as one of
+  the allowed schedules; laws of `timeout`, `collectAll` and semaphores over
+  whole runs, stated on traces.
 - **Live Spotify run of `ele-media`.** Needs `SPOTIFY_CLIENT_ID` and
   `SPOTIFY_CLIENT_SECRET`; a Personal-tier app needs its owner on Premium.
 
 Done:
 
+- ~~A trace semantics, with real runs replayed against it~~ (Dec 23 2026):
+  `Ele.Trace`, `Ele.TraceLaws`, `Runtime.runTraced`. The pure scheduler is
+  proved to be one of its schedules (`Ele.TraceSched`), and to be fair
+  (`Ele.Progress`).
+- ~~Timeouts that interrupt, finalizers, property tests and a soak~~
+  (Dec 23 2026): `Async.timeout`, `Async.ensuring`, `ele-props` and the
+  weekly `ele-soak.yml`.
 - ~~Live YouTube run of `ele-media`~~ (Dec 16 2026): `youtube search` with a
   YouTube Data API v3 key returned 10 results through the native libcurl
   stream, Kannada titles intact. A Gemini API key does not work for YouTube

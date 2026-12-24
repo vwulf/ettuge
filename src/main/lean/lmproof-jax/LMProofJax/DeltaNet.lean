@@ -22,9 +22,7 @@ namespace LMProof.Jax
 
 open LMProof LMProof.Model
 
-def noGradDelta (v : Val) : B Val := do
-  record v (.noGrad "Gated DeltaNet") []
-  return v
+def noGradDelta : Val → B Val := noGradAs "Gated DeltaNet"
 
 /-- `x` moved down `k` places along dimension 0, `pad` (`k` rows of it) in front. -/
 def shiftDownWith (x pad : Val) (k : Nat) : B Val := do

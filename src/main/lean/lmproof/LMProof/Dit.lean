@@ -1,3 +1,4 @@
+import LMProof.HfJson
 import LMProof.Bert
 import LMProof.Vit
 
@@ -176,8 +177,6 @@ structure Config where
 
 def Config.dim (c : Config) : Nat := c.nHeads * c.headDim
 
-def silu (x : Float) : Float := x * sigmoid x
-
 /-- PyTorch's `gelu(approximate="tanh")`, its constants as its CPU kernel writes them. -/
 def geluTanh (x : Float) : Float :=
   let kBeta := 1.41421356237309504880 * 1.12837916709551257390 * 0.5
@@ -229,8 +228,8 @@ def conditioning (c : Config) (w : String → FloatArray) (t : Float) (pooled : 
   let D := c.dim
   let te := "time_text_embed.timestep_embedder."
   let tx := "time_text_embed.text_embedder."
-  let a := lin w (te ++ "linear_2") 1 D D (Bert.mapArr silu (lin w (te ++ "linear_1") 1 D 256 (timestepEmb t)))
-  let b := lin w (tx ++ "linear_2") 1 D D (Bert.mapArr silu (lin w (tx ++ "linear_1") 1 D c.pooledDim pooled))
+  let a := lin w (te ++ "linear_2") 1 D D (Model.mapArr silu (lin w (te ++ "linear_1") 1 D 256 (timestepEmb t)))
+  let b := lin w (tx ++ "linear_2") 1 D D (Model.mapArr silu (lin w (tx ++ "linear_1") 1 D c.pooledDim pooled))
   ProofFormer.AD.addArr a b
 
 /-- The latent (`C × H × W`) as `(H/p · W/p)` embedded tokens, plus the position
@@ -272,7 +271,7 @@ def block (c : Config) (w : String → FloatArray) (i n m : Nat) (last : Bool) (
     FloatArray × FloatArray := Id.run do
   let D := c.dim
   let p := s!"transformer_blocks.{i}."
-  let sc := Bert.mapArr silu temb
+  let sc := Model.mapArr silu temb
   let mo := lin w (p ++ "norm1.linear") 1 (6 * D) D sc
   let nx := modulate n D x (chunk D 1 mo) (chunk D 0 mo)
   let (ne, mc) := if last then
@@ -289,7 +288,7 @@ def block (c : Config) (w : String → FloatArray) (i n m : Nat) (last : Bool) (
   let ax := lin w (a ++ "to_out.0") n D D (seg att 0 (n * D))
   let x := gated n D x (chunk D 2 mo) ax
   let ff (nm : String) (rows : Nat) (h : FloatArray) :=
-    lin w (nm ++ ".net.2") rows D (4 * D) (Bert.mapArr geluTanh (lin w (nm ++ ".net.0.proj") rows (4 * D) D h))
+    lin w (nm ++ ".net.2") rows D (4 * D) (Model.mapArr geluTanh (lin w (nm ++ ".net.0.proj") rows (4 * D) D h))
   let x := gated n D x (chunk D 5 mo) (ff (p ++ "ff") n (modulate n D x (chunk D 4 mo) (chunk D 3 mo)))
   if last then return (x, .empty)
   let ae := lin w (a ++ "to_add_out") m D D (seg att (n * D) ((n + m) * D))
@@ -312,7 +311,7 @@ def forward (c : Config) (w : String → FloatArray) (H W : Nat) (x : FloatArray
     let (h', e') := block c w i n m (i + 1 == c.nLayers) temb h e
     h := h'
     e := e'
-  let mo := lin w "norm_out.linear" 1 (2 * D) D (Bert.mapArr silu temb)
+  let mo := lin w "norm_out.linear" 1 (2 * D) D (Model.mapArr silu temb)
   let y := lin w "proj_out" n (c.patch * c.patch * c.outC) D (modulate n D h (chunk D 0 mo) (chunk D 1 mo))
   return unpatch c H W y
 
@@ -356,7 +355,7 @@ open Lean (Json)
 
 /-- A diffusers `SD3Transformer2DModel` `config.json` (no dual attention, no q/k norm). -/
 def config (j : Json) : Except String Config := do
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
+  let nat := HfJson.nat j
   if let .ok (.arr a) := j.getObjVal? "dual_attention_layers" then
     if a.size > 0 then throw "dual attention layers are not supported"
   if let .ok s := j.getObjVal? "qk_norm" then
@@ -368,9 +367,6 @@ def config (j : Json) : Except String Config := do
            jointDim := ← nat "joint_attention_dim", pooledDim := ← nat "pooled_projection_dim",
            posMax := ← nat "pos_embed_max_size" }
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 end LMProof.Dit

@@ -1,5 +1,7 @@
+import LMProof.HfJson
 import LMProof.Kernels
 import LMProof.Hf
+import LMProof.Compose
 
 /-!
 # Mixture of experts (Roadmap 6, A3)
@@ -179,6 +181,38 @@ theorem dispatch_eq_dense [Zero α] (add : V → V → V) (smul : α → V → V
         cases out[r]? <;> rfl
     rw [step, Option.map_map]
     rfl
+
+/-- A sparse layer of a network with state `X`: its routing, what each expert computes
+for each row, what the outputs are added to, and what the network does with the result. -/
+structure SparseLayer (X α V : Type) where
+  sel : X → Array (List (Nat × α))
+  expert : X → Nat → Nat → V
+  init : X → Array V
+  out : X → Array V → X
+
+/-- The layer as it is run: each expert once, on the rows routed to it. -/
+def SparseLayer.sparse [Zero α] (add : V → V → V) (smul : α → V → V) (E : Nat) {X : Type}
+    (l : SparseLayer X α V) (x : X) : X :=
+  l.out x (dispatch add smul E (l.sel x) (fun e rows => rows.map (l.expert x e)) (l.init x))
+
+/-- The layer as it is defined: every expert on every row, most with weight `0`. -/
+def SparseLayer.dense [Zero α] (add : V → V → V) (smul : α → V → V) (E : Nat) {X : Type}
+    (l : SparseLayer X α V) (x : X) : X :=
+  l.out x ((l.init x).mapIdx fun r v => denseRow add smul E (l.sel x) (l.expert x) r v)
+
+/-- **A whole network, of any depth, is the same function with dispatch as with the
+dense mixture.** -/
+theorem net_dispatch_eq_dense [Zero α] (add : V → V → V) (smul : α → V → V) (z : V)
+    (hadd : ∀ v, add v z = v) (hsmul : ∀ v, smul 0 v = z) (E : Nat) {X : Type}
+    (layers : List (SparseLayer X α V)) (x : X) :
+    Compose.stack (SparseLayer.sparse add smul E) layers x =
+      Compose.stack (SparseLayer.dense add smul E) layers x := by
+  refine Compose.stack_swap (fun _ => True) _ _ layers (fun l _ x _ => ⟨?_, trivial⟩) x trivial
+  unfold SparseLayer.sparse SparseLayer.dense
+  congr 1
+  apply Array.ext_getElem?
+  intro r
+  rw [dispatch_eq_dense add smul z hadd hsmul E _ (l.expert x) _ (fun _ _ => rfl), Array.getElem?_mapIdx]
 
 end Generic
 
@@ -360,22 +394,17 @@ open Lean (Json)
 
 /-- A `MixtralForCausalLM` `config.json`. -/
 def config (j : Json) : Except String Config := do
-  let arch ← (j.getObjVal? "architectures" >>= Json.getArr?)
-  if arch.toList.map (·.getStr?.toOption) != [some "MixtralForCausalLM"] then
-    throw "expected MixtralForCausalLM"
+  HfJson.expectArch j "MixtralForCausalLM"
   -- The attention and norms read as a Llama config does.
   let llama := j.setObjVal! "architectures" (Json.arr #["LlamaForCausalLM"])
   let base ← Hf.config llama
-  let nat (k : String) : Except String Nat := (j.getObjVal? k >>= Json.getNat?).mapError (s!"{k}: " ++ ·)
-  let coef := ((j.getObjVal? "router_aux_loss_coef" >>= Json.getNum?).toOption.map (·.toFloat)).getD 0.02
+  let nat := HfJson.nat j
+  let coef := HfJson.numD j "router_aux_loss_coef" 0.02
   if let .ok s := j.getObjVal? "sliding_window" then
     if !s.isNull then throw s!"sliding_window {s.compress} is not supported"
   return { base, experts := ← nat "num_local_experts", topK := ← nat "num_experts_per_tok",
            auxCoef := coef }
 
-def loadConfig (path : System.FilePath) : IO Config := do
-  match Json.parse (← IO.FS.readFile path) >>= config with
-  | .ok c => return c
-  | .error e => throw (IO.userError s!"{path}: {e}")
+def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
 
 end LMProof.Moe

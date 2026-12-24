@@ -1,15 +1,18 @@
 import LMProof.Bpe
 import LMProof.Safetensors
+import LMProof.Compose
 import LMProof.Model
 import LMProof.Train
 import LMProof.Unicode
 import LMProof.HfTokenizer
 import LMProof.Hf
 import LMProof.Decode
+import LMProof.CacheExact
 import LMProof.BpeCore
 import LMProof.Lora
 import LMProof.Check
 import LMProof.Eval
+import LMProof.EvalExact
 import LMProof.Ops
 import LMProof.BackendCheck
 import LMProof.Moe
@@ -33,3 +36,5 @@ import LMProof.FnoLower
 import LMProof.Egnn
 import LMProof.EgnnLower
 import LMProof.Evoformer
+import LMProof.EvoformerLower
+import LMProof.Tamev

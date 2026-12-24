@@ -1,0 +1,145 @@
+Speakers: Ravi (voice en-in-podcaster-7), Zoya (voice en-in-podcaster-10), Nikhil (voice en-in-storyteller-4), Lakshmi (voice en-in-training-1)
+Style instructions: Ravi is the host, a curious and friendly layman who enjoys being surprised. Zoya is brisk, practical and dry. Nikhil is quick, warm and loves explaining. Lakshmi is calm, precise and quietly amused.
+===== Cold open =====
+Ravi: Imagine you hire a cook. First day. You hand over a recipe and you say, make me this. And the cook doesn't light the stove. Doesn't touch a pan. The cook walks once around the kitchen, pointing at things and writing in a small notebook. Onions here. Heat there. Stir. Then closes the notebook and says, right, I've finished with you, thank you. From now on I'll only need this.
+Zoya: I've worked with that cook.
+Ravi: And for the rest of time, whenever you ask for dinner, the cook reads the notebook. Nobody ever looks at your recipe again. I'm Ravi. Tonight's cook is called JAX, and I'm told it's one of the two great kitchens of artificial intelligence. The other one lost a smoke alarm in our first episode.
+Ravi: Nikhil Rao is here, who proves things to a computer until it agrees.
+Nikhil: Or until I do.
+Ravi: Lakshmi Iyer, who asks what we mean.
+Lakshmi: Good evening. I've been thinking about notebooks all day.
+Ravi: And Zoya Khan, who trains models for a living, and is still not converted. Zoya, how was your week?
+Zoya: Busy. <short pause> I think it was busy. Ask me about JAX.
+===== Segment 1: Hello, once =====
+Ravi: What is JAX, then?
+Zoya: It looks like ordinary Python. It looks like the maths you'd write anyway. Multiply these two tables, add that one. You can run it a line at a time, like PyTorch. But nobody comes to JAX for that. You come because you can put one word on top of your function, jit, and it gets very fast.
+Ravi: And what does the word do?
+Zoya: It hires your cook. And here's how everybody finds out. You've got a function that doubles a number. You want to see what's going on, so inside it you add a line. Print hello. Then you call the function three times. How many hellos?
+Ravi: This feels like a trap. Three?
+Zoya: One.
+Ravi: Just the one?
+Zoya: The first call says hello. The second and third don't. They give you the right answer, doubled, perfectly correct, in total silence.
+Nikhil: Because the second and third calls never ran your function.
+Zoya: They ran the notebook. And hello isn't in the notebook. The notebook only has arithmetic in it.
+Ravi: So my function was only ever called once.
+Zoya: Once for that kind of input. If you give it a list of five numbers instead of a single one, that's a new shape, and it comes back and takes fresh notes. You get a second hello. Then silence again.
+Ravi: That's a little eerie.
+Zoya: It gets worse. Put a clock in it. A function that adds the current time to your number. Call it, wait a second and a half, call it again. We tried this today. Same time, both calls.
+Ravi: It stopped the clock?
+Zoya: It looked at the clock while it was taking notes, wrote down what it saw, and never looked up again.
+Lakshmi: So for that function it's always the moment it was first asked.
+Ravi: I know people like that.
+===== Segment 2: The stand-in =====
+Ravi: But how can it take notes on a recipe without cooking it? Doesn't it need the onions?
+Zoya: It sends in a stand-in. Instead of a real number, your function gets a sort of label. The label says, I'm one number, in ordinary precision, and I'm not telling you which. You multiply the label by two, and you get another label, and a line appears in the notebook. The first number times two.
+Nikhil: They call it a tracer. You think you're doing sums. You're actually leaving footprints.
+Ravi: And if my function wants to know what the number is?
+Zoya: Then you're in trouble. Say you write, if the number is bigger than zero, do this, otherwise do that. A very normal thing to write. JAX stops and gives you an error.
+Ravi: Why? It's a perfectly good question.
+Zoya: To whom? There's no number there. You've asked a label whether it's bigger than zero.
+Lakshmi: I find that admirable.
+Zoya: You wouldn't at two in the morning.
+Lakshmi: No, listen. The cook could have guessed. It could have taken one branch, written it down, and served you the wrong dinner forever after. Instead it says, I can't make a note of this without knowing something I don't know.
+Zoya: That's fair. There's a proper way to do it, where you write down both branches and choose later. Then the choice itself goes in the notebook.
+Ravi: So let me see. The print vanished. The clock froze. The question was refused. Three different kinds of trouble.
+Lakshmi: I think it's one kind. Notes taken once can stand in for a function only if the function would do the same thing every time. Same input, same answer, and nothing else happening on the side. A function that speaks, or looks at the clock, is doing something on the side.
+Nikhil: Programmers have a word for a function with nothing on the side. They call it pure.
+Zoya: And JAX's documentation asks for exactly that. It says, give me pure functions. It just can't always tell when you haven't.
+Lakshmi: So it's a promise again. In the first episode, the promise was that two kitchens make the same dish. Here you promise that your function has no secrets.
+===== Segment 3: Teaching a block to write =====
+Ravi: Nikhil, you're about to tell me that somebody has done all this in Lean.
+Nikhil: Somebody has done all this in Lean! The project's called jaxproof. But to explain it I need one thing from the inside of a language model. It's called a transformer block.
+Ravi: Gently.
+Nikhil: You have a row of words. Each word is a little list of numbers. A block does two things. First every word looks round at the others and decides who to listen to. That's attention. Then every word goes off by itself and thinks about what it heard. A language model is that same block, stacked up, many times over.
+Zoya: That's not bad at all.
+Nikhil: Now, how many different operations do you need to write one? In this version, seven. Multiply by a table of weights. Score each word against each other word. Turn the scores into shares that add up to one. Mix. Add. Add a constant. And replace anything negative by zero. Seven verbs, and the block is a short paragraph that uses them.
+Ravi: And you write that paragraph in Lean.
+Nikhil: You write it once. And here's the trick, and it's my favourite thing in the whole project. The paragraph doesn't say what the verbs do. It only says, whoever you are, you must know these seven verbs.
+Zoya: It's an interface.
+Nikhil: It's an interface. So you hand the paragraph to somebody who does arithmetic. Multiply means multiply. Out comes the answer. Then you hand the very same paragraph to somebody who takes notes. For that person, multiply means, write down the word multiply, and what it was applied to. Add means, write down add. And out comes a program.
+Ravi: Wait. The same paragraph?
+Nikhil: The same paragraph. Not a copy. Not a translation. One piece of text, performed twice.
+Ravi: Like a script. You can act it, or you can sit there and copy it out.
+Nikhil: <short pause> Yes. Exactly like a script.
+Lakshmi: And neither performer is cheating. They're both doing precisely what the script says. They only disagree about what a verb is for.
+Zoya: Then what do you do with the notes?
+Nikhil: The same thing JAX does. JAX writes its notes in a language called StableHLO, and passes them to a compiler called XLA. So the Lean version writes StableHLO as well, and passes it to the same compiler. A very small block comes out as twenty-seven operations. And there's no Python anywhere. Lean writes the text, and about two hundred and fifty lines of C carry it across to XLA.
+Zoya: And XLA can't tell the difference.
+Nikhil: XLA has no idea who wrote it.
+===== Segment 4: Do the notes mean what the block means? =====
+Zoya: All right. Here's my problem with every note-taker I've ever used. How do I know it wrote down the right thing?
+Nikhil: That's the question. That's the whole episode, really. In JAX itself, you test. Lots of people have tested it very hard for years, and it's excellent. Here you can do something else, because the notes are a thing you can hold in your hand.
+Ravi: What do you mean, a thing?
+Nikhil: In Lean the notebook is an object, like a number is an object. So I can write a second function that reads a notebook and says what it means. When you see the word add, add. When you see the word multiply, multiply. Call it the reader.
+Ravi: So now I've got a writer and a reader.
+Nikhil: And now remember the square. Two roads. You start with the block and some words. Road one. Just do the arithmetic. Road two. Take notes, then hand the notes to the reader. Do you end up in the same place?
+Lakshmi: And do you?
+Nikhil: Always. And I don't mean we tried it. It's a theorem. For a block of any width, for any number of words, whatever the weights are, reading the notes gives you exactly what the block gives you.
+Zoya: How long is the proof?
+Nikhil: About eighty lines.
+Zoya: For all sizes?
+Nikhil: For all sizes. Because you don't prove it about the block. You prove it about the seven verbs, one at a time. When the note-taker writes down mix, does the reader then mix? When it writes down add, does the reader add? Seven small squares. And the block is only those verbs, one after another, so the squares fit together edge to edge, and the big one comes free.
+Ravi: You check the verbs, and the paragraph looks after itself.
+Nikhil: And this one is proved for this one paragraph. But the same argument would work for any paragraph that only uses those verbs. Mathematicians have a name for a translation like that, one that respects how things are put together. But I promised Zoya I'd behave.
+Zoya: You did.
+Lakshmi: I'll only say what it buys us. Usually, to trust a translation, you need someone who can read both languages and has read the entire book. Here you need the dictionary to be right, and the grammar to be the same. And then the next book is hardly any work at all.
+===== Segment 5: Then what does the compiler do? =====
+Zoya: Now I'm going to be annoying.
+Ravi: We'd worry if you weren't.
+Zoya: You've got your notes. They're perfect. You hand them to XLA. And XLA is an enormous compiler that you didn't write, and you can't see inside it, and it rearranges everything. Your theorem stops at the door.
+Nikhil: It stops at the door. Yes.
+Zoya: And before the door, your notes have to be printed as text. Is the printing proved?
+Nikhil: No. The printing is tested as well.
+Zoya: So.
+Nikhil: So from there on, you test. You make up a block. Random widths, random weights. You run it on XLA, and you compare it with the reader. Five hundred of them, every time anyone changes the code. The worst disagreement is in about the sixteenth digit.
+Ravi: Why isn't it exactly the same, if everybody's being so careful?
+Zoya: Oh, I know this one. Computers can't add.
+Ravi: I beg your pardon?
+Zoya: Take nought point one, nought point two, nought point three. Add the first two, then the third. Then start again, and add the last two first. A computer gives you two different answers. The difference is right at the end, sixteen or seventeen digits along, but it's there.
+Ravi: That's outrageous.
+Zoya: Each step rounds a little, so the order matters. And XLA adds in whatever order is fastest.
+Nikhil: So the reader adds from left to right, and XLA adds however it likes, and they part company in the last digit. That isn't a bug. But it does mean you can't ask for equal. You have to ask for close.
+Lakshmi: And then somebody must decide how close is close.
+Nikhil: Somebody must. And that brings me to the bit I enjoy. How do you know your test would notice?
+Ravi: Notice what?
+Nikhil: If something were wrong. Five hundred green ticks. Perhaps the test is asleep.
+Ravi: You hold a match under the smoke alarm.
+Nikhil: You hold a match under the smoke alarm! So they broke it on purpose. One of the seven verbs is, replace negatives by zero. In the notes that's written as, take the maximum of this and zero. They made a printer that writes minimum instead of maximum. One word. The text is still perfectly good. XLA compiles it without a murmur.
+Zoya: Of course it does. It's a valid program. It's just a stupid one.
+Nikhil: And they ran the check on twenty-four blocks. It failed all twenty-four. And if one day it doesn't fail, the build stops, because then it's the alarm that's broken.
+Lakshmi: I'd like that in other walks of life.
+===== Segment 6: Learning, in one notebook =====
+Ravi: So far you've only run the block. Zoya, last time you said that models learn by walking backwards.
+Zoya: That's the other reason people love JAX. You write the road forwards, and it works out the road back. You ask for the gradient, and there it is.
+Nikhil: And notice when it does it. It works out the way back before it hands the notes to the compiler. XLA never learns that there was such a thing as learning. It gets one notebook, with the way there and the way back both written in it.
+Zoya: Is that in your version?
+Nikhil: It is, with an honest difference. Nobody taught the Lean version to work out the way back for itself. For this one block, it was written out by hand.
+Zoya: And proved?
+Nikhil: The forward half is proved. That what you get at the end is what the block means, that's the theorem again. That the backward half really is the way back is tested. There's an older program in the same family that works it out a different way, step by step, and they compare the two.
+Zoya: How well?
+Nikhil: Two hundred random blocks, and every one of them agrees to about fifteen digits. And then they let it learn. One whole step of training is one notebook. Forward, backward, adjust the weights. XLA compiles it once, and then you turn the handle four hundred times.
+Ravi: And does it learn?
+Nikhil: The error goes from a bit over two down to about two hundredths. And the other program, the one that does everything the slow way, comes down the same slope beside it. All the way down, the two errors never differ by more than the last digit or so.
+Zoya: The weights won't match as well as that.
+Nikhil: They don't. Why did you say that?
+Zoya: Because every step feeds the next. A last-digit difference on Monday is a bigger difference by Friday.
+Nikhil: After four hundred steps the weights still agree to about thirteen digits. The errors match better than the weights do.
+Zoya: That smells right. That's what a real training run does. <short pause> I was hoping to catch you there.
+Ravi: And is this toy only for the big computers?
+Nikhil: It runs on a Mac. Apple has its own plug for the same socket. But Apple's graphics chip doesn't do the long numbers at all, so everything's squeezed into about seven digits. The block agrees to about seven digits. Which is as well as it possibly could.
+===== Segment 7: Two squares and an edge =====
+Ravi: Let me say it back. JAX watches your function once and keeps the notes. That's fine, as long as your function has nothing up its sleeve. In Lean you write the block once and perform it two ways. One does the sums, one takes the notes. And there's a proof that the notes, read back, mean the block.
+Nikhil: Beautiful.
+Ravi: And then it goes through a door, and after the door we test.
+Zoya: And you hold a match under the alarm. I liked that.
+Lakshmi: May I point at something? In our first episode there were two kitchens, and no recipe either of them had agreed to. When they differed, we couldn't say who was wrong. Tonight we have a sentence that both sides are compared with. What the block means. That sentence isn't fast. Nobody would run it for a living. It's there so that everyone else has something to be faithful to.
+Nikhil: And it's an edge you can glue to. We've got a square with JAX on one side and the meaning on the other. Suppose somebody comes along with a completely different way of running the block. They don't have to compare themselves with JAX. They compare themselves with the meaning. And the moment that square closes, they agree with JAX as well, and nobody ever had to put the two side by side.
+Zoya: Is somebody coming along?
+Nikhil: Next time. In JAX, you hand over your notes and the compiler decides how to use the hardware. There's another tool where you decide. Every tile, every address, by hand. It's called Triton.
+Zoya: Oh, I've written Triton.
+Ravi: Did you enjoy it?
+Zoya: I enjoyed having written it.
+Lakshmi: One thought to go home with. We began by laughing at a function that says hello only once. But I'm not sure that it's the function that's strange. It was asked to speak a single time, somebody wrote down what mattered, and ever since then it has been performed perfectly without being there.
+Ravi: <short pause> That's given me a slight chill, and I don't know why.
+Zoya: Is there a window open?
+Ravi: I don't believe there is a window. <short pause> The paper behind tonight's show is called jaxproof, and it's on the ettuge site. Thanks to Zoya, Nikhil and Lakshmi. I'm Ravi. Good night. I'll say it only once.

@@ -1,4 +1,4 @@
-import LMProof.Evoformer
+import LMProof.EvoformerLower
 import LMProof.Check
 import LMProof.Safetensors
 import LMProof.BackendCheck
@@ -15,6 +15,8 @@ block is missing.
 2. **Relabelling the residues in Float**: the residues listed in another
    order give the same states, reordered (to rounding: the proof is over a
    ring).
+3. **The lowering**: `Lower.blockEvo` on the reference instances is
+   `Evoformer.block`, bit for bit.
 -/
 
 open LMProof LMProof.Check LMProof.Evoformer
@@ -38,14 +40,9 @@ def main : IO UInt32 := do
     IO.println "ESMFold's trunk block: skipped (run scripts/fetch-esmfold.sh to fetch it)"
     return 0
   let c := esmfold
-  let file ← Safetensors.load path
-  for (nm, shape) in c.specs do
-    match file.get? nm with
-    | some t => if t.shape != shape then throw (IO.userError s!"{nm}: shape {t.shape}, expected {shape}")
-    | none => throw (IO.userError s!"missing {nm}")
-  let w := fun nm => ((file.get? nm).map (·.data)).getD .empty
+  let w ← Safetensors.loadWeights path c.specs
   let fx ← Safetensors.load "test/evoformer.safetensors"
-  let get := fun k => ((fx.get? k).map (·.data)).getD .empty
+  let get := fx.data
   let n := 10
   let mut failures := 0
   let t0 ← IO.monoMsNow
@@ -62,5 +59,10 @@ def main : IO UInt32 := do
   let pZ := relDiff z3 (reorderPairs perm c.pairDim z2)
   IO.println s!"relabelling the residues: the block on reordered states vs the reordered block: residue state {sci pS}, pair state {sci pZ} (relative)"
   if !(pS < 1e-12 && pZ < 1e-12) then IO.println "FAIL: relabelling"; failures := failures + 1
+  -- 3: the lowering on the reference instances.
+  let (s4, z4) := Lower.referenceEvoBlock c w n (get "s") (get "z")
+  let exact := sameArr s4 s2 && sameArr z4 z2
+  IO.println s!"the lowering (Lower.blockEvo) on the reference instances vs Evoformer.block, bit for bit: {exact}"
+  if !exact then IO.println "FAIL: the lowering"; failures := failures + 1
   if failures == 0 then IO.println "all Evoformer checks pass" else IO.println s!"{failures} failures"
   return if failures == 0 then 0 else 1

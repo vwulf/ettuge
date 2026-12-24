@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import LeanCheckpoint.Source
+import LeanCheckpoint.Paper
 
 /-!
 # The report
@@ -36,6 +37,19 @@ structure SignOff where
   note : String
 deriving ToJson, FromJson, Inhabited
 
+/-- A declaration's mathematics: from LeanTeX, a theorem's statement or a
+definition's equations as LaTeX; and, when `--paper` names a paper that links to
+the declaration, the paper's own statement of it. -/
+structure MathItem where
+  name : String
+  tex : String
+  /-- `theorem`, `def`, … -/
+  kind : String := ""
+  module : String := ""
+  line : Nat := 0
+  paper : Option Paper.Entry := none
+deriving ToJson, FromJson, Inhabited
+
 structure Checkpoint where
   id : String
   title : String
@@ -51,6 +65,10 @@ structure Checkpoint where
   signoff : Option SignOff
   /-- `signed-off`, `flagged`, `changed` (signed off at another hash) or `open`. -/
   review : String
+  /-- The names the checkpoint declares or inspects, as written. -/
+  names : Array String := #[]
+  /-- Their mathematics, where LeanTeX could render it. -/
+  math : Array MathItem := #[]
 deriving ToJson, FromJson, Inhabited
 
 structure FileReport where
@@ -68,6 +86,8 @@ structure FileReport where
   outside : Array Msg
   /-- `lake lean` failed before elaborating (an import did not build). -/
   buildError : String
+  /-- Why there is no mathematics, if there is none (LeanTeX not in the workspace, …). -/
+  mathNote : String := ""
 deriving ToJson, FromJson, Inhabited
 
 structure Report where
@@ -77,6 +97,8 @@ structure Report where
   generated : String
   artifact : String
   files : Array FileReport
+  /-- The papers' `\newcommand`s, for KaTeX: `\name` ↦ body. -/
+  macros : Array (String × String) := #[]
 deriving ToJson, FromJson, Inhabited
 
 /-- `owner/name` from a GitHub remote URL (https, ssh or a proxy that keeps the path). -/
@@ -128,6 +150,7 @@ def fileReport (module path source : String) (msgs : Array Msg)
     cps := cps.push {
       id := r.id, title := r.title, note := r.note, docLine := r.docLine
       codeStart := r.codeStart, codeEnd := r.codeEnd, messages := inside
+      names := mentionedNames (lines.extract (r.codeStart - 1) r.codeEnd)
       result := if buildError.isEmpty then resultOf inside else "fail", hash := h, signoff := so, review := reviewOf h so }
   let outside := msgs.filter fun m => !rs.any fun r => r.docLine ≤ m.line && m.line ≤ max r.codeEnd r.docLine
   let imps := imports lines

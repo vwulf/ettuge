@@ -1,0 +1,43 @@
+name: Ledger — every proof and test it names exists
+
+# Each Lean package has a file of claims, whose proofs its own build checks. This
+# joins them (src/main/lean/ledger): the tests they name are run by a workflow, every
+# result of the papers is listed, and the page is current.
+
+on:
+  push:
+    branches: ["master"]
+    paths: &paths
+      - "src/main/lean/**"
+      - "src/main/tex/**"
+      - "src/main/md/pl/lean-ledger.md"
+      - ".github/workflows/**"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/ledger
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Check the ledger and its page
+        working-directory: src/main/lean/ledger
+        run: |
+          lake build
+          lake exe ledger check

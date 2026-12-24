@@ -1,0 +1,890 @@
+{
+ "url": "https://drive.google.com/file/d/1pBWznj8kysHSABIH52nVAko9_i4C1FRC/view",
+ "chapters": [
+  {
+   "title": "Chapter 1. Preliminaries",
+   "start": 11,
+   "end": 28,
+   "sections": [
+    {
+     "title": "1.1. Tensors and restriction",
+     "start": 11,
+     "end": 13,
+     "summary": "Tensors on a finite set of sites, restriction by local maps, direct sums and products, unit tensors, rank and cut rank, with the basic rules.",
+     "terms": [
+      "restriction",
+      "unit tensor",
+      "cut rank",
+      "flattening"
+     ]
+    },
+    {
+     "title": "1.2. Hypergraph tensors",
+     "start": 13,
+     "end": 15,
+     "summary": "Tensors made of indices shared along the edges of a hypergraph, their cut ranks as products over crossing edges, and restriction along trees.",
+     "terms": [
+      "hypergraph tensor",
+      "wire",
+      "identity blocks",
+      "tree"
+     ]
+    },
+    {
+     "title": "1.3. Spectral points and costs",
+     "start": 15,
+     "end": 19,
+     "summary": "Mean width, spectral points and systems of compatible costs, with transport of a leg along a wire and suprema over families of systems.",
+     "terms": [
+      "mean width",
+      "spectral point",
+      "compatible costs",
+      "transport",
+      "supremum of costs"
+     ]
+    },
+    {
+     "title": "1.4. Approximation with two errors and modular comparison",
+     "start": 19,
+     "end": 22,
+     "summary": "The decomposition Y = Z + G + L and the bound on cut ranks of Z (Theorem 1.25), proved here. Then modular comparison, its duality with modular spectral points, and the existence of costs on the line.",
+     "terms": [
+      "two-error approximation",
+      "Theorem 1.25",
+      "modular comparison",
+      "spectral comparison",
+      "line"
+     ]
+    },
+    {
+     "title": "1.5. Spectral spaces",
+     "start": 23,
+     "end": 25,
+     "summary": "Metric spaces whose distance comes from compatible costs, their ultralimits, convexity of cost along geodesics, and embedding in complete uniquely geodesic spaces.",
+     "terms": [
+      "modular spectral space",
+      "ultralimit",
+      "division point",
+      "joint convexity",
+      "completion"
+     ]
+    },
+    {
+     "title": "1.6. Curvature",
+     "start": 25,
+     "end": 26,
+     "summary": "Geodesic spectral spaces over \u211a have nonpositive curvature (Theorem 1.43), with the comparison inequalities and barycentres used later.",
+     "terms": [
+      "CAT(0)",
+      "triangle comparison",
+      "barycentre"
+     ]
+    }
+   ],
+   "summary": "Recalls everything needed from Volume I, so the book can be read alone by a reader who accepts the quoted results. The one estimate the final contradiction turns on, the rank bound for two errors, is proved again in full."
+  },
+  {
+   "title": "Chapter 2. Squares and costs on a line",
+   "start": 29,
+   "end": 38,
+   "sections": [
+    {
+     "title": "2.1. Flat triangles",
+     "start": 29,
+     "end": 31,
+     "summary": "When one comparison inequality in a CAT(0) space is an equality, the whole triangle is flat and Euclidean.",
+     "terms": [
+      "flat triangle lemma",
+      "comparison angle",
+      "equality case",
+      "convex hull"
+     ]
+    },
+    {
+     "title": "2.2. Parallel lines",
+     "start": 31,
+     "end": 32,
+     "summary": "Lines that stay a bounded distance apart span flat strips, and all lines parallel to a given one form a product with \u211d. Used later when long routing columns become parallel in a limit.",
+     "terms": [
+      "flat strip theorem",
+      "product decomposition",
+      "parallel geodesics",
+      "Bridson\u2013Haefliger"
+     ]
+    },
+    {
+     "title": "2.3. Squares in modular spectral spaces",
+     "start": 33,
+     "end": 35,
+     "summary": "Four points with a rectangle's six distances extend to a full flat rectangle, and magnifying a square about its centre gives a plane. So either there is a modular plane, or every modular spectral space misses the unit square by at least a fixed \u03b7 (Proposition 2.5).",
+     "terms": [
+      "square exclusion",
+      "rectangle extension",
+      "magnification",
+      "pointed ultralimit",
+      "Proposition 2.5"
+     ]
+    },
+    {
+     "title": "2.4. Costs on the Euclidean line",
+     "start": 35,
+     "end": 37,
+     "summary": "On the line, where modular costs exist unconditionally, every shared index costs the spread of its sites, costs are translation invariant, and on two sites the cost is distance times log rank.",
+     "terms": [
+      "supremum on the line P\u2081",
+      "translation invariance",
+      "homogenisation",
+      "weighted width"
+     ]
+    }
+   ],
+   "summary": "Reduces building a whole plane to realising the six distances of one unit square as closely as we like. If that is impossible there is a fixed gap, square exclusion, which drives everything after."
+  },
+  {
+   "title": "Chapter 3. Compression on the line",
+   "start": 39,
+   "end": 110,
+   "sections": [
+    {
+     "title": "3.1. A lower bound for the rank",
+     "start": 40,
+     "end": 41,
+     "summary": "Sets the target. On E bits, a two-error approximation C of the identity costs at least 2E \u2212 o(E) unless its denominators are enormous, while the rest of the book shows that square exclusion would give one costing (2 \u2212 c)E (Theorem 3.2).",
+     "terms": [
+      "rail identity",
+      "Lemma 3.1",
+      "Theorem 3.2",
+      "proof by contradiction"
+     ]
+    },
+    {
+     "title": "3.2. Trivalent networks and replication",
+     "start": 41,
+     "end": 45,
+     "summary": "Defines networks of small tables, elementary factors of size V = 2^h and their many copies, and replication by lanes. States the acceleration theorem, which brings the size per pin from h^A down to h^\u03b5 (Theorem 3.8).",
+     "terms": [
+      "trivalent network",
+      "pins",
+      "elementary factor",
+      "replicated network",
+      "lanes",
+      "acceleration theorem"
+     ]
+    },
+    {
+     "title": "3.3. Substitution of wires",
+     "start": 46,
+     "end": 51,
+     "summary": "How to swap one bundle of wires for another. If the demand never costs more than the best supply at any modular spectral point, templates realise the swap in bulk, with controlled digits and errors.",
+     "terms": [
+      "wire templates",
+      "motifs",
+      "demand and supply",
+      "digit expansion"
+     ]
+    },
+    {
+     "title": "3.4. Energies of width vectors",
+     "start": 51,
+     "end": 57,
+     "summary": "Measures a network by the weighted sum of squared widths. A quadratic distance inequality with constant J gives a substitution that multiplies the energy by about J, so J < 2 is what is needed.",
+     "terms": [
+      "energy",
+      "width vector",
+      "quadratic inequality",
+      "minimax net",
+      "rounding"
+     ]
+    },
+    {
+     "title": "3.5. An inequality for six points",
+     "start": 57,
+     "end": 59,
+     "summary": "An inequality between distances of six points in a CAT(0) space gives J = 31/16. This is the improvement over the triangle inequality, which gives exactly 2.",
+     "terms": [
+      "six-point inequality",
+      "CAT(0)",
+      "energy factor 31/16"
+     ]
+    },
+    {
+     "title": "3.6. A Poincar\u00e9 inequality on Grassmannians",
+     "start": 59,
+     "end": 62,
+     "summary": "First use of square exclusion. For maps from a Grassmannian over \ud835\udd3d\u2082 into a modular spectral space, average squared distances are controlled by adjacent subspaces with a constant strictly better than the one a flat square would allow (Lemma 3.30).",
+     "terms": [
+      "Poincar\u00e9 inequality",
+      "Grassmannian",
+      "quadrilateral inequality",
+      "nonlinear spectral gap"
+     ]
+    },
+    {
+     "title": "3.7. Sparse stochastic matrices with small Poincar\u00e9 constant",
+     "start": 63,
+     "end": 66,
+     "summary": "Random linear maps turn that gain into sparse stochastic matrices whose Poincar\u00e9 constant grows more slowly than their size.",
+     "terms": [
+      "stochastic matrix",
+      "sparsification",
+      "random linear map",
+      "tensor powers"
+     ]
+    },
+    {
+     "title": "3.8. Port graphs",
+     "start": 66,
+     "end": 69,
+     "summary": "A replacement product with a fixed inner graph yields graphs of bounded degree that satisfy a Poincar\u00e9 inequality for all maps into modular spectral spaces (Theorem 3.36): expanders relative to these spaces, available only under the contradiction hypothesis.",
+     "terms": [
+      "port graph",
+      "zig-zag and replacement product",
+      "Mendel\u2013Naor",
+      "expanders",
+      "Reingold\u2013Vadhan\u2013Wigderson"
+     ]
+    },
+    {
+     "title": "3.9. Packing a wire network",
+     "start": 69,
+     "end": 73,
+     "summary": "Packs six-point configurations into a wire network so that each of the two groupings acts in all copies at once, even at shared vertices. No square exclusion here.",
+     "terms": [
+      "wire network",
+      "bases and lanes",
+      "packing",
+      "position maps"
+     ]
+    },
+    {
+     "title": "3.10. Reducing the energy and restoring the degree",
+     "start": 73,
+     "end": 81,
+     "summary": "A packing step lowers the energy but raises the degree; a restoring step with a port graph brings the degree back at bounded cost. Several of the first pay for one of the second, giving a compression cycle (Theorem 3.48).",
+     "terms": [
+      "packing step",
+      "restoring step",
+      "compression cycle",
+      "degree sequence"
+     ]
+    },
+    {
+     "title": "3.11. Loads and changes of coordinates",
+     "start": 81,
+     "end": 86,
+     "summary": "The error terms are only safe if no few configurations carry most of the load. Random affine changes of the lane coordinates spread the load evenly between groups.",
+     "terms": [
+      "load",
+      "histogram",
+      "affine maps",
+      "groups and slices"
+     ]
+    },
+    {
+     "title": "3.12. Regrouping and the decrease in load",
+     "start": 86,
+     "end": 93,
+     "summary": "Groups are sized to the load at each base, with influence decaying over graph distance, and one round then halves a bound on the total load (Theorem 3.55).",
+     "terms": [
+      "regrouping",
+      "load halving",
+      "potential",
+      "graph distance"
+     ]
+    },
+    {
+     "title": "3.13. The tables after a substitution",
+     "start": 93,
+     "end": 95,
+     "summary": "Entrywise errors can blow up when wires are contracted, so the expansion is rewritten in exact digits and the new tables are followed through each step.",
+     "terms": [
+      "digit expansion",
+      "contraction error",
+      "table images"
+     ]
+    },
+    {
+     "title": "3.14. Error estimates for one substitution",
+     "start": 95,
+     "end": 98,
+     "summary": "Bounds the entries and row sums of the new tables after one substitution, so that the number of terms stays countable.",
+     "terms": [
+      "row bound",
+      "integral tables",
+      "substitution error"
+     ]
+    },
+    {
+     "title": "3.15. Compression of a replicated network",
+     "start": 98,
+     "end": 105,
+     "summary": "Iterates the rounds: a replicated network equals a dyadic sum of compressed networks plus a small and a divisible error (Theorem 3.61).",
+     "terms": [
+      "compression theorem",
+      "rounds",
+      "dyadic sum",
+      "Theorem 3.61"
+     ]
+    }
+   ],
+   "summary": "The analytical core: assuming square exclusion, a network of wires on the line can be replaced, up to two errors, by a dyadic sum of networks carrying far fewer bits."
+  },
+  {
+   "title": "Chapter 4. Computing the compressed network",
+   "start": 111,
+   "end": 190,
+   "sections": [
+    {
+     "title": "4.1. Compaction and sorting",
+     "start": 111,
+     "end": 116,
+     "summary": "Two list operations that recur: compaction, moving marked items together through a sparse network, and sorting long lists with sorters of short length.",
+     "terms": [
+      "compaction",
+      "sorting scheme",
+      "columnsort",
+      "Leighton"
+     ]
+    },
+    {
+     "title": "4.2. Computations in networks",
+     "start": 116,
+     "end": 119,
+     "summary": "Defines a random-access machine that can guess words and carries a sign; the value of a computation is the signed count of its accepting runs. Every run has to be counted exactly once, or cancellations fail.",
+     "terms": [
+      "signed random-access machine",
+      "accepting runs",
+      "word length",
+      "unique counting"
+     ]
+    },
+    {
+     "title": "4.3. Verifying a run",
+     "start": 119,
+     "end": 122,
+     "summary": "A Boolean circuit becomes a network of three-index tables with one path per input, and a run is verified by sorting its memory accesses by address and time.",
+     "terms": [
+      "circuit to network",
+      "memory consistency",
+      "trace sorting"
+     ]
+    },
+    {
+     "title": "4.4. Two implementations of sorting",
+     "start": 123,
+     "end": 127,
+     "summary": "Batcher's bitonic sorter gives fully explicit sorting, while tagged permutation tensors make sorting a call to an external permutation with long addresses.",
+     "terms": [
+      "bitonic sort",
+      "tagged permutation tensor",
+      "address",
+      "tag network"
+     ]
+    },
+    {
+     "title": "4.5. Routines and plans",
+     "start": 127,
+     "end": 132,
+     "summary": "Subprograms are made clean, returning the same state whatever they guessed, so that their values multiply. A plan divides a computation into tasks that exchange messages.",
+     "terms": [
+      "clean routine",
+      "plan of tasks",
+      "dictionary",
+      "free memory"
+     ]
+    },
+    {
+     "title": "4.6. Simulating short words by long words",
+     "start": 132,
+     "end": 139,
+     "summary": "Packs many short-word steps into one long word and checks pairs of packets from a precomputed table, which avoids losing a factor h.",
+     "terms": [
+      "packets",
+      "table lookup",
+      "word simulation"
+     ]
+    },
+    {
+     "title": "4.7. Direct simulation",
+     "start": 139,
+     "end": 141,
+     "summary": "Where a polynomial loss is affordable, long words and arbitrary code are simulated step by step.",
+     "terms": [
+      "direct simulation",
+      "polynomial overhead"
+     ]
+    },
+    {
+     "title": "4.8. Evaluating the compressed network by plans",
+     "start": 142,
+     "end": 146,
+     "summary": "The main statement of the chapter (Theorem 4.31): each compressed network is a sum, over a short global report and local reports, of plans with bounded work and message length, independently in each component.",
+     "terms": [
+      "masked network",
+      "global report",
+      "local report",
+      "Theorem 4.31"
+     ]
+    },
+    {
+     "title": "4.9. Indexing the terms of the expansion",
+     "start": 146,
+     "end": 152,
+     "summary": "Fixes tie-breaking so that recorded histograms and digits determine every choice, giving each term of the expansion one history.",
+     "terms": [
+      "layout",
+      "history",
+      "canonical choices",
+      "decisions"
+     ]
+    },
+    {
+     "title": "4.10. A recursive description of the tables",
+     "start": 152,
+     "end": 161,
+     "summary": "Each table entry has a record that can be checked against boundedly many others, so correctness is a local condition.",
+     "terms": [
+      "position record",
+      "view",
+      "local checking",
+      "backward and forward patterns"
+     ]
+    },
+    {
+     "title": "4.11. Plans of tasks",
+     "start": 161,
+     "end": 168,
+     "summary": "Builds the tasks that check records and reported sums, with one sign and one count for each nonzero term.",
+     "terms": [
+      "prescription",
+      "messages",
+      "task code"
+     ]
+    },
+    {
+     "title": "4.12. Global and local reports",
+     "start": 168,
+     "end": 175,
+     "summary": "Splits the data into what all components must agree on and what each can choose freely, which gives the product structure of the theorem.",
+     "terms": [
+      "global report",
+      "fibre",
+      "independence of components"
+     ]
+    },
+    {
+     "title": "4.13. Stages of compression",
+     "start": 176,
+     "end": 178,
+     "summary": "A stage packages many components into identical modules that differ only in the settings of extra pins; a rearrangeable network connects them.",
+     "terms": [
+      "stage",
+      "module",
+      "control pins",
+      "Bene\u0161 network"
+     ]
+    },
+    {
+     "title": "4.14. Compression of a trivalent stage",
+     "start": 178,
+     "end": 187,
+     "summary": "Divides components among modules so that one bound on message length fits all, and compresses a trivalent stage into a new one that calls tagged permutations.",
+     "terms": [
+      "cyclic allocation",
+      "message length",
+      "stage compression"
+     ]
+    }
+   ],
+   "summary": "After compression the tables are too large to write down, so this chapter gives short programs that compute any entry on demand, and arranges for each computation to be checked by a small network."
+  },
+  {
+   "title": "Chapter 5. Routing a permutation",
+   "start": 191,
+   "end": 292,
+   "sections": [
+    {
+     "title": "5.1. Tagged permutations and routing stages",
+     "start": 191,
+     "end": 196,
+     "summary": "Routes any permutation through a fixed number of stages of crossbars, each handling only about 2^(tg) positions. Joining steps into chains gives extra links that will later be tested against the geometry.",
+     "terms": [
+      "crossbar",
+      "routing structure",
+      "chains",
+      "tiles",
+      "edge colouring"
+     ]
+    },
+    {
+     "title": "5.2. Local realisability by modular pseudometrics",
+     "start": 197,
+     "end": 201,
+     "summary": "Asks which distances between positions a modular spectral space can realise, locally in a ball. Each position is a column with a centre and two far ends, and the excess measures how far proposed distances overshoot.",
+     "terms": [
+      "modular pseudometric",
+      "core graph",
+      "demand pairs",
+      "discrepancy",
+      "excess"
+     ]
+    },
+    {
+     "title": "5.3. Rigidity of long columns",
+     "start": 201,
+     "end": 205,
+     "summary": "Without a modular plane, long columns with small error must be almost translates of one line, since two parallel lines at positive distance would span a flat square. This is the local flattening argument (Lemma 5.13).",
+     "terms": [
+      "local flattening",
+      "parallel lines",
+      "ultralimit",
+      "rigidity"
+     ]
+    },
+    {
+     "title": "5.4. Reducing the distances by probes",
+     "start": 205,
+     "end": 208,
+     "summary": "On a single line, displacements in one direction along a chain must add up, contradicting the short link across it. Adding a few probe links therefore lowers the achievable distances (Theorem 5.15).",
+     "terms": [
+      "probes",
+      "marked tiles",
+      "greedy selection",
+      "Theorem 5.15"
+     ]
+    },
+    {
+     "title": "5.5. Subroutines and colour strings",
+     "start": 209,
+     "end": 213,
+     "summary": "Turns the routing into programs: maps computed with advice, graph tests, and an edge colouring computed by short colour strings.",
+     "terms": [
+      "subroutine with advice",
+      "colour strings",
+      "edge colouring"
+     ]
+    },
+    {
+     "title": "5.6. Computing the routing and the probe selection",
+     "start": 213,
+     "end": 218,
+     "summary": "The routing and the greedy choice of probes are computed from the permutation by an explicit program, without ever computing a pseudometric (Proposition 5.25).",
+     "terms": [
+      "greedy chains",
+      "machine encoding",
+      "probe selection"
+     ]
+    },
+    {
+     "title": "5.7. Duality and local substitution rules",
+     "start": 219,
+     "end": 224,
+     "summary": "A minimax argument turns the failure of distances into lists of local rules for replacing data wires by cheaper combinations with catalyst wires.",
+     "terms": [
+      "linear programming duality",
+      "substitution rule",
+      "ball class",
+      "catalyst"
+     ]
+    },
+    {
+     "title": "5.8. Powers of templates and truncation",
+     "start": 224,
+     "end": 229,
+     "summary": "Applies a rule to many copies and groups the outcomes by histogram instead of by order, truncating terms that are too small or too divisible.",
+     "terms": [
+      "template powers",
+      "histograms",
+      "truncation",
+      "expansion forest"
+     ]
+    },
+    {
+     "title": "5.9. Routing terms and allocations",
+     "start": 229,
+     "end": 233,
+     "summary": "Bookkeeping for a partly rewritten permutation: which links carry how many bits, and how much of the demand is still active.",
+     "terms": [
+      "allocation",
+      "routing term",
+      "parameter set",
+      "active demand"
+     ]
+    },
+    {
+     "title": "5.10. Rounds and the expansion tree",
+     "start": 233,
+     "end": 238,
+     "summary": "Each round applies rules on many disjoint balls; when too few are available, probes are added instead. The rounds form an expansion tree.",
+     "terms": [
+      "rounds",
+      "expansion tree",
+      "reductions"
+     ]
+    },
+    {
+     "title": "5.11. Adding probes",
+     "start": 238,
+     "end": 241,
+     "summary": "A probe costs something even when empty. Temporarily halving the active demand and restoring it gradually makes a potential function decrease anyway.",
+     "terms": [
+      "probe installation",
+      "potential function",
+      "scale parameter"
+     ]
+    },
+    {
+     "title": "5.12. Expansion for a fixed permutation",
+     "start": 241,
+     "end": 245,
+     "summary": "Combines the steps: for one permutation, a bounded number of rounds leaves total length about 10 times the data volume, down from N stages' worth, plus catalyst wires (Proposition 5.43).",
+     "terms": [
+      "single-permutation expansion",
+      "length bound",
+      "depth of the tree"
+     ]
+    },
+    {
+     "title": "5.13. Grouping the terms by data vectors",
+     "start": 245,
+     "end": 251,
+     "summary": "Groups the leaves for all permutations by data vectors, so that one network with many settings can serve every address list, with each leaf counted once.",
+     "terms": [
+      "cell tensor",
+      "link family",
+      "batches",
+      "data vector"
+     ]
+    },
+    {
+     "title": "5.14. A switching network for the transports",
+     "start": 251,
+     "end": 255,
+     "summary": "A deterministic switching network carries bits over whichever links a leaf uses, and is defined even for settings that never occur.",
+     "terms": [
+      "switching network",
+      "deterministic network",
+      "transports"
+     ]
+    },
+    {
+     "title": "5.15. Sorting with calls of small address length",
+     "start": 255,
+     "end": 263,
+     "summary": "Sorts memory accesses digit by digit with very short addresses, packing many records with the same digit into one word.",
+     "terms": [
+      "stable radix sort",
+      "call volume",
+      "tag network composition"
+     ]
+    },
+    {
+     "title": "5.16. The local maps as string operations",
+     "start": 263,
+     "end": 269,
+     "summary": "Describes the local linear maps as scripts of cutting, copying and joining strings, with positions fixed by the histograms alone.",
+     "terms": [
+      "scripts",
+      "slots and stacks",
+      "substrings"
+     ]
+    },
+    {
+     "title": "5.17. Circuits for the local maps",
+     "start": 269,
+     "end": 273,
+     "summary": "Compiles the scripts to Boolean circuits of nearly linear size with exactly one accepting path per term.",
+     "terms": [
+      "circuit size",
+      "segment extraction",
+      "unique decoding"
+     ]
+    },
+    {
+     "title": "5.18. Computing the settings",
+     "start": 274,
+     "end": 281,
+     "summary": "A program recovers every switch setting and script from the permutation and the histograms (Proposition 5.72).",
+     "terms": [
+      "settings",
+      "descriptors",
+      "computation of leaves"
+     ]
+    },
+    {
+     "title": "5.19. Reducing the address length once",
+     "start": 281,
+     "end": 289,
+     "summary": "Assembles the chapter into one reduction, Lemma 5.73: calls with g-bit addresses become a dyadic sum of networks calling shorter addresses, with controlled volume and a saving on the catalyst wires.",
+     "terms": [
+      "address reduction",
+      "active flags",
+      "descriptor length",
+      "Lemma 5.73"
+     ]
+    }
+   ],
+   "summary": "The second use of square exclusion: permuting 2^g words needs g-bit addresses, and this chapter rewrites such a permutation as a dyadic sum of networks whose permutations have shorter addresses."
+  },
+  {
+   "title": "Chapter 6. The modular plane",
+   "start": 293,
+   "end": 355,
+   "sections": [
+    {
+     "title": "6.1. Iterating the reduction of the address length",
+     "start": 293,
+     "end": 295,
+     "summary": "Plans one pass (Lemma 6.2): compress a stage, then shorten its addresses step by step until no permutation calls are left, ending with a smaller trivalent network.",
+     "terms": [
+      "one iteration",
+      "descent",
+      "stage"
+     ]
+    },
+    {
+     "title": "6.2. Compaction of active calls",
+     "start": 295,
+     "end": 297,
+     "summary": "Most calls are idle in any given term. Active ones are compacted into few large calls so that volume does not accumulate.",
+     "terms": [
+      "switchable call",
+      "idle assignment",
+      "compaction"
+     ]
+    },
+    {
+     "title": "6.3. The splice of catalyst rails",
+     "start": 297,
+     "end": 300,
+     "summary": "Transfers the saving made on catalyst wires to the outer wires, by weaving catalyst rails into the old rails in a cyclic pattern on the line.",
+     "terms": [
+      "splice",
+      "catalyst rails",
+      "grid construction",
+      "cyclic assignment"
+     ]
+    },
+    {
+     "title": "6.4. Address lengths and volume bounds",
+     "start": 300,
+     "end": 302,
+     "summary": "Fixes the sequence of address lengths and the budget at each level, so that the saving stays proportional to the number of rails.",
+     "terms": [
+      "address sequence",
+      "volume bounds",
+      "stopping index"
+     ]
+    },
+    {
+     "title": "6.5. One level of the descent",
+     "start": 302,
+     "end": 309,
+     "summary": "Terms with a large positive exponent go into the divisible error and those with a very negative one into the small error, so only a middle range is routed. One level is then carried out.",
+     "terms": [
+      "truncation by exponent",
+      "one level",
+      "error split"
+     ]
+    },
+    {
+     "title": "6.6. A rearrangeable network",
+     "start": 309,
+     "end": 311,
+     "summary": "Bene\u0161's network realises all the rearrangements needed by settings of a single fixed network with lanes.",
+     "terms": [
+      "Bene\u0161 network",
+      "lanes",
+      "control settings"
+     ]
+    },
+    {
+     "title": "6.7. The iterated descent",
+     "start": 311,
+     "end": 314,
+     "summary": "Repeats the pass a fixed number of times, taking the size per pin from h^A to h^\u03b5. This proves the acceleration theorem (Proposition 6.15).",
+     "terms": [
+      "acceleration",
+      "iteration count",
+      "Proposition 6.15"
+     ]
+    },
+    {
+     "title": "6.8. The elementary factor and the controller",
+     "start": 314,
+     "end": 317,
+     "summary": "Chooses the elementary factor to be a universal machine that runs whatever program is on its pins. A second program, the controller, selects which contractions of the network are summed.",
+     "terms": [
+      "universal machine",
+      "controller",
+      "contraction datum"
+     ]
+    },
+    {
+     "title": "6.9. A network that permutes intervals",
+     "start": 317,
+     "end": 325,
+     "summary": "Routes rail pins to copies in intervals, needing only a few bits of description, using a linear-size superconcentrator.",
+     "terms": [
+      "interval routing",
+      "superconcentrator",
+      "Valiant",
+      "functional network"
+     ]
+    },
+    {
+     "title": "6.10. Two approximations for every controller",
+     "start": 325,
+     "end": 333,
+     "summary": "For any controller u, the sum Z(u) has two approximations: a cheap one from acceleration, and one by an explicit sum F(u) of plans obtained from a second compression.",
+     "terms": [
+      "Z(u)",
+      "F(u)",
+      "second compression",
+      "admissible triples"
+     ]
+    },
+    {
+     "title": "6.11. Executing a plan on the copies of the elementary factor",
+     "start": 333,
+     "end": 339,
+     "summary": "The original copies of the machine can themselves execute the compressed plans, once work, inputs and messages are balanced across copies (Lemma 6.32).",
+     "terms": [
+      "load balancing",
+      "plan execution",
+      "rail intervals"
+     ]
+    },
+    {
+     "title": "6.12. Verifying the runs of the controller",
+     "start": 340,
+     "end": 349,
+     "summary": "The controller's own long run is split into small tasks that check consecutive steps and sorted memory accesses.",
+     "terms": [
+      "run verification",
+      "supervising program",
+      "bitonic layers on lists"
+     ]
+    },
+    {
+     "title": "6.13. The diagonal argument and the modular plane",
+     "start": 349,
+     "end": 353,
+     "summary": "A controller that reads its own code is built so that Z(u) = I + F(u). Subtracting cancels F and leaves the identity approximated at cost (2 \u2212 c)E, against the bound of Section 3.1. So square exclusion is false and the modular plane exists (Theorem 6.39).",
+     "terms": [
+      "diagonal argument",
+      "self-reference",
+      "cancellation",
+      "Theorem 6.38",
+      "Theorem 6.39"
+     ]
+    }
+   ],
+   "summary": "Iterates compression and routing until only small tables remain, then uses a program that reads its own code to turn the saving into a forbidden approximation of the identity. The contradiction proves the modular plane theorem."
+  }
+ ],
+ "title": "Arithmetic Tensor Geometry II: The Modular Plane",
+ "byline": "\"GPT-6.3 Astra\" (as credited on the title page) \u00b7 December 22, 2026 \u00b7 387 PDF pages, 6 chapters with problems and worked solutions \u00b7 [Volume I: Multilinear Algebra and Diophantine Approximation](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-1-multilinear-algebra)",
+ "note": "PDF page = printed page + 10. **Authorship and status.** The title page and PDF metadata give the author as \"GPT-6.3 Astra\"; no human author, editor or publisher is named. It is not peer-reviewed, and the text mentions no machine-checked proofs. It draws closely on two OpenAI preprints, *Euclidean geometry in the asymptotic spectrum of tensors* (Nov 24) and *Arithmetic tensor geometry* (Dec 11, 2026), and its chapter notes give section-by-section attributions. This page describes what the book claims to prove; the proofs have not been checked here. The argument follows Sections 9\u201315 of the December 11 preprint and proves only the plane case. Problems, chapter notes, solutions (PDF pp. 356\u2013380), bibliography and index are not broken out. Summaries are in our own words.\n\n**How to read it.** The whole volume proves one theorem by contradiction. The preface suggests reading Section 3.1 next to Section 6.13, where the two incompatible bounds meet, before the constructions; Figure 3.1 (PDF p. 39) is the dependency map. For a short outline first, read [Chapter 7 of Volume I](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-1-multilinear-algebra/ch7). For a gentler introduction to the theory, see [Arithmetic Tensor Geometry Done Right](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right).\n\n**The proof on one line.** No modular plane \u2192 every modular space misses the unit square by a fixed amount \u2192 wires can be compressed (Ch. 3\u20134) and addresses shortened (Ch. 5) \u2192 a self-reading program cancels the leftovers (Ch. 6) \u2192 the identity on E bits gets a two-error approximation of cost (2 \u2212 c)E \u2192 contradiction with the rank bound of Theorem 1.25.",
+ "summary": "Volume II proves the theorem Volume I depends on: over \u211a there is a system of costs on the whole Euclidean plane that gives every binary wire its length and never increases under modular comparison, that is, under approximations with one small and one highly divisible error. Suppose there were none. Then no modular spectral space can contain even an approximate unit square, and this rigidity can be exploited twice. It produces bounded-degree graphs that let a tensor network's wires be compressed again and again, and it forces long routing paths into line, which lets permutations be carried out with much shorter addresses. Together these replace a large network, up to the two errors, by a sum of much smaller ones. A program that reads its own code then arranges for the smaller networks to cancel, leaving an approximation of an identity matrix with a fixed fraction of its rank saved and modest denominators. An elementary determinant argument rules that out. The strategy resembles a complexity-theoretic diagonal argument: geometry supplies the speed-up, and self-reference turns the speed-up into a contradiction."
+}

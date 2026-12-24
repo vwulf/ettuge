@@ -3,7 +3,7 @@
 A self-study companion to Laakkonen's *Generalized Transformers from Applicative Functors*, reverse-engineered from the Lean port [`src/main/lean/proofformer`](../../lean/proofformer): every definition and theorem written as mathematics, each proof read from its Lean declaration and linked to its line, with exercises. The package was called `funcformer` until December 2026.
 
 - Published PDF: [`src/main/md/pl/proofformer-paper.pdf`](../../md/pl/proofformer-paper.pdf), served at <https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf> (the old address, `FP/funcformer-paper.pdf`, serves the same file)
-- Companion: [torchproof](../torchproof-paper)
+- Companions: [torchproof](../torchproof-paper), [jaxproof](../jaxproof-paper), [tileproof](../tileproof-paper), [lmproof](../lmproof-paper)
 - Hub entry: [Algebra and Categories](../../md/pl/buckets/algebra-categories.md)
 
 ## Build

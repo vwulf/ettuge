@@ -1,0 +1,14 @@
+% A paper that links its results to the sample's Lean, as the ettuge papers do.
+\documentclass{article}
+\usepackage{amsthm,hyperref}
+\newtheorem{theorem}{Theorem}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/0000000/src/main/claude/plugins/lean-checkpoint/tool/test/sample/}
+\newcommand\src[2]{\href{\gh #1.lean\#L#2}{\texttt{#1:#2}}}
+\newcommand\tri{T}
+\begin{document}
+\begin{theorem}[Gauss]\label{thm:gauss}
+For every $n$, twice the $n$th triangle number is $n(n+1)$:
+\[ 2\,\tri(n) = n(n+1). \]
+\src{Sample}{21}
+\end{theorem}
+\end{document}

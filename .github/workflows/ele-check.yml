@@ -8,10 +8,14 @@ on:
     branches: ["master"]
     paths:
       - "src/main/lean/ele/**"
+      - "src/main/lean/ele-props/**"
+      - "src/main/lean/ledger/**"
       - ".github/workflows/ele-check.yml"
   pull_request:
     paths:
       - "src/main/lean/ele/**"
+      - "src/main/lean/ele-props/**"
+      - "src/main/lean/ledger/**"
       - ".github/workflows/ele-check.yml"
   workflow_dispatch:
 
@@ -55,6 +59,12 @@ jobs:
 
       - name: Build (checks every proof)
         run: lake build
+
+      # The build above checked the claims in EleLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean EleLedger > ../ledger/exported/EleLedger.json
+          git diff --exit-code ../ledger/exported/EleLedger.json
 
       - name: MCP over stdio (Ele's client against Ele's server)
         run: |
@@ -129,15 +139,19 @@ jobs:
           call write_file '{"path":"b.txt","text":"ok"}' | grep -q 'write_file → "ok"'
           test "$(cat "$R/root/b.txt")" = ok
 
-      - name: No leaks when a stream is abandoned (Scope + timeout)
+      - name: No leaks when a stream is abandoned (Scope, timeout, interruption)
         # Reads an endless event stream under a 1.5 s timeout. With the stream's close in a
         # Scope, nothing may be left open; afterwards no curl to that server may be running.
+        # Then Async.timeout interrupts the read, also of a stream that falls silent and of a
+        # request that is never answered, with libcurl and with the curl command.
         run: |
           FAKE_PORT=3916 node EleAi/endless-sse.js 2> sse.log &
           sleep 1
           timeout 60 .lake/build/bin/ele-ai leak-check http://127.0.0.1:3916/ 1500 | tee leak.txt
           grep -q 'LEAK CHECK: ok' leak.txt
           grep -q 'scoped: timed out; open streams after the run: 0' leak.txt
+          test "$(grep -c '^interrupted.* on time .*open streams after the run: 0' leak.txt)" = 3
+          ELE_HTTP=cli timeout 60 .lake/build/bin/ele-ai leak-check --interrupt http://127.0.0.1:3916/ 1500
           sleep 0.5
           if pgrep -fa 'curl.*3916'; then echo "curl left running"; exit 1; fi
           cat sse.log
@@ -207,6 +221,22 @@ jobs:
           done
           if pgrep -x curl; then echo "curl left running"; exit 1; fi
 
+      - name: Streams that are cut (ele-ai ask --stream)
+        # A stream cut before any of its text is retried. One cut after some text is an error,
+        # and the text is not shown again: the server sees one request for it.
+        run: |
+          FAKE_PORT=3950 node EleAi/cut-stream.js 2> cut.log &
+          sleep 1
+          early=$(ELE_AI_BASE_URL=http://127.0.0.1:3950/early timeout 60 .lake/build/bin/ele-ai ask --provider local --stream hi 2> early.log)
+          echo "$early"; cat early.log
+          test "$early" = "Hello from the second try."
+          grep -q '"msg":"llm.retry"' early.log
+          if ELE_AI_BASE_URL=http://127.0.0.1:3950/late timeout 60 .lake/build/bin/ele-ai ask --provider local --stream hi > late.txt 2> late.log; then
+            echo "a stream cut after its first text should fail"; exit 1; fi
+          cat late.txt late.log cut.log
+          test "$(grep -o Hello late.txt | wc -l)" = 1
+          test "$(grep -c /late cut.log)" = 1
+
       - name: Native streaming HTTP, YouTube and Spotify (ele-media against a fake server)
         # Everything here goes through libcurl in process, with no curl command. A UTF-8
         # character and a CRLF cut across chunks must come out as whole events; chunks must
@@ -241,6 +271,14 @@ jobs:
           sleep 1
           out=$(ELE_HTTP=cli ELE_AI_PROVIDER=local ELE_AI_BASE_URL=http://127.0.0.1:3921 timeout 120 .lake/build/bin/ele-rlm)
           echo "$out" | grep -q 'RESULT: needle found'
+
+      - name: Property tests (ele-props, with Plausible)
+        # Random programs and inputs, a new seed each run (printed, so a failure can be
+        # repeated with --seed), and random programs on real threads.
+        working-directory: src/main/lean/ele-props
+        run: |
+          lake build
+          timeout 300 .lake/build/bin/ele-props --runs 2000 --real 300
 
       - name: Save Lake build
         if: always() && steps.lake.outputs.cache-hit != 'true'

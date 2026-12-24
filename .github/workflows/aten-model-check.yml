@@ -11,11 +11,13 @@ on:
     paths:
       - "src/main/lean/aten-model/**"
       - "src/main/lean/torchproof/**"
+      - "src/main/lean/ledger/**"
       - ".github/workflows/aten-model-check.yml"
   pull_request:
     paths:
       - "src/main/lean/aten-model/**"
       - "src/main/lean/torchproof/**"
+      - "src/main/lean/ledger/**"
       - ".github/workflows/aten-model-check.yml"
   workflow_dispatch:
 
@@ -55,15 +57,31 @@ jobs:
             src/main/lean/torchproof/.lake/libtorch
             src/main/lean/torchproof/.lake/tch
             src/main/lean/torchproof/.lake/shim
-          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**', 'src/main/lean/torchproof/lean-toolchain') }}
           restore-keys: torchproof-shim-v1-
 
       - name: Fetch libtorch and build the shim
         working-directory: src/main/lean/torchproof
         run: ./scripts/build-shim.sh
 
+      - name: Save libtorch and the compiled shim
+        if: steps.shim.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            src/main/lean/torchproof/.lake/libtorch
+            src/main/lean/torchproof/.lake/tch
+            src/main/lean/torchproof/.lake/shim
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**', 'src/main/lean/torchproof/lean-toolchain') }}
+
       - name: Build
         run: lake build
+
+      # The build above checked the claims in AtenModelLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean AtenModelLedger > ../ledger/exported/AtenModelLedger.json
+          git diff --exit-code ../ledger/exported/AtenModelLedger.json
 
       - name: Check the model against libtorch
         run: .lake/build/bin/aten-model-check 500
@@ -71,7 +89,8 @@ jobs:
       # A known libtorch bug the M7 check found: max_pool2d_with_indices_backward
       # writes past its result for windows wholly in the padding. This test
       # fails while the bug is there; it doesn't fail the job, so that the
-      # result stays visible here until libtorch is fixed.
+      # result stays visible here until libtorch is fixed. Reported upstream:
+      # https://github.com/pytorch/pytorch/issues/211042
       - name: "Known libtorch bug: max-pool backward writes out of bounds (expected to fail)"
         continue-on-error: true
         run: ./repro/run.sh

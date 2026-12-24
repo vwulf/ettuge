@@ -297,15 +297,15 @@ replayable run. `Faults.sweep` runs the check over many seeds. -/
 
 def viaFaults {α : Type} (f : Faults) (seed : Nat) (p : Provider) (cfg : ProviderConfig)
     (fake : Http.Request → Except HttpError Http.Response) (x : Pending (LLM :: ProvRow) α) :
-    List Log.Entry × Except AiError (Option α) :=
-  let (_, logs, _, r) := x |> LLM.via p cfg (fun d => Console.println d) |> Http.faulty f
+    List String × List Log.Entry × Except AiError (Option α) :=
+  let (printed, logs, _, r) := x |> LLM.via p cfg (fun d => Console.println d) |> Http.faulty f
     |> Http.runWith fake |> Async.run 100000 |> AI.run |> Abort.run AiError |> Clock.runTest 0
     |> Random.runSeeded seed.toUInt64 |> Log.run |> Console.run |> Pending.run
-  (logs, r)
+  (printed, logs, r)
 
 def askUnder (f : Faults) (retries : Nat) (seed : Nat) : List Log.Entry × Except AiError (Option String) :=
-  viaFaults f seed OpenAI.provider { OpenAI.localServer "lfm2" with retries }
-    (fun _ => .ok (okBody "hi")) (AI.ask "hello")
+  (viaFaults f seed OpenAI.provider { OpenAI.localServer "lfm2" with retries }
+    (fun _ => .ok (okBody "hi")) (AI.ask "hello")).2
 
 def retriesIn (logs : List Log.Entry) : Nat := (logs.filter (·.message == "llm.retry")).length
 
@@ -321,11 +321,45 @@ def retriesIn (logs : List Log.Entry) : Nat := (logs.filter (·.message == "llm.
 -- When every request fails, the failure surfaces once retries run out.
 #guard (askUnder { failPct := 100 } 2 0).2 matches .error (.http (.status 503 _ _))
 #guard retriesIn (askUnder { failPct := 100 } 2 0).1 == 2
--- A stream cut mid-body is an error, not a hang. It is not retried, since
--- part of the answer may already have reached `onDelta`.
-#guard (viaFaults { cutPct := 100 } 0 OpenAI.provider { OpenAI.localServer "lfm2" with stream := true, retries := 2 }
-  (fun _ => .ok { status := 200, body := oaTextStream }) (AI.ask "hello")).2
-  matches .error (.http (.transport _))
+
+/-! ### Streams that are cut
+
+A stream cut before any of its text went to `onDelta` is retried; one cut
+after that is an error, since a second attempt would show the answer from its
+start again. The stream here says who speaks before it says anything, as
+OpenAI's do, so there are reads to cut on both sides of the first text. -/
+
+def streamUnder (f : Faults) (retries seed : Nat) : List String × List Log.Entry × Except AiError (Option String) :=
+  viaFaults f seed OpenAI.provider { OpenAI.localServer "lfm2" with stream := true, retries }
+    (fun _ => .ok { status := 200, body := "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n" ++ oaTextStream })
+    (AI.ask "hello")
+
+-- When every read is cut, no text is ever shown, and the cut surfaces once
+-- the retries run out: an error, not a hang.
+#guard streamUnder { cutPct := 100 } 2 0 matches ([], _, .error (.http (.transport _)))
+#guard retriesIn (streamUnder { cutPct := 100 } 2 0).2.1 == 2
+
+-- With one read in ten cut, over 200 seeds: what was shown is the answer or
+-- the start of it, never a part of it twice, and only the whole of it counts
+-- as an answer.
+#guard Faults.sweep (List.range 200) (fun s => match streamUnder { cutPct := 10 } 5 s with
+  | (["Hel", "lo."], _, .ok (some "Hello.")) => true
+  | (shown, _, .error (.http (.transport _))) => shown.isPrefixOf ["Hel", "lo."] && !shown.isEmpty
+  | _ => false) == []
+
+/-- How 200 seeded runs end with `retries` retries: with the answer, cut
+before any text, or cut after some. -/
+def streamEnds (retries : Nat) : Nat × Nat × Nat :=
+  (List.range 200).foldl (init := (0, 0, 0)) fun (ok, before, after) s =>
+    match streamUnder { cutPct := 10 } retries s with
+    | (_, _, .ok _) => (ok + 1, before, after)
+    | ([], _, .error _) => (ok, before + 1, after)
+    | (_, _, .error _) => (ok, before, after + 1)
+
+-- Without retries, 69 of the 200 are cut before any text. With five, none
+-- end there: only a cut after some text is left as an error.
+#guard streamEnds 0 == (82, 69, 49)
+#guard streamEnds 5 == (131, 0, 69)
 
 /-! ## The MCP server -/
 
