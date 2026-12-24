@@ -1,0 +1,151 @@
+Speakers: Ravi (voice en-in-podcaster-7), Zoya (voice en-in-podcaster-10), Nikhil (voice en-in-storyteller-4), Lakshmi (voice en-in-training-1), Arvind (voice en-in-storyteller-11), Tara (voice en-in-podcaster-11)
+Style instructions: Ravi is the host, a curious and friendly layman who enjoys being surprised. Zoya is brisk, practical and dry. Nikhil is quick, warm and loves explaining. Lakshmi is calm, precise and quietly amused. Arvind is confident, orderly and a little proud. Tara is fast, blunt and good humoured.
+===== Cold open =====
+Ravi: There's a town on the Rhine called Laufenburg. Half of it is in Germany and half is in Switzerland, and some twenty years ago they built a new bridge between the two. The Germans started from the German side. The Swiss started from the Swiss side. And they were going to meet in the middle.
+Zoya: I already don't like it.
+Ravi: Now, the Germans measure height from the North Sea. The Swiss measure height from the Mediterranean. And those two seas aren't at the same level. There's a difference of twenty-seven centimetres. But don't worry. Everybody knew. The engineers wrote it down, and they corrected for it.
+Zoya: And?
+Ravi: Somebody corrected it in the wrong direction. The two halves came out over the river, and they were fifty-four centimetres apart.
+Zoya: That's a step. That's quite a big step.
+Ravi: The German engineering was good. The Swiss engineering was good. Every beam was right. The one thing that was wrong was a minus sign, between them. <short pause> I'm Ravi, and tonight is about who looks after the middle of the bridge.
+Ravi: With me, Nikhil Rao, who proves things to computers. Lakshmi Iyer, who's a philosopher. And Zoya Khan, who trains models, and who promised us two engineers.
+Zoya: I did. Arvind writes compilers. Tara writes kernels, the little programs that run on the graphics card itself. I've told them it's a friendly show.
+Tara: She told me there'd be an argument.
+Arvind: She told me I'd win it.
+===== Segment 1: Three questions =====
+Ravi: Arvind, let me start with you. Last time we had a kitchen with a rule book in it. I gather you're the one who uses the rule book.
+Arvind: More or less. Zoya writes a model. She says what she wants computed. She doesn't say how, and she shouldn't have to. I take the whole thing, and I rearrange it so it runs well. If there are three small steps in a row, I'll melt them into one. If something can wait, it waits.
+Ravi: So Zoya's question is what, and yours is how.
+Arvind: Mine is how to arrange it. In what order, and what goes together with what.
+Tara: And then somebody has to actually do it. That's me. There's a grid of numbers this big, and a chip with thousands of workers. Which worker takes which patch? Where in memory does it look? What happens at the edges? That's my question.
+Ravi: So there are three questions. What to compute. How to arrange it. And who carries which brick.
+Arvind: That's a good division. I'd defend that division. Each of us can think about one thing, and think about it properly.
+Tara: I'd defend it too. I don't want to know what Zoya's model is for.
+Zoya: It's for sorting invoices.
+Tara: I said I don't want to know.
+Ravi: So far you're agreeing. I was promised a fight.
+Zoya: Ask them whose fault it is when the answer's wrong.
+Arvind: It's usually the kernel.
+Tara: <short pause> It is not usually the kernel.
+===== Segment 2: Everyone's layer was right =====
+Tara: Let me tell you how this goes. Something's slow. Zoya's people find out that one operation is eating half the time. So I write a special kernel for it, by hand. It's beautiful. It's three times faster. I test it, it's right. I hand it over.
+Arvind: And then it arrives at my door. And to me it's a sealed box. I can melt three steps into one because I know what they are. I can't melt her box into anything, because I can't see inside it.
+Tara: So he goes around it.
+Arvind: I go around it. And everything I'd planned on either side of it is now a bit worse.
+Zoya: And then I try to train with it. And training means walking backwards through every step. For ordinary operations, the system knows the way back. When it gets to Tara's box, it stops. It doesn't know the way back through something it can't see into.
+Tara: So I write the way back as well. By hand.
+Ravi: Another box.
+Tara: Another box. And if I want it in PyTorch and in JAX, I have to introduce it to each of them separately. They've got different compilers, and the compilers don't speak the same language.
+Ravi: So one good idea has become four pieces of work.
+Zoya: And here's the bit that keeps me up. Four pieces of work, and every one of them was tested. By the person who made it, against what that person thought it was supposed to do.
+Lakshmi: Against what that person thought. May I underline that?
+Zoya: Please.
+Lakshmi: The Germans tested their half against the North Sea.
+Ravi: Oh, that's good.
+Arvind: I want to object. We're not fools. People saw this years ago. There's a thing called MLIR, which is a kind of shared grammar for compilers, so that everyone's language is at least built the same way. And there's StableHLO, which is a common way to write down a model's arithmetic. So we are building the bridge.
+Tara: Half of it.
+Arvind: Half of it, yes. They give us one alphabet. They don't yet check that when I write a word and she reads it, we both mean the same thing.
+Zoya: And it isn't a theory. Last time, Nikhil had ten places where the rule book and the fast code say different things. He had a one sixth that wasn't quite a one sixth, and lockers that don't exist. And who was wrong in those stories?
+Ravi: Nobody. Everybody did their own job properly.
+Zoya: Everyone's layer was right. The answer was wrong. I could have that printed on a mug.
+===== Segment 3: One language, or one meaning? =====
+Ravi: Then I have the layman's solution. Everybody should use the same language. Then there's no border.
+Tara: There's a real one like that. It's called Mojo. It looks like Python, but you can go all the way down to the graphics card in it, without changing languages. It reached version one this summer. It's the most serious answer the industry's got.
+Ravi: So we're finished. We can go home.
+Tara: It'll make my life faster. I'd use it. But look at what it does. It removes the border between languages. It doesn't remove the border between me and Arvind.
+Arvind: We could misunderstand each other perfectly well in one language. People do it at dinner.
+Lakshmi: I was hoping somebody would say that. A common language lets you say what you mean. It doesn't make you say it. And it certainly doesn't check whether the other person means the same.
+Ravi: So what does?
+Nikhil: May I come in? I've been very good.
+Zoya: You have. I was timing it.
+Nikhil: Go back to the bridge. What would have saved it? It isn't that the Germans should all become Swiss. What saves the bridge is one piece of paper that both sides measure from. One mark on one stone. This is the height we mean. Then the Germans check their half against the stone, and the Swiss check theirs against the stone, and nobody has to compare the North Sea with the Mediterranean at all.
+Ravi: And if both halves agree with the stone?
+Nikhil: Then they agree with each other. For free.
+Arvind: And in our case, what's the stone?
+Nikhil: A sentence that says what the operation means. It says nothing about how to do it fast, or on which chip. Zoya's model means this. Arvind's rearranged version has to mean this. And when Tara's kernel has laid all its patches, the finished floor has to mean this. So that's my square again, for those who were here. Two roads. You compute first and then ask what it means, or you ask what it means first and then compute. You have to arrive at the same place.
+Tara: Fine. Who writes the sentence?
+Nikhil: <short pause> A person does. I'd like to come back to that.
+===== Segment 4: Why Lean? =====
+Zoya: This is where he says Lean.
+Nikhil: This is where I say Lean. But make me earn it.
+Zoya: Then let's do it properly. What do you need from this language of yours?
+Nikhil: Five things. One, it has to be able to prove things. And that means coming with a library of mathematics, because I don't want to start by proving that two plus two is four. Two, you have to be able to write real programs in it. Three, it has to let you build small languages inside it. Tara should be able to write something that looks like a kernel, and not something that looks like a philosophy exam.
+Lakshmi: I'm sitting right here.
+Nikhil: Four, it has to turn into fast machine code, and be able to call the libraries that already exist. And five, it has to be good at telling a machine that it's wrong. I'll explain five in a minute.
+Tara: Rust.
+Nikhil: Rust is the best there is at number four. If you want to be close to the metal, use it, and this project does lean on a bit of code from that world. But the proofs live somewhere else. There are separate tools, and they each cover a part of the language.
+Arvind: Haskell. Or Scala. You people love those.
+Nikhil: We do love those! Most of the ideas came from there. This whole stack started from a Haskell idea and a Scala library. But they can't prove their own rules. In the Scala library, the rules it depends on are tested. In the Lean version of the same thing, they're proved, by the same compiler that runs the program.
+Zoya: Python.
+Nikhil: Everything's in Python. That's its strength. And nothing's checked until you run it. So in this stack Python has one job. It's the witness. You run the real thing over there, and compare.
+Tara: There was something from Anthropic in December. Rattle.
+Nikhil: You're well informed. That one's interesting, because its proofs go all the way down to the machine code. Lean's don't. We trust Lean's compiler. But Rattle only speaks to ordinary processors, not to graphics cards. And its makers call it a research preview, and say they won't be looking after it.
+Tara: So it can't do my job.
+Nikhil: It can't do your job. If the thing you need to be sure of is the main program and not the kernels, come back and ask me again in a year.
+Ravi: So Lean isn't the best at any of them?
+Nikhil: It's the best at one. It's the prover with the enormous library. More than two hundred and eighty thousand theorems. For the other four, it's good enough. What's rare is finding all five in the same room.
+===== Segment 5: Things and arrows =====
+Lakshmi: I'd like to go back to the stone. Because I think there's something hiding in it.
+Ravi: Go on.
+Lakshmi: Zoya's layer talks about models. Arvind's talks about graphs of operations. Tara's talks about patches and addresses. Those are three different subjects. When Nikhil says, check them all against the meaning, I want to know what sort of language can talk about all three at once without pretending they're the same.
+Nikhil: Oh, that's exactly the question. And it's an old one. In nineteen forty-five there were two mathematicians, Samuel Eilenberg and Saunders Mac Lane. They worked where two subjects meet. One was about shapes, and the other was about algebra. And people kept carrying facts from one side to the other, and it kept working, and nobody could say exactly what carrying meant.
+Ravi: They needed someone to look after the middle of the bridge.
+Nikhil: They did! And what they did was very odd. They decided not to look inside the things. A thing is just a dot. And between the dots there are arrows. And the only rule is that if one arrow ends where the next one starts, you can join them, and that's an arrow too.
+Tara: That's it?
+Nikhil: That's nearly the whole beginning of it. Dots, arrows, and joining. That's category theory.
+Tara: That's a flow chart.
+Nikhil: Yes! And what you've got to love is how little it asks of you. A shape can be a dot. A number can be a dot. Zoya's data can be a dot, and her model is an arrow. One of your kernels is an arrow. So now there's one language for all of it. Nobody has to give up their own subject.
+Arvind: And what does it buy me? I join things together all day.
+Nikhil: Suppose there's a translation between two worlds. From Zoya's to yours, say. When is it a good one? The answer they gave was this. If you join two arrows and then translate, you should get the same as if you translate each one and then join. That's all. A translation that respects joining.
+Arvind: <short pause> That's what I need from a rule in the rule book.
+Nikhil: Say that again, slowly.
+Arvind: If I swap one step for its simpler steps, and the step means the same, then I can do it in the middle of a model with a thousand steps, and the model still means the same. I don't check the model. I check the rule.
+Nikhil: You've been doing category theory for years. I'm so sorry.
+Arvind: Please don't tell my team.
+Lakshmi: So that's why it has to go from the bottom to the top. It isn't decoration. If joining is respected at every level, then you can check small things, and be certain about large ones. And if it's broken at one level, just one, then nothing above it means what you think.
+Zoya: And how much of this do I have to learn?
+Nikhil: None of it, to use it. You'd learn it the way you learned grammar. You were speaking long before anybody showed you a verb.
+===== Segment 6: The paper beside the proof =====
+Tara: I've got a complaint. I looked at some of this Lean before I came. The programs, I could read. The proofs, I could not. It's like reading somebody's keystrokes.
+Nikhil: That's fair. That's completely fair. A proof in Lean often tells you how it was finished, and not why it's true.
+Tara: So how's that transparent?
+Nikhil: So for each part of the stack there's a paper. An ordinary paper, with ordinary mathematics in it, meant for people. And each formula in it has a link that goes to the exact line of Lean it was taken from. You read the paper. If you don't believe a line, you click on it, and there's the thing the machine accepted.
+Arvind: Papers and code never match. I've implemented papers.
+Zoya: Everyone who's implemented a paper has cried.
+Nikhil: There's a computer scientist, Donald Knuth, who worried about this forty years ago. He said a program ought to be written like literature. One source, and out of it you get two things, a document for people and a program for the machine. This is a cousin of that. Except that here, one of the two has been checked.
+Lakshmi: But not the paper.
+Nikhil: Not the paper. Somebody still has to look at the formula and look at the Lean, and say, yes, that's the same statement. So there's a gap there.
+Lakshmi: But it's a small one, and one can stand on both sides of it at once.
+Tara: Okay. I'd read that.
+===== Segment 7: The bill =====
+Zoya: Now the bill. He never brings the bill unless somebody asks.
+Nikhil: I've got it here. First, it's slow to build. If you need the big mathematics library and you can't download it ready made, one project spent about an hour just compiling the parts it used.
+Zoya: I've had whole models train in less.
+Nikhil: Second, there's not much on the shelf. If you want to talk to a web service from Python, somebody's written it. In Lean, you write it. They wrote their own piece just to fetch a web page.
+Tara: No thank you.
+Nikhil: Third. The proofs are about a clean description of the program. What the real chip does with real numbers, and with a thousand things going on at once, that's mostly tested, not proved. We're very careful to say which is which. And below all of it, there's Triton's compiler, and the driver, and the chip, and we're trusting those like everyone else.
+Arvind: And the people? Who's going to write all this? I know perhaps three people who can.
+Nikhil: That's number five. That's what I promised to explain. Mostly, people didn't. Most of this was written by an AI, with a person choosing what to build and what to say yes to.
+Ravi: An AI wrote the proofs?
+Nikhil: Wrote them, got them wrong, was told so, and tried again. And that's really why it's Lean. An assistant like that is quick and it never gets tired, and it's sometimes very confidently mistaken. So the most valuable thing you can give it is something that can't be charmed. A program that says no. A proof checker is the strictest one we have.
+Zoya: So you don't have to trust the author.
+Nikhil: You don't have to trust the author. You have to read what was promised, and that's all.
+Lakshmi: And there's Tara's question from before. Who writes the sentence?
+Nikhil: Yes. That's the last line of the bill, and it's the biggest. The checker can tell you that the program does what the sentence says. It can't tell you that you wrote the right sentence. That's still a person, reading slowly.
+Lakshmi: I find that rather cheering. The work that's left is to say what we mean.
+===== Segment 8: The middle of the bridge =====
+Ravi: Let me see if I can carry it home. There are three honest trades. What to compute, how to arrange it, and who carries the bricks. Each one checks its own work, and measures from its own sea. The cure isn't for everybody to become the same trade. It's one stone in the middle that says what we mean, and everyone measures from that.
+Nikhil: And if every join respects the joining, you only have to check the pieces.
+Ravi: And the bill is that it's slow, it's lonely, and somebody still has to choose the words.
+Zoya: That's a fair bill. I've paid worse for less.
+Ravi: Arvind, Tara. Did anybody win?
+Tara: It's still not usually the kernel.
+Arvind: I'll say this. I came to defend my layer. And nobody attacked it. That was very annoying.
+Tara: Same.
+Ravi: Next time we go to the other great kitchen, the one called JAX, where the cook writes everything down and never looks up again. Zoya?
+Zoya: I'll go and get my notebook.
+Ravi: And they did mend the bridge at Laufenburg, by the way. The German side came down a bit, and you can drive across it today. <short pause> My thanks to our two engineers. Arvind, Tara, it's been a pleasure. <short pause> Oh.
+Zoya: What?
+Ravi: They've gone.
+Lakshmi: I didn't hear the door.
+Ravi: No. Nor did I. They said their last lines, and then they just weren't here. <short pause> Well, engineers. The page behind tonight's show is called Why the Lean Stack, and it's on the ettuge site. Thanks to Zoya, Nikhil and Lakshmi. I'm Ravi. Mind the step.
