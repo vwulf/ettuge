@@ -158,7 +158,7 @@ The first four Kannada episodes were voiced with EleTts on 2026-12-16, and Mādh
 | magnifying glass | ಹಿರಿಗನ್ನಡಿ | hirigannaDi | coined; big-mirror |
 | infinity | ಕೊನೆಯಿಲ್ಲದ್ದು | koneyilladdu | coined; that which has no end |
 | suspects | ಕಣ್ಣಿಟ್ಟವರು | kaNNiTTavaru | coined; those kept an eye on |
-| greetings, good night | ಕಯ್ಮುಗಿಯುತ್ತೀನಿ | kaymugiyuttIni | native; "I fold my hands". In place of ಶುಬ ರಾತ್ರಿ, which the published episode still says; the Lean Stack scripts use it for ನಮಸ್ಕಾರ too |
+| good night / good morning | ನಲ್ಲಿರುಳು / ನಲ್ಬೆಳಗು | nalliruLu / nalbeLagu | coined; Book 31's ನಲ್- (good) + ಇರುಳು (night), ಬೆಳಗು. In place of ಶುಬ ರಾತ್ರಿ, which the published episode still says |
 
 ## Mādhava's Pi: the series for π
 
@@ -356,6 +356,7 @@ Sine, cosine, tangent and π keep the [Maths](maths) page's ನೇರಪಾಲ�
 
 | English | Kannada | Eke | Source / breakdown |
 |---------|---------|-----|--------------------|
+| hello (a greeting) | ಕಯ್ಮುಗಿಯುತ್ತೀನಿ | kaymugiyuttIni | native; "I fold my hands", in place of ನಮಸ್ಕಾರ. Good night is ನಲ್ಲಿರುಳು, as in Sonne |
 | operation | ಗೆಯ್ಮೆ | geyme | coined; ಗೆಯ್ (do) + -ಮೆ |
 | decomposition | ತುಂಡರಿಕೆ | tuNDarike | coined; ತುಂಡರಿಸು (cut up) + -ಇಕೆ |
 | rule book | ಕಟ್ಟಲೆಹೊತ್ತಗೆ | kaTTalehottage | coined; ಕಟ್ಟಲೆ (rule) + ಹೊತ್ತಗೆ (book) |
