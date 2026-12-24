@@ -91,6 +91,7 @@ lean-checkpoint serve <file.lean> [--name N] [--workspace DIR] [--paper file.tex
                         [--port N] [--no-open]
 lean-checkpoint render <report.json> <review.html>
 lean-checkpoint status <report.json>
+lean-checkpoint ready <file.lean>
 lean-checkpoint signoff <file.lean> <id> <hash> <approved|flagged> <reviewer> [--note T] [--date D]
 lean-checkpoint set-artifact <file.lean> <name> <slug>
 ```
@@ -98,6 +99,16 @@ lean-checkpoint set-artifact <file.lean> <name> <slug>
 `collect` runs `lake lean <file> -- --json` in the file's package (or in `--workspace`,
 for a package whose imports you build elsewhere, such as ProofFormer's core modules
 without Mathlib) and exits 1 if anything fails. `tool/test/run.sh` is its test.
+
+### The first run in a checkout
+
+Lake clones all of a package's dependencies before it checks any file, even one that
+uses none of them, so the first check in a new checkout or worktree can take minutes.
+`collect` says so and shows Lake's progress, and if the file uses Mathlib it runs
+`lake exe cache get` rather than letting Lake compile Mathlib from source. To do it
+ahead of time, run `lake exe cache get` in the package. `ready` prints what is
+missing and exits 3; the edit hook uses it to report that instead of downloading
+out of sight.
 
 ### Trying other values: `serve`
 
