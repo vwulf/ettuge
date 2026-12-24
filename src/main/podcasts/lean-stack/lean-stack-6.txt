@@ -1,0 +1,140 @@
+Speakers: Ravi (voice en-in-podcaster-7), Zoya (voice en-in-podcaster-10), Nikhil (voice en-in-storyteller-4), Lakshmi (voice en-in-training-1)
+Style instructions: Ravi is the host, a curious and friendly layman who enjoys being surprised. Zoya is brisk, practical and dry. Nikhil is quick, warm and loves explaining. Lakshmi is calm, precise and quietly amused.
+===== Cold open =====
+Ravi: On the table in front of me there's a pile of paper. Well, I'm told there is. Eleven famous papers in artificial intelligence, printed out. One of them helped win a Nobel Prize. One of them taught computers to match pictures with words. One has thirty-four authors. Together they're years of work by some very clever people.
+Ravi: And next to it there's a much smaller pile. Eleven pages. One page for each paper. And Nikhil here says that the small pile is the big pile.
+Nikhil: That's not what I said.
+Zoya: It's what I heard.
+Nikhil: I said that the idea in each one fits on a page. And that you can prove the page.
+Ravi: I'm Ravi. That was Nikhil Rao, the type theorist, already in trouble. Zoya Khan trains models, and I'd guess she's read most of the big pile.
+Zoya: I've read the abstracts and the figures. Like everyone else.
+Ravi: And Lakshmi Iyer is a philosopher.
+Lakshmi: I read one of them twice. It was the shortest.
+===== Segment 1: What's in a paper? =====
+Ravi: Zoya, first of all, defend the big pile. What's in one of these?
+Zoya: Work. Mostly work that failed, and you don't see that part. You have an idea. You build it, you train it, it doesn't train. You fix that. You run it against everything else on forty benchmarks. The paper on Mixtral has twenty-six names on it. Twenty-six people didn't sit round one equation.
+Nikhil: Completely agree. If you want to know whether the idea's any good, you need the whole paper. The page won't tell you.
+Ravi: So what does the page tell you?
+Nikhil: What the idea is. Somewhere around page four, there's an equation. Sometimes two. And everything else in the paper is there because of that equation.
+Zoya: And then there's the code. In a different place, usually written by somebody else, usually at speed. And the code never quite does what the equation says. There's a scaling factor. There's something they clamp. There's a comment that says, not in paper.
+Lakshmi: So there are three things again. The sentence on page four. The program people really run. And the hope that they agree.
+Nikhil: And that's what the small pile is for. The project's called lmproof. For each of the eleven, somebody wrote the model down in Lean. All of it, so that it runs. They took one property, the one that the idea stands or falls by, and proved it. And only then did they write the page, by reading the formulas back out of the Lean.
+Ravi: Backwards. The paper comes from the code.
+Nikhil: Every formula on the page has a link to the lines it was read from. So if you ever wonder what a symbol really means, you click on it, and there's the thing the machine checked.
+Ravi: Then pick me a good one.
+===== Segment 2: A straight line to a picture =====
+Nikhil: Pictures. You type, a cat on a bicycle, and a picture appears. How?
+Ravi: I've honestly no idea.
+Nikhil: You start with noise. Pure television snow. And the model turns it, a bit at a time, into a cat. The method here is called flow matching, and the idea is almost rude. Take a finished picture. Take some noise. Draw a straight line from one to the other.
+Ravi: A straight line between two pictures?
+Zoya: Pixel by pixel. One pixel is two in the picture, and ten in the noise. The line goes from ten down to two.
+Nikhil: So the direction is always the same. Picture to noise is plus eight. So you train a model to look at something halfway, and say which direction it's going in. And to draw a new picture, you start at the noise and walk back.
+Ravi: In how many steps?
+Nikhil: That's the theorem. If the direction is right, it doesn't matter. Take one giant step and you land on two. Take two steps, you land on two. Take three crooked steps, one tiny, one long, one middling, and you land on two. Not near it. On it.
+Zoya: If the direction is right.
+Nikhil: If the direction is right.
+Zoya: Which it never is. The model's guessing. That's why we take thirty steps and not one.
+Nikhil: Yes! And now look at what you've just done. You've split the blame. If the picture comes out wrong, it isn't the walking. The walking's proved. It's the guessing. All the error is in one place.
+Zoya: <short pause> That's actually useful.
+Nikhil: And there's something special about this one. The walking code that was proved, and the walking code that runs, with real numbers, on a real model, are the same code. Not two versions. The same function. You hand it perfect numbers and it's a theorem. You hand it a computer's numbers and it's a program.
+Ravi: Is that true of all eleven?
+Nikhil: Ask me again later.
+Zoya: Oh, I will.
+===== Segment 3: Splitting time in half =====
+Ravi: Next page.
+Nikhil: Mamba.
+Ravi: The snake?
+Nikhil: The model. Two authors, by the way, so small teams do happen. A transformer looks back at everything it's read, every single time. Mamba doesn't. It keeps a little memory, and reads one word at a time, and each word changes the memory. Fade the old memory a bit, add something new.
+Ravi: That's how I read.
+Nikhil: It's how everybody reads. And the trouble is that it sounds slow. To know the memory after word one thousand, you need it after word nine hundred and ninety-nine. A queue. And our GPU has got a thousand tilers standing about with nothing to do.
+Zoya: Right. If you can't split the work up, nobody's going to use it.
+Nikhil: So here's the trick. Forget the memory. Look at the steps. One step says, times two, plus three. The next one says, times five, plus one. Ravi, start with one.
+Ravi: Times two is two, plus three is five. Times five is twenty-five, plus one. Twenty-six.
+Nikhil: Now do both steps as one step. Times ten, plus sixteen.
+Ravi: Ten, plus sixteen. <short pause> Twenty-six!
+Nikhil: Two steps, squashed into one step. And I didn't need to know where you started. So take a thousand words, and cut them in half. You squash the first five hundred. Zoya squashes the last five hundred, without waiting for you. Then you put your two answers together.
+Ravi: And she can do that without knowing where I got to?
+Nikhil: That's the theorem. Cut it anywhere, cut the pieces again, squash them in any grouping you like. It's exactly the same as going one by one.
+Lakshmi: So long as nobody changes the order.
+Nikhil: So long as nobody changes the order. You may choose the brackets, but not the sequence. And on the very next page there's another model, Gated DeltaNet, where each step is a whole table of numbers instead of one, and there the order matters even more. It's the same argument with a bigger animal in it.
+Zoya: And the real Mamba?
+Nikhil: They loaded the published one, a hundred and thirty million numbers. It agrees with PyTorch to about fourteen digits, and then it writes the same next eight words.
+===== Segment 4: Turn the molecule =====
+Lakshmi: May I choose? The one with the molecule.
+Nikhil: Oh, good. So, you've got a protein. A cloud of atoms in space. You want a model to tell you where a drug might stick to it. And now somebody turns the protein round on the table.
+Ravi: It's the same protein.
+Nikhil: Obviously! But the numbers have all changed. Every atom has three coordinates, and every one of them is different. An ordinary model sees a completely new object.
+Zoya: So you show it the same molecule turned a thousand ways, and hope it gets the idea.
+Nikhil: Or you build it so that it can't notice. The atoms are only allowed to ask each other one thing. How far away are you? Distances don't change when you turn the table. And then each atom moves a little, towards some and away from others.
+Lakshmi: And the theorem?
+Nikhil: Two roads. Turn the molecule, then run the model. Or run the model, then turn the answer. Same place. For any turn, any shift, even in a mirror, and for a model of any depth.
+Ravi: That's the square again.
+Nikhil: It's the same square! Turn and compute, compute and turn.
+Lakshmi: I read that paper twice, and it was the word "any" that I liked. If you show a model a thousand turned molecules, it's learned a habit. This one hasn't learned anything about turning. It simply has no way of telling.
+Zoya: How close is the real one?
+Nikhil: To the authors' own code, about fourteen digits. And I've got a confession there. When they ran it on three different systems, two of them were a bit worse than the third. Around thirteen digits. And the paper says, the cause is not yet known.
+Zoya: It says that?
+Nikhil: In print.
+Zoya: <short pause> I trust the whole pile a little more now.
+===== Segment 5: Seven in a hurry =====
+Ravi: That's three, or four if you count the bigger animal. Can we do the other seven before the listeners go to bed? One breath each. Nikhil.
+Nikhil: Mixtral. Instead of one big brain there are several experts, and each word is sent to only two of them. The theorem says that asking two is exactly the same as asking all of them, and multiplying the others by zero. So you save the work and lose nothing.
+Ravi: Two.
+Nikhil: DeepSeek's attention. Don't keep the big notes for every word. Keep a small summary, and do the unpacking once, at the end. Same answer, much less memory.
+Zoya: That one's worth real money.
+Ravi: Three.
+Nikhil: BERT. If you don't tell it where the words are, then it can't care what order they're in. Shuffle the words, and the answers are shuffled the same way.
+Ravi: So dog bites man, and man bites dog?
+Nikhil: The same to BERT, until you add the positions. Which is why you add the positions.
+Ravi: Four.
+Nikhil: The Vision Transformer. Cut a photograph into squares and read the squares like words. The theorem is that you can put the photograph back. Every pixel goes to one place, and nothing's lost or used twice.
+Ravi: It's a jigsaw. Five.
+Nikhil: CLIP, pictures and captions. Which picture goes with which words? The scoring treats the two sides alike. Swap them round, same score.
+Lakshmi: That one is nearly nothing.
+Nikhil: That one is nearly nothing! It's what you'd hope. But it's written down.
+Ravi: Six.
+Nikhil: The Fourier neural operator. It learns physics, heat and turbulence and so on, as waves. The theorem says that it doesn't belong to one grid. If your grid is fine enough to see the waves, you get the same answer on any of them.
+Ravi: And the last one.
+Nikhil: The block inside AlphaFold, or its close cousin in a model called ESMFold. A protein is a chain, and it thinks about pairs of links in the chain, and the triangles they make. The theorem says it doesn't matter in which order you list the links. And I should be careful there. That's one block, not the whole of AlphaFold.
+Ravi: That's eleven!
+Zoya: You breathed twice in the last one.
+===== Segment 6: Is the page the paper? =====
+Zoya: It's later now.
+Nikhil: I knew you wouldn't forget.
+Zoya: In the first one, the proved code and the running code were the same thing. Is that true of all eleven?
+Nikhil: No. It's true for two. The walk to the picture, and the scoring in CLIP.
+Zoya: And the other nine?
+Nikhil: In the other nine there are two pieces of Lean. One's the clean version, over perfect numbers, and that's the one with the theorem. The other one runs the real model. They're written in the same shape, side by side, on purpose. But no theorem ties the one to the other.
+Zoya: So my equation on page four, and my code in the other place.
+Nikhil: Much closer together. Same language, same file, same shape. And then the running one is tested. Against the original library, with a real set of weights, to about fourteen digits. And the property itself gets tested as well, on the running version. They really do turn the molecule.
+Zoya: I'd rather you'd said that at the start.
+Nikhil: I'd rather I had too.
+Lakshmi: May I defend him a little? In the big pile, the distance between the equation and the program isn't written down anywhere. You find it out by accident. Here, somebody has measured it, and put it in a section with a heading. What is not proved.
+Zoya: That's fair. And some of your real models are tiny.
+Nikhil: Some are. The smallest ones are there to check the machinery. One of them has random weights, and it talks pure nonsense.
+Ravi: What's the point of that?
+Nikhil: It talks exactly the same nonsense in PyTorch.
+===== Segment 7: Why it fits on a page =====
+Ravi: Then here's my question. Why does it work at all? Thirty-four authors, years of effort, and it fits on a page. Is that a trick?
+Lakshmi: I've been wondering about that. If you summarise a novel on one page, you've lost the novel. Why isn't this like that?
+Nikhil: Because of what the page leaves out. It leaves out how anybody thought of it. It leaves out whether it's any use. It keeps the one thing you'd need in order to build it again. And that one thing has to be small. Otherwise nobody could've put it together with anything else.
+Zoya: We do put them together. All the time. You take the experts from one paper, and the attention from another.
+Nikhil: And look at how the theorems go. BERT's one isn't about a model with two layers. It says, if one layer has the property, and the next layer has the property, then the stack has it. Any height. It's the same with the molecule. You prove one layer, and the tower's free.
+Lakshmi: So the theorems have the same joints as the models do.
+Nikhil: That's it. That's what I've been trying to say for six episodes. Things are built by sticking pieces together. If the property survives the sticking, you only ever have to check the pieces. There's a whole branch of mathematics about what survives being stuck together.
+Zoya: You're going to say the name.
+Nikhil: Category theory. There. And I don't mean that anyone had to study it to write this code. Most of these files never mention it. But it's why the page is short.
+Ravi: And at the bottom, there's the tilers and the shelf.
+Nikhil: There is. Because each of the eleven was also run on the other systems. On PyTorch's own engine, on JAX's compiler, and on those little kernels. Same page at the top, three different kitchens at the bottom.
+Ravi: So if I point at a symbol on the page, how far down can I go?
+Nikhil: From the symbol to the Lean. From the Lean to the theorem. From there to the running model, and that step's a test. From the model to the kernels, and that's a test again. And from the kernels to the shelf, where nobody can reach outside, and that one's proved. At every step you know which kind of step it is.
+Lakshmi: That's what I'd call transparent. Not that it's simple. That when you ask "why?", there's always somewhere to look next.
+Ravi: Zoya? The big pile or the small one?
+Zoya: Both. I want the big one to tell me it's worth doing. And the small one open on my desk while I'm doing it. <short pause> I'd have saved a lot of evenings.
+Ravi: That's nearly a conversion.
+Zoya: It's a shopping list.
+Lakshmi: Has anybody noticed something odd, by the way? Six evenings now, and strong opinions all round. And nobody at this table has ever once talked over anybody else.
+Ravi: We're very polite.
+Lakshmi: I'm a philosopher, Ravi. I've been to dinners with philosophers. Nobody is that polite.
+Zoya: <short pause> We do always seem to know when it's our turn.
+Ravi: Well. On that thought. The paper is called lmproof, it's on the ettuge site, and the eleven pages start at section nine. Thanks to Zoya, Nikhil and Lakshmi. I'm Ravi. And I believe that's my turn over.

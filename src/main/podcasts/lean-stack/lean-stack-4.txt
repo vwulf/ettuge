@@ -1,0 +1,141 @@
+Speakers: Ravi (voice en-in-podcaster-7), Zoya (voice en-in-podcaster-10), Nikhil (voice en-in-storyteller-4), Lakshmi (voice en-in-training-1)
+Style instructions: Ravi is the host, a curious and friendly layman who enjoys being surprised. Zoya is brisk, practical and dry. Nikhil is quick, warm and loves explaining. Lakshmi is calm, precise and quietly amused.
+===== Cold open =====
+Ravi: Here's a very easy question. I have three numbers. Minus five, minus three, minus two. Which is the biggest?
+Zoya: Minus two.
+Ravi: The computer said zero.
+Zoya: Zero isn't in the list.
+Ravi: Zero is not in the list. And that program came with a proof. A real one, checked by a machine. It proved that the program never looks anywhere it shouldn't. Never reads the wrong thing, never writes the wrong thing. And every word of that proof is true. <short pause> And it said zero.
+Ravi: I'm Ravi. This is the programme where I find out what I've been trusting. With me, Nikhil Rao, who makes proofs like that for a living.
+Nikhil: I'd like it noted that I chose this example myself.
+Ravi: Lakshmi Iyer, who's a philosopher.
+Lakshmi: And who is delighted. A true proof and a wrong answer. It's my birthday.
+Ravi: Is it?
+Lakshmi: <short pause> Do you know, I'd have to check.
+Ravi: And Zoya Khan, who has written the kind of code we're talking about, with her own hands.
+Zoya: And has read past the end of the table, with her own hands.
+===== Segment 1: A thousand tilers =====
+Ravi: Triton. What is it, and why would anybody do it by hand?
+Zoya: You've got a graphics card. A GPU. The thing about a GPU is that it isn't one fast worker. It's thousands of slow ones, all doing the same job at once, on different bits. So picture tiling a floor. An enormous floor, and a thousand tilers.
+Ravi: And each one lays a tile.
+Zoya: Each one gets a patch. Say, four by four. You write one set of instructions, and all thousand follow it. The only thing that's different is the number on their back. Tiler number seven works out, I'm seven, so my patch starts here. Triton is a language for writing that one set of instructions. The little program is called a kernel.
+Ravi: And PyTorch or JAX would normally write it for me.
+Zoya: Normally. And they do it well. But for the parts where all the time goes, and in a language model that's mostly attention, a person can still squeeze out more. So people write those by hand.
+Ravi: What goes wrong?
+Zoya: The edge of the room. Your patch is four wide, and the room is ten wide. Four, four, and then there's two left. The last tiler lays half a patch into the wall.
+Ravi: What's in the wall?
+Zoya: That's where it stops being like tiling. Nikhil, you do memory.
+Nikhil: The computer doesn't have a floor. It has one very long shelf. You want a table with rows and columns, so you put the first row on the shelf, then the second row right after it, and so on. To find something, you do a small sum. Row number, times the width, plus the column number. That's the address. In Triton you write that sum yourself, every time.
+Zoya: And the shelf doesn't know where your rows end. If row one has three things in it and you ask for the fourth, you don't get an error. You get the first thing in row two.
+Ravi: It just hands it over?
+Zoya: Cheerfully.
+===== Segment 2: Reading into the next flat =====
+Nikhil: We ran exactly that today. Real Triton, in the mode where it runs on an ordinary computer, one step at a time. Two rows of three numbers. Minus five, minus three, minus two. Then minus seven, minus one, minus four. And after them on the shelf we put a few ninety-nines, and pretended they belonged to somebody else.
+Ravi: And the patch is four wide.
+Nikhil: The patch is four wide. So, add up each row. The first row should give minus ten. It gave minus seventeen.
+Ravi: It took the minus seven from next door.
+Nikhil: And the second row should give minus twelve. It gave eighty-seven.
+Ravi: Because it helped itself to a ninety-nine.
+Zoya: And look at what you don't get. You don't get a message. You get two numbers. Eighty-seven looks odd to you because you chose minus twelve. In a real model there's a million of these, and none of them has a name.
+Ravi: So what do you do about it?
+Zoya: You write a mask. You say, load these four, but only the ones where the column's inside the table. And for the others, pretend you saw something harmless. Pretend you saw a zero.
+Nikhil: With the mask on, minus ten and minus twelve. Correct.
+Zoya: And you write that mask by hand, next to an address you wrote by hand, for every load and every store. And if the two don't agree with each other, nobody tells you.
+Lakshmi: So the safety of the thing depends on a person saying the same fact twice, and never once saying it differently.
+Zoya: That's the job.
+===== Segment 3: Taking the pencil away =====
+Ravi: Nikhil. Lean, I presume.
+Nikhil: It's a project called tileproof. And the idea isn't to check the addresses more carefully. The idea is that you don't get to write one.
+Ravi: You take away the pencil.
+Nikhil: You take away the pencil. It's a small language, it looks a lot like Triton, and in it you can't say the word address. You can only say, from this table, give me the patch that starts at this corner, and this big. The table knows its own shape. So the address and the mask both get worked out from the same fact.
+Zoya: And if my patch hangs over the edge?
+Nikhil: Then the part that hangs over reads as zero, and writes to nowhere. Always. You can't forget it, because you were never asked.
+Zoya: I've got two objections.
+Ravi: Only two?
+Zoya: One. You've made a toy, and I need Triton. Two. You've slowed it down.
+Nikhil: One. It prints Triton. Real Triton, the text you would've written, with the address and the mask spelled out in full. It also prints the form that Triton's compiler uses inside, and Lean can drive that compiler itself. They did that for fifty-three kernels, and what came out was the same as from Triton's own Python route. Not similar. The same bytes.
+Zoya: Hm. And two?
+Nikhil: Two, I can't answer. Nobody's timed them on an NVIDIA card yet. They compile for one. They've run on the ordinary computer, and the first set has run on the graphics chip in a Mac. But anyone who tells you how fast they are on a big GPU is guessing.
+Zoya: Thank you. I'll take a "don't know" over a bar chart.
+Lakshmi: And what does the proof say, now that nobody has a pencil?
+Nikhil: Two things that I'd put on a wall. First, nobody ever reaches outside. Every load and every store, in every kernel you could ever write in this language, for tables of every size, lands inside its own table. Second, if you share out the floor in the usual way, the tiling is a tiling. Every square of the floor gets laid by exactly one tiler. Not zero. Not two.
+Ravi: Why does two matter? It'd just be extra tidy.
+Zoya: Because they don't take turns. If two tilers write in the same place, you get whichever one finished last. And tomorrow it's the other one.
+Nikhil: Exactly once. For every size of room, every size of patch. The proof's short. It's really just long division.
+Ravi: You're telling me that the safety of a graphics card rests on long division.
+Nikhil: The best things do.
+===== Segment 4: The duck =====
+Ravi: Then we're finished. Nobody reads outside, nobody writes outside. Good night, everybody.
+Nikhil: And now ask for the biggest number in each row.
+Ravi: <short pause> Ah.
+Nikhil: Minus five, minus three, minus two. The patch is four wide. The fourth place hangs over the edge, so it reads as zero. Exactly as promised. And now find me the biggest.
+Ravi: Zero.
+Nikhil: Zero. We ran it. Zero for the first row, and zero for the second. Nobody stepped outside. Every theorem still holds.
+Zoya: But a minute ago you did the sums that way, and they were right.
+Nikhil: They were right! So what changed?
+Ravi: I think I know this one. It's cricket.
+Zoya: Oh no.
+Ravi: No, wait. A batsman who's out first ball has scored zero. A batsman who never went in has also got nothing next to his name. If you're adding up the team's total, it makes no difference. Nought is nought. But if you're asking who had the worst day, or you're working out an average, you had better not muddle up the man who was out for a duck and the man who did not bat.
+Nikhil: Ravi, that's perfect. That is actually perfect.
+Ravi: I'm as surprised as you are.
+Nikhil: Zero is how you say "did not bat" to a sum. Adding zero changes nothing. But if your question is, what's the biggest, then zero is a score. It can win. To say "did not bat" to a maximum, you need something that loses to everybody.
+Zoya: Minus infinity.
+Nikhil: Minus infinity. And if you're multiplying, "did not bat" is one. Every way of combining things has its own way of saying nothing.
+Lakshmi: So there isn't one nothing. There's a nothing for each question.
+Nikhil: And they come in pairs. Adding, with zero. Multiplying, with one. Taking the biggest, with minus infinity. That pair, a way of combining and its own nothing, is about the smallest idea in all of modern algebra. It's called a monoid. I'm allowed one word per episode.
+Zoya: And the mistake was taking the nothing from one pair and using it with the other.
+Nikhil: That's the whole bug, in one line. In the proper kernel there's an extra step that turns the overhang into minus infinity first. For the test, they took that step out, to see whether anybody would notice.
+Ravi: And did anybody?
+Nikhil: The proofs didn't. They couldn't. They were never asked. A little test did. One made-up table, with the right answers beside it, and it stopped the build.
+===== Segment 5: What did the proof promise? =====
+Zoya: I want to stay on this, because it's my entire complaint about proofs. You tell somebody "it's proved", and they stop looking.
+Lakshmi: I think that's a complaint about people. But you're right that it's a real danger. A proof answers a question. It answers it completely. And then it's completely silent about the question next to it.
+Ravi: The question was, do you ever go outside? And the answer was no. The question was never, is this the biggest number?
+Lakshmi: And what I like is that we can say so. We can put a finger on the exact sentence that was proved and read out what it doesn't say. With a test it's far harder to see what you left out.
+Zoya: So prove the other thing.
+Nikhil: I was hoping you'd say that. For the kernels that make up a transformer block, that's what they did. There are four of them. And the hardest is attention, because the fast way of doing it isn't the obvious way.
+Ravi: Go on. But hold my hand.
+Nikhil: Every word gives every other word a score. Then you turn the scores into shares, so they add up to one. And the way you do that is with exponentials. A score of one becomes about three. A score of ten becomes twenty-two thousand.
+Zoya: And a score of seven hundred and ten becomes too big for the computer. Even in the long numbers.
+Nikhil: So there's an old trick. Subtract the biggest score from all of them first. The shares come out the same, and nothing's ever bigger than one.
+Ravi: Then you only need the biggest score.
+Nikhil: And you haven't got it! You're reading the row a patch at a time, because the whole row won't fit. You've only got the biggest so far. So you subtract that, and carry on, and then in the next patch there's a bigger one.
+Ravi: And everything you've added up so far was measured against the wrong thing.
+Nikhil: So you go back and shrink it. One multiplication, and it's as though you'd known all along. Then on to the next patch.
+Zoya: Everyone uses this. It's inside every fast attention there is.
+Nikhil: And here's the theorem. When you get to the end, the shares are exactly right. And it doesn't even matter what you subtracted! It could be the biggest so far. It could be something silly. The answer's the same. The biggest so far is only there so that the numbers stay small.
+Lakshmi: So two reasons that always travel together turn out to be separate. Why it's correct, and why it's comfortable.
+Nikhil: We tried it with silly ones today. The same down to the last digit or two.
+===== Segment 6: Closing the square =====
+Ravi: So now you've got four little programs, and you know what each of them computes.
+Nikhil: For every size of table, and any sensible size of patch. Including when the patch is bigger than the table. And do you remember the notes from last time? JAX's version of the block?
+Ravi: The cook with the notebook.
+Nikhil: The theorem isn't just that each kernel is right on its own. It says that each kernel computes exactly what the matching piece of JAX's notes computes. And then you line them up. Six launches, one after another, and together they compute the transformer block. The same block. The same sentence that JAX was compared with.
+Zoya: So the thing I'd write by hand for a GPU, and the thing JAX would write for me.
+Nikhil: Proved to mean the same. And nobody ever ran the two side by side. Each one's tied to the meaning, and that ties them to each other. Two squares, with a shared edge.
+Zoya: With perfect numbers.
+Nikhil: With perfect numbers. Say it properly, go on, you've earned it.
+Zoya: Your proof's about arithmetic where the order of adding doesn't matter. In a real computer, it does. So on real numbers, it's a test.
+Nikhil: Five hundred random blocks, and the worst difference is in about the fourteenth digit. But yes. The proof is about exact numbers, and the last step to real ones is a test.
+Lakshmi: May I ask a slightly wicked question? Your theorem begins with a list of assumptions about these perfect numbers. There's an infinity among them. How do you know the list isn't contradictory? One can prove anything about a room that can't exist.
+Nikhil: Oh, that's good. They worried about precisely that. So somebody built a tiny world where every assumption holds. It has only four numbers in it.
+Ravi: Four numbers?
+Nikhil: Four. You wouldn't want to do your taxes there. But it exists, and it obeys all the rules. So the room is real, and the promise isn't empty.
+Lakshmi: That's the most reassuring thing anybody has said to me this week.
+===== Segment 7: What's still on trust =====
+Ravi: Zoya, you keep the list. What are we still trusting?
+Zoya: Triton's own compiler. NVIDIA's part after that. The driver. The printing, because the step from their little language to the Triton text isn't proved, it's tested. And whoever chose the question.
+Nikhil: And the other kernels. The four in the block have the full theorem. There are dozens more, and for those it's the safety that's proved, and the answers that are tested.
+Ravi: That's not a short list.
+Nikhil: No. But it's a list. At the start of the evening it was "it seems to work".
+Lakshmi: And it tells you where to stand when something breaks. If a number's wrong, it didn't come from outside the table. You needn't look there. That door is shut, for good, for every size. You go and look at the question that was asked.
+Ravi: So let me try. On a graphics card, a thousand tilers lay the floor at once, and the edges are where it goes wrong. You can stop anybody from ever stepping off the floor by never letting them write an address. That's proved. But a tile that hangs over the edge still has to say something, and if it says nought, you'd better be sure that nought means nothing.
+Nikhil: I'm going to have that embroidered.
+Zoya: You know what annoys me? I've made that mistake. Not the reading outside, the other one. A maximum, with the wrong padding. It took me two days.
+Ravi: And would this have caught it?
+Zoya: The proof wouldn't. The little test would. <short pause> And if somebody had made me write down what I wanted, in a sentence, I think I'd have caught it while I was writing the sentence.
+Lakshmi: Ravi, that's as close as we've come.
+Zoya: I'm not converted. I'm annoyed. It's a different thing.
+Ravi: Next time we follow one sentence all the way through a real language model, without a line of Python. <short pause> Is anybody else thirsty? There's been a glass of water in front of me since the very first show, and I don't believe I've ever picked it up.
+Lakshmi: Nor I mine.
+Ravi: Remarkable. It's still full. <short pause> The paper tonight is called tileproof, on the ettuge site, with a gallery of every kernel. Thanks to Zoya, Nikhil and Lakshmi. I'm Ravi. I did bat. I just didn't score.
