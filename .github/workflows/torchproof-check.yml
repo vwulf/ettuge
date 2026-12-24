@@ -52,7 +52,7 @@ jobs:
             src/main/lean/torchproof/.lake/libtorch
             src/main/lean/torchproof/.lake/tch
             src/main/lean/torchproof/.lake/shim
-          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**', 'src/main/lean/torchproof/lean-toolchain') }}
           restore-keys: torchproof-shim-v1-
 
       - name: Fetch libtorch and build the shim
@@ -66,7 +66,7 @@ jobs:
             src/main/lean/torchproof/.lake/libtorch
             src/main/lean/torchproof/.lake/tch
             src/main/lean/torchproof/.lake/shim
-          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**', 'src/main/lean/torchproof/lean-toolchain') }}
 
       - name: Check the generated bindings are up to date
         run: |
