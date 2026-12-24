@@ -585,7 +585,8 @@ seeds. The main finding is a memory-safety bug in libtorch:
   tensor read aborted, and a long run segfaulted); a standalone test that puts
   guard values after the result shows the writes at offsets 6 to 10
   directly.\footnote{\url{https://github.com/vwulf/ettuge/pull/288}, in
-  \texttt{aten-model/repro}; it fails while the bug is present.} The check no longer hands such indices to libtorch.
+  \texttt{aten-model/repro}; it fails while the bug is present. Reported upstream
+  as \url{https://github.com/pytorch/pytorch/issues/211042}.} The check no longer hands such indices to libtorch.
 \item libtorch's \texttt{nll\_loss\_backward} does not recheck targets the
   forward rejects; an out-of-range target aborted the process.
 \item The rest are edge cases of the formulas: with an infinite gradient,
