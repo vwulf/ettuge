@@ -15,6 +15,7 @@ The name is the Ellara Kannada word ಎತ್ತುಗೆ (*ettuge*), "example",
 
 ## Recent
 
+- **2026-12-24** · [Lean and AI Formalization: a definitions-first library, BSD checked, a readable abc, and Rocq 9.3.1](FP/lean-ai-formalization#s22) · *CS & AI*
 - **2026-12-22** · [The Fourier transform of a typing rule: `append`, checked by frequencies, in Lean](FP/fourier-dependent-types) · *CS & AI*
 - **2026-12-22** · Arithmetic Tensor Geometry in two volumes, broken down by chapter and section: [I. Multilinear algebra and Diophantine approximation](Deep-Dives/textbooks/arithmetic-tensor-geometry-1-multilinear-algebra) and [II. The modular plane](Deep-Dives/textbooks/arithmetic-tensor-geometry-2-modular-plane) · *Deep Dives*
 - **2026-12-21** · [BSD, finiteness of Sha and the Tate conjecture: OpenAI's other three Dec 19 papers, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20) · *Deep Dives*
