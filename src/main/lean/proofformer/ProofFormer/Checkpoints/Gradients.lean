@@ -59,7 +59,7 @@ def forwardDiff : Float := Id.run do
 /-! ## Checkpoint: On Float, gradients match central differences
 Rounding is not proved, so this stays a test: the largest relative error between
 the tape's gradient and a central difference (step 1e-5), over every fourth
-coordinate of all seven weight tensors, for 4 cases. Expect about 1e-7 or less. -/
+coordinate of all seven weight tensors, for 4 cases. It must be below 1e-6; it has been about 2e-7. -/
 
 def gradWorst : Float := Id.run do
   let mut worst : Float := 0
