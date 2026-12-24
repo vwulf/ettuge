@@ -1,12 +1,16 @@
 import Ledger
+import ProofFormer.Autodiff
 import ProofFormer.Instances
+import ProofFormer.Lens
 import ProofFormer.Lower
+import ProofFormer.Proofs.Autodiff
 import ProofFormer.Proofs.Cheb
 import ProofFormer.Proofs.Dist
 import ProofFormer.Proofs.Lower
 import ProofFormer.Proofs.Tensor
 import ProofFormer.Proofs.Tree
 import ProofFormer.Proofs.Vec
+import ProofFormer.Tape
 import ProofFormer.Tensor
 
 /-! The claims of this package in the stack's ledger, checked as it builds:
@@ -18,7 +22,14 @@ claim "The block does not depend on the order of its tokens" proved ProofFormer.
 claim "The tensor block is the block of the proofs" proved ProofFormer.Backend.BlockT.run_dense
 claim "The fast CPU backend (`Flat`) agrees with the proved one (`Dense`)" tested
     exe "proofformer/proofformer-tensor-suite"
-claim "The tape's gradients are the derivatives" tested exe "proofformer/proofformer-train"
+claim "The tape's forward pass is the tensor block, bit for bit on floats" proved
+    ProofFormer.AD.lossAndGrad_forward
+claim "The backward pass sums the chain rule over any graph of operations" proved
+    ProofFormer.AD.backwardOf_sound
+claim "The tape's gradients are the derivatives, over the reals" proved
+    ProofFormer.AD.lossAndGrad_hasFDerivAt ProofFormer.AD.lossAndGrad_directional
+claim "On floats, the tape's gradients agree with finite differences" tested
+    exe "proofformer/proofformer-train"
 claim "The continuous block in tensor form is the one on functions" tested
     exe "proofformer/proofformer-tensor-suite"
 claim "How well truncated series approximate ReLU and softmax" open "no theorem bounds the error"
@@ -51,6 +62,19 @@ result "Lemma 8.5" "The counits agree" proved ProofFormer.Shaped.counit_scalar P
 result "Theorem 8.6" "Trees on vectors" proved ProofFormer.Tree.block_run_leaves
 result "Theorem 8.7" "The tensor block on Dense" proved
     ProofFormer.Backend.BlockT.run_dense ProofFormer.Backend.BlockT.run_dense_perm
+
+result "Theorem 9.1" "The tape computes the block" proved
+    ProofFormer.AD.lossAndGrad_forward ProofFormer.AD.lossAndGrad_loss
+result "Theorem 9.2" "The backward pass does the chain rule" proved ProofFormer.AD.backwardOf_sound
+result "Proposition 9.3" "Transposes compose" proved
+    ProofFormer.AD.Lens.Adjoint.comp ProofFormer.AD.Lens.Adjoint.par ProofFormer.AD.Lens.Adjoint.residual
+result "Theorem 9.4" "The tape runs the composite" proved ProofFormer.AD.Lens.backward_stack
+result "Lemma 9.5" "Each VJP is a transpose" proved
+    ProofFormer.AD.linear_adjoint ProofFormer.AD.scores_adjoint ProofFormer.AD.mix_adjoint
+    ProofFormer.AD.softmaxRows_adjoint ProofFormer.AD.add_adjoint ProofFormer.AD.addBias_adjoint
+    ProofFormer.AD.relu_adjoint ProofFormer.AD.mse_adjoint
+result "Theorem 9.6" "The gradient is the derivative of the loss" proved ProofFormer.AD.lossAndGrad_hasFDerivAt
+result "Corollary 9.7" "Along a line" proved ProofFormer.AD.lossAndGrad_directional
 
 paper "torchproof-paper"
 

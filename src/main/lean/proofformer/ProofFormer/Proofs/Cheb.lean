@@ -3,6 +3,7 @@ import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.SpecialFunctions.Exp
 import Mathlib.RingTheory.Polynomial.Chebyshev
 import ProofFormer.Cheb
+import ProofFormer.Proofs.Real
 import ProofFormer.Proofs.Vec
 
 /-!
@@ -201,9 +202,6 @@ theorem dot_toCVec (a b : CFun n ℝ) :
 end CFun
 
 /-! ## The real softmax -/
-
-/-- `Real.exp` for the softmax over `ℝ`. -/
-noncomputable instance : Exp ℝ := ⟨Real.exp⟩
 
 /-- Scaled dot-product self-attention over `ℝ`, with the real softmax, is
 permutation-equivariant. -/
