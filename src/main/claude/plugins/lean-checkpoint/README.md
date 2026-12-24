@@ -74,6 +74,8 @@ treats flags as review comments. Opened as a local file, the page shows the
 ```
 lean-checkpoint collect <file.lean>... [--name N] [--out report.json] [--html review.html]
                         [--no-build] [--no-math] [--workspace DIR] [--paper file.tex]...
+lean-checkpoint serve <file.lean> [--name N] [--workspace DIR] [--paper file.tex]... [--no-math]
+                        [--port N] [--no-open]
 lean-checkpoint render <report.json> <review.html>
 lean-checkpoint status <report.json>
 lean-checkpoint signoff <file.lean> <id> <hash> <approved|flagged> <reviewer> [--note T] [--date D]
@@ -83,6 +85,26 @@ lean-checkpoint set-artifact <file.lean> <name> <slug>
 `collect` runs `lake lean <file> -- --json` in the file's package (or in `--workspace`,
 for a package whose imports you build elsewhere, such as ProofFormer's core modules
 without Mathlib) and exits 1 if anything fails. `tool/test/run.sh` is its test.
+
+### Trying other values: `serve`
+
+`lean-checkpoint serve <file.lean>` opens the review page on your own machine with
+each checkpoint's code in a cell you can edit. Shift+Enter runs a cell in place;
+the box under it runs something extra, such as `#eval f 10`, without changing what
+later cells see. It needs `python3` (standard library only) and runs until Ctrl-C.
+
+One Lean process holds the state before each checkpoint, so a change re-runs only
+its own cell, plus any changed cells above it. Imports load once. A cell takes as
+long as its own code does. Cells below a change are marked out of date until you
+run them, and Stop ends a cell that runs too long.
+
+The Lean file is never written. "Send edits" saves a diff and your note under
+`~/.cache/lean-checkpoint/edits/`; `/lean-checkpoint:checkpoint edits` has the agent
+read it. Sign-off is about the code in the file, not about edits in the page.
+
+Cells run any Lean, `IO` included, as you. The server therefore listens on 127.0.0.1
+only and answers only requests that carry the random token in the address it prints.
+Options set in the package's lakefile (`leanOptions`) are not applied to cells.
 
 ### The mathematics beside the Lean
 

@@ -51,6 +51,11 @@ checkpoints, publishes the review page and tells the person where it is. Do not
 describe work as validated until its checkpoints pass; say which are still open
 or flagged.
 
+To let a person try other values, run `lean-checkpoint serve <file.lean>` on their
+machine: the same page with cells they can edit and run. `/lean-checkpoint:checkpoint
+edits` reads the edits they send back. Put the values worth varying in a `def` or an
+`#eval` argument, so there is something to change.
+
 ## Reading reviews
 
 `/lean-checkpoint:checkpoint sync` pulls sign-offs and flags from the review page into

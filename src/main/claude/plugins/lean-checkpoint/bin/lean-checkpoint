@@ -13,4 +13,9 @@ if [ ! -x "$bin" ]; then
   cp -R "$src/lakefile.toml" "$src/lean-toolchain" "$src/Main.lean" "$src/LeanCheckpoint.lean" "$src/LeanCheckpoint" "$src/page" "$dir/"
   (cd "$dir" && lake build -q lean-checkpoint >&2)
 fi
+if [ "${1:-}" = serve ]; then
+  shift
+  command -v python3 >/dev/null || { echo "lean-checkpoint: serve needs python3 on PATH" >&2; exit 127; }
+  exec python3 "$src/serve/server.py" --tool "$bin" "$@"
+fi
 exec "$bin" "$@"
