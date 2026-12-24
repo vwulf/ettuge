@@ -69,7 +69,7 @@ treats flags as review comments. Opened as a local file, the page shows the
 
 ```
 lean-checkpoint collect <file.lean>... [--name N] [--out report.json] [--html review.html]
-                        [--no-build] [--workspace DIR]
+                        [--no-build] [--no-math] [--workspace DIR] [--paper file.tex]...
 lean-checkpoint render <report.json> <review.html>
 lean-checkpoint status <report.json>
 lean-checkpoint signoff <file.lean> <id> <hash> <approved|flagged> <reviewer> [--note T] [--date D]
@@ -79,3 +79,23 @@ lean-checkpoint set-artifact <file.lean> <name> <slug>
 `collect` runs `lake lean <file> -- --json` in the file's package (or in `--workspace`,
 for a package whose imports you build elsewhere, such as ProofFormer's core modules
 without Mathlib) and exits 1 if anything fails. `tool/test/run.sh` is its test.
+
+### The mathematics beside the Lean
+
+Each checkpoint's page shows, beside its code, the mathematics of the theorems it
+declares or inspects (`theorem`, `#check`, `#print axioms`, `#math`):
+
+- **From the paper.** `--paper file.tex` (repeatable) reads a paper that links its
+  results to the Lean with `\src{Module}{line}`-style macros (any two-argument
+  `\newcommand` whose body builds a GitHub `/blob/<sha>/…` URL from a base macro,
+  as the ettuge papers do). A theorem, proposition, lemma, corollary or definition
+  environment that links into a declaration is shown as the paper states it: its
+  title, prose and displayed formulas, typeset by KaTeX with the paper's own
+  `\newcommand`s.
+- **From Lean.** If the workspace has LeanTeX as a dependency, the file is
+  elaborated once with `import LeanTeX.Index` added (in a scratch copy under
+  `.lake/lean-checkpoint/`; the file itself is not changed) and each name's
+  statement is typeset as LaTeX. With a paper match this sits under "The Lean
+  statement, typeset"; instance binders are left out. Definitions in the
+  checkpoint's own file, and bare signatures, are not repeated. `--no-math` skips
+  this step.

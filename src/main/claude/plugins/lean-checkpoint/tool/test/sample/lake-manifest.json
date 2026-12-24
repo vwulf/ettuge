@@ -1,6 +1,14 @@
 {"version": "1.3.0",
  "packagesDir": ".lake/packages",
- "packages": [],
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "leantex",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../../../../../../lean/leantex",
+   "copy": false,
+   "configFile": "lakefile.toml"}],
  "name": "«checkpoint-sample»",
  "lakeDir": ".lake",
  "fixedToolchain": false}

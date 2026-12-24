@@ -146,6 +146,36 @@ def regions (lines : Array String) : Array Region × Option (String × String) :
         note := ("\n".intercalate (rest.toList.map (·.trimAscii.toString))).trimAscii.toString }
   return (out, intro)
 
+/-- The names a checkpoint is about, as written: what it declares (`theorem`,
+`lemma`, `def`, `abbrev`) and what it inspects (`#print axioms`, `#check`, `#math`).
+The review page shows each one's mathematics beside the code. -/
+def mentionedNames (lines : Array String) : Array String := Id.run do
+  let modifiers := ["private", "protected", "noncomputable", "partial", "unsafe", "nonrec"]
+  let decls := ["theorem", "lemma", "def", "abbrev"]
+  let isIdent (w : String) := !w.isEmpty && (w.front.isAlpha || w.front == '_' || w.front.toNat > 127)
+  let mut out : Array String := #[]
+  for l in lines do
+    let mut t := l.trimAscii.toString
+    -- drop leading attributes `@[...]`
+    while t.startsWith "@[" do
+      match t.splitOn "]" with
+      | _ :: rest => t := ("]".intercalate rest).trimAscii.toString
+      | [] => t := ""
+    let ws := (t.splitOn " ").filter (!·.isEmpty)
+    let ws := ws.dropWhile modifiers.contains
+    let name? : Option String :=
+      match ws with
+      | kw :: n :: _ => if decls.contains kw then some n else none
+      | _ => none
+    let name? := name? <|> match ws with
+      | "#print" :: "axioms" :: n :: _ => some n
+      | "#check" :: n :: _ => some ((n.dropWhile (· == '@')).toString)
+      | "#math" :: n :: _ => some n
+      | _ => none
+    if let some n := name? then
+      if isIdent n && !out.contains n then out := out.push n
+  return out
+
 /-- The `import` lines at the top of a file. -/
 def imports (lines : Array String) : Array String :=
   lines.filterMap fun l =>
