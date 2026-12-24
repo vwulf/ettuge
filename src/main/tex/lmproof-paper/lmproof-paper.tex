@@ -39,6 +39,10 @@
 \newcommand\ghe{https://github.com/vwulf/ettuge/blob/263bd76f7dc53437df881acb6e413e8a7d2814dd/src/main/lean/}
 \newcommand\srce[2]{\href{\ghe #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leane[3]{\par\hfill{\footnotesize\nm{#1}, \srce{#2}{#3}}}
+% The proofs about the KV cache and the evals' shortcut.
+\newcommand\ghk{https://github.com/vwulf/ettuge/blob/dc75391a10b5cb9d51ce1f8d26aa24c33f636f42/src/main/lean/}
+\newcommand\srck[2]{\href{\ghk #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leank[3]{\par\hfill{\footnotesize\nm{#1}, \srck{#2}{#3}}}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -95,7 +99,9 @@ DeltaNet, the exactness of flow matching's sampler on its path, the
 discretisation invariance of the FNO, the residue-order independence of the
 Evoformer, and that the decision model's choice does not depend on the
 order of its options) and tested on the Float model. Every definition is linked to the
-Lean declaration it is read from. A companion paper \cite{core} covers what
+Lean declaration it is read from. About the code that runs, on floats, it is
+proved that decoding with the KV cache equals recomputing the sequence bit for
+bit, and that the evals' shared cache does not change a score. A companion paper \cite{core} covers what
 the models share: the BPE core with both tokenizers' round-trip theorems, the
 kernels as exact sequences of floating-point operations, the tape, the
 checkpoint format, and the pieces the architectures share.
@@ -112,12 +118,15 @@ computation, the paper writes the formula the loop computes; where the order of
 floating-point operations matters (it does, for the KV cache), the companion
 \cite{core} writes the order out.
 
-\paragraph{What is proved and what is tested.} Nothing in this paper is a
-theorem about the Float code. Lean's \texttt{Float} is IEEE binary64 and core
+\paragraph{What is proved and what is tested.} Few theorems in this paper are
+about the Float code: that decoding with the KV cache is the recomputation
+(\cref{prop:cache}), and that the evals turn the model into the right accuracy
+(\cref{sec:eval}). They hold because operations are the same, or for scores
+that can be ranked. Otherwise, Lean's \texttt{Float} is IEEE binary64 and core
 Lean has no laws for it, so a statement such as ``the gradient is the
 derivative of the loss'' cannot be proved about the code as written. The
 statements about the first four models (\cref{sec:a1,sec:smol,sec:decode,sec:lora})
-and the lowering (\cref{sec:lower}) are therefore of two kinds:
+and the lowering (\cref{sec:lower}) are otherwise of two kinds:
 \emph{definitions}, which say exactly what the code computes (read with real
 numbers, they are the usual formulas), and \emph{checks}, which say what was
 compared with what and how closely. The eleven architectures of
@@ -511,23 +520,35 @@ prompt token by token.
 \lean{Cache.step, prefill}{\lm/Decode.lean}{55}
 \end{definition}
 
-\begin{proposition}[The cache is the recomputation]\label{prop:cache}
-For one sequence $w_0,\ldots,w_{n-1}$, the logits that \nm{prefill} returns
-after $w_t$ equal row $t$ of the forward pass on the whole sequence, bit for
-bit.
-\end{proposition}
+\begin{theorem}[The cache is the recomputation]\label{prop:cache}
+Let the key/value heads divide the query heads. For any weights, one for each
+parameter, and any sequence $w_0,\ldots,w_{n-1}$, the logits that \nm{prefill}
+returns after $w_t$ equal row $t$ of the forward pass on the whole sequence, bit
+for bit.
+\end{theorem}
+\begin{proof}
+Both are made of the same kernels, called on the same numbers in the same
+order, so no law of floating-point arithmetic is needed. Each kernel but
+attention works row by row, and row $t$ of the forward pass sees only row $t$ of
+its input; the RoPE angle of position $t$ is the same expression whether the
+table starts at $0$ or at $t$; and row $t$ of the forward pass's attention is one
+call per head of the per-query kernel \nm{attendHead} over key rows
+$0,\ldots,t$ (row locality, in the companion \cite{core}). By induction on $t$,
+and inside a step on the layers, the cache before $w_t$ holds the first $t$ rows
+of every $K^{(i)}$ and $V^{(i)}$ of the forward pass: the step appends row $t$ of
+each, so its call of \nm{attendHead} reads the same $t+1$ rows. The residual
+stream then has row $t$ of the forward pass after every layer, and so do the
+logits. Last, recording an operation on the tape does not change its value, so
+the forward pass on the tape is the one without it.
+\end{proof}
+\leank{step\_exact}{\lm/CacheExact.lean}{621}
+\leank{logits\_eq}{\lm/CacheExact.lean}{898}
+\leank{prefill\_logits}{\lm/CacheExact.lean}{910}
 
-The reason is that both are made of the same kernels, called on the same
-numbers in the same order. Each kernel but attention works row by row, and
-row $t$ of the forward pass sees only row $t$ of its input; the RoPE angle of
-position $t$ is the same expression whether the table starts at $0$ or at $t$;
-and row $t$ of the forward pass's attention is one call of the per-query kernel
-\nm{attendHead} over key rows $0,\ldots,t$, which is exactly the call the cached
-step makes over its $t+1$ rows (\nm{attendRow}, \src{\lm/Decode.lean}{45}).
-The companion writes the kernels as sequences of floating-point operations.
-This is an argument, not a Lean proof; \texttt{lmproof-decode} checks the
-conclusion on GQA, MHA and tied MQA models (10 seeds each), and
-\texttt{lmproof-smol} on SmolLM2-135M.
+\noindent The theorem is about the definitions that run, with Lean's
+\texttt{Float} left opaque. It does not cover the compiler:
+\texttt{lmproof-decode} checks the compiled code on GQA, MHA and tied MQA models
+(10 seeds each), and \texttt{lmproof-smol} on SmolLM2-135M, bit for bit.
 
 \begin{definition}[Sampling]\label{def:sample}
 From one row of logits $\ell$, at temperature $T = 0$ the next token is
@@ -718,8 +739,43 @@ the value of its function, whatever order the tasks finish in; that the
 compiled tasks do this is part of what is trusted. Lean's \texttt{Float}
 comparison has no laws, so that the scores are ranked cannot be proved once and
 for all. It can be decided for given scores, and \texttt{lmproof-eval} does so
-for every question it scores and fails otherwise. The scores themselves, and
-the shared cache behind them, are tested only.
+for every question it scores and fails otherwise.
+
+\paragraph{The shortcut and the order.} A mistake in the shared cache would
+change scores without an error, so the shortcut is proved against the eval that
+has none: every $w_j$ run in full through the forward pass of \cref{def:forward},
+and the log-probabilities of its tokens after the first $|u|$ added up.
+
+\begin{theorem}[The shortcut is exact]\label{thm:shortcut}
+Under the assumptions of \cref{prop:cache}, the scores computed from the shared
+cache are, for every item, those of running every choice in full, bit for bit;
+and the one fails exactly when the other does.
+\end{theorem}
+\begin{proof}
+If the first $|u|$ tokens of $w_j$ are $u$, the shared cache is the cache after
+them; if not, the choice runs them itself. Either way it continues from the
+cache of $w_j$'s first $|u|$ tokens, and by \cref{prop:cache} the logits after
+each further token are the forward pass's rows. The sum runs over the same
+numbers in the same order.
+\end{proof}
+\leank{Eval.scoreItem\_eq}{\lm/EvalExact.lean}{183}
+
+\begin{theorem}[The order of the choices]\label{thm:order}
+Let an item be scored with ranked scores, and let no other choice tie with the
+pick, for $s_j$ and for $s_j/|y_j|$. After any permutation of the choices, with
+the right answer's index moved along, the scores are the old ones permuted, and
+the item counts towards acc and acc\_norm exactly when it did before.
+\end{theorem}
+\begin{proof}
+Each score depends on the context and its own choice, so the scores move with
+the choices. The new pick is not smaller than any other entry, so it is the one
+entry that is larger than all others.
+\end{proof}
+\leank{Eval.scoreItem\_shuffle}{\lm/EvalExact.lean}{330}
+
+\noindent With a tie the order does matter, since the first of the tied choices
+is picked. What remains tested only is that the model's log-likelihoods are the
+right ones.
 
 \begin{definition}[Bits per byte]
 For a text with tokens $t_0,\dots,t_{n-1}$ and $B$ bytes of UTF-8, the
@@ -1477,18 +1533,15 @@ encoder pass for each text.
 \section*{What is not proved}
 %=============================================================================
 
-Every statement about the Float code is tested, not proved, except what an eval
-makes of its scores (\cref{thm:pick,thm:count}). In particular:
+Statements about the Float code are tested, not proved, except that the cached
+decode is the recomputation (\cref{prop:cache}) and what an eval makes of the
+model (\cref{thm:pick,thm:count,thm:shortcut,thm:order}). These need no
+law of floating-point arithmetic. In particular, tested only are:
 \begin{itemize}[nosep]
 \item that the hand-written VJPs are the derivatives of the forward pass
   (\cref{sec:vjp}), which the finite-difference checks test;
-\item that the cached decode equals recomputation (\cref{prop:cache}) and that
-  resume is exact (\cref{prop:resume}), which are arguments about the code,
-  tested bit for bit;
-\item that sharing the context's cache between an item's choices gives the
-  scores of running each choice in full (\cref{sec:eval}), which rests on the
-  cached decode; what follows from the scores is proved
-  (\cref{thm:pick,thm:count});
+\item that resume is exact (\cref{prop:resume}), which is an argument about the
+  code, tested bit for bit;
 \item that each model computes what its reference library computes, which
   the float64 fixtures test to about $10^{-13}$ (the A1 family) and
   $10^{-14}$ (the eleven architectures and TAMEV-Micro), and that the evals
@@ -1517,7 +1570,8 @@ link points to commit \texttt{02b2333}, except those of \cref{sec:lower}, which
 point to \texttt{33070a8}, and those of \cref{sec:arch} to \cref{sec:evo}, which
 point to \texttt{0325024}, those of \cref{sec:tamev}, which point to
 \texttt{9389338}, and those of \cref{sec:eval}, which point to
-\texttt{263bd76}. The numbers
+\texttt{263bd76}; the proofs about the KV cache and the evals' shortcut
+(\cref{prop:cache,thm:shortcut,thm:order}) are at \texttt{dc75391}. The numbers
 are from the checks' output at those commits.
 
 \paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code, wrote the Lean code and this paper, which follows it; the author

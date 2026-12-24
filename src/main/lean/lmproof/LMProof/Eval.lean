@@ -26,7 +26,10 @@ a choice costs only its own tokens. Items are scored in parallel, one task each.
 Checked against SmolLM2-135M in PyTorch (`lmproof-eval`). Proved here: the
 pick is the highest score, the first on ties, if the scores can be ranked
 (`judge_right`), and the accuracies count the items judged right
-(`runWith_counts`). That the scores themselves are right is tested only.
+(`runWith_counts`). In `LMProof.EvalExact`: continuing from the shared cache gives
+the scores of running every choice in full, bit for bit (`scoreItem_eq`), and the
+order of the choices does not matter unless there is a tie (`scoreItem_shuffle`).
+That the model's log-likelihoods are PyTorch's is tested only.
 
 Core Lean only.
 -/

@@ -6,10 +6,12 @@ import LMProof.Unicode
 import LMProof.HfTokenizer
 import LMProof.Hf
 import LMProof.Decode
+import LMProof.CacheExact
 import LMProof.BpeCore
 import LMProof.Lora
 import LMProof.Check
 import LMProof.Eval
+import LMProof.EvalExact
 import LMProof.Ops
 import LMProof.BackendCheck
 import LMProof.Moe

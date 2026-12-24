@@ -12,8 +12,9 @@ cache.
 `Model.forward` records on the tape: `embedRows`, `rmsnormRows`, `matNT`,
 `rotate` with `ropeTablesFrom` at the row's position, `attendHead` over the
 cached rows and `swigluArr`. So a cached run's logits equal the full
-recomputation's **bit for bit** (`lmproof-decode` checks this on random models,
-`lmproof-smol` on SmolLM2).
+recomputation's **bit for bit**: `LMProof.CacheExact` proves it
+(`prefill_logits`), and `lmproof-decode` checks the compiled code on random
+models, `lmproof-smol` on SmolLM2.
 
 `sample` picks the next token from one row of logits: greedy at temperature 0,
 otherwise softmax at the temperature, restricted to the `topK` most likely
@@ -38,7 +39,12 @@ def Cache.empty (c : Config) : Cache :=
 
 /-! ## One token through the model -/
 
-def appendRow (a b : FloatArray) : FloatArray := b.foldl (·.push ·) a
+/-- `b` after `a`. A loop over indices, which core Lean can reason about
+(`FloatArray.foldl`'s own loop is private). -/
+def appendRow (a b : FloatArray) : FloatArray := Id.run do
+  let mut out := a
+  for i in [0:b.size] do out := out.push b[i]!
+  return out
 
 /-- Attention of one query row over `len` cached rows, causal by construction:
 the cache holds only positions up to this one. -/

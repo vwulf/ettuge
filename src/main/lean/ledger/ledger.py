@@ -181,7 +181,7 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | {count['trusted']} |
 | **open** | not known to hold, or not stated yet | {count['open']} |
 
-A proof is about exact arithmetic wherever numbers appear. That `Float` comes close is tested, never proved.
+Where numbers appear, most proofs are about exact arithmetic, and that `Float` comes close is tested, never proved. A few hold on `Float` bit for bit, because the two programs they compare do the same operations in the same order. Their claims say so.
 """]
     area = None
     for a, claim, mark, evidence in claims:
@@ -208,9 +208,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: {len(pape
 
 # What stands behind the claims that are argued on paper only.
 ARGUED = {
-    ("lmproof-core", "Row locality"): "The next two rest on it.",
     ("lmproof-paper", "Resume is exact"): "`lmproof-train --check` tests it bit for bit.",
-    ("lmproof-paper", "The cache is the recomputation"): "`lmproof-decode` and `lmproof-smol` test it bit for bit.",
     ("proofformer-paper", "The kernel application is exact on polynomials"): "It follows from Theorem 7.5 by linearity.",
 }
 

@@ -51,9 +51,12 @@ lmproof, shared core	The tokenizers' `decode` undoes `encode`	proved	lmproof:LMP
 lmproof, shared core	Token ids are Hugging Face's	tested	exe:lmproof/lmproof-hf-tok
 lmproof, shared core	safetensors files are read and written without loss	tested	exe:lmproof/lmproof-st
 lmproof, shared core	A resumed training run is the uninterrupted one, bit for bit	tested	exe:lmproof/lmproof-train
-lmproof, shared core	Decoding with the KV cache is the full recomputation	tested	exe:lmproof/lmproof-decode exe:lmproof/lmproof-smol
+lmproof, shared core	Decoding with the KV cache is the full recomputation, bit for bit	proved	lmproof:LMProof.CacheExact.prefill_logits
+lmproof, shared core	The compiled decoder does what its definitions say	tested	exe:lmproof/lmproof-decode exe:lmproof/lmproof-smol
 lmproof, shared core	Every layer's backward map is its derivative	tested	exe:lmproof/lmproof-model exe:lmproof/lmproof-lora
 lmproof, evals	The pick is the first best choice, and accuracy counts the right picks	proved	lmproof:LMProof.Eval.judge_right lmproof:LMProof.Eval.runWith_counts
+lmproof, evals	Sharing the context's cache gives the scores of running each choice in full, bit for bit	proved	lmproof:LMProof.Eval.scoreItem_eq
+lmproof, evals	The order of the choices does not matter, unless two tie for the first place	proved	lmproof:LMProof.Eval.scoreItem_shuffle
 lmproof, evals	The scores behind the picks are the model's log-likelihoods	tested	exe:lmproof/lmproof-eval
 lmproof, models	Decoder (SmolLM2-135M): logits are PyTorch's	tested	exe:lmproof/lmproof-smol
 lmproof, models	LoRA: loss, gradients and merge are PEFT's	tested	exe:lmproof/lmproof-lora
