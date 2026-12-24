@@ -358,7 +358,8 @@ Sine, cosine, tangent and π keep the [Maths](maths) page's ನೇರಪಾಲ�
 | operation | ಗೆಯ್ಮೆ | geyme | coined; ಗೆಯ್ (do) + -ಮೆ |
 | decomposition | ತುಂಡರಿಕೆ | tuNDarike | coined; ತುಂಡರಿಸು (cut up) + -ಇಕೆ |
 | rule book | ಕಟ್ಟಲೆಹೊತ್ತಗೆ | kaTTalehottage | coined; ಕಟ್ಟಲೆ (rule) + ಹೊತ್ತಗೆ (book) |
-| the square commutes | ಚವುಕ ಕೂಡುತ್ತೆ | cavuka kUDutte | coined; "the square meets" |
+| square (figure) | ನಾಲ್ಮೂಲೆ, ನಾಲ್ಬದಿ | nAlmUle, nAlbadi | Book 31 (quadrangle, quadrilateral); four-corner, four-side. The scripts use ನಾಲ್ಮೂಲೆ, like ಮುಮ್ಮೂಲೆ for triangle |
+| the square commutes | ನಾಲ್ಮೂಲೆ ಕೂಡುತ್ತೆ | nAlmUle kUDutte | coined; "the square meets" |
 | category theory | ಜೋಡಣೆಯರಿಮೆ | jODaNeyarime | coined; ಜೋಡಣೆ (joining) + ಅರಿಮೆ |
 | dot / arrow | ಚುಕ್ಕೆ / ಅಂಬು | cukke / ambu | native / Book 31 |
 | layman | ನಾಡಾಡಿ | nADADi | Book 31 |
