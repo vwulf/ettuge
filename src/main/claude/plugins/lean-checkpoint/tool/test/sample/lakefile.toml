@@ -4,3 +4,9 @@ defaultTargets = ["Sample"]
 # Fixture for lean-checkpoint's own test (test/run.sh): one checkpoint of each kind.
 [[lean_lib]]
 name = "Sample"
+
+# LeanTeX, so the review page shows the sample's statements as mathematics
+# (lean-checkpoint's second run; Sample itself imports nothing from it).
+[[require]]
+name = "leantex"
+path = "../../../../../../lean/leantex"

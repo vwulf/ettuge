@@ -17,7 +17,20 @@ marketplace and enables the plugin. Elsewhere:
 ```
 
 Needs Lean (`lake` on PATH, via elan) and, for the Lean language-server tools,
-[uv](https://docs.astral.sh/uv/) (the plugin starts `uvx lean-lsp-mcp`).
+[uv](https://docs.astral.sh/uv/): the plugin starts `uvx lean-lsp-mcp`, and without
+`uvx` on PATH the `lean-lsp` server does not start (the rest of the plugin works).
+If you install uv after a session has tried to start the server, Claude Code
+remembers the failure for up to 15 minutes ("Skipping connection (recent failure
+cached …)") even though `claude mcp list` says Connected; wait, or edit the plugin
+config to retry at once. Once connected, the first diagnostics call takes about 20s.
+
+Installing it enables it for your user account, so the edit hook runs on `.lean`
+edits in every project. A Claude Code session that was already open when you
+installed it does not get the hook or the server: start a new one.
+
+`lean-checkpoint` is on PATH only inside Claude Code (from the plugin's `bin/`). In
+a terminal, run it by its path in the installed plugin, for example
+`~/.claude/plugins/cache/ettuge/lean-checkpoint/*/bin/lean-checkpoint`.
 
 ## What is in it
 
@@ -60,7 +73,7 @@ treats flags as review comments. Opened as a local file, the page shows the
 
 ```
 lean-checkpoint collect <file.lean>... [--name N] [--out report.json] [--html review.html]
-                        [--no-build] [--workspace DIR]
+                        [--no-build] [--no-math] [--workspace DIR] [--paper file.tex]...
 lean-checkpoint render <report.json> <review.html>
 lean-checkpoint status <report.json>
 lean-checkpoint signoff <file.lean> <id> <hash> <approved|flagged> <reviewer> [--note T] [--date D]
@@ -70,3 +83,23 @@ lean-checkpoint set-artifact <file.lean> <name> <slug>
 `collect` runs `lake lean <file> -- --json` in the file's package (or in `--workspace`,
 for a package whose imports you build elsewhere, such as ProofFormer's core modules
 without Mathlib) and exits 1 if anything fails. `tool/test/run.sh` is its test.
+
+### The mathematics beside the Lean
+
+Each checkpoint's page shows, beside its code, the mathematics of the theorems it
+declares or inspects (`theorem`, `#check`, `#print axioms`, `#math`):
+
+- **From the paper.** `--paper file.tex` (repeatable) reads a paper that links its
+  results to the Lean with `\src{Module}{line}`-style macros (any two-argument
+  `\newcommand` whose body builds a GitHub `/blob/<sha>/…` URL from a base macro,
+  as the ettuge papers do). A theorem, proposition, lemma, corollary or definition
+  environment that links into a declaration is shown as the paper states it: its
+  title, prose and displayed formulas, typeset by KaTeX with the paper's own
+  `\newcommand`s.
+- **From Lean.** If the workspace has LeanTeX as a dependency, the file is
+  elaborated once with `import LeanTeX.Index` added (in a scratch copy under
+  `.lake/lean-checkpoint/`; the file itself is not changed) and each name's
+  statement is typeset as LaTeX. With a paper match this sits under "The Lean
+  statement, typeset"; instance binders are left out. Definitions in the
+  checkpoint's own file, and bare signatures, are not repeated. `--no-math` skips
+  this step.

@@ -20,7 +20,9 @@ on first use. Read the `lean-checkpoints` skill first if you have not.
    refuse files under `/tmp`). Default work name: the first file's
    module. Pass `--workspace DIR` when the file's package needs a dependency you
    cannot build here (for example Mathlib) and DIR is a workspace that builds the
-   file's imports without it. The summary on stderr lists each checkpoint as
+   file's imports without it. When a paper states the results the checkpoints
+   check, pass `--paper <file.tex>` so each theorem shows the paper's statement
+   beside its Lean (see the README). The summary on stderr lists each checkpoint as
    `[result] [review] id (hash)`.
 2. **If anything fails** (exit 1), say so first. Fix it if the failure is in code you
    just wrote, and collect again. Do not publish a page whose failures you have not

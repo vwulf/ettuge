@@ -23,7 +23,7 @@ code=$?
 [ "$code" = 0 ] && exit 0
 # One line per error: "line L: first line of the message".
 errs="$(printf '%s\n' "$out" | grep '"severity":"error"' \
-  | sed -n 's/.*"data":"\([^"]\{0,300\}\)[^"]*".*"pos":{"column":[0-9]*,"line":\([0-9]*\)}.*/  line \2: \1/p' \
+  | sed -n 's/.*"data":"\([^"]\{0,255\}\)[^"]*".*"pos":{"column":[0-9]*,"line":\([0-9]*\)}.*/  line \2: \1/p' \
   | sed 's/\\n/ /g; s/  */ /g' | head -20)"
 if [ -z "$errs" ]; then
   # Not elaboration errors: the imports did not build.
