@@ -2,7 +2,7 @@
 
 *Dec 19, 2026 · Vishwas*
 
-> This page is the motivation for [The Lean Stack](../Essays/lean-stack). It says what problem the stack is aimed at, and why it is written in Lean rather than in Rust, Haskell, Scala, Python, Bend, Unison, Mojo, AnTT or Rattle.
+> This page is the motivation for [The Lean Stack](../Essays/lean-stack). It says what problem the stack is aimed at, and why it is written in Lean rather than in Rust, Haskell, Scala, Python, Bend, Unison, Mojo, Blood, AnTT or Rattle.
 
 ## Summary {#summary}
 
@@ -180,6 +180,7 @@ An earlier evaluation of languages for agent-written code (October to November 2
 | Rust | a strict compiler and borrow checker, precise errors, native speed | ports and systems code checked against an upstream oracle |
 | Scala 3 with typed effects (Kyo) | strong types; effect signatures act as compressed context for reviewers | orchestration and pipelines where a human still reviews interfaces |
 | Haskell | purity and types close off whole classes of bugs | small, well-specified cores, with less training data than Rust or Python |
+| Blood | an ownership checker, typed effects, property tests, and a model checker that covers every state of a finite model | protocols and state machines small enough to search; too new to have a track record |
 | Lean, Rocq, Bend with laws | a proof checker, the strongest oracle there is | verified cores and laws; expensive per line, and specifications still need human review |
 | Python, TypeScript | the most training data and libraries, the fastest first draft | glue, prototypes and data work; a weak oracle without strict typing and tests |
 
@@ -208,6 +209,7 @@ The earlier note [Which language should agents write?](bucket-effects-llm) adds 
 | Bend 2 | its own checker, small library, no Mathlib | yes, "Python with dependent types" | not covered | compiles to C, with CUDA or Metal | none yet |
 | Unison | no | yes; abilities are algebraic effects, like Ele's | no | its own runtime, no GPU | ideas: content-addressed code, distributed `Remote` |
 | Mojo | no | partly | compile-time metaprogramming | MLIR to NVIDIA and AMD GPUs directly | a possible kernel target, the way Triton is |
+| Blood | no; checks finite models exhaustively | partly; typed effects, like Ele's | `@derive` only | native and WebAssembly, C FFI; no GPU kernel path found | ideas: model checking before proving |
 | AnTT | yes, cubical, with a machine-translated Mathlib | it is a prover | Rust plugins | Rust | revisit if Lean's build or proof times become the bottleneck |
 | Rattle | proofs in AnTT, carried to machine code | systems language | no | x86-64 Linux only | not chosen; an option later for a verified host or CPU backend |
 
@@ -234,6 +236,27 @@ Unison 1.0 (Nov 2025) has two ideas the stack shares or could use: abilities, wh
 ### Mojo {#mojo}
 
 Mojo is the industry's other answer to the seam problem, and the most serious one. It is a Python-like systems language built on MLIR that writes kernels for NVIDIA and AMD GPUs directly, without CUDA or Triton in between. It reached 1.0 in August 2026 and was open-sourced after Qualcomm acquired Modular, and the compiler takes outside contributions from 1.1. Mojo makes one language cross the layers for speed. It has no proofs, so its seams are as unchecked as before, only in fewer languages. For the stack it is a candidate target: tileproof's IR could print Mojo kernels the way it prints Triton.
+
+### Blood {#blood}
+
+[Blood](https://blood-lang.org/) is the newest language here: Anomaly, the team behind OpenCode, announced it on Dec 22, 2026, after this page was first written. This section rests on its site and early articles, not on running it. It is a systems language in Rust's family, with one owner per value and no garbage collector, and it adds typed effects: a function declares the services it `needs` and the ways it `fails`, and a test can `provide` a fixed clock or a simulated disk. That is the idea behind Ele's rows and handlers.
+
+**It verifies models.** You write a finite-state model and its rules, and `pkg/verify` [explores every state the model can reach](https://blood-lang.org/#verify). If a rule breaks, it shows the shortest path to the failure. The site's example is an airlock whose two doors must never both be open. The library is also reported to check linearizability, and Blood has property tests that shrink their counterexamples. For an agent this is a strong oracle: it needs no proof, and its answer to a wrong design is a concrete run that goes wrong.
+
+It answers a different question from a Lean proof:
+
+| | Blood's `verify` | Lean |
+|---|---|---|
+| What is covered | every reachable state of one finite model | every case of a general statement, including unbounded ones, by induction |
+| Effort | write the model and the rules; the search is automatic | write the statement and a proof |
+| When it is false | the shortest failing path | the proof does not go through, usually with no counterexample |
+| Example | this airlock never has both doors open | `finalizers_once`: in any complete run the model allows, of any program, each registered finalizer starts exactly once |
+
+Neither one by itself ties the model to the code that runs. Ele closes part of that gap by [recording real runs](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Trace.lean) and [searching for an order of events](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Linearize.lean) that its model allows, and the laws are proved for every trace the model accepts. Blood's `requires` and `ensures` contracts are described as runtime checks, not proofs.
+
+**Why not Blood.** The stack needs laws that hold for every program and every tensor shape, and Blood has no proof language to state them in. Its site and the articles show no compute-kernel path to a GPU, and `@derive` in place of a general macro system leaves no room for a kernel DSL like `tile_kernel`. It is also an early pre-alpha (0.0.x) that promises no stability before 1.0, and its ownership checker is known to accept some unsafe programs.
+
+**What to borrow.** An exhaustive search with a shortest counterexample would be a useful step before a proof: explore every schedule of a small Ele program first, and prove the general law once no small case breaks it. Ele has the model of every schedule but does not yet enumerate it.
 
 ### AnTT and Rattle: why Lean, not Rattle {#antt-rattle}
 
@@ -265,7 +288,7 @@ The choice has costs, and they are part of the motivation too:
 
 ## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
 
-Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to draft and revise this page, and to write the packages it describes, at the author's direction; the commits record this. The text is not machine-checked; the sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
+Claude Opus 5.5 and 5.6 (Anthropic), used through Claude Code, was used extensively to draft and revise this page, and to write the packages it describes, at the author's direction; the commits record this. The text is not machine-checked; the sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 ## Sources {#sources}
 
@@ -277,5 +300,6 @@ Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to d
 - [anthropics/rattle](https://github.com/anthropics/rattle) and the [AnTT README](https://github.com/anthropics/rattle/blob/main/antt/README.md)
 - [Mojo 1.0 (Modular 26.5)](https://modular.com/blog/modular-26-5-mojo-1-0-is-here), [Mojo open-sourced](https://simonwillison.net/2026/Aug/18/mojo-is-now-open-source/), [Mojo 1.1](https://www.phoronix.com/news/Mojo-1.1-Released)
 - [Bend 2 review](https://akitaonrails.com/en/2026/09/19/new-ai-language-just-released-bend-2/), [bendlang/bend](https://github.com/bendlang/bend)
+- Blood: [its site](https://blood-lang.org/), with the [verification example](https://blood-lang.org/#verify); [Flavio Copes's overview](https://flaviocopes.com/blood/); [a deep dive](https://essamamdani.com/blog/blood-programming-language-deep-dive-2026) (linearizability checks, contracts, FFI)
 - [Unison 1.0](https://unison-lang.org/unison-1-0)
 - [Which language should agents write?](bucket-effects-llm), the earlier note on languages for agents, and the October–November 2026 evaluation "Best programming language for agent-written code" (Scivolo, bendtorch, the Rocq cost estimate, the Scala/JAX port options), summarised in [What agents need](#oracle)
