@@ -19,6 +19,10 @@ marketplace and enables the plugin. Elsewhere:
 Needs Lean (`lake` on PATH, via elan) and, for the Lean language-server tools,
 [uv](https://docs.astral.sh/uv/): the plugin starts `uvx lean-lsp-mcp`, and without
 `uvx` on PATH the `lean-lsp` server does not start (the rest of the plugin works).
+If you install uv after a session has tried to start the server, Claude Code
+remembers the failure for up to 15 minutes ("Skipping connection (recent failure
+cached …)") even though `claude mcp list` says Connected; wait, or edit the plugin
+config to retry at once. Once connected, the first diagnostics call takes about 20s.
 
 Installing it enables it for your user account, so the edit hook runs on `.lean`
 edits in every project. A Claude Code session that was already open when you
