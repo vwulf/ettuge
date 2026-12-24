@@ -25,7 +25,7 @@ variable {p α β γ : Type}
 @[simp] theorem items_seq [One p] [Mul p] (f : Dist p (α → β)) (x : Dist p α) :
     (f <*> x).items = f.items.flatMap fun g => x.items.map fun y => (g.1 y.1, g.2 * y.2) := rfl
 
-instance [Monoid p] : LawfulApplicative (Dist p) where
+instance instLawfulApplicative [Monoid p] : LawfulApplicative (Dist p) where
   map_const := rfl
   id_map d := by apply ext; simp
   comp_map f g d := by apply ext; simp

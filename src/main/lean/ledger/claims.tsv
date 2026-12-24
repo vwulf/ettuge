@@ -1,0 +1,73 @@
+# area	claim	mark	evidence
+# mark: proved, tested, argued (on paper, not in Lean), trusted or open.
+# evidence: PACKAGE:THEOREM, exe:PACKAGE/NAME, step:WORKFLOW:STEP or guard:FILE. A trusted or open claim has a reason instead.
+Ele, fibers	Every run of the pure scheduler is one of the schedules of the trace model	proved	ele:Ele.Trace.traced_replays
+Ele, fibers	Every program on the pure scheduler comes to a stop, and no fiber starves	proved	ele:Ele.Trace.traced_ends ele:Ele.Trace.turn ele:Ele.Trace.pass_none
+Ele, fibers	In a finished run, every finalizer was started exactly once	proved	ele:Ele.Trace.finalizers_once ele:Ele.Trace.traced_finalizers_once
+Ele, fibers	A timeout ends by its deadline, on the virtual clock and one fiber	proved	ele:Ele.Clock.timeout_by_deadline
+Ele, fibers	A timeout as a race of fibers ends by its deadline	tested	exe:ele-props/ele-props
+Ele, fibers	`collectAll` answers in order, or with its first failure	tested	exe:ele-props/ele-props
+Ele, fibers	A semaphore of *k* permits admits at most *k*, and loses none to a timeout	tested	exe:ele-props/ele-props
+Ele, fibers	The scheduler with channels (`Chan.run`) is one of the model's schedules	open	it shares the pure scheduler's steps, but the proof does not cover it
+Ele, runtime	Every run on real threads replays on the trace model	tested	exe:ele-props/ele-props step:ele-soak.yml
+Ele, runtime	The recorder writes down what happened, in time	trusted	it runs in `IO`, outside Lean's logic
+Ele, runtime	Lean's tasks, `IO.Ref` and stop tokens do what their documentation says	trusted	they are not Lean code that can be reasoned about
+Ele, handlers	The pure `Files` and `Http` handlers obey the rules of the model	proved	ele:Ele.Trace.memory_follows ele:Ele.Trace.served_follows
+Ele, handlers	The real `Chan`, `Files`, `Clock`, `Random`, `Var` and `Http` handlers obey them	tested	exe:ele-props/ele-props
+Ele, handlers	A normalized path, and the temporary file beside it, stays inside the jail	proved	ele:Ele.Files.Path.normalize_safe ele:Ele.Files.Place.beside_dir
+Ele, handlers	No link on the disk leads out of the jail	tested	guard:ele/Ele/FilesExamples.lean step:ele-check.yml:Jailed filesystem MCP server survives a traversal suite
+Ele, handlers	The line decoder in use is the one whose laws are proved	tested	exe:ele-props/ele-props
+Ele, handlers	`Http` over TLS and real networks	open	the checks use plain HTTP to a server on the same machine
+Ele, handlers	libcurl and the C binding to it are correct	trusted	C code; the tests exercise it
+EleAi	Model loops are bounded, answers are typed, streams are cut or retried as documented	tested	step:ele-check.yml:Streams that are cut (ele-ai ask --stream) step:ele-check.yml:Retries under injected 429s, through two providers
+EleAi	`AI.chat` makes at most its number of model calls	open	bounded by its fuel; no theorem states it yet
+EleTts	The plan keeps every turn once, in order, within the provider's limit on speakers	proved	ele:EleTts.plan_flatten ele:EleTts.plan_atMostTwo ele:EleTts.plan_one
+EleTts	Audio passes through the native transport unchanged	tested	step:ele-check.yml:Speech through the native transport (fake OpenAI and Gemini speech servers)
+λ-RLM	At most *k*ᵈ leaves, which read the text once, in order	proved	ele:EleRlm.leaves_le ele:EleRlm.flatten_leaves
+λ-RLM	The walk makes the calls that the tree predicts	proved	ele:EleRlm.phi_walk_calls
+λ-RLM	The same from call sites down to model calls, with retries of typed answers and in parallel	open	a typed call may take several completions
+λ-RLM	Recorded runs give the same answer and count of calls	tested	step:ele-check.yml:Cassettes (record, replay with no server, replay committed sessions)
+ProofFormer	The block does not depend on the order of its tokens	proved	proofformer:ProofFormer.Block.run_perm
+ProofFormer	The tensor block is the block of the proofs	proved	proofformer:ProofFormer.Backend.BlockT.run_dense
+ProofFormer	The fast CPU backend (`Flat`) agrees with the proved one (`Dense`)	tested	exe:proofformer/proofformer-tensor-suite
+ProofFormer	The tape's gradients are the derivatives	tested	exe:proofformer/proofformer-train
+ProofFormer	The continuous block in tensor form is the one on functions	tested	exe:proofformer/proofformer-tensor-suite
+ProofFormer	How well truncated series approximate ReLU and softmax	open	no theorem bounds the error
+ProofFormer	How far results in `Float` are from those over the reals	open	Lean's `Float` is opaque; every numeric check has a tolerance
+libtorch model	The model's index operations read the entries that their rules say	proved	aten-model:AtenModel.T.get_tabulate aten-model:AtenModel.get_permuteCore aten-model:AtenModel.T.get_reduceWith
+libtorch model	LU, determinant, solve, inverse, Cholesky, QR and Jacobi in the model satisfy their laws	proved	aten-model-proofs:AtenModel.Linalg.Proofs.luPLU_mul aten-model-proofs:AtenModel.Linalg.Proofs.detMat_eq_det aten-model-proofs:AtenModel.Linalg.Proofs.luSolve_mul aten-model-proofs:AtenModel.Linalg.Proofs.invMat_spec
+libtorch model	libtorch computes what the model says, for 306 operations, and for the backward ones	tested	exe:aten-model/aten-model-check
+torchproof	The generated bindings call the libtorch functions they name	tested	exe:torchproof/torchproof-ops exe:torchproof/torchproof-smoke
+torchproof	ProofFormer's block on libtorch agrees with the proved one	tested	exe:proofformer-torch/proofformer-torch-check
+jaxproof	The program traced for XLA means ProofFormer's block	proved	jaxproof:JaxProof.Hlo.eval_run_block
+jaxproof	XLA computes that meaning, and its gradients agree with the tape's	tested	exe:jaxproof/jaxproof-check
+jaxproof	The printer writes each operation as its StableHLO operation	trusted	a wrong name is caught only if the numbers change
+tileproof	The six kernels compute ProofFormer's block, for every shape and tile size, in exact arithmetic	proved	tileproof:TileProof.BlockExact.blockProgram_eq_spec
+tileproof	Online softmax is softmax, and no factor exceeds one	proved	tileproof-proofs:TileProofProofs.result_eq_softmax tileproof-proofs:TileProofProofs.factors_le_one
+tileproof	The interpreter agrees with the references in `Float`	tested	exe:tileproof/tileproof-check
+tileproof	Triton's compiler accepts every printed kernel and computes the same	tested	step:tileproof-check.yml exe:tileproof/tileproof-compile
+tileproof	The kernels on an NVIDIA GPU	open	never run on one; the checks run Triton's IR on a CPU
+lmproof, shared core	The tokenizers' `decode` undoes `encode`	proved	lmproof:LMProof.Bpe.decode_encode lmproof:LMProof.HfTokenizer.decode_encodeChars
+lmproof, shared core	Token ids are Hugging Face's	tested	exe:lmproof/lmproof-hf-tok
+lmproof, shared core	safetensors files are read and written without loss	tested	exe:lmproof/lmproof-st
+lmproof, shared core	A resumed training run is the uninterrupted one, bit for bit	tested	exe:lmproof/lmproof-train
+lmproof, shared core	Decoding with the KV cache is the full recomputation	tested	exe:lmproof/lmproof-decode exe:lmproof/lmproof-smol
+lmproof, shared core	Every layer's backward map is its derivative	tested	exe:lmproof/lmproof-model exe:lmproof/lmproof-lora
+lmproof, evals	The pick is the first best choice, and accuracy counts the right picks	proved	lmproof:LMProof.Eval.judge_right lmproof:LMProof.Eval.runWith_counts
+lmproof, evals	The scores behind the picks are the model's log-likelihoods	tested	exe:lmproof/lmproof-eval
+lmproof, models	Decoder (SmolLM2-135M): logits are PyTorch's	tested	exe:lmproof/lmproof-smol
+lmproof, models	LoRA: loss, gradients and merge are PEFT's	tested	exe:lmproof/lmproof-lora
+lmproof, models	Mixture of experts: dispatch is the dense mixture	proved	lmproof:LMProof.Moe.dispatch_eq_dense
+lmproof, models	Latent attention: the absorbed form is the decompressed one	proved	lmproof:LMProof.Mla.headAbsorbed_eq
+lmproof, models	BERT without positions: permuting the tokens permutes the output	proved	lmproof:LMProof.Bert.equivariant_encoder
+lmproof, models	ViT: cutting into patches is a bijection	proved	lmproof:LMProof.Vit.Grid.unpatchify_patchify lmproof:LMProof.Vit.Grid.patchify_unpatchify
+lmproof, models	CLIP: the loss is symmetric in its two towers	proved	lmproof:LMProof.Clip.clipLoss_swap
+lmproof, models	Mamba: the parallel scan is the recurrence	proved	lmproof:LMProof.Mamba.scanDC_states
+lmproof, models	Gated DeltaNet: the chunked form is the recurrent one	proved	lmproof:LMProof.DeltaNet.chunked_eq
+lmproof, models	Flow matching: along the exact field, Euler's method on any schedule returns the data	proved	lmproof:LMProof.Dit.sample_exact_to_data
+lmproof, models	Fourier neural operator: on band-limited functions, the spectral layer does not depend on the grid	proved	lmproof:LMProof.Fno.spectral_sample
+lmproof, models	EGNN: turning and moving the input turns and moves the output	proved	lmproof:LMProof.Egnn.run_equivariant
+lmproof, models	Evoformer: the order of the residues does not matter	proved	lmproof:LMProof.Evoformer.run_perm
+lmproof, models	TAMEV-Micro: the order of the options does not matter	proved	lmproof:LMProof.Tamev.decide_reorder
+lmproof, models	Those models on real or random weights agree with their Python references	tested	exe:lmproof/lmproof-moe exe:lmproof/lmproof-mla exe:lmproof/lmproof-bert exe:lmproof/lmproof-vit exe:lmproof/lmproof-clip exe:lmproof/lmproof-mamba exe:lmproof/lmproof-deltanet exe:lmproof/lmproof-dit exe:lmproof/lmproof-fno exe:lmproof/lmproof-egnn exe:lmproof/lmproof-evoformer exe:lmproof/lmproof-tamev
+lmproof, models	On libtorch, XLA and tileproof the models (all but TAMEV-Micro) compute the same	tested	exe:lmproof-torch/lmproof-torch-check exe:lmproof-jax/lmproof-jax-check exe:lmproof-tile/lmproof-tile-check
