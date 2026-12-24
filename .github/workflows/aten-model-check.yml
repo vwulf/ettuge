@@ -79,7 +79,8 @@ jobs:
       # A known libtorch bug the M7 check found: max_pool2d_with_indices_backward
       # writes past its result for windows wholly in the padding. This test
       # fails while the bug is there; it doesn't fail the job, so that the
-      # result stays visible here until libtorch is fixed.
+      # result stays visible here until libtorch is fixed. Reported upstream:
+      # https://github.com/pytorch/pytorch/issues/211042
       - name: "Known libtorch bug: max-pool backward writes out of bounds (expected to fail)"
         continue-on-error: true
         run: ./repro/run.sh

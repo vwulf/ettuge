@@ -9,6 +9,7 @@
 // start of a larger buffer whose tail is filled with a guard value. The
 // backward's out= variant writes into that view; anything that changes the
 // tail was written out of bounds. Exit status 1 means the bug is present.
+// Reported upstream: https://github.com/pytorch/pytorch/issues/211042
 #include <torch/torch.h>
 #include <cstdio>
 #include <string>

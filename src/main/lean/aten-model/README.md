@@ -406,6 +406,7 @@ already accepts the difference.
   divergence and doesn't call eager on such inputs. A standalone C++ test
   that shows the out-of-bounds write directly, with guard values after the
   result, is in [`repro/`](repro/README.md); it fails while the bug is there.
+  Reported upstream as [pytorch/pytorch#211042](https://github.com/pytorch/pytorch/issues/211042).
 - **`nll_loss_backward` doesn't check targets.** The forward raises for a
   target out of range; the eager backward doesn't check again, and an
   out-of-range target aborted the process. The check draws only valid
