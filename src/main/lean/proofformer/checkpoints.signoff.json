@@ -1,3 +1,4 @@
 {"signoffs": {},
  "artifacts":
- {"ProofFormer demo checks": "9f9d6640-b588-40b5-a0cf-b4482ce56705"}}
+ {"ProofFormer demo checks": "9f9d6640-b588-40b5-a0cf-b4482ce56705",
+  "PR 410: the gradient training uses": "7923b4bc-ba84-4858-8d12-33e4fbbc88ce"}}
