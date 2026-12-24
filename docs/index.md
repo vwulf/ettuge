@@ -15,12 +15,20 @@ The name is the Ellara Kannada word ಎತ್ತುಗೆ (*ettuge*), "example",
 
 ## Recent
 
+- **2026-12-23** · [The Ledger: what the Lean stack proves, tests and trusts](FP/lean-ledger) · *The Lean Stack*
 - **2026-12-22** · [The Fourier transform of a typing rule: `append`, checked by frequencies, in Lean](FP/fourier-dependent-types) · *CS & AI*
 - **2026-12-22** · Arithmetic Tensor Geometry in two volumes, broken down by chapter and section: [I. Multilinear algebra and Diophantine approximation](Deep-Dives/textbooks/arithmetic-tensor-geometry-1-multilinear-algebra) and [II. The modular plane](Deep-Dives/textbooks/arithmetic-tensor-geometry-2-modular-plane) · *Deep Dives*
+- **2026-12-22** · [lmproof: a small language-model pipeline in Lean, the paper](FP/lmproof-paper.pdf) (PDF), with [its shared core](FP/lmproof-core.pdf) (PDF) · *The Lean Stack*
+- **2026-12-21** · [One transformer block, three ways: torch, JAX and Triton](FP/transformer-torch-jax-triton) · *The Lean Stack*
 - **2026-12-21** · [BSD, finiteness of Sha and the Tate conjecture: OpenAI's other three Dec 19 papers, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20) · *Deep Dives*
+- **2026-12-20** · [jaxproof: the transformer block traced to StableHLO, the paper](FP/jaxproof-paper.pdf) (PDF) · *The Lean Stack*
+- **2026-12-20** · [EleAi](FP/eleai-paper.pdf) and [EleTts](FP/eletts-paper.pdf), two companion papers to Ele (PDFs) · *The Lean Stack*
 - **2026-12-20** · [RH for elliptic curves and their symmetric powers: OpenAI's Dec 19 paper, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19) · *Deep Dives*
 - **2026-12-20** · [ಅರಿವಿನ ಬಿಡುಕು](https://open.spotify.com/episode/6sj7nI2iGqRURYeT6rpkI6) and [The Kannada knowledge gap](https://open.spotify.com/episode/2ZuTZWS9xJFzwvmax5BGZj): a podcast in Ellara Kannada and English that builds up to the [Kannada Knowledge Gap](kannaDa/dnsbhat/kannada-knowledge-gap-analysis) write-up
 - **2026-12-19** · [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ: Bhāskara's 0/0 in Ellara Kannada](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) (podcast), and the English episode re-voiced from the panel script · *Read the Verse*
+- **2026-12-19** · [Why the Lean Stack: one language across the layers](FP/lean-stack-why) · *The Lean Stack*
+- **2026-12-19** · [Writing GPU kernels with tileproof](FP/tileproof-use-examples), and [the paper](FP/tileproof-paper.pdf) (PDF) · *The Lean Stack*
+- **2026-12-18** · torchproof put to use: [ProofFormer on libtorch](FP/torchproof-use-proofformer) and [Coursework on libtorch](FP/torchproof-use-coursework) · *The Lean Stack*
 - **2026-12-17** · [ಮಾಧವನ ಸುತ್ತುಪಾಲು (π): Mādhava's Pi in Ellara Kannada](https://open.spotify.com/episode/0834vgK7cRtuU4gA5rY6uY) (podcast) · *Read the Verse*
 - **2026-12-17** · [Arithmetic Tensor Geometry Done Right, updated for version 4](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right) · *Deep Dives*
 - **2026-12-16** · [A Lean model of libtorch, step by step](FP/aten-model-step-by-step) · *The Lean Stack*
@@ -70,7 +78,7 @@ Original writing, grouped into threads that cross each other: the scripts carry 
 - **[No Magic: Lean all the way down](Essays/no-magic)**: 1 + 2 + … + n = n(n+1)/2 from a hand proof to Lean's kernel, then rebuilt in MiniLean, a kernel small enough to read
 - **[Read the Verse: Indian mathematics](Essays/read-the-verse)**: Piṅgala, Virahāṅka and Mādhava read from the verse, turned into algorithms, and proved correct in Lean
 - **[Scripts and Numerals](Essays/scripts-and-numerals)**: from older scripts to Brāhmī to ಕ, and the Dravidian case for zero
-- **[The Lean Stack: Effects to Tensors](Essays/lean-stack)**: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer and torchproof, a libtorch binding checked against its proofs
+- **[The Lean Stack: Effects to Tensors](Essays/lean-stack)**: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer, its backends on libtorch (torchproof), XLA (jaxproof) and GPU kernels (tileproof), and lmproof, a small language-model pipeline checked against PyTorch
 
 ---
 

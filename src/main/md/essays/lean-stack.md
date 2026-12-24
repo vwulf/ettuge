@@ -2,11 +2,11 @@
 
 *Started Dec 15, 2026 · Vishwas*
 
-This thread asks whether Lean can be the language for whole applications as well as for proofs: an effect system, the programs written on it, and eventually neural networks and the kernels they run on. The thesis is the same as in [No Magic](no-magic), but the target changes. The laws of the stack are checked by the compiler that builds it, and C, C++, Rust or CUDA are used only where performance needs them.
+This thread asks whether Lean can be the language for whole applications as well as for proofs: an effect system, the programs written on it, and neural networks, the language models built from them and the kernels they run on. The thesis is the same as in [No Magic](no-magic), but the target changes. The laws of the stack are checked by the compiler that builds it, and C, C++, Rust or CUDA are used only where performance needs them.
 
 **Why one stack, and why Lean.** Machine learning code is spread over layers (framework, compiler, kernel language, runtime), and most people work in one of them. Each layer has its own semantics and nothing checks that neighbouring layers agree, so bugs collect at the seams: the libtorch model below found ten of them between PyTorch's decompositions and eager libtorch. This stack keeps the layers apart but writes them all in one language that is also a prover, so the seams become theorems or checks. Lean is that language because it is a mature prover, a functional language and a metaprogramming language at once, and compiles to native code. [Why the Lean Stack](../FP/lean-stack-why) makes the case and compares it with Rust, Haskell, Scala, Python, Bend, Unison, Mojo, AnTT and Rattle.
 
-Some of the pieces below are written and some are only planned. Entries marked *(work in progress)* or *(planned)* are not written yet.
+All of the pieces below have code. Entries marked *(work in progress)* have write-ups that are still being finished.
 
 ## Read in this order
 

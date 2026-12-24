@@ -13,6 +13,7 @@ The No Magic and MiniLean series is also a thread in [Essays › No Magic](../Es
 - [Validating MiniLean: A Long-Term Plan, Measured Against Lean 4](minilean-validation.md) *(work in progress)* — a ladder from tests to a soundness proof: property-based tests, differential testing against Lean's kernel and the MiniLean4 book's Rust kernel, then a con-leche-style semantic soundness proof, with effort estimates and a size comparison against Lean's 8,126-line C++ kernel.
 - [A Short Primer: The Words Used in No Magic and MiniLean](lean-primer.md) — one-page reference: lambda-calculus terms (α, β, δ, ι, de Bruijn, locally nameless), reduction and definitional equality, operational vs denotational semantics, typing judgments and rules, inductive types and recursors, and the metatheoretic properties.
 - [Lean's Type Theory: A Reading Outline](lean-type-theory-reading.md) *(work in progress)* — the papers behind Lean's kernel in reading order: Carneiro's 2019 thesis, Lean4Lean, MetaCoq for comparison, with CoC/CIC as background and the 2026 definitional-inversion paper as the frontier; each section grows into deep-dive notes as the papers are read.
+- [The Ledger: What the Lean Stack Proves, Tests and Trusts](lean-ledger.md) — every claim of the [Lean Stack](../Essays/lean-stack) packages and every theorem of their papers, from Ele's effects to lmproof's language models, marked proved, tested, trusted or open, with a link to the proof or test.
 
 ## Deep-dive gists
 

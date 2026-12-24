@@ -730,7 +730,8 @@ A tensor library knows only dense arrays. To run a block over trees on it, the
 block has to reach the library as a block over vectors. This section says when
 that is exact. Then it connects the vector block to a block written against a
 tensor interface. The torchproof paper \cite{torchproof} implements that
-interface with libtorch.
+interface with libtorch, and the jaxproof paper \cite{jaxproof} with a tracer
+to StableHLO.
 
 \subsection{Lowerings}
 
@@ -1214,9 +1215,15 @@ with the nested-vector backend proved to compute \nm{Block.run}
 (\nm{BlockT.run\_dense}), lowerings of trees and Chebyshev blocks onto dense
 tensors with their counit weights (\nm{ProofFormer.Lower}), and a reverse-mode
 tape for training on the CPU. A backend over libtorch checks the same block and
-its gradients against this code; it is described in the companion paper
-\href{https://vwulf.github.io/ettuge/FP/torchproof-paper.pdf}{\emph{torchproof:
-libtorch from Lean, checked against proofs}}. The Lean package was called
+its gradients against this code; it is described in the torchproof paper
+\cite{torchproof}. Three more papers build on this one. jaxproof
+\cite{jaxproof} traces the block to a StableHLO program, proved to mean
+\nm{Block.run}, and runs it on XLA. tileproof \cite{tileproof} writes the block
+as six kernel launches, proved over exact arithmetic to compute \nm{Block.run}, and
+prints them as Triton and Metal. lmproof \cite{lmproof} goes from one block to
+whole language models, with tokenizers, checkpoints, training and evals, and
+to other architectures, among them a Fourier neural operator; it runs them on
+all three of these backends. The Lean package was called
 \texttt{funcformer} until December 2026 and is now ProofFormer, to keep it
 apart from Laakkonen's own code; the construction keeps his name.
 
@@ -1324,6 +1331,22 @@ J.~C. Mason and D.~C. Handscomb.
 The mathlib Community.
 \newblock The Lean mathematical library.
 \newblock In \emph{CPP 2020}, pages 367--381. ACM, 2020.
+
+\bibitem{jaxproof}
+V.~Srinivasan.
+\newblock jaxproof: a transformer block traced to StableHLO and run on XLA from
+  Lean, with no Python.
+\newblock Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/jaxproof-paper.pdf}.
+
+\bibitem{tileproof}
+V.~Srinivasan.
+\newblock tileproof: a tile language in Lean, printed as Triton and Metal.
+\newblock Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/tileproof-paper.pdf}.
+
+\bibitem{lmproof}
+V.~Srinivasan.
+\newblock The models of lmproof, in mathematical notation.
+\newblock Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf}.
 
 \bibitem{torchproof}
 V.~Srinivasan.
