@@ -1,7 +1,12 @@
 name: lmproof — tokenizer, safetensors and a tiny decoder in Lean (CPU)
 
 # Builds src/main/lean/lmproof (the proofs and #guard checks run as it compiles)
-# and runs its checks. Core Lean only.
+# and runs the checks that need no download. The checks against real checkpoints
+# then run in parallel, one job per group, on the programs that `build` compiled.
+# Core Lean only.
+#
+# To add a model check: add its steps to a group in `models` that is short. The
+# whole run takes about as long as `build` and the slowest group.
 
 on:
   push:
@@ -74,185 +79,261 @@ jobs:
       - name: LoRA (adapter gradients, merge, fine-tuning, resume, PEFT format)
         run: .lake/build/bin/lmproof-lora --check
 
+      - name: Mixture of experts (A3), random layers
+        run: .lake/build/bin/lmproof-moe
+
+      - name: Multi-head latent attention (A4), absorbed vs expanded, routing
+        run: .lake/build/bin/lmproof-mla
+
+      - name: BERT (A5), equivariance on integers, erf against PyTorch
+        run: .lake/build/bin/lmproof-bert
+
+      - name: Vision Transformer (A6), patchify against the convolution's layout
+        run: .lake/build/bin/lmproof-vit
+
+      - name: CLIP (A7), the swap on Float
+        run: .lake/build/bin/lmproof-clip
+
+      - name: Mamba (A8), the parallel scan against the recurrence
+        run: .lake/build/bin/lmproof-mamba
+
+      - name: Gated DeltaNet (A9), the chunked form against the recurrence
+        run: .lake/build/bin/lmproof-deltanet
+
+      # A tar keeps the programs executable; upload-artifact drops the mode.
+      - name: Pack the programs for the model checks
+        run: tar -czf "$RUNNER_TEMP/lmproof-bin.tar.gz" -C .lake/build bin
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lmproof-bin
+          path: ${{ runner.temp }}/lmproof-bin.tar.gz
+          retention-days: 1
+
+  models:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [smollm2, evals, tinymixtral, qwen35, vision, mamba-fno-tamev, tiny]
+    defaults:
+      run:
+        working-directory: src/main/lean/lmproof
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: lmproof-bin
+          path: ${{ runner.temp }}
+
+      - name: Unpack the programs
+        run: |
+          mkdir -p .lake/build
+          tar -xzf "$RUNNER_TEMP/lmproof-bin.tar.gz" -C .lake/build
+
       - name: Restore SmolLM2-135M
+        if: matrix.group == 'smollm2' || matrix.group == 'evals'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/smollm2
           key: smollm2-135m-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-smollm2.sh') }}
 
       - name: Fetch SmolLM2-135M (pinned revision, SHA-256 checked)
+        if: matrix.group == 'smollm2' || matrix.group == 'evals'
         run: scripts/fetch-smollm2.sh
 
       - name: Hugging Face tokenizer (SmolLM2's tokenizer.json)
+        if: matrix.group == 'smollm2'
         run: .lake/build/bin/lmproof-hf-tok
 
       - name: SmolLM2-135M in Lean against PyTorch (logits, KV cache, greedy decoding)
+        if: matrix.group == 'smollm2'
         run: .lake/build/bin/lmproof-smol
 
       - name: LoRA on SmolLM2-135M against Hugging Face PEFT (loss, logits, gradients, merge)
+        if: matrix.group == 'smollm2'
         run: .lake/build/bin/lmproof-lora --smol
 
       - name: Evals on SmolLM2-135M against PyTorch (ARC-Easy log-likelihoods, acc, acc_norm, bits per byte)
+        if: matrix.group == 'evals'
         run: .lake/build/bin/lmproof-eval 20
 
-      - name: Mixture of experts (A3), random layers
-        run: .lake/build/bin/lmproof-moe
-
       - name: Restore TinyMixtral-4x248M-MoE
+        if: matrix.group == 'tinymixtral'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/tinymixtral
           key: tinymixtral-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-tinymixtral.sh') }}
 
       - name: Fetch TinyMixtral-4x248M-MoE (pinned revision, SHA-256 checked)
+        if: matrix.group == 'tinymixtral'
         run: scripts/fetch-tinymixtral.sh
 
       - name: TinyMixtral-4x248M-MoE in Lean against PyTorch (router, experts, logits, load-balancing loss, greedy)
+        if: matrix.group == 'tinymixtral'
         run: .lake/build/bin/lmproof-moe
 
-      - name: Multi-head latent attention (A4), absorbed vs expanded, routing
-        run: .lake/build/bin/lmproof-mla
-
       - name: Restore the tiny DeepSeek-V3.1
+        if: matrix.group == 'tiny'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/tinydeepseek
           key: tinydeepseek-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-tinydeepseek.sh') }}
 
       - name: Fetch yujiepan/deepseek-v3.1-tiny-random (pinned revision, SHA-256 checked)
+        if: matrix.group == 'tiny'
         run: scripts/fetch-tinydeepseek.sh
 
       - name: Tiny DeepSeek-V3.1 in Lean against PyTorch (MLA both ways, routing, logits, greedy)
+        if: matrix.group == 'tiny'
         run: .lake/build/bin/lmproof-mla
 
-      - name: BERT (A5), equivariance on integers, erf against PyTorch
-        run: .lake/build/bin/lmproof-bert
-
       - name: Restore BERT-Tiny
+        if: matrix.group == 'tiny'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/berttiny
           key: berttiny-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-berttiny.sh') }}
 
       - name: Fetch BERT-Tiny (pinned revision, SHA-256 checked)
+        if: matrix.group == 'tiny'
         run: scripts/fetch-berttiny.sh
 
       - name: BERT-Tiny in Lean against PyTorch (WordPiece, equivariance on Float, hidden states, masked-LM logits)
+        if: matrix.group == 'tiny'
         run: .lake/build/bin/lmproof-bert
 
-      - name: Vision Transformer (A6), patchify against the convolution's layout
-        run: .lake/build/bin/lmproof-vit
-
       - name: Restore ViT-Tiny
+        if: matrix.group == 'vision'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/vittiny
           key: vittiny-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-vittiny.sh') }}
 
       - name: Fetch ViT-Tiny (pinned revision, SHA-256 checked)
+        if: matrix.group == 'vision'
         run: scripts/fetch-vittiny.sh
 
       - name: ViT-Tiny in Lean against PyTorch (embeddings, class token, logits, top 5)
+        if: matrix.group == 'vision'
         run: .lake/build/bin/lmproof-vit
 
-      - name: CLIP (A7), the swap on Float
-        run: .lake/build/bin/lmproof-clip
-
       - name: Restore TinyCLIP
+        if: matrix.group == 'vision'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/tinyclip
           key: tinyclip-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-tinyclip.sh') }}
 
       - name: Fetch TinyCLIP (pinned revision, SHA-256 checked)
+        if: matrix.group == 'vision'
         run: scripts/fetch-tinyclip.sh
 
       - name: TinyCLIP in Lean against PyTorch (both towers, logits, contrastive loss)
+        if: matrix.group == 'vision'
         run: .lake/build/bin/lmproof-clip
 
-      - name: Mamba (A8), the parallel scan against the recurrence
-        run: .lake/build/bin/lmproof-mamba
-
       - name: Restore Mamba-130M
+        if: matrix.group == 'mamba-fno-tamev'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/mamba130m
           key: mamba130m-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-mamba130m.sh') }}
 
       - name: Fetch Mamba-130M (pinned revision, SHA-256 checked)
+        if: matrix.group == 'mamba-fno-tamev'
         run: scripts/fetch-mamba130m.sh
 
       - name: Mamba-130M in Lean against PyTorch (logits, both scans, constant-state decoding, greedy)
+        if: matrix.group == 'mamba-fno-tamev'
         run: .lake/build/bin/lmproof-mamba
 
-      - name: Gated DeltaNet (A9), the chunked form against the recurrence
-        run: .lake/build/bin/lmproof-deltanet
-
       - name: Restore Qwen3.5-0.8B-Base
+        if: matrix.group == 'qwen35'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/qwen35
           key: qwen35-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-qwen35.sh') }}
 
       - name: Fetch Qwen3.5-0.8B-Base (pinned revision, SHA-256 checked)
+        if: matrix.group == 'qwen35'
         run: scripts/fetch-qwen35.sh
 
       - name: Qwen's tokenizer in Lean against tokenizers (28k tokens, Kannada and other scripts)
+        if: matrix.group == 'qwen35'
         run: .lake/build/bin/lmproof-hf-tok .lake/qwen35/tokenizer.json test/qwen35-tokens.json
 
       - name: Qwen3.5-0.8B-Base in Lean against PyTorch (logits, chunked rule, recurrent decoding, greedy)
+        if: matrix.group == 'qwen35'
         run: .lake/build/bin/lmproof-deltanet
 
       - name: Fetch tiny-sd3-pipe's transformer (pinned revision, SHA-256 checked)
+        if: matrix.group == 'tiny'
         run: scripts/fetch-sd3tiny.sh
 
       - name: Stable Diffusion 3's transformer and the flow-matching sampler (A10) against diffusers
+        if: matrix.group == 'tiny'
         run: .lake/build/bin/lmproof-dit
 
       - name: Restore The Well's FNO
+        if: matrix.group == 'mamba-fno-tamev'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/fno
           key: fno-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-fno.sh') }}
 
       - name: Fetch The Well's FNO (pinned revision, SHA-256 checked)
+        if: matrix.group == 'mamba-fno-tamev'
         run: scripts/fetch-fno.sh
 
       - name: The Fourier neural operator (A11) against neuraloperator
+        if: matrix.group == 'mamba-fno-tamev'
         run: .lake/build/bin/lmproof-fno
 
       - name: Restore owkin's VN-EGNN
+        if: matrix.group == 'tiny'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/egnn
           key: egnn-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-egnn.sh') }}
 
       - name: Fetch owkin's VN-EGNN (pinned revision, SHA-256 checked)
+        if: matrix.group == 'tiny'
         run: scripts/fetch-egnn.sh
 
       - name: An E(n)-equivariant graph network (A12) against owkin's code, and E(3) equivariance
+        if: matrix.group == 'tiny'
         run: .lake/build/bin/lmproof-egnn
 
       - name: Restore ESMFold's first trunk block
+        if: matrix.group == 'tiny'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/esmfold
           key: esmfold-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-esmfold.sh', 'src/main/lean/lmproof/scripts/esmfold-block0.*') }}
 
       - name: Fetch ESMFold's first trunk block (byte ranges of a pinned revision, SHA-256 checked)
+        if: matrix.group == 'tiny'
         run: scripts/fetch-esmfold.sh
 
       - name: An Evoformer block (A13), ESMFold's, against transformers, and relabelling
+        if: matrix.group == 'tiny'
         run: .lake/build/bin/lmproof-evoformer
 
       - name: Restore TAMEV-Micro
+        if: matrix.group == 'mamba-fno-tamev'
         uses: actions/cache@v6
         with:
           path: src/main/lean/lmproof/.lake/tamev
           key: tamev-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-tamev.sh') }}
 
       - name: Fetch TAMEV-Micro (pinned revision, SHA-256 checked)
+        if: matrix.group == 'mamba-fno-tamev'
         run: scripts/fetch-tamev.sh
 
       - name: TAMEV-Micro, a tiny decision model, against PyTorch, and option order
+        if: matrix.group == 'mamba-fno-tamev'
         run: .lake/build/bin/lmproof-tamev

@@ -89,6 +89,7 @@ jobs:
 
       # Packages whose pages call libtorch (they require torchproof) need its shim.
       - name: Restore libtorch and the torchproof shim
+        id: shim
         if: steps.html.outputs.cache-hit != 'true' && hashFiles(format('src/main/lean/{0}/scripts/literate.sh', matrix.pkg)) != ''
         uses: actions/cache/restore@v6
         with:
@@ -103,6 +104,16 @@ jobs:
         if: steps.html.outputs.cache-hit != 'true' && hashFiles(format('src/main/lean/{0}/scripts/literate.sh', matrix.pkg)) != ''
         working-directory: src/main/lean/torchproof
         run: ./scripts/build-shim.sh
+
+      - name: Save libtorch and the compiled shim
+        if: steps.html.outputs.cache-hit != 'true' && steps.shim.outputs.cache-hit != 'true' && hashFiles(format('src/main/lean/{0}/scripts/literate.sh', matrix.pkg)) != ''
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            src/main/lean/torchproof/.lake/libtorch
+            src/main/lean/torchproof/.lake/tch
+            src/main/lean/torchproof/.lake/shim
+          key: torchproof-shim-v1-${{ hashFiles('src/main/lean/torchproof/scripts/build-shim.sh', 'src/main/lean/torchproof/ffi/**') }}
 
       - name: Render
         if: steps.html.outputs.cache-hit != 'true'
