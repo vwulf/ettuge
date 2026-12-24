@@ -100,14 +100,16 @@ jobs:
       - name: Gated DeltaNet (A9), the chunked form against the recurrence
         run: .lake/build/bin/lmproof-deltanet
 
-      # A tar keeps the programs executable; upload-artifact drops the mode.
+      # A tar keeps the programs executable; upload-artifact drops the mode. They are
+      # large (gzip took 98 seconds), so zstd compresses them, and the upload does not.
       - name: Pack the programs for the model checks
-        run: tar -czf "$RUNNER_TEMP/lmproof-bin.tar.gz" -C .lake/build bin
+        run: tar -I "zstd -T0 -3" -cf "$RUNNER_TEMP/lmproof-bin.tar.zst" -C .lake/build bin
 
       - uses: actions/upload-artifact@v7
         with:
           name: lmproof-bin
-          path: ${{ runner.temp }}/lmproof-bin.tar.gz
+          path: ${{ runner.temp }}/lmproof-bin.tar.zst
+          compression-level: 0
           retention-days: 1
 
   models:
@@ -132,7 +134,7 @@ jobs:
       - name: Unpack the programs
         run: |
           mkdir -p .lake/build
-          tar -xzf "$RUNNER_TEMP/lmproof-bin.tar.gz" -C .lake/build
+          tar --zstd -xf "$RUNNER_TEMP/lmproof-bin.tar.zst" -C .lake/build
 
       - name: Restore SmolLM2-135M
         if: matrix.group == 'smollm2' || matrix.group == 'evals'
