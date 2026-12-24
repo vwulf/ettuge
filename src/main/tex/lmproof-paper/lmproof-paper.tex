@@ -43,6 +43,10 @@
 \newcommand\ghk{https://github.com/vwulf/ettuge/blob/dc75391a10b5cb9d51ce1f8d26aa24c33f636f42/src/main/lean/}
 \newcommand\srck[2]{\href{\ghk #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leank[3]{\par\hfill{\footnotesize\nm{#1}, \srck{#2}{#3}}}
+% ... and at the shared composition proofs' commit:
+\newcommand\ghc{https://github.com/vwulf/ettuge/blob/33f71a1000c3df6ef946dd69a6aa83d5035e2bbd/src/main/lean/}
+\newcommand\srcc[2]{\href{\ghc #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leanc[3]{\par\hfill{\footnotesize\nm{#1}, \srcc{#2}{#3}}}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -972,7 +976,11 @@ the interpreter). *A3 on the frameworks: four small random Mixtrals against the 
 can: the encoder's LayerNorm, GELU and attention (\cref{sec:bert}) serve ViT,
 CLIP, DiT and the FNO; MoE's dispatch serves DeepSeek's experts in MLA; the
 scan structure of Mamba is generalised, with noncommuting steps, by Gated
-DeltaNet. The lowering classes stack the same way: each architecture adds a
+DeltaNet. The proofs share as well: a fact about each block becomes a fact about
+the network by one theorem of the companion \cite{core}, used by MoE, MLA, BERT,
+Mamba, Gated DeltaNet, the EGNN and the Evoformer. ViT's, CLIP's and the DiT's
+properties are about the input, the loss and the sampler, and the FNO's holds
+for one spectral layer: a nonlinearity between two of them breaks it. The lowering classes stack the same way: each architecture adds a
 few operations to the interface and reuses the rest
 (\cref{tab:ops}). How the architectures share configuration readers,
 checkpoint loading, random test models and proof lemmas is in the companion
@@ -1031,9 +1039,11 @@ and let each expert work row by row, $\mathrm{expert}_e(\text{rows}) =
 \text{rows}.\mathrm{map}(f_e)$. Then for every row $r$, the dispatched
 output is $\mathrm{out}_r + \sum_{e<E} g_{r,e}\, f_e(x_r)$, where
 $g_{r,e}$ is the routing weight of $e$ for row $r$, or $0$ when $r$ was not
-routed to $e$.
+routed to $e$. So a network of any depth is the same function with its layers
+dispatched as with them dense.
 \end{theorem}
-\leana{Moe.dispatch\_eq\_dense}{\lm/Moe.lean}{154}
+\leanc{Moe.dispatch\_eq\_dense}{\lm/Moe.lean}{155}
+\leanc{Moe.net\_dispatch\_eq\_dense}{\lm/Moe.lean}{205}
 
 The proof is by induction on the experts: the rows routed to one expert are
 distinct (\nm{routedTo\_nodup}), so scattering their outputs touches each
@@ -1077,9 +1087,12 @@ Decoding then caches only $c_j$ and $k^r_j$.
 \begin{theorem}[Absorption]\label{thm:mla}
 Over any commutative semiring, for any weights map $w$, any $W_{UK}$, $W_{UV}$
 with rows of width $d_c$, any latents of width $d_c$ and any RoPE keys, the
-absorbed head equals the expanded head.
+absorbed head equals the expanded head. So a network of any depth, whose
+latents are any function of the rows with that width, is the same function
+absorbed.
 \end{theorem}
-\leana{Mla.headAbsorbed\_eq}{\lm/Mla.lean}{195}
+\leanc{Mla.headAbsorbed\_eq}{\lm/Mla.lean}{196}
+\leanc{Mla.net\_absorbed\_eq}{\lm/Mla.lean}{257}
 
 The proof is two identities, $q\cdot(Wc)=(W^\T q)\cdot c$
 (\nm{dot\_matVec}) and $W\sum_jp_jc_j=\sum_jp_j(Wc_j)$ (\nm{matVec\_wsum}),
@@ -1130,7 +1143,7 @@ per-row map, with any score function and normaliser, is equivariant; and so
 is a per-row embedding followed by any list of equivariant layers.
 \end{theorem}
 \leana{Bert.attnLayer\_reorder}{\lm/Bert.lean}{129}
-\leana{Bert.equivariant\_encoder}{\lm/Bert.lean}{177}
+\leanc{Bert.equivariant\_encoder}{\lm/Bert.lean}{160}
 
 The key lemma is that a sum over a list does not depend on the order of the
 list (\nm{sumL\_perm}, by induction on the permutation). With position
@@ -1235,7 +1248,7 @@ with $A=-e^{A_{\log}}$; $y$ is gated by $\silu(z)$ and projected back. There
 is no attention.
 \leana{Mamba.logits}{\lm/Mamba.lean}{251}
 A step $h\mapsto ah+b$ is the pair $(a,b)$; two steps compose to
-$\mathrm{comb}((a_1,b_1),(a_2,b_2))=(a_1a_2,\ a_2b_1+b_2)$, which is
+$\mathrm{comb}((a_1,b_1),(a_2,b_2))=(a_2a_1,\ a_2b_1+b_2)$, which is
 associative (\nm{comb\_assoc}). The divide-and-conquer scan \nm{scanDC}
 scans the two halves independently and composes the left half's total onto
 the right half's prefixes, the parallel form of the recurrence.
@@ -1243,9 +1256,14 @@ the right half's prefixes, the parallel form of the recurrence.
 \begin{theorem}[The parallel scan equals the recurrence]\label{thm:mamba}
 Over any commutative semiring, for every starting state $h$ and list of
 steps, the prefixes computed by \nm{scanDC}, applied to $h$, are exactly the
-states of the step-by-step recurrence.
+states of the step-by-step recurrence. So a network of any depth, whatever its
+layers do around their recurrences, is the same function with the parallel scan.
 \end{theorem}
-\leana{Mamba.scanDC\_states}{\lm/Mamba.lean}{152}
+\leanc{Mamba.scanDC\_states}{\lm/Mamba.lean}{53}
+\leanc{Mamba.net\_parallel}{\lm/Mamba.lean}{58}
+
+The proof never commutes two steps, so it is the companion's theorem about
+affine steps \cite{core}, shared with Gated DeltaNet (\cref{sec:deltanet}).
 
 \paragraph{Checks.} 300 random recurrences: equal on integers, within
 $1.1\cdot10^{-15}$ on Float. Mamba-130M (24 layers) against PyTorch in
@@ -1285,13 +1303,15 @@ an action that respects them and distributes over an associative addition
 (\nm{Lawful}). The chunked form cuts the sequence into chunks of $k+1$ steps;
 each chunk's prefix maps need only that chunk (computed in parallel), and
 only chunk totals are carried from chunk to chunk.
-\leana{DeltaNet.chunked}{\lm/DeltaNet.lean}{77}
+\leanc{Compose.chunked}{\lm/Compose.lean}{129}
 
 \begin{theorem}[The chunked form equals the recurrent form]\label{thm:delta}
 For any lawful action, any chunk size and starting state, the chunked form's
-states are exactly the step-by-step recurrence's.
+states are exactly the step-by-step recurrence's. So a network of any depth,
+with any other layers between, is the same function with the chunked rule.
 \end{theorem}
-\leana{DeltaNet.chunked\_eq}{\lm/DeltaNet.lean}{134}
+\leanc{DeltaNet.chunked\_eq}{\lm/DeltaNet.lean}{41}
+\leanc{DeltaNet.net\_chunked}{\lm/DeltaNet.lean}{47}
 
 \paragraph{Checks.} On integer matrices exactly, and on Float within
 $3.7\cdot10^{-16}$. Qwen3.5-0.8B-Base (24 layers, 18 of them Gated DeltaNet)
@@ -1410,7 +1430,7 @@ moves every output point the same way; hence a VN-EGNN of any depth, run on
 the moved state, gives the same features and the moved positions.
 \end{theorem}
 \leana{Egnn.conv\_equivariant}{\lm/Egnn.lean}{131}
-\leana{Egnn.run\_equivariant}{\lm/Egnn.lean}{194}
+\leanc{Egnn.run\_equivariant}{\lm/Egnn.lean}{195}
 
 The lemmas are that $Q$ keeps squared distances (\nm{sqDist\_move}) and is
 linear over sums (\nm{act\_sum}).
@@ -1454,7 +1474,7 @@ Over any commutative ring, for any two listings of the residues that are
 permutations of each other, any block gives every residue and every pair the
 same state.
 \end{theorem}
-\leana{Evoformer.run\_perm}{\lm/Evoformer.lean}{83}
+\leanc{Evoformer.run\_perm}{\lm/Evoformer.lean}{84}
 
 \paragraph{Checks.} Relabelling ten residues on ESMFold's weights: the block
 on the reordered states is the reordered block to $1.2\cdot10^{-15}$. Against
@@ -1571,7 +1591,8 @@ point to \texttt{33070a8}, and those of \cref{sec:arch} to \cref{sec:evo}, which
 point to \texttt{0325024}, those of \cref{sec:tamev}, which point to
 \texttt{9389338}, and those of \cref{sec:eval}, which point to
 \texttt{263bd76}; the proofs about the KV cache and the evals' shortcut
-(\cref{prop:cache,thm:shortcut,thm:order}) are at \texttt{dc75391}. The numbers
+(\cref{prop:cache,thm:shortcut,thm:order}) are at \texttt{dc75391},
+and the proofs that share the composition theorems at \texttt{33f71a1}. The numbers
 are from the checks' output at those commits.
 
 \paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code, wrote the Lean code and this paper, which follows it; the author

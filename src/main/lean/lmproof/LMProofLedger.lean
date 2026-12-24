@@ -100,6 +100,10 @@ result "Theorem 4.8" "Round trip" proved
 result "Proposition 5.1" "Row locality" proved
     LMProof.CacheExact.matNT_row LMProof.CacheExact.rmsnorm_row LMProof.CacheExact.embed_row
     LMProof.CacheExact.rotate_row LMProof.CacheExact.tables_row LMProof.CacheExact.attention_row
+result "Theorem 9.1" "What every block preserves, the stack preserves" proved
+    LMProof.Compose.stack_rel LMProof.Compose.stack_commutes LMProof.Compose.stack_swap
+result "Theorem 9.2" "A recurrence in pieces" proved
+    LMProof.Compose.scanDC_states LMProof.Compose.chunked_eq LMProof.Compose.scanNet_eq
 
 paper "lmproof-paper"
 

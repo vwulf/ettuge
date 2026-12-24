@@ -7,7 +7,7 @@ A companion to [The Models of lmproof](../lmproof-paper). It covers what the mod
 - **The tape** (ProofFormer's `Autodiff.lean`): record and backward.
 - **Names and checkpoints** (`Model.lean`, `Safetensors.lean`, `Train.lean`): Hugging Face parameter names, the safetensors format, training checkpoints.
 - **What the architectures share** (`HfJson.lean`, `Safetensors.lean`, `BackendCheck.lean`, the `*Lower.lean` files): configuration readers, checkpoints checked against specs, seeded random models, the lowering interface and its bit-for-bit reference instance, and the lemmas the eleven proofs share, with a table of their axioms.
-- **Index of theorems**: every theorem in lmproof (114), linked.
+- **Index of theorems**: every theorem in lmproof (229), linked.
 
 - Published PDF: [`src/main/md/pl/lmproof-core.pdf`](../../md/pl/lmproof-core.pdf), served at <https://vwulf.github.io/ettuge/FP/lmproof-core.pdf>
 
