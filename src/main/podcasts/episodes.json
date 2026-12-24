@@ -75,6 +75,22 @@
         { "lang": "en", "script": "en", "title": "The Kannada knowledge gap", "spotify_id": "2ZuTZWS9xJFzwvmax5BGZj", "length": "16:38", "released": "2026-12-20" },
         { "lang": "kn", "script": "kn", "title": "ಅರಿವಿನ ಬಿಡುಕು", "spotify_id": "6sj7nI2iGqRURYeT6rpkI6", "length": "18:26", "released": "2026-12-20" }
       ]
+    },
+    {
+      "slug": "lean-stack",
+      "title": "The Lean Stack",
+      "essay": "https://vwulf.github.io/ettuge/Essays/lean-stack",
+      "scripts": {
+        "en-1": "lean-stack/lean-stack-1.txt", "kn-1": "lean-stack/lean-stack-1.kn.txt",
+        "en-2": "lean-stack/lean-stack-2.txt", "kn-2": "lean-stack/lean-stack-2.kn.txt",
+        "en-3": "lean-stack/lean-stack-3.txt", "kn-3": "lean-stack/lean-stack-3.kn.txt",
+        "en-4": "lean-stack/lean-stack-4.txt", "kn-4": "lean-stack/lean-stack-4.kn.txt",
+        "en-5": "lean-stack/lean-stack-5.txt", "kn-5": "lean-stack/lean-stack-5.kn.txt",
+        "en-6": "lean-stack/lean-stack-6.txt", "kn-6": "lean-stack/lean-stack-6.kn.txt",
+        "en-7": "lean-stack/lean-stack-7.txt", "kn-7": "lean-stack/lean-stack-7.kn.txt",
+        "en-8": "lean-stack/lean-stack-8.txt", "kn-8": "lean-stack/lean-stack-8.kn.txt"
+      },
+      "episodes": []
     }
   ]
 }
