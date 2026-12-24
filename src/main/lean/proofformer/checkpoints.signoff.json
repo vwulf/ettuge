@@ -1,3 +1,34 @@
-{"signoffs": {},
+{"signoffs":
+ {"ProofFormer.Checkpoints.Gradients#training-with-these-gradients-lowers-the-loss":
+  {"status": "approved",
+   "reviewer": "Vishwas",
+   "note": "",
+   "hash": "175888b6b997ac63",
+   "date": "2026-12-24T03:44:51Z"},
+  "ProofFormer.Checkpoints.Gradients#the-tapes-forward-value-is-the-block-bit-for-bit":
+  {"status": "approved",
+   "reviewer": "Vishwas",
+   "note": "",
+   "hash": "01340ff53dbc109d",
+   "date": "2026-12-24T03:43:03Z"},
+  "ProofFormer.Checkpoints.Gradients#the-backward-pass-does-the-chain-rule-on-any-graph":
+  {"status": "approved",
+   "reviewer": "Vishwas",
+   "note": "",
+   "hash": "4d6f727322fcdacb",
+   "date": "2026-12-24T03:39:05Z"},
+  "ProofFormer.Checkpoints.Gradients#on-float-gradients-match-central-differences":
+  {"status": "approved",
+   "reviewer": "Vishwas",
+   "note": "",
+   "hash": "520b4b67feb8921d",
+   "date": "2026-12-24T03:44:41Z"},
+  "ProofFormer.Checkpoints.Gradients#backprop-through-a-stack-of-layers-is-lens-composition":
+  {"status": "approved",
+   "reviewer": "Vishwas",
+   "note": "I am able to check the value but not run other possibilities.",
+   "hash": "bd09e64cf3a66a90",
+   "date": "2026-12-24T03:42:33Z"}},
  "artifacts":
- {"ProofFormer demo checks": "9f9d6640-b588-40b5-a0cf-b4482ce56705"}}
+ {"ProofFormer demo checks": "9f9d6640-b588-40b5-a0cf-b4482ce56705",
+  "PR 410: the gradient training uses": "7923b4bc-ba84-4858-8d12-33e4fbbc88ce"}}
