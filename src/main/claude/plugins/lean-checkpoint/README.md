@@ -17,7 +17,16 @@ marketplace and enables the plugin. Elsewhere:
 ```
 
 Needs Lean (`lake` on PATH, via elan) and, for the Lean language-server tools,
-[uv](https://docs.astral.sh/uv/) (the plugin starts `uvx lean-lsp-mcp`).
+[uv](https://docs.astral.sh/uv/): the plugin starts `uvx lean-lsp-mcp`, and without
+`uvx` on PATH the `lean-lsp` server does not start (the rest of the plugin works).
+
+Installing it enables it for your user account, so the edit hook runs on `.lean`
+edits in every project. A Claude Code session that was already open when you
+installed it does not get the hook or the server: start a new one.
+
+`lean-checkpoint` is on PATH only inside Claude Code (from the plugin's `bin/`). In
+a terminal, run it by its path in the installed plugin, for example
+`~/.claude/plugins/cache/ettuge/lean-checkpoint/*/bin/lean-checkpoint`.
 
 ## What is in it
 

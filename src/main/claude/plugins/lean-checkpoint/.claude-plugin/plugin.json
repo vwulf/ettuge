@@ -1,7 +1,7 @@
 {
   "name": "lean-checkpoint",
   "displayName": "Lean checkpoints",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Agents write Lean as pages with checkpoints; Lean checks them; a person reviews each checkpoint's code and output on a page and signs it off.",
   "author": { "name": "Vishwas" },
   "repository": "https://github.com/vwulf/ettuge",

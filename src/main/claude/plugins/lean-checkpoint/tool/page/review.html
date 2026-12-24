@@ -104,7 +104,7 @@ function stateLine(f, c) {
     return `${r.status === 'approved' ? 'Signed off' : 'Flagged'} here ${esc(when)}${r.note ? ': “' + esc(r.note) + '”' : ''}.${stale}`;
   }
   if (c.signoff) return `Ledger: ${esc(c.signoff.status)} by ${esc(c.signoff.reviewer)} on ${esc(c.signoff.date.slice(0,10))}${c.signoff.note ? ': “' + esc(c.signoff.note) + '”' : ''}${s === 'changed' ? '. Changed since.' : '.'}`;
-  if (dbState === 'none') return 'Sign-off is saved when this page is open on claude.ai. Copy the command below to sign off from a terminal instead.';
+  if (dbState === 'none') return 'Sign-off is saved when this page is open on claude.ai. Here, run the command below instead: lean-checkpoint is on PATH inside Claude Code; in a terminal, use the plugin\'s bin/lean-checkpoint.';
   return 'Not reviewed yet.';
 }
 function render() {

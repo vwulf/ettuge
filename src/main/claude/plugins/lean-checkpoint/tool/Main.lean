@@ -50,6 +50,12 @@ def htmlOf (r : Report) : String :=
   let j := (toJson r).compress.replace "<" "\\u003c"
   template.replace "/*REPORT*/null" j
 
+/-- Write a file, creating its directory first. -/
+def writeOut (path : String) (content : String) : IO Unit := do
+  if let some d := (System.FilePath.mk path).parent then
+    if !d.toString.isEmpty then IO.FS.createDirAll d
+  IO.FS.writeFile path content
+
 def flag (args : List String) (name : String) : Option String :=
   match args.dropWhile (· != name) with
   | _ :: v :: _ => some v
@@ -125,10 +131,10 @@ def collect (args : List String) : IO UInt32 := do
     artifact := (ledger.artifacts.get? name).getD "", files := reports }
   let json := (toJson r).pretty
   match flag args "--out" with
-  | some o => IO.FS.writeFile o json
+  | some o => writeOut o json
   | none => pure ()
   match flag args "--html" with
-  | some h => IO.FS.writeFile h (htmlOf r)
+  | some h => writeOut h (htmlOf r)
   | none => pure ()
   if (flag args "--out").isNone && (flag args "--html").isNone then IO.println json
   IO.eprint (summary r)
@@ -141,7 +147,7 @@ def main (args : List String) : IO UInt32 := do
   match args with
   | "collect" :: rest => collect rest
   | ["render", rep, out] =>
-    IO.FS.writeFile out (htmlOf (← loadReport rep)); return 0
+    writeOut out (htmlOf (← loadReport rep)); return 0
   | ["status", rep] =>
     let r ← loadReport rep
     IO.print (summary r); return if r.result == "fail" then 1 else 0
