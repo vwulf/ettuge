@@ -12,8 +12,7 @@ import ProofFormer.TensorSuite
 * `trainTape`, `trainXla`: the student–teacher run of `proofformer-train`
   (16 sequences of 6 tokens, d = 4, k = 3, h = 8, AdamW, lr 0.01), once on the
   tape and once with every step a single XLA program (`Grad.adamStep`). The
-  setup is copied from `ProofFormer.Train`, which can't be imported here (it
-  defines `main`).
+  setup is copied from `ProofFormer.Train`, which this package does not build.
 
 Core Lean only.
 -/

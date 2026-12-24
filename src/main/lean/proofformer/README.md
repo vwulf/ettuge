@@ -66,13 +66,18 @@ def attention (soft : g α → g α) (queries : f (k α)) (keys : g (k α)) (val
 - `ProofFormer/Lens.lean`: a layer with its backward map as a lens, how lenses
   compose, and that the tape's backward pass on a stack of layers is the composite
   lens. Core Lean.
-- `ProofFormer/Train.lean`: `lake exe proofformer-train` checks the tape's forward
+- `ProofFormer/Train.lean` and `TrainMain.lean`: `lake exe proofformer-train` checks the tape's forward
   value against `BlockT.run` (bit for bit), its gradients against central finite
   differences, and trains a student block to imitate a random teacher with AdamW
   (seeded, so the loss curve is reproducible). Core Lean.
 - `ProofFormer/Demo.lean`: `#guard` checks, and `lake exe proofformer-demo`, which
   runs one block with the same weights over a vector, a tree and a function.
 - `ProofFormer/Proofs/*.lean`: the theorems (Mathlib).
+
+`lakefile.toml` lists these modules in two libraries. `ProofFormerCore` holds the
+core-Lean modules that others import, compiled to native code, so checking a page or a
+checkpoint file runs its `#eval`s natively. `ProofFormer` holds the rest: the Mathlib
+proofs, pages, checkpoints and mains. A new module goes in one of the two lists.
 
 ## What is proved
 
