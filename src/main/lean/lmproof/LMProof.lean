@@ -1,5 +1,6 @@
 import LMProof.Bpe
 import LMProof.Safetensors
+import LMProof.Compose
 import LMProof.Model
 import LMProof.Train
 import LMProof.Unicode

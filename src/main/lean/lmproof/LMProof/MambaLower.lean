@@ -26,7 +26,7 @@ with the sequential scan.
 
 namespace LMProof.Lower
 
-open LMProof.Model LMProof.Mamba
+open LMProof.Model LMProof.Mamba LMProof.Compose
 
 class MambaOps (m : Type → Type) (T : Type) where
   /-- `out[t, c] = b[c] + Σ_k w[c, k] · x[t + k + 1 − K, c]` on `n × di` input `x`,

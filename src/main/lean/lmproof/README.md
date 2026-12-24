@@ -17,6 +17,7 @@ in Lean and checked, starting on CPU.
 | Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval`, `LMProof.EvalExact` | **proved**: the pick and the accuracy counts (`judge_right`, `runWith_counts`), that sharing the context's cache gives the scores of running each choice in full (`scoreItem_eq`), and that the order of the choices does not matter without a tie (`scoreItem_shuffle`); the scores are tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 | Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
 | Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
+| Composition: a fact about each block is a fact about the stack; affine steps in halves or chunks | `LMProof.Compose` | **proved** once, and used by BERT, EGNN and the Evoformer (symmetries at any depth), MoE, MLA, Mamba and Gated DeltaNet (the fast form of the whole network is the plain one) |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 | Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit`, `LMProof.VitLower` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
 | CLIP (Roadmap 6, A7): image and text towers, the contrastive loss | `LMProof.Clip`, `LMProof.ClipLower` | the loss is symmetric in the two encoders, **proved** (`clipLoss_swap`, for any commuting dot product and addition); tested (`lmproof-clip`): the swap bit for bit on Float, and TinyCLIP's embeddings, logits and loss match PyTorch float64 to 2e-15 (loss 8e-13 relative) |
@@ -559,6 +560,26 @@ it is 1.8e-15 from `Mla.logits`.
 Next come latent-cache decoding, which caches `cⱼ` and `krⱼ` only, and MLA
 gradients (XLA panics through `MlaOps` rather than return a wrong gradient).
 
+## What the architectures' proofs share
+
+`LMProof.Compose` proves once what several of the sections below need.
+
+- **Stacks.** What every block preserves, the stack preserves (`stack_rel`). So if
+  every block commutes with a change of its input, the stack does (`stack_commutes`:
+  BERT's reordering, the EGNN's rotations and shifts), and blocks that compute the same
+  can be swapped for each other (`stack_swap`: the Evoformer's residue order, and the
+  fast forms of MoE and MLA for a whole network, `Moe.net_dispatch_eq_dense` and
+  `Mla.net_absorbed_eq`).
+- **Affine steps.** Steps `h ↦ A h + B` compose associatively, so the recurrence can be
+  computed in halves (`scanDC`) or chunks (`chunked`), for steps that need not commute.
+  Mamba's numbers and Gated DeltaNet's matrices are instances, and `scanNet_eq` carries
+  either schedule to a network of any depth (`Mamba.net_parallel`,
+  `DeltaNet.net_chunked`).
+
+The Fourier neural operator's property does not pass to a stack this way: the
+nonlinearity between two spectral layers makes frequencies that the grid cannot hold.
+ViT's, CLIP's and the DiT's are about the input, the loss and the sampler, not the blocks.
+
 ## BERT (Roadmap 6, A5)
 
 `LMProof.Bert` is BERT as Hugging Face's `BertForMaskedLM` computes it. The
@@ -734,7 +755,7 @@ convolution and SiLU over `x`, makes an input-dependent step size `Δ` and
 gated by `SiLU(z)`.
 **The parallel scan equals the recurrence, proved.** A step `h ↦ a·h + b`
 is the pair `(a, b)`; two steps compose to `(a₁a₂, a₂b₁ + b₂)`, which is
-associative (`comb_assoc`). `scanDC` scans each half of the sequence on its
+associative (`Compose.comb_assoc`). `scanDC` scans each half of the sequence on its
 own and composes the left half's total onto the right half's prefixes, the
 shape of a parallel scan on hardware. `scanDC_states` proves its states are
 exactly the step-by-step recurrence's (`seqScan`), over any commutative
