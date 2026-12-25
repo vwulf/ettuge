@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Staying fit map</title>
+<meta name="claude:search" content="An interactive top-down map of what helps people stay fit for longer. One question sits at the top, then what you can do, how you can tell, what is still open, and the papers and books underneath. Open a box to see its claim, its limits, how strong the evidence is and what it connects to. Drawn as lanes of a red running track. Also an evidence map or concept map of health and fitness research.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1210);--ink:light-dark(#241512,#f7ece8);--soft:light-dark(#6b5049,#c9aea6);--rule:light-dark(#e6d6d0,#4a322c);
+--l1:light-dark(#c9472f,#7c2a1c);--l2:light-dark(#bb3f29,#6d2418);--l3:light-dark(#ab3723,#5e1e14);--l4:light-dark(#9a2f1e,#4f1910);--l5:light-dark(#862818,#40140d);
+--box:light-dark(#fff,#24160f);--dim:light-dark(#d98f7f,#5a2b20);--dimink:light-dark(#4a1409,#d9b3a8);--hit:#ffd23f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--hit);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px}
+#map{position:relative;color:#fff}
+#wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#wires path{fill:none;stroke:#fff;stroke-opacity:.2;stroke-width:1.2}
+#wires .on{stroke:var(--hit);stroke-opacity:1;stroke-width:2.5}
+.lane{padding:22px max(20px,2.4vw) 26px;border-bottom:4px solid #fff;background:var(--l2)}
+.lane:last-child{border:0}
+.lane h2,.lane>p{background:inherit;width:fit-content}
+.lane h2{font-size:24px;position:relative;z-index:2}
+.lane>p{margin:2px 0 14px;max-width:62ch;position:relative;z-index:2}
+#top{background:var(--l1);text-align:center;padding-block:34px 40px}
+#top h1{font-size:clamp(36px,5vw,52px)}
+#top p{margin:10px auto 18px;max-width:56ch}
+#measure{background:var(--l3)}#open{background:var(--l4)}#proof{background:var(--l5)}
+.filter{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;position:relative;z-index:2}
+.filter button{min-height:44px;padding:0 16px;border:2px solid #fff;border-radius:22px;background:var(--l1);color:#fff;font-weight:600;display:flex;align-items:center;gap:8px}
+.filter [aria-pressed=true]{background:#fff;color:#241512}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 16px}
+#open .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#measure .box:last-child,#proof .box:last-child{grid-column:span 2}
+.box{position:relative;z-index:2;text-align:start;scroll-margin:40px 0 55vh;background:var(--box);color:var(--ink);border:0;border-radius:4px;padding:11px 12px 12px;display:flex;flex-direction:column;gap:4px;min-height:44px}
+.box b{font:700 20px/1.1 "Barlow Condensed","Arial Narrow",sans-serif}
+.box span{font-size:14.5px;line-height:1.35}
+.tag{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;margin-top:auto;padding-top:4px}
+.dot{width:14px;height:14px;flex:none;border:2.5px solid currentColor;border-radius:50%}
+.strong{background:currentColor}.mixed{background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+.box.off{background:var(--dim);color:var(--dimink)}
+.box.near{box-shadow:0 0 0 3px var(--hit)}
+.box.sel{background:var(--hit);color:#241512}
+#panel{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;padding:26px 24px 32px;background:var(--bg)}
+#panel h2{font-size:32px;margin:8px 0 12px}
+#panel h3{font-size:19px;margin:20px 0 4px}
+#panel p{margin:0}
+#panel a{color:inherit;font-weight:600;text-underline-offset:3px;display:inline-block;padding:6px 0}
+.go{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.go button{border:1.5px solid var(--soft);background:none;border-radius:4px;padding:8px 11px;min-height:44px;text-align:start;font-weight:500;line-height:1.25}
+.go button:hover{background:var(--hit);color:#241512}
+#close{display:none}
+footer{padding:28px max(20px,2.4vw) 40px;color:var(--soft);display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px 40px}
+footer h2{font-size:22px;color:var(--ink);margin-bottom:6px}footer p{margin:0 0 8px;max-width:66ch}
+footer .tag{color:var(--ink);display:inline-flex;padding:0;margin-inline-end:4px}
+@media(max-width:999px){
+main{display:block}
+#panel{position:fixed;inset:auto 0 0;height:auto;max-height:52vh;z-index:9;border-top:4px solid var(--hit);padding:16px 20px 24px;box-shadow:0 -10px 30px #0006}
+#panel[hidden]{display:none}#panel h2{font-size:27px;padding-inline-end:56px}
+#close{display:grid;place-items:center;position:sticky;float:inline-end;top:0;width:44px;height:44px;border:0;border-radius:50%;background:var(--hit);color:#241512;font-size:22px}
+body.sheet{padding-bottom:52vh}}
+@media(max-width:640px){.grid,#open .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#wires{display:none}.box b{font-size:19px}}
+</style></head><body>
+<main>
+<div id="map"><svg id="wires" aria-hidden="true"></svg>
+<section class="lane" id="top"><h1>What helps you stay fit for longer?</h1>
+<p>Read down the track, from the question to the papers it rests on. Open any box to see its claim, its limits and what it connects to.</p>
+<div class="filter" role="group" aria-label="Show by strength of evidence">
+<button data-f="" aria-pressed="true">Everything</button>
+<button data-f="strong" aria-pressed="false"><i class="dot strong"></i>Strong</button>
+<button data-f="mixed" aria-pressed="false"><i class="dot mixed"></i>Mixed</button>
+<button data-f="open" aria-pressed="false"><i class="dot"></i>Still open</button></div></section>
+<section class="lane" id="do"><h2>What you can do</h2><p>Eat, train, move and rest.</p><div class="grid"></div></section>
+<section class="lane" id="measure"><h2>How you can tell it is working</h2><p>Each measure has a catch worth knowing before you trust a change in it.</p><div class="grid"></div></section>
+<section class="lane" id="open"><h2>What is still open</h2><p>Plausible ideas that run ahead of their evidence.</p><div class="grid"></div></section>
+<section class="lane" id="proof"><h2>What it rests on</h2><p>Papers and books, labelled by the kind of evidence they offer.</p><div class="grid"></div></section>
+</div>
+<aside id="panel" aria-live="polite" aria-label="Details of the open box"></aside>
+</main>
+<footer>
+<div><h2>How to read the marks</h2>
+<p><span class="tag"><i class="dot strong"></i>Strong</span> The chapters treat it as well supported. Much of this is large observational data, which shows a link and not a cause.</p>
+<p><span class="tag"><i class="dot mixed"></i>Mixed</span> Good reasons to think so, with a real gap, a small study or a dispute.</p>
+<p><span class="tag"><i class="dot"></i>Still open</span> Not tested directly.</p></div>
+<div><h2>Where this comes from</h2>
+<p>The map condenses the public <a href="https://vwulf.github.io/ettuge/Deep-Dives/fitness.html" style="color:inherit">Fitness Deep Dives</a> chapters and the papers and books they cite. The marks are a judgement based on how those chapters describe the evidence. They are not a formal grading.</p>
+<p>These are reading notes on published research, not medical advice.</p></div>
+</footer>
+<script>{
+const C='https://vwulf.github.io/ettuge/Deep-Dives/fitness/ch';
+const CH={2:'Diet, protein and longevity',3:'Body composition',4:'Sitting, squatting and active rest',5:'Lactate and the heart',6:'Training intensity',7:'Intervals and cross-training',8:'Popular sources checked',9:'Outlive against the papers'};
+// id, lane, title, line on the box, mark (or kind of evidence), claim, limits, links down the map, chapters, source link
+const N=[
+['plants','do','Eat mostly plants','Swap red and processed meat first','mixed','Every healthy eating pattern studied was linked to better ageing. Plant-heavy patterns with some animal food did best. For heart disease and diabetes, the gain comes mostly from what plant protein replaces.','The main cohort papers share data and authors, so they are closer to one research programme than to separate confirmations. Diets were self-reported.',['metabolic','lipids','ldmm','tessier','glenn','malik','longo'],[2]],
+['protein','do','Get enough protein','Pick the goal, then the amount','mixed','The muscle-gain benefit levels off near 1.6 g per kg of body weight a day. The recommended minimum of 0.8 g covers nearly everyone for maintenance.','Low-protein longevity advice and muscle-building advice pull in opposite directions. Both can be right for different goals. Even the low-protein camp raises intake after about 65 to 70, to protect muscle.',['lean','ldmm','morton','fanti','longo','outlive'],[2,8]],
+['lift','do','Lift and carry heavy things','Ergs and swimming cannot replace it','strong','Progressive resistance training protects the muscle and bone that decline with age. Heavy, short carries count as strength work. Light, long ones are easy aerobic work.','Stability training is often recommended beside it, but the evidence for specific stability methods is thinner than for strength or aerobic work.',['lean','outlive','kettlebell','morton'],[7,9]],
+['creatine','do','Take creatine with lifting','The pairing is the settled part','strong','Creatine combined with resistance training is the uncontested part of the literature.','Without exercise the case is weaker. A 12-week trial found about 1 kg more lean mass, which could be water. An earlier two-year trial in older women found no benefit without resistance training.',['lean','chun'],[3]],
+['base','do','Build an easy aerobic base','Most cardio time, about 80%','strong','Easy volume builds mitochondria, capillaries and fat burning. Endurance training raised mitochondrial content by about 23%, and gave the largest rise in capillary density.','The benefit of easy volume is well supported. The claim that one exact zone is special is less so.',['vo2','zones','volume','zone2','molmen','sanmillan','outlive'],[6,7,9]],
+['intervals','do','Add hard intervals','A small share, done honestly','strong','Four-minute repeats train the heart and lungs. All-out 20 to 30 second sprints give the most mitochondrial gain per hour, about 3.9 times that of endurance training.','Gain per hour is not total gain. Sprints do not raise capillary density, must be truly all-out to work, and add to easy volume without replacing it.',['vo2','zones','heartq','molmen','outlive'],[7,8]],
+['sitting','do','Break up sitting','Get up, squat or kneel','mixed','Thigh muscles go quiet within minutes of sitting down and are nearly silent by about 25 minutes. Squatting and kneeling keep them lightly working.','The key study is small and observational. Loaded deep knee bending can aggravate existing knee problems, so build up slowly.',['visceral','metabolic','breaks','squatq','brakenridge','raichlen'],[4]],
+['sleep','do','Sleep on a regular schedule','About seven to nine hours','mixed','Poor sleep is tied to worse insulin sensitivity, appetite and recovery. Regular timing is well-supported, unexciting advice.','It is marked mixed because the chapters cite books and talks for it. No sleep paper sits beneath this box.',['metabolic','outlive'],[8,9]],
+
+['vo2','measure','VO₂max','Peak oxygen use','strong','Fitness is among the strongest predictors of living longer. In a cohort of 122,007 people, the least fit had about five times the death rate of the most fit.','No trial has assigned people to a high VO₂max. It is divided by body weight, so losing or gaining weight moves it even when the engine has not changed. Watch estimates are best read as a trend.',['mandsager','outlive'],[6,9]],
+['zones','measure','Thresholds and zones','Which effort is actually easy','mixed','Zones set from your own thresholds are more reliable than fixed percentages of maximum heart rate.','“Zone 2” names three different things: a watch setting, a metabolic state and part of a three-zone model. Ask which threshold an effort sits below.',['zone2','sanmillan'],[6]],
+['volume','measure','Weekly activity','Minutes times effort','strong','People who met one to two times the activity guideline had 31% lower mortality. The benefit peaked near 39% at three to five times, with no sign of harm at ten times.','The data are self-reported and observational. The most active people differ in other ways too.',['arem','kyu'],[6]],
+['lean','measure','Lean mass','Usually from a DXA scan','mixed','A scan can show whether training is adding or keeping muscle.','Lean mass includes water, which alone can move the reading by about 1 kg. Scan under matched conditions, about once a year.',['chun'],[3]],
+['visceral','measure','Visceral fat and waist','Fat around the organs','mixed','A waist measurement is the cheap way to follow change. DXA adds an estimate in grams, with published reference values by age and sex.','The DXA figure is itself an estimate and varies between machines. CT and MRI are the gold standard. Risk at a given weight also differs between populations.',['tromso','glasvegas'],[3]],
+['metabolic','measure','Blood sugar and insulin','Trouble shows here early','mixed','Insulin resistance appears years before fasting glucose or HbA1c looks abnormal.','HbA1c is useful but imprecise. Frequent testing also produces false alarms.',['malik','glasvegas','kyu','outlive'],[9]],
+['lipids','measure','ApoB','Particles that clog arteries','strong','The causal role of apoB in artery disease is among the best-established findings in cardiology. Lifetime exposure is what matters.','How low to aim before any disease appears is less settled.',['apobq','glenn','outlive'],[9]],
+
+['zone2','open','Is Zone 2 special?','Or does any easy volume work?','open','The mitochondrial case for this exact intensity rests largely on athlete data and mechanism.','What would settle it: trials that compare it with other easy aerobic work at equal volume.',['sanmillan','molmen','outlive'],[9]],
+['heartq','open','Do lactate bouts train the heart?','Tempting, untested','open','Heart cells need a lactate transporter to cope with stress. That does not show that more lactate makes a heart stronger.','What would settle it: training at different intensities, then measuring how well the heart uses lactate.',['cluntun'],[5]],
+['breaks','open','Does a 25-minute break rule help?','An extrapolation so far','open','The 25-minute rule comes from the authors’ reading of muscle activity. It has not been tested as an intervention.','It is still cheap and plausibly useful.',['brakenridge'],[4]],
+['squatq','open','Does squat-resting cut visceral fat?','Posture was seen, benefit inferred','open','Hadza foragers rest about ten hours a day, often squatting or kneeling, and have very low rates of cardiometabolic disease.','Nobody has shown that the resting posture is the reason.',['raichlen'],[4]],
+['ldmm','open','Does the low-protein diet work in people?','So far, a mouse result','open','A low-protein, plant-based diet with methionine added back reduced frailty in older mice. It did not extend their maximum lifespan.','A controlled human trial is the next step.',['fanti'],[2]],
+['apobq','open','How low should apoB go?','For people without disease','open','Very low targets for prevention go beyond current trial evidence.','This is a decision to make with a physician.',['outlive'],[9]],
+
+['tessier','proof','Tessier 2025','Eating patterns and healthy ageing','Cohort','Eight eating patterns in 105,015 people followed for up to 30 years. All were linked to healthy ageing. The Alternative Healthy Eating Index was strongest and the healthful plant-based index weakest.','US health professionals who reported their own diets. The result may not generalise.',[],[2],'https://doi.org/10.1038/s41591-025-03570-5'],
+['glenn','proof','Glenn 2024','Plant-to-animal protein ratio','Cohort','The highest ratio went with about 19% lower cardiovascular risk and 27% lower coronary risk.','The effect depends on what is replaced. Even the highest group ate more animal than plant protein.',[],[2],'https://doi.org/10.1016/j.ajcnut.2024.09.006'],
+['malik','proof','Malik 2016','Protein source and diabetes','Cohort','Replacing 5% of energy from animal protein with vegetable protein went with 23% lower diabetes risk.','That figure describes a swap. It is often misquoted as the effect of eating less animal protein.',[],[2],'https://pmc.ncbi.nlm.nih.gov/articles/PMC4832052'],
+['fanti','proof','Fanti 2026','Low protein plus methionine','Mice','Older mice on this diet lost fat and frailty without losing lean mass.','The human part is a snapshot survey and supports no causal claim. The chapter lists the authors’ commercial interests.',[],[2],'https://doi.org/10.1016/j.cmet.2026.05.015'],
+['morton','proof','Morton 2018','Protein and strength training','Meta-analysis','Extra protein helps muscle gain up to about 1.6 g per kg a day.','It answers a question about muscle gain. It says nothing about lifespan.',[],[2],'https://pmc.ncbi.nlm.nih.gov/articles/PMC5867436/'],
+['chun','proof','Chun 2026','Creatine without exercise','Trial','Sixty-four adults aged 45 to 65 finished 12 weeks on 10 g a day or placebo. Creatine users gained lean mass and strength.','Participants chose whether to exercise, so those groups were not randomised. The lean gain may be water.',[],[3],'https://doi.org/10.1080/15502783.2026.2716273'],
+['tromso','proof','Tromsø Study 2021','Visceral fat reference values','Survey','Reference values for visceral fat by age and sex, for adults of 40 and over.','One European population on one scanner platform.',[],[3],'https://pmc.ncbi.nlm.nih.gov/articles/PMC8147540'],
+['glasvegas','proof','GlasVEGAS 2024','Weight gain in two populations','Overfeeding trial','After similar weight gain, insulin sensitivity fell 38% in South Asian men and 7% in white European men.','A small study: 14 and 21 men.',[],[3],'https://doi.org/10.1038/s42255-024-01101-z'],
+['brakenridge','proof','Brakenridge 2026','Muscle activity while sitting','Observational','Sensor shorts recorded 7,684 sitting bouts in 84 adults.','It measured muscle activity. It did not measure health outcomes.',[],[4],'https://doi.org/10.1038/s44437-026-00002-5'],
+['raichlen','proof','Raichlen 2020','How the Hadza rest','Field study','Rest itself may not be the harm. Long spells with idle muscles may be.','Postures were measured and the benefit was inferred.',[],[4],'https://pmc.ncbi.nlm.nih.gov/articles/PMC7132251'],
+['cluntun','proof','Cluntun 2026','How the heart burns lactate','Mice','Heart muscle can burn glucose and lactate at the same time, because lactate enters the mitochondria directly.','It shows what breaks when the transporter is removed. It did not test adding lactate or training.',[],[5],'https://doi.org/10.1038/s41586-026-11182-3'],
+['molmen','proof','Mølmen 2025','Mitochondria and capillaries','Meta-regression','Nearly 6,000 participants. Endurance, interval and sprint training all raised mitochondrial content, by about 23% to 27%.','The studies varied widely in protocol and in who took part.',[],[7],'https://pmc.ncbi.nlm.nih.gov/articles/PMC11787188/'],
+['kyu','proof','Kyu 2016','Activity and five diseases','Meta-analysis','Across 174 studies, most of the benefit arrived by 3,000 to 4,000 MET-minutes a week.','It counts all movement, including work, transport and chores, so the target is not workouts alone.',[],[6],'https://pmc.ncbi.nlm.nih.gov/articles/PMC4979358'],
+['arem','proof','Arem 2015','Exercise and mortality','Pooled cohorts','661,137 adults. Most of the survival benefit came early, at modest amounts of exercise.','It cannot show that the extra activity caused the longer lives.',[],[6],'https://pmc.ncbi.nlm.nih.gov/articles/PMC4451435'],
+['mandsager','proof','Mandsager 2018','Fitness and mortality','Cohort','122,007 people took a treadmill test. Higher fitness went with lower mortality at every step.','They were patients referred for testing, and each was tested once.',[],[9],'https://pmc.ncbi.nlm.nih.gov/articles/PMC6324439'],
+['sanmillan','proof','San Millán 2018','Lactate and fat burning','Lab comparison','Professional cyclists kept lactate low and fat burning high at power outputs that less fit men could not.','It compares different people. It does not show that training in one zone made the difference.',[],[9],'https://pubmed.ncbi.nlm.nih.gov/28623613/'],
+['outlive','proof','Outlive','Peter Attia, 2023','Book','Its best-supported claims are fitness, strength and apoB.','It is weaker on specific drugs and supplements, and leans on observational data and mechanism.',[],[9]],
+['longo','proof','The Longevity Diet','Valter Longo','Book','Mostly plants with some fish, modest protein that rises in later life, and a 12-hour eating window.','It is the prescriptive version of the author’s own research.',[],[2]],
+['kettlebell','proof','The Kettlebell Code','Gregory Dzemaili','Book','Argues for a few versatile movements at home over gym machines: mobility first, then strength and power.','A practical method. It is not a study.',[],[],'https://vwulf.github.io/ettuge/Deep-Dives/textbooks/kettlebell-code.html']
+].map(a=>({id:a[0],lane:a[1],t:a[2],s:a[3],m:a[4],claim:a[5],limit:a[6],to:a[7],ch:a[8],url:a[9]}));
+const by=Object.fromEntries(N.map(n=>[n.id,n])),M={strong:'Strong',mixed:'Mixed',open:'Still open'};
+const $=s=>document.querySelector(s),near=id=>N.filter(n=>n.id!==id&&(by[id].to.includes(n.id)||n.to.includes(id)));
+const tag=n=>M[n.m]?`<span class="tag"><i class="dot ${n.m}"></i>${M[n.m]}</span>`:`<span class="tag">${n.m}</span>`;
+for(const l of['do','measure','open','proof'])$('#'+l+' .grid').innerHTML=N.filter(n=>n.lane===l).map(n=>`<button class="box" data-id="${n.id}" aria-pressed="false"><b>${n.t}</b><span>${n.s}</span>${tag(n)}</button>`).join('');
+const boxes=[...document.querySelectorAll('.box')],el=Object.fromEntries(boxes.map(b=>[b.dataset.id,b])),panel=$('#panel'),wide=matchMedia('(min-width:1000px)');
+let sel='',filter='';
+const draw=()=>{const o=$('#map').getBoundingClientRect(),q=$('.filter').getBoundingClientRect();
+ const at=(r,b)=>[r.left-o.left+r.width/2,(b?r.bottom:r.top)-o.top];
+ const line=(p,r,on)=>{const h=(r[1]-p[1])/2;return`<path class="${on?'on':''}" d="M${p}C${p[0]},${p[1]+h} ${r[0]},${r[1]-h} ${r}"/>`};
+ const top=[q.left-o.left+q.width/2,q.bottom-o.top+6],out=[];
+ for(const n of N){const r=el[n.id].getBoundingClientRect();
+  if(n.lane==='do')out.push([sel===n.id,line(top,at(r),sel===n.id)]);
+  for(const t of n.to){const on=sel===n.id||sel===t;if(on||!sel&&by[t].lane!=='proof')out.push([on,line(at(r,1),at(el[t].getBoundingClientRect()),on)])}}
+ $('#wires').innerHTML=out.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('')};
+const show=()=>{const nb=sel?near(sel):[];
+ for(const n of N){const b=el[n.id],on=n.id===sel,k=nb.includes(n);
+  const hid=filter&&n.m!==filter&&!(n.lane==='proof'&&N.some(x=>x.m===filter&&x.to.includes(n.id)));
+  b.className='box'+(on?' sel':k?' near':(sel||hid)?' off':'');b.setAttribute('aria-pressed',on)}
+ for(const b of document.querySelectorAll('.filter button'))b.setAttribute('aria-pressed',b.dataset.f===filter);
+ document.body.classList.toggle('sheet',!!sel&&!wide.matches);panel.hidden=!sel&&!wide.matches;
+ if(sel){const n=by[sel],go=(h,ls)=>{const x=nb.filter(y=>ls.includes(y.lane));return x.length?`<h3>${h}</h3><div class="go">${x.map(y=>`<button data-id="${y.id}">${y.t}</button>`).join('')}</div>`:''};
+  panel.innerHTML=`<button id="close" aria-label="Close">×</button>${tag(n)}<h2>${n.t}</h2><p>${n.claim}</p><h3>${n.lane==='open'?'Where that leaves it':n.lane==='proof'?'What to keep in mind':'The catch'}</h3><p>${n.limit}</p>`
+  +(n.url?`<p><a href="${n.url}">${n.m==='Book'?'Open the reading page':'Open the paper'}</a></p>`:'')
+  +(n.lane==='proof'?go('What rests on it',['do','measure','open']):go('Things to do',['do'])+go('Ways to measure it',['measure'])+go('Open questions',['open'])+go('Evidence',['proof']))
+  +(n.ch.length?`<h3>Read the chapter</h3>${n.ch.map(c=>`<div><a href="${C+c}">${CH[c]}</a></div>`).join('')}`:'');panel.scrollTop=0}
+ else panel.innerHTML='<h2>Open a box</h2><p>Its claim, its limits and its sources will show here, and the map will light up what it connects to.</p>';
+ draw()};
+const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth';
+const pick=(id,jump)=>{sel=id;filter='';try{history.replaceState(null,'',id?'#'+id:'#')}catch(e){}show();if(jump&&id)el[id].scrollIntoView({block:wide.matches?'center':'start',behavior:calm()});else if(id&&!wide.matches&&el[id].getBoundingClientRect().bottom>innerHeight*.46)el[id].scrollIntoView({block:'start',behavior:calm()})};
+$('#map').addEventListener('click',e=>{const b=e.target.closest('.box'),f=e.target.closest('[data-f]');if(b)pick(b.dataset.id===sel?'':b.dataset.id);else if(f){sel='';filter=f.dataset.f;show()}});
+panel.addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)pick(b.dataset.id,1);else if(e.target.id==='close'){const o=sel;pick('');el[o]?.focus({preventScroll:true})}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&sel)pick('')});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(by[h]&&h!==sel){sel=h;filter='';show()}});
+wide.addEventListener('change',show);
+const h=location.hash.slice(1);sel=by[h]?h:wide.matches?'intervals':'';show();if(by[h])el[h].scrollIntoView({block:wide.matches?'center':'start'});
+const ro=new ResizeObserver(draw);ro.observe($('#map'));
+for(const n of N)for(const t of n.to)if(!by[t])console.error('missing',n.id,t);
+}</script></body></html>

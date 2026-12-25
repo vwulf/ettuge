@@ -23,6 +23,8 @@ The papers are catalogued (🔍) under [Papers › Health and Nutrition](https:/
 - [*Outlive* against the papers](ch9)
 - [Reading habits that kept coming up](ch10)
 
+**See it as a map.** The [Staying fit map](https://vwulf.github.io/ettuge/Deep-Dives/staying-fit-map.html) condenses these chapters into one page: what you can do, how you can tell it is working, what is still open, and the papers and books underneath. Open a box to see its claim, its limits and how strong the evidence is.
+
 ---
 
 <a id="ch2"></a>

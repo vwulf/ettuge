@@ -98,5 +98,6 @@ Sources: [Papers › Linguistics and Languages](../Books/Papers#linguistics-and-
 - [popular sources checked](fitness/ch8)
 - [*Outlive* against the papers](fitness/ch9): Attia's book set against the evidence above
 - [reading habits](fitness/ch10)
+- [the Staying fit map](https://vwulf.github.io/ettuge/Deep-Dives/staying-fit-map.html): the same evidence as an interactive map, from what you can do down to the papers it rests on
 
 **Other threads.** A systematic review of 29 RCTs on magnesium and serum lipids. [Papers › Other](../Books/Papers#other)
