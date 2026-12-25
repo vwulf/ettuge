@@ -310,6 +310,7 @@ jobs:
           rm -rf docs/karate || true
           mkdir -p docs/karate
           cp src/main/md/karate/*.md docs/karate/
+          cp src/main/md/karate/*.html docs/karate/
 
       - name: Copy Japanese (nihongo) pages into docs/nihongo/
         run: |

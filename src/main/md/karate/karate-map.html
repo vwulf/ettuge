@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the Karate project grew</title>
+<!-- Shown in a frame on karate/index.md, and on its own. Same shape as deep-dives/ellara-kannada-map.html, deep-dives/math-map.html and essays/lean-stack-map.html. No libraries: data first, then the page, then a small renderer. -->
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Schibsted+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Kannada:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light}
+body{margin:0;background:#e7e4df}
+a{color:#2f4a9e}a:hover{color:#1d3070}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid #2f4a9e;outline-offset:2px}
+.btn{color:#111;min-height:44px;padding:0 14px;border:1px solid #111;border-radius:3px;background:#fff;font-weight:600;font-size:15px}
+.btn:hover{background:#f1eee8}.solid,.btn[aria-pressed=true]{background:#111;color:#fff}.solid:hover,.btn[aria-pressed=true]:hover{background:#333}
+.lean{margin:0;padding:10px 12px;background:#f6f4f0;border:1px solid #cfcac2;font:14px/1.6 "JetBrains Mono",ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.hand{font:600 26px/1.15 Caveat,'Noto Sans Kannada','Segoe Print','Bradley Hand',cursive;margin:0}
+.lab{margin:0 0 6px;font-size:14px;font-weight:600;color:#5d5850}
+.box{position:relative;color:#111;text-align:left;min-width:0;min-height:76px;padding:9px 11px;border:1.5px solid #111;border-radius:6px;background:#fff;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.box:hover{background:#f6f4f0}
+.box strong{font-size:16px;line-height:1.2}.box small{font-size:14px;line-height:1.3;color:#5d5850}
+.box[data-s=open]{border-style:dashed;background:#efece7}.box[data-s=open] strong{font:600 24px/1.05 Caveat,'Noto Sans Kannada','Segoe Print','Bradley Hand',cursive}
+.box[data-s=later]{border:1.5px dashed #857f75;background:none}.box[data-s=later] strong{color:#5d5850}
+.box[data-s=ready]{border:3px solid #2f4a9e}.box[data-s=part]{border-style:dashed}
+.box[data-hot=yes]{border:3px dashed #2f4a9e}.box[aria-expanded=true],.box[aria-pressed=true]{box-shadow:0 0 0 3px #111}
+.arrow::after{content:"→";position:absolute;right:-18px;top:50%;transform:translateY(-50%);font:18px/1 'Schibsted Grotesk',sans-serif;color:#111}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;align-items:center}.key span{display:flex;gap:7px;align-items:center}.key i{width:26px;height:16px;border-radius:3px;box-sizing:border-box;border:1.5px solid #111;background:#fff}
+.road{color:#111;text-align:left;display:grid;grid-template-columns:200px minmax(0,1fr) 176px;gap:14px;align-items:center;min-height:62px;padding:8px 16px;background:#fff;border:0;border-left:6px solid transparent}.road:hover{background:#f6f4f0}.road[aria-pressed=true]{border-left-color:#2f4a9e;background:#dfe5f5}.road strong{display:block;font-size:19px;line-height:1.2}.road small{font-size:15px;color:#5d5850}.track{position:relative;height:16px;background:#d8d3cb}.track span{position:absolute;top:0;bottom:0}
+.map{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 44px}.map svg{position:absolute;inset:0;width:100%;height:100%}.map .box{transition:opacity .3s;gap:3px}.map .box .tag{margin-top:auto}.map .box[data-in=no]{opacity:0;visibility:hidden}.map .box strong{font-size:18px}
+.box[data-s=proved]{border:3px solid #1d5b57;background:#e0ecea}.box[data-s=proved]:hover{background:#d3e4e1}
+.share{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 30px}.share li{position:relative;margin-right:0;border:1.5px solid #111;border-radius:6px;padding:8px 12px;font-weight:600}.share li:not(:last-child)::after{content:"→";position:absolute;right:-25px;font-weight:400}
+.sec{display:inline-flex;align-items:center;box-sizing:border-box;border-color:#2f4a9e;color:#2f4a9e;text-decoration:none}
+.part{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 4px;color:#5d5850}
+.holes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.holes .box{gap:8px;padding:13px 15px}.holes code{font:14px/1.5 "JetBrains Mono",ui-monospace,monospace}
+@media (max-width:640px){.road{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.road .track{grid-column:1/-1;grid-row:2;height:10px}.map{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none !important;gap:12px}.map svg{display:none}.map .box{grid-column:auto !important;grid-row:auto !important}.map .box[data-in=no]{display:none}.lens{flex-direction:column}.flowback{flex:none;flex-direction:row;gap:22px}.layer{flex:none}}
+@media (prefers-reduced-motion:reduce){.map .box{transition:none}}
+.stage{display:flex;flex-direction:column;gap:18px;max-width:1080px;margin:0 auto}
+.go{display:inline-block;align-self:flex-start;padding:0 7px;border-radius:3px;background:#2f4a9e;color:#fff;font-size:14px;font-weight:600}
+.tag{font-size:14px;font-weight:600;white-space:nowrap}
+@media (max-width:760px){.loose{height:auto;display:flex;flex-direction:column;gap:12px}.loose svg,.loose .hand{display:none}.loose .box{position:static;width:auto}}
+
+body{color:#111;font:16px/1.5 'Schibsted Grotesk','Noto Sans Kannada',system-ui,sans-serif;box-sizing:border-box;padding:20px clamp(12px,2.4vw,32px) 28px}
+[aria-disabled],button:disabled{cursor:default}
+.said{min-height:62px}
+.road small{overflow-wrap:normal}.when{white-space:nowrap}
+.slide{display:flex;align-items:center;gap:12px}.slide label{flex:0 0 64px;font-weight:600;font-variant-numeric:tabular-nums}.slide input{flex:1 1 160px;min-width:0;max-width:460px;min-height:44px;accent-color:#2f4a9e}
+.kn{font-family:'Noto Sans Kannada','Schibsted Grotesk',sans-serif}
+.aks{display:flex;flex-wrap:wrap;gap:8px}.aks div{width:150px;box-sizing:border-box;padding:8px 10px;border:1.5px solid #111;border-radius:6px;text-align:center}.aks b{display:block;font-size:26px;line-height:1.3;font-weight:600}.aks span{font-size:14px;line-height:1.3;display:block}.aks small{font:14px/1.3 "JetBrains Mono",ui-monospace,monospace;color:#5d5850}
+.holes{grid-template-columns:repeat(4,minmax(0,1fr))}.holes .box strong{font-size:18px;line-height:1.3}.holes .box{min-height:0;gap:2px;padding:9px 11px}.holes .box:hover{background:#fff}.holes .box[data-s=proved]:hover{background:#e0ecea}.holes .box[data-s=later]:hover{background:none}.holes .box[data-s=later] strong{text-decoration:line-through}
+@media (max-width:900px){.holes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div id="page" class="stage"></div>
+<template id="template">
+<header style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between">
+<h1 style="margin: 0; font-size: clamp(26px, 4vw, 36px); line-height: 1.1; font-weight: 700">{{ title }}</h1>
+<nav aria-label="Where you are" style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{ crumbs }}" as="z"><button class="btn" aria-pressed="{{ z.on }}" onClick="{{ z.go }}">{{ z.name }}</button></sc-for></nav>
+</header>
+<p style="margin: 0; color: #5d5850; text-wrap: pretty">{{ strict }}</p>
+
+<sc-if value="{{ l1 }}">
+<div role="group" aria-label="Streams" style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{ roads }}" as="r"><button class="road" aria-pressed="{{ r.on }}" onClick="{{ r.go }}"><span class="who"><strong>{{ r.name }}</strong><small>{{ r.sub }}</small></span><span class="track"><span style="left: {{ r.x }}; width: {{ r.w }}; background: {{ r.ink }}"></span></span><small class="when">{{ r.when }}</small></button></sc-for></div>
+<section style="background: #fff; border-top: 3px solid #2f4a9e; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; justify-content: space-between"><h2 style="margin: 0; font-size: 22px; line-height: 1.25">{{ road.name }}, day by day</h2><span style="color: #5d5850">{{ road.root }}</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center"><button class="btn solid" onClick="{{ play }}" style="min-width: 116px">{{ playText }}</button><input id="day" type="range" aria-label="Day" aria-valuetext="{{ dayText }}" min="0" max="{{ dayMax }}" step="1" value="{{ day }}" onChange="{{ setDay }}" style="flex: 1 1 180px; min-width: 0; min-height: 44px; accent-color: #2f4a9e"><strong style="flex: 0 0 104px; font-variant-numeric: tabular-nums">{{ dayText }}</strong></div>
+<div class="said"><sc-for list="{{ said }}" as="q"><p style="margin: 0 0 6px; max-width: 80ch; text-wrap: pretty"><span class="hand" style="font-size: 23px; color: #2f4a9e">“{{ q.t }}”</span> <span style="color: #5d5850; font-size: 15px; margin-left: 8px">Vishwas</span></p></sc-for><p style="margin: 0; text-wrap: pretty">{{ news }}</p></div>
+<div class="map" style="grid-template-rows: {{ mapRows }}"><svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none"><sc-for list="{{ wires }}" as="w"><path d="{{ w.d }}" stroke="{{ w.ink }}" stroke-width="2.5" vector-effect="non-scaling-stroke"></path></sc-for></svg>
+<sc-for list="{{ mapBoxes }}" as="b"><button class="box" data-s="{{ b.skin }}" data-in="{{ b.born }}" disabled="{{ b.off }}" onClick="{{ b.go }}" style="grid-column: {{ b.x }}; grid-row: {{ b.y }}"><strong>{{ b.name }}</strong><small>{{ b.sub }}</small><span class="tag" style="color: {{ b.ink }}">{{ b.stage }}</span></button></sc-for></div>
+<div class="key"><span><i style="border-style: dashed; background: #efece7"></i>Talk</span><span><i style="border: 3px solid #2f4a9e"></i>In the repository</span><span><i></i>On ettuge</span><span><i style="border: 3px solid #1d5b57; background: #e0ecea"></i>Found in a source</span></div>
+</section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0; font-size: 19px">What its boxes share</h2><p style="margin: 4px 0 12px; max-width: 70ch; text-wrap: pretty">{{ road.shareText }}</p><ol class="share"><sc-for list="{{ road.share }}" as="x"><li>{{ x }}</li></sc-for></ol></section>
+</sc-if>
+
+<sc-if value="{{ l2 }}">
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+<main style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section style="background: #fff; border: 3px solid {{ bx.ink }}; border-radius: 6px; padding: 14px 18px"><h2 style="margin: 0 0 4px; font-size: 19px">What it says, and how sure it is</h2><p style="margin: 0 0 8px; color: #5d5850; text-wrap: pretty">Furthest stage: {{ bx.stage }}</p>
+<sc-for list="{{ bx.p }}" as="f"><div style="border-top: 1px solid #cfcac2; padding: 9px 0; display: flex; gap: 14px; align-items: baseline; justify-content: space-between"><span style="min-width: 0; text-wrap: pretty">{{ f.t }}</span><strong style="color: {{ f.ink }}; flex: none">{{ f.s }}</strong></div></sc-for></section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0 0 10px; font-size: 19px">What is inside</h2><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ bx.i }}" as="k"><sc-if value="{{ k.go }}"><button class="btn" onClick="{{ k.go }}" style="border-color: #2f4a9e; color: #2f4a9e">{{ k.n }} →</button></sc-if><sc-if value="{{ k.href }}"><a class="btn sec" href="{{ k.href }}" target="{{ target }}">{{ k.n }}</a></sc-if><sc-if value="{{ k.flat }}"><span class="part">{{ k.n }}</span></sc-if></sc-for></div><sc-if value="{{ bx.more }}"><p style="margin: 12px 0 0"><a href="{{ bx.more }}" target="{{ target }}">Read it on ettuge</a></p></sc-if></section>
+</main>
+<section style="flex: 1 1 340px; min-width: 0; background: #fff; border-top: 3px solid #2f4a9e; padding: 14px 18px; box-sizing: border-box"><h2 style="margin: 0 0 8px; font-size: 19px">How it got here</h2>
+<sc-for list="{{ bx.c }}" as="c"><div style="border-top: 1px solid #cfcac2; padding: 10px 0; display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 2px 8px"><span style="color: #5d5850">{{ c.d }}</span><sc-if value="{{ c.q }}"><span class="hand" style="grid-column: 2; font-size: 22px; color: #2f4a9e; overflow-wrap: anywhere">“{{ c.q }}”</span></sc-if><sc-if value="{{ c.k }}"><span style="grid-column: 2; text-wrap: pretty">{{ c.k }}</span></sc-if></div></sc-for></section>
+</div>
+<sc-if value="{{ isHub }}"><section style="background: #fff; border-top: 3px solid #1d5b57; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px"><h2 style="margin: 0; font-size: 22px; line-height: 1.25">What Tomari-te adds</h2><p style="margin: 0; max-width: 70ch; text-wrap: pretty">Matsubayashi keeps both streams. Take Tomari-te out and see what goes with it.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center"><button class="btn solid" aria-pressed="{{ gap }}" onClick="{{ setGap }}">{{ gapText }}</button><span aria-live="polite">{{ left }}</span></div>
+<div class="holes"><sc-for list="{{ kata }}" as="h"><div class="box" data-s="{{ h.skin }}"><small>{{ h.st }}</small><strong>{{ h.n }}</strong><small>{{ h.why }}</small></div></sc-for></div>
+<p style="margin: 0; font-size: 15px; color: #5d5850; max-width: 70ch; text-wrap: pretty">Streams and sources are as in the attribution article. Ananku could go either way.</p></section></sc-if>
+</sc-if>
+
+<sc-if value="{{ l3 }}">
+<main style="background: #fff; border-top: 3px solid #111; padding: 18px; display: flex; flex-direction: column; gap: 16px">
+<div role="group" aria-label="Words to try" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ tries }}" as="w"><button class="btn" aria-pressed="{{ w.on }}" onClick="{{ w.go }}">{{ w.t }}</button></sc-for></div>
+<div aria-live="polite"><p class="lab">{{ w.jp }}, {{ w.en }}</p><p style="margin: 0; font-size: clamp(32px, 8vw, 54px); line-height: 1.2; font-weight: 700; overflow-wrap: anywhere">{{ w.ok }}</p></div>
+<div class="aks"><sc-for list="{{ w.steps }}" as="k"><div><small>{{ k.a }}</small><b>{{ k.b }}</b><span>{{ k.why }}</span></div></sc-for></div>
+<p style="margin: 0; font-size: 17px; max-width: 70ch; text-wrap: pretty"><strong style="color: {{ w.ink }}">{{ w.verdict }}</strong> <span>{{ w.advice }}</span></p>
+</main>
+</sc-if>
+<p style="margin: 0; font-size: 14px; color: #5d5850; text-wrap: pretty">{{ foot }}</p>
+</template>
+<script>
+// The words for each level, by number.
+const PAGES = {
+  1: ['How the Karate project grew', 'Five streams of work, and the boxes that came out of them. Open a box to go in.'],
+  2: ['', 'A box: what is in it and how sure it is, and how it got here.'],
+  3: ['Say it in Uchinaaguchi', 'Pick a karate word and see how Okinawan says it, one sound at a time.']
+};
+const NOTES = {
+  1: 'The quotes are Vishwas\'s own words from this project\'s chats, some of them shortened. Claude sorted that history into boxes and drew the links. Exact dates are Pacific time, from ettuge\'s commits and dated chats. The chats don\'t date every message: "by Apr 21" means that day at the latest, and "early May" is an estimate.',
+  3: 'The words for blocks, kicks and hands are from the Ryukyu Martial Arts blog\'s 2013 list. The staff kata names are as Andreas Quast gives them. Hijai is from Vishwas\'s own slide of sound rules. The step-by-step readings are this project\'s, and some words don\'t follow the rules at all.'
+};
+const SITE = 'https://vwulf.github.io/ettuge/', A = 'karate/', L = 'Books/';
+
+// Dates are written as year, month and day, so 20261113 is November 13, 2026.
+// A date ending in .5 is only known roughly, and is shown as early, mid or late in its month.
+// A date ending in .2 is the latest it can be, and is shown as "by" that day.
+// Under i, a label can carry a link: '#section' on the box's own page, a 'path' on the site, or 3 for the try-it page.
+// Day 0 is February 25, 2026, when the first two karate books went into the catalog.
+const YMD = d => { const n = Math.floor(d); return [Math.floor(n / 1e4), Math.floor(n / 100) % 100, n % 100]; };
+const DAY = d => { const [y, m, a] = YMD(d); return Math.round((Date.UTC(y, m - 1, a) - Date.UTC(2026, 1, 25)) / 864e5); };
+const SAY = d => { const [, m, a] = YMD(d), mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1], part = Math.round(d % 1 * 10); return part === 5 ? (a <= 10 ? 'early ' : a <= 20 ? 'mid ' : 'late ') + mon : (part === 2 ? 'by ' : '') + mon + ' ' + a; };
+const ROADS = [
+  { id: 'kata', name: 'The kata', sub: '18 forms, two old streams', end: 20260430.5, share: ['A kata', 'Who made it?', 'Shuri or Tomari?', 'How did it reach Nagamine?'], shareText: 'Each box asks where a form came from, and by whose hands.', root: 'Started in April 2026 with a list of the 18.' },
+  { id: 'kobu', name: 'Kobudō', sub: 'six weapons, a line of their own', end: 20260821, share: ['A weapon', 'Its kata', 'Whose kata was it?', 'Is there film?'], shareText: 'The weapons came by a different road from the empty hand, so they are traced separately.', root: 'Started in April 2026 with a list of forms.' },
+  { id: 'train', name: 'Training', sub: 'class, stance, word, application', end: 20260501.5, share: ['A question for a test', 'What does the book say?', 'What happens in class?', 'A page to revise from'], shareText: 'These began as study notes, and were put on the site so they could be read in any order.', root: 'Started in April 2026 with study for a test.' },
+  { id: 'src', name: 'Books and records', sub: 'read between the lines', end: 20261113, share: ['A book or a record', 'What does it say?', 'What does it leave out?', 'What is still open?'], shareText: 'What a writer keeps quiet about counts too, and so does the script a name is written in.', root: 'Started on Feb 25, 2026 with two books in the catalog.' },
+  { id: 'name', name: 'Names', sub: 'Nihongo, Uchinaaguchi, ಕನ್ನಡ', end: 20261113, share: ['A Japanese term', 'Apply the sound rules', 'Is it attested?', 'If not, what do they really say?'], shareText: 'The rules make a guess, and a real Okinawan word list or book then decides.', root: 'Started on Mar 27, 2026 with Kannada names for the weapons.' }
+];
+const T = 20260421.2, U = 20260819.2, V8 = 20260821.2, MAY = 20260501.5, LATE = 20260430.5;
+const BX = {
+  k18: { n: 'The 18 kata', sub: 'who made each one, and when', s: 'kata', x: 1, y: 1, t: [[T, 1], [20260422, 3]], l: A + '10-the-18-kata',
+    p: [['Each kata has a maker or source, a rough date and a path to Nagamine.', 'Written'], ['Most older dates are tradition, not record.', 'Our reading'], ['One long article for each kata.', 'Open']], i: [['Fukyūgata', '#the-foundation-kata--fukyūgata'], ['Pinan', '#the-itosu-curriculum--pinan-and-naihanchi'], ['Naihanchi', '#the-itosu-curriculum--pinan-and-naihanchi'], ['The older kata', '#the-older-lineage-black-belt-kata']],
+    c: [[T, 'Let’s start with each kata, its inventor and time period', 'A table of all 18'], [20260422, '', 'One of the first five articles']] },
+  two: { n: 'Two streams', sub: 'Shuri-te and Tomari-te', s: 'kata', x: 2, y: 1, f: ['k18'], t: [[T, 1], [20260422, 3]], l: A + '11-shuri-te-and-tomari-te',
+    p: [['Matsubayashi keeps both streams on purpose.', 'Written'], ['Five kata are Tomari-te: Wankan, Rōhai, Wanshū, Passai and Chintō.', 'Written'], ['Tomari-te may be a local form of Shuri-te, not a separate one.', 'Open']], i: [['Shuri, the capital', '#shuri-te'], ['Tomari, the port', '#tomari-te'], ['And Naha-te?', '#and-naha-te']],
+    c: [[T, 'Of the black belt katas which are tomarite and which are shurite', 'The question that split the list'], [20260422, '', 'An article of its own']] },
+  passai: { n: 'Passai changes sides', sub: 'Oyadomari, not Matsumura', s: 'kata', x: 3, y: 1, f: ['two'], t: [[T, 1], [20260422, 3]], l: A + '11-shuri-te-and-tomari-te#the-oyadomari-passai--a-specific-inheritance',
+    p: [['This Passai came from Oyadomari of Tomari, through Kyan.', 'Written'], ['Shōtōkan\'s version is a relative, not a twin.', 'Written']], i: [['Oyadomari Kōkan', '#the-oyadomari-passai--a-specific-inheritance'], ['Kyan Chōtoku', '#the-oyadomari-passai--a-specific-inheritance'], ['The other Passai', '#the-oyadomari-passai--a-specific-inheritance']],
+    c: [[T, 'Isn’t oyadumari from tomari?', 'He is. Claude had linked this Passai to Matsumura, and moved it'], [20260422, '', 'A section of the two-streams article']] },
+  three: { n: 'Three teachers', sub: 'Arakaki, Kyan, Motobu', s: 'kata', x: 1, y: 2, f: ['k18'], t: [[T, 1], [20260422, 3]], l: A + '10-the-18-kata',
+    p: [['Nagamine learned from Ankichi Arakaki, Chōtoku Kyan and Chōki Motobu.', 'In a source'], ['Naihanchi came from Motobu, and most of the older kata through Kyan.', 'Written']], i: ['Ankichi Arakaki', ['Chōtoku Kyan', '#the-kyan-transmission--intermediate-black-belt-kata'], ['Chōki Motobu', '#the-itosu-curriculum--pinan-and-naihanchi']],
+    c: [[T, 'Who are the 3 senseis of Nagamine?', 'The names the whole table hangs on'], [20260422, '', 'In the kata article']] },
+  kusan: { n: 'Kūsankū, 1761', sub: 'the best-dated kata', s: 'kata', x: 2, y: 2, f: ['two'], t: [[T, 1], [20260422, 4]], l: A + '10-the-18-kata#the-older-lineage-black-belt-kata',
+    p: [['The Ōshima Hikki of 1762 describes a man called Kūsankū showing his art.', 'In a source'], ['He taught Sakugawa, who taught Matsumura.', 'Tradition']], i: [['Ōshima Hikki', '#the-older-lineage-black-belt-kata'], ['Tōde Sakugawa', '#the-older-lineage-black-belt-kata'], ['Pinan\'s parent kata', '#the-itosu-curriculum--pinan-and-naihanchi']],
+    c: [[T, '', 'Picked out as the one old kata with a written date'], [20260422, '', 'In the kata article, with its source']] },
+  fuku: { n: 'Fukyūgata', sub: 'one of the two is from Naha', s: 'kata', x: 3, y: 2, f: ['two'], t: [[T, 1], [20260422, 3]], l: A + '11-shuri-te-and-tomari-te#and-naha-te',
+    p: [['Nagamine made the first, and Miyagi Chōjun, founder of Gōjū-ryū, the second.', 'Written'], ['So a piece of Naha-te sits in the curriculum too.', 'Our reading']], i: [['Ichi, Nagamine', 'karate/10-the-18-kata#the-foundation-kata--fukyūgata'], ['Ni, Miyagi', '#and-naha-te'], ['1940–41', 'karate/10-the-18-kata#the-foundation-kata--fukyūgata']],
+    c: [[T, '', 'The two newest kata, and the only ones with modern authors'], [20260422, '', 'In both kata articles']] },
+  naih: { n: 'Naihanchi, altered', sub: 'a grab becomes a strike', s: 'kata', x: 1, y: 3, f: ['three'], t: [[LATE, 1]],
+    p: [['Nagamine kept Motobu\'s kata but changed one hand technique.', 'Our reading'], ['Not checked against Motobu\'s book, and not on ettuge.', 'Open']], i: ['Ridge hand', 'Open-hand grab', 'Stomp and sweep'],
+    c: [[LATE, 'Nagamine made changes to strike in N1 using ridge hand instead of open hand grab', 'From notes after a seminar']] },
+  anan: { n: 'Whose is Ananku?', sub: 'Kyan\'s, as far as we know', s: 'kata', x: 2, y: 3, f: ['k18'], t: [[T, 1], [20260422, 3]], l: A + '10-the-18-kata#the-kyan-transmission--intermediate-black-belt-kata',
+    p: [['Kyan\'s own kata, from about 1895.', 'Tradition'], ['It is usually put with Shuri-te, but it draws on several sources.', 'Written']], i: [['Kyan Chōtoku', '#the-kyan-transmission--intermediate-black-belt-kata'], ['Which stream?', '#stream-classification--shuri-te-and-tomari-te'], 'The Motobu guess'],
+    c: [[20260422, '', 'In the table, under Kyan'], [LATE, 'for which I see no evidence', 'On a guess, heard at a seminar, that Motobu made it']] },
+
+  list: { n: 'Twelve kata', sub: 'bō, sai, nunchaku, tonfa, kama, eku', s: 'kobu', x: 1, y: 1, t: [[T, 1], [20260423, 3]], l: A + '21-my-kobudo-kata',
+    p: [['Four for the staff, four for the sai, and one for each other weapon.', 'Written'], ['Sakugawa no Kon is in the curriculum but not on this list.', 'Written']], i: [['Bō', '#bō-棒--the-six-foot-staff'], ['Sai', '#sai-釵'], ['Nunchaku', '#nunchaku-ヌンチャク'], ['Tonfa', '#tonfa-トンファー--tuifa'], ['Kama', '#kama-鎌--the-hand-sickle'], ['Eku', '#eku-エーク--the-boat-oar']],
+    c: [[T, 'Separately these are the kobudo forms I practise', 'A list, in chat'], [20260423, '', 'An article. The sai went from three kata to four that afternoon']] },
+  line: { n: 'A line of its own', sub: 'not karate with a stick', s: 'kobu', x: 2, y: 1, f: ['list'], t: [[T, 1], [20260423, 3]], l: A + '20-matsubayashi-kobudo',
+    p: [['The weapons and the empty hand share Nagamine, and little else in their descent.', 'Written'], ['Chōtoku Omine brought both to California in 1969.', 'Written']], i: [['Two lineages, one root', '#two-lineages-from-one-root'], ['Chōtoku Omine', '#two-lineages-from-one-root'], ['Yamanni-ryū', '#a-tradition-enriched-by-several-sources'], ['Ufuchiku', '#two-lineages-from-one-root']],
+    c: [[T, 'Maybe kobudo lineage needs to be distinct from matsubayashi karate', 'One family tree became two'], [20260423, '', 'The overview article']] },
+  kyan: { n: 'The other Kyan', sub: 'Shinei, not Chōtoku', s: 'kobu', x: 3, y: 1, f: ['line'], t: [[T, 1], [20260423, 3]], l: A + '20-matsubayashi-kobudo#two-lineages-from-one-root',
+    p: [['Shinei Kyan is the source of much of the staff and sai.', 'Written'], ['His sai came from Kina Shōsei, in the Ufuchiku line.', 'Written'], ['Who taught him the staff. Sources disagree.', 'Open']], i: [['Kyan no Sai', '#the-weapons-and-kata'], ['Shiromatsu no Kon', '#the-weapons-and-kata'], ['Shiratarō no Kon', '#the-weapons-and-kata']],
+    c: [[T, '', 'Two men with one surname, a generation apart, kept separate'], [20260423, '', 'In the overview article']] },
+  film: { n: 'Who is on film?', sub: 'eight fixes in 25 minutes', s: 'kobu', x: 1, y: 2, f: ['list'], t: [[20260423, 3]], l: A + '21-my-kobudo-kata#reference-demonstrations',
+    p: [['Most of the twelve have a film to check against.', 'Written'], ['The nunchaku and kama rows still link to the same video.', 'Open']], i: [['Shinei Kyan', '#reference-demonstrations'], ['Takayoshi Nagamine', '#reference-demonstrations'], ['Chōkei Kishaba', '#reference-demonstrations'], ['1980 demonstration', '#reference-demonstrations']],
+    c: [[20260423, '', 'Eight corrections to who performs what, from 2:29 to 2:54 pm, and then the links']] },
+  sand: { n: 'Throwing sand', sub: 'the oar kata from Tsuken', s: 'kobu', x: 2, y: 2, f: ['list'], t: [[T, 1], [20260423, 3]], l: A + '21-my-kobudo-kata#eku-エーク--the-boat-oar',
+    p: [['Sunakake is the feint: sand in the eyes, then the oar.', 'Written'], ['Only a sister version, from Ryūkyū Kobudō, is on film.', 'Written']], i: [['Eku', '#eku-エーク--the-boat-oar'], ['Tsuken island', '#eku-エーク--the-boat-oar'], ['Sunakake, 砂掛け', '#eku-エーク--the-boat-oar']],
+    c: [[20260423, '', 'In both articles, with the sister version named as such']] },
+  ufu: { n: 'Closest to which line?', sub: 'Ufuchiku or Yamanni', s: 'kobu', x: 3, y: 2, f: ['kyan'], t: [[V8, 1]],
+    p: [['For the sai, the link to Ufuchiku is by teacher, not just by look.', 'Our reading'], ['For the staff, looking alike proves nothing yet.', 'Open']], i: ['Sai', 'Bō', 'Kina Shōsei'],
+    c: [[V8, 'The kobudo esp Shirotaro, Shiromatsu looks closest to ufuchicku kobudo', 'Half of that held up']] },
+
+  test: { n: 'Study notes', sub: 'that became a series', s: 'train', x: 1, y: 1, t: [[T, 1], [20260422, 3]], l: A,
+    p: [['The series exists because chat is a poor place to revise from.', 'Our reading'], ['Several pieces are still marked forthcoming.', 'Open']], i: ['The first five articles', 'Three more a day later', 'What stays private'],
+    c: [[T, 'Lets keep the discussion going on all things that might come in a written or verbal test', 'How the project began'], [20260421, 'For me to revise this material in a non-linear fashion', 'It should all go on ettuge'], [20260422, '', 'It did, the next day']] },
+  stance: { n: 'Three aspects of a stance', sub: 'last, hold, move', s: 'train', x: 2, y: 1, f: ['test'], t: [[T, 1], [20260422, 3]], l: A + '32-the-three-aspects-of-a-stance',
+    p: [['Endurance, stability and mobility: Nagamine\'s three tests.', 'In a source'], ['Every stance gives something up. Cat stance gives up endurance.', 'Written']], i: [['Naihanchi-dachi', '#stances-that-deliberately-fail-mobility'], ['Neko-ashi-dachi', '#stances-that-deliberately-fail-endurance'], ['Sagi-ashi-dachi', '#stances-that-deliberately-fail-endurance'], ['Why so shallow?', '#the-matsubayashi-resolution']],
+    c: [[T, 'What stances satisfy this and what dont', 'Each stance, put to the three tests'], [20260422, '', 'An article']] },
+  bunk: { n: 'Dentō and ōyō', sub: 'the score and the performance', s: 'train', x: 3, y: 1, f: ['test'], t: [[T, 1], [20260422, 3]], l: A + '34-dento-and-oyo-bunkai',
+    p: [['Dentō is the shared application, and ōyō is the one you work out.', 'In a source'], ['Learn the first well before the second.', 'Written']], i: [['Dentō, 伝統', '#what-dentō-bunkai-is-for'], ['Ōyō, 応用', '#what-ōyō-bunkai-is-for'], ['The Blitz interview', '#source']],
+    c: [[20260422, '', 'An article, built on a published interview with Toshimitsu Arakaki']] },
+  words: { n: 'Technical vocabulary', sub: 'with the characters', s: 'train', x: 1, y: 2, f: ['test'], t: [[T, 1], [20260422, 3]], l: A + '31-terminology',
+    p: [['The kanji often show how a name was built.', 'Written'], ['Gamaku, chinkuchi and muchimi are Okinawan and have no settled kanji.', 'Written']], i: [['Stances', '#stances-立ち--tachi-dachi'], ['Hands and feet', '#the-hand-as-a-weapon'], ['Blocks', '#blocks-受け--uke'], ['Timing', '#body-mechanics-and-principles'], ['Okinawan body words', '#okinawan-body-concepts']],
+    c: [[20260422, '', 'A reference page. Its terms later fed the Names stream']] },
+  klass: { n: 'A class, start to end', sub: 'two hours, one skeleton', s: 'train', x: 2, y: 2, f: ['stance'], t: [[T, 1], [20260423, 3]], l: A + '30-class-structure',
+    p: [['The ceremony never varies, and the rest can.', 'Written']], i: [['Cleaning the deck', '#before-class--cleaning-the-deck'], ['Bowing in', '#bow-in'], ['16 cross decks', '#section-2--cross-decks-kihon-undō-基本運動'], ['Repetitions', '#section-3--repetition-conditioning-kiso-tanren-基礎鍛練'], ['Kata and bunkai', '#section-4--kata-型']],
+    c: [[20260423, '', 'An article, from the class manual']] },
+  down: { n: 'Down, or sideways?', sub: 'gedan-uke and gedan-barai', s: 'train', x: 3, y: 2, f: ['words'], t: [[LATE, 1]],
+    p: [['Motobu keeps the two apart, in Quast\'s translation.', 'Our reading'], ['The vocabulary page lists only gedan-barai.', 'Open']], i: ['Gedan-uke, down', 'Gedan-barai, across'],
+    c: [[LATE, 'Gedan uke vs Gedan barai has downward vs sideward movement', 'From notes after a seminar']] },
+
+  shelf: { n: 'The shelf', sub: 'Nagamine, Motobu, Quast', s: 'src', x: 1, y: 1, t: [[20260225, 2], [20260325, 3]], l: L + 'influential/essence-of-okinawan-karate-do',
+    p: [['Essence and My Art of Karate came first.', 'Written'], ['The catalog dates Motobu\'s book 1926 on one page and 1932 on another.', 'Open']], i: [['Essence', 'Books/influential/essence-of-okinawan-karate-do'], ['My Art of Karate', 'Books/influential/my-art-of-karate'], ['Tales', 'Books/read/tales-of-okinawa-s-great-masters'], ['Karate 1.0', 'Books/influential/karate-1-0'], ['Bubishi', 'Books/read/bubishi'], ['Bo, Vol. 1', 'Books/read/bo']],
+    c: [[20260225, '', 'Two books in the catalog'], [20260325, '', 'The catalog went on the site'], [20261108, '', 'Quast, the Bubishi and Tales joined them']] },
+  moto: { n: 'Motobu\'s complaint', sub: 'which comes first?', s: 'src', x: 2, y: 1, f: ['shelf'], t: [[MAY, 1], [20261113, 3]], l: A + '50-reading-the-sources#motobu-chōki-watashi-no-karate-jutsu-mccarthy-and-quast-translations',
+    p: [['His quarrel with Itosu was over order: application first, then kata.', 'Our reading'], ['How much of the reversal Matsubayashi took on.', 'Open']], i: [['Watashi no Karate-jutsu', '#motobu-chōki-watashi-no-karate-jutsu-mccarthy-and-quast-translations'], ['Itosu', '#motobu-chōki-watashi-no-karate-jutsu-mccarthy-and-quast-translations'], 'Matsumora'],
+    c: [[MAY, 'Reading Motobu’s book gives a sense of how fighting focus was kept unadulterated', 'The book, read in two translations'], [20261113, '', 'The first note in Reading the sources']] },
+  quiet: { n: 'Reading the silences', sub: 'honne and tatemae', s: 'src', x: 3, y: 1, f: ['moto'], t: [[MAY, 1], [20261113, 3]], l: A + '50-reading-the-sources#shōshin-nagamine-the-essence-of-okinawan-karate-dō-1976',
+    p: [['Nagamine\'s dissent is in what he kept, not in what he wrote.', 'Our reading'], ['Is there an Okinawan word for this kind of silence?', 'Open']], i: [['本音 and 建前', '#shōshin-nagamine-the-essence-of-okinawan-karate-dō-1976'], ['Motobu\'s Naihanchi', '#shōshin-nagamine-the-essence-of-okinawan-karate-dō-1976'], ['The Tomari-te kata', 'karate/11-shuri-te-and-tomari-te#tomari-te']],
+    c: [[MAY, 'Nagamine for the most bit couldn’t openly criticize Funakoshi', 'Claude had missed the politics'], [20261113, '', 'The second note']] },
+  tales: { n: 'Tales, as an argument', sub: 'who gets a chapter?', s: 'src', x: 1, y: 2, f: ['shelf', 'quiet'], t: [[MAY, 1], [20261113, 3]], l: A + '50-reading-the-sources#shōshin-nagamine-tales-of-okinawas-great-masters-trans-mccarthy',
+    p: [['The book gives the older masters their full weight.', 'Our reading'], ['Some of it is legend, and hard to tell from intent.', 'Open']], i: [['Motobu', '#shōshin-nagamine-tales-of-okinawas-great-masters-trans-mccarthy'], ['Kyan', '#shōshin-nagamine-tales-of-okinawas-great-masters-trans-mccarthy'], ['Matsumora', '#shōshin-nagamine-tales-of-okinawas-great-masters-trans-mccarthy']],
+    c: [[MAY, '', 'Read as the other half of the same case'], [20261113, '', 'The third note']] },
+  hogen: { n: 'The hōgen ban', sub: 'what a kata\'s name records', s: 'src', x: 2, y: 2, f: ['quiet'], t: [[MAY, 1], [20261113, 3]], l: A + '50-reading-the-sources#andreas-quast-the-hōgen-layer',
+    p: [['Kata taught in schools got kanji names, and others kept Okinawan or Chinese ones.', 'Our reading'], ['The exact passage in Quast hasn\'t been found again.', 'Open']], i: [['方言', '#andreas-quast-the-hōgen-layer'], ['Gojūshiho, 五十四歩', '#andreas-quast-the-hōgen-layer'], ['Names in katakana', '#andreas-quast-the-hōgen-layer']],
+    c: [[MAY, 'Gojushiho have no recorded non-Japanese names because Japan prohibited hogen in public', 'A third layer of silence'], [20261113, '', 'The fourth note']] },
+  y65: { n: 'A film from 1965?', sub: 'the dōjō before the book', s: 'src', x: 3, y: 2, f: ['quiet'], t: [[V8, 1]],
+    p: [['If lines that left at different times still agree, they carry the dōjō\'s form.', 'Our reading'], ['The film turned up in one search and not in a later one.', 'Open']], i: ['Omine', 'Before Essence, 1976', 'Three lines to compare'],
+    c: [[V8, 'Omine’s form represents OSensei’s at that point in time', 'So a dated film of it would matter']] },
+  asset: { n: 'Living treasures', sub: 'Okinawa\'s named masters', s: 'src', x: 1, y: 3, f: ['tales'], t: [[U, 1]],
+    p: [['36 names since 1997, counting 16 put forward in April 2026.', 'Written'], ['They live long because they are chosen old, near 81.', 'Our reading'], ['A page was drafted but never added to ettuge, and the count needs a fresh check.', 'Open']], i: ['Five groups', 'Ages when named', 'Nagamine, 1997'],
+    c: [[U, 'I am trying to compile the full list', 'From the Okinawan karate association\'s page'], [U, 'What are the mean and median ages of living, dead assets', 'A lesson in who gets counted']] },
+  sea: { n: 'South by southeast', sub: 'India, by sea', s: 'src', x: 2, y: 3, f: ['hogen'], t: [[U, 1]],
+    p: [['Trade by sea is a better trail than the Bodhidharma legend.', 'Our reading'], ['No sources gathered yet. The series lists it as long-term.', 'Open']], i: ['Kalaripayattu', 'Silambam', 'Silat'],
+    c: [[U, 'more tangible evidence of martial transmissions and interchange between SE Asia and South India', 'A seed for a series of its own']] },
+
+  kan: { n: 'ಬರಿಗೈಕಾಳಗ', sub: 'karate, in Kannada', s: 'name', x: 1, y: 1, t: [[20260327, 1], [20261113, 3]], l: 'kannaDa/wordcoining/karate-kobudo',
+    p: [['Weapons are named by shape, stances by what the body does.', 'Coined'], ['A kama is already ಕುಡುಗೋಲು, and an eku ಹುಟ್ಟು.', 'Existing'], ['A Kannada column for the vocabulary page.', 'Open']], i: [['ನಡೆಅಚ್ಚು, kata', '#arts-and-forms'], ['ಮುರ್ಮೊನೆ, sai', '#weapons'], ['ಬೆಕ್ಕುಕಾಲಿರ್ಪು, cat stance', '#stances']],
+    c: [[20260327, 'Kama (okinawan)', 'From the Ellara Kannada project'], [20261113, '', 'A word-coining page']] },
+  rules: { n: 'Sound rules', sub: 'from Japanese to Okinawan', s: 'name', x: 2, y: 1, t: [[U, 1], [20261113, 3]], l: A + '50-reading-the-sources#andreas-quast-kobudō-name-attestations',
+    p: [['o becomes u, e becomes i, and tsu becomes chi.', 'In a source'], ['The rules compete, so the order they apply in matters.', 'Our reading']], i: [['Try it', 3], ['Vowels', '#andreas-quast-kobudō-name-attestations'], ['Consonants', '#andreas-quast-kobudō-name-attestations'], 'no becomes nu'],
+    c: [[U, 'what would the terms look like in uchinaguchi', 'The vocabulary page, run through a slide of sound rules'], [20261113, '', 'Summed up in Reading the sources']] },
+  check: { n: 'The word list says no', sub: 'giri, not jii', s: 'name', x: 3, y: 1, f: ['rules'], t: [[U, 4]],
+    p: [['A kick is giri and a block is uki.', 'In a source'], ['A fist is tijikun and a knife hand tigatana: other words, not other sounds.', 'In a source'], ['Not on the vocabulary page yet.', 'Open']], i: [['Try it', 3], 'tijikun', 'tigatana', 'nuchidi'],
+    c: [[U, 'Can any of these terms be validated?', 'A 2013 blog list confirmed some guesses and overturned others']] },
+  shira: { n: 'Shiramachi', sub: 'two staff kata, said locally', s: 'name', x: 1, y: 2, f: ['rules'], t: [[U, 1], [20261113, 4]], l: A + '50-reading-the-sources#andreas-quast-kobudō-name-attestations',
+    p: [['Shiromatsu is Shiramachi, and Shirotarō is Shirataru.', 'In a source'], ['no kon becomes nu kun.', 'In a source']], i: [['Try it', 3], ['Quast\'s forms', '#andreas-quast-kobudō-name-attestations'], 'nu kun'],
+    c: [[U, 'Andreas quast has called Shiromatsu Shiramachi and Shirotaro Shirataru', 'The rules, met in the wild'], [20261113, '', 'The fifth note']] },
+  shii: { n: 'Shiishi or Shuuji?', sub: 'two sounds for one kata', s: 'name', x: 2, y: 2, f: ['shira', 'check'], t: [[U, 1], [20261113, 3]], l: A + '50-reading-the-sources#andreas-quast-kobudō-name-attestations',
+    p: [['Two dialects or two lines of teaching, not a mistake in either.', 'Our reading'], ['Which line says which.', 'Open']], i: [['Try it', 3], ['Shūshi no Kon', '#andreas-quast-kobudō-name-attestations'], ['Dialect layers', '#andreas-quast-kobudō-name-attestations']],
+    c: [[U, 'In some cases shiishi is also called shuuji', 'One word, and the rules went two ways'], [20261113, '', 'In the fifth note']] },
+  pine: { n: 'White pine', sub: '白松, not a castle', s: 'name', x: 3, y: 2, f: ['shira'], t: [[U, 1]],
+    p: [['Nagamine is said to have read the name as Hakushō, which fits 白松.', 'Our reading'], ['That rests on a single web note.', 'Open']], i: ['Shiromatsu', 'Hakushō', 'Matsubayashi, 松林'],
+    c: [[U, 'Shiromatsu is a kobudo kata', 'Claude had taken it for a person\'s name']] },
+  shuri: { n: 'Shuri and gusuku', sub: 'which one is the castle?', s: 'name', x: 1, y: 3, f: ['shira'], t: [[U, 1]],
+    p: [['Gusuku is the Okinawan word for a castle, and Sui is how Shuri is said.', 'Existing'], ['Whether Shuri itself once meant castle.', 'Open']], i: [['Try it', 3], '首里', 'Shuri-jō'],
+    c: [[U, 'Whats the Japanese word for Castle?', 'Then what Okinawans call it']] }
+};
+const STAGE = ['', 'Talk', 'In the repository', 'On ettuge', 'Found in a source'], SKIN = ['', 'open', 'ready', 'built', 'proved'];
+const TONE = { 'In a source': '#1d5b57', Coined: '#8a5700', Tradition: '#8a5700', Open: '#b3301a', Written: '#5d5850', Existing: '#5d5850', 'Our reading': '#2f4a9e' };
+// The 18 kata: name, stream, and where it came from, as in the attribution article.
+const KATA = [
+  ['Fukyūgata Ichi', '', 'Nagamine, 1940–41'], ['Fukyūgata Ni', 'Naha', 'Miyagi, 1940–41'],
+  ...['Shodan', 'Nidan', 'Sandan', 'Yondan', 'Godan'].map(x => ['Pinan ' + x, 'Shuri', 'Itosu, 1901–07']),
+  ['Naihanchi Shodan', 'Shuri', 'Maker unknown'], ['Naihanchi Nidan', 'Shuri', 'Itosu'], ['Naihanchi Sandan', 'Shuri', 'Itosu'],
+  ['Ananku', 'Shuri?', 'Kyan, about 1895'], ['Wankan', 'Tomari', 'Matsumora'], ['Rōhai', 'Tomari', 'Matsumora'],
+  ['Wanshū', 'Tomari', 'Wang Ji, by tradition'], ['Passai', 'Tomari', 'Oyadomari'], ['Gōjūshiho', 'Shuri', 'Matsumura'],
+  ['Chintō', 'Tomari', 'Matsumora'], ['Kūsankū', 'Shuri', 'Kūsankū, 1761']
+];
+// Japanese, Okinawan, meaning, the steps, and whether it is by rule ('rule'), a different word ('word') or two ways ('two').
+const WORDS = [
+  ['Shiromatsu no Kon', 'Shiramachi nu Kun', 'the white pine staff', [['shiro', 'shira', 'the form white takes inside a compound'], ['matsu', 'machi', 'tsu becomes chi'], ['no', 'nu', 'o becomes u'], ['kon', 'kun', 'o becomes u']], 'rule'],
+  ['Shirotarō no Kon', 'Shirataru nu Kun', 'a staff kata', [['shiro', 'shira', 'as in Shiramachi'], ['tarō', 'taru', 'long o becomes u'], ['no', 'nu', 'o becomes u'], ['kon', 'kun', 'o becomes u']], 'rule'],
+  ['Shūshi no Kon', 'Shiishi nu Kun', 'a staff kata', [['shū', 'shii', 'u moves forward to i after sh'], ['shi', 'shi', 'stays'], ['no', 'nu', 'o becomes u'], ['kon', 'kun', 'o becomes u']], 'two'],
+  ['mae-geri', 'mee giri', 'front kick', [['mae', 'mee', 'ae becomes a long e'], ['geri', 'giri', 'e becomes i']], 'rule'],
+  ['yoko-geri', 'yuku giri', 'side kick', [['yoko', 'yuku', 'o becomes u, twice'], ['geri', 'giri', 'e becomes i']], 'rule'],
+  ['tsuki', 'chichi', 'punch', [['tsu', 'chi', 'tsu becomes chi'], ['ki', 'chi', 'ki becomes chi']], 'rule'],
+  ['uke', 'uki', 'block', [['u', 'u', 'stays'], ['ke', 'ki', 'e becomes i, and goes no further']], 'rule'],
+  ['hikite', 'fichidi', 'pulling hand', [['hi', 'fi', 'h becomes f'], ['ki', 'chi', 'ki becomes chi'], ['te', 'di', 'e becomes i, and t is voiced']], 'rule'],
+  ['nukite', 'nuchidi', 'spear hand', [['nu', 'nu', 'stays'], ['ki', 'chi', 'ki becomes chi'], ['te', 'di', 'e becomes i, and t is voiced']], 'rule'],
+  ['hidari', 'hijai', 'left', [['hi', 'hi', 'stays'], ['da', 'ja', 'd becomes j after i'], ['ri', 'i', 'r drops before i']], 'rule'],
+  ['Shuri', 'Sui', 'the old capital', [['shu', 'su', 'sh becomes s'], ['ri', 'i', 'r drops before i']], 'rule'],
+  ['seiken', 'tijikun', 'fist', [], 'word'],
+  ['shutō', 'tigatana', 'knife hand', [], 'word']
+];
+
+class Page {
+  constructor() { this.state = { level: 1, road: 0, day: 999, playing: false, at: 'two', gap: false, word: 0 }; }
+  setState(v) { Object.assign(this.state, typeof v === 'function' ? v(this.state) : v); if (!this.due) { this.due = true; queueMicrotask(() => { this.due = false; draw(); }); } }
+  values() {
+    const s = this.state, set = v => this.setState(v), V = s.level, road = ROADS[s.road], box = BX[s.at];
+    const level = n => () => { clearTimeout(this.film); set({ level: n, playing: false }); toTop(); }, open = id => () => { set({ at: id, gap: false }); level(2)(); };
+    const ids = Object.keys(BX).filter(k => BX[k].s === road.id);
+    // The slider moves between the days on which something happened in this stream.
+    const days = [...new Set(ids.flatMap(k => [...BX[k].t, ...BX[k].c].map(x => DAY(x[0]))))].sort((a, b) => a - b), last = days.length - 1, at = Math.max(0, Math.min(last, s.day)), day = days[at];
+    const stage = (b, d) => b.t.reduce((a, t) => DAY(t[0]) <= d ? Math.max(a, t[1]) : a, 0);
+    const list = w => w.length < 2 ? w.join('') : w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1];
+    const moved = g => ids.filter(k => stage(BX[k], day) === g && stage(BX[k], day - 1) < g).map(k => BX[k].n);
+    const said = [...new Set(ids.flatMap(k => BX[k].c.filter(c => DAY(c[0]) === day && c[1]).map(c => c[1])))].map(t => ({ t }));
+    const news = [[1, 'New as talk'], [2, 'In the repository'], [3, 'On ettuge'], [4, 'Found in a source']].map(([g, w]) => [w, moved(g)]).filter(x => x[1].length).map(x => (x[0] + ': ' + list(x[1]) + '.').replace('?.', '?'));
+    const rows = Math.max(...ids.map(k => BX[k].y)), px = b => (b.x - 0.5) * 100 / 3, py = b => (b.y - 0.5) * 100 / rows;
+    const wires = ids.flatMap(k => (BX[k].f || []).map(f => [BX[f], BX[k]])).filter(([a, b]) => stage(a, day) && stage(b, day)).map(([a, b]) => { const m = (px(a) + px(b)) / 2; return { d: 'M' + px(a) + ' ' + py(a) + (a.x === b.x ? ' L' : ' C' + m + ' ' + py(a) + ' ' + m + ' ' + py(b) + ' ') + px(b) + ' ' + py(b), ink: '#857f75' }; });
+    const tick = () => { this.film = setTimeout(() => { const n = this.state.day + 1; if (!this.state.playing || this.state.level !== 1) return this.setState({ playing: false }); this.setState({ day: Math.min(n, last), playing: n < last }); if (n < last) tick(); }, 1900); };
+    const play = () => { clearTimeout(this.film); if (s.playing) return set({ playing: false }); set({ playing: true, day: at >= last ? 0 : at }); tick(); };
+    const span = DAY(20261225) + 1;
+    const label = n => SAY(ids.flatMap(k => [...BX[k].t, ...BX[k].c].map(x => x[0])).sort((a, b) => b % 1 - a % 1).find(d => DAY(d) === n));
+    const tomari = KATA.filter(k => k[1] === 'Tomari').length, W = WORDS[s.word];
+    const crumbs = V === 1 ? [] : [['Streams', false, level(1)], ...(V === 2 ? [[box.n, true, () => {}]] : [[box.n, false, open(s.at)], ['Try it', true, () => {}]])].map(([name, on, go]) => ({ name, on, go }));
+    return {
+      target: frame ? '_top' : '_blank', title: PAGES[V][0] || box.n, strict: PAGES[V][1], foot: NOTES[V === 3 ? 3 : 1], crumbs, l1: V === 1, l2: V === 2, l3: V === 3, road,
+      roads: ROADS.map((r, i) => { const first = Object.keys(BX).filter(k => BX[k].s === r.id).map(k => BX[k].t[0][0]).sort((a, b) => a - b)[0], z = DAY(first), e = DAY(r.end); return { name: r.name, sub: r.sub, on: i === s.road, ink: i === s.road ? '#2f4a9e' : '#857f75', x: 100 * z / span + '%', w: 100 * (e - z + 1) / span + '%', when: SAY(first) + ' to ' + SAY(r.end), go: () => { clearTimeout(this.film); set({ road: i, day: 999, playing: false }); } }; }),
+      day: at, dayMax: last, dayText: label(day), setDay: ev => { clearTimeout(this.film); set({ day: +ev.target.value, playing: false }); }, play, playText: s.playing ? 'Pause' : at >= last ? 'Play it back' : 'Play',
+      said, news: news.join(' ') || [...new Set(ids.flatMap(k => BX[k].c.filter(c => DAY(c[0]) === day && c[2]).map(c => BX[k].n + ': ' + c[2] + '.')))].join(' '), wires, mapRows: 'repeat(' + rows + ', minmax(108px, auto))',
+      mapBoxes: ids.slice().sort((p, q) => DAY(BX[p].t[0][0]) - DAY(BX[q].t[0][0])).map(k => { const z = BX[k], g = stage(z, day); return { name: z.n, sub: z.sub, x: z.x, y: z.y, skin: SKIN[g], stage: STAGE[g], ink: g === 4 ? '#1d5b57' : g === 2 ? '#2f4a9e' : '#5d5850', born: g ? 'yes' : 'no', off: !g, go: open(k) }; }),
+      bx: { ink: { proved: '#1d5b57', ready: '#2f4a9e', built: '#111', open: '#857f75' }[SKIN[stage(box, 9999)]], stage: STAGE[stage(box, 9999)], p: box.p.map(p => ({ t: p[0], s: p[1], ink: TONE[p[1]] })), i: box.i.map(i => { const [n, to] = Array.isArray(i) ? i : [i]; return { n, flat: !to, go: to === 3 ? level(3) : null, href: typeof to === 'string' ? SITE + (to[0] === '#' ? box.l.split('#')[0] : '') + to : null }; }), more: box.l ? (box.l.startsWith('http') ? '' : SITE) + box.l : null, c: box.c.map(c => ({ d: SAY(c[0]), q: c[1], k: c[2] })) },
+      isHub: V === 2 && s.at === 'two', gap: s.gap, setGap: () => set({ gap: !s.gap }), gapText: s.gap ? 'Put it back' : 'Take Tomari-te out', left: s.gap ? KATA.length - tomari + ' of ' + KATA.length + ' left' : KATA.length + ' kata',
+      kata: KATA.map(([n, st, why]) => ({ n, why, st: st === 'Shuri?' ? 'Mostly Shuri-te' : st ? st + '-te' : 'Matsubayashi\'s own', skin: st !== 'Tomari' ? 'built' : s.gap ? 'later' : 'proved' })),
+      tries: WORDS.map((x, k) => ({ t: x[0], on: k === s.word, go: () => set({ word: k }) })),
+      w: { jp: W[0], ok: W[1], en: W[2], steps: W[3].map(([a, b, why]) => ({ a, b, why })), ink: W[4] === 'rule' ? '#1d5b57' : W[4] === 'word' ? '#b3301a' : '#2f4a9e',
+        verdict: { rule: 'It follows the rules.', word: 'A different word.', two: 'It goes two ways.' }[W[4]],
+        advice: { rule: '', word: 'No sound rule gets you here. It starts with ti, hand, the Okinawan form of te.', two: 'Some say Shuuji instead: there the long u stays, and shi becomes ji.' }[W[4]] }
+    };
+  }
+}
+
+// A very small renderer. It fills the template below with values() and changes only
+// what differs, so a slider keeps its focus while it is being dragged.
+const HOLE = /\{\{\s*([\w.]+)\s*\}\}/g, WHOLE = /^\s*\{\{\s*([\w.]+)\s*\}\}\s*$/;
+const look = (path, scope) => path.split('.').reduce((v, k) => v == null ? v : v[k], scope);
+const fill = (text, scope) => { const m = text.match(WHOLE); return m ? look(m[1], scope) : text.replace(HOLE, (_, k) => { const v = look(k, scope); return v == null ? '' : v; }); };
+function expand(nodes, scope, out = []) {
+  for (const n of nodes) {
+    const tag = n.nodeType === 1 ? n.localName : '';
+    if (tag === 'sc-if') { if (fill(n.getAttribute('value'), scope)) expand(n.childNodes, scope, out); }
+    else if (tag === 'sc-for') { for (const x of fill(n.getAttribute('list'), scope) || []) expand(n.childNodes, { ...scope, [n.getAttribute('as')]: x }, out); }
+    else if (n.nodeType === 1 || n.nodeType === 3) out.push([n, scope]);
+  }
+  return out;
+}
+function patch(parent, nodes, scope) {
+  expand(nodes, scope).forEach(([n, inner], i) => {
+    let el = parent.childNodes[i];
+    while (el && el.from !== n && [...parent.childNodes].slice(i + 1).some(x => x.from === n)) { el.remove(); el = parent.childNodes[i]; }
+    if (!el || el.from !== n) { const made = n.cloneNode(false); made.from = n; parent.insertBefore(made, el || null); el = made; }
+    if (n.nodeType === 3) { const t = String(fill(n.data, inner) ?? ''); if (el.data !== t) el.data = t; return; }
+    for (const { name, value } of n.attributes) {
+      if (!value.includes('{{')) continue;
+      const v = fill(value, inner);
+      if (name.startsWith('on')) { el.removeAttribute(name); el[name === 'onchange' ? 'oninput' : name] = v; }
+      else if (name === 'value') continue;
+      else if (v == null || (v === false && !name.startsWith('aria-'))) el.removeAttribute(name);
+      else if (el.getAttribute(name) !== String(v)) el.setAttribute(name, v);
+    }
+    const value = n.getAttribute('value');
+    if (value) { const v = String(fill(value, inner)); if (el.value !== v) el.value = v; }
+    patch(el, n.childNodes, inner);
+  });
+  const want = expand(nodes, scope).length;
+  while (parent.childNodes.length > want) parent.lastChild.remove();
+}
+const root = document.getElementById('page'), source = document.getElementById('template').content, page = new Page();
+const draw = () => patch(root, source.childNodes, page.values());
+// Inside the karate index page this file sits in a frame, which is kept as tall as its content.
+const frame = window.frameElement;
+const toTop = () => setTimeout(() => { if (!frame) scrollTo(0, 0); else if (frame.getBoundingClientRect().top < 0) frame.scrollIntoView({ block: 'start' }); }, 30);
+if (frame) new ResizeObserver(() => { frame.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 'px'; }).observe(document.body);
+draw();
+</script>
+</body>
+</html>
