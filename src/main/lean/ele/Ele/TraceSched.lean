@@ -18,8 +18,8 @@ model's `t` have the same fibers, with the same work left. Each step of the
 scheduler is no event (a fiber passed over, or one that falls asleep) or one that
 the model allows, and `Sim` holds again.
 
-`Chan.run` is a scheduler of its own, which parks the fibers that wait on
-channels. It shares this one's steps, but the proof does not cover it.
+`Chan.run`, which also parks the fibers that wait on channels, shares this one's
+steps. The same for it is in `Ele.ChanSched`.
 -/
 
 namespace Ele.Trace
@@ -641,13 +641,15 @@ theorem Sim.act [r : Remove Async es es'] {R : Rules es'} {s : Sched es α} {t :
     exact ⟨_, run_one (step_plain (m := m) hm rfl (hmv _ _ _ _) rfl),
       (h.update hq (f' := { f with comp := k (cast hr.symm ()) }) rfl hn' t.world).interrupt (es' := es') f.id 0 ids, rfl⟩
 
-/-- Performing another effect's operation. -/
-theorem Sim.other [r : Remove Async es es'] {R : Rules es'} (A : Answers R) {s : Sched es α} {t : State es α R.World} (h : Sim s t)
+/-- Performing another effect's operation: `v` was recorded, with the answer `x`,
+and the rules make of it the answer `y`. -/
+theorem Sim.perform [r : Remove Async es es'] {R : Rules es'} {s : Sched es α} {t : State es α R.World} (h : Sim s t)
     {f : Async.Fiber es α} {rest : List (Async.Fiber es α)} (hq : s.queue = f :: rest) (ho : f.over = false)
     {u : Union es} {k : Union.Ret es u → Pending es α} {u' : Union es'} {hr : Union.Ret es u = Union.Ret es' u'}
-    (hc : f.comp = .suspend u k) (hv : r.view u = .miss u' hr) :
-    ∃ t', step R t (.other f.id u' (A.ans t.world u').2) = some t' ∧
-      Sim { s with queue := { f with comp := k (cast hr.symm (A.ans t.world u').2) } :: rest } t' ∧ t'.world = (A.ans t.world u').1 := by
+    (hc : f.comp = .suspend u k) (hv : r.view u = .miss u' hr) {v : Union es'} {x : Union.Ret es' v} {w : R.World} {y : Union.Ret es' u'}
+    (hR : R.step t.world f.id u' v x = some (w, y)) :
+    ∃ t', step R t (.other f.id v x) = some t' ∧
+      Sim { s with queue := { f with comp := k (cast hr.symm y) } :: rest } t' ∧ t'.world = w := by
   obtain ⟨m, hm, hs⟩ := h.live f (by rw [hq]; exact List.mem_cons_self)
   have hcl : m.closing = false := by
     cases hm : m.closing with
@@ -664,13 +666,13 @@ theorem Sim.other [r : Remove Async es es'] {R : Rules es'} (A : Answers R) {s :
       obtain ⟨u₁, k₁, ms, h₁, h1, h2, -⟩ := hs.wake τ hwk
       rw [hc] at h1; cases h1
       rw [hv] at h2; cases h2
-  have hn := hs.next ho hst (k (cast hr.symm (A.ans t.world u').2)) f.fins m.clock hs.clock
+  have hn := hs.next ho hst (k (cast hr.symm y)) f.fins m.clock hs.clock
   rw [← hs.fins] at hn
-  have hn' : Same s.now { f with comp := k (cast hr.symm (A.ans t.world u').2) } { m.tick with comp := k (cast hr.symm (A.ans t.world u').2) } :=
+  have hn' : Same s.now { f with comp := k (cast hr.symm y) } { m.tick with comp := k (cast hr.symm y) } :=
     { hn with fins := hs.fins, wake := fun τ hτ => by rw [hw] at hτ; cases hτ }
-  refine ⟨_, (step_plain (m := m) hm rfl (v := { me := { m.tick with comp := k (cast hr.symm (A.ans t.world u').2) }, world := (A.ans t.world u').1 })
+  refine ⟨_, (step_plain (m := m) hm rfl (v := { me := { m.tick with comp := k (cast hr.symm y) }, world := w })
     ?_ rfl).trans (congrArg some (stopping_ne fun _ _ _ he => nomatch he)),
-    h.update hq (f' := { f with comp := k (cast hr.symm (A.ans t.world u').2) }) rfl hn' _, rfl⟩
+    h.update hq (f' := { f with comp := k (cast hr.symm y) }) rfl hn' _, rfl⟩
   simp only [Fiber.move]
   split
   · next he => rw [hs.comp, hc] at he; cases he
@@ -681,7 +683,15 @@ theorem Sim.other [r : Remove Async es es'] {R : Rules es'} (A : Answers R) {s :
     · next he => rw [hv] at he; cases he
     · next he =>
       rw [hv] at he; cases he
-      simp [Fiber.may, hcl, hs.live, hst, A.ok]
+      simp [Fiber.may, hcl, hs.live, hst, hR]
+
+theorem Sim.other [r : Remove Async es es'] {R : Rules es'} (A : Answers R) {s : Sched es α} {t : State es α R.World} (h : Sim s t)
+    {f : Async.Fiber es α} {rest : List (Async.Fiber es α)} (hq : s.queue = f :: rest) (ho : f.over = false)
+    {u : Union es} {k : Union.Ret es u → Pending es α} {u' : Union es'} {hr : Union.Ret es u = Union.Ret es' u'}
+    (hc : f.comp = .suspend u k) (hv : r.view u = .miss u' hr) :
+    ∃ t', step R t (.other f.id u' (A.ans t.world u').2) = some t' ∧
+      Sim { s with queue := { f with comp := k (cast hr.symm (A.ans t.world u').2) } :: rest } t' ∧ t'.world = (A.ans t.world u').1 :=
+  h.perform hq ho hc hv (A.ok _ _ _)
 
 /-! ## A whole run -/
 
