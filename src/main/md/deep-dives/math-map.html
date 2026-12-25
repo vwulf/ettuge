@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the Math project grew</title>
+<!-- Shown in a frame on math.md, and on its own. Same shape as essays/lean-stack-map.html. No libraries: data first, then the page, then a small renderer. -->
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Schibsted+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light}
+body{margin:0;background:#e7e4df}
+a{color:#2f4a9e}a:hover{color:#1d3070}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid #2f4a9e;outline-offset:2px}
+.btn{color:#111;min-height:44px;padding:0 14px;border:1px solid #111;border-radius:3px;background:#fff;font-weight:600;font-size:15px}
+.btn:hover{background:#f1eee8}.solid,.btn[aria-pressed=true]{background:#111;color:#fff}.solid:hover,.btn[aria-pressed=true]:hover{background:#333}
+.lean{margin:0;padding:10px 12px;background:#f6f4f0;border:1px solid #cfcac2;font:14px/1.6 "JetBrains Mono",ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.hand{font:600 26px/1.15 Caveat,'Segoe Print','Bradley Hand',cursive;margin:0}
+.lab{margin:0 0 6px;font-size:14px;font-weight:600;color:#5d5850}
+.box{position:relative;color:#111;text-align:left;min-width:0;min-height:76px;padding:9px 11px;border:1.5px solid #111;border-radius:6px;background:#fff;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.box:hover{background:#f6f4f0}
+.box strong{font-size:16px;line-height:1.2}.box small{font-size:14px;line-height:1.3;color:#5d5850}
+.box[data-s=open]{border-style:dashed;background:#efece7}.box[data-s=open] strong{font:600 24px/1.05 Caveat,'Segoe Print','Bradley Hand',cursive}
+.box[data-s=later]{border:1.5px dashed #857f75;background:none}.box[data-s=later] strong{color:#5d5850}
+.box[data-s=ready]{border:3px solid #2f4a9e}.box[data-s=part]{border-style:dashed}
+.box[data-hot=yes]{border:3px dashed #2f4a9e}.box[aria-expanded=true],.box[aria-pressed=true]{box-shadow:0 0 0 3px #111}
+.arrow::after{content:"→";position:absolute;right:-18px;top:50%;transform:translateY(-50%);font:18px/1 'Schibsted Grotesk',sans-serif;color:#111}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;align-items:center}.key span{display:flex;gap:7px;align-items:center}.key i{width:26px;height:16px;border-radius:3px;box-sizing:border-box;border:1.5px solid #111;background:#fff}
+.road{color:#111;text-align:left;display:grid;grid-template-columns:200px minmax(0,1fr) 150px;gap:14px;align-items:center;min-height:62px;padding:8px 16px;background:#fff;border:0;border-left:6px solid transparent}.road:hover{background:#f6f4f0}.road[aria-pressed=true]{border-left-color:#2f4a9e;background:#dfe5f5}.road strong{display:block;font-size:19px;line-height:1.2}.road small{font-size:15px;color:#5d5850}.track{position:relative;height:16px;background:#d8d3cb}.track span{position:absolute;top:0;bottom:0}
+.map{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 44px}.map svg{position:absolute;inset:0;width:100%;height:100%}.map .box{transition:opacity .3s;gap:3px}.map .box .tag{margin-top:auto}.map .box[data-in=no]{opacity:0;visibility:hidden}.map .box strong{font-size:18px}
+.box[data-s=proved]{border:3px solid #1d5b57;background:#e0ecea}.box[data-s=proved]:hover{background:#d3e4e1}
+.share{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 30px}.share li{position:relative;margin-right:0;border:1.5px solid #111;border-radius:6px;padding:8px 12px;font-weight:600}.share li:not(:last-child)::after{content:"→";position:absolute;right:-25px;font-weight:400}
+.part{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 12px;background:#f1eee8;border-radius:3px}
+.holes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.holes .box{gap:8px;padding:13px 15px}.holes code{font:14px/1.5 "JetBrains Mono",ui-monospace,monospace}
+@media (max-width:640px){.road{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.road .track{grid-column:1/-1;grid-row:2;height:10px}.map{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none !important;gap:12px}.map svg{display:none}.map .box{grid-column:auto !important;grid-row:auto !important}.map .box[data-in=no]{display:none}.holes{grid-template-columns:minmax(0,1fr)}.lens{flex-direction:column}.flowback{flex:none;flex-direction:row;gap:22px}.layer{flex:none}}
+@media (prefers-reduced-motion:reduce){.map .box{transition:none}}
+.stage{display:flex;flex-direction:column;gap:18px;max-width:1080px;margin:0 auto}
+.go{display:inline-block;align-self:flex-start;padding:0 7px;border-radius:3px;background:#2f4a9e;color:#fff;font-size:14px;font-weight:600}
+.tag{font-size:14px;font-weight:600;white-space:nowrap}
+@media (max-width:760px){.loose{height:auto;display:flex;flex-direction:column;gap:12px}.loose svg,.loose .hand{display:none}.loose .box{position:static;width:auto}}
+
+body{color:#111;font:16px/1.5 'Schibsted Grotesk',system-ui,sans-serif;box-sizing:border-box;padding:20px clamp(12px,2.4vw,32px) 28px}
+[aria-disabled],button:disabled{cursor:default}
+.said{min-height:62px}
+.road small{overflow-wrap:normal}.when{white-space:nowrap}
+.slide{display:flex;align-items:center;gap:12px}.slide label{flex:0 0 64px;font-weight:600;font-variant-numeric:tabular-nums}.slide input{flex:1 1 160px;min-width:0;max-width:460px;min-height:44px;accent-color:#2f4a9e}
+.votes{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px;align-items:end;min-height:116px}.votes div{display:flex;flex-direction:column;align-items:stretch;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}.votes i{display:block}
+</style>
+</head>
+<body>
+<div id="page" class="stage"></div>
+<template id="template">
+<header style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between">
+<h1 style="margin: 0; font-size: clamp(26px, 4vw, 36px); line-height: 1.1; font-weight: 700">{{ title }}</h1>
+<nav aria-label="Where you are" style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{ crumbs }}" as="z"><button class="btn" aria-pressed="{{ z.on }}" onClick="{{ z.go }}">{{ z.name }}</button></sc-for></nav>
+</header>
+<p style="margin: 0; color: #5d5850; text-wrap: pretty">{{ strict }}</p>
+
+<sc-if value="{{ l1 }}">
+<div role="group" aria-label="Streams" style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{ roads }}" as="r"><button class="road" aria-pressed="{{ r.on }}" onClick="{{ r.go }}"><span class="who"><strong>{{ r.name }}</strong><small>{{ r.sub }}</small></span><span class="track"><span style="left: {{ r.x }}; width: {{ r.w }}; background: {{ r.ink }}"></span></span><small class="when">{{ r.when }}</small></button></sc-for></div>
+<section style="background: #fff; border-top: 3px solid #2f4a9e; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; justify-content: space-between"><h2 style="margin: 0; font-size: 22px; line-height: 1.25">{{ road.name }}, day by day</h2><span style="color: #5d5850">{{ road.root }}</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center"><button class="btn solid" onClick="{{ play }}" style="min-width: 116px">{{ playText }}</button><input id="day" type="range" aria-label="Day" aria-valuetext="{{ dayText }}" min="0" max="{{ dayMax }}" step="1" value="{{ day }}" onChange="{{ setDay }}" style="flex: 1 1 180px; min-width: 0; min-height: 44px; accent-color: #2f4a9e"><strong style="flex: 0 0 62px; font-variant-numeric: tabular-nums">{{ dayText }}</strong></div>
+<div class="said"><sc-for list="{{ said }}" as="q"><p style="margin: 0 0 6px; max-width: 80ch; text-wrap: pretty"><span class="hand" style="font-size: 23px; color: #2f4a9e">“{{ q.t }}”</span> <span style="color: #5d5850; font-size: 15px; margin-left: 8px">Vishwas</span></p></sc-for><p style="margin: 0; text-wrap: pretty">{{ news }}</p></div>
+<div class="map" style="grid-template-rows: {{ mapRows }}"><svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none"><sc-for list="{{ wires }}" as="w"><path d="{{ w.d }}" stroke="{{ w.ink }}" stroke-width="2.5" vector-effect="non-scaling-stroke"></path></sc-for></svg>
+<sc-for list="{{ mapBoxes }}" as="b"><button class="box" data-s="{{ b.skin }}" data-in="{{ b.born }}" disabled="{{ b.off }}" onClick="{{ b.go }}" style="grid-column: {{ b.x }}; grid-row: {{ b.y }}"><strong>{{ b.name }}</strong><small>{{ b.sub }}</small><span class="tag" style="color: {{ b.ink }}">{{ b.stage }}</span></button></sc-for></div>
+<div class="key"><span><i style="border-style: dashed; background: #efece7"></i>Talk</span><span><i style="border: 3px solid #2f4a9e"></i>In a doc</span><span><i></i>On ettuge</span><span><i style="border: 3px solid #1d5b57; background: #e0ecea"></i>With our own Lean</span></div>
+</section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0; font-size: 19px">What its boxes share</h2><p style="margin: 4px 0 12px; max-width: 70ch; text-wrap: pretty">{{ road.shareText }}</p><ol class="share"><sc-for list="{{ road.share }}" as="x"><li>{{ x }}</li></sc-for></ol></section>
+</sc-if>
+
+<sc-if value="{{ l2 }}">
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+<main style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section style="background: #fff; border: 3px solid {{ bx.ink }}; border-radius: 6px; padding: 14px 18px"><h2 style="margin: 0 0 4px; font-size: 19px">What it says, and how sure it is</h2><p style="margin: 0 0 8px; color: #5d5850; text-wrap: pretty">Furthest stage: {{ bx.stage }}</p>
+<sc-for list="{{ bx.p }}" as="f"><div style="border-top: 1px solid #cfcac2; padding: 9px 0; display: flex; gap: 14px; align-items: baseline; justify-content: space-between"><span style="min-width: 0; text-wrap: pretty">{{ f.t }}</span><strong style="color: {{ f.ink }}; flex: none">{{ f.s }}</strong></div></sc-for></section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0 0 10px; font-size: 19px">What is inside</h2><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ bx.i }}" as="k"><sc-if value="{{ k.go }}"><button class="btn" onClick="{{ k.go }}" style="border-color: #2f4a9e; color: #2f4a9e">{{ k.n }} →</button></sc-if><sc-if value="{{ k.flat }}"><span class="part">{{ k.n }}</span></sc-if></sc-for></div><sc-if value="{{ bx.more }}"><p style="margin: 12px 0 0"><a href="{{ bx.more }}" target="_top">Read it on ettuge</a></p></sc-if></section>
+</main>
+<section style="flex: 1 1 340px; min-width: 0; background: #fff; border-top: 3px solid #2f4a9e; padding: 14px 18px; box-sizing: border-box"><h2 style="margin: 0 0 8px; font-size: 19px">How it got here</h2>
+<sc-for list="{{ bx.c }}" as="c"><div style="border-top: 1px solid #cfcac2; padding: 10px 0; display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 2px 8px"><span style="color: #5d5850">{{ c.d }}</span><sc-if value="{{ c.q }}"><span class="hand" style="grid-column: 2; font-size: 22px; color: #2f4a9e; overflow-wrap: anywhere">“{{ c.q }}”</span></sc-if><sc-if value="{{ c.k }}"><span style="grid-column: 2; text-wrap: pretty">{{ c.k }}</span></sc-if></div></sc-for></section>
+</div>
+<sc-if value="{{ isHub }}"><section style="background: #fff; border-top: 3px solid #1d5b57; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px"><h2 style="margin: 0; font-size: 22px; line-height: 1.25">What leans on this box</h2><p style="margin: 0; max-width: 70ch; text-wrap: pretty">Results that came in as separate news share this one tool. Take it away and see which ones have something else to stand on.</p>
+<div><button class="btn solid" aria-pressed="{{ gap }}" onClick="{{ setGap }}">{{ gapText }}</button></div>
+<div class="holes" aria-live="polite"><sc-for list="{{ leans }}" as="h"><div class="box" data-s="{{ h.skin }}"><strong>{{ h.n }}</strong><small>{{ h.why }}</small></div></sc-for></div>
+<p style="margin: 0; font-size: 15px; color: #5d5850; max-width: 70ch; text-wrap: pretty">This is only a thought experiment, and nobody has found a gap. abc, ERH and Schanuel have since passed checks outside OpenAI.</p></section></sc-if>
+</sc-if>
+
+<sc-if value="{{ l3 }}">
+<main style="background: #fff; border-top: 3px solid #111; padding: 18px; display: flex; flex-direction: column; gap: 16px">
+<p style="margin: 0; font-size: 19px; line-height: 1.4; max-width: 62ch; text-wrap: pretty">Join a list of length m to one of length n, and claim the result has length l. Sixteen frequencies each vote on the claim.</p>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div class="slide"><label for="mm">m = {{ m }}</label><input id="mm" type="range" min="0" max="7" step="1" value="{{ m }}" onChange="{{ setM }}"></div>
+<div class="slide"><label for="nn">n = {{ n }}</label><input id="nn" type="range" min="0" max="7" step="1" value="{{ n }}" onChange="{{ setN }}"></div>
+<div class="slide"><label for="ll">l = {{ l }}</label><input id="ll" type="range" min="0" max="15" step="1" value="{{ l }}" onChange="{{ setL }}"></div></div>
+<div class="votes" role="img" aria-label="The sixteen votes"><sc-for list="{{ votes }}" as="v"><div><span>{{ v.v }}</span><i style="height: {{ v.h }}; background: {{ v.ink }}"></i></div></sc-for></div>
+<p aria-live="polite" style="margin: 0; font-size: 19px; text-wrap: pretty"><strong>{{ claim }}</strong> <strong style="color: {{ vink }}">{{ verdict }}</strong><br><span style="font-size: 16px">{{ sumText }}</span></p>
+<div><p class="lab">What Lean knows about it</p><pre class="lean" tabindex="0">{{ votesCode }}</pre></div>
+</main>
+</sc-if>
+<p style="margin: 0; font-size: 14px; color: #5d5850; text-wrap: pretty">{{ foot }}</p>
+</template>
+<script>
+// The words for each level, by number.
+const PAGES = {
+  1: ['How the Math project grew', 'Five streams of questions, and the boxes that came out of them. Open a box to go in.'],
+  2: ['', 'A box: what is in it and how sure it is, and how it got here.'],
+  3: ['One typing rule, sixteen votes', 'Precise: change the lengths and watch the frequencies agree or cancel.']
+};
+const NOTES = {
+  1: 'The quotes are Vishwas\'s own words from the Math project\'s chats, some of them shortened. Claude sorted that history into boxes and drew the links. Dates are Pacific time, from the chats and from ettuge\'s commits. It covers this project only: MiniLean, Read the Verse and the Lean stack grew in other projects.',
+  3: 'The rule and the Lean come from the ettuge note. The votes are worked out on this page with the same numbers as the note: N = 16, q = 17, ω = 3.'
+};
+const SITE = 'https://vwulf.github.io/ettuge/', M = 'Deep-Dives/math/', T = 'Deep-Dives/textbooks/', L = 'FP/lean-ai-formalization#', G = 'FP/bucket-algebra-categories';
+
+// Dates are written as month and day, so 1120 is November 20. Day 0 is October 13, the first chat.
+const DAY = d => Math.round((Date.UTC(2026, Math.floor(d / 100) - 1, d % 100) - Date.UTC(2026, 9, 13)) / 864e5);
+const DATE = n => { const d = new Date(Date.UTC(2026, 9, 13 + n)); return ['Oct', 'Nov', 'Dec'][d.getUTCMonth() - 9] + ' ' + d.getUTCDate(); };
+const ROADS = [
+  { id: 'wave', name: 'The AI proof wave', sub: 'complexity and physics', end: 1121, share: ['A headline', 'What exactly is claimed?', 'How does it work?', 'What does it change?', 'An entry on ettuge'], shareText: 'The questions are mostly about consequences: if this is true, what else moves?', root: 'Started on Oct 13, a week after OpenAI\'s first big release.' },
+  { id: 'rh', name: 'The Riemann trail', sub: 'from 7/8 to a proof', end: 1216, share: ['The claim', 'Is it checked?', 'What follows from it?', 'Who explains it best?', 'A page to share'], shareText: 'Each new account of the proof was read against the ones already on the site.', root: 'Started on Oct 14 with the quasi-Riemann hypothesis.' },
+  { id: 'lean', name: 'Lean and trust', sub: 'one long survey', end: 1224, share: ['A question or a link', 'Look inside the repository', 'Add it to the doc', 'The same text on ettuge'], shareText: 'One chat that ran for seven weeks and kept one document up to date.', root: 'Started on Nov 1 with a question about foundations.' },
+  { id: 'ideas', name: 'Hunches', sub: 'categories, numbers, types', end: 1223, share: ['A hunch', 'Is it already known?', 'Where does it break?', 'A note, or a Lean file'], shareText: 'These begin with an idea instead of a headline. Many are still only talk.', root: 'Started on Nov 15 with a blog post on Kan extensions.' },
+  { id: 'tensor', name: 'Tensor geometry', sub: 'where the streams meet', end: 1223, share: ['A new paper', 'What does it rest on?', 'Put it on the map', 'Learn the tool'], shareText: 'The boxes stopped being separate news once they turned out to share one tool.', root: 'Started on Nov 25 as four separate headlines.' }
+];
+const BX = {
+  release: { n: '722 manuscripts', sub: 'OpenAI\'s October release', s: 'wave', x: 1, y: 1, t: [[1014, 1], [1113, 3]], l: M + 'ch1#openai-release',
+    p: [['About one manuscript in five came with a machine-checkable proof.', 'Written'], ['The six results that got real attention.', 'Written']],
+    i: ['What was released', 'How mathematicians reacted', 'Six results in a table'],
+    c: [[1014, 'What are the big ones the transcript covers in some detail at least', 'Fact-checking a video about the release'], [1113, '', 'Chapter 1 of Math Deep Dives']] },
+  ugc: { n: 'Unique Games', sub: 'when is a problem hard to approximate?', s: 'wave', x: 2, y: 1, f: ['release'], t: [[1013, 1], [1113, 3]], l: M + 'ch2#unique-games',
+    p: [['OpenAI\'s proof passes Lean.', 'Claimed'], ['If it holds, no complexity class changes.', 'Written'], ['Experts agree that the formal statement is the right one.', 'Open']],
+    i: ['The proof in six steps', 'What becomes NP-hard', 'Khot\'s open problems', 'Semidefinite programming'],
+    c: [[1013, 'Do any complexity classes change?', 'The first chat in the project'], [1014, '', 'The skeleton of the proof, read from the repository'], [1113, 'I remember discussing implications of UGC in greater detail', 'One thin entry became six']] },
+  cosine: { n: 'Waves and graphs', sub: 'Chowla\'s cosine problem', s: 'wave', x: 3, y: 1, f: ['ugc'], t: [[1014, 1], [1113, 3]], l: M + 'ch2#chowla-cosine',
+    p: [['The bridge is a graph\'s eigenvalues, not Unique Games.', 'Written']], i: ['Cayley graphs', 'MaxCut', 'The two bounds'],
+    c: [[1014, 'Was UGC used to connect fourier series to graphs?', 'No, and the entry says what was'], [1113, '', 'An entry in chapter 2']] },
+  ns: { n: 'Navier–Stokes', sub: 'blowup, with a force', s: 'wave', x: 1, y: 2, f: ['release'], t: [[1014, 1], [1113, 3]], l: M + 'ch4#navier-stokes',
+    p: [['The forced equations can blow up.', 'Claimed'], ['The equations without a force.', 'Open']], i: ['What Clay asks for', 'Buckmaster and Alpöge', 'The credit dispute'],
+    c: [[1014, 'Why is buckmasters solution not a candidate for the millennium prize', 'It is about Euler\'s equations, which have no viscosity'], [1113, '', 'An entry in chapter 4']] },
+  eth: { n: 'The end of ETH', sub: '3-SAT a little faster than 2ⁿ', s: 'wave', x: 2, y: 2, f: ['ugc'], t: [[1026, 1], [1113, 3]], l: M + 'ch2#eth-refutation',
+    p: [['The Exponential Time Hypothesis is false.', 'Claimed'], ['It makes no practical solver faster.', 'Written']], i: ['The running time', 'How the counting works', 'Which problems get faster too'],
+    c: [[1026, 'What np-complete reductions to 3-sat are also sub exponential', 'A rule for which problems inherit the speedup'], [1113, '', 'An entry in chapter 2']] },
+  ym: { n: 'Yang–Mills', sub: 'existence, without the mass gap', s: 'wave', x: 3, y: 2, t: [[1112, 2], [1113, 3]], l: M + 'ch4#yang-mills',
+    p: [['The Lean code proves existence, in the judgment of an expert panel.', 'Claimed'], ['The mass gap, which the prize needs.', 'Open']], i: ['A timeline', 'The panel\'s verdict', 'Two efforts compared'],
+    c: [[1112, 'They didn’t release a text proof. A couple of folks have reverse-engineered it. Can you find that?', 'Two groups found, and added to a doc'], [1113, '', 'Entries in chapter 4'], [1121, '', 'Brought up to date']] },
+  notes: { n: 'Old reading notes', sub: 'years of bookmarks', s: 'wave', x: 1, y: 3, t: [[1014, 1], [1106, 3]], l: 'Reflection/',
+    p: [['73 of 80 placeholder links now go somewhere real.', 'Written']], i: ['Category theory', 'Type theory', 'Mathematics', 'Theory of computing', 'Machine learning'],
+    c: [[1014, 'What are the math, ai, cs and category theory (theoretical or math related) portions in my prior read notes?', 'An inventory by theme'], [1106, 'Fix all placeholder links.', 'Links and descriptions repaired']] },
+  papers: { n: 'What did we read?', sub: 'papers and books discussed', s: 'wave', x: 2, y: 3, f: ['notes'], t: [[1110, 1], [1111, 3]], l: 'Books/Papers',
+    p: [['The works discussed here are in the Papers catalogue, marked 🔍.', 'Written']], i: ['Papers', 'Books'],
+    c: [[1110, 'Give a list of papers and books we’ve discussed', 'The list that led to a page'], [1111, '', 'Added to the Papers catalogue']] },
+  page: { n: 'Math Deep Dives', sub: 'every box above, on one page', s: 'wave', x: 3, y: 3, f: ['papers', 'eth', 'ym'], t: [[1113, 3]], l: M,
+    p: [['Each entry says what is claimed, how it works and what is still open.', 'Written'], ['Each entry has its own link to share.', 'Written']], i: ['The release', 'Complexity', 'Number theory', 'Physics', 'Books', 'Themes', 'Tensor geometry'],
+    c: [[1113, 'can we come up with gist of discussion topics', 'The first version'], [1113, 'Can this summarized content be fully elaborated based on the details known in this project.', 'From about 125 lines to about 400, the same day'], [1121, 'make each section hyperlinked so that I can share the ettuge writeup relevant section', 'An index, and a link for every entry']] },
+
+  qrh: { n: 'Quasi-Riemann', sub: 'no zeros past 7/8', s: 'rh', x: 1, y: 1, t: [[1014, 1], [1113, 3]], l: M + 'ch3#quasi-rh',
+    p: [['No zeros to the right of 7/8.', 'Checked'], ['Most results that assume RH only need some fixed gap.', 'Written']], i: ['The long proof', 'The short proof', 'What becomes unconditional'],
+    c: [[1019, 'Why does 7/8 suffice to make riemann dependent proofs unconditional', 'Most proofs never use the number 1/2'], [1113, '', 'An entry in chapter 3']] },
+  siegel: { n: 'Siegel zeros', sub: 'gone, as a side effect', s: 'rh', x: 2, y: 1, f: ['qrh'], t: [[1019, 1], [1113, 3]], l: M + 'ch3#siegel-zeros',
+    p: [['They would sit to the right of 7/8, so there are none.', 'Written']], i: ['What one would be', 'Results that assumed none', 'Results that assumed one'],
+    c: [[1019, 'How did siegel zeros get disproven', 'They were never attacked head-on'], [1113, '', 'An entry in chapter 3']] },
+  primes: { n: 'Gaps and Goldbach', sub: 'what RH does not give', s: 'rh', x: 3, y: 1, f: ['siegel'], t: [[1019, 1], [1113, 3]], l: M + 'ch3#prime-gaps',
+    p: [['Bounded prime gaps don\'t come from RH.', 'Written'], ['Every even number above 2 is a sum of two primes.', 'Open']], i: ['Records for prime gaps', 'Sums of two, three and more primes'],
+    c: [[1019, 'Are any of the bounds related to RH?', 'Mostly no'], [1019, 'Where does 1-ary goldbach fail?', 'One prime fails, three are proved, two is the edge'], [1113, '', 'Two entries in chapter 3']] },
+  rh: { n: 'The Riemann hypothesis', sub: 'proved, and certified', s: 'rh', x: 1, y: 2, f: ['qrh'], t: [[1120, 3]], l: M + 'ch3#rh-claim',
+    p: [['All zeros of zeta lie on the line.', 'Checked'], ['The statement is the one in Mathlib.', 'Checked'], ['Dozens of accounts appeared within a day, none of them vetted.', 'Written']], i: ['The claim', 'The deduction chain', 'What follows', 'A separate human draft'],
+    c: [[1120, 'Can we have a writeup about QH and the full RH results on ettuge?', 'On the site the day the proof was posted'], [1121, 'Lean FRO has certified RH', 'Certified by the Lean and Mathlib communities']] },
+  guides: { n: 'Four guides', sub: 'books and notes on the proof', s: 'rh', x: 2, y: 2, f: ['rh'], t: [[1121, 3]], l: T + 'alpoge-riemann-hypothesis-notes',
+    p: [['Three are broken down by chapter, with page links.', 'Written'], ['The first proves the theorem from twenty black boxes.', 'Written']], i: ['Dupuy\'s notes', 'The riemann-rev handout', 'Ye Yu\'s 43 pages', 'Rubinstein\'s outline'],
+    c: [[1121, 'Can you do the textbook deepdive on it?', 'Dupuy\'s notes'], [1126, 'We can use the textbook skill to break it down.', 'The handout'], [1127, 'Is this more succinctly written than our summaries?', 'No. It gives the proof, and our pages are maps'], [1129, '', 'Rubinstein\'s outline']] },
+  rewrite: { n: 'The rewrite', sub: '17 million lines to 300,000', s: 'rh', x: 3, y: 2, f: ['guides'], t: [[1125, 3]], l: M + 'ch3#rh-rewrite',
+    p: [['The shorter Lean proof keeps the method.', 'Written']], i: ['A readable edition', 'A compact edition', 'What it changes in the notes'],
+    c: [[1125, 'What parts of the textbook change?', 'Most of the later chapters']] },
+  start: { n: 'How it was found', sub: 'where to start', s: 'rh', x: 1, y: 3, f: ['rh'], t: [[1203, 3]], l: M + 'ch3#rh-start',
+    p: [['Three posts by the people involved, explained and credited.', 'Written'], ['Where the shorthand was unclear, the page says it is guessing.', 'Our reading']], i: ['Möbius is automorphic', 'Weil\'s proof as the template', 'A reading path'],
+    c: [[1203, 'Attribute these 3 tweets and create a write up from where one can start.', 'The start of the trail, written near its end']] },
+  fields: { n: 'Beyond the rationals', sub: 'GRH, ERH, CM fields', s: 'rh', x: 2, y: 3, f: ['rh'], t: [[1129, 1], [1204, 3]], l: L + 's20',
+    p: [['The names GRH and ERH mean different things to different authors.', 'Written'], ['ERH for every number field.', 'Checked']], i: ['Which functions', 'Which fields'],
+    c: [[1129, 'Whats the difference between GRH and ERH', 'It depends on the author'], [1204, 'Whats changed since the last update', 'Section 20 of the Lean page']] },
+  batch: { n: 'abc, Vojta and more', sub: 'Alpöge\'s second batch', s: 'rh', x: 3, y: 3, f: ['fields'], t: [[1207, 3]], l: M + 'ch3#alpoge-dec',
+    p: [['All 41 statements match proofs that pass outside checks.', 'Checked'], ['A paper by the authors.', 'Open']], i: ['The statements', 'The checks', 'His two posts'],
+    c: [[1207, '', 'Statements only, no proofs yet'], [1214, 'Now that alpoge’s proofs are in, we can introduce it with the speculative explanations', 'Checked by Andrew Sutherland, and written up'], [1216, '', '62 more theorems found in the same code']] },
+  shtuka: { n: 'Absolute shtukas', sub: 'what is "The Definition"?', s: 'rh', x: 2, y: 4, f: ['batch'], t: [[1208, 1], [1214, 3]], l: M + 'ch3#alpoge-dec-speculation',
+    p: [['Several readings of Alpöge\'s posts, labelled as speculation.', 'Our reading'], ['Which definition he means.', 'Open']], i: ['One-element field', 'Scholze\'s comment', 'Masullo', 'ULAM\'s extracted definition'],
+    c: [[1208, 'The speculation is for now not meant for updating ettuge.', 'Kept as talk until there were proofs'], [1214, '', 'Published once the proofs were in'], [1215, '', 'A first attempt to read the definition out of the code']] },
+
+  found: { n: 'What Lean stands on', sub: 'type theory, HoTT, Rocq', s: 'lean', x: 1, y: 1, t: [[1101, 2], [1105, 3]], l: L + 's1',
+    p: [['Lean\'s foundations, and how they differ from Rocq\'s.', 'Written'], ['Why HoTT was added and then removed.', 'Written']], i: ['Foundations', 'HoTT', 'Lean and Rocq'],
+    c: [[1101, 'What is the foundational basis of lean?', 'The first question'], [1101, 'Write a detailed doc on all these with references.', 'Asked for 20 minutes later, and written the same day'], [1105, 'Can you take this doc and update my website on github?', 'The page on ettuge']] },
+  cover: { n: 'How much is formalized?', sub: 'a table of all of maths', s: 'lean', x: 2, y: 1, f: ['found'], t: [[1101, 2], [1105, 3]], l: L + 's6',
+    p: [['About 0.1% of research papers, but most of the undergraduate canon.', 'Our reading'], ['Nobody measures this officially.', 'Open']], i: ['By level', 'By area', 'Reviewed or only checked'],
+    c: [[1101, 'What is an estimate of published math formalized in lean as a percentage?', 'A first estimate'], [1120, 'Is section 6’s estimate still reasonable given all the updates', 'One column became two: reviewed, and only checked']] },
+  books: { n: 'Which books are in Lean?', sub: 'from Tao to Okasaki', s: 'lean', x: 3, y: 1, f: ['cover'], t: [[1101, 1], [1113, 3]], l: M + 'ch5',
+    p: [['26 textbooks were formalized by AI, about 71% complete.', 'Written'], ['Okasaki\'s book on persistent data structures.', 'Open']], i: ['Riehl', 'ATLAS', 'Algorithms books'],
+    c: [[1101, 'What are the textbooks formalized in lean?', ''], [1101, 'How come persistent data structures is not?', 'Nobody had tried the whole book'], [1113, '', 'Chapter 5 of Math Deep Dives']] },
+  kernel: { n: 'Can the kernel be trusted?', sub: 'and the steps before it', s: 'lean', x: 1, y: 2, f: ['found'], t: [[1105, 3]], l: L + 's11',
+    p: [['Several independent kernels check the same proof.', 'Written'], ['A true proof of the wrong statement still passes.', 'Written']], i: ['Kernel bugs', 'Verified kernels', 'False beliefs about Lean', 'Buzzard\'s four questions'],
+    c: [[1105, '', 'Section 11'], [1110, '', 'How a statement can mislead before the kernel sees it'], [1112, 'Nothing new here right?', 'Mostly not, but it gave a short checklist']] },
+  cases: { n: 'Case studies', sub: 'one repository at a time', s: 'lean', x: 2, y: 2, f: ['cover'], t: [[1105, 3]], l: L + 's12',
+    p: [['Graph isomorphism in n^O(log n).', 'Claimed'], ['The Aaronson–Ambainis conjecture.', 'Claimed']], i: ['Graph isomorphism', 'Aaronson–Ambainis', 'The Stacks Project', 'Mordell'],
+    c: [[1105, 'Explain https://github.com/mahdi-jfri/GraphIsomorphismLog2/blob/master/README.md', 'Read the day it was published'], [1106, '', 'Aaronson–Ambainis'], [1112, '', 'Faltings\' theorem']] },
+  prog: { n: 'Lean as a language', sub: 'code, not only proofs', s: 'lean', x: 3, y: 2, t: [[1101, 1], [1105, 3]], l: L + 's15',
+    p: [['Most Lean code is proofs. Little of Lean the tool is verified.', 'Written']], i: ['How much is verified', 'Pure or mutating', 'Tail calls', 'Lean in the wild'],
+    c: [[1101, 'Whats the difference between using Lean as a programming language vs a theorem prover?', ''], [1105, 'Is most Lean code pure functional or mutation style?', 'Sections 15 and 16']] },
+  real: { n: 'Proofs about real software', sub: 'Signal, CPython', s: 'lean', x: 1, y: 3, f: ['kernel'], t: [[1104, 2], [1105, 3]], l: L + 's14',
+    p: [['Three ways to tie a proof to code that runs.', 'Written']], i: ['Testing and agents', 'Signal', 'CPython in Lean', 'A thousand agents'],
+    c: [[1104, '', 'Do agents really test? Added to the doc'], [1106, 'How does this compare to Orc?', 'Veil checks protocols, Orc writes them'], [1110, '', 'Section 14: Signal, CPython and Fermat']] },
+  record: { n: 'The running record', sub: 'what was proved this week', s: 'lean', x: 2, y: 3, f: ['cases'], t: [[1112, 3]], l: L + 's22',
+    p: [['Six sections, each with what was checked and what is open.', 'Written'], ['It stays right as news overtakes it.', 'Open']], i: ['Nov 12', 'Nov 13–21', 'Nov 21–27', 'Nov 28–Dec 8', 'Dec 11–15', 'Dec 16–23'],
+    c: [[1120, 'Can we also scan for formalization announcements since last update?', 'A habit from here on'], [1204, 'Whats changed since the last update', 'Section 20'], [1212, 'Did you see the latest openai drop', 'Section 21'], [1223, 'And other updates', 'Section 22, and lines that had gone out of date']] },
+  entry: { n: 'A way in', sub: 'for readers', s: 'lean', x: 3, y: 3, f: ['record'], t: [[1121, 3]], l: 'FP/lean-ai-formalization',
+    p: [['Every section has its own link.', 'Written'], ['Beginners are sent to No Magic first.', 'Written']], i: ['Index', 'Links to Math Deep Dives', 'Link to No Magic'],
+    c: [[1121, 'Can we add an index and make each section hyperlink sharable?', ''], [1127, 'Can we add links to the Lean no magic writeup in the appropriate place as an entry point for beginners?', 'No Magic grew in another project']] },
+  witness: { n: 'Who finds the witness?', sub: 'four ways to be sure', s: 'lean', x: 1, y: 4, t: [[1119, 3]], l: L + 's3-1',
+    p: [['Lean is one of four ways to tie a program to its proof.', 'Written']], i: ['Prove it after', 'Calculate it', 'Logic programming'],
+    c: [[1119, '', 'Erik Meijer\'s post, with its limits, placed early in the page']] },
+
+  kan: { n: 'Kan extensions', sub: 'why do they give new concepts?', s: 'ideas', x: 1, y: 1, t: [[1115, 1], [1117, 3]], l: G,
+    p: [['Most universal constructions are one problem with simple inputs.', 'Written']], i: ['Fill in the triangle', 'Limits', 'Adjoints'],
+    c: [[1115, 'Why do kan extensions map to new concepts?', ''], [1117, 'Expect similar brainstorming questions and past insights as notes.', 'From here on, a good question becomes a note']] },
+  yoneda: { n: 'Yoneda', sub: 'and its cousin in group theory', s: 'ideas', x: 2, y: 1, f: ['kan'], t: [[1117, 3]], l: G,
+    p: [['For a group, Yoneda is Cayley\'s theorem.', 'Written'], ['Continuation-passing style is an instance too.', 'Written']], i: ['Milewski\'s view', 'Cayley', 'CPS and effects', 'What it does in maths'],
+    c: [[1117, 'Is there a similar result in group theory', 'Cayley\'s theorem'], [1117, 'Do effect systems rely on that tenet?', 'A note on CPS and effects']] },
+  repr: { n: 'Representable functors', sub: 'and trees', s: 'ideas', x: 3, y: 1, f: ['yoneda'], t: [[1117, 3]], l: G,
+    p: [['A representable functor is a container with one shape.', 'Written']], i: ['Tables and tries', 'Polynomial functors'],
+    c: [[1117, 'Lets talk a little about something more basic - representable functors and what intuition it serves for programming and math', ''], [1117, 'Are recursive datastructures that can be presented as an unfold/fold like trees, rose trees etc have any relation to representability?', 'Yes, through polynomial functors']] },
+  adj: { n: 'Adjunctions', sub: 'and is Fourier one?', s: 'ideas', x: 3, y: 2, f: ['repr'], t: [[1117, 3]], l: G,
+    p: [['Fourier is an adjunction with nothing to gain, because it loses nothing.', 'Written'], ['Free adds structure, not information.', 'Written']], i: ['For programmers', 'Fourier and Laplace', 'Lossy pairs'],
+    c: [[1117, 'What intuition do adjoints and adjunctions give to the programmer?', ''], [1117, 'Are fourier and laplace transforms adjunctions?', 'Close, in three ways'], [1117, 'Nice. Update all this into adjunctions.', 'The note']] },
+  ftypes: { n: 'Fourier and types', sub: 'a length check, as waves', s: 'ideas', x: 2, y: 2, f: ['adj'], t: [[1222, 4]], l: 'FP/fourier-dependent-types',
+    p: [['The sum is N when the lengths fit and 0 when they don\'t.', 'Proved'], ['A wrong length is refused when the code is compiled.', 'Proved'], ['It is the trick behind the post that prompted it.', 'Open']], i: [['Try it', 3], 'The rule as a tensor', 'What it does not do'],
+    c: [[1222, 'Is there some fourier analysis bridge to and from type theory', 'The question'], [1222, 'Lean would be better.', 'A Lean proof the same night'], [1223, '', 'On the site']] },
+  mip: { n: 'Maths for programming', sub: '22 ideas, five sources', s: 'ideas', x: 1, y: 2, t: [[1213, 1]],
+    p: [['Most of the list comes from about five pieces of maths.', 'Our reading'], ['The one Lean file, on Galois connections, compiles.', 'Open']], i: ['Adjunctions', 'Semirings', 'Polynomial functors', 'Lenses', 'Monoidal categories'],
+    c: [[1213, 'I want to explore the math in some detail here.', 'A map of the list'], [1213, 'I would prefer Lean.', 'A first file, never compiled']] },
+  surr: { n: 'Levels of ω', sub: 'why do they look alike?', s: 'ideas', x: 1, y: 3, t: [[1211, 1]],
+    p: [['The likeness comes from a valuation, not from Galois symmetry.', 'Our reading']], i: ['Power series in ω', 'Nimbers', 'Omnific integers', 'Gonshor\'s conjecture'],
+    c: [[1211, 'Is there some galois symmetry explanation for it?', 'No, though nimbers do have one']] },
+  bhas: { n: 'Bhāskara\'s 0/0, reviewed', sub: 'a paper from another stream', s: 'ideas', x: 1, y: 4, f: ['surr'], t: [[1211, 4]], l: 'FP/bhaskara-paper.pdf',
+    p: [['1/ω is the simplest kept zero.', 'Proved'], ['The two Bījagaṇita equations do have solutions, but not his.', 'Proved'], ['Submitted to arXiv.', 'Open']], i: ['Three rounds of review', 'New lemmas', 'The surreals earn the title'],
+    c: [[1211, 'What’s your honest take on', 'Round one: the surreals did no work'], [1211, 'addressed some of the comments', 'Rounds two and three, the same day']] },
+  nums: { n: 'Numbers from primes', sub: 'what plays the part of 0?', s: 'ideas', x: 2, y: 3, f: ['surr'], t: [[1213, 1]],
+    p: [['Primes generate multiplication freely, but not addition.', 'Our reading'], ['2 goes to 0 in the character mod 4.', 'Our reading']], i: ['The free construction', 'Zero primes', 'Transcendentals', 'π and e as coordinates'],
+    c: [[1213, 'Like surreal numbers, is there a generative construction for number systems starting from primes', ''], [1213, 'So 0 is additive 0, 1 is multiplicative 0, 2 is a prime 0 of sorts', 'The first two exactly, the third with a condition']] },
+  willans: { n: 'A formula for primes', sub: 'Willans, 1964', s: 'ideas', x: 3, y: 3, f: ['nums'], t: [[1217, 1]],
+    p: [['It gives the n-th prime, by hiding a sieve.', 'Our reading']], i: ['Wilson\'s theorem', 'Counting', 'Why π does no work'],
+    c: [[1217, 'Why doesn\'t this give any new information if transcendentals can be used to seed it', 'π is only used to ask: is this a whole number?']] },
+
+  four: { n: 'Four headlines', sub: 'matrices, Fourier, VP, factoring', s: 'tensor', x: 1, y: 1, t: [[1125, 2], [1126, 3]], l: M + 'ch2#matmul-nine-fourths',
+    p: [['Matrix multiplication takes about n^(9/4) steps, and no fewer.', 'Claimed'], ['VP ≠ VNP, from two labs.', 'Claimed'], ['A proven bound for factoring, which doesn\'t threaten RSA.', 'Claimed']], i: ['ω = 9/4', 'Fourier with √log N', 'VP ≠ VNP', 'Factoring'],
+    c: [[1125, 'Lets do deep dive on matrix multiplication, fourier series, vp vs vnp, prime factoring.', 'A doc, the same day'], [1126, '', 'Entries in chapters 2 and 3']] },
+  spec: { n: 'The tensor spectrum', sub: 'a price on tensors', s: 'tensor', x: 2, y: 1, f: ['four'], t: [[1125, 2], [1126, 3]], l: M + 'ch7#tensor-spectrum',
+    p: [['One tool sits under three of the four headlines.', 'Written'], ['The tool itself, stated and checked on its own.', 'Open']], i: ['Wires and labels', 'Flats over every field', 'What to check'],
+    c: [[1125, '', 'Noticed while writing the doc'], [1127, '', 'The entry expanded']] },
+  dec12: { n: 'abc, ERH, Schanuel', sub: 'OpenAI\'s December release', s: 'tensor', x: 3, y: 1, f: ['spec'], t: [[1212, 3]], l: M + 'ch3#openai-dec12',
+    p: [['abc over every number field.', 'Checked'], ['ERH for every number field.', 'Checked'], ['Vojta and Zilber–Pink, from OpenAI.', 'Claimed']], i: ['Twelve manuscripts', 'Williams\'s graph', 'What is checked'],
+    c: [[1212, 'Is abc proved?', 'Not yet, that morning'], [1212, 'Based on the same euclidean vectors I gather', 'Yes']] },
+  ch7: { n: 'A chapter of its own', sub: 'what rests on the tensors', s: 'tensor', x: 2, y: 2, f: ['spec', 'dec12'], t: [[1212, 3]], l: M + 'ch7',
+    p: [['19 papers rest on one invariant.', 'Written'], ['A proof of any of its lower bounds that avoids it.', 'Open']], i: ['The map', 'The invariant', 'The move to number theory', 'Correlated failure'],
+    c: [[1212, 'Given how Central this is becoming, this should be a separate section', 'Chapter 7, the same day']] },
+  schan: { n: 'Schanuel', sub: 'e and π, independent', s: 'tensor', x: 3, y: 2, f: ['dec12'], t: [[1212, 1], [1213, 3]], l: T + 'openai-schanuel-conjecture',
+    p: [['The full conjecture over the complex numbers.', 'Checked'], ['e and π are then algebraically independent.', 'Written']], i: ['The paper by chapter', 'What follows', 'A geometric picture'],
+    c: [[1212, 'What does this mean for e - pi, e/pi etc', 'Almost all such questions settle at once'], [1213, 'Wow is all this already known? (Conditional to schanuel)', 'Yes, some of it for decades']] },
+  two: { n: 'Two labs, one core', sub: 'OpenAI and Alpöge compared', s: 'tensor', x: 1, y: 2, f: ['ch7'], t: [[1214, 3]], l: L + 's21',
+    p: [['Both labs\' abc and ERH proofs start from Strassen-style tensors.', 'Written'], ['So they are not independent evidence.', 'Written']], i: ['Shared results', 'Only in one', 'Same machinery?'],
+    c: [[1214, '', 'The two releases side by side'], [1215, '', 'Two outside readings point to a shared core'], [1223, '', 'A readable edition largely settles it']] },
+  atg: { n: 'The textbook', sub: 'Done Right, 125 pages', s: 'tensor', x: 1, y: 3, f: ['ch7'], t: [[1214, 3]], l: T + 'arithmetic-tensor-geometry-done-right',
+    p: [['Every chapter broken down, version 4.', 'Written']], i: ['Chapter 0', '17 chapters', 'Beyond the book'],
+    c: [[1214, 'This text book can be given the deep dive treatment and linked off of chapter 7', ''], [1217, 'There\'s a new version published today which is a significant rewrite.', 'The chapters that changed, rewritten']] },
+  ell: { n: 'Elliptic curves', sub: 'RH, BSD, Sha, Tate', s: 'tensor', x: 2, y: 3, f: ['atg'], t: [[1220, 3]], l: T + 'arithmetic-tensor-geometry-done-right/ch19',
+    p: [['The BSD rank conjecture over ℚ.', 'Checked'], ['RH for elliptic curves.', 'Checked'], ['RH for their symmetric powers, in Lean.', 'Open']], i: ['The RH paper', 'BSD rank', 'Finiteness of Sha', 'Tate', 'Is it about shtukas?'],
+    c: [[1220, '', 'From a screenshot to a section, after a "Yes"'], [1221, '', 'Three more papers, and a correction: none of the four mentions shtukas']] },
+  vols: { n: 'The two volumes', sub: 'the same tool, with proofs', s: 'tensor', x: 3, y: 3, f: ['ch7'], t: [[1222, 1], [1223, 3]], l: T + 'arithmetic-tensor-geometry-1-multilinear-algebra',
+    p: [['Both volumes broken down, 781 pages in all.', 'Written'], ['The proofs in them, checked by anyone.', 'Open']], i: ['I: multilinear algebra', 'II: the modular plane'],
+    c: [[1222, '', 'Broken down the day the folder was shared'], [1223, '', 'On the site']] }
+};
+const STAGE = ['', 'Talk', 'In a doc', 'On ettuge', 'With our own Lean'], SKIN = ['', 'open', 'ready', 'built', 'proved'];
+const TONE = { Proved: '#1d5b57', Checked: '#1d5b57', Claimed: '#8a5700', Open: '#b3301a', Written: '#5d5850', 'Our reading': '#2f4a9e' };
+const LEANS = [
+  ['ω = 9/4', 'Half stays. People have re-derived the upper bound. The lower bound goes.', 'part'],
+  ['Fourier with √log N', 'The lower bound goes.', 'open'],
+  ['VP ≠ VNP', 'Anthropic\'s proof is separate, but it shares some ingredients.', 'part'],
+  ['Schanuel', 'Goes. The site knows of no other proof.', 'open'],
+  ['abc and ERH', 'In doubt twice. Alpöge\'s proofs start from similar tensors.', 'open'],
+  ['The Riemann hypothesis', 'Stays. The November proof goes through theta functions.', 'proved']
+];
+const VOTES = `/-- One frequency's vote on the lengths: a product of one factor per length. -/
+def Root.term (r : Root R N) (m n l k : Nat) : R :=
+  r.phase k m * r.phase k n * r.phase' k l
+
+/-- The transform's verdict on append : Vec α m → Vec α n → Vec α l. -/
+def Root.verdict (r : Root R N) (m n l : Nat) : R := sum N (r.term m n l)
+
+theorem Root.verdict_eq (r : Root R N) (hN : 0 < N) (m n l : Nat) :
+    r.verdict m n l = if (m + n) % N = l % N then (N : R) else 0`;
+
+class Page {
+  constructor() { this.state = { level: 1, road: 4, day: 99, playing: false, at: 'ch7', gap: false, m: 2, n: 3, l: 6 }; }
+  setState(v) { Object.assign(this.state, typeof v === 'function' ? v(this.state) : v); if (!this.due) { this.due = true; queueMicrotask(() => { this.due = false; draw(); }); } }
+  values() {
+    const s = this.state, set = v => this.setState(v), V = s.level, road = ROADS[s.road], B = BX[s.at];
+    const level = n => () => { clearTimeout(this.film); set({ level: n, playing: false }); toTop(); }, open = id => () => { set({ at: id, gap: false }); level(2)(); };
+    const ids = Object.keys(BX).filter(k => BX[k].s === road.id);
+    // The slider moves between the days on which something happened in this stream.
+    const days = [...new Set(ids.flatMap(k => [...BX[k].t, ...BX[k].c].map(x => DAY(x[0]))))].sort((a, b) => a - b), last = days.length - 1, at = Math.max(0, Math.min(last, s.day)), day = days[at];
+    const stage = (b, d) => b.t.reduce((a, t) => DAY(t[0]) <= d ? Math.max(a, t[1]) : a, 0);
+    const list = w => w.length < 2 ? w.join('') : w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1];
+    const moved = g => ids.filter(k => stage(BX[k], day) === g && stage(BX[k], day - 1) < g).map(k => BX[k].n);
+    const said = [...new Set(ids.flatMap(k => BX[k].c.filter(c => DAY(c[0]) === day && c[1]).map(c => c[1])))].map(t => ({ t }));
+    const news = [[1, 'New as talk'], [2, 'Now in a doc'], [3, 'On ettuge'], [4, 'With our own Lean']].map(([g, w]) => [w, moved(g)]).filter(x => x[1].length).map(x => x[0] + ': ' + list(x[1]) + '.');
+    const rows = Math.max(...ids.map(k => BX[k].y)), px = b => (b.x - 0.5) * 100 / 3, py = b => (b.y - 0.5) * 100 / rows;
+    const wires = ids.flatMap(k => (BX[k].f || []).map(f => [BX[f], BX[k]])).filter(([a, b]) => stage(a, day) && stage(b, day)).map(([a, b]) => { const m = (px(a) + px(b)) / 2; return { d: 'M' + px(a) + ' ' + py(a) + (a.x === b.x ? ' L' : ' C' + m + ' ' + py(a) + ' ' + m + ' ' + py(b) + ' ') + px(b) + ' ' + py(b), ink: b === BX.ch7 || a === BX.ch7 ? '#2f4a9e' : '#857f75' }; });
+    const tick = () => { this.film = setTimeout(() => { const n = this.state.day + 1; if (!this.state.playing || this.state.level !== 1) return this.setState({ playing: false }); this.setState({ day: Math.min(n, last), playing: n < last }); if (n < last) tick(); }, 1900); };
+    const play = () => { clearTimeout(this.film); if (s.playing) return set({ playing: false }); set({ playing: true, day: at >= last ? 0 : at }); tick(); };
+    const span = DAY(1224) + 1;
+    const pw = (b, e) => { let r = 1; for (let i = 0; i < e; i++) r = r * b % 17; return r; };
+    const votes = Array.from({ length: 16 }, (_, k) => pw(3, k * (s.m + s.n)) * pw(6, k * s.l) % 17), sum = votes.reduce((a, b) => a + b, 0), fits = s.m + s.n === s.l;
+    const crumbs = V === 1 ? [] : [['Streams', false, level(1)], ...(V === 2 ? [[B.n, true, () => {}]] : [['Fourier and types', false, open('ftypes')], ['Try it', true, () => {}]])].map(([name, on, go]) => ({ name, on, go }));
+    return {
+      title: PAGES[V][0] || B.n, strict: PAGES[V][1], foot: NOTES[V === 3 ? 3 : 1], crumbs, l1: V === 1, l2: V === 2, l3: V === 3, road,
+      roads: ROADS.map((r, i) => { const z = Math.min(...Object.keys(BX).filter(k => BX[k].s === r.id).map(k => DAY(BX[k].t[0][0]))), e = DAY(r.end); return { name: r.name, sub: r.sub, on: i === s.road, ink: i === s.road ? '#2f4a9e' : '#857f75', x: 100 * z / span + '%', w: 100 * (e - z + 1) / span + '%', when: DATE(z) + ' to ' + DATE(e), go: () => { clearTimeout(this.film); set({ road: i, day: 99, playing: false }); } }; }),
+      day: at, dayMax: last, dayText: DATE(day), setDay: ev => { clearTimeout(this.film); set({ day: +ev.target.value, playing: false }); }, play, playText: s.playing ? 'Pause' : at >= last ? 'Play it back' : 'Play',
+      said, news: news.join(' ') || [...new Set(ids.flatMap(k => BX[k].c.filter(c => DAY(c[0]) === day && c[2]).map(c => BX[k].n + ': ' + c[2] + '.')))].join(' '), wires, mapRows: 'repeat(' + rows + ', minmax(108px, auto))',
+      mapBoxes: ids.slice().sort((p, q) => DAY(BX[p].t[0][0]) - DAY(BX[q].t[0][0])).map(k => { const z = BX[k], g = stage(z, day); return { name: z.n, sub: z.sub, x: z.x, y: z.y, skin: SKIN[g], stage: STAGE[g], ink: g === 4 ? '#1d5b57' : g === 2 ? '#2f4a9e' : '#5d5850', born: g ? 'yes' : 'no', off: !g, go: open(k) }; }),
+      bx: { ink: { proved: '#1d5b57', ready: '#2f4a9e', built: '#111', open: '#857f75' }[SKIN[stage(B, 99)]], stage: STAGE[stage(B, 99)], p: B.p.map(p => ({ t: p[0], s: p[1], ink: TONE[p[1]] })), i: B.i.map(i => ({ n: i[1] === 3 ? i[0] : i, flat: i[1] !== 3, go: i[1] === 3 ? level(3) : null })), more: B.l ? SITE + B.l : null, c: B.c.map(c => ({ d: DATE(DAY(c[0])), q: c[1], k: c[2] })) },
+      isHub: V === 2 && s.at === 'ch7', gap: s.gap, setGap: () => set({ gap: !s.gap }), gapText: s.gap ? 'Put it back' : 'Suppose the tool had a gap',
+      leans: LEANS.map(x => ({ n: x[0], why: s.gap ? x[1] : x[2] === 'proved' ? 'Has its own proof.' : 'Rests on the tool.', skin: s.gap ? x[2] : 'built' })),
+      m: s.m, n: s.n, l: s.l, setM: ev => set({ m: +ev.target.value }), setN: ev => set({ n: +ev.target.value }), setL: ev => set({ l: +ev.target.value }),
+      votes: votes.map((v, k) => ({ v, k, h: 8 + v * 5 + 'px', ink: fits ? '#1d5b57' : '#857f75' })), verdict: fits ? 'It fits. Every frequency votes 1.' : 'It doesn\'t fit. The votes cancel.', vink: fits ? '#1d5b57' : '#b3301a',
+      sumText: 'The votes add up to ' + sum + ', which is ' + sum % 17 + ' mod 17. ' + (fits ? 'That is N = 16, so Lean accepts the length.' : 'That is 0, so Lean refuses to compile it.'), claim: s.m + ' + ' + s.n + ' = ' + s.l + '?', votesCode: VOTES
+    };
+  }
+}
+
+// A very small renderer. It fills the template below with values() and changes only
+// what differs, so a slider keeps its focus while it is being dragged.
+const HOLE = /\{\{\s*([\w.]+)\s*\}\}/g, WHOLE = /^\s*\{\{\s*([\w.]+)\s*\}\}\s*$/;
+const look = (path, scope) => path.split('.').reduce((v, k) => v == null ? v : v[k], scope);
+const fill = (text, scope) => { const m = text.match(WHOLE); return m ? look(m[1], scope) : text.replace(HOLE, (_, k) => { const v = look(k, scope); return v == null ? '' : v; }); };
+function expand(nodes, scope, out = []) {
+  for (const n of nodes) {
+    const tag = n.nodeType === 1 ? n.localName : '';
+    if (tag === 'sc-if') { if (fill(n.getAttribute('value'), scope)) expand(n.childNodes, scope, out); }
+    else if (tag === 'sc-for') { for (const x of fill(n.getAttribute('list'), scope) || []) expand(n.childNodes, { ...scope, [n.getAttribute('as')]: x }, out); }
+    else if (n.nodeType === 1 || n.nodeType === 3) out.push([n, scope]);
+  }
+  return out;
+}
+function patch(parent, nodes, scope) {
+  expand(nodes, scope).forEach(([n, inner], i) => {
+    let el = parent.childNodes[i];
+    while (el && el.from !== n && [...parent.childNodes].slice(i + 1).some(x => x.from === n)) { el.remove(); el = parent.childNodes[i]; }
+    if (!el || el.from !== n) { const made = n.cloneNode(false); made.from = n; parent.insertBefore(made, el || null); el = made; }
+    if (n.nodeType === 3) { const t = String(fill(n.data, inner) ?? ''); if (el.data !== t) el.data = t; return; }
+    for (const { name, value } of n.attributes) {
+      if (!value.includes('{{')) continue;
+      const v = fill(value, inner);
+      if (name.startsWith('on')) { el.removeAttribute(name); el[name === 'onchange' ? 'oninput' : name] = v; }
+      else if (name === 'value') continue;
+      else if (v == null || (v === false && !name.startsWith('aria-'))) el.removeAttribute(name);
+      else if (el.getAttribute(name) !== String(v)) el.setAttribute(name, v);
+    }
+    const value = n.getAttribute('value');
+    if (value) { const v = String(fill(value, inner)); if (el.value !== v) el.value = v; }
+    patch(el, n.childNodes, inner);
+  });
+  const want = expand(nodes, scope).length;
+  while (parent.childNodes.length > want) parent.lastChild.remove();
+}
+const root = document.getElementById('page'), source = document.getElementById('template').content, page = new Page();
+const draw = () => patch(root, source.childNodes, page.values());
+// Inside the Math Deep Dives page this file sits in a frame, which is kept as tall as its content.
+const frame = window.frameElement;
+const toTop = () => setTimeout(() => { if (!frame) scrollTo(0, 0); else if (frame.getBoundingClientRect().top < 0) frame.scrollIntoView({ block: 'start' }); }, 30);
+if (frame) new ResizeObserver(() => { frame.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 'px'; }).observe(document.body);
+draw();
+</script>
+</body>
+</html>

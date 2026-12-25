@@ -20,6 +20,8 @@ These notes come from close readings of papers, preprints and books, mostly the 
 - [Deep Dives](https://vwulf.github.io/ettuge/Deep-Dives/): the cross-topic index of deep dives.
 - [Ellara Kannada Deep Dives › ಎ-ಎಣಿಕೆ](https://vwulf.github.io/ettuge/Deep-Dives/ellara-kannada/ch6): the one-operator (eml) result and its Kannada notation.
 
+**[How these pages grew](https://vwulf.github.io/ettuge/Deep-Dives/math/ch1#how-it-grew)**: a map of the questions behind them, after the index.
+
 **Index** (every entry has a ¶ link for sharing)
 
 1. [The OpenAI math release](https://vwulf.github.io/ettuge/Deep-Dives/math/ch1)
@@ -97,6 +99,12 @@ These notes come from close readings of papers, preprints and books, mostly the 
     - [Arithmetic tensor geometry: the move into number theory](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#arithmetic-tensor-geometry)
     - [How abc and ERH use it, and the parallel with Alpöge](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-abc-erh)
     - [One foundation, correlated failure: what to check](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-trust)
+
+<a id="how-it-grew"></a>**How it grew.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/math/ch1#how-it-grew) These pages were not planned. They came out of one project's questions, which sorted themselves into five streams and met in [tensor geometry](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7). The map below plays that back day by day. Open a box to see what it says, how sure it is, and how it got there. It is the counterpart of [the Lean Stack's map](https://vwulf.github.io/ettuge/Essays/lean-stack#how-it-grew).
+
+<iframe id="math-map" src="https://vwulf.github.io/ettuge/Deep-Dives/math-map.html" title="How the Math project grew, an interactive map" style="width: 100%; height: 1400px; border: 0"></iframe>
+
+[Open the map on its own page](https://vwulf.github.io/ettuge/Deep-Dives/math-map.html)
 
 ---
 
