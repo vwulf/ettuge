@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ettuge roadmaps</title>
+<!-- Shown in a frame on the home page (docs/index.md), and on its own. The level above the project maps
+     (essays/lean-stack-map.html, karate/karate-map.html and so on): one box per map, and a box opens that map here.
+     No libraries: data first, then a small script. A new project map needs an entry in MAPS. -->
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light}
+body{margin:0;background:#e7e4df;color:#111;font:16px/1.5 'Schibsted Grotesk','Noto Sans Kannada',system-ui,sans-serif;box-sizing:border-box;padding:20px clamp(12px,2.4vw,32px) 28px}
+a{color:#2f4a9e}a:hover{color:#1d3070}
+:focus-visible{outline:2px solid #2f4a9e;outline-offset:2px}
+#page{display:flex;flex-direction:column;gap:18px;max-width:1080px;margin:0 auto}
+h1{margin:0;font-size:clamp(26px,4vw,36px);line-height:1.1;font-weight:700}
+p{margin:0;text-wrap:pretty}.soft{color:#5d5850}
+.map{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 44px}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.box{position:relative;min-width:0;border:1.5px solid #111;border-radius:6px;background:#fff;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.box a{text-decoration:none;color:#111}
+.open{display:flex;flex-direction:column;gap:3px;padding:11px 13px 9px;border-radius:5px 5px 0 0}
+.open strong{font-size:20px;line-height:1.2}.open small{font-size:14px;line-height:1.3;color:#5d5850}
+.open .when{font-weight:600;margin-top:5px}
+.box a:hover{background:#dfe5f5}
+.box ul{list-style:none;margin:0;padding:4px 0 6px;border-top:1px solid #cfcac2}
+.box li a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;padding:3px 13px;box-sizing:border-box;font-size:15px;line-height:1.25;color:#2f4a9e}
+.box li a::after{content:"→"}
+.touch{background:#fff;border-top:3px solid #111;padding:14px 18px}
+.touch h2{margin:0 0 6px;font-size:19px}.touch p{border-top:1px solid #cfcac2;padding:8px 0}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 14px;border:1px solid #111;border-radius:3px;background:#fff;color:#111;font-weight:600;font-size:15px;text-decoration:none}
+.btn:hover{background:#f1eee8;color:#111}.btn[aria-current]{background:#111;color:#fff}
+.bar .more{margin-left:auto}
+iframe{display:block;border:0;width:calc(100% + 2*clamp(12px,2.4vw,32px));margin:0 calc(-1*clamp(12px,2.4vw,32px)) -28px;height:1100px;scroll-margin-top:12px}
+@media (max-width:640px){.map{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.map svg,.box ul,.wide{display:none}.box{grid-area:auto !important}.open{flex:1}.open .when{margin-top:auto;padding-top:6px}.bar .more{margin-left:0}}
+</style>
+</head>
+<body>
+<div id="page"></div>
+<script>
+// One entry per project map. file and page are paths on the site. x and y place the box.
+// parts are the map's own streams: [the id its hash understands, the name it shows].
+const MAPS = {
+  kannada: { n: 'Ellara Kannada', sub: 'one letter, one sound, and words of its own', when: '5 streams, since Dec 2024', x: 1, y: 1, file: 'Deep-Dives/ellara-kannada-map.html', page: 'Deep-Dives/ellara-kannada/ch1',
+    parts: [['eke', 'Eke and the letters'], ['shelf', 'Bhat\'s shelf'], ['coin', 'Coining'], ['gram', 'Grammar, Bhat\'s way'], ['old', 'Old texts, word histories']] },
+  lean: { n: 'The Lean Stack', sub: 'from one small proof to GPU kernels', when: '3 streams, since Nov 2026', x: 2, y: 1, file: 'Essays/lean-stack-map.html', page: 'Essays/lean-stack',
+    parts: [['lean', 'Understanding Lean'], ['verse', 'Read the Verse'], ['stack', 'The Lean stack']] },
+  math: { n: 'Mathematics', sub: 'the 2026 results, and what to trust', when: '5 streams, since Oct 2026', x: 3, y: 1, file: 'Deep-Dives/math-map.html', page: 'Deep-Dives/math/ch1',
+    parts: [['wave', 'The AI proof wave'], ['rh', 'The Riemann trail'], ['lean', 'Lean and trust'], ['ideas', 'Hunches'], ['tensor', 'Tensor geometry']] },
+  karate: { n: 'Karate', sub: 'Matsubayashi-ryū and kobudō', when: '5 streams, since Feb 2026', x: 1, y: 2, file: 'karate/karate-map.html', page: 'karate/',
+    parts: [['kata', 'The kata'], ['kobu', 'Kobudō'], ['train', 'Training'], ['src', 'Books and records'], ['name', 'Names']] },
+  books: { n: 'Books', sub: 'a catalog that grew from a list', when: '6 streams, since Dec 2025', x: 2, y: 2, file: 'Books/books-map.html', page: 'Books/Books',
+    parts: [['start', 'Before the photos'], ['photo', 'Photos to titles'], ['tier', 'Three shelves'], ['tech', 'Technical'], ['paper', 'Papers'], ['drive', 'Drive and the sheet']] },
+  // This map has a panel that stays on screen, so it scrolls inside its frame.
+  fit: { n: 'Staying fit', sub: 'what helps, and how sure that is', when: 'The evidence, in 4 layers', x: 3, y: 2, file: 'Deep-Dives/staying-fit-map.html', page: 'Deep-Dives/fitness', scrolls: true,
+    parts: [['do', 'What you can do'], ['measure', 'How you can tell'], ['open', 'What is still open'], ['proof', 'What it rests on']] }
+};
+// Where two projects touch. Each one is a line on the map and a sentence below it.
+const TOUCH = [
+  ['kannada', 'lean', 'EleTts, written in Lean, voices the podcasts, and their Ellara Kannada scripts needed new words.'],
+  ['lean', 'math', 'The survey of Lean and trust sends beginners to the No Magic essay.'],
+  ['kannada', 'karate', 'The kata, weapons and techniques have Kannada names.'],
+  ['karate', 'books', 'The karate series began with two books in the catalog.'],
+  ['math', 'books', 'The papers discussed in Mathematics are listed under Papers.'],
+  ['books', 'fit', 'Outlive is on the influential shelf, and Staying fit weighs it against the papers.']
+];
+
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElementNS(tag === 'svg' || tag === 'path' ? 'http://www.w3.org/2000/svg' : 'http://www.w3.org/1999/xhtml', tag);
+  for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+  e.append(...kids); return e;
+};
+const root = document.getElementById('page'), frame = window.frameElement;
+
+function overview() {
+  const wires = el('svg', { 'aria-hidden': 'true', fill: 'none' });
+  const map = el('div', { class: 'map' }, wires), boxes = {};
+  for (const [id, m] of Object.entries(MAPS)) map.append(boxes[id] = el('section', { class: 'box', style: `grid-column:${m.x};grid-row:${m.y}` },
+    el('a', { class: 'open', href: '#' + id }, el('strong', {}, m.n), el('small', {}, m.sub), el('small', { class: 'when' }, m.when)),
+    el('ul', { 'aria-label': 'Inside ' + m.n }, ...m.parts.map(([p, name]) => el('li', {}, el('a', { href: '#' + id + '/' + p }, name))))));
+  root.replaceChildren(el('h1', {}, 'ettuge roadmaps'),
+    el('p', { class: 'soft' }, 'One box for each project that has a map. Open a box to go into its map', el('span', { class: 'wide' }, ', or start from one of the parts inside it'), '.'), map,
+    el('section', { class: 'touch' }, el('h2', {}, 'Where they touch'), ...TOUCH.map(([a, b, why]) => el('p', {}, el('strong', {}, MAPS[a].n + ' and ' + MAPS[b].n + ': '), why))));
+  // The lines run from the middle of one box to the middle of the other, behind both.
+  const wire = () => wires.replaceChildren(...TOUCH.map(([a, b]) => {
+    const [p, q] = [boxes[a], boxes[b]].map(e => [e.offsetLeft + e.offsetWidth / 2, e.offsetTop + e.offsetHeight / 2]);
+    return el('path', { d: `M${p} L${q}`, stroke: '#857f75', 'stroke-width': 2.5 });
+  }));
+  new ResizeObserver(wire).observe(map);
+}
+
+function inside(id, part) {
+  const m = MAPS[id];
+  const inner = el('iframe', { title: m.n + ', an interactive map', src: m.file + (part ? '#' + part : '') });
+  // The project maps set the height of their own frame.
+  if (m.scrolls) inner.style.height = Math.min(900, (frame ? parent : window).innerHeight - 90) + 'px';
+  root.replaceChildren(el('nav', { class: 'bar', 'aria-label': 'Where you are' },
+    el('a', { class: 'btn', href: '#' }, '← All roadmaps'), el('span', { class: 'btn', 'aria-current': 'page' }, m.n),
+    el('a', { class: 'more', href: m.page, target: '_top' }, 'Read the pages')), inner);
+}
+
+// The address after # says which map is open, so the Back button and shared links work.
+function show() {
+  const [id, part] = location.hash.slice(1).split('/'), known = Object.hasOwn(MAPS, id);
+  if (known) inside(id, MAPS[id].parts.some(p => p[0] === part) ? part : ''); else overview();
+}
+addEventListener('hashchange', () => {
+  show();
+  if (!frame) scrollTo(0, 0); else if (frame.getBoundingClientRect().top < 0) frame.scrollIntoView({ block: 'start' });
+});
+// On the home page this file sits in a frame, which is kept as tall as its content.
+if (frame) new ResizeObserver(() => { frame.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 'px'; }).observe(document.body);
+show();
+</script>
+</body>
+</html>
