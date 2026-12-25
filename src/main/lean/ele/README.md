@@ -230,6 +230,10 @@ Async.timeout HttpError 2000 do          -- some n, or none at the deadline
   such as an `IO` action under `Sys`, still finishes first.
 - **Nothing is left running.** The timeout returns when `x` has ended,
   finalizers included.
+- **It ends by its deadline**, on the scheduler's clock. `Ele.Deadline` proves it
+  for whole runs of `Async.run` and `Chan.run` and every `x` that interrupts only
+  fibers it started and whose finalizers neither sleep nor fail (`Stoppable`). A
+  finalizer that sleeps is waited for.
 - **Finalizers.** An interrupted fiber never reaches the code after the point
   it was stopped at. `Async.ensuring fin x` runs `fin` after `x`, also then,
   exactly once, and `fin` itself cannot be interrupted. Finalizers run from the
@@ -450,7 +454,8 @@ beside `ele-rlm` under injected faults with a new seed each time.
 
 `Ele.Meter` has the two limits model APIs impose. A `Semaphore` is a channel
 of permits (`withPermit`), so it waits on the pure scheduler and on real
-threads alike. `Gcra`, the token bucket as one number, spaces requests at
+threads alike. `Ele.Permits` proves for every schedule that at most `k` fibers are
+inside, and that no permit is lost or made up, whoever is interrupted and when. `Gcra`, the token bucket as one number, spaces requests at
 `rate` a second with bursts of `burst`; `admits_spaced` proves any two
 requests started `n` apart start at least `n · interval − tolerance` ms apart,
 so no window admits more than the rate allows. `RateLimiter.limited` keeps the
@@ -580,6 +585,8 @@ and any schedule:
 | **Proved** | the pure scheduler (`Async.run`) gives only such traces, for every program, so the laws hold for it (`Ele.TraceSched`) |
 | **Proved** | every program on it comes to a stop, and no fiber starves (`Ele.Progress`) |
 | **Proved** | both for the scheduler with channels too (`Chan.run`), and why each fiber waits when a run is stuck (`Ele.ChanSched`) |
+| **Proved** | on every trace that replays, a semaphore of `k` permits has at most `k` fibers inside, and all `k` are free at the end (`Ele.Permits`) |
+| **Proved** | on both schedulers, a timeout ends by its deadline (`Ele.Deadline`) |
 | **Tested** | that real runs replay: random programs on real threads, for every change and in the soak (`ele-props`) |
 | **Tested** | the real `Chan`, `Files`, `Clock`, `Random`, `Var` and `Http` handlers against their rules, with semaphores, a rate limiter and retries on top; ten handlers broken on purpose must be caught |
 | **Trusted** | the recorder; that `linearize` keeps each operation between its marks; `IO.Ref`, tasks and stop tokens |
@@ -1047,6 +1054,8 @@ that the four leaves were in flight at once.
 | Timeout (examples, by evaluation) | `in_time`, `at_deadline`, `too_late`, `fails_too_late`: work under a limit; `cleaned_after_timeout`, `cleaned_after_success`, `cleaned_after_failure`: a finalizer runs once each way; `cleaned_in_turn`, `cleaned_across_fibers`: finalizers wait for those inside them; `interrupted_twice`: a second interruption leaves a running finalizer alone |
 | Trace | for every trace that replays, whatever the schedule: `finalizers_once`, `finalizers_inside_out`, `final_completes`, `interrupt_quiet`, `joined_ended`, `ended_children`, `ended_silent`, `sleep_long` (see Traces); `linearize_replays`: what the search finds is such a trace |
 | Scheduler, over whole runs | `traced_replays`: every run of `Async.run` is such a trace; `traced_finalizers_once`; `traced_ends`, `traced_result`: some fuel is enough, and more changes nothing; `turn`, `pass_none`: no fiber starves |
+| Semaphore, over whole runs | `permits_kept`: the free permits and those held add up to `k` at every moment of every trace; `permits_bound`: so at most `k` fibers are inside; `permits_back`: when all have ended, all `k` are free. The program uses the semaphore only through `withPermit` (`Keeps`), and makes it first |
+| Timeout, over whole runs | `timeout_by_deadline`, `timeout_by_deadline_chan`: for every `Stoppable x`, at most `ms` milliseconds pass until `Async.timeout ε ms x` returns |
 | Retry | `retry_attempts`: `retry` never asks for an attempt numbered above the schedule's limit, so it makes at most `limit + 1`; `retry_stop`: a permanent failure is not retried; `both_assoc`, `either_assoc`, `both_comm`: schedule composition |
 | Abort (fallbacks) | `orElse ε (fail e) y = y`; `orElse ε (pure a) y = pure a`; `fold f g (fail e) = pure (f e)`; `fold f g (pure a) = pure (g a)` |
 | Random | `nat_lt`: a seeded draw is below its bound |
@@ -1107,8 +1116,7 @@ that the four leaves were in flight at once.
 
 ### TBD
 
-- **More about schedules**: laws of `timeout`, `collectAll` and semaphores over
-  whole runs, stated on traces.
+- **More about schedules**: the law of `collectAll` over whole runs.
 - **Live Spotify run of `ele-media`.** Needs `SPOTIFY_CLIENT_ID` and
   `SPOTIFY_CLIENT_SECRET`; a Personal-tier app needs its owner on Premium.
 
@@ -1118,6 +1126,8 @@ Done:
   `Ele.Trace`, `Ele.TraceLaws`, `Runtime.runTraced`. The pure scheduler is
   proved to be one of its schedules (`Ele.TraceSched`), and to be fair
   (`Ele.Progress`); and so is the one with channels (`Ele.ChanSched`).
+  Semaphores and timeouts are proved over whole runs (`Ele.Permits`,
+  `Ele.Deadline`; Dec 25 2026).
 - ~~Timeouts that interrupt, finalizers, property tests and a soak~~
   (Dec 23 2026): `Async.timeout`, `Async.ensuring`, `ele-props` and the
   weekly `ele-soak.yml`.

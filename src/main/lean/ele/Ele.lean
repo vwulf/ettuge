@@ -24,6 +24,9 @@ import Ele.TraceLaws
 import Ele.TraceSched
 import Ele.Progress
 import Ele.ChanSched
+import Ele.Moves
+import Ele.Permits
+import Ele.Deadline
 import Ele.TraceRules
 import Ele.TracePure
 import Ele.Curl
