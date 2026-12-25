@@ -15,14 +15,11 @@ The name is the Ellara Kannada word ಎತ್ತುಗೆ (*ettuge*), "example",
 
 ## Roadmaps
 
-Interactive maps of the larger projects here. Most play back day by day how the project grew, from first questions to finished pages. Open a box to see what it says, how sure it is, and how it got there.
+The larger projects here each have an interactive map. Open a box to go into its map, and from there down to what it says, how sure it is, and how it got there.
 
-- **[The Lean Stack](Essays/lean-stack#how-it-grew)**: from understanding Lean and Read the Verse to effects, models and GPU kernels, and down to the Lean itself
-- **[Mathematics](Deep-Dives/math/ch1#how-it-grew)**: the AI proof wave, the Riemann trail, Lean and trust, and hunches, meeting in tensor geometry
-- **[Ellara Kannada](Deep-Dives/ellara-kannada/ch1#how-it-grew)**: Eke, Bhat's books, coining, grammar and old texts
-- **[Karate](karate/#how-it-grew)**: the kata, kobudō, training, books and records, and names
-- **[Books](Books/Books#how-it-grew)**: from a list of influential books, through shelf photos, to the three shelves, Technical and Papers
-- **[Staying fit](Deep-Dives/staying-fit-map.html)**: what you can do, how you can tell it is working, and the papers it rests on
+<iframe id="roadmaps-map" src="roadmaps-map.html" title="ettuge roadmaps, an interactive map of the project maps" style="width: 100%; height: 1225px; border: 0"></iframe>
+
+[Open the map on its own page](roadmaps-map.html)
 
 ---
 

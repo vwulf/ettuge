@@ -370,10 +370,15 @@ function patch(parent, nodes, scope) {
   while (parent.childNodes.length > want) parent.lastChild.remove();
 }
 const root = document.getElementById('page'), source = document.getElementById('template').content, page = new Page();
+// The home page's roadmaps map opens this one at a stream, by its id: #eke.
+const asked = ROADS.findIndex(r => r.id === location.hash.slice(1));
+if (asked >= 0) page.state.road = asked;
 const draw = () => patch(root, source.childNodes, page.values());
 // Inside the Ellara Kannada Deep Dives page this file sits in a frame, which is kept as tall as its content.
 const frame = window.frameElement;
-const toTop = () => setTimeout(() => { if (!frame) scrollTo(0, 0); else if (frame.getBoundingClientRect().top < 0) frame.scrollIntoView({ block: 'start' }); }, 30);
+// It can also be a frame inside the home page's frame, so the tops are added up.
+const topOf = w => w.frameElement ? w.frameElement.getBoundingClientRect().top + topOf(w.parent) : 0;
+const toTop = () => setTimeout(() => { if (!frame) scrollTo(0, 0); else if (topOf(window) < 0) frame.scrollIntoView({ block: 'start' }); }, 30);
 if (frame) new ResizeObserver(() => { frame.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 'px'; }).observe(document.body);
 draw();
 </script>
