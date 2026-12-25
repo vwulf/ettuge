@@ -15,6 +15,7 @@ The name is the Ellara Kannada word ಎತ್ತುಗೆ (*ettuge*), "example",
 
 ## Recent
 
+- **2026-12-25** · [How the Ellara Kannada project grew: five streams, from the first Eke page to the podcasts](Deep-Dives/ellara-kannada/ch1#how-it-grew) · *Deep Dives*
 - **2026-12-25** · [How the Math Deep Dives grew: five streams of questions, played back day by day](Deep-Dives/math/ch1#how-it-grew) · *Deep Dives*
 - **2026-12-25** · [How the Lean stack grew: a map you can play back, and open down to the Lean](Essays/lean-stack#how-it-grew) · *The Lean Stack*
 - **2026-12-24** · [Kannada grammar 1: The borrowed mirror](https://open.spotify.com/episode/2fdduaWV2znISx4MZjTJv3) and [2: Then and not yet](https://open.spotify.com/episode/1Nl1cUILchhXUhto3b4C3u), with the Ellara Kannada [ಎರವಲು ಕನ್ನಡಿ](https://open.spotify.com/episode/7ClanZjbcfxeyqCQAM1Obk) and [ಆಗಿದ್ದು, ಇನ್ನೂ ಆಗದ್ದು](https://open.spotify.com/episode/1ZCADg2nBVlivjJuCloCaQ) (Dec 22): a two-part podcast on why Kannada needs its own grammar, from [Tense, Aspect, Mood](kannaDa/grammar/tense-aspect-mood) and Bhat's Book 14 · *Podcasts*

@@ -13,6 +13,12 @@ These notes come from working sessions in the Ellara Kannada project: close read
 
 The book-by-book catalogue lives under [DNS Bhat](https://vwulf.github.io/ettuge/kannaDa/dnsbhat/), and the other deep dives under [Deep Dives](https://vwulf.github.io/ettuge/Deep-Dives/).
 
+<a id="how-it-grew"></a>**How it grew.** [¶](https://vwulf.github.io/ettuge/Deep-Dives/ellara-kannada/ch1#how-it-grew) These pages were not planned as a set. They came out of one project's work, which sorts into five streams: Eke, Bhat's books, coining, grammar and old texts. The map below plays that back day by day. Open a box to see what it says, how sure it is, and how it got there. Two boxes go further: *Eke* lets you type Eke and read ಕನ್ನಡ, and *Bhat's word first* shows what his dictionary changed. It is the counterpart of the maps for [Math](https://vwulf.github.io/ettuge/Deep-Dives/math/ch1#how-it-grew) and [the Lean Stack](https://vwulf.github.io/ettuge/Essays/lean-stack#how-it-grew).
+
+<iframe id="ellara-kannada-map" src="https://vwulf.github.io/ettuge/Deep-Dives/ellara-kannada-map.html" title="How the Ellara Kannada project grew, an interactive map" style="width: 100%; height: 1400px; border: 0"></iframe>
+
+[Open the map on its own page](https://vwulf.github.io/ettuge/Deep-Dives/ellara-kannada-map.html)
+
 ---
 
 ## Pampa's line: gender by referent, and two kinds of "we"
