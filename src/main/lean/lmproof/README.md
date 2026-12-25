@@ -7,12 +7,12 @@ in Lean and checked, starting on CPU.
 |---|---|---|
 | Byte-level BPE tokenizer | `LMProof.Bpe` | round trip **proved** (`decode_encode`), trained and checked by `lmproof-tok` |
 | safetensors read and write | `LMProof.Safetensors` | tested (`lmproof-st`), against files from Python's `safetensors` both ways |
-| A1 decoder: RMSNorm, RoPE, GQA, SwiGLU | `LMProof.Model` | tested (`lmproof-model`): gradients vs finite differences, causality, RoPE, RMSNorm, GQA |
+| A1 decoder: RMSNorm, RoPE, GQA, SwiGLU | `LMProof.Model` | the training gradient is the derivative of the loss, **proved** over ℝ about these definitions ([`lmproof-proofs`](../lmproof-proofs), `lossAndGrad_hasFDerivAt`); tested on Float (`lmproof-model`): gradients vs finite differences, causality, RoPE, RMSNorm, GQA |
 | Training on CPU, checkpoint and resume | `LMProof.Train` | tested (`lmproof-train --check`): resume is bit for bit the uninterrupted run |
 | Hugging Face `tokenizer.json` (GPT-2-style byte-level BPE) | `LMProof.HfTokenizer` | round trip **proved** (`decode_encode`); ids identical to `tokenizers` on SmolLM2's (`lmproof-hf-tok`) |
 | Hugging Face Llama checkpoints (`config.json`, `model.safetensors`) | `LMProof.Hf` | tested (`lmproof-smol`): SmolLM2-135M's logits match PyTorch float64 to 2.6e-13 |
 | KV-cache decoding, temperature / top-k / top-p sampling | `LMProof.Decode`, `LMProof.CacheExact` | cache equals recompute bit for bit, **proved** on the code that runs (`prefill_logits`) and tested on the compiled code (`lmproof-decode`, `lmproof-smol`); tested: greedy equals PyTorch's |
-| LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
+| LoRA: adapters, fine-tuning, merge, PEFT's adapter format | `LMProof.Lora` | the adapters' gradient is the derivative of the loss, **proved** over ℝ (`lora_hasFDerivAt`); tested (`lmproof-lora`): gradients vs finite differences; on SmolLM2-135M, loss, logits, gradients and merge match PEFT to 4e-13 |
 | The decoder over any tensor backend | `LMProof.Lower` | `Ops m T` with the kernels as the reference instance; `Lower.forward` equals the tape's logits bit for bit (`lmproof-model`). On libtorch: [`lmproof-torch`](../lmproof-torch); on XLA: [`lmproof-jax`](../lmproof-jax); as tileproof kernels: [`lmproof-tile`](../lmproof-tile). Shared check helpers: `LMProof.BackendCheck` |
 | Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval`, `LMProof.EvalExact` | **proved**: the pick and the accuracy counts (`judge_right`, `runWith_counts`), that sharing the context's cache gives the scores of running each choice in full (`scoreItem_eq`), and that the order of the choices does not matter without a tie (`scoreItem_shuffle`); the scores are tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 | Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
@@ -125,7 +125,11 @@ by name, `ps[c.index (.proj i .q)]!`.
 The arithmetic of each operation is in `LMProof.Kernels` (plain arrays, no
 tape), shared with the KV cache. `LMProof.Model` records each kernel on
 ProofFormer's tape together with its hand-written vector–Jacobian product,
-which sits beside it as a separate function (`rmsnormVjp`, `attentionVjp`, …). Tested, not proved (floats are opaque to core Lean).
+which sits beside it as a separate function (`rmsnormVjp`, `attentionVjp`, …).
+All of it is written for any kind of number. Over the reals,
+[`lmproof-proofs`](../lmproof-proofs) proves that each of these products is the
+transpose of its operation's derivative and that the gradient `lossAndGrad` returns is
+the derivative of the loss. On floats, which are opaque to core Lean, it is tested.
 `lake exe lmproof-model` checks, on tiny two-layer models:
 
 | Check | Result |

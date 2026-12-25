@@ -47,6 +47,11 @@
 \newcommand\ghc{https://github.com/vwulf/ettuge/blob/33f71a1000c3df6ef946dd69a6aa83d5035e2bbd/src/main/lean/}
 \newcommand\srcc[2]{\href{\ghc #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leanc[3]{\par\hfill{\footnotesize\nm{#1}, \srcc{#2}{#3}}}
+% The decoder, its gradients and their proofs are pinned to the latest commit.
+\newcommand\ghd{https://github.com/vwulf/ettuge/blob/2ed9a84175985db47eacb11f048f388d84042a60/src/main/lean/}
+\newcommand\srcd[2]{\href{\ghd #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leand[3]{\par\hfill{\footnotesize\nm{#1}, \srcd{#2}{#3}}}
+\newcommand\lmp{lmproof-proofs/LMProofProofs}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -55,6 +60,7 @@
 \newtheorem{theorem}[definition]{Theorem}
 \newtheorem{proposition}[definition]{Proposition}
 \newtheorem{lemma}[definition]{Lemma}
+\newtheorem{corollary}[definition]{Corollary}
 \theoremstyle{remark}
 \newtheorem*{remark}{Remark}
 
@@ -105,7 +111,10 @@ Evoformer, and that the decision model's choice does not depend on the
 order of its options) and tested on the Float model. Every definition is linked to the
 Lean declaration it is read from. About the code that runs, on floats, it is
 proved that decoding with the KV cache equals recomputing the sequence bit for
-bit, and that the evals' shared cache does not change a score. A companion paper \cite{core} covers what
+bit, and that the evals' shared cache does not change a score. The decoder's
+training code is generic in its number type, and over $\R$ the gradient that it
+computes is proved to be the derivative of its loss, for the whole model and for
+LoRA adapters. A companion paper \cite{core} covers what
 the models share: the BPE core with both tokenizers' round-trip theorems, the
 kernels as exact sequences of floating-point operations, the tape, the
 checkpoint format, and the pieces the architectures share.
@@ -128,7 +137,9 @@ about the Float code: that decoding with the KV cache is the recomputation
 (\cref{sec:eval}). They hold because operations are the same, or for scores
 that can be ranked. Otherwise, Lean's \texttt{Float} is IEEE binary64 and core
 Lean has no laws for it, so a statement such as ``the gradient is the
-derivative of the loss'' cannot be proved about the code as written. The
+derivative of the loss'' cannot be proved about floats. It is proved about the same
+definitions over $\R$ (\cref{thm:grad,thm:lora}): the decoder, its backward maps and
+the tape are written for any kind of number, and training runs them on binary64. The
 statements about the first four models (\cref{sec:a1,sec:smol,sec:decode,sec:lora})
 and the lowering (\cref{sec:lower}) are otherwise of two kinds:
 \emph{definitions}, which say exactly what the code computes (read with real
@@ -186,7 +197,7 @@ A configuration is $(V,d,L,h,g,e,f,\theta,\varepsilon,\mathit{tied})$ with
 defaults $\theta = 10^4$, $\varepsilon = 10^{-5}$, $\mathit{tied} = $ false.
 Write $q_D = he$ and $k_D = ge$ for the widths of the query and key/value
 projections.
-\lean{Config}{\lm/Model.lean}{48}
+\leand{Config}{\lm/Model.lean}{52}
 \end{definition}
 
 \begin{definition}[Parameters]\label{def:params}
@@ -202,11 +213,11 @@ so a checkpoint written here has the layout of a public one. The parameter
 with name $p$ is reached by its index $\iota(p)$: $\iota(E) = 0$,
 $\iota(a^{(i)}) = 1+9i$, the seven projections of layer $i$ at $1+9i+\{1,2,3,4,6,7,8\}$,
 $\iota(m^{(i)}) = 1+9i+5$, $\iota(n) = 1+9L$, and $\iota(H) = 2+9L$, or $0$ when tied.
-\lean{Param, Config.params, Config.index}{\lm/Model.lean}{92}
+\leand{Param, Config.params, Config.index}{\lm/Model.lean}{96}
 \end{definition}
 
 That $\iota$ is the position in the storage order is checked at compile time on
-two small configurations, one tied (\nm{Config.indexOk}, \src{\lm/Model.lean}{154}).
+two small configurations, one tied (\nm{Config.indexOk}, \srcd{\lm/Model.lean}{158}).
 The number of parameters is
 \begin{equation}\label{eq:count}
   P = Vd\,(2 - [\mathit{tied}]) + L\bigl(2d + 2dq_D + 2dk_D + 3df\bigr) + d .
@@ -220,7 +231,7 @@ come from Box--Muller on a 64-bit linear congruential generator
 ($s' = 6364136223846793005\,s + 1442695040888963407 \bmod 2^{64}$, output
 $s'\oplus(s'\gg 29)$, uniform $((x\gg 11)+\tfrac12)/2^{53}$), seeded from the
 run's seed, so an initialisation is a function of the seed alone.
-\lean{Config.init, Rng}{\lm/Model.lean}{193}
+\leand{Config.init, Rng}{\lm/Model.lean}{197}
 \end{definition}
 
 \subsection{The forward pass}
@@ -232,7 +243,7 @@ For a row $x\in\R^d$ and weight $w\in\R^d$,
 \]
 applied to every row. No mean is subtracted and there is no bias. The forward
 pass also returns each row's $\kappa$, which the gradient uses.
-\lean{rmsnormRows}{\lm/Kernels.lean}{50}
+\leand{rmsnormRows}{\lm/Kernels.lean}{70}
 \end{definition}
 
 \begin{definition}[RoPE]\label{def:rope}
@@ -247,7 +258,7 @@ Face's Llama, which pairs dimension $j$ with $j+e/2$:
 Row $r$ of a batch of sequences of length $n$ is at position $r \bmod n$. The
 tables of $\cos\phi$ and $\sin\phi$ are computed once per call, for positions
 $p_0,\ldots,p_0+n-1$.
-\lean{ropeAngle, ropeTablesFrom, rotate}{\lm/Kernels.lean}{67}
+\leand{ropeAngle, ropeTablesFrom, rotate}{\lm/Kernels.lean}{78}
 \end{definition}
 
 \begin{definition}[Causal grouped-query attention]\label{def:attn}
@@ -261,7 +272,7 @@ key/value head $\gamma(\eta) = \lfloor \eta/(h/g)\rfloor$. Within one sequence,
 $P_{tj} = 0$ for $j>t$, and head $\eta$ of output row $t$ is
 $\sum_{j\le t} P_{tj}\, v_j^{(\gamma(\eta))}$. Sequences in a batch do not see
 each other. The forward pass also returns $P$.
-\lean{attendHead, attentionRows}{\lm/Kernels.lean}{113}
+\leand{attendHead, attentionRows}{\lm/Kernels.lean}{139}
 \end{definition}
 
 \begin{definition}[The decoder]\label{def:forward}
@@ -276,14 +287,14 @@ On $B$ sequences of $n$ tokens, $\mathit{ids}\in\Fin V^{Bn}$, with $N = Bn$ rows
   \ell &= \rms_\varepsilon(x;n)\,H^\T \in \R^{N\times V}.
 \end{align*}
 $\ell$ are the logits: row $r$ scores the token after $\mathit{ids}_r$.
-\lean{forwardWith}{\lm/Model.lean}{384}
+\leand{forwardOf, forwardWith}{\lm/Model.lean}{389}
 \end{definition}
 
 The forward pass is written once, against an interface \nm{Weights} with
 three operations: the embedding rows for given ids, parameter $j$ as a norm
 weight, and $x$ through parameter $j$ as a projection
-(\src{\lm/Model.lean}{368}). Training from scratch supplies tape variables for
-all of them (\nm{Weights.ofVars}); LoRA (\cref{sec:lora}) supplies constants
+(\srcd{\lm/Model.lean}{362}). Training from scratch supplies tape variables for
+all of them (\nm{WeightsOf.ofVars}); LoRA (\cref{sec:lora}) supplies constants
 for the base and adds adapters to some projections.
 
 \begin{definition}[Loss]
@@ -294,7 +305,7 @@ $\mathit{ids}_r$), the loss is the mean cross-entropy
 \]
 which is $-\frac1N\sum_r\log\sm(\ell_r)_{\tau_r}$ written stably. It also returns
 $\pi = \sm(\ell_r)$ for each row.
-\lean{crossEntropyRows}{\lm/Kernels.lean}{176}
+\leand{crossEntropyRows}{\lm/Kernels.lean}{184}
 \end{definition}
 
 \subsection{Gradients}\label{sec:vjp}
@@ -303,21 +314,22 @@ Training runs on ProofFormer's tape \cite{proofformer}: each operation records
 its value, the nodes it read and a function from the gradient of its output to
 the gradients of its inputs (its vector--Jacobian product, VJP); \nm{backward}
 seeds the last node with $1$ and walks the tape from the end, adding each
-VJP's results into its parents' gradients (\src{proofformer/ProofFormer/Autodiff.lean}{133};
+VJP's results into its parents' gradients (\srcd{proofformer/ProofFormer/Autodiff.lean}{143};
 the companion states the tape precisely and proves that this walk does the chain
 rule on any graph, if each VJP is the transpose of its operation's derivative).
-The VJPs are written by hand. Each one below is the derivative of the forward
-formula over $\R$; that the code computes it is checked, not proved
-(\cref{sec:a1checks}). Let $\bar y$ denote
+The VJPs are written by hand. Over $\R$, each one below is proved to be the
+transpose of the derivative of its forward formula, and so the gradient of the whole
+model to be the derivative of its loss (\cref{lem:vjp,thm:grad}); on floats it is
+checked (\cref{sec:a1checks}). Let $\bar y$ denote
 the gradient arriving at an output $y$.
 
 \begin{definition}[Linear map, embedding, residual]\label{def:vjp-lin}
 For $y = xW^\T$ with $x\in\R^{N\times i}$, $W\in\R^{o\times i}$:
 $\bar W = \bar y^\T x$ and $\bar x = \bar yW$
-(\nm{matTN}, \nm{matNN}, \src{\lm/Model.lean}{218}). For $y = E[\mathit{ids}]$:
+(\nm{matTN}, \nm{matNN}, \srcd{\lm/Model.lean}{225}). For $y = E[\mathit{ids}]$:
 $\bar E_{t} = \sum_{r:\,\mathit{ids}_r = t}\bar y_r$, a scatter-add into the
-token rows (\nm{embedVjp}, \src{\lm/Model.lean}{238}). For $y = x + z$:
-$\bar x = \bar z = \bar y$ (\src{proofformer/ProofFormer/Autodiff.lean}{106}).
+token rows (\nm{embedVjp}, \srcd{\lm/Model.lean}{245}). For $y = x + z$:
+$\bar x = \bar z = \bar y$ (\srcd{proofformer/ProofFormer/Autodiff.lean}{113}).
 \end{definition}
 
 \begin{definition}[RMSNorm]\label{def:vjp-rms}
@@ -328,14 +340,14 @@ With $\kappa$ from the forward pass and $\sigma_r = \sum_c \bar y_{rc} w_c x_{rc
 \]
 This is the derivative of $\kappa x\odot w$, using
 $\partial\kappa/\partial x_c = -\kappa^3 x_c/d$.
-\lean{rmsnormVjp}{\lm/Model.lean}{247}
+\leand{rmsnormVjp}{\lm/Model.lean}{253}
 \end{definition}
 
 \begin{definition}[RoPE]\label{def:vjp-rope}
 RoPE is a rotation of each pair, so its Jacobian is orthogonal and its
 transpose is its inverse: $\bar x = \rope^{-1}(\bar y)$, the same function with
 $\sin\phi$ negated (\nm{rotate} with sign $-1$).
-\lean{rope}{\lm/Model.lean}{340}
+\leand{rope}{\lm/Model.lean}{324}
 \end{definition}
 
 \begin{definition}[Attention]\label{def:vjp-attn}
@@ -354,18 +366,98 @@ and then, summing over all query rows and heads,
 The first line is the softmax VJP, $\bar s = P\odot(\delta - (P\cdot\delta)\mathbf 1)$;
 key/value heads shared by $h/g$ query heads collect the gradients of all of
 them.
-\lean{attentionVjp}{\lm/Model.lean}{264}
+\leand{attentionVjp}{\lm/Model.lean}{263}
 \end{definition}
 
 \begin{definition}[SwiGLU and the loss]\label{def:vjp-swiglu}
 For $y = \silu(G)\odot U$ entrywise,
 $\bar G = \bar y\odot U\odot\sigma(G)\odot(1 + G\odot(1-\sigma(G)))$ and
 $\bar U = \bar y\odot G\odot\sigma(G)$, since $\silu'(x) = \sigma(x)(1+x(1-\sigma(x)))$
-(\nm{swigluVjp}, \src{\lm/Model.lean}{300}). For the mean cross-entropy with
+(\nm{swigluVjp}, \srcd{\lm/Model.lean}{291}). For the mean cross-entropy with
 incoming scalar gradient $\bar{\mathcal L}$,
 $\bar\ell_{rc} = \frac{\bar{\mathcal L}}{N}(\pi_{rc} - [c = \tau_r])$
-(\nm{crossEntropyVjp}, \src{\lm/Model.lean}{311}).
+(\nm{crossEntropyVjp}, \srcd{\lm/Model.lean}{297}).
 \end{definition}
+
+The kernels, these VJPs, the tape and the function that records the decoder are
+generic in the array and number type. On \texttt{FloatArray} they are the code that
+trains; on arrays of reals they satisfy the following, proved in Mathlib in a package
+of its own (\texttt{lmproof-proofs}). Write
+$\langle g, \mathrm dy\rangle = \sum_j g_j\,\mathrm dy_j$ for an array $y$ of
+differentiable functions of a parameter $e$ in any normed space.
+
+\begin{lemma}[Each VJP is a transpose]\label{lem:vjp}
+Let the inputs $x_k$ of one of these operations depend differentiably on $e$. Then so
+does its output $y$, and for every $\bar y$ the $\bar x_k$ that the VJP returns satisfy
+$\langle\bar y,\mathrm dy\rangle = \sum_k\langle\bar x_k,\mathrm dx_k\rangle$. This
+holds for the linear map, the embedding (ids below $V$), RMSNorm ($\varepsilon>0$),
+RoPE (any tables), attention ($g$ divides $h$), SwiGLU, and the loss (targets
+below $V$).
+\leand{matNT\_adjoint}{\lmp/Vjp.lean}{99}
+\leand{embed\_adjoint}{\lmp/Vjp.lean}{123}
+\leand{rmsnorm\_adjoint}{\lmp/Vjp.lean}{147}
+\leand{rotate\_adjoint}{\lmp/Vjp.lean}{245}
+\leand{attention\_adjoint}{\lmp/Vjp.lean}{525}
+\leand{swiglu\_adjoint}{\lmp/Vjp.lean}{613}
+\leand{crossEntropy\_adjoint}{\lmp/Vjp.lean}{648}
+\end{lemma}
+\begin{proof}
+The forward half gives each entry of $y$ and its derivative, by the usual rules. Two
+points need care. The largest score $\mu$ is not differentiable where two scores tie;
+but $\sm(s-\mu\mathbf 1) = \sm(s)$ and $\mu + \log\sum_c e^{s_c-\mu} = \log\sum_c e^{s_c}$
+for every number $\mu$, so it drops out before anything is differentiated. And
+$\frac1d\sum_c x_c^2+\varepsilon$ is positive, so RMSNorm's square root and quotient are
+differentiable everywhere.
+
+For the backward half, the code adds into the $\bar x_k$ in place, over loops on rows,
+heads and positions. One such step, $\bar x_j \mathrel{+}= v$, adds $v\,\mathrm dx_j$
+to $\langle\bar x,\mathrm dx\rangle$, whatever $\bar x$ held before
+(\nm{pair\_addAt}, \srcd{\lmp/Vjp.lean}{58}). So the arrays that a loop returns pair to the
+sum of $v\,\mathrm dx_j$ over its steps (\nm{loop\_total}, \srcd{\lmp/Vjp.lean}{44}), with
+no need to say which entry ends up with what: a token that occurs twice and a key head
+shared by $h/g$ query heads are no special cases. What is left is an identity between
+finite sums, the products' sums in the other order. For one attention row it is
+\[
+  \sum_l \bar o_l\,\mathrm do_l
+  = \sum_{j\le t}\delta_j\,\mathrm dP_j + \sum_{j\le t}P_j\,(\bar o\cdot\mathrm dv_j),
+  \qquad
+  \sum_{j\le t}\delta_j\,\mathrm dP_j = \sum_{j\le t}\bar s_j\,\mathrm ds_j,
+\]
+the second since $\mathrm dP_j = P_j(\mathrm ds_j-\sum_{j'}P_{j'}\,\mathrm ds_{j'})$, and
+$\mathrm ds_j = (\mathrm dq\cdot k_j + q\cdot\mathrm dk_j)/\sqrt e$.
+\end{proof}
+
+\begin{theorem}[The training gradient is the derivative of the loss]\label{thm:grad}
+Let $\varepsilon>0$, let $g$ divide $h$, and let the ids and targets be below $V$. Let
+the parameters $\Theta_p$, with the sizes of \cref{def:params}, depend differentiably
+on $e$. Then the loss $\mathcal L$ that \nm{lossAndGradOf} returns over $\R$ is
+differentiable, and with the gradients $\Gamma_p$ that it returns,
+\[
+  \mathrm d\mathcal L = \sum_p \langle \Gamma_p, \mathrm d\Theta_p\rangle .
+\]
+\leand{lossAndGrad\_hasFDerivAt}{\lmp/Decoder.lean}{411}
+\end{theorem}
+\begin{proof}
+By the companion's theorem on the tape \cite[\S6]{core}, it is enough that every node
+recorded after the parameters has a VJP that is the transpose of its derivative, which
+is \cref{lem:vjp}, and that its parents come before it. This is kept through the
+program: if a tape has the property, then so does the tape after one more operation,
+after a layer, and, by induction on $L$, after all layers. The parameters are found by
+name: $\iota(p)$ is within the list, at a parameter of $p$'s shape
+(\nm{shape\_index}, \srcd{\lmp/Decoder.lean}{357}), which for a tied head is the embedding
+table. That table is then read at both ends of the model, and collects both gradients.
+\end{proof}
+
+\begin{corollary}[Along a line]\label{cor:line}
+For any change $\Delta$ of the parameters,
+$\frac{\mathrm d}{\mathrm dt}\mathcal L(\Theta+t\Delta)\big|_{t=0} = \sum_p\Gamma_p\cdot\Delta_p$.
+\leand{lossAndGrad\_directional}{\lmp/Decoder.lean}{458}
+\end{corollary}
+
+With $\Delta$ one at a single entry and zero elsewhere, this is the number that
+\cref{sec:a1checks} estimates by a finite difference. No point is excepted:
+unlike ReLU, SiLU is differentiable everywhere. What the theorem leaves open is
+rounding, how far the binary64 gradient is from the real one.
 
 \subsection{Training}\label{sec:train}
 
@@ -402,7 +494,7 @@ computes, entry by entry,
 and moves to step $t+1$. The weight decay $\lambda_j$ is decoupled (multiplied
 by $\eta_t$, not added to the gradient) and chosen per tensor: for the whole
 model $\lambda_j = 0$ on norm weights and $\lambda$ elsewhere
-(\nm{adamw}, \src{\lm/Train.lean}{128}); for LoRA, $\lambda$ on every adapter (\src{\lm/Lora.lean}{192}).
+(\nm{adamw}, \src{\lm/Train.lean}{128}); for LoRA, $\lambda$ on every adapter (\srcd{\lm/Lora.lean}{190}).
 Defaults: $\beta = (0.9, 0.95)$, $\epsilon = 10^{-8}$, $\lambda = 0.1$, $C = 1$,
 $\eta = 3\cdot10^{-3}$, $\eta_{\min} = 3\cdot 10^{-4}$, $W = 20$.
 \lean{adamStep}{\lm/Train.lean}{98}
@@ -523,7 +615,7 @@ $x \leftarrow x + \attn_p(q, K^{(i)}, V^{(i)})W_o^\T$ where $\attn_p$ attends to
 all $p+1$ cached rows; then the MLP as in \cref{def:forward}. The step returns
 the logits $\rms(x;n)H^\T$ and the cache with $p+1$ rows. \nm{prefill} feeds a
 prompt token by token.
-\lean{Cache.step, prefill}{\lm/Decode.lean}{55}
+\leand{Cache.step, prefill}{\lm/Decode.lean}{61}
 \end{definition}
 
 \begin{theorem}[The cache is the recomputation]\label{prop:cache}
@@ -547,9 +639,9 @@ stream then has row $t$ of the forward pass after every layer, and so do the
 logits. Last, recording an operation on the tape does not change its value, so
 the forward pass on the tape is the one without it.
 \end{proof}
-\leank{step\_exact}{\lm/CacheExact.lean}{621}
-\leank{logits\_eq}{\lm/CacheExact.lean}{898}
-\leank{prefill\_logits}{\lm/CacheExact.lean}{910}
+\leand{step\_exact}{\lm/CacheExact.lean}{633}
+\leand{logits\_eq}{\lm/CacheExact.lean}{909}
+\leand{prefill\_logits}{\lm/CacheExact.lean}{921}
 
 \noindent The theorem is about the definitions that run, with Lean's
 \texttt{Float} left opaque. It does not cover the compiler:
@@ -564,7 +656,7 @@ weight them $e^{(\ell_c - \ell_{\max})/T}$ and normalise to $\pi$; keep the
 shortest prefix whose probabilities sum to at least $p$ (nucleus); normalise
 again. Draw $u$ uniform in $(0,1)$ and return the first kept token at which the
 running sum of probabilities exceeds $u$.
-\lean{candidates, sample}{\lm/Decode.lean}{111}
+\leand{candidates, sample}{\lm/Decode.lean}{117}
 \end{definition}
 
 \texttt{lmproof-decode} checks that greedy and top-$k$ 1 give the argmax, that
@@ -591,14 +683,14 @@ projection computes
 \]
 and every other parameter is used as in \cref{def:forward}. The base weights
 are constants, not tape variables: they get no gradient and no memory for one.
-\lean{weights}{\lm/Lora.lean}{133}
+\leand{weights}{\lm/Lora.lean}{148}
 \end{definition}
 
 \begin{definition}[Initialisation]
 $A$ is uniform in $\pm 1/\sqrt i$ and $B = 0$. This is PEFT's
 \texttt{kaiming\_uniform\_} with $a = \sqrt5$, whose bound is
 $\sqrt{6/((1+a^2)\,i)} = 1/\sqrt i$.
-\lean{init}{\lm/Lora.lean}{84}
+\leand{init}{\lm/Lora.lean}{84}
 \end{definition}
 
 With $B = 0$ the adapter adds zero, so a fresh adapter leaves the model's
@@ -614,12 +706,27 @@ the tape's VJPs (\cref{def:vjp-lin}, and a scaling by $s$) give
 \]
 At initialisation $\bar A = 0$, so the first step moves only $B$; the gradient
 still flows through $x$ to earlier layers, where it reaches their adapters.
-\lean{lossAndGrad}{\lm/Lora.lean}{154}
+\leand{lossAndGrad}{\lm/Lora.lean}{158}
 \end{definition}
+
+\begin{theorem}[The adapters' gradient is the derivative]\label{thm:lora}
+Under the hypotheses of \cref{thm:grad}, fix the base model and let the adapters
+depend differentiably on $e$. Then over $\R$ the loss of the adapted model is
+differentiable, and its derivative is
+$\sum_k\bigl(\langle\bar A_k,\mathrm dA_k\rangle + \langle\bar B_k,\mathrm dB_k\rangle\bigr)$
+over the target projections $k$, with the gradients that the code returns.
+\leand{lora\_hasFDerivAt}{\lmp/Lora.lean}{156}
+\end{theorem}
+\begin{proof}
+As for \cref{thm:grad}. The decoder is the same program over the interface of
+\cref{sec:a1}; only the way to reach a weight differs. A constant is a node
+that depends on nothing, so it may be left without a gradient, and a target projection
+adds a linear map with a constant weight, two linear maps, a scaling and a sum.
+\end{proof}
 
 \begin{definition}[Merge]\label{def:merge}
 $W' = W + s\,BA$ for every target, and every other parameter unchanged.
-\lean{merge}{\lm/Lora.lean}{175}
+\leand{merge}{\lm/Lora.lean}{173}
 \end{definition}
 
 Over $\R$, $(xA^\T)B^\T = x(BA)^\T$, so the merged model computes the adapted
@@ -632,7 +739,7 @@ association orders round differently; the checks measure by how much.
 \[\texttt{base\_model.model.model.layers.0.self\_attn.q\_proj.lora\_A.weight}\]
 and likewise \texttt{lora\_B}) in \texttt{adapter\_model.safetensors}, with an
 \texttt{adapter\_config.json} that \texttt{PeftModel.from\_pretrained} reads
-(\src{\lm/Lora.lean}{216}). Fine-tuning reuses \cref{def:adamw} with the
+(\srcd{\lm/Lora.lean}{214}). Fine-tuning reuses \cref{def:adamw} with the
 adapters as $\Theta$, and its checkpoints reuse \cref{prop:resume}'s format.
 
 \paragraph{Checks.} \texttt{lmproof-lora} (in CI):
@@ -1558,10 +1665,12 @@ encoder pass for each text.
 Statements about the Float code are tested, not proved, except that the cached
 decode is the recomputation (\cref{prop:cache}) and what an eval makes of the
 model (\cref{thm:pick,thm:count,thm:shortcut,thm:order}). These need no
-law of floating-point arithmetic. In particular, tested only are:
+law of floating-point arithmetic. The gradients are proved over $\R$, for the
+definitions that training runs on floats (\cref{lem:vjp,thm:grad,thm:lora}). In
+particular, tested only are:
 \begin{itemize}[nosep]
-\item that the hand-written VJPs are the derivatives of the forward pass
-  (\cref{sec:vjp}), which the finite-difference checks test;
+\item that rounding leaves the gradients close to the derivatives, which the
+  finite-difference checks and PEFT's gradients test;
 \item that resume is exact (\cref{prop:resume}), which is an argument about the
   code, tested bit for bit;
 \item that each model computes what its reference library computes, which
@@ -1579,21 +1688,22 @@ law of floating-point arithmetic. In particular, tested only are:
   are missing; elsewhere the Float model is written in the same shape as the
   proved one but is a separate definition.
 \end{itemize}
-A proof of the first would need the forward pass over a scalar type with laws,
-as tileproof does for its kernels \cite{tileproof}, and a differentiation
-theory, which core Lean does not have; the dead-end rule of the roadmap was to
-ship these tested rather than stall on them.
+A proof of the first would need bounds on the rounding of every operation, and
+Lean's \texttt{Float} is opaque: core Lean has no statement about what its operations
+return.
 
 \section*{Tool and computational resource disclosure}
 
 \paragraph{Code and checks.} The Lean sources are in the ettuge repository under
-\texttt{src/main/lean/lmproof}, built with Lean~4.36.0 and no Mathlib; every
-link points to commit \texttt{02b2333}, except those of \cref{sec:lower}, which
+\texttt{src/main/lean/lmproof}, built with Lean~4.36.0 and no Mathlib, and the
+proofs about the gradients in \texttt{src/main/lean/lmproof-proofs}, with Mathlib;
+links to the decoder, its kernels, LoRA, the KV cache and those proofs point to commit
+\texttt{2ed9a84}, the others to \texttt{02b2333}, except those of \cref{sec:lower}, which
 point to \texttt{33070a8}, and those of \cref{sec:arch} to \cref{sec:evo}, which
 point to \texttt{0325024}, those of \cref{sec:tamev}, which point to
 \texttt{9389338}, and those of \cref{sec:eval}, which point to
-\texttt{263bd76}; the proofs about the KV cache and the evals' shortcut
-(\cref{prop:cache,thm:shortcut,thm:order}) are at \texttt{dc75391},
+\texttt{263bd76}; the proofs about the evals' shortcut
+(\cref{thm:shortcut,thm:order}) are at \texttt{dc75391},
 and the proofs that share the composition theorems at \texttt{33f71a1}. The numbers
 are from the checks' output at those commits.
 

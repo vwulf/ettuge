@@ -36,7 +36,7 @@ Core Lean only.
 namespace LMProof.Lora
 
 open LMProof.Model
-open ProofFormer.AD
+open ProofFormer ProofFormer.AD
 open LMProof.Safetensors (Tensor DType)
 
 structure LoraConfig where
@@ -111,38 +111,42 @@ def random (c : Config) (l : LoraConfig) (seed : Nat) (bound : Float) : Params :
 
 /-! ## The adapted model on the tape -/
 
+section
+variable {A α : Type} [Inhabited A] [Buffer A α] [Add α] [Sub α] [Mul α] [Div α] [Neg α] [Zero α] [One α]
+  [NatCast α] [LT α] [DecidableLT α] [Exp α] [Roots α]
+
 /-- `y = x Wᵀ` with `W` a constant: only `x` gets a gradient. -/
-def linearConst (rows o i : Nat) (W : FloatArray) (x : Var []) : Tape (Var []) := do
+@[specialize] def linearConst (rows o i : Nat) (W : A) (x : Var []) : TapeOf A (Var []) := do
   let X ← val x
   record (matNT rows o i X W) #[x.id] fun dy => #[matNN rows o i dy W]
 
 /-- Embedding rows from a constant table: no gradient at all. -/
-def embedConst (d : Nat) (ids : Array Nat) (E : FloatArray) : Tape (Var []) :=
+@[specialize] def embedConst (d : Nat) (ids : Array Nat) (E : A) : TapeOf A (Var []) :=
   record (embedRows d ids E) #[] fun _ => #[]
 
-def scaleArr (k : Float) (a : FloatArray) : FloatArray := Id.run do
-  let mut out := FloatArray.emptyWithCapacity a.size
-  for x in a do out := out.push (k * x)
-  return out
-
-def scaleBy (k : Float) (x : Var []) : Tape (Var []) := do
+@[specialize] def scaleBy (k : α) (x : Var []) : TapeOf A (Var []) := do
   let X ← val x
-  record (scaleArr k X) #[x.id] fun dy => #[scaleArr k dy]
+  record (Buffer.map (k * ·) X) #[x.id] fun dy => #[Buffer.map (k * ·) dy]
 
-/-- The frozen base `base` with adapters `ad` (tape variables, `specs` order). -/
+/-- The frozen base `base` with adapters `ad` (tape variables, `specs` order), of rank
+`rank` and scaled by `scale`, on the projections `ts`. -/
+@[specialize] def weightsOf (d rank : Nat) (scale : α) (ts : Array Target) (base : Array A)
+    (ad : Array (Var [])) : WeightsOf A where
+  embed ids := embedConst d ids base[0]!
+  norm j := record base[j]! #[] fun _ => #[]
+  linear j rows o i x := do
+    let y ← linearConst rows o i base[j]! x
+    match ts.findIdx? (·.index == j) with
+    | none => return y
+    | some k =>
+      let xa ← Model.linear rows rank i ad[2 * k]! x
+      let xb ← Model.linear rows o rank ad[2 * k + 1]! xa
+      add y (← scaleBy scale xb)
+
+end
+
 def weights (c : Config) (l : LoraConfig) (base : Params) (ad : Array (Var [])) : Weights :=
-  let ts := targets c l
-  let slot := fun j => ts.findIdx? (·.index == j)
-  { embed := fun ids => embedConst c.dModel ids base[0]!
-    norm := fun j => record base[j]! #[] fun _ => #[]
-    linear := fun j rows o i x => do
-      let y ← linearConst rows o i base[j]! x
-      match slot j with
-      | none => return y
-      | some k =>
-        let xa ← Model.linear rows l.rank i ad[2 * k]! x
-        let xb ← Model.linear rows o l.rank ad[2 * k + 1]! xa
-        add y (← scaleBy l.scale xb) }
+  weightsOf c.dModel l.rank l.scale (targets c l) base ad
 
 def logits (c : Config) (l : LoraConfig) (base ad : Params) (batch n : Nat) (ids : Array Nat) :
     FloatArray :=
@@ -153,13 +157,7 @@ def logits (c : Config) (l : LoraConfig) (base ad : Params) (batch n : Nat) (ids
 /-- Mean next-token cross-entropy and its gradient for every adapter tensor. -/
 def lossAndGrad (c : Config) (l : LoraConfig) (base ad : Params) (batch n : Nat)
     (ids targets : Array Nat) : Float × Params :=
-  let prog : Tape (Array (Var []) × Var []) := do
-    let vs ← leaves ad
-    let y ← forwardWith c (weights c l base vs) batch n ids
-    return (vs, ← crossEntropy (batch * n) c.vocab targets y)
-  let ((vs, loss), tape) := prog.run #[]
-  let g := backward tape
-  (tape[loss.id]!.value[0]!, vs.map fun v => g[v.id]!)
+  gradOf c c.eps (ropeTables c.ropeTheta n c.headDim) (weights c l base) ad batch n ids targets
 
 def loss (c : Config) (l : LoraConfig) (base ad : Params) (batch n : Nat)
     (ids targets : Array Nat) : Float :=

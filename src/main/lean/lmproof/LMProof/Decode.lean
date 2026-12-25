@@ -52,7 +52,7 @@ def attendRow (nh nkv hd len : Nat) (q K V : FloatArray) : FloatArray := Id.run 
   let scale := 1 / Float.sqrt hd.toFloat
   let mut out := zeros (nh * hd)
   for h in [0:nh] do
-    let (_, o) := attendHead q (h * hd) K V 0 (nkv * hd) (h / (nh / nkv) * hd) len hd scale
+    let o := attendHead q (h * hd) K V 0 (nkv * hd) (h / (nh / nkv) * hd) len hd scale
     for l in [0:hd] do
       out := out.set! (h * hd + l) o[l]!
   return out

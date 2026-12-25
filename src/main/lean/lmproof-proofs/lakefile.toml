@@ -1,0 +1,44 @@
+name = "lmproof-proofs"
+version = "0.1.0"
+defaultTargets = ["LMProofProofs", "LMProofProofsLedger"]
+
+# The same Mathlib as ../proofformer.
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.36.0"
+
+# The tape and its proofs, compiled from ../proofformer's sources (not required as a
+# package, which would pull in Verso for its pages).
+[[lean_lib]]
+name = "ProofFormerTape"
+srcDir = "../proofformer"
+roots = ["ProofFormer.Proofs.Autodiff"]
+globs = [
+  "ProofFormer.Basic", "ProofFormer.Instances", "ProofFormer.Buffer", "ProofFormer.Tensor",
+  "ProofFormer.Tape", "ProofFormer.Autodiff",
+  "ProofFormer.Proofs.Real", "ProofFormer.Proofs.Vjp", "ProofFormer.Proofs.Autodiff",
+]
+
+# The decoder itself, compiled from ../lmproof's sources.
+[[lean_lib]]
+name = "LMProofCore"
+srcDir = "../lmproof"
+roots = ["LMProof.Lora"]
+globs = [
+  "LMProof.Kernels", "LMProof.Model", "LMProof.Lora",
+  "LMProof.Train", "LMProof.Safetensors", "LMProof.Bpe", "LMProof.BpeCore",
+]
+
+[[lean_lib]]
+name = "LMProofProofs"
+roots = ["LMProofProofs"]
+
+# The commands of the stack's ledger (../ledger), and this package's claims,
+# each with its proof or its test.
+[[lean_lib]]
+name = "Ledger"
+srcDir = "../ledger"
+
+[[lean_lib]]
+name = "LMProofProofsLedger"

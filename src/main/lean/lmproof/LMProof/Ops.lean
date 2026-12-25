@@ -139,11 +139,11 @@ def loss [Monad m] [Ops m T] (c : Config) (net : Net m T) (batch n : Nat)
 /-! ## The reference: the kernels over `FloatArray` -/
 
 instance reference : Ops Id FloatArray where
-  embed d ids E := embedRows d ids E
-  linear rows o i W x := matNT rows o i x W
-  rmsnorm eps rows d x w := (rmsnormRows eps rows d x w).1
-  rope theta rows n heads hd x := rotate (ropeTables theta n hd) 1 rows n heads hd x
-  attention batch n nh nkv hd q k v := (attentionRows batch n nh nkv hd q k v).1
+  embed d ids E := embedRows (A := FloatArray) d ids E
+  linear rows o i W x := matNT (A := FloatArray) rows o i x W
+  rmsnorm eps rows d x w := (rmsnormRows (A := FloatArray) eps rows d x w).1
+  rope theta rows n heads hd x := rotate (A := FloatArray) (ropeTables theta n hd) 1 rows n heads hd x
+  attention batch n nh nkv hd q k v := (attentionRows (A := FloatArray) batch n nh nkv hd q k v).1
   swiglu := swigluArr
   add := ProofFormer.AD.addArr
   scale k x := Id.run do

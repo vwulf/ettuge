@@ -1,0 +1,70 @@
+name: lmproof proofs — the training gradient in Mathlib
+
+# Builds src/main/lean/lmproof-proofs: Mathlib proofs that the gradient lmproof
+# trains with (src/main/lean/lmproof, compiled from its own sources) is the
+# derivative of its loss, over the reals, for the decoder and for LoRA. The build
+# fails if any proof fails.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/lmproof-proofs/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/ledger/**"
+      - ".github/workflows/lmproof-proofs.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/lmproof-proofs/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/ledger/**"
+      - ".github/workflows/lmproof-proofs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src/main/lean/lmproof-proofs
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/lmproof-proofs
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Fetch Mathlib's prebuilt cache
+        run: lake exe cache get
+
+      - name: Build (checks every proof)
+        run: lake build
+
+      # The build above checked the claims in LMProofProofsLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean LMProofProofsLedger > ../ledger/exported/LMProofProofsLedger.json
+          git diff --exit-code ../ledger/exported/LMProofProofsLedger.json
+
+      - name: No sorry, and only the standard axioms
+        run: |
+          ! grep -rn "sorry" LMProofProofs/
+          lake env lean scripts/axioms.lean | tee axioms.txt
+          ! grep -v "propext, Classical.choice, Quot.sound" axioms.txt | grep "depends on axioms"

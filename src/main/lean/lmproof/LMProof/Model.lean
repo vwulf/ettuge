@@ -32,9 +32,11 @@ cache (`LMProof.Decode`). Training runs on ProofFormer's tape (`ProofFormer.AD`)
 each operation below records its value from a kernel and its vector–Jacobian
 product, and `AD.backward` walks the tape. That this walk does the chain rule on
 any graph is proved (`ProofFormer.Tape`), given that each VJP is the transpose of
-its operation's derivative. The VJPs here are written by hand and checked against
-central finite differences (`lmproof-model`), not proved:
-floats are opaque to core Lean.
+its operation's derivative. The VJPs here are written by hand. The package
+`lmproof-proofs` proves that they are right, and that `lossAndGrad` returns the
+derivative of the loss: everything from the kernels to `lossAndGradOf` is written for
+any kind of number, and the theorem is about these definitions at `Array ℝ`.
+`lmproof-model` checks them on `Float` against central finite differences.
 
 Parameters are one flat array each, in `Config.params` order; code reaches them
 by name, `ps[c.index (.proj i .q)]!`, rather than by position arithmetic.
@@ -44,7 +46,7 @@ Core Lean only.
 
 namespace LMProof.Model
 
-open ProofFormer.AD
+open ProofFormer ProofFormer.Buffer ProofFormer.AD
 
 /-- A model's sizes. `nHeads` must be a multiple of `nKv`, `headDim` even. -/
 structure Config where
@@ -213,137 +215,117 @@ def Config.init (c : Config) (seed : Nat) : Params := Id.run do
 /-! ## Gradients
 
 The vector–Jacobian product of each operation in `LMProof.Kernels`: given the
-gradient `dy` of the output, the gradients of the inputs. Written by hand and
-checked against finite differences (`lmproof-model`), not proved. -/
+gradient `dy` of the output, the gradients of the inputs. -/
+
+section
+variable {A α : Type} [Buffer A α] [Add α] [Sub α] [Mul α] [Div α] [Neg α] [Zero α] [One α] [NatCast α]
+  [LT α] [DecidableLT α] [Exp α] [Roots α]
 
 /-- `dx = dy · w`: `dy` is `n × o`, `w` is `o × i`. -/
-def matNN (n o i : Nat) (dy w : FloatArray) : FloatArray := Id.run do
-  let mut out := zeros (n * i)
+@[specialize] def matNN (n o i : Nat) (dy w : A) : A := Id.run do
+  let mut out : A := Buffer.zeros (n * i)
   for r in [0:n] do
     for c in [0:o] do
-      let a := dy[r * o + c]!
+      let a := at! dy (r * o + c)
       for l in [0:i] do
-        out := out.set! (r * i + l) (out[r * i + l]! + a * w[c * i + l]!)
+        out := addAt out (r * i + l) (a * at! w (c * i + l))
   return out
 
 /-- `dw = dyᵀ · x`: `dy` is `n × o`, `x` is `n × i`. -/
-def matTN (n o i : Nat) (dy x : FloatArray) : FloatArray := Id.run do
-  let mut out := zeros (o * i)
+@[specialize] def matTN (n o i : Nat) (dy x : A) : A := Id.run do
+  let mut out : A := Buffer.zeros (o * i)
   for r in [0:n] do
     for c in [0:o] do
-      let a := dy[r * o + c]!
+      let a := at! dy (r * o + c)
       for l in [0:i] do
-        out := out.set! (c * i + l) (out[c * i + l]! + a * x[r * i + l]!)
+        out := addAt out (c * i + l) (a * at! x (r * i + l))
   return out
 
 /-- Embedding: each row's gradient is added into its token's row of the table. -/
-def embedVjp (d size : Nat) (ids : Array Nat) (dy : FloatArray) : FloatArray := Id.run do
-  let mut g := zeros size
+@[specialize] def embedVjp (d size : Nat) (ids : Array Nat) (dy : A) : A := Id.run do
+  let mut g : A := Buffer.zeros size
   for r in [0:ids.size] do
     for c in [0:d] do
-      let j := ids[r]! * d + c
-      g := g.set! j (g[j]! + dy[r * d + c]!)
+      g := addAt g (ids[r]! * d + c) (at! dy (r * d + c))
   return g
 
 /-- RMSNorm, given the forward pass's `inv`: `(dx, dw)`. -/
-def rmsnormVjp (rows d : Nat) (X W inv dy : FloatArray) : FloatArray × FloatArray := Id.run do
-  let mut dx := FloatArray.emptyWithCapacity (rows * d)
-  let mut dw := zeros d
-  for r in [0:rows] do
-    let k := inv[r]!
-    let mut s := 0.0
-    for c in [0:d] do
-      s := s + dy[r * d + c]! * W[c]! * X[r * d + c]!
-    for c in [0:d] do
-      let i := r * d + c
-      dx := dx.push (k * dy[i]! * W[c]! - k * k * k * X[i]! * s / d.toFloat)
-      dw := dw.set! c (dw[c]! + dy[i]! * X[i]! * k)
-  return (dx, dw)
+@[specialize] def rmsnormVjp (rows d : Nat) (X W inv dy : A) : A × A :=
+  let s : A := ofFn rows fun r => sumTo d fun c => at! dy (r * d + c) * at! W c * at! X (r * d + c)
+  (tabulate rows d fun r c =>
+      let k := at! inv r
+      k * at! dy (r * d + c) * at! W c - k * k * k * at! X (r * d + c) * at! s r / (d : α),
+    ofFn d fun c => sumTo rows fun r => at! dy (r * d + c) * at! X (r * d + c) * at! inv r)
 
 /-- Attention, given the forward pass's probabilities `P`: `(dq, dk, dv)`.
 With `p` the probabilities of one query, `dp_j = dout · v_j` and
 `ds_j = p_j (dp_j - Σ p dp)`. -/
-def attentionVjp (batch n nh nkv hd : Nat) (Q K V P dout : FloatArray) :
-    FloatArray × FloatArray × FloatArray := Id.run do
+@[specialize] def attentionVjp (batch n nh nkv hd : Nat) (Q K V P dout : A) : A × A × A := Id.run do
   let group := nh / nkv
   let qw := nh * hd
   let kw := nkv * hd
-  let scale := 1 / Float.sqrt hd.toFloat
-  let mut dq := zeros Q.size
-  let mut dk := zeros K.size
-  let mut dv := zeros V.size
+  let scale : α := 1 / Roots.sqrt (hd : α)
+  let mut dq : A := Buffer.zeros (size Q)
+  let mut dk : A := Buffer.zeros (size K)
+  let mut dv : A := Buffer.zeros (size V)
   for b in [0:batch] do
     for h in [0:nh] do
-      let kh := h / group
       for i in [0:n] do
         let qi := (b * n + i) * qw + h * hd
         let base := ((b * nh + h) * n + i) * n
-        let mut dot := 0.0
+        let dp : A := ofFn (i + 1) fun j =>
+          let vj := (b * n + j) * kw + h / group * hd
+          sumTo hd fun l => at! dout (qi + l) * at! V (vj + l)
+        let dot := sumTo (i + 1) fun j => at! P (base + j) * at! dp j
         for j in [0:i + 1] do
-          let vj := (b * n + j) * kw + kh * hd
-          let mut dp := 0.0
+          let p := at! P (base + j)
+          let kj := (b * n + j) * kw + h / group * hd
+          let ds := p * (at! dp j - dot) * scale
           for l in [0:hd] do
-            dp := dp + dout[qi + l]! * V[vj + l]!
-          dot := dot + P[base + j]! * dp
-        for j in [0:i + 1] do
-          let p := P[base + j]!
-          let kj := (b * n + j) * kw + kh * hd
-          let mut dp := 0.0
-          for l in [0:hd] do
-            dp := dp + dout[qi + l]! * V[kj + l]!
-          let ds := p * (dp - dot) * scale
-          for l in [0:hd] do
-            dv := dv.set! (kj + l) (dv[kj + l]! + p * dout[qi + l]!)
-            dq := dq.set! (qi + l) (dq[qi + l]! + ds * K[kj + l]!)
-            dk := dk.set! (kj + l) (dk[kj + l]! + ds * Q[qi + l]!)
+            dv := addAt dv (kj + l) (p * at! dout (qi + l))
+            dq := addAt dq (qi + l) (ds * at! K (kj + l))
+            dk := addAt dk (kj + l) (ds * at! Q (qi + l))
   return (dq, dk, dv)
 
 /-- SwiGLU: `(dg, du)`. -/
-def swigluVjp (G U dy : FloatArray) : FloatArray × FloatArray := Id.run do
-  let mut dg := FloatArray.emptyWithCapacity G.size
-  let mut du := FloatArray.emptyWithCapacity G.size
-  for i in [0:G.size] do
-    let x := G[i]!
-    let s := sigmoid x
-    dg := dg.push (dy[i]! * U[i]! * s * (1 + x * (1 - s)))
-    du := du.push (dy[i]! * x * s)
-  return (dg, du)
+@[specialize] def swigluVjp (G U dy : A) : A × A :=
+  let s : A := map sigmoid G
+  (ofFn (size G) fun i => at! dy i * at! U i * at! s i * (1 + at! G i * (1 - at! s i)),
+    ofFn (size G) fun i => at! dy i * at! G i * at! s i)
 
 /-- Mean cross-entropy, given the softmax probabilities: `g/rows · (p − onehot)`. -/
-def crossEntropyVjp (rows vocab : Nat) (targets : Array Nat) (probs : FloatArray) (g : Float) :
-    FloatArray := Id.run do
-  let k := g / rows.toFloat
-  let mut d := FloatArray.emptyWithCapacity probs.size
-  for r in [0:rows] do
-    for c in [0:vocab] do
-      let p := probs[r * vocab + c]!
-      d := d.push (k * (if c == targets[r]! then p - 1 else p))
-  return d
+@[specialize] def crossEntropyVjp (rows vocab : Nat) (targets : Array Nat) (probs : A) (g : α) : A :=
+  let k := g / (rows : α)
+  tabulate rows vocab fun r c =>
+    let p := at! probs (r * vocab + c)
+    k * (if c = targets[r]! then p - 1 else p)
 
 /-! ## The operations on the tape: each one's arithmetic and its gradient -/
 
+variable [Inhabited A]
+
 /-- `y = x Wᵀ`. `x` is `rows × i`, `w` is `o × i`. -/
-def linear (rows o i : Nat) (w x : Var []) : Tape (Var []) := do
+@[specialize] def linear (rows o i : Nat) (w x : Var []) : TapeOf A (Var []) := do
   let W ← val w
   let X ← val x
   record (matNT rows o i X W) #[w.id, x.id] fun dy => #[matTN rows o i dy X, matNN rows o i dy W]
 
-def embed (d : Nat) (ids : Array Nat) (e : Var []) : Tape (Var []) := do
+@[specialize] def embed (d : Nat) (ids : Array Nat) (e : Var []) : TapeOf A (Var []) := do
   let E ← val e
-  record (embedRows d ids E) #[e.id] fun dy => #[embedVjp d E.size ids dy]
+  record (embedRows d ids E) #[e.id] fun dy => #[embedVjp d (size E) ids dy]
 
-def rmsnorm (eps : Float) (rows d : Nat) (x w : Var []) : Tape (Var []) := do
+@[specialize] def rmsnorm (eps : α) (rows d : Nat) (x w : Var []) : TapeOf A (Var []) := do
   let X ← val x
   let W ← val w
   let (y, inv) := rmsnormRows eps rows d X W
   record y #[x.id, w.id] fun dy => let (dx, dw) := rmsnormVjp rows d X W inv dy; #[dx, dw]
 
 /-- RoPE on `rows = batch · n` rows of `heads` heads; row `r` is position `r % n`. -/
-def rope (tbl : FloatArray × FloatArray) (rows n heads hd : Nat) (x : Var []) : Tape (Var []) := do
+@[specialize] def rope (tbl : A × A) (rows n heads hd : Nat) (x : Var []) : TapeOf A (Var []) := do
   let X ← val x
   record (rotate tbl 1 rows n heads hd X) #[x.id] fun dy => #[rotate tbl (-1) rows n heads hd dy]
 
-def attention (batch n nh nkv hd : Nat) (q k v : Var []) : Tape (Var []) := do
+@[specialize] def attention (batch n nh nkv hd : Nat) (q k v : Var []) : TapeOf A (Var []) := do
   let Q ← val q
   let K ← val k
   let V ← val v
@@ -351,66 +333,99 @@ def attention (batch n nh nkv hd : Nat) (q k v : Var []) : Tape (Var []) := do
   record out #[q.id, k.id, v.id] fun dout =>
     let (dq, dk, dv) := attentionVjp batch n nh nkv hd Q K V P dout; #[dq, dk, dv]
 
-def swiglu (g u : Var []) : Tape (Var []) := do
+@[specialize] def swiglu (g u : Var []) : TapeOf A (Var []) := do
   let G ← val g
   let U ← val u
   record (swigluArr G U) #[g.id, u.id] fun dy => let (dg, du) := swigluVjp G U dy; #[dg, du]
 
-def crossEntropy (rows vocab : Nat) (targets : Array Nat) (logits : Var []) : Tape (Var []) := do
-  let (l, probs) := crossEntropyRows rows vocab targets (← val logits)
-  record (FloatArray.mk #[l]) #[logits.id] fun g => #[crossEntropyVjp rows vocab targets probs g[0]!]
+@[specialize] def crossEntropy (rows vocab : Nat) (targets : Array Nat) (logits : Var []) :
+    TapeOf A (Var []) := do
+  let L ← val logits
+  let (l, probs) := crossEntropyRows rows vocab targets L
+  record (ofFn 1 fun _ => l) #[logits.id] fun g => #[crossEntropyVjp rows vocab targets probs (at! g 0)]
 
 /-! ## The model -/
 
-instance : Inhabited (Var s) := ⟨⟨0⟩⟩
+instance {s : List Nat} : Inhabited (Var s) := ⟨⟨0⟩⟩
 
 /-- How the decoder reaches its parameters, by their index in `Config.specs`.
 `forward` uses tape variables throughout; LoRA (`LMProof.Lora`) keeps the base
 weights as constants and adds adapters to some projections. -/
-structure Weights where
+structure WeightsOf (A : Type) where
   /-- The embedding rows for `ids`. -/
-  embed : Array Nat → Tape (Var [])
+  embed : Array Nat → TapeOf A (Var [])
   /-- Parameter `j` as a norm weight. -/
-  norm : Nat → Tape (Var [])
+  norm : Nat → TapeOf A (Var [])
   /-- `x` through parameter `j` as a `rows × i → rows × o` projection. -/
-  linear : Nat → (rows o i : Nat) → Var [] → Tape (Var [])
+  linear : Nat → (rows o i : Nat) → Var [] → TapeOf A (Var [])
+
+abbrev Weights := WeightsOf FloatArray
 
 /-- Every parameter a tape variable (training from scratch). -/
-def Weights.ofVars (d : Nat) (ps : Array (Var [])) : Weights where
+@[specialize] def WeightsOf.ofVars (d : Nat) (ps : Array (Var [])) : WeightsOf A where
   embed ids := LMProof.Model.embed d ids ps[0]!
   norm j := pure ps[j]!
   linear j rows o i x := LMProof.Model.linear rows o i ps[j]! x
 
-/-- The decoder on `batch` sequences of `n` tokens (`ids` row-major), returning
-the `(batch · n) × vocab` logits. -/
-def forwardWith (c : Config) (w : Weights) (batch n : Nat) (ids : Array Nat) :
-    Tape (Var []) := do
+/-- Layer `i` of the decoder. The sizes come from `c`; its two real numbers are
+arguments, `eps` and the rotation tables `tbl`. -/
+@[specialize] def layerOf (c : Config) (eps : α) (tbl : A × A) (w : WeightsOf A) (batch n i : Nat)
+    (x : Var []) : TapeOf A (Var []) := do
   let rows := batch * n
   let d := c.dModel
-  let tbl := ropeTables c.ropeTheta n c.headDim
+  let proj := fun p o inp x => w.linear (c.index (.proj i p)) rows o inp x
+  let h ← rmsnorm eps rows d x (← w.norm (c.index (.attnNorm i)))
+  let q ← rope tbl rows n c.nHeads c.headDim (← proj .q c.qDim d h)
+  let k ← rope tbl rows n c.nKv c.headDim (← proj .k c.kvDim d h)
+  let v ← proj .v c.kvDim d h
+  let a ← attention batch n c.nHeads c.nKv c.headDim q k v
+  let x ← add x (← proj .o d c.qDim a)
+  let h ← rmsnorm eps rows d x (← w.norm (c.index (.mlpNorm i)))
+  let m ← swiglu (← proj .gate c.ffn d h) (← proj .up c.ffn d h)
+  add x (← proj .down d c.ffn m)
+
+/-- The decoder on `batch` sequences of `n` tokens (`ids` row-major), returning
+the `(batch · n) × vocab` logits. -/
+@[specialize] def forwardOf (c : Config) (eps : α) (tbl : A × A) (w : WeightsOf A) (batch n : Nat)
+    (ids : Array Nat) : TapeOf A (Var []) := do
   let mut x ← w.embed ids
   for i in [0:c.nLayers] do
-    let proj := fun p o inp x => w.linear (c.index (.proj i p)) rows o inp x
-    let h ← rmsnorm c.eps rows d x (← w.norm (c.index (.attnNorm i)))
-    let q ← rope tbl rows n c.nHeads c.headDim (← proj .q c.qDim d h)
-    let k ← rope tbl rows n c.nKv c.headDim (← proj .k c.kvDim d h)
-    let v ← proj .v c.kvDim d h
-    let a ← attention batch n c.nHeads c.nKv c.headDim q k v
-    x ← add x (← proj .o d c.qDim a)
-    let h ← rmsnorm c.eps rows d x (← w.norm (c.index (.mlpNorm i)))
-    let m ← swiglu (← proj .gate c.ffn d h) (← proj .up c.ffn d h)
-    x ← add x (← proj .down d c.ffn m)
-  let y ← rmsnorm c.eps rows d x (← w.norm (c.index .finalNorm))
-  w.linear c.headIndex rows c.vocab d y
+    x ← layerOf c eps tbl w batch n i x
+  let y ← rmsnorm eps (batch * n) c.dModel x (← w.norm (c.index .finalNorm))
+  w.linear c.headIndex (batch * n) c.vocab c.dModel y
+
+@[specialize] def leaves (params : Array A) : TapeOf A (Array (Var [])) :=
+  params.mapM fun a => record a #[] fun _ => #[]
+
+/-- The loss of a decoder whose weights `w` read the parameters `params` from the
+tape, and its gradient for every one of them. -/
+@[specialize] def gradOf (c : Config) (eps : α) (tbl : A × A) (w : Array (Var []) → WeightsOf A)
+    (params : Array A) (batch n : Nat) (ids targets : Array Nat) : α × Array A :=
+  let prog : TapeOf A (Array (Var []) × Var []) := do
+    let ps ← leaves params
+    let y ← forwardOf c eps tbl (w ps) batch n ids
+    let l ← crossEntropy (batch * n) c.vocab targets y
+    return (ps, l)
+  let ((ps, l), tape) := prog.run #[]
+  let g := backward tape
+  (at! tape[l.id]!.value 0, ps.map fun p => g[p.id]!)
+
+/-- `lossAndGrad`, for any kind of number. -/
+@[specialize] def lossAndGradOf (c : Config) (eps : α) (tbl : A × A) (params : Array A) (batch n : Nat)
+    (ids targets : Array Nat) : α × Array A :=
+  gradOf c eps tbl (.ofVars c.dModel) params batch n ids targets
+
+end
+
+/-- `forwardOf` with the numbers that `c` names. -/
+def forwardWith (c : Config) (w : Weights) (batch n : Nat) (ids : Array Nat) : Tape (Var []) :=
+  forwardOf c c.eps (ropeTables c.ropeTheta n c.headDim) w batch n ids
 
 /-- `forwardWith` with every parameter a tape variable; `ps` in `Config.specs`
 order. -/
 def forward (c : Config) (ps : Array (Var [])) (batch n : Nat) (ids : Array Nat) :
     Tape (Var []) :=
   forwardWith c (.ofVars c.dModel ps) batch n ids
-
-def leaves (params : Params) : Tape (Array (Var [])) :=
-  params.mapM fun a => record a #[] fun _ => #[]
 
 /-- Logits for `batch` sequences of `n` tokens. -/
 def logits (c : Config) (params : Params) (batch n : Nat) (ids : Array Nat) : FloatArray :=
@@ -422,13 +437,7 @@ def logits (c : Config) (params : Params) (batch n : Nat) (ids : Array Nat) : Fl
 `targets[r]` is the token that should follow `ids[r]`. -/
 def lossAndGrad (c : Config) (params : Params) (batch n : Nat) (ids targets : Array Nat) :
     Float × Params :=
-  let prog : Tape (Array (Var []) × Var []) := do
-    let ps ← leaves params
-    let y ← forward c ps batch n ids
-    return (ps, ← crossEntropy (batch * n) c.vocab targets y)
-  let ((ps, l), tape) := prog.run #[]
-  let g := backward tape
-  (tape[l.id]!.value[0]!, ps.map fun p => g[p.id]!)
+  lossAndGradOf c c.eps (ropeTables c.ropeTheta n c.headDim) params batch n ids targets
 
 def loss (c : Config) (params : Params) (batch n : Nat) (ids targets : Array Nat) : Float :=
   let prog : Tape (Var []) := do
