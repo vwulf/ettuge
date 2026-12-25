@@ -271,23 +271,27 @@ const BX = {
     p: [['A choice gets the cheapest answer that is sure enough.', 'Open'], ['An agent can only do what it was granted.', 'Open'], ['A frequent choice moves from a model into code.', 'Open']],
     i: [['Decide effect'], ['Decision log'], ['Compile loop'], ['OS kernel'], ['Live learning']],
     c: [[1214, 'Like a harness but more like an agentic OS.', 'Five loose boxes on the roadmap'], [1222, '', 'Uses to aim for']] },
-  former: { n: 'ProofFormer', sub: 'a transformer in Lean', s: 'stack', x: 1, y: 3, t: [[1213, 3], [1214, 4]],
+  tts: { n: 'EleTts', sub: 'voices a podcast script', s: 'stack', x: 2, y: 2, f: ['ele'], t: [[1210, 4]],
+    p: [['The plan of requests holds every line of the script once, in order.', 'Proved'], ['No request holds more speakers than the service allows.', 'Proved'], ['The audio is exactly as long as its parts and the silences between them.', 'Proved'], ['Parts that are already saved are not made again.', 'Tested'], ['Audio comes through the network code unchanged.', 'Tested'], ['The finished file follows the plan, whatever the voice service or saved parts.', 'Open']],
+    i: [['Script'], ['Plan of requests'], ['Saved parts'], ['Quotas'], ['Voices'], ['Transcripts']],
+    c: [[1210, '', 'The first real program built on Ele, with its first proofs'], [1211, '', 'EleTts takes any number of speakers, two to a request'], [1212, '', 'EleTts keeps to the quota, and picks up where it stopped'], [1220, '', 'EleTts can use OpenAI or ElevenLabs voices too, though only Gemini has run live. It gets its own paper'], [1223, '', 'EleTts uses Ele\'s retries instead of its own'], [1224, '', 'EleTts writes a timed transcript with the audio']] },
+  former: { n: 'ProofFormer', sub: 'a transformer in Lean', s: 'stack', x: 1, y: 4, t: [[1213, 3], [1214, 4]],
     p: [['Without positions, the order of the tokens doesn\'t matter.', 'Proved'], ['The block that runs is the block in the proofs.', 'Proved'], ['The tape\'s gradients are the derivatives, over the reals.', 'Proved'], ['Floats stay close to the reals.', 'Open']],
     i: [['Layers as lenses', 13], ['Attention'], ['The tape'], ['Operations']],
     c: [[1213, 'I was wondering how much of the funcformer can be reimplemented in lean', ''], [1214, '', 'Its own track on the roadmap'], [1216, 'FuncFormer can be renamed to proofFormer to keep naming conflicts at bay', 'The name'], [1222, '', 'Layers as lenses'], [1223, '', 'The gradient proved']] },
-  torch: { n: 'PyTorch', sub: 'torchproof', s: 'stack', x: 2, y: 2, f: ['former'], t: [[1213, 1], [1214, 2], [1216, 3], [1217, 4]],
+  torch: { n: 'PyTorch', sub: 'torchproof', s: 'stack', x: 2, y: 3, f: ['former'], t: [[1213, 1], [1214, 2], [1216, 3], [1217, 4]],
     p: [['PyTorch\'s own library computes what the model says, for 306 operations.', 'Tested'], ['The laws of LU and its relatives hold.', 'Proved'], ['The block gives the same answer on PyTorch.', 'Tested']],
     i: [['The Lean model of 306 operations'], ['The calls into libtorch'], ['Decompositions']],
     c: [[1213, 'I was curious whether there are any lean stacks for pytorch', ''], [1216, 'Lets call it torchproof', 'The name'], [1216, '', 'The first code'], [1217, '', 'LU and solve proved'], [1218, '', 'Coursework run on it']] },
-  triton: { n: 'Triton', sub: 'tileproof, GPU kernels', s: 'stack', x: 2, y: 3, f: ['former'], t: [[1213, 1], [1214, 2], [1218, 4]],
+  triton: { n: 'Triton', sub: 'tileproof, GPU kernels', s: 'stack', x: 2, y: 4, f: ['former'], t: [[1213, 1], [1214, 2], [1218, 4]],
     p: [['Six kernels compute the block, for every shape and tile size, in exact arithmetic.', 'Proved'], ['Triton\'s compiler accepts every kernel Lean prints.', 'Tested'], ['The kernels run on an NVIDIA GPU.', 'Open']],
     i: [['Tile DSL', 3], ['The steps to a GPU', 4], ['One kernel', 5]],
     c: [[1213, 'So a Lean triton like stack may be very interesting to build', ''], [1218, '', 'The tile language and its first proofs'], [1218, '', 'Lean can drive Triton\'s compiler itself']] },
-  jax: { n: 'JAX', sub: 'jaxproof', s: 'stack', x: 2, y: 4, f: ['former'], t: [[1216, 2], [1219, 4]],
+  jax: { n: 'JAX', sub: 'jaxproof', s: 'stack', x: 2, y: 5, f: ['former'], t: [[1216, 2], [1219, 4]],
     p: [['The traced program means ProofFormer\'s block.', 'Proved'], ['XLA computes that block, and its gradients agree.', 'Tested'], ['It runs on a TPU.', 'Open']],
     i: [['The trace'], ['The printed program'], ['The call into XLA']],
     c: [[1216, 'we should consider a jackproof if that makes sense. It perhaps makes sense for TPUs', 'A place on the roadmap'], [1219, '', 'Code and its first proof the same night']] },
-  pipe: { n: 'ML pipeline', sub: 'text in, trained model out', s: 'stack', x: 3, y: 3, f: ['torch', 'triton', 'jax'], t: [[1220, 3]],
+  pipe: { n: 'ML pipeline', sub: 'text in, trained model out', s: 'stack', x: 3, y: 4, f: ['torch', 'triton', 'jax'], t: [[1220, 3]],
     p: [['Turning tokens back into text undoes turning text into tokens.', 'Proved'], ['The gradients of the decoder and of LoRA are the derivatives, over the reals.', 'Proved'], ['Weight files load back exactly.', 'Tested'], ['All three engines give the same answer.', 'Tested'], ['It trains on a GPU.', 'Open']],
     i: [['PyTorch', 'torch'], ['Triton', 'triton'], ['JAX', 'jax'], ['The model', 'former']],
     c: [[1220, '', 'One block, run three ways through one interface'], [1220, '', 'Tokenizer, weight files, training that resumes exactly'], [1222, '', 'Each model lowered to all three engines'], [1224, '', 'Decoder and LoRA gradients proved']] },
@@ -385,7 +389,7 @@ def comp (f : Lens X X' Y Y') (g : Lens Y Y' Z Z') : Lens X X' Z Z' :=
 
 theorem comp_assoc (f : Lens X X' Y Y') (g : Lens Y Y' Z Z') (h : Lens Z Z' W W') :
     (f.comp g).comp h = f.comp (g.comp h) := rfl`;
-const MORE = {'ele': 'ele-effects', 'rlm': 'rlm-paper.pdf', 'former': 'proofformer-paper.pdf', 'torch': 'torchproof-step-by-step', 'triton': 'tileproof-use-examples', 'jax': 'jaxproof-paper.pdf', 'pipe': 'lmproof-paper.pdf', 'os': 'decision-points-as-effects', 'magic': 'lean-no-magic', 'check': 'lean-no-magic', 'mini': 'minilean', 'steps': 'minilean-step-by-step', 'valid': 'minilean-validation', 'sound': 'minilean-validation', 'theory': 'lean-type-theory-reading', 'top': 'minilean-paper.pdf', 'ping': 'pingala-read-the-verse', 'vira': 'virahanka-matra-meru', 'madh': 'madhava-read-the-verse', 'trig': 'madhava-read-the-verse', 'bhas': 'bhaskara-read-the-verse', 'pan': 'panini-semantics-survey', 'kata': 'katapayadi-phrases', 'papers': 'madhava-paper.pdf'};
+const MORE = {'ele': 'ele-effects', 'rlm': 'rlm-paper.pdf', 'tts': 'eletts-paper.pdf', 'former': 'proofformer-paper.pdf', 'torch': 'torchproof-step-by-step', 'triton': 'tileproof-use-examples', 'jax': 'jaxproof-paper.pdf', 'pipe': 'lmproof-paper.pdf', 'os': 'decision-points-as-effects', 'magic': 'lean-no-magic', 'check': 'lean-no-magic', 'mini': 'minilean', 'steps': 'minilean-step-by-step', 'valid': 'minilean-validation', 'sound': 'minilean-validation', 'theory': 'lean-type-theory-reading', 'top': 'minilean-paper.pdf', 'ping': 'pingala-read-the-verse', 'vira': 'virahanka-matra-meru', 'madh': 'madhava-read-the-verse', 'trig': 'madhava-read-the-verse', 'bhas': 'bhaskara-read-the-verse', 'pan': 'panini-semantics-survey', 'kata': 'katapayadi-phrases', 'papers': 'madhava-paper.pdf'};
 
 class Page {
   constructor() {
