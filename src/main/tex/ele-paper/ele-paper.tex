@@ -19,7 +19,7 @@
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/b658ee4178e9f7040a89bd7ecf606e98052a9198/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/e01dc652c643bd666d5773458cdf5f05b9fe26e4/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
 \newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
@@ -140,7 +140,9 @@ something about runs on real threads, a second model gives meaning to
 \emph{traces}: it leaves the schedule open, and laws such as ``every finalizer
 is started exactly once'' are proved for every trace that it accepts. The pure
 scheduler, with channels or without, is proved to be one of these schedules, and to
-bring every program to a stop, while
+bring every program to a stop. Over whole runs, a semaphore of $k$ permits is proved to
+admit at most $k$ fibers and to lose no permit, on every schedule, and a timeout that
+races two fibers to end by its deadline. Meanwhile
 the runtime records what it did, with the real channels, files, clock and network code, and
 tests look for a trace that explains it. Three
 observations about the design are stated as theorems on worked examples:
@@ -163,9 +165,9 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{b658ee4}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{e01dc65}; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
-Mathlib). This paper covers Ele itself, about 10{,}500 lines with its
+Mathlib). This paper covers Ele itself, about 13{,}000 lines with its
 examples, the YouTube and Spotify clients, 500 lines, $370$ lines of C
 that bind libcurl, and a separate package of property tests, 1{,}030 lines, the only
 part with a dependency (\cref{sec:props}). The libraries built on it, EleAi (3{,}700 lines with its
@@ -250,7 +252,8 @@ because the effects' laws follow from three laws about handlers.
 \item A runtime that runs the same programs on Lean's tasks
   (\cref{sec:runtime}), and a trace semantics that ties it to the model:
   laws of finalizers, interruption, joins and sleeps proved for every
-  schedule; a proof that the pure scheduler, also with channels, is one of them, and fair; and real runs of fibers, channels, files, clocks and HTTP explained by
+  schedule; a proof that the pure scheduler, also with channels, is one of them, and fair; the bound of a semaphore on every schedule, and the
+  deadline of a timeout on the scheduler; and real runs of fibers, channels, files, clocks and HTTP explained by
   such a trace, by a linearizability search; the work turned up six bugs
   (\cref{sec:trace}).
 \item Effects for the edges of a program: a filesystem jailed to a root,
@@ -1165,7 +1168,7 @@ Time in the model stands still while any fiber can run, and then jumps to
 the next waking time. So sleeping costs a few steps of fuel however long it
 is, fibers that sleep side by side wake in the order real ones would, and a
 test can state exactly when each thing happened. $\kw{Clock.viaAsync}$
-\ele{Timeout}{63} performs the $\kw{Clock}$ of \cref{sec:time} on this clock.
+\ele{Timeout}{71} performs the $\kw{Clock}$ of \cref{sec:time} on this clock.
 
 \paragraph{The fiber tree.}
 $\kw{fork}$ is enough for a fiber that never needs to be named; the
@@ -1337,7 +1340,7 @@ is then stopped has $\kw{ensuring}$ as its next step, so the value is given
 back; one stopped while it waits has taken nothing.
 
 \paragraph{A timeout as a race.}
-$\kw{Async.timeout}_\varepsilon\,m\,x$ \ele{Timeout}{41} starts two fibers. One
+$\kw{Async.timeout}_\varepsilon\,m\,x$ \ele{Timeout}{53} starts two fibers. One
 runs $x$, catches its $\varepsilon$ failure and stores the outcome in a slot, as
 $\kw{collectAll}$'s children do. The other sleeps $m$ milliseconds, yields once,
 and interrupts the first. The caller joins the first, interrupts the timer,
@@ -1348,21 +1351,20 @@ two sleeps that add up to $m$ was cut and a single sleep of $m$ was not. The
 caller continues only when $x$ has ended, finalizers included, so nothing of
 it runs on unseen. Theorems by evaluation fix the behaviour under a limit of
 $50$\,ms, with the log and the time taken: work of $20$\,ms gives its result
-at $20$ (\nm{in\_time} \ele{Timeout}{98}), of $50$ at $50$
-(\nm{at\_deadline} \ele{Timeout}{101}), and of $1{,}000{,}000$ gives $\none$ at
-$50$ and logs nothing (\nm{too\_late} \ele{Timeout}{109}); a failure in time is
+at $20$ (\nm{in\_time} \ele{Timeout}{106}), of $50$ at $50$
+(\nm{at\_deadline} \ele{Timeout}{109}), and of $1{,}000{,}000$ gives $\none$ at
+$50$ and logs nothing (\nm{too\_late} \ele{Timeout}{117}); a failure in time is
 raised and one that would come too late is not
-(\nm{fails\_in\_time} \ele{Timeout}{112}, \nm{fails\_too\_late}
-\ele{Timeout}{115}); and a finalizer that itself sleeps $5$\,ms runs once each
+(\nm{fails\_in\_time} \ele{Timeout}{120}, \nm{fails\_too\_late}
+\ele{Timeout}{123}); and a finalizer that itself sleeps $5$\,ms runs once each
 way, so the timeout that needs it returns at $55$
 (\nm{cleaned\_after\_timeout}, \nm{cleaned\_after\_success},
-\nm{cleaned\_after\_failure} \ele{Timeout}{136}). A limit that comes while an
+\nm{cleaned\_after\_failure} \ele{Timeout}{144}). A limit that comes while an
 inner finalizer runs, from $20$ to $60$\,ms, lets it finish before the outer one
-starts (\nm{cleaned\_in\_turn} \ele{Timeout}{150}), also when the inner one
+starts (\nm{cleaned\_in\_turn} \ele{Timeout}{158}), also when the inner one
 belongs to the fiber of a nested timeout (\nm{cleaned\_across\_fibers}
-\ele{Timeout}{156}). That every timeout ends by
-its deadline when its work has no slow finalizer is checked on random
-programs (\cref{sec:props}), not proved.
+\ele{Timeout}{164}). That every timeout ends by
+its deadline when its work has no slow finalizer is \cref{thm:deadline}.
 
 \subsection{Typed channels}\label{sec:chan}
 
@@ -1464,13 +1466,14 @@ both. Ele has Kyo's \texttt{Meter} and ZIO's \texttt{Semaphore} on the
 effects already built.
 
 \paragraph{Semaphores.}
-A semaphore \ele{Meter}{44} is a channel of $\Unit$ holding its free
+A semaphore \ele{Meter}{45} is a channel of $\Unit$ holding its free
 permits: $\kw{make}(k)$ sends $k$ permits, and
 $\kw{withPermit}\,s\,x = \kw{recv}\,s \then \kw{ensuring}\,(\kw{send}\,s\,())\,x$
-\ele{Meter}{60}, which gives the permit back also when its fiber is
+\ele{Meter}{61}, which gives the permit back also when its fiber is
 interrupted, while it runs $x$ or just as it gets the permit (\cref{thm:interrupt}). Waiting is the channel's, so it works on
 the scheduler of \cref{sec:chan} and on real threads with no new machinery,
-and at most $k$ computations run inside $\kw{withPermit}$ at once. A
+and at most $k$ computations run inside $\kw{withPermit}$ at once
+(\cref{thm:permits}). A
 computation that fails inside it would lose the permit with the rest of the
 tree, so the metered calls of \cite{eleai-paper} answer with values, not failures.
 
@@ -1481,11 +1484,11 @@ time} $\mathit{tat}$ of the next request \cite{gcra}. With an interval $T$
 $T$), a request arriving at $t$ starts at
 \[
 a = \max(t,\ \mathit{tat} - \tau),\qquad \mathit{tat} := \max(a, \mathit{tat}) + T.
-\tag*{\ele{Meter}{87}}
+\tag*{\ele{Meter}{88}}
 \]
-$\kw{admitsFrom}_{T,\tau}(\mathit{tat}, i, ts)$ \ele{Meter}{93} lists the
+$\kw{admitsFrom}_{T,\tau}(\mathit{tat}, i, ts)$ \ele{Meter}{94} lists the
 start times of requests arriving at the times $ts$, numbered from $i$; it is
-$\kw{admit}$ applied in turn (\nm{admit\_fst} \ele{Meter}{100}).
+$\kw{admit}$ applied in turn (\nm{admit\_fst} \ele{Meter}{101}).
 
 \begin{theorem}[The rate law]\label{thm:gcra}
 For all $T$, $\tau$, $\mathit{tat}$, $i$ and arrival times $ts$, any two
@@ -1496,13 +1499,13 @@ a + (j' - j)\,T \le a' + \tau .
 \]
 So requests started $m$ apart start at least $mT - \tau$\,ms apart, and over
 any window of $w$\,ms at most $(w + \tau)/T + 1$ requests start.
-\leanref{\nm{admits\_spaced} \ele{Meter}{126}}
+\leanref{\nm{admits\_spaced} \ele{Meter}{127}}
 \end{theorem}
 \begin{proof}
 First, every request starts no earlier than the schedule allows: for
 $(a', j')$ in $\kw{admitsFrom}(\mathit{tat}, i, ts)$, $i \le j'$ and
 $\mathit{tat} + (j' - i)\,T \le a' + \tau$ (\nm{admitsFrom\_lower}
-\ele{Meter}{106}), by induction on $ts$ generalizing $\mathit{tat}$ and $i$:
+\ele{Meter}{107}), by induction on $ts$ generalizing $\mathit{tat}$ and $i$:
 the head starts at $\max(t, \mathit{tat} - \tau) \ge \mathit{tat} - \tau$, and
 the rest start from $\max(a, \mathit{tat}) + T \ge \mathit{tat} + T$, which
 pays for one more interval. Then the statement is \nm{List.Pairwise} by
@@ -1512,16 +1515,15 @@ first fact applied to the tail, which starts from $\max(a, \mathit{tat}) + T
 \end{proof}
 
 $\kw{RateLimiter}$ is a $\Var$ of this state shared by every fiber
-\ele{Meter}{156}: $\kw{limited}\,x$ reads the $\kw{Clock}$, takes its slot by
+\ele{Meter}{157}: $\kw{limited}\,x$ reads the $\kw{Clock}$, takes its slot by
 one atomic update, sleeps until the slot's start, and runs $x$. The update
 must give back the state it wrote, because on real threads a separate
 $\kw{update}$ and $\kw{get}$ can interleave with another fiber's; so $\Var$
 gained $\kw{updateGet}(f)$ \ele{Var}{39}, which the runtime performs as one
 \texttt{modifyGet} on a reference \ele{Runtime}{99}, as $\kw{update}$
 already was (\cref{sec:runtime}). The theorem is about $\kw{admitsFrom}$;
-that $\kw{limited}$ starts its computations on that schedule, and that a
-semaphore admits at most $k$ and loses no permit, are tested, the second on
-random programs (\cref{sec:props}), not proved.
+that $\kw{limited}$ starts its computations on that schedule is tested, not
+proved.
 
 %=============================================================================
 \section{Running for real}\label{sec:runtime}
@@ -1805,7 +1807,7 @@ Programs that use channels run on the scheduler of \cref{sec:chan}. Let the rule
 for channels be those of the real handler, given below: a $\kw{recv}$ gets the
 oldest value sent and not yet received, and a $\kw{send}$ finds room. With
 $\kw{traced}^{\Chan}_n(A, x)$ made from $\run^{\Chan}_n\,x$ in the same way
-\ele{ChanSched}{801}, where $A$ answers the effects other than channels:
+\ele{ChanSched}{837}, where $A$ answers the effects other than channels:
 
 \begin{theorem}[The scheduler with channels]\label{thm:chansched}
 Let $x$ be a program with channels and $A$ an answerer.
@@ -1813,15 +1815,15 @@ Let $x$ be a program with channels and $A$ an answerer.
 \item For every $n$, the trace of $\kw{traced}^{\Chan}_n(A, x)$ replays from $x$, with
   the channels under their rule. If the run is done with the result $r$, the state it
   gives is complete, with the result $r$.
-  \leanref{\nm{chan\_replays} \ele{ChanSched}{822}}
+  \leanref{\nm{chan\_replays} \ele{ChanSched}{858}}
   So \cref{thm:trace} holds for it, as for finalizers.
-  \leanref{\nm{chan\_finalizers\_once} \ele{ChanSched}{831}}
+  \leanref{\nm{chan\_finalizers\_once} \ele{ChanSched}{877}}
 \item There is an $n$ such that the run is not out of fuel, and more fuel changes
-  nothing. \leanref{\nm{chan\_ends} \ele{ChanSched}{989}}
+  nothing. \leanref{\nm{chan\_ends} \ele{ChanSched}{1035}}
 \item If the run is stuck, then every fiber left in the queue waits for another and
   none sleeps; every channel on which a fiber waits to receive is empty; every one on
   which a fiber waits to send holds as many values as its capacity; and no channel has
-  both. \leanref{\nm{chan\_stuck} \ele{ChanSched}{841}}
+  both. \leanref{\nm{chan\_stuck} \ele{ChanSched}{887}}
 \end{enumerate}
 \end{theorem}
 \begin{proof}
@@ -1837,8 +1839,71 @@ buffer, it first makes the room; and when the capacity is $0$, the $\kw{send}$ i
 (3). For (2), take the multiset of \cref{thm:progress} for the queue and the fibers put
 aside. A handoff makes it smaller twice. Putting a fiber aside leaves it as it is, but
 makes the queue shorter, and the two are ordered lexicographically
-\ele{ChanSched}{859}.
+\ele{ChanSched}{905}.
 \end{proof}
+
+\paragraph{Semaphores and timeouts over whole runs.}
+\Cref{thm:trace} speaks of single events. The two theorems below speak of programs, and
+each has a condition on how a program is written. Rules for $\bind$, forks, finalizers,
+failures, permits and timeouts build it up along a program.
+
+Say that $x$ \emph{keeps} a semaphore if it uses the semaphore's channel only through
+$\kw{withPermit}$ \ele{Permits}{76}. In a state, a fiber is \emph{inside} if it has
+taken a permit that it, or its finalizer, has not yet given back
+\ele{Permits}{625}.
+
+\begin{theorem}[Semaphores]\label{thm:permits}
+Let $x = \kw{make}(k) \bind p$, where $p(s)$ keeps $s$, and let $\sigma$ be the state that
+a trace of $x$ gives, on any schedule.
+\begin{enumerate}
+\item Once $s$ is made, the permits that are free in $\sigma$ and those that fibers hold
+  add up to $k$. \leanref{\nm{permits\_kept} \ele{Permits}{501}}
+\item At most $k$ fibers are inside.
+  \leanref{\nm{permits\_bound} \ele{Permits}{647}}
+\item If $\sigma$ is complete, all $k$ permits are free, whoever was interrupted and
+  when. \leanref{\nm{permits\_back} \ele{Permits}{677}}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Give each piece of a program a duty: none; to register a finalizer that returns a permit;
+or to return one. A fiber holds as many permits as it, and the finalizers it has
+registered, have duties. Every event keeps the sum. A $\kw{recv}$ on the semaphore moves
+one from the channel to the fiber, whose next operation is then $\kw{guard}$, which an
+interruption does not prevent. That moves the duty to a finalizer; starting it
+moves the duty to a new fiber, which cannot be interrupted; and its $\kw{send}$ moves the
+permit back.
+\end{proof}
+
+Say that $x$ is \emph{stoppable} if it interrupts only fibers that it started, and its
+finalizers neither sleep nor fail \ele{Deadline}{1138}. It may do anything else:
+start fibers, sleep, catch failures, wait on channels, or have timeouts of its own.
+
+\begin{theorem}[Timeouts on the scheduler]\label{thm:deadline}
+Let $x$ be stoppable. Let the program read the clock, run
+$\kw{Async.timeout}_\varepsilon\,m\,x$, and read the clock again. Then, for every $n$ and every
+answerer, if $\run^{\Async}_n$ gives a result, the two readings are at most $m$ apart.
+\leanref{\nm{timeout\_by\_deadline} \ele{Deadline}{1334}}
+The same holds for $\run^{\Chan}_n$, when $x$ also uses channels.
+\leanref{\nm{timeout\_by\_deadline\_chan} \ele{Deadline}{1342}}
+\end{theorem}
+\begin{proof}
+Both schedulers move fibers in the same few ways \ele{Moves}{21}, so it is enough
+that each of these keeps an invariant, which follows the course of the timeout
+\ele{Deadline}{540}. While the timer sleeps, time does not pass its waking time, which
+is at most $m$, since time moves only to the least waking time. Once it is awake it is not
+blocked, so time stands still until it has interrupted the fiber of $x$. At that moment
+every fiber of $x$ is below that one in the tree of fibers, and so is stopped, or is
+a finalizer or was started by one, and does not sleep. So nobody sleeps any more, and time
+stands still from then on. If $x$ ends first, then none of its fibers is left, since each
+waits for those under it; the caller goes on at once, and interrupts the timer
+(\nm{Phase.step} \ele{Deadline}{770}).
+\end{proof}
+
+The condition on finalizers is needed: the timeout of \cref{sec:interrupt} whose
+finalizer sleeps $5$\,ms returns after $55$ of $50$. The theorem is about the
+scheduler's clock, so about what a program waits for, not about how long a processor
+takes; and a run that gives no result, because a finalizer waits for ever, is not
+covered by it.
 
 \subsection{Real runs}
 
@@ -1981,7 +2046,7 @@ $\kw{send}$ on a channel that was never made went on, as if the value had been
 taken. It now waits for ever.
 
 \paragraph{What is proved, tested and trusted.}
-\Cref{thm:trace,thm:sched,thm:progress,thm:chansched} and \cref{prop:linearize,prop:pure} are proved. That real runs have a
+\Cref{thm:trace,thm:sched,thm:progress,thm:chansched,thm:permits,thm:deadline} and \cref{prop:linearize,prop:pure} are proved. That real runs have a
 trace is tested, run by run. The recorder, Lean's tasks, references and stop
 tokens are trusted, and so is that $\kw{linearize}$ keeps each operation between
 its marks, which holds by construction and is not proved. For $\Http$ the check is
@@ -2370,9 +2435,10 @@ of which must find its answer and leave no transfer running.
 \subsection{Random programs}\label{sec:props}
 
 Most of the theorems above are about single steps, single operations or worked
-examples, and \cref{thm:trace} is about traces that replay. Statements about
-every run of every program, on the scheduler or on threads, are
-tested, with Plausible \cite{plausible}, Lean's port of the QuickCheck
+examples, and \cref{thm:trace} is about traces that
+replay. Some statements about every run on the scheduler are proved
+(\cref{thm:sched,thm:progress,thm:chansched,thm:permits,thm:deadline}). These,
+those not yet proved, and those about runs on threads are tested, with Plausible \cite{plausible}, Lean's port of the QuickCheck
 idea \cite{quickcheck}, in a package of their own, so that Ele keeps no
 dependency. The main input is a random concurrent program, a tree of
 eight constructs: say something, sleep, yield, fail, one thing after another,
@@ -2527,14 +2593,12 @@ theorem about the code that runs.
   $\kw{collectAll}$ behaviours on examples. General statements need facts
   relating removal evidence across rows, and an equivalence of programs up
   to scheduling.
-\item \textbf{Laws that are tested, not proved.} That a timeout ends by its
-  deadline, that $\kw{collectAll}$ of
-  $n$ fibers returns $n$ results or the first failure, that a semaphore of
-  $k$ permits admits at most $k$, and that $\kw{RateLimiter.limited}$ starts
+\item \textbf{Laws that are tested, not proved.} That $\kw{collectAll}$ of
+  $n$ fibers returns $n$ results or the first failure, and that $\kw{RateLimiter.limited}$ starts
   its computations on the schedule of \cref{thm:gcra}, hold on random programs
-  and in tests (\cref{sec:props}). They can now be stated on the traces of
-  \cref{sec:trace}, whose laws hold for both schedulers by
-  \cref{thm:sched,thm:chansched}.
+  and in tests (\cref{sec:props}). They can be stated and proved over whole runs as in
+  \cref{thm:permits,thm:deadline}. \Cref{thm:permits} is for a semaphore that the program
+  makes first, and \cref{thm:deadline} for a timeout that starts at time $0$.
 \item \textbf{Adequacy of the runtime.} Real runs are checked against the
   model one at a time (\cref{sec:trace}); that every run of the runtime
   replays is not proved, and cannot be inside Lean without a model of its tasks
@@ -2614,6 +2678,8 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \S\ref{sec:trace} & \nm{look\_over} & pcq & \S\ref{sec:trace} & \nm{report\_interrupted} & p\\
 \ref{thm:sched} & \nm{traced\_replays}, \nm{\dots\_finalizers\_once} & pcq & \S\ref{sec:trace} & \nm{traced\_run} & p\\
 \ref{thm:progress}(1) & \nm{traced\_ends}, \nm{traced\_result} & pcq & \ref{thm:progress}(2,3) & \nm{pass\_none}, \nm{turn} & pq\\
+\ref{thm:chansched} & \nm{chan\_\{replays,ends,stuck\}} & pcq & \ref{thm:permits} & \nm{permits\_\{kept,bound,back\}} & pcq\\
+\ref{thm:deadline} & \nm{timeout\_by\_deadline\{,\_chan\}} & pcq & & & \\
 \bottomrule
 \end{tabular}
 \end{center}
