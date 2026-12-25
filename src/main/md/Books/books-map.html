@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the Books catalog grew</title>
+<!-- Shown in a frame on Books/Books.md, and on its own. Same shape as karate/karate-map.html, deep-dives/ellara-kannada-map.html, deep-dives/math-map.html and essays/lean-stack-map.html. No libraries: data first, then the page, then a small renderer. -->
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Schibsted+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Kannada:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light}
+body{margin:0;background:#e7e4df}
+a{color:#2f4a9e}a:hover{color:#1d3070}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid #2f4a9e;outline-offset:2px}
+.btn{color:#111;min-height:44px;padding:0 14px;border:1px solid #111;border-radius:3px;background:#fff;font-weight:600;font-size:15px}
+.btn:hover{background:#f1eee8}.solid,.btn[aria-pressed=true]{background:#111;color:#fff}.solid:hover,.btn[aria-pressed=true]:hover{background:#333}
+.lean{margin:0;padding:10px 12px;background:#f6f4f0;border:1px solid #cfcac2;font:14px/1.6 "JetBrains Mono",ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.hand{font:600 26px/1.15 Caveat,'Noto Sans Kannada','Segoe Print','Bradley Hand',cursive;margin:0}
+.lab{margin:0 0 6px;font-size:14px;font-weight:600;color:#5d5850}
+.box{position:relative;color:#111;text-align:left;min-width:0;min-height:76px;padding:9px 11px;border:1.5px solid #111;border-radius:6px;background:#fff;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.box:hover{background:#f6f4f0}
+.box strong{font-size:16px;line-height:1.2}.box small{font-size:14px;line-height:1.3;color:#5d5850}
+.box[data-s=open]{border-style:dashed;background:#efece7}.box[data-s=open] strong{font:600 24px/1.05 Caveat,'Noto Sans Kannada','Segoe Print','Bradley Hand',cursive}
+.box[data-s=later]{border:1.5px dashed #857f75;background:none}.box[data-s=later] strong{color:#5d5850}
+.box[data-s=ready]{border:3px solid #2f4a9e}.box[data-s=part]{border-style:dashed}
+.box[data-hot=yes]{border:3px dashed #2f4a9e}.box[aria-expanded=true],.box[aria-pressed=true]{box-shadow:0 0 0 3px #111}
+.arrow::after{content:"→";position:absolute;right:-18px;top:50%;transform:translateY(-50%);font:18px/1 'Schibsted Grotesk',sans-serif;color:#111}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;align-items:center}.key span{display:flex;gap:7px;align-items:center}.key i{width:26px;height:16px;border-radius:3px;box-sizing:border-box;border:1.5px solid #111;background:#fff}
+.road{color:#111;text-align:left;display:grid;grid-template-columns:200px minmax(0,1fr) 176px;gap:14px;align-items:center;min-height:62px;padding:8px 16px;background:#fff;border:0;border-left:6px solid transparent}.road:hover{background:#f6f4f0}.road[aria-pressed=true]{border-left-color:#2f4a9e;background:#dfe5f5}.road strong{display:block;font-size:19px;line-height:1.2}.road small{font-size:15px;color:#5d5850}.track{position:relative;height:16px;background:#d8d3cb}.track span{position:absolute;top:0;bottom:0}
+.map{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 44px}.map svg{position:absolute;inset:0;width:100%;height:100%}.map .box{transition:opacity .3s;gap:3px}.map .box .tag{margin-top:auto}.map .box[data-in=no]{opacity:0;visibility:hidden}.map .box strong{font-size:18px}
+.box[data-s=proved]{border:3px solid #1d5b57;background:#e0ecea}.box[data-s=proved]:hover{background:#d3e4e1}
+.share{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 30px}.share li{position:relative;margin-right:0;border:1.5px solid #111;border-radius:6px;padding:8px 12px;font-weight:600}.share li:not(:last-child)::after{content:"→";position:absolute;right:-25px;font-weight:400}
+.sec{display:inline-flex;align-items:center;box-sizing:border-box;border-color:#2f4a9e;color:#2f4a9e;text-decoration:none}
+.part{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 4px;color:#5d5850}
+.holes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.holes .box{gap:8px;padding:13px 15px}.holes code{font:14px/1.5 "JetBrains Mono",ui-monospace,monospace}
+@media (max-width:640px){.road{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.road .track{grid-column:1/-1;grid-row:2;height:10px}.map{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none !important;gap:12px}.map svg{display:none}.map .box{grid-column:auto !important;grid-row:auto !important}.map .box[data-in=no]{display:none}.lens{flex-direction:column}.flowback{flex:none;flex-direction:row;gap:22px}.layer{flex:none}}
+@media (prefers-reduced-motion:reduce){.map .box{transition:none}}
+.stage{display:flex;flex-direction:column;gap:18px;max-width:1080px;margin:0 auto}
+.go{display:inline-block;align-self:flex-start;padding:0 7px;border-radius:3px;background:#2f4a9e;color:#fff;font-size:14px;font-weight:600}
+.tag{font-size:14px;font-weight:600;white-space:nowrap}
+@media (max-width:760px){.loose{height:auto;display:flex;flex-direction:column;gap:12px}.loose svg,.loose .hand{display:none}.loose .box{position:static;width:auto}}
+
+body{color:#111;font:16px/1.5 'Schibsted Grotesk','Noto Sans Kannada',system-ui,sans-serif;box-sizing:border-box;padding:20px clamp(12px,2.4vw,32px) 28px}
+[aria-disabled],button:disabled{cursor:default}
+.said{min-height:62px}
+.road small{overflow-wrap:normal}.when{white-space:nowrap}
+.slide{display:flex;align-items:center;gap:12px}.slide label{flex:0 0 64px;font-weight:600;font-variant-numeric:tabular-nums}.slide input{flex:1 1 160px;min-width:0;max-width:460px;min-height:44px;accent-color:#2f4a9e}
+.kn{font-family:'Noto Sans Kannada','Schibsted Grotesk',sans-serif}
+.aks{display:flex;flex-wrap:wrap;gap:8px}.aks div{width:150px;box-sizing:border-box;padding:8px 10px;border:1.5px solid #111;border-radius:6px;text-align:center}.aks b{display:block;font-size:26px;line-height:1.3;font-weight:600}.aks span{font-size:14px;line-height:1.3;display:block}.aks small{font:14px/1.3 "JetBrains Mono",ui-monospace,monospace;color:#5d5850}
+.holes{grid-template-columns:repeat(4,minmax(0,1fr))}.holes .box strong{font-size:18px;line-height:1.3}.holes .box{min-height:0;gap:2px;padding:9px 11px}.holes .box:hover{background:#fff}.holes .box[data-s=proved]:hover{background:#e0ecea}.holes .box[data-s=later]:hover{background:none}.holes .box[data-s=later] strong{text-decoration:line-through}
+@media (max-width:900px){.holes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div id="page" class="stage"></div>
+<template id="template">
+<header style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between">
+<h1 style="margin: 0; font-size: clamp(26px, 4vw, 36px); line-height: 1.1; font-weight: 700">{{ title }}</h1>
+<nav aria-label="Where you are" style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{ crumbs }}" as="z"><button class="btn" aria-pressed="{{ z.on }}" onClick="{{ z.go }}">{{ z.name }}</button></sc-for></nav>
+</header>
+<p style="margin: 0; color: #5d5850; text-wrap: pretty">{{ strict }}</p>
+
+<sc-if value="{{ l1 }}">
+<div role="group" aria-label="Streams" style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{ roads }}" as="r"><button class="road" aria-pressed="{{ r.on }}" onClick="{{ r.go }}"><span class="who"><strong>{{ r.name }}</strong><small>{{ r.sub }}</small></span><span class="track"><span style="left: {{ r.x }}; width: {{ r.w }}; background: {{ r.ink }}"></span></span><small class="when">{{ r.when }}</small></button></sc-for></div>
+<section style="background: #fff; border-top: 3px solid #2f4a9e; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; justify-content: space-between"><h2 style="margin: 0; font-size: 22px; line-height: 1.25">{{ road.name }}, day by day</h2><span style="color: #5d5850">{{ road.root }}</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center"><button class="btn solid" onClick="{{ play }}" style="min-width: 116px">{{ playText }}</button><input id="day" type="range" aria-label="Day" aria-valuetext="{{ dayText }}" min="0" max="{{ dayMax }}" step="1" value="{{ day }}" onChange="{{ setDay }}" style="flex: 1 1 180px; min-width: 0; min-height: 44px; accent-color: #2f4a9e"><strong style="flex: 0 0 104px; font-variant-numeric: tabular-nums">{{ dayText }}</strong></div>
+<div class="said"><sc-for list="{{ said }}" as="q"><p style="margin: 0 0 6px; max-width: 80ch; text-wrap: pretty"><span class="hand" style="font-size: 23px; color: #2f4a9e">“{{ q.t }}”</span> <span style="color: #5d5850; font-size: 15px; margin-left: 8px">Vishwas</span></p></sc-for><p style="margin: 0; text-wrap: pretty">{{ news }}</p></div>
+<div class="map" style="grid-template-rows: {{ mapRows }}"><svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none"><sc-for list="{{ wires }}" as="w"><path d="{{ w.d }}" stroke="{{ w.ink }}" stroke-width="2.5" vector-effect="non-scaling-stroke"></path></sc-for></svg>
+<sc-for list="{{ mapBoxes }}" as="b"><button class="box" data-s="{{ b.skin }}" data-in="{{ b.born }}" disabled="{{ b.off }}" onClick="{{ b.go }}" style="grid-column: {{ b.x }}; grid-row: {{ b.y }}"><strong>{{ b.name }}</strong><small>{{ b.sub }}</small><span class="tag" style="color: {{ b.ink }}">{{ b.stage }}</span></button></sc-for></div>
+<div class="key"><span><i style="border-style: dashed; background: #efece7"></i>Asked for</span><span><i style="border: 3px solid #2f4a9e"></i>In the files</span><span><i></i>On ettuge</span><span><i style="border: 3px solid #1d5b57; background: #e0ecea"></i>Checked</span></div>
+</section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0; font-size: 19px">What its boxes share</h2><p style="margin: 4px 0 12px; max-width: 70ch; text-wrap: pretty">{{ road.shareText }}</p><ol class="share"><sc-for list="{{ road.share }}" as="x"><li>{{ x }}</li></sc-for></ol></section>
+</sc-if>
+
+<sc-if value="{{ l2 }}">
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+<main style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section style="background: #fff; border: 3px solid {{ bx.ink }}; border-radius: 6px; padding: 14px 18px"><h2 style="margin: 0 0 4px; font-size: 19px">What it says, and how sure it is</h2><p style="margin: 0 0 8px; color: #5d5850; text-wrap: pretty">Furthest stage: {{ bx.stage }}</p>
+<sc-for list="{{ bx.p }}" as="f"><div style="border-top: 1px solid #cfcac2; padding: 9px 0; display: flex; gap: 14px; align-items: baseline; justify-content: space-between"><span style="min-width: 0; text-wrap: pretty">{{ f.t }}</span><strong style="color: {{ f.ink }}; flex: none">{{ f.s }}</strong></div></sc-for></section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0 0 10px; font-size: 19px">What is inside</h2><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ bx.i }}" as="k"><sc-if value="{{ k.go }}"><button class="btn" onClick="{{ k.go }}" style="border-color: #2f4a9e; color: #2f4a9e">{{ k.n }} →</button></sc-if><sc-if value="{{ k.href }}"><a class="btn sec" href="{{ k.href }}" target="{{ target }}">{{ k.n }}</a></sc-if><sc-if value="{{ k.flat }}"><span class="part">{{ k.n }}</span></sc-if></sc-for></div><sc-if value="{{ bx.more }}"><p style="margin: 12px 0 0"><a href="{{ bx.more }}" target="{{ target }}">Read it on ettuge</a></p></sc-if></section>
+</main>
+<section style="flex: 1 1 340px; min-width: 0; background: #fff; border-top: 3px solid #2f4a9e; padding: 14px 18px; box-sizing: border-box"><h2 style="margin: 0 0 8px; font-size: 19px">How it got here</h2>
+<sc-for list="{{ bx.c }}" as="c"><div style="border-top: 1px solid #cfcac2; padding: 10px 0; display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 2px 8px"><span style="color: #5d5850">{{ c.d }}</span><sc-if value="{{ c.q }}"><span class="hand" style="grid-column: 2; font-size: 22px; color: #2f4a9e; overflow-wrap: anywhere">“{{ c.q }}”</span></sc-if><sc-if value="{{ c.k }}"><span style="grid-column: 2; text-wrap: pretty">{{ c.k }}</span></sc-if></div></sc-for></section>
+</div>
+
+</sc-if>
+
+<p style="margin: 0; font-size: 14px; color: #5d5850; text-wrap: pretty">{{ foot }}</p>
+</template>
+<script>
+// The words for each level, by number.
+const PAGES = {
+  1: ['How the Books catalog grew', 'Six streams of work, and the boxes that came out of them. Open a box to go in.'],
+  2: ['', 'A box: what is in it and how sure it is, and how it got here.']
+};
+const NOTES = {
+  1: 'The quotes are Vishwas\'s own words from the project\'s instructions and chats. Claude sorted that history into boxes and drew the links. Dates are Pacific time, from ettuge\'s commits. The chats don\'t date every message: "by Nov 10" means that day at the latest. Counts are as of Dec 25, 2026.'
+};
+const SITE = 'https://vwulf.github.io/ettuge/', B = 'Books/Books', TE = 'Books/Technical', PA = 'Books/Papers';
+
+// Dates are written as year, month and day, so 20261110 is November 10, 2026.
+// A date ending in .5 is only known roughly, and is shown as early, mid or late in its month.
+// A date ending in .2 is the latest it can be, and is shown as "by" that day.
+// Under i, a label can carry a link: '#section' on the box's own page, or a 'path' on the site.
+// Day 0 is December 13, 2025, when Books.md was first written.
+const YMD = d => { const n = Math.floor(d); return [Math.floor(n / 1e4), Math.floor(n / 100) % 100, n % 100]; };
+const DAY = d => { const [y, m, a] = YMD(d); return Math.round((Date.UTC(y, m - 1, a) - Date.UTC(2025, 11, 13)) / 864e5); };
+const SAY = d => { const [y, m, a] = YMD(d), mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1], part = Math.round(d % 1 * 10), yr = y < 2026 ? ', ' + y : ''; return part === 5 ? (a <= 10 ? 'early ' : a <= 20 ? 'mid ' : 'late ') + mon + yr : (part === 2 ? 'by ' : '') + mon + ' ' + a + yr; };
+const ROADS = [
+  { id: 'start', name: 'Before the photos', sub: 'a list in the repository', end: 20260324, share: ['A book I read', 'Who wrote it?', 'What it says', 'What I took from it'], shareText: 'The first catalog was a list of influential books, each with its own page of summary, critique and takeaways.', root: 'Started on Dec 13, 2025 with Books.md.' },
+  { id: 'photo', name: 'Photos to titles', sub: 'shelf photos and library checkouts', end: 20261110, share: ['A photo', 'Which book is it?', 'Already listed?', 'Add it, or add its cover'], shareText: 'Each photo was read for its titles, matched against the catalog, and the cover put next to the book.', root: 'Started on Nov 8, 2026 with a folder of photos.' },
+  { id: 'tier', name: 'Three shelves', sub: 'influential, read, not yet read', end: 20261201, share: ['A book', 'Have I read it?', 'Did it change me?', 'Whose take: mine or the critics\'?'], shareText: 'Where a book sits decides what its entry says.', root: 'Started on Nov 8, 2026 with the project\'s rules.' },
+  { id: 'tech', name: 'Technical', sub: 'textbooks, by subject', end: 20261111, share: ['A textbook', 'Its subject', 'Paper, PDF or online?', 'Gone through with Claude?'], shareText: 'Textbooks have no read status. They are sorted top-down by subject instead.', root: 'Started on Nov 8, 2026 as a catalog of its own.' },
+  { id: 'paper', name: 'Papers', sub: 'research papers, parallel to Technical', end: 20261111, share: ['A paper', 'Its subject', 'In Drive?', 'Analysed, or cited in my notes?'], shareText: 'Papers follow the same tree as Technical, and say how each one reached the catalog.', root: 'Started on Nov 10, 2026 with the papers in Drive.' },
+  { id: 'drive', name: 'Drive and the sheet', sub: 'the files behind the pages', end: 20261111, share: ['A file', 'Is it a book or a paper?', 'Nothing personal?', 'Move it, then link it'], shareText: 'The Drive folders follow the site\'s tree, and the sheet keeps every row with its Drive link.', root: 'Started on Nov 8, 2026 with the master spreadsheet.' }
+];
+const BX = {
+  list: { n: 'A list of books', sub: 'Books.md, by author', s: 'start', x: 1, y: 1, t: [[20251213, 2], [20260324, 3]], l: B,
+    p: [['Influential books, grouped by author or subject, each with a one-paragraph summary.', 'Done'], ['On ettuge from Mar 24, 2026, with its own sidebar entry.', 'Done']], i: [['Influential Books', '#influential-books']],
+    c: [[20251213, '', 'Books.md written in the repository'], [20260225, '', 'An author fixed: nAgarahAvu is Ta Ra Su\'s'], [20260324, '', 'Published to ettuge']] },
+  pages: { n: 'A page for each', sub: 'summary, critique, my takeaways', s: 'start', x: 2, y: 1, f: ['list'], t: [[20260302, 2], [20260324, 3]], l: B,
+    p: [['Each influential book has a file with Summary, Critical Takeaways and My Takeaways.', 'Done'], ['115 such pages now, and 110 for books that were read but less formative.', 'Count']], i: [],
+    c: [[20260302, '', 'Personal notes reformatted to one shape'], [20260324, '', 'The pages published, kept out of the sidebar']] },
+  top: { n: 'Modern Library Top 100', sub: 'a list to read against', s: 'start', x: 3, y: 1, t: [[20260324, 3]], l: 'Books/Books-Top',
+    p: [['The Modern Library\'s 100 best novels, with a summary of each.', 'Done']], i: [],
+    c: [[20260324, '', 'Added as a page under Books']] },
+
+  shots: { n: 'The shelf photos', sub: 'which books are these?', s: 'photo', x: 1, y: 1, t: [[20261108, 1], [20261108, 2], [20261108, 3]], l: B,
+    p: [['374 photos went into the project, of shelves, stacks and covers.', 'Count'], ['337 are catalogued in the sheet, each with the titles found in it.', 'Count'], ['A book already listed only gets the photo.', 'Rule'], ['Children\'s books are left out, and duplicates merged.', 'Rule']], i: [],
+    c: [[20261108, 'These pics need to be mapped to actual book titles.', 'The project\'s first instruction'], [20261108, 'If its an existing book in the above URL. Just add the photo.', ''], [20261108, '', 'Covers added to the page, own photos first']] },
+  fix: { n: 'Fixing covers', sub: 'a 14-point list', s: 'photo', x: 2, y: 1, f: ['shots'], t: [[20261109, 1], [20261109, 3]], l: B,
+    p: [['Covers had gone on the wrong books, such as The Plague, The Sun Also Rises and Metamagical Themas.', 'Done'], ['Two titles were misread from the photos: Chigurida Kanasu and Samskara.', 'Done'], ['Screenshots of library checkouts were taken off the page.', 'Done']], i: [],
+    c: [[20261109, '', 'Vishwas sent a list of 14 fixes: covers, titles and shelves'], [20261109, '', 'All fourteen fixed on the page']] },
+  stock: { n: 'Stock covers', sub: 'when there is no photo', s: 'photo', x: 3, y: 1, f: ['fix'], t: [[20261110, 1], [20261110, 3], [20261110, 4]], l: B,
+    p: [['196 more books got a cover from Open Library, or else Wikipedia.', 'Count'], ['A library checkout gets a stock cover too, not its loan screenshot.', 'Rule'], ['Every stock cover was looked at, and the wrong ones thrown out.', 'Checked'], ['Covers on the Books page: 322 of 386 books.', 'Count']], i: [],
+    c: [[20261110, 'If the photo is not available, its ok to use a stock photo from the internet.', ''], [20261110, 'If the picture is a library checkout, you can switch that to a stock image too', ''], [20261110, '', 'Fetched slowly, one request every few seconds, then checked by eye on contact sheets']] },
+
+  split: { n: 'Three shelves', sub: 'Influential, Read, On the Shelf', s: 'tier', x: 1, y: 1, t: [[20261108, 1], [20261108, 3]], l: B,
+    p: [['Influential: 121 books. Read but less formative: 110. Not yet read: 155.', 'Count'], ['A book new to the catalog is not influential unless Vishwas says so.', 'Rule']], i: [['Influential', '#influential-books'], ['Read', '#read-but-not-that-influential']],
+    c: [[20261108, 'If its a different book, by default assume that its not influential but follow the same format.', ''], [20261108, '', 'The catalog split into three groups']] },
+  critic: { n: 'The critics\' take', sub: 'for books not yet read', s: 'tier', x: 2, y: 1, f: ['split'], t: [[20261108, 1], [20261108, 3]], l: B,
+    p: [['A book Vishwas hasn\'t read gets what critics said of it, and no takeaways of his.', 'Rule']], i: [],
+    c: [[20261108, 'If I have not read the book, I just need the critics take, not my takes.', '']] },
+  retier: { n: 'Moving books', sub: 'read now, or more formative', s: 'tier', x: 1, y: 2, f: ['split'], t: [[20261109, 1], [20261109, 3]], l: B,
+    p: [['Outlive, India After Gandhi and The Anarchy moved up to Influential.', 'Done'], ['Muria moved down out of Influential.', 'Done'], ['Out of My Mind, A Walk in the Park and three karate books are now marked read.', 'Done']], i: [],
+    c: [[20261109, '', 'Part of the 14-point list'], [20261109, '', 'Re-tiered on the page']] },
+  reich: { n: 'Is Reich there?', sub: 'Who We Are and How We Got Here', s: 'tier', x: 2, y: 2, f: ['retier'], t: [[20261110.2, 1], [20261110.2, 4]], l: B,
+    p: [['It was there all along, under a slightly different title.', 'Checked']], i: [],
+    c: [[20261110.2, 'How come “who we are and where we came from” by Reich is missing', ''], [20261110.2, 'Ok its there', 'Found under its real title']] },
+  garden: { n: 'A personal knowledge garden', sub: 'the site\'s own description', s: 'tier', x: 3, y: 2, t: [[20261110, 1], [20261110, 3], [20261110, 4]], l: B,
+    p: [['ettuge now describes itself as a personal knowledge garden, not as a Kannada linguistics site.', 'Done'], ['A shared link kept the old text until an old deploy was replaced.', 'Checked']], i: [],
+    c: [[20261110, 'Can we fix the description of the ettuge website?', ''], [20261110, 'When I share the link I still see the old description', 'A stale build had gone live; a fresh one fixed it']] },
+  notes: { n: 'Takeaways keep coming', sub: 'Outlive, Why We Sleep, Story of Proof', s: 'tier', x: 1, y: 3, f: ['retier'], t: [[20261113, 3]], l: B,
+    p: [['Outlive gained My Takeaways and a chapter weighing it against the papers.', 'Done'], ['Why We Sleep gained further takeaways and critical notes.', 'Done'], ['Added after the catalog work, as books were read more closely.', 'Done']], i: [],
+    c: [[20261113, '', 'Outlive'], [20261116, '', 'Why We Sleep'], [20261201, '', 'The Story of Proof linked both ways with the influential shelf']] },
+
+  tcat: { n: 'A Technical catalog', sub: 'textbooks apart from Books', s: 'tech', x: 1, y: 1, t: [[20261108, 1], [20261108, 3]], l: TE,
+    p: [['201 textbooks, in six subjects and 33 subsections.', 'Count'], ['Textbooks have no read status.', 'Rule'], ['Format marks: 📕 physical, 💾 PDF, 🌐 free online.', 'Done']], i: [['Mathematics', '#mathematics'], ['Computer Science', '#computer-science'], ['AI and Machine Learning', '#ai-and-machine-learning']],
+    c: [[20261108, 'Text books need a separate catalog, just like Books. Call it "Technical"', ''], [20261108, '', 'Published as a page under Books']] },
+  tpdf: { n: 'Books from Drive and the laptop', sub: 'PDFs nobody had listed', s: 'tech', x: 2, y: 1, f: ['tcat'], t: [[20261110, 1], [20261110, 3]], l: TE,
+    p: [['Seven Drive books, among them Spivak, Yanofsky and Barendregt.', 'Done'], ['Nine more from Downloads and Desktop, and 14 from iCloud and Apple Books.', 'Done']], i: [],
+    c: [[20261110, 'Update the newly added books in the books folder', ''], [20261110, '', 'The seven Drive PDF books'], [20261110, 'My laptop is now on.', 'Then the local and iCloud finds']] },
+  h5i: { n: 'MiniLean4', sub: 'a free online book', s: 'tech', x: 3, y: 1, f: ['tcat'], t: [[20261110.2, 1], [20261110.2, 3]], l: TE,
+    p: [['An interactive book that builds a small Lean-style prover from scratch.', 'Done']], i: [['Programming Languages', '#programming-languages-and-type-theory']],
+    c: [[20261110.2, 'Could you add an entry for https://learn.h5i.dev/', 'Listed with the 🌐 mark']] },
+  tclaude: { n: 'Gone through with Claude', sub: '🔍 and 🔖', s: 'tech', x: 2, y: 2, f: ['tpdf'], t: [[20261110, 1], [20261111, 3]], l: TE,
+    p: [['🔍 marks books gone through in detail with Claude: 10 of them.', 'Count'], ['🔖 marks books discussed with Claude but not in the collection: 5.', 'Count']], i: [],
+    c: [[20261110, '', 'Category Theory in Context, Introduction to Algorithms and more marked'], [20261111, '', 'Discussed books added, such as Analysis I']] },
+
+  ppage: { n: 'A Papers page', sub: 'top-down, like Technical', s: 'paper', x: 1, y: 1, t: [[20261110, 1], [20261110, 3]], l: PA,
+    p: [['333 papers, sorted into the same subjects as Technical.', 'Count'], ['Each gives its authors, where it appeared, and a line on what it does.', 'Done']], i: [['Mathematics', '#mathematics'], ['Computer Science', '#computer-science'], ['AI and Machine Learning', '#ai-and-machine-learning']],
+    c: [[20261110, 'For papers, can we have a top down view similar to books, parallel to technical on the website', ''], [20261110, '', 'First built from the papers in Drive']] },
+  pfound: { n: 'Papers from everywhere', sub: 'laptop, iCloud, Drive', s: 'paper', x: 2, y: 1, f: ['ppage'], t: [[20261110, 3]], l: PA,
+    p: [['68 papers from Downloads and Desktop.', 'Count'], ['50 more from iCloud Drive.', 'Count']], i: [],
+    c: [[20261110, '', 'Added with the laptop scan'], [20261110, '', 'Then the iCloud finds']] },
+  pana: { n: 'Analysed with Claude', sub: '🔍', s: 'paper', x: 1, y: 2, f: ['ppage'], t: [[20261110, 1], [20261110, 3], [20261111, 3]], l: PA,
+    p: [['Papers Vishwas went through with Claude in other chats and this project.', 'Done'], ['They link to the published version, and may not be in Drive.', 'Rule'], ['62 papers carry 🔍.', 'Count']], i: [],
+    c: [[20261110, 'What about all the papers I’ve asked you for analysis?', ''], [20261110, '', 'Health and nutrition, RLM, inference serving, category theory, transformers'], [20261111, '', 'Math, complexity and formalization']] },
+  pcite: { n: 'Cited in my notes', sub: '📝', s: 'paper', x: 2, y: 2, f: ['pana'], t: [[20261111, 1], [20261111, 3], [20261111, 4]], l: PA,
+    p: [['32 arXiv papers that ettuge\'s own write-ups cite; 37 papers carry 📝 now.', 'Count'], ['Each links back to the write-up that discusses it.', 'Done'], ['Checked on the live page the same night.', 'Checked']], i: [['Lean and AI Formalization', 'FP/lean-ai-formalization'], ['Decision Points as Effects', 'FP/decision-points-as-effects']],
+    c: [[20261111, '', 'Lean, tabular models, LLM reasoning and Kannada language resources'], [20261111, '', 'Live after the merge']] },
+
+  sheet: { n: 'The master sheet', sub: 'books_review_updated.xlsx', s: 'drive', x: 1, y: 1, t: [[20261108, 2], [20261110, 1], [20261111, 2]], l: '',
+    p: [['Tabs for Books, Technical, Papers, Photos and Notes.', 'Done'], ['The project\'s working notes went into it, and were then deleted.', 'Done']], i: [],
+    c: [[20261108, '', 'Kept in Drive as the source of truth'], [20261110, 'Now update the books sheet on google drive.', 'Synced from the site'], [20261111, '', 'Papers tab rebuilt with all 323 papers then on the page']] },
+  tree: { n: 'Drive like Technical', sub: 'folders by subject', s: 'drive', x: 2, y: 1, t: [[20261110, 1], [20261110, 2]], l: TE,
+    p: [['Book PDFs filed under subject folders that match the Technical page.', 'Done'], ['Papers under Papers, in the same tree.', 'Done'], ['53 books and 125 papers moved.', 'Count']], i: [],
+    c: [[20261110, 'Can the books folder be organized to have the same structure shown from the “technical” page?', ''], [20261110, 'Yes for the papers', '']] },
+  scan: { n: 'Downloads, Desktop, iCloud', sub: 'books and papers, nothing personal', s: 'drive', x: 2, y: 2, f: ['tree'], t: [[20261110, 1], [20261110, 2]], l: '',
+    p: [['80 files from Downloads and Desktop, and 61 from iCloud and Apple Books.', 'Count'], ['Apple Books copies were copied, not moved.', 'Rule'], ['Tax, bank, medical and ID papers were never opened or moved.', 'Rule'], ['A first filter wrongly held back a Geometric Algebra book; it was loosened.', 'Done']], i: [],
+    c: [[20261110, 'My laptop is now on. Can you also scan my download and desktop directories for downloaded books and pdfs and move them to the google drive/books folder', ''], [20261110, 'Have you looked at icloud drive as well? Make sure that you don\'t take any personally identifiable information', '']] },
+  links: { n: 'Drive links', sub: 'every row points to its file', s: 'drive', x: 1, y: 2, f: ['sheet'], t: [[20261110.2, 1], [20261111, 2]], l: '',
+    p: [['Each row with a copy in Drive links to it.', 'Done'], ['243 of the 323 papers had one when the Papers tab was last rebuilt.', 'Count']], i: [],
+    c: [[20261110.2, 'Also in the spread sheet, you can add a link to the google drive document if its present.', ''], [20261111, '', 'Kept by title when the Papers tab is rebuilt']] }
+};
+const STAGE = ['', 'Asked for', 'In the files', 'On ettuge', 'Checked'], SKIN = ['', 'open', 'ready', 'built', 'proved'];
+const TONE = { Checked: '#1d5b57', Count: '#1d5b57', Rule: '#2f4a9e', Open: '#b3301a', Done: '#5d5850' };
+
+class Page {
+  constructor() { this.state = { level: 1, road: 1, day: 999, playing: false, at: 'shots' }; }
+  setState(v) { Object.assign(this.state, typeof v === 'function' ? v(this.state) : v); if (!this.due) { this.due = true; queueMicrotask(() => { this.due = false; draw(); }); } }
+  values() {
+    const s = this.state, set = v => this.setState(v), V = s.level, road = ROADS[s.road], box = BX[s.at];
+    const level = n => () => { clearTimeout(this.film); set({ level: n, playing: false }); toTop(); }, open = id => () => { set({ at: id }); level(2)(); };
+    const ids = Object.keys(BX).filter(k => BX[k].s === road.id);
+    // The slider moves between the days on which something happened in this stream.
+    const days = [...new Set(ids.flatMap(k => [...BX[k].t, ...BX[k].c].map(x => DAY(x[0]))))].sort((a, b) => a - b), last = days.length - 1, at = Math.max(0, Math.min(last, s.day)), day = days[at];
+    const stage = (b, d) => b.t.reduce((a, t) => DAY(t[0]) <= d ? Math.max(a, t[1]) : a, 0);
+    const list = w => w.length < 2 ? w.join('') : w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1];
+    const moved = g => ids.filter(k => stage(BX[k], day) === g && stage(BX[k], day - 1) < g).map(k => BX[k].n);
+    const said = [...new Set(ids.flatMap(k => BX[k].c.filter(c => DAY(c[0]) === day && c[1]).map(c => c[1])))].map(t => ({ t }));
+    const news = [[1, 'Asked for'], [2, 'In the files'], [3, 'On ettuge'], [4, 'Checked']].map(([g, w]) => [w, moved(g)]).filter(x => x[1].length).map(x => (x[0] + ': ' + list(x[1]) + '.').replace('?.', '?'));
+    const rows = Math.max(...ids.map(k => BX[k].y)), px = b => (b.x - 0.5) * 100 / 3, py = b => (b.y - 0.5) * 100 / rows;
+    const wires = ids.flatMap(k => (BX[k].f || []).map(f => [BX[f], BX[k]])).filter(([a, b]) => stage(a, day) && stage(b, day)).map(([a, b]) => { const m = (px(a) + px(b)) / 2; return { d: 'M' + px(a) + ' ' + py(a) + (a.x === b.x ? ' L' : ' C' + m + ' ' + py(a) + ' ' + m + ' ' + py(b) + ' ') + px(b) + ' ' + py(b), ink: '#857f75' }; });
+    const tick = () => { this.film = setTimeout(() => { const n = this.state.day + 1; if (!this.state.playing || this.state.level !== 1) return this.setState({ playing: false }); this.setState({ day: Math.min(n, last), playing: n < last }); if (n < last) tick(); }, 1900); };
+    const play = () => { clearTimeout(this.film); if (s.playing) return set({ playing: false }); set({ playing: true, day: at >= last ? 0 : at }); tick(); };
+    const span = DAY(20261225) + 1;
+    const label = n => SAY(ids.flatMap(k => [...BX[k].t, ...BX[k].c].map(x => x[0])).sort((a, b) => b % 1 - a % 1).find(d => DAY(d) === n));
+    const crumbs = V === 1 ? [] : [['Streams', false, level(1)], [box.n, true, () => {}]].map(([name, on, go]) => ({ name, on, go }));
+    return {
+      target: frame ? '_top' : '_blank', title: PAGES[V][0] || box.n, strict: PAGES[V][1], foot: NOTES[1], crumbs, l1: V === 1, l2: V === 2, road,
+      roads: ROADS.map((r, i) => { const first = Object.keys(BX).filter(k => BX[k].s === r.id).map(k => BX[k].t[0][0]).sort((a, b) => a - b)[0], z = DAY(first), e = DAY(r.end); return { name: r.name, sub: r.sub, on: i === s.road, ink: i === s.road ? '#2f4a9e' : '#857f75', x: 100 * z / span + '%', w: 100 * Math.max(e - z + 1, 3) / span + '%', when: SAY(first) + ' to ' + SAY(r.end), go: () => { clearTimeout(this.film); set({ road: i, day: 999, playing: false }); } }; }),
+      day: at, dayMax: last, dayText: label(day), setDay: ev => { clearTimeout(this.film); set({ day: +ev.target.value, playing: false }); }, play, playText: s.playing ? 'Pause' : at >= last ? 'Play it back' : 'Play',
+      said, news: news.join(' ') || [...new Set(ids.flatMap(k => BX[k].c.filter(c => DAY(c[0]) === day && c[2]).map(c => BX[k].n + ': ' + c[2] + '.')))].join(' '), wires, mapRows: 'repeat(' + rows + ', minmax(108px, auto))',
+      mapBoxes: ids.slice().sort((p, q) => DAY(BX[p].t[0][0]) - DAY(BX[q].t[0][0])).map(k => { const z = BX[k], g = stage(z, day); return { name: z.n, sub: z.sub, x: z.x, y: z.y, skin: SKIN[g], stage: STAGE[g], ink: g === 4 ? '#1d5b57' : g === 2 ? '#2f4a9e' : '#5d5850', born: g ? 'yes' : 'no', off: !g, go: open(k) }; }),
+      bx: { ink: { proved: '#1d5b57', ready: '#2f4a9e', built: '#111', open: '#857f75' }[SKIN[stage(box, 99999)]], stage: STAGE[stage(box, 99999)], p: box.p.map(p => ({ t: p[0], s: p[1], ink: TONE[p[1]] })), i: box.i.map(i => { const [n, to] = Array.isArray(i) ? i : [i]; return { n, flat: !to, go: null, href: typeof to === 'string' ? SITE + (to[0] === '#' ? box.l.split('#')[0] : '') + to : null }; }), more: box.l ? (box.l.startsWith('http') ? '' : SITE) + box.l : null, c: box.c.map(c => ({ d: SAY(c[0]), q: c[1], k: c[2] })) }
+    };
+  }
+}
+
+
+// A very small renderer. It fills the template below with values() and changes only
+// what differs, so a slider keeps its focus while it is being dragged.
+const HOLE = /\{\{\s*([\w.]+)\s*\}\}/g, WHOLE = /^\s*\{\{\s*([\w.]+)\s*\}\}\s*$/;
+const look = (path, scope) => path.split('.').reduce((v, k) => v == null ? v : v[k], scope);
+const fill = (text, scope) => { const m = text.match(WHOLE); return m ? look(m[1], scope) : text.replace(HOLE, (_, k) => { const v = look(k, scope); return v == null ? '' : v; }); };
+function expand(nodes, scope, out = []) {
+  for (const n of nodes) {
+    const tag = n.nodeType === 1 ? n.localName : '';
+    if (tag === 'sc-if') { if (fill(n.getAttribute('value'), scope)) expand(n.childNodes, scope, out); }
+    else if (tag === 'sc-for') { for (const x of fill(n.getAttribute('list'), scope) || []) expand(n.childNodes, { ...scope, [n.getAttribute('as')]: x }, out); }
+    else if (n.nodeType === 1 || n.nodeType === 3) out.push([n, scope]);
+  }
+  return out;
+}
+function patch(parent, nodes, scope) {
+  expand(nodes, scope).forEach(([n, inner], i) => {
+    let el = parent.childNodes[i];
+    while (el && el.from !== n && [...parent.childNodes].slice(i + 1).some(x => x.from === n)) { el.remove(); el = parent.childNodes[i]; }
+    if (!el || el.from !== n) { const made = n.cloneNode(false); made.from = n; parent.insertBefore(made, el || null); el = made; }
+    if (n.nodeType === 3) { const t = String(fill(n.data, inner) ?? ''); if (el.data !== t) el.data = t; return; }
+    for (const { name, value } of n.attributes) {
+      if (!value.includes('{{')) continue;
+      const v = fill(value, inner);
+      if (name.startsWith('on')) { el.removeAttribute(name); el[name === 'onchange' ? 'oninput' : name] = v; }
+      else if (name === 'value') continue;
+      else if (v == null || (v === false && !name.startsWith('aria-'))) el.removeAttribute(name);
+      else if (el.getAttribute(name) !== String(v)) el.setAttribute(name, v);
+    }
+    const value = n.getAttribute('value');
+    if (value) { const v = String(fill(value, inner)); if (el.value !== v) el.value = v; }
+    patch(el, n.childNodes, inner);
+  });
+  const want = expand(nodes, scope).length;
+  while (parent.childNodes.length > want) parent.lastChild.remove();
+}
+const root = document.getElementById('page'), source = document.getElementById('template').content, page = new Page();
+const draw = () => patch(root, source.childNodes, page.values());
+// Inside the Books page this file sits in a frame, which is kept as tall as its content.
+const frame = window.frameElement;
+const toTop = () => setTimeout(() => { if (!frame) scrollTo(0, 0); else if (frame.getBoundingClientRect().top < 0) frame.scrollIntoView({ block: 'start' }); }, 30);
+if (frame) new ResizeObserver(() => { frame.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 'px'; }).observe(document.body);
+draw();
+</script>
+</body>
+</html>

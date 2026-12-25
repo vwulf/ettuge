@@ -194,6 +194,7 @@ jobs:
           mkdir -p docs/Books/read docs/Books/covers
           cp src/main/md/Books/read/*.md docs/Books/read/ 2>/dev/null || true
           cp src/main/md/Books/covers/*.jpg docs/Books/covers/ 2>/dev/null || true
+          cp src/main/md/Books/*.html docs/Books/ 2>/dev/null || true
 
       - name: Copy FP content into docs/FP/
         run: |
