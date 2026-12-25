@@ -47,12 +47,14 @@ def nodeValue (T : E → Array (NodeOf A)) (i : ℕ) (e : E) : A := (T e)[i]!.va
 
 /-- The tape `T e` has the same shape for every `e`, its values are differentiable
 at `e₀`, its first `L` nodes are the leaves, and every other node's VJP at `e₀` is
-the transpose of its derivative. -/
+the transpose of its derivative, or the node reads nothing and is a constant. -/
 structure Tracked (T : E → Array (NodeOf A)) (e₀ : E) (L : ℕ) : Prop where
   size : ∀ e, (T e).size = (T e₀).size
   smooth : ∀ i < (T e₀).size, Smooth (nodeValue T i) e₀ (Buffer.size (nodeValue T i e₀))
   leaves : L ≤ (T e₀).size
-  leaf : ∀ i < (T e₀).size, (T e₀)[i]!.parents = #[] ↔ i < L
+  leaf : ∀ i < L, (T e₀)[i]!.parents = #[]
+  const : ∀ i < (T e₀).size, L ≤ i → (T e₀)[i]!.parents = #[] →
+    ∀ g : A, pair (Buffer.size (nodeValue T i e₀)) g (dd (nodeValue T i) e₀) = 0
   earlier : ∀ i < (T e₀).size, ∀ x ∈ (T e₀)[i]!.parents, x < i
   fits : ∀ i < (T e₀).size, ∀ g, Buffer.size g = Buffer.size (nodeValue T i e₀) →
     ∀ x ∈ (T e₀)[i]!.parents.toList.zip ((T e₀)[i]!.vjp g).toList,
@@ -88,11 +90,12 @@ theorem get!_push (t : Array (NodeOf A)) (nd : NodeOf A) {i : ℕ} (h : i ≤ t.
   · rw [getElem!_pos t i (by assumption)]
   · rfl
 
-/-- Recording a node: a leaf while there are only leaves, or an operation whose VJP is
-the transpose of its derivative. -/
+/-- Recording a node: a leaf while there are only leaves, an operation whose VJP is
+the transpose of its derivative, or a constant. -/
 theorem Tracked.push (hT : Tracked T e₀ L) (nd : E → NodeOf A) {m L' : ℕ}
     (hs : Smooth (fun e => (nd e).value) e₀ m) (hL : L' ≤ (T e₀).size + 1)
-    (hl : ∀ i < (T e₀).size, i < L ↔ i < L') (hl' : (nd e₀).parents = #[] ↔ (T e₀).size < L')
+    (hl : ∀ i < (T e₀).size, i < L ↔ i < L') (hl' : (T e₀).size < L' → (nd e₀).parents = #[])
+    (hc : L' ≤ (T e₀).size → (nd e₀).parents = #[] → ∀ g : A, pair m g (dd (fun e => (nd e).value) e₀) = 0)
     (hp : ∀ x ∈ (nd e₀).parents, x < (T e₀).size)
     (hv : ∀ g, Buffer.size g = m →
       (∀ x ∈ (nd e₀).parents.toList.zip ((nd e₀).vjp g).toList,
@@ -128,14 +131,20 @@ theorem Tracked.push (hT : Tracked T e₀ L) (nd : E → NodeOf A) {m L' : ℕ}
     · exact h ▸ h2
   have hzip : ∀ {ps : Array ℕ} {gs : Array A}, ∀ x ∈ ps.toList.zip gs.toList, x.1 ∈ ps := fun x hx =>
     Array.mem_toList_iff.mp (List.of_mem_zip hx).1
-  refine ⟨⟨fun e => by simp [hT.size e], ?_, by simpa using hL, ?_, ?_, ?_, ?_⟩,
+  refine ⟨⟨fun e => by simp [hT.size e], ?_, by simpa using hL, fun i hi => ?_, ?_, ?_, ?_, ?_⟩,
     ⟨by simp, hold⟩, ⟨by simp, hnew, hs⟩⟩
   · refine cases (fun i hi => ?_) ?_
     · rw [hold i hi]; exact hT.smooth i hi
     · rw [hnew, hs.size]; exact hs
+  · by_cases h : i < (T e₀).size
+    · rw [hg i h]; exact hT.leaf i ((hl i h).mpr hi)
+    · have : i = (T e₀).size := by omega
+      subst this
+      rw [hg']; exact hl' hi
   · refine cases (fun i hi => ?_) ?_
-    · rw [hg i hi, hT.leaf i hi, hl i hi]
-    · rw [hg', hl']
+    · rw [hg i hi, hold i hi]
+      exact fun h => hT.const i hi (by have := hl i hi; omega)
+    · rw [hg', hnew, hs.size]; exact hc
   · refine cases (fun i hi => ?_) ?_
     · rw [hg i hi]; exact hT.earlier i hi
     · rw [hg']; exact hp
@@ -203,7 +212,8 @@ theorem gives₂ {s : List ℕ} (hT : Tracked T e₀ L) {a b k p q : ℕ} {X Y Z
       pair k g (dd Z e₀) = pair p (u e₀ g) (dd X e₀) + pair q (v e₀ g) (dd Y e₀)) :
     Gives m T e₀ L Z k := by
   obtain ⟨h1, h2, h3⟩ := hT.push (L' := L) (fun e => ⟨Z e, #[a, b], fun g => #[u e g, v e g]⟩) hZ
-    (Nat.le_succ_of_le hT.leaves) (fun _ _ => Iff.rfl) (by simpa using hT.leaves)
+    (Nat.le_succ_of_le hT.leaves) (fun _ _ => Iff.rfl)
+    (fun h => absurd h (not_lt.mpr hT.leaves)) (by simp)
     (by have := ha.lt; have := hb.lt; simp; omega)
     (fun g hg => ⟨by simp [ha.value, hb.value, ha.smooth.size, hb.smooth.size, hu g hg, hv g hg], fun _ => by
       rw [h g hg]
@@ -220,7 +230,8 @@ theorem gives₁ {s : List ℕ} (hT : Tracked T e₀ L) {a k p : ℕ} {X Z : E �
     (h : ∀ g, Buffer.size g = k → pair k g (dd Z e₀) = pair p (u e₀ g) (dd X e₀)) :
     Gives m T e₀ L Z k := by
   obtain ⟨h1, h2, h3⟩ := hT.push (L' := L) (fun e => ⟨Z e, #[a], fun g => #[u e g]⟩) hZ
-    (Nat.le_succ_of_le hT.leaves) (fun _ _ => Iff.rfl) (by simpa using hT.leaves)
+    (Nat.le_succ_of_le hT.leaves) (fun _ _ => Iff.rfl)
+    (fun h => absurd h (not_lt.mpr hT.leaves)) (by simp)
     (by have := ha.lt; simp; omega)
     (fun g hg => ⟨by simp [ha.value, ha.smooth.size, hu g hg], fun _ => by
       rw [h g hg]
@@ -228,6 +239,43 @@ theorem gives₁ {s : List ℕ} (hT : Tracked T e₀ L) {a k p : ℕ} {X Z : E �
         ha.value, ha.smooth.size]
       exact (add_zero _).symm⟩)
   exact ⟨⟨(T e₀).size⟩, _, fun e => by rw [hm e, ← hT.size e]; rfl, h1, h2, h3, by simp⟩
+
+/-- An operation with three inputs. -/
+theorem gives₃ {s : List ℕ} (hT : Tracked T e₀ L) {a b c k p q r : ℕ} {X Y W Z : E → A} (ha : Reads T e₀ a X p)
+    (hb : Reads T e₀ b Y q) (hc : Reads T e₀ c W r) {m : E → TapeOf A (Var s)} (u v w : E → A → A)
+    (hm : ∀ e, (m e).run (T e) =
+      (record (Z e) #[a, b, c] fun g => #[u e g, v e g, w e g] : TapeOf A (Var s)).run (T e))
+    (hZ : Smooth Z e₀ k) (hu : ∀ g, Buffer.size g = k → Buffer.size (u e₀ g) = p)
+    (hv : ∀ g, Buffer.size g = k → Buffer.size (v e₀ g) = q)
+    (hw : ∀ g, Buffer.size g = k → Buffer.size (w e₀ g) = r)
+    (h : ∀ g, Buffer.size g = k → pair k g (dd Z e₀) =
+      pair p (u e₀ g) (dd X e₀) + (pair q (v e₀ g) (dd Y e₀) + pair r (w e₀ g) (dd W e₀))) :
+    Gives m T e₀ L Z k := by
+  obtain ⟨h1, h2, h3⟩ := hT.push (L' := L) (fun e => ⟨Z e, #[a, b, c], fun g => #[u e g, v e g, w e g]⟩) hZ
+    (Nat.le_succ_of_le hT.leaves) (fun _ _ => Iff.rfl)
+    (fun h => absurd h (not_lt.mpr hT.leaves)) (by simp)
+    (by have := ha.lt; have := hb.lt; have := hc.lt; simp; omega)
+    (fun g hg => ⟨by simp [ha.value, hb.value, hc.value, ha.smooth.size, hb.smooth.size, hc.smooth.size,
+      hu g hg, hv g hg, hw g hg], fun _ => by
+      rw [h g hg]
+      simp only [List.zip_cons_cons, List.map_cons, List.zip_nil_right, List.map_nil, total,
+        ha.value, hb.value, hc.value, ha.smooth.size, hb.smooth.size, hc.smooth.size]
+      exact congrArg _ (congrArg _ (add_zero _).symm)⟩)
+  exact ⟨⟨(T e₀).size⟩, _, fun e => by rw [hm e, ← hT.size e]; rfl, h1, h2, h3, by simp⟩
+
+theorem smooth_const (c : A) : Smooth (fun _ : E => c) e₀ (Buffer.size c) :=
+  ⟨fun _ => rfl, fun _ _ => differentiableAt_const _⟩
+
+theorem pair_const (c g : A) (m : ℕ) : pair m g (dd (fun _ : E => c) e₀) = 0 :=
+  sum_eq_zero fun j _ => by rw [dd, fderiv_const_apply, smul_zero]
+
+/-- A constant: it reads nothing, and no gradient is asked of it. -/
+theorem gives_const {s : List ℕ} (hT : Tracked T e₀ L) (c : A) (f : A → Array A) :
+    Gives (fun _ => (record c #[] f : TapeOf A (Var s))) T e₀ L (fun _ => c) (Buffer.size c) := by
+  obtain ⟨h1, h2, h3⟩ := hT.push (L' := L) (fun _ => ⟨c, #[], f⟩) (smooth_const c)
+    (Nat.le_succ_of_le hT.leaves) (fun _ _ => Iff.rfl)
+    (fun _ => rfl) (fun _ _ g => pair_const c g _) (by simp) (fun _ _ => ⟨by simp, by simp⟩)
+  exact ⟨⟨(T e₀).size⟩, _, fun e => by rw [← hT.size e]; rfl, h1, h2, h3, by simp⟩
 
 /-! ## The operations of the block -/
 
@@ -406,14 +454,27 @@ theorem backward_tracked (hT : Tracked T e₀ L) {Z : E → A} {v : ℕ} (hv : R
     · refine sum_congr rfl fun i hi => ?_
       have hi := mem_range.mp hi
       have : isLeaf (T e₀) i = true := by
-        rw [isLeaf, (hT.leaf i (hi.trans_le hT.leaves)).mpr hi]; rfl
+        rw [isLeaf, hT.leaf i hi]; rfl
       rw [this]; rfl
     · intro i hi
       have hi := mem_range.mp hi
-      have : isLeaf (T e₀) (L + i) = false := by
-        rw [isLeaf, Bool.eq_false_iff, ne_eq, Array.isEmpty_iff, hT.leaf (L + i) (by omega)]
-        omega
-      rw [this]; rfl
+      split
+      · next h => exact hT.const (L + i) (by omega) (by omega) (Array.isEmpty_iff.mp h) _
+      · rfl
+
+/-- The empty tape. -/
+theorem tracked_empty : Tracked (fun _ : E => (#[] : Array (NodeOf A))) e₀ 0 :=
+  ⟨fun _ => rfl, fun i hi => absurd hi (Nat.not_lt_zero i), le_rfl, fun i hi => absurd hi (Nat.not_lt_zero i),
+    fun i hi => absurd hi (Nat.not_lt_zero i), fun i hi => absurd hi (Nat.not_lt_zero i),
+    fun i hi => absurd hi (Nat.not_lt_zero i), fun i hi => absurd hi (Nat.not_lt_zero i)⟩
+
+/-- Recording one more leaf. -/
+theorem Tracked.leaf_step (hT : Tracked T e₀ L) (hL : (T e₀).size = L) {X : E → A} {m : ℕ}
+    (hX : Smooth X e₀ m) :
+    Tracked (fun e => (T e).push (leafNode (X e))) e₀ (L + 1) ∧ Ext T (fun e => (T e).push (leafNode (X e))) e₀ ∧
+      Reads (fun e => (T e).push (leafNode (X e))) e₀ (T e₀).size X m :=
+  hT.push (fun e => leafNode (X e)) hX (by omega) (fun i hi => by omega) (fun _ => rfl)
+    (fun h => by omega) (by simp [leafNode]) fun g _ => ⟨by simp [leafNode], by simp [leafNode]⟩
 
 /-- **The gradient that training uses is the derivative of the loss.** Let the block's
 seven parameter tensors depend differentiably on `e`. Then the loss that
@@ -434,27 +495,16 @@ theorem lossAndGrad_hasFDerivAt (blk : E → BlockT (Buf A) d k h) (scale : ℝ)
         pair d g.b₂.data (dd (fun e => (blk e).b₂.data) e₀)) e₀ := by
   intro g
   -- the eight leaves
-  have start : Tracked (fun _ : E => (#[] : Array (NodeOf A))) e₀ 0 :=
-    ⟨fun _ => rfl, fun i hi => absurd hi (Nat.not_lt_zero i), le_rfl, fun i hi => absurd hi (Nat.not_lt_zero i),
-      fun i hi => absurd hi (Nat.not_lt_zero i), fun i hi => absurd hi (Nat.not_lt_zero i),
-      fun i hi => absurd hi (Nat.not_lt_zero i)⟩
-  have leaf_step : ∀ {T : E → Array (NodeOf A)} {L : ℕ}, Tracked T e₀ L → (T e₀).size = L →
-      ∀ {X : E → A} {m : ℕ}, Smooth X e₀ m →
-        Tracked (fun e => (T e).push (leafNode (X e))) e₀ (L + 1) ∧ Ext T (fun e => (T e).push (leafNode (X e))) e₀ ∧
-          Reads (fun e => (T e).push (leafNode (X e))) e₀ (T e₀).size X m := by
-    intro T L hT hL X m hX
-    exact hT.push (fun e => leafNode (X e)) hX (by omega) (fun i hi => by omega)
-      (by simp only [leafNode, true_iff]; omega) (by simp [leafNode]) fun g _ => ⟨by simp [leafNode], by simp [leafNode]⟩
-  obtain ⟨t₁, x₁, r₁⟩ := leaf_step start rfl hb.wq
-  obtain ⟨t₂, x₂, r₂⟩ := leaf_step t₁ rfl hb.wk
-  obtain ⟨t₃, x₃, r₃⟩ := leaf_step t₂ rfl hb.wv
-  obtain ⟨t₄, x₄, r₄⟩ := leaf_step t₃ rfl hb.w₁
-  obtain ⟨t₅, x₅, r₅⟩ := leaf_step t₄ rfl hb.b₁
-  obtain ⟨t₆, x₆, r₆⟩ := leaf_step t₅ rfl hb.w₂
-  obtain ⟨t₇, x₇, r₇⟩ := leaf_step t₆ rfl hb.b₂
+  obtain ⟨t₁, x₁, r₁⟩ := tracked_empty.leaf_step rfl hb.wq
+  obtain ⟨t₂, x₂, r₂⟩ := t₁.leaf_step rfl hb.wk
+  obtain ⟨t₃, x₃, r₃⟩ := t₂.leaf_step rfl hb.wv
+  obtain ⟨t₄, x₄, r₄⟩ := t₃.leaf_step rfl hb.w₁
+  obtain ⟨t₅, x₅, r₅⟩ := t₄.leaf_step rfl hb.b₁
+  obtain ⟨t₆, x₆, r₆⟩ := t₅.leaf_step rfl hb.w₂
+  obtain ⟨t₇, x₇, r₇⟩ := t₆.leaf_step rfl hb.b₂
   have hxs : Smooth (fun _ : E => xs.data) e₀ (n * d) :=
     ⟨fun _ => hx, fun j _ => differentiableAt_const _⟩
-  obtain ⟨t₈, x₈, r₈⟩ := leaf_step t₇ rfl hxs
+  obtain ⟨t₈, x₈, r₈⟩ := t₇.leaf_step rfl hxs
   have q₇ := r₇.ext x₈
   have q₆ := (r₆.ext x₇).ext x₈
   have q₅ := ((r₅.ext x₆).ext x₇).ext x₈
@@ -486,15 +536,13 @@ theorem lossAndGrad_hasFDerivAt (blk : E → BlockT (Buf A) d k h) (scale : ℝ)
   have f := f₁.trans f₂
   have hval : ∀ {i m : ℕ} {X : E → A}, Reads _ e₀ i X m → nodeValue T₂ i = X ∧ Smooth X e₀ m :=
     fun r => ⟨(r.ext f).value, r.smooth⟩
-  have hconst : ∀ g : A, pair (n * d) g (dd (fun _ : E => xs.data) e₀) = 0 := fun g =>
-    sum_eq_zero fun j _ => by rw [dd, fderiv_const_apply, smul_zero]
   rw [hg]
   simp only [sum_range_succ, sum_range_zero, zero_add]
   have v₀ := (hval q₁).1; have v₁ := (hval q₂).1; have v₂ := (hval q₃).1; have v₃ := (hval q₄).1
   have v₄ := (hval q₅).1; have v₅ := (hval q₆).1; have v₆ := (hval q₇).1; have v₇ := (hval r₈).1
   simp only [List.size_toArray, List.length_nil, Array.size_push, Nat.zero_add, Nat.reduceAdd] at v₀ v₁ v₂ v₃ v₄ v₅ v₆ v₇
   rw [v₀, v₁, v₂, v₃, v₄, v₅, v₆, v₇, hb.wq.size, hb.wk.size, hb.wv.size, hb.w₁.size, hb.b₁.size, hb.w₂.size,
-    hb.b₂.size, hx, hconst, add_zero]
+    hb.b₂.size, hx, pair_const, add_zero]
 
 /-! ## Along a line -/
 

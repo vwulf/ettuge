@@ -32,6 +32,8 @@ Core Lean only.
 namespace LMProof.CacheExact
 
 open LMProof.Model LMProof.Decode
+open ProofFormer (Buffer)
+open ProofFormer.Buffer (tabulate ofFn sumTo at! addAt)
 
 /-! ## Loops -/
 
@@ -98,9 +100,8 @@ theorem forIn_congr {α β : Type} {l : List α} {b : β} {f g : α → β → I
 
 /-! ## Tables: what a double loop of pushes writes -/
 
-/-- The rows `r < n` of `f`, `o` entries each. -/
-def tab (n o : Nat) (f : Nat → Nat → Float) : FloatArray :=
-  ⟨((List.range n).flatMap fun r => (List.range o).map (f r)).toArray⟩
+/-- The kernels read their arrays through `Buffer.at!`. -/
+theorem at_eq (a : FloatArray) (i : Nat) : at! a i = a[i]! := (get!_eq a i).symm
 
 theorem push_foldl (g : Nat → Float) (l : List Nat) (a : FloatArray) :
     l.foldl (fun b c => b.push (g c)) a = ⟨a.data ++ (l.map g).toArray⟩ := by
@@ -112,25 +113,8 @@ theorem push_foldl (g : Nat → Float) (l : List Nat) (a : FloatArray) :
     show a.data.push (g x) ++ _ = _
     simp
 
-theorem tab_foldl (n o : Nat) (f : Nat → Nat → Float) (c : Nat) :
-    (List.range n).foldl (fun b r => (List.range o).foldl (fun b c => b.push (f r c)) b)
-      (FloatArray.emptyWithCapacity c) = tab n o f := by
-  have go : ∀ (l : List Nat) (a : FloatArray),
-      l.foldl (fun b r => (List.range o).foldl (fun b c => b.push (f r c)) b) a =
-        ⟨a.data ++ (l.flatMap fun r => (List.range o).map (f r)).toArray⟩ := by
-    intro l
-    induction l with
-    | nil => intro a; simp
-    | cons x l ih => intro a; rw [List.foldl_cons, push_foldl, ih]; simp
-  rw [go]
-  show FloatArray.mk (#[] ++ _) = _
-  simp [tab]
-
-theorem size_tab (n o : Nat) (f : Nat → Nat → Float) : (tab n o f).data.size = n * o := by
-  simp only [tab, List.size_toArray, List.length_flatMap, List.length_map, List.length_range]
-  induction n with
-  | zero => simp
-  | succ n ih => rw [List.range_succ, List.map_append, List.sum_append, ih]; simp [Nat.succ_mul]
+theorem size_tab (n o : Nat) (f : Nat → Nat → Float) : (tabulate n o f : FloatArray).data.size = n * o :=
+  Buffer.size_tabulate (A := FloatArray) n o f
 
 theorem idx_lt {n o r c : Nat} (hr : r < n) (hc : c < o) : r * o + c < n * o :=
   calc r * o + c < r * o + o := by omega
@@ -138,25 +122,21 @@ theorem idx_lt {n o r c : Nat} (hr : r < n) (hc : c < o) : r * o + c < n * o :=
     _ ≤ n * o := Nat.mul_le_mul_right o hr
 
 theorem get_tab (n o : Nat) (f : Nat → Nat → Float) {r c : Nat} (hr : r < n) (hc : c < o) :
-    (tab n o f)[r * o + c]! = f r c := by
+    (tabulate n o f : FloatArray)[r * o + c]! = f r c :=
+  (at_eq _ _).symm.trans (Buffer.at_tabulate (A := FloatArray) f hr hc)
+
+/-- A table of one row. -/
+theorem get_one (o : Nat) (f : Nat → Nat → Float) {c : Nat} (hc : c < o) :
+    (tabulate 1 o f : FloatArray)[c]! = f 0 c := by
+  simpa only [Nat.zero_mul, Nat.zero_add] using get_tab 1 o f Nat.zero_lt_one hc
+
+theorem get_fn (n : Nat) (f : Nat → Float) {i : Nat} (h : i < n) : (ofFn n f : FloatArray)[i]! = f i :=
+  (at_eq _ _).symm.trans (Buffer.at_ofFn (A := FloatArray) n f h)
+
+theorem sumTo_congr {n : Nat} {f g : Nat → Float} (h : ∀ i < n, f i = g i) : sumTo n f = sumTo n g := by
   induction n with
-  | zero => omega
-  | succ n ih =>
-    have hlen : ((List.range n).flatMap fun r => (List.range o).map (f r)).length = n * o := by
-      simpa [tab] using size_tab n o f
-    rw [get!_eq]
-    simp only [tab, List.range_succ, List.flatMap_append, List.getElem!_toArray]
-    by_cases h : r < n
-    · have hi := idx_lt h hc
-      rw [getElem!_pos _ _ (by simp only [List.length_append]; omega), List.getElem_append_left (by omega)]
-      have := ih h
-      rw [get!_eq] at this
-      simp only [tab, List.getElem!_toArray] at this
-      rwa [getElem!_pos _ _ (by omega)] at this
-    · have : r = n := by omega
-      subst this
-      rw [getElem!_pos _ _ (by simp [hlen]; omega), List.getElem_append_right (by omega)]
-      simp [hlen]
+  | zero => simp
+  | succ n ih => rw [Buffer.sumTo_succ, Buffer.sumTo_succ, h n (by omega), ih fun i hi => h i (by omega)]
 
 /-- Every index of an `n × w` array is that of an entry in a row. -/
 theorem split_idx {n w i : Nat} (h : i < n * w) : i / w < n ∧ i % w < w ∧ i / w * w + i % w = i := by
@@ -169,74 +149,43 @@ theorem split_idx {n w i : Nat} (h : i < n * w) : i / w < n ∧ i % w < w ∧ i 
 
 def Row (w r : Nat) (X y : FloatArray) : Prop := ∀ c < w, X[r * w + c]! = y[c]!
 
-theorem matNT_eq (n o i : Nat) (x w : FloatArray) :
-    matNT n o i x w = tab n o fun r c =>
-      (List.range i).foldl (fun acc l => acc + x[r * i + l]! * w[c * i + l]!) 0.0 := by
-  unfold matNT; loops; exact tab_foldl _ _ _ _
-
 theorem matNT_row {n o i r : Nat} {X x w : FloatArray} (hr : r < n) (h : Row i r X x) :
     Row o r (matNT n o i X w) (matNT 1 o i x w) := by
   intro c hc
-  rw [matNT_eq, matNT_eq, get_tab n o _ hr hc]
-  have := get_tab 1 o (fun r c => (List.range i).foldl (fun acc l => acc + x[r * i + l]! * w[c * i + l]!) 0.0)
-    (Nat.zero_lt_one) hc
-  simp only [Nat.zero_mul, Nat.zero_add] at this
-  rw [this]
-  exact foldl_congr fun l hl b => by rw [h l (List.mem_range.1 hl)]
+  unfold matNT
+  rw [get_tab n o _ hr hc, get_one o _ hc]
+  refine sumTo_congr fun l hl => ?_
+  rw [at_eq, at_eq x, h l hl, Nat.zero_mul, Nat.zero_add]
 
-theorem rmsnorm_eq (eps : Float) (n d : Nat) (X W : FloatArray) :
-    (rmsnormRows eps n d X W).1 = tab n d fun r c =>
-      X[r * d + c]! * (1 / Float.sqrt ((List.range d).foldl (fun s c => s + X[r * d + c]! * X[r * d + c]!) 0.0 /
-        d.toFloat + eps)) * W[c]! := by
-  unfold rmsnormRows; loops
-  rw [← tab_foldl n d _ (n * d)]
-  exact foldl_snd (g := fun (b : FloatArray) r => (List.range d).foldl (fun (b : FloatArray) c => b.push (X[r * d + c]! *
-    (1 / Float.sqrt ((List.range d).foldl (fun s c => s + X[r * d + c]! * X[r * d + c]!) 0.0 /
-      d.toFloat + eps)) * W[c]!)) b) fun _ _ => rfl
+theorem rmsnorm_get (eps : Float) (n d : Nat) (X W : FloatArray) {r c : Nat} (hr : r < n) (hc : c < d) :
+    (rmsnormRows eps n d X W).1[r * d + c]! =
+      X[r * d + c]! * (1 / Float.sqrt (sumTo d (fun c => X[r * d + c]! * X[r * d + c]!) / d.toFloat + eps)) *
+        W[c]! := by
+  unfold rmsnormRows
+  rw [get_tab n d _ hr hc]
+  simp only [at_eq]
+  rw [get_fn _ _ hr]
+  rfl
 
 theorem rmsnorm_row {eps : Float} {n d r : Nat} {X x W : FloatArray} (hr : r < n) (h : Row d r X x) :
     Row d r (rmsnormRows eps n d X W).1 (rmsnormRows eps 1 d x W).1 := by
   intro c hc
-  rw [rmsnorm_eq, rmsnorm_eq, get_tab n d _ hr hc]
-  have := get_tab 1 d (fun r c => x[r * d + c]! * (1 / Float.sqrt ((List.range d).foldl
-    (fun s c => s + x[r * d + c]! * x[r * d + c]!) 0.0 / d.toFloat + eps)) * W[c]!) (Nat.zero_lt_one) hc
+  have := rmsnorm_get eps 1 d x W Nat.zero_lt_one hc
   simp only [Nat.zero_mul, Nat.zero_add] at this
-  rw [this, h c hc, foldl_congr fun l hl b => by rw [h l (List.mem_range.1 hl)]]
-
-theorem embed_eq (d : Nat) (ids : Array Nat) (E : FloatArray) :
-    embedRows d ids E = tab ids.size d fun r c => E[ids[r]! * d + c]! := by
-  unfold embedRows
-  simp only [← Array.forIn_toList]; loops
-  rw [← tab_foldl _ _ _ (ids.size * d)]
-  have : ids.toList = (List.range ids.size).map (ids[·]!) := by
-    apply List.ext_getElem <;> simp +contextual [getElem!_pos]
-  rw [this, List.foldl_map]
+  rw [rmsnorm_get eps n d X W hr hc, this, h c hc, sumTo_congr fun l hl => by rw [h l hl]]
 
 theorem embed_row {d r : Nat} {ids : Array Nat} {E : FloatArray} (hr : r < ids.size) :
     Row d r (embedRows d ids E) (embedRows d #[ids[r]!] E) := by
   intro c hc
-  rw [embed_eq, embed_eq, get_tab _ d _ hr hc]
-  have := get_tab 1 d (fun r' c => E[(#[ids[r]!] : Array Nat)[r']! * d + c]!) (Nat.zero_lt_one) hc
-  simp only [Nat.zero_mul, Nat.zero_add] at this
-  exact this.symm
+  unfold embedRows
+  rw [get_tab _ d _ hr hc]
+  exact (get_one d (fun r' c => at! E ((#[ids[r]!] : Array Nat)[r']! * d + c)) hc).symm
 
-theorem size_matNT (n o i : Nat) (x w : FloatArray) : (matNT n o i x w).data.size = n * o := by
-  rw [matNT_eq, size_tab]
+theorem size_matNT (n o i : Nat) (x w : FloatArray) : (matNT n o i x w).data.size = n * o :=
+  size_tab _ _ _
 
 theorem size_embed (d : Nat) (ids : Array Nat) (E : FloatArray) :
-    (embedRows d ids E).data.size = ids.size * d := by rw [embed_eq, size_tab]
-
-/-- An entrywise loop over the size of `a`. -/
-theorem entries_get (f : Nat → Float) (k n i : Nat) (h : i < n) :
-    ((List.range n).foldl (fun b c => b.push (f c)) (FloatArray.emptyWithCapacity k))[i]! = f i := by
-  rw [push_foldl, get!_eq]
-  show (#[] ++ _)[i]! = _
-  rw [getElem!_pos _ _ (by simpa using h)]
-  simp
-
-theorem entries_size (f : Nat → Float) (k n : Nat) :
-    ((List.range n).foldl (fun b c => b.push (f c)) (FloatArray.emptyWithCapacity k)).data.size = n := by
-  rw [push_foldl]; show (#[] ++ _).size = _; simp
+    (embedRows d ids E).data.size = ids.size * d := size_tab _ _ _
 
 theorem addArr_get (a b : FloatArray) (i : Nat) (h : i < a.data.size) :
     (ProofFormer.AD.addArr a b)[i]! = ProofFormer.Flat.at! a i + ProofFormer.Flat.at! b i :=
@@ -247,10 +196,11 @@ theorem size_addArr (a b : FloatArray) : (ProofFormer.AD.addArr a b).data.size =
 
 theorem swiglu_get (a b : FloatArray) (i : Nat) (h : i < a.data.size) :
     (swigluArr a b)[i]! = a[i]! * sigmoid a[i]! * b[i]! := by
-  unfold swigluArr; loops; exact entries_get (fun i => a[i]! * sigmoid a[i]! * b[i]!) _ _ _ h
+  have := Buffer.at_zipWith (A := FloatArray) (fun g u => g * sigmoid g * u) a b h
+  rwa [at_eq, at_eq a, at_eq b] at this
 
-theorem size_swiglu (a b : FloatArray) : (swigluArr a b).data.size = a.data.size := by
-  unfold swigluArr; loops; exact entries_size _ _ _
+theorem size_swiglu (a b : FloatArray) : (swigluArr a b).data.size = a.data.size :=
+  Buffer.size_zipWith (A := FloatArray) (fun g u => g * sigmoid g * u) a b
 
 /-! ## Loops that write in place -/
 
@@ -289,10 +239,10 @@ theorem Is.other {n w r r' : Nat} {Y y : FloatArray} (h : Is n w r Y y) (hr : r 
       ite_eq_right_of_eq_false _ _ (by simpa using idx_ne hne hk hc)]
     exact h.row c hc
 
-theorem size_zeros (n : Nat) : (zeros n).data.size = n := by simp [zeros]
+theorem size_zeros (n : Nat) : (zeros n).data.size = n :=
+  Buffer.size_zeros (A := FloatArray) n
 
-theorem get_zeros (n i : Nat) (h : i < n) : (zeros n)[i]! = 0 := by
-  rw [get!_eq, getElem!_pos _ _ (by rw [size_zeros]; exact h)]; simp [zeros]
+theorem get_zeros (n i : Nat) (h : i < n) : (zeros n)[i]! = 0 := get_fn n _ h
 
 theorem is_zeros {n w r : Nat} (hr : r < n) : Is n w r (zeros (n * w)) (zeros w) where
   whole := size_zeros _
@@ -328,40 +278,37 @@ theorem rotate_row {tbl tbl' : FloatArray × FloatArray} {sign : Float} {n heads
     (hr : r < n) (h1 : Row (hd / 2) r tbl.1 tbl'.1) (h2 : Row (hd / 2) r tbl.2 tbl'.2)
     (h : Row (heads * hd) r X x) :
     Is n (heads * hd) r (rotate tbl sign n n heads hd X) (rotate tbl' sign 1 1 heads hd x) := by
-  unfold rotate; loops
-  simp only [List.range_one, List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, Nat.zero_mod, Nat.one_mul]
-  have bound : ∀ {a i : Nat}, a < heads → i < hd / 2 → a * hd + i + hd / 2 < heads * hd := by
-    intro a i ha hi
-    have : (a + 1) * hd ≤ heads * hd := Nat.mul_le_mul_right hd ha
-    rw [Nat.succ_mul] at this
-    omega
-  refine foldl_row (Is n (heads * hd) r) hr (is_zeros hr) ?_ ?_
-  · intro r' _ hne S y hS
-    refine foldl_inv (fun S => Is n (heads * hd) r S y) hS fun a ha S hS => ?_
-    refine foldl_inv (fun S => Is n (heads * hd) r S y) hS fun i hi S hS => ?_
-    have := bound (List.mem_range.1 ha) (List.mem_range.1 hi)
-    simp only [Nat.add_assoc]
-    exact (hS.other hr hne (by omega) _).other hr hne (by omega) _
-  · intro S hS
-    refine List.foldl_rel hS fun a ha S y hS => List.foldl_rel hS fun i hi S y hS => ?_
-    have hb := bound (List.mem_range.1 ha) (List.mem_range.1 hi)
-    have e1 := h (a * hd + i) (by omega)
-    have e2 := h (a * hd + i + hd / 2) hb
-    simp only [Nat.add_assoc] at e1 e2 hb ⊢
-    rw [Nat.mod_eq_of_lt hr, h1 i (List.mem_range.1 hi), h2 i (List.mem_range.1 hi), e1, e2]
-    exact (hS.set hr (by omega) _).set hr hb _
+  refine ⟨size_tab _ _ _, (size_tab _ _ _).trans (Nat.one_mul _), fun k hk => ?_⟩
+  unfold rotate
+  rw [get_tab _ _ _ hr hk, get_one _ _ hk]
+  have hd0 : 0 < hd := Nat.pos_of_ne_zero fun e => by subst e; simp at hk
+  have hi := Nat.mod_lt k hd0
+  -- the other entry of the pair is in the same head
+  have hw : k - k % hd + hd ≤ heads * hd := by
+    have h1 : k - k % hd = k / hd * hd := by have := Nat.div_add_mod' k hd; omega
+    have h2 : k / hd < heads := (Nat.div_lt_iff_lt_mul hd0).2 hk
+    rw [h1, ← Nat.succ_mul]; exact Nat.mul_le_mul_right hd h2
+  have hk' := Nat.mod_le k hd
+  simp only [at_eq, Nat.mod_eq_of_lt hr, Nat.zero_mod, Nat.zero_mul, Nat.zero_add]
+  split
+  · next hlt =>
+    rw [h1 _ hlt, h2 _ hlt, h k hk, Nat.add_assoc, h (k + hd / 2) (by omega)]
+  · split
+    · next hge hlt =>
+      rw [h1 _ (by omega), h2 _ (by omega), h k hk, Nat.add_sub_assoc (by omega), h (k - hd / 2) (by omega)]
+    · rfl
 
 theorem tables_eq (theta : Float) (p₀ n hd : Nat) :
-    (ropeTablesFrom theta p₀ n hd).1 = (tab n (hd / 2) fun p i => Float.cos (ropeAngle theta hd (p₀ + p) i)) ∧
-    (ropeTablesFrom theta p₀ n hd).2 = (tab n (hd / 2) fun p i => Float.sin (ropeAngle theta hd (p₀ + p) i)) := by
+    (ropeTablesFrom theta p₀ n hd).1 = (tabulate n (hd / 2) fun p i => Float.cos (ropeAngle theta hd (p₀ + p) i)) ∧
+    (ropeTablesFrom theta p₀ n hd).2 = (tabulate n (hd / 2) fun p i => Float.sin (ropeAngle theta hd (p₀ + p) i)) := by
   unfold ropeTablesFrom; loops
   rw [Nat.add_sub_cancel_left, List.range'_eq_map_range, List.foldl_map]
   constructor
-  · rw [← tab_foldl n (hd / 2) _ (n * (hd / 2))]
+  · unfold tabulate; loops
     exact foldl_fst (g := fun (b : FloatArray) p => (List.range (hd / 2)).foldl (fun (b : FloatArray) i =>
       b.push (Float.cos (ropeAngle theta hd (p₀ + p) i))) b) fun p a =>
         foldl_fst (g := fun (b : FloatArray) i => b.push (Float.cos (ropeAngle theta hd (p₀ + a) i))) fun _ _ => rfl
-  · rw [← tab_foldl n (hd / 2) _ (n * (hd / 2))]
+  · unfold tabulate; loops
     exact foldl_snd (g := fun (b : FloatArray) p => (List.range (hd / 2)).foldl (fun (b : FloatArray) i =>
       b.push (Float.sin (ropeAngle theta hd (p₀ + p) i))) b) fun p a =>
         foldl_snd (g := fun (b : FloatArray) i => b.push (Float.sin (ropeAngle theta hd (p₀ + a) i))) fun _ _ => rfl
@@ -383,64 +330,129 @@ theorem tables_row {theta : Float} {n hd r : Nat} (hr : r < n) :
 theorem bind_congr₂ {α β : Type} {x x' : Id α} {f f' : α → Id β} (h : x = x') (hf : ∀ a, f a = f' a) :
     (x >>= f) = (x' >>= f') := by subst h; exact bind_congr hf
 
-/-- One head reads its query and the `len` rows it attends to, and nothing else. -/
-theorem attendHead_congr {Q Q' K K' V V' : FloatArray} {qi qi' kw ko len hd : Nat} {scale : Float}
-    (hq : ∀ l < hd, Q[qi + l]! = Q'[qi' + l]!)
-    (hk : ∀ j < len, ∀ l < hd, K[j * kw + ko + l]! = K'[j * kw + ko + l]!)
-    (hv : ∀ j < len, ∀ l < hd, V[j * kw + ko + l]! = V'[j * kw + ko + l]!) :
-    attendHead Q qi K V 0 kw ko len hd scale = attendHead Q' qi' K' V' 0 kw ko len hd scale := by
-  unfold attendHead; loops
-  simp only [Nat.zero_add]
-  have dot : ∀ j ∈ List.range len, (List.range hd).foldl (fun b l => b + Q[qi + l]! * K[j * kw + ko + l]!) 0.0 =
-      (List.range hd).foldl (fun b l => b + Q'[qi' + l]! * K'[j * kw + ko + l]!) 0.0 := fun j hj =>
-    foldl_congr fun l hl b => by rw [hq l (List.mem_range.1 hl), hk j (List.mem_range.1 hj) l (List.mem_range.1 hl)]
-  have scores := forIn_congr (b := (zeros len, -1.0e300)) (l := List.range len)
-    (f := fun j (s : FloatArray × Float) =>
-      if (List.range hd).foldl (fun b l => b + Q[qi + l]! * K[j * kw + ko + l]!) 0.0 * scale > s.2 then
-        pure (ForInStep.yield (s.1.set! j ((List.range hd).foldl (fun b l => b + Q[qi + l]! * K[j * kw + ko + l]!) 0.0 * scale),
-          (List.range hd).foldl (fun b l => b + Q[qi + l]! * K[j * kw + ko + l]!) 0.0 * scale))
-      else pure (ForInStep.yield (s.1.set! j ((List.range hd).foldl (fun b l => b + Q[qi + l]! * K[j * kw + ko + l]!) 0.0 * scale), s.2)))
-    (fun j hj b => by rw [dot j hj])
-  rw [scores]
-  exact foldl_congr fun j hj b => by
-    congr 1
-    exact foldl_congr fun l hl b => by rw [hv j (List.mem_range.1 hj) l (List.mem_range.1 hl)]
+theorem maxTo_congr {n : Nat} {f g : Nat → Float} (h : ∀ i < n, f i = g i) : maxTo n f = maxTo n g := by
+  unfold maxTo
+  simp only [Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, Nat.sub_zero, Nat.add_sub_cancel,
+    Nat.div_one, ← List.range_eq_range']
+  exact bind_congr₂ (forIn_congr fun i hi b => by rw [h i (List.mem_range.1 hi)]) fun _ => rfl
 
-/-- `Is`, for a loop that also carries the probabilities. -/
-def IsSnd (n w r : Nat) (S : FloatArray × FloatArray) (y : FloatArray) : Prop := Is n w r S.2 y
+theorem ofFn_congr {n : Nat} {f g : Nat → Float} (h : ∀ i < n, f i = g i) :
+    (ofFn n f : FloatArray) = ofFn n g :=
+  ext' ((Buffer.size_ofFn (A := FloatArray) n f).trans (Buffer.size_ofFn (A := FloatArray) n g).symm)
+    fun i hi => by
+      have hi : i < n := (Buffer.size_ofFn (A := FloatArray) n f) ▸ hi
+      rw [get_fn n f hi, get_fn n g hi, h i hi]
+
+/-- The weights read the query and the `len` key rows, and nothing else. How many
+zeros follow them does not change them. -/
+theorem attnWeights_congr {Q Q' K K' : FloatArray} {qi qi' kw ko len n n' hd : Nat} {scale : Float}
+    (hn : len ≤ n) (hn' : len ≤ n') (hq : ∀ l < hd, Q[qi + l]! = Q'[qi' + l]!)
+    (hk : ∀ j < len, ∀ l < hd, K[j * kw + ko + l]! = K'[j * kw + ko + l]!) :
+    ∀ j < len, (attnWeights Q qi K 0 kw ko len n hd scale)[j]! =
+      (attnWeights Q' qi' K' 0 kw ko len n' hd scale)[j]! := by
+  intro j hj
+  unfold attnWeights
+  rw [get_fn _ _ (Nat.lt_of_lt_of_le hj hn), get_fn _ _ (Nat.lt_of_lt_of_le hj hn')]
+  have : ∀ j < len, (sumTo hd fun l => at! Q (qi + l) * at! K ((0 + j) * kw + ko + l)) * scale =
+      (sumTo hd fun l => at! Q' (qi' + l) * at! K' ((0 + j) * kw + ko + l)) * scale := fun j hj => by
+    congr 1
+    exact sumTo_congr fun l hl => by simp only [at_eq, Nat.zero_add]; rw [hq l hl, hk j hj l hl]
+  simp only [ofFn_congr this]
+
+/-- The output reads the `len` weights and value rows, and nothing else. -/
+theorem attnMix_congr {P P' V V' : FloatArray} {base base' kw ko len hd : Nat}
+    (hp : ∀ j < len, P[base + j]! = P'[base' + j]!)
+    (hv : ∀ j < len, ∀ l < hd, V[j * kw + ko + l]! = V'[j * kw + ko + l]!) :
+    attnMix P base V 0 kw ko len hd = attnMix P' base' V' 0 kw ko len hd := by
+  unfold attnMix; loops
+  refine foldl_congr fun j hj b => ?_
+  have hj := List.mem_range.1 hj
+  refine foldl_congr fun l hl b => ?_
+  simp only [at_eq, Nat.zero_add]
+  rw [hp j hj, hv j hj l (List.mem_range.1 hl)]
+
+theorem size_attnMix (P : FloatArray) (base : Nat) (V : FloatArray) (row₀ kw ko len hd : Nat) :
+    (attnMix P base V row₀ kw ko len hd).data.size = hd := by
+  unfold attnMix; loops
+  refine foldl_inv (fun a : FloatArray => a.data.size = hd) (size_zeros hd) fun j _ a ha => ?_
+  exact foldl_inv (fun a : FloatArray => a.data.size = hd) ha fun l _ a ha =>
+    (Buffer.size_addAt (A := FloatArray) a l _).trans ha
+
+/-- Row `r` of the output of `heads` heads, one block of `hd` entries each. -/
+theorem attendRow_get {nh nkv hd len : Nat} (q K V : FloatArray) {h l : Nat} (hh : h < nh) (hl : l < hd) :
+    (attendRow nh nkv hd len q K V)[h * hd + l]! =
+      (attendHead q (h * hd) K V 0 (nkv * hd) (h / (nh / nkv) * hd) len hd (1 / Float.sqrt hd.toFloat))[l]! := by
+  unfold attendRow; loops
+  refine (foldl_row (r := h) (fun (S : FloatArray) (y : Float) => S.data.size = nh * hd ∧ S[h * hd + l]! = y)
+    (y₀ := 0) hh ⟨size_zeros _, get_zeros _ _ (idx_lt hh hl)⟩ ?_ ?_).2
+  · intro h' _ hne S y hS
+    refine foldl_inv (fun S : FloatArray => S.data.size = nh * hd ∧ S[h * hd + l]! = y) hS fun l' hl' S hS => ?_
+    refine ⟨by rw [size_set!, hS.1], ?_⟩
+    rw [get!_set! _ _ _ _ (by rw [hS.1]; exact idx_lt hh hl),
+      ite_eq_right_of_eq_false _ _ (by simpa using idx_ne hne (List.mem_range.1 hl') hl)]
+    exact hS.2
+  · intro S hS
+    refine foldl_row (r := l) (fun (S : FloatArray) (y : Float) => S.data.size = nh * hd ∧ S[h * hd + l]! = y)
+      hl hS ?_ ?_
+    · intro l' _ hne S y hS
+      refine ⟨by rw [size_set!, hS.1], ?_⟩
+      rw [get!_set! _ _ _ _ (by rw [hS.1]; exact idx_lt hh hl),
+        ite_eq_right_of_eq_false _ _ (by simp; omega)]
+      exact hS.2
+    · intro S hS
+      refine ⟨by rw [size_set!, hS.1], ?_⟩
+      rw [get!_set! _ _ _ _ (by rw [hS.1]; exact idx_lt hh hl), ite_eq_left_of_eq_true _ _ (by simp)]
+
+theorem size_attendRow (nh nkv hd len : Nat) (q K V : FloatArray) :
+    (attendRow nh nkv hd len q K V).data.size = nh * hd := by
+  unfold attendRow; loops
+  refine foldl_inv (fun a : FloatArray => a.data.size = nh * hd) (size_zeros _) fun h _ a ha => ?_
+  exact foldl_inv (fun a : FloatArray => a.data.size = nh * hd) ha fun l _ a ha => (size_set! _ _ _).trans ha
+
+theorem div_flat {r m c : Nat} (hc : c < m) : (r * m + c) / m = r := by
+  rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hc]; rfl
+
+theorem mod_flat {r m c : Nat} (hc : c < m) : (r * m + c) % m = c := by
+  rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hc]
 
 theorem attention_row {n nh nkv hd r : Nat} {Q K V q k v : FloatArray} (hr : r < n) (hdvd : nh % nkv = 0)
     (hq : Row (nh * hd) r Q q)
     (hk : ∀ i < (r + 1) * (nkv * hd), K[i]! = k[i]!) (hv : ∀ i < (r + 1) * (nkv * hd), V[i]! = v[i]!) :
     Is n (nh * hd) r (attentionRows 1 n nh nkv hd Q K V).1 (attendRow nh nkv hd (r + 1) q k v) := by
-  unfold attentionRows attendRow; loops
-  simp only [List.range_one, List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, Nat.one_mul]
-  show IsSnd n (nh * hd) r _ _
-  refine List.foldl_rel (r := IsSnd n (nh * hd) r) (is_zeros hr) fun h hh S y hS => ?_
-  have hh := List.mem_range.1 hh
-  have inrow : ∀ {l : Nat}, l < hd → h * hd + l < nh * hd := fun hl => idx_lt hh hl
-  refine foldl_row (IsSnd n (nh * hd) r) hr hS ?_ ?_
-  · intro r' _ hne S y hS
-    refine foldl_inv (fun S => Is n (nh * hd) r S y) hS fun l hl S hS => ?_
-    simp only [Nat.add_assoc]
-    exact hS.other hr hne (inrow (List.mem_range.1 hl)) _
-  · intro S hS
-    refine List.foldl_rel hS fun l hl S y hS => ?_
-    have hkh : h / (nh / nkv) < nkv := by
-      have hg : nh = nkv * (nh / nkv) := by have := Nat.div_add_mod nh nkv; omega
-      have : 0 < nh / nkv := by
-        rcases Nat.eq_zero_or_pos (nh / nkv) with e | e
-        · rw [e] at hg; omega
-        · exact e
-      rw [Nat.div_lt_iff_lt_mul this]; omega
-    have inkv : ∀ j < r + 1, ∀ l < hd, j * (nkv * hd) + h / (nh / nkv) * hd + l < (r + 1) * (nkv * hd) := by
-      intro j hj l hl
-      rw [Nat.add_assoc]; exact idx_lt hj (idx_lt hkh hl)
-    rw [attendHead_congr (Q' := q) (qi' := h * hd) (K' := k) (V' := v)
-      (fun l hl => by rw [Nat.add_assoc]; exact hq _ (inrow hl))
-      (fun j hj l hl => hk _ (inkv j hj l hl)) (fun j hj l hl => hv _ (inkv j hj l hl))]
-    simp only [Nat.add_assoc]
-    exact hS.set hr (inrow (List.mem_range.1 hl)) _
+  refine ⟨?_, size_attendRow _ _ _ _ _ _ _, fun x hx => ?_⟩
+  · unfold attentionRows
+    simp only [Buffer.rows_eq, Nat.one_mul]
+    rw [size_tab, Nat.mul_assoc]
+  obtain ⟨hh, hl, e⟩ := split_idx hx
+  generalize x / hd = h at hh e
+  generalize x % hd = l at hl e
+  subst e
+  have hkh : h / (nh / nkv) < nkv := by
+    have hg : nh = nkv * (nh / nkv) := by have := Nat.div_add_mod nh nkv; omega
+    have : 0 < nh / nkv := by
+      rcases Nat.eq_zero_or_pos (nh / nkv) with e | e
+      · rw [e] at hg; omega
+      · exact e
+    rw [Nat.div_lt_iff_lt_mul this]; omega
+  have inkv : ∀ j < r + 1, ∀ l < hd, j * (nkv * hd) + h / (nh / nkv) * hd + l < (r + 1) * (nkv * hd) := by
+    intro j hj l hl
+    rw [Nat.add_assoc]; exact idx_lt hj (idx_lt hkh hl)
+  rw [attendRow_get _ _ _ hh hl]
+  unfold attentionRows attendHead
+  simp only [Buffer.rows_eq, Nat.one_mul]
+  have hidx : r * (nh * hd) + (h * hd + l) = (r * nh + h) * hd + l := by
+    rw [Nat.add_mul, Nat.mul_assoc, Nat.add_assoc]
+  rw [hidx, get_tab _ _ _ (idx_lt hr hh) hl]
+  simp only [div_flat hh, mod_flat hh, Nat.mod_eq_of_lt hr, Nat.div_eq_of_lt hr, Nat.zero_mul, Nat.zero_add]
+  rw [at_eq]
+  congr 1
+  refine attnMix_congr (fun j hj => ?_) fun j hj l hl => hv _ (inkv j hj l hl)
+  rw [get_tab _ _ _ (idx_lt hh hr) (Nat.lt_of_lt_of_le hj hr)]
+  simp only [div_flat hr, mod_flat hr, Nat.mod_eq_of_lt hh, Nat.div_eq_of_lt hh, Nat.zero_mul, Nat.zero_add]
+  rw [at_eq]
+  exact attnWeights_congr hr (Nat.le_refl _)
+    (fun l hl => by rw [Nat.add_assoc]; exact hq _ (idx_lt hh hl))
+    (fun j hj l hl => hk _ (inkv j hj l hl)) j hj
 
 theorem appendRow_eq (a b : FloatArray) : appendRow a b = ⟨a.data ++ b.data⟩ := by
   unfold appendRow; loops
@@ -527,7 +539,7 @@ theorem step_eq (cache : Cache) (t : Nat) :
 variable {c ps n}
 
 theorem size_rmsnorm (eps : Float) (n d : Nat) (X W : FloatArray) :
-    (rmsnormRows eps n d X W).1.data.size = n * d := by rw [rmsnorm_eq, size_tab]
+    (rmsnormRows eps n d X W).1.data.size = n * d := size_tab _ _ _
 
 theorem finish_row {i r : Nat} {X x A a : FloatArray} (hr : r < n) (hx : Is n c.dModel r X x)
     (ha : Row c.qDim r A a) : Is n c.dModel r (finish c ps n i X A) (finish c ps 1 i x a) := by
@@ -830,69 +842,68 @@ theorem complete_of_size (h : ps.size = c.params.size) : Complete c ps := by
   unfold Config.headIndex Config.index
   cases ht : c.tied <;> simp [ht] at this ⊢ <;> omega
 
+/-- One layer on the tape. -/
+theorem gives_layer (hps : Complete c ps) {n i : Nat} (hi : i < c.nLayers) {vs : Array (Var [])} {t : Array Node}
+    {x : Var []} {X : FloatArray} (hvs : Params.On ps vs t) (hx : Reads t x X) :
+    Gives (layerOf c c.eps (ropeTables c.ropeTheta n c.headDim) (.ofVars c.dModel vs) 1 n i x) t
+      (layerAll c ps n X i) := by
+  unfold layerOf
+  simp only [Nat.one_mul, WeightsOf.ofVars, pure_bind]
+  have h0 := hps.1
+  have w : ∀ {t'}, Ext t t' → ∀ p, c.index p < ps.size → Reads t' vs[c.index p]! (W c ps p) :=
+    fun e p hp => (hvs _ hp).ext e
+  have hn : c.index (.attnNorm i) < ps.size := by simp only [Config.index]; omega
+  have hm : c.index (.mlpNorm i) < ps.size := by simp only [Config.index]; omega
+  have hp : ∀ p, c.index (.proj i p) < ps.size := by intro p; cases p <;> simp only [Config.index] <;> omega
+  refine gives_bind (gives_rmsnorm _ _ _ hx (w (Ext.refl t) _ hn)) fun h t1 e1 hh => ?_
+  refine gives_bind (gives_linear _ _ _ (w e1 _ (hp .q)) hh) fun q0 t2 e2 hq0 => ?_
+  refine gives_bind (gives_rope _ _ _ _ _ hq0) fun q t3 e3 hq => ?_
+  have e13 := e2.trans e3
+  have e03 := e1.trans e13
+  refine gives_bind (gives_linear _ _ _ (w e03 _ (hp .k)) (hh.ext e13)) fun k0 t4 e4 hk0 => ?_
+  refine gives_bind (gives_rope _ _ _ _ _ hk0) fun k t5 e5 hk => ?_
+  have e35 := e4.trans e5
+  have e05 := e03.trans e35
+  refine gives_bind (gives_linear _ _ _ (w e05 _ (hp .v)) (hh.ext (e13.trans e35))) fun v t6 e6 hv => ?_
+  refine gives_bind (gives_attention _ _ _ _ _ (hq.ext (e35.trans e6)) (hk.ext e6) hv) fun a t7 e7 ha => ?_
+  have e07 := e05.trans (e6.trans e7)
+  refine gives_bind (gives_linear _ _ _ (w e07 _ (hp .o)) ha) fun o t8 e8 ho => ?_
+  refine gives_bind (gives_add (hx.ext (e07.trans e8)) ho) fun x' t9 e9 hx' => ?_
+  have e09 := e07.trans (e8.trans e9)
+  refine gives_bind (gives_rmsnorm _ _ _ hx' (w e09 _ hm)) fun h' t10 e10 hh' => ?_
+  have e010 := e09.trans e10
+  refine gives_bind (gives_linear _ _ _ (w e010 _ (hp .gate)) hh') fun g t11 e11 hg => ?_
+  refine gives_bind (gives_linear _ _ _ (w (e010.trans e11) _ (hp .up)) (hh'.ext e11)) fun u t12 e12 hu => ?_
+  refine gives_bind (gives_swiglu (hg.ext e12) hu) fun m t13 e13' hm' => ?_
+  have e1013 := e11.trans (e12.trans e13')
+  refine gives_bind (gives_linear _ _ _ (w (e010.trans e1013) _ (hp .down)) hm') fun dn t14 e14 hd => ?_
+  exact gives_add (hx'.ext (e10.trans (e1013.trans e14))) hd
+
 theorem gives_forward (hps : Complete c ps) (ids : Array Nat) {vs : Array (Var [])} {t : Array Node}
     (hvs : Params.On ps vs t) :
     Gives (forward c vs 1 ids.size ids) t (allLogits c ps ids.size ids) := by
-  unfold forward forwardWith
-  simp only [Nat.one_mul, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, Nat.sub_zero,
-    Nat.add_sub_cancel, Nat.div_one, ← List.range_eq_range', Weights.ofVars, pure_bind]
+  unfold forward forwardWith forwardOf
+  simp only [Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, Nat.sub_zero,
+    Nat.add_sub_cancel, Nat.div_one, ← List.range_eq_range', bind_pure_comp, List.forIn_yield_eq_foldlM]
   have h0 := hps.1
   refine gives_bind (gives_embed _ _ (hvs 0 (by omega))) fun x t1 e1 hx => ?_
-  have loop : ∀ (l : List Nat) (hl : ∀ i ∈ l, i < c.nLayers) (x : Var []) (X : FloatArray) (t' : Array Node)
-      (body : Nat → Var [] → Tape (ForInStep (Var []))),
-      (∀ i < c.nLayers, ∀ x X t', Params.On ps vs t' → Reads t' x X →
-        Runs (body i x) t' fun s t'' => ∃ x', s = .yield x' ∧ Ext t' t'' ∧ Reads t'' x' (layerAll c ps ids.size X i)) →
+  have loop : ∀ (l : List Nat) (_ : ∀ i ∈ l, i < c.nLayers) (x : Var []) (X : FloatArray) (t' : Array Node),
       Params.On ps vs t' → Reads t' x X →
-      Gives (forIn l x body) t' (l.foldl (layerAll c ps ids.size) X) := by
+      Gives (l.foldlM (fun x i => layerOf c c.eps (ropeTables c.ropeTheta ids.size c.headDim)
+        (.ofVars c.dModel vs) 1 ids.size i x) x) t' (l.foldl (layerAll c ps ids.size) X) := by
     intro l
     induction l with
-    | nil => intro _ x X t' body _ _ hx; exact gives_pure hx
+    | nil => intro _ x X t' _ hx; exact gives_pure hx
     | cons i l ih =>
-      intro hl x X t' body hb hvs hx
-      rw [List.forIn_cons]
-      obtain ⟨x', e, e', hx'⟩ := hb i (hl i (by simp)) x X t' hvs hx
-      have := ih (fun i hi => hl i (by simp [hi])) x' _ _ body hb (hvs.ext e') hx'
-      refine runs_bind ?_
-      unfold Runs
-      simp only [e]
-      exact ⟨e'.trans this.1, this.2⟩
-  refine gives_bind (loop _ (fun i hi => List.mem_range.1 hi) x _ t1 _ ?_ (hvs.ext e1) hx) fun y t2 e2 hy => ?_
-  · intro i hi x X t hvs hx
-    have w : ∀ {t'}, Ext t t' → ∀ p, c.index p < ps.size → Reads t' vs[c.index p]! (W c ps p) :=
-      fun e p hp => (hvs _ hp).ext e
-    have hn : c.index (.attnNorm i) < ps.size := by simp only [Config.index]; omega
-    have hm : c.index (.mlpNorm i) < ps.size := by simp only [Config.index]; omega
-    have hp : ∀ p, c.index (.proj i p) < ps.size := by intro p; cases p <;> simp only [Config.index] <;> omega
-    have step : ∀ {m : Tape (Var [])} {f : Var [] → Tape (ForInStep (Var []))} {t' : Array Node} {a : FloatArray} {Q},
-        Gives m t' a → (∀ v t'', Ext t' t'' → Reads t'' v a → Runs (f v) t'' Q) → Runs (m >>= f) t' Q :=
-      fun h hf => hf _ _ h.1 h.2
-    refine step (gives_rmsnorm _ _ _ hx (w (Ext.refl t) _ hn)) fun h t1 e1 hh => ?_
-    refine step (gives_linear _ _ _ (w e1 _ (hp .q)) hh) fun q0 t2 e2 hq0 => ?_
-    refine step (gives_rope _ _ _ _ _ hq0) fun q t3 e3 hq => ?_
-    have e13 := e2.trans e3
-    have e03 := e1.trans e13
-    refine step (gives_linear _ _ _ (w e03 _ (hp .k)) (hh.ext e13)) fun k0 t4 e4 hk0 => ?_
-    refine step (gives_rope _ _ _ _ _ hk0) fun k t5 e5 hk => ?_
-    have e35 := e4.trans e5
-    have e05 := e03.trans e35
-    refine step (gives_linear _ _ _ (w e05 _ (hp .v)) (hh.ext (e13.trans e35))) fun v t6 e6 hv => ?_
-    refine step (gives_attention _ _ _ _ _ (hq.ext (e35.trans e6)) (hk.ext e6) hv) fun a t7 e7 ha => ?_
-    have e07 := e05.trans (e6.trans e7)
-    refine step (gives_linear _ _ _ (w e07 _ (hp .o)) ha) fun o t8 e8 ho => ?_
-    refine step (gives_add (hx.ext (e07.trans e8)) ho) fun x' t9 e9 hx' => ?_
-    have e09 := e07.trans (e8.trans e9)
-    refine step (gives_rmsnorm _ _ _ hx' (w e09 _ hm)) fun h' t10 e10 hh' => ?_
-    have e010 := e09.trans e10
-    refine step (gives_linear _ _ _ (w e010 _ (hp .gate)) hh') fun g t11 e11 hg => ?_
-    refine step (gives_linear _ _ _ (w (e010.trans e11) _ (hp .up)) (hh'.ext e11)) fun u t12 e12 hu => ?_
-    refine step (gives_swiglu (hg.ext e12) hu) fun m t13 e13' hm' => ?_
-    have e1013 := e11.trans (e12.trans e13')
-    refine step (gives_linear _ _ _ (w (e010.trans e1013) _ (hp .down)) hm') fun dn t14 e14 hd => ?_
-    refine step (gives_add (hx'.ext (e10.trans (e1013.trans e14))) hd) fun x'' t15 e15 hx'' => ?_
-    exact ⟨x'', rfl, e010.trans (e1013.trans (e14.trans e15)), hx''⟩
-  · have e02 := e1.trans e2
-    refine gives_bind (gives_rmsnorm _ _ _ hy ((hvs _ (by simp only [Config.index]; omega)).ext e02)) fun z t3 e3 hz => ?_
-    exact gives_linear _ _ _ ((hvs _ hps.2).ext (e02.trans e3)) hz
+      intro hl x X t' hvs hx
+      rw [List.foldlM_cons, List.foldl_cons]
+      exact gives_bind (gives_layer hps (hl i (by simp)) hvs hx) fun x' t'' e hx' =>
+        ih (fun i hi => hl i (by simp [hi])) x' _ t'' (hvs.ext e) hx'
+  refine gives_bind (loop _ (fun i hi => List.mem_range.1 hi) x _ t1 (hvs.ext e1) hx) fun y t2 e2 hy => ?_
+  have e02 := e1.trans e2
+  simp only [Nat.one_mul, WeightsOf.ofVars, pure_bind]
+  refine gives_bind (gives_rmsnorm _ _ _ hy ((hvs _ (by simp only [Config.index]; omega)).ext e02)) fun z t3 e3 hz => ?_
+  exact gives_linear _ _ _ ((hvs _ hps.2).ext (e02.trans e3)) hz
 
 /-- The tape's logits are those of the program without a tape. -/
 theorem logits_eq (hps : Complete c ps) (ids : Array Nat) :

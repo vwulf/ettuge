@@ -33,7 +33,7 @@ claim "Decoding with the KV cache is the full recomputation, bit for bit" proved
     LMProof.CacheExact.prefill_logits
 claim "The compiled decoder does what its definitions say" tested
     exe "lmproof/lmproof-decode" exe "lmproof/lmproof-smol"
-claim "Every layer's backward map is its derivative" tested
+claim "On floats, the training gradients agree with finite differences" tested
     exe "lmproof/lmproof-model" exe "lmproof/lmproof-lora"
 
 area "lmproof, evals"
@@ -109,7 +109,7 @@ result "Theorem 9.2" "A recurrence in pieces" proved
 
 paper "lmproof-paper"
 
-result "Proposition 2.17" "Resume is exact" argued "`lmproof-train --check` tests it bit for bit."
+result "Proposition 2.20" "Resume is exact" argued "`lmproof-train --check` tests it bit for bit."
 result "Theorem 4.2" "The cache is the recomputation" proved
     LMProof.CacheExact.step_exact LMProof.CacheExact.logits_eq LMProof.CacheExact.prefill_logits
 result "Theorem 6.2" "The pick" proved LMProof.Eval.argmax_picks LMProof.Eval.judge_right

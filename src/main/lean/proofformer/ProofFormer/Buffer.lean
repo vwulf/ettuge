@@ -12,7 +12,7 @@ once, against a small interface, `Buffer A α`: an array type `A` with entries i
   differentiates.
 
 `LawfulBuffer` is what a proof needs to know: pushing adds one entry at the end
-and changes no other. Both instances satisfy it, so what is proved about sizes and
+and changes no other, and writing at a position changes that entry alone. Both instances satisfy it, so what is proved about sizes and
 entries holds of the array of floats too; only laws of arithmetic need `ℝ`.
 
 Core Lean only.
@@ -28,25 +28,32 @@ class Buffer (A : Type) (α : outParam Type) where
   size : A → Nat
   /-- Entry `i`; anything past the end, which the shapes rule out. -/
   at! : A → Nat → α
+  /-- Write entry `i`, in place if nothing else holds the buffer. -/
+  set! : A → Nat → α → A
 
 instance : Buffer FloatArray Float where
   empty n := FloatArray.emptyWithCapacity n
   push a x := a.push x
   size a := a.size
   at! a i := a.get! i
+  set! a i x := a.set! i x
 
 instance (priority := low) {α : Type} [Inhabited α] : Buffer (Array α) α where
   empty n := Array.mkEmpty n
   push a x := a.push x
   size a := a.size
   at! a i := a[i]!
+  set! a i x := a.set! i x
 
-/-- Pushing adds one entry at the end and changes no other. -/
+/-- Pushing adds one entry at the end and changes no other; writing changes one entry. -/
 class LawfulBuffer (A : Type) {α : outParam Type} [Buffer A α] : Prop where
   size_empty (n : Nat) : Buffer.size (Buffer.empty n : A) = 0
   size_push (a : A) (x : α) : Buffer.size (Buffer.push a x) = Buffer.size a + 1
   at_push (a : A) (x : α) (i : Nat) (h : i < Buffer.size a + 1) :
     Buffer.at! (Buffer.push a x) i = if i < Buffer.size a then Buffer.at! a i else x
+  size_set (a : A) (i : Nat) (x : α) : Buffer.size (Buffer.set! a i x) = Buffer.size a
+  at_set (a : A) (i : Nat) (x : α) (j : Nat) (h : j < Buffer.size a) :
+    Buffer.at! (Buffer.set! a i x) j = if i = j then x else Buffer.at! a j
 
 namespace Buffer
 variable {A α : Type} [Buffer A α]
@@ -81,6 +88,21 @@ variable {A α : Type} [Buffer A α]
 
 @[inline] def zipWith (f : α → α → α) (a b : A) : A :=
   ofFn (size a) fun i => f (at! a i) (at! b i)
+
+/-- `n` zeros. -/
+@[inline] def zeros [Zero α] (n : Nat) : A := ofFn n fun _ => 0
+
+/-- `a[i] += x`. -/
+@[inline] def addAt [Add α] (a : A) (i : Nat) (x : α) : A := set! a i (at! a i + x)
+
+/-- `n` rows of `m` entries, where row `r` is computed as a buffer of its own. -/
+@[inline] def rows (n m : Nat) (row : Nat → A) : A := Id.run do
+  let mut out : A := empty (n * m)
+  for r in [0:n] do
+    let y := row r
+    for c in [0:m] do
+      out := push out (at! y c)
+  return out
 
 /-! ## What the loops write -/
 
@@ -170,6 +192,18 @@ theorem at_tabulate {n m : Nat} (f : Nat → Nat → α) {r c : Nat} (hr : r < n
     at! (tabulate n m f : A) (r * m + c) = f r c := (tabulate_spec n m f).2 r hr c hc
 
 omit [LawfulBuffer A] in
+theorem rows_eq (n m : Nat) (row : Nat → A) : rows n m row = tabulate n m fun r c => at! (row r) c := by
+  unfold rows tabulate; buffer_loops
+
+theorem size_zeros [Zero α] (n : Nat) : size (zeros n : A) = n := size_ofFn _ _
+theorem at_zeros [Zero α] {n i : Nat} (h : i < n) : at! (zeros n : A) i = 0 := at_ofFn _ _ h
+
+theorem size_addAt [Add α] (a : A) (i : Nat) (x : α) : size (addAt a i x) = size a :=
+  LawfulBuffer.size_set _ _ _
+theorem at_addAt [Add α] (a : A) (i : Nat) (x : α) {j : Nat} (h : j < size a) :
+    at! (addAt a i x) j = if i = j then at! a i + x else at! a j := LawfulBuffer.at_set _ _ _ _ h
+
+omit [LawfulBuffer A] in
 theorem foldl_congr {β γ : Type} {l : List γ} {f g : β → γ → β} (h : ∀ x ∈ l, ∀ b, f b x = g b x) (b : β) :
     l.foldl f b = l.foldl g b := by
   induction l generalizing b with
@@ -198,10 +232,18 @@ instance {α : Type} [Inhabited α] : LawfulBuffer (Array α) where
     split
     · rw [getElem!_pos a i (by assumption)]
     · rfl
+  size_set a i x := by show (a.set! i x).size = a.size; simp
+  at_set a i x j h := by
+    replace h : j < a.size := h
+    show (a.set! i x)[j]! = if i = j then x else a[j]!
+    rw [Array.set!_eq_setIfInBounds, getElem!_pos (a.setIfInBounds i x) j (by simpa using h),
+      Array.getElem_setIfInBounds (by simpa using h), getElem!_pos a j h]
 
 instance : LawfulBuffer FloatArray where
   size_empty _ := rfl
   size_push _ x := Array.size_push x
   at_push a x i h := LawfulBuffer.at_push (A := Array Float) a.data x i h
+  size_set a i x := LawfulBuffer.size_set (A := Array Float) a.data i x
+  at_set a i x j h := LawfulBuffer.at_set (A := Array Float) a.data i x j h
 
 end ProofFormer
