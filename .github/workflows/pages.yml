@@ -285,6 +285,7 @@ jobs:
           rm -rf docs/Essays || true
           mkdir -p docs/Essays
           cp src/main/md/essays/*.md docs/Essays/
+          cp src/main/md/essays/*.html docs/Essays/
 
       - name: Copy Podcasts into docs/Podcasts/
         run: |

@@ -8,6 +8,14 @@ This thread asks whether Lean can be the language for whole applications as well
 
 All of the pieces below have code. Entries marked *(work in progress)* have write-ups that are still being finished.
 
+## How it grew
+
+The stack was not planned as one thing. It came out of two earlier threads, [No Magic](no-magic) and [Read the Verse](read-the-verse), as a stream of questions that turned into boxes, then code, then proofs. The map below plays that back day by day. Open a box to see what it promises, which of those promises are proved, tested or still open, and how it got there. Triton, ele-λ and ProofFormer go further in, down to the Lean.
+
+<iframe id="lean-stack-map" src="lean-stack-map.html" title="How the Lean stack grew, an interactive map" style="width: 100%; height: 1300px; border: 0"></iframe>
+
+[Open the map on its own page](lean-stack-map.html)
+
 ## Read in this order
 
 1. [**Effects, Provably: Ele, an Application Stack in Lean**](../FP/ele-effects) *(work in progress)*: the hub for Ele, which has row-typed effect handlers, fibers, channels and resource safety, with the laws proved. The paper is [Ele: Extensible Lean Effects](../FP/ele-paper.pdf) (PDF, draft), with companion papers on [EleAi](../FP/eleai-paper.pdf) and [EleTts](../FP/eletts-paper.pdf).

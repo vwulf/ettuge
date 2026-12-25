@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the Lean stack grew</title>
+<!-- Shown in a frame on lean-stack.md, and on its own. No libraries: data first, then the page, then a small renderer. -->
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Schibsted+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#e7e4df}
+a{color:#2f4a9e}a:hover{color:#1d3070}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid #2f4a9e;outline-offset:2px}
+.btn{color:#111;min-height:44px;padding:0 14px;border:1px solid #111;border-radius:3px;background:#fff;font-weight:600;font-size:15px}
+.btn:hover{background:#f1eee8}.solid,.btn[aria-pressed=true]{background:#111;color:#fff}.solid:hover,.btn[aria-pressed=true]:hover{background:#333}
+.lean{margin:0;padding:10px 12px;background:#f6f4f0;border:1px solid #cfcac2;font:14px/1.6 "JetBrains Mono",ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.math{font:italic clamp(21px,2.6vw,27px)/1.5 'STIX Two Text','Times New Roman',serif;margin:0}.math sub{font-size:.62em;line-height:0}
+.hand{font:600 26px/1.15 Caveat,'Segoe Print','Bradley Hand',cursive;margin:0}
+.lab{margin:0 0 6px;font-size:14px;font-weight:600;color:#5d5850}
+.box{position:relative;color:#111;text-align:left;min-width:0;min-height:76px;padding:9px 11px;border:1.5px solid #111;border-radius:6px;background:#fff;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.box:hover{background:#f6f4f0}
+.box strong{font-size:16px;line-height:1.2}.box small{font-size:14px;line-height:1.3;color:#5d5850}
+.box[data-s=open]{border-style:dashed;background:#efece7}.box[data-s=open] strong{font:600 24px/1.05 Caveat,'Segoe Print','Bradley Hand',cursive}
+.box[data-s=later]{border:1.5px dashed #857f75;background:none}.box[data-s=later] strong{color:#5d5850}
+.box[data-s=ready]{border:3px solid #2f4a9e}.box[data-s=part]{border-style:dashed}
+.box[data-hot=yes]{border:3px dashed #2f4a9e}.box[aria-expanded=true],.box[aria-pressed=true]{box-shadow:0 0 0 3px #111}
+.arrow::after{content:"→";position:absolute;right:-18px;top:50%;transform:translateY(-50%);font:18px/1 'Schibsted Grotesk',sans-serif;color:#111}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;align-items:center}.key span{display:flex;gap:7px;align-items:center}.key i{width:26px;height:16px;border-radius:3px;box-sizing:border-box;border:1.5px solid #111;background:#fff}
+.road{color:#111;text-align:left;display:grid;grid-template-columns:200px minmax(0,1fr) 150px;gap:14px;align-items:center;min-height:62px;padding:8px 16px;background:#fff;border:0;border-left:6px solid transparent}.road:hover{background:#f6f4f0}.road[aria-pressed=true]{border-left-color:#2f4a9e;background:#dfe5f5}.road strong{display:block;font-size:19px;line-height:1.2}.road small{font-size:15px;color:#5d5850}.track{position:relative;height:16px;background:#d8d3cb}.track span{position:absolute;top:0;bottom:0}
+.map{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 44px}.map svg{position:absolute;inset:0;width:100%;height:100%}.map .box{transition:opacity .3s;gap:3px}.map .box .tag{margin-top:auto}.map .box[data-in=no]{opacity:0;visibility:hidden}.map .box strong{font-size:18px}
+.box[data-s=proved]{border:3px solid #1d5b57;background:#e0ecea}.box[data-s=proved]:hover{background:#d3e4e1}
+.share{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 30px}.share li{position:relative;margin-right:0;border:1.5px solid #111;border-radius:6px;padding:8px 12px;font-weight:600}.share li:not(:last-child)::after{content:"→";position:absolute;right:-25px;font-weight:400}
+.part{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 12px;background:#f1eee8;border-radius:3px}
+.holes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.holes .box{gap:8px;padding:13px 15px}.holes code{font:14px/1.5 "JetBrains Mono",ui-monospace,monospace}
+.lens{display:flex;align-items:stretch;gap:8px}.layer{flex:1 1 0;min-width:0;border:2px solid #111;border-radius:6px;padding:16px 10px;text-align:center;display:flex;flex-direction:column;justify-content:center}.layer strong{font-size:19px;line-height:1.2}.layer small{font-size:14px;color:#5d5850}.layer[data-joined=yes]{border-color:#2f4a9e;background:#dfe5f5}.flowback{flex:0 0 62px;display:flex;flex-direction:column;justify-content:center;gap:10px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}.flowback>span{color:#2f4a9e;font-weight:600}
+@media (max-width:640px){.road{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.road .track{grid-column:1/-1;grid-row:2;height:10px}.map{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none !important;gap:12px}.map svg{display:none}.map .box{grid-column:auto !important;grid-row:auto !important}.map .box[data-in=no]{display:none}.holes{grid-template-columns:minmax(0,1fr)}.lens{flex-direction:column}.flowback{flex:none;flex-direction:row;gap:22px}.layer{flex:none}}
+@media (prefers-reduced-motion:reduce){.map .box{transition:none}}
+.stage{display:flex;flex-direction:column;gap:18px;max-width:1080px;margin:0 auto}
+.go{display:inline-block;align-self:flex-start;padding:0 7px;border-radius:3px;background:#2f4a9e;color:#fff;font-size:14px;font-weight:600}
+.loose{position:relative;height:500px}.loose svg{position:absolute;inset:0;width:100%;height:100%}
+.loose .box{position:absolute;box-sizing:border-box;width:27%;padding:13px 15px}.loose .box strong{font-size:19px}.loose .hand{position:absolute;font-size:23px;color:#2f4a9e}
+.steps{display:flex;flex-direction:column}
+.thing{font:600 16px/1.3 "JetBrains Mono",ui-monospace,monospace;background:#fff;border:1.5px solid #111;padding:8px 12px;box-sizing:border-box;width:min(100%,330px)}.thing[data-on=yes]{background:#dfe5f5;border-color:#2f4a9e}
+.step{color:#111;display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:56px;width:min(calc(100% - 16px),560px);box-sizing:border-box;text-align:left;border:0;background:none;padding:4px 8px 4px 14px;border-left:3px solid #857f75;margin-left:16px}.step:hover{background:#f1eee8}.step[aria-pressed=true]{border-left:6px solid #2f4a9e;background:#dfe5f5;padding-left:11px}
+.tag{font-size:14px;font-weight:600;white-space:nowrap}
+.square{display:grid;grid-template-columns:minmax(0,1fr) minmax(56px,auto) minmax(0,1fr);gap:4px 10px;align-items:center;text-align:center;font-weight:600}.square .o{border:1.5px solid #111;padding:9px 6px;background:#fff;overflow-wrap:anywhere;font-size:15px}.square .a{font-size:14px;line-height:1.25;color:#5d5850}
+.ln{color:#111;display:block;width:100%;min-height:44px;text-align:left;border:0;border-left:4px solid transparent;background:none;padding:6px 10px;font:14px/1.55 "JetBrains Mono",ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.ln:hover{background:#efece7}.ln[aria-pressed=true]{border-left-color:#2f4a9e;background:#dfe5f5}
+@media (max-width:760px){.loose{height:auto;display:flex;flex-direction:column;gap:12px}.loose svg,.loose .hand{display:none}.loose .box{position:static;width:auto}}
+
+body{color:#111;font:16px/1.5 'Schibsted Grotesk',system-ui,sans-serif;box-sizing:border-box;padding:20px clamp(12px,2.4vw,32px) 28px}
+[aria-disabled],button:disabled{cursor:default}
+</style>
+</head>
+<body>
+<div id="page" class="stage"></div>
+<template id="template">
+<header style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between">
+<h1 style="margin: 0; font-size: clamp(26px, 4vw, 36px); line-height: 1.1; font-weight: 700">{{ title }}</h1>
+<nav aria-label="Where you are" style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{ crumbs }}" as="z"><button class="btn" aria-pressed="{{ z.on }}" onClick="{{ z.go }}">{{ z.name }}</button></sc-for></nav>
+</header>
+<p style="margin: 0; color: #5d5850; text-wrap: pretty">{{ strict }}</p>
+
+<sc-if value="{{ l11 }}">
+<div role="group" aria-label="Streams" style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{ roads }}" as="r"><button class="road" aria-pressed="{{ r.on }}" onClick="{{ r.go }}"><span class="who"><strong>{{ r.name }}</strong><small>{{ r.sub }}</small></span><span class="track"><span style="left: {{ r.x }}; width: {{ r.w }}; background: {{ r.ink }}"></span></span><small class="when">{{ r.when }}</small></button></sc-for></div>
+<section style="background: #fff; border-top: 3px solid #2f4a9e; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; justify-content: space-between"><h2 style="margin: 0; font-size: 22px; line-height: 1.25">{{ road.name }}, as a roadmap</h2><span style="color: #5d5850">{{ road.root }}</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center"><button class="btn solid" onClick="{{ play }}" style="min-width: 106px">{{ playText }}</button><input type="range" aria-label="Day" aria-valuetext="{{ dayText }}" min="{{ dayMin }}" max="{{ dayMax }}" step="1" value="{{ day }}" onChange="{{ setDay }}" style="flex: 1 1 180px; min-width: 0; min-height: 44px; accent-color: #2f4a9e"><strong style="flex: 0 0 62px; font-variant-numeric: tabular-nums">{{ dayText }}</strong></div>
+<div style="min-height: 62px"><sc-for list="{{ said }}" as="q"><p style="margin: 0 0 6px; max-width: 80ch; text-wrap: pretty"><span class="hand" style="font-size: 23px; color: #2f4a9e">“{{ q.t }}”</span> <span style="color: #5d5850; font-size: 15px; margin-left: 8px">Vishwas</span></p></sc-for><p style="margin: 0; text-wrap: pretty">{{ news }}</p></div>
+<div class="map" style="grid-template-rows: {{ mapRows }}"><svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none"><sc-for list="{{ wires }}" as="w"><path d="{{ w.d }}" stroke="{{ w.ink }}" stroke-width="2.5" vector-effect="non-scaling-stroke"></path></sc-for></svg>
+<sc-for list="{{ mapBoxes }}" as="b"><button class="box" data-s="{{ b.skin }}" data-in="{{ b.born }}" disabled="{{ b.off }}" onClick="{{ b.go }}" style="grid-column: {{ b.x }}; grid-row: {{ b.y }}"><strong>{{ b.name }}</strong><small>{{ b.sub }}</small><span class="tag" style="color: {{ b.ink }}">{{ b.stage }}</span></button></sc-for></div>
+<div class="key"><span><i style="border-style: dashed; background: #efece7"></i>Talk</span><span><i style="border: 3px solid #2f4a9e"></i>Planned</span><span><i></i>Built</span><span><i style="border: 3px solid #1d5b57; background: #e0ecea"></i>Core proved</span></div>
+</section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0; font-size: 19px">What its boxes share</h2><p style="margin: 4px 0 12px; max-width: 70ch; text-wrap: pretty">{{ road.shareText }}</p><ol class="share"><sc-for list="{{ road.share }}" as="x"><li>{{ x }}</li></sc-for></ol></section>
+</sc-if>
+
+<sc-if value="{{ l12 }}">
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+<main style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section style="background: #fff; border: 3px solid {{ bx.ink }}; border-radius: 6px; padding: 14px 18px"><h2 style="margin: 0 0 4px; font-size: 19px">What it promises</h2><p style="margin: 0 0 8px; color: #5d5850; text-wrap: pretty">This is all the boxes around it need to know.</p>
+<sc-for list="{{ bx.p }}" as="f"><div style="border-top: 1px solid #cfcac2; padding: 9px 0; display: flex; gap: 14px; align-items: baseline; justify-content: space-between"><span style="min-width: 0; text-wrap: pretty">{{ f.t }}</span><strong style="color: {{ f.ink }}">{{ f.s }}</strong></div></sc-for><sc-if value="{{ isStack }}"><p style="margin: 6px 0 0; font-size: 15px"><a href="../FP/lean-ledger" target="_top">The proof or test behind each claim</a></p></sc-if></section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0 0 10px; font-size: 19px">What is inside</h2><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ bx.i }}" as="k"><sc-if value="{{ k.go }}"><button class="btn" onClick="{{ k.go }}" style="border-color: #2f4a9e; color: #2f4a9e">{{ k.n }} →</button></sc-if><sc-if value="{{ k.flat }}"><span class="part">{{ k.n }}</span></sc-if></sc-for></div><sc-if value="{{ bx.more }}"><p style="margin: 12px 0 0"><a href="{{ bx.more }}" target="_top">Read about it</a></p></sc-if></section>
+</main>
+<section style="flex: 1 1 340px; min-width: 0; background: #fff; border-top: 3px solid #2f4a9e; padding: 14px 18px; box-sizing: border-box"><h2 style="margin: 0 0 8px; font-size: 19px">How it got here</h2>
+<sc-for list="{{ bx.c }}" as="c"><div style="border-top: 1px solid #cfcac2; padding: 10px 0; display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 2px 8px"><span style="color: #5d5850">{{ c.d }}</span><sc-if value="{{ c.q }}"><span class="hand" style="grid-column: 2; font-size: 22px; color: #2f4a9e">“{{ c.q }}”</span></sc-if><sc-if value="{{ c.k }}"><span style="grid-column: 2; text-wrap: pretty">{{ c.k }}</span></sc-if></div></sc-for></section>
+</div>
+<sc-if value="{{ isPipe }}"><section style="background: #fff; border-top: 3px solid #1d5b57; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px"><h2 style="margin: 0; font-size: 22px; line-height: 1.25">This box, written in Lean</h2><p style="margin: 0; max-width: 70ch; text-wrap: pretty">The pipeline's promise can be written as one theorem, with a hole for each part it relies on. When every hole is filled, the whole box is proved.</p>
+<div class="holes"><sc-for list="{{ holes }}" as="h"><div class="box" data-s="{{ h.skin }}"><strong>{{ h.n }}</strong><code>{{ h.t }}</code><small>{{ h.why }}</small><sc-if value="{{ h.go }}"><button class="btn" aria-pressed="{{ h.on }}" onClick="{{ h.go }}" style="margin-top: auto">Suppose it's proved</button></sc-if></div></sc-for></div>
+<div aria-live="polite" class="box" data-s="{{ whole.skin }}"><strong>{{ whole.head }}</strong><small>{{ whole.text }}</small></div>
+<pre class="lean" tabindex="0">{{ pipeCode }}</pre><p style="margin: 0; font-size: 15px; color: #5d5850; text-wrap: pretty">This sketch compiles in Lean 4.36 as it stands. It isn't part of the packages yet.</p></section></sc-if>
+</sc-if>
+
+<sc-if value="{{ l13 }}">
+<main style="background: #fff; border-top: 3px solid #111; padding: 18px; display: flex; flex-direction: column; gap: 16px">
+<p style="margin: 0; font-size: 19px; line-height: 1.4; max-width: 62ch; text-wrap: pretty">A layer is a box with two directions: a value goes forward, and a gradient comes back.</p>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px"><label for="lx" style="flex: 0 0 84px">Input {{ lx }}</label><input id="lx" type="range" min="-5" max="5" step="1" value="{{ lx }}" onChange="{{ setLx }}" style="flex: 1 1 180px; min-width: 0; min-height: 44px; accent-color: #111"></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ groups }}" as="g"><button class="btn" aria-pressed="{{ g.on }}" onClick="{{ g.go }}">{{ g.n }}</button></sc-for><button class="btn" aria-pressed="{{ res }}" onClick="{{ setRes }}">Add a residual around × 2</button></div>
+<div class="lens" aria-live="polite"><sc-for list="{{ chain }}" as="c"><sc-if value="{{ c.wire }}"><div class="flowback"><strong>{{ c.f }} →</strong><span>← {{ c.b }}</span></div></sc-if><sc-if value="{{ c.n }}"><div class="layer" data-joined="{{ c.j }}" style="flex-grow: {{ c.grow }}"><strong>{{ c.n }}</strong><small>{{ c.note }}</small></div></sc-if></sc-for></div>
+<p style="margin: 0; text-wrap: pretty"><strong>{{ lensHead }}</strong> {{ lensText }}</p>
+<div class="key"><span><strong>12 →</strong>value going forward</span><span><strong style="color: #2f4a9e">← 12</strong>gradient coming back</span></div>
+<div><p class="lab">What Lean knows about it</p><sc-for list="{{ lensFacts }}" as="f"><div style="border-top: 1px solid #cfcac2; padding: 9px 0; display: flex; gap: 14px; align-items: baseline; justify-content: space-between"><span style="min-width: 0; text-wrap: pretty">{{ f.t }}</span><strong style="color: {{ f.ink }}">{{ f.s }}</strong></div></sc-for></div>
+<div><p class="lab">The code, from ProofFormer</p><pre class="lean" tabindex="0">{{ lensCode }}</pre></div>
+</main>
+</sc-if>
+
+<sc-if value="{{ l3 }}">
+<div class="loose">
+<svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" stroke="#5d5850"><path vector-effect="non-scaling-stroke" stroke-width="2" stroke-dasharray="7 6" d="{{ links }}"></path></svg>
+<sc-for list="{{ loose }}" as="b"><button class="box" data-s="{{ b.s }}" onClick="{{ b.go }}" aria-pressed="{{ b.on }}" style="left: {{ b.x }}; top: {{ b.y }}; transform: rotate({{ b.turn }})"><strong>{{ b.name }}</strong><small>{{ b.sub }}</small><sc-if value="{{ b.deep }}"><span class="go">Go in</span></sc-if></button></sc-for>
+<sc-for list="{{ words2 }}" as="w"><p class="hand" style="left: {{ w.x }}; top: {{ w.y }}">{{ w.t }}</p></sc-for>
+</div>
+<div aria-live="polite" style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0; font-size: 19px">{{ note.name }}</h2><p style="margin: 4px 0 0; max-width: 68ch; text-wrap: pretty">{{ note.text }}</p><sc-if value="{{ note.go }}"><div style="margin-top: 12px"><button class="btn solid" onClick="{{ note.go }}">Open this step</button></div></sc-if></div>
+</sc-if>
+
+<sc-if value="{{ l4 }}">
+<div style="display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start">
+<div class="steps" style="flex: 1 1 380px; min-width: 0"><sc-for list="{{ steps }}" as="t"><sc-if value="{{ t.thing }}"><div class="thing" data-on="{{ t.lit }}">{{ t.thing }}</div></sc-if><button class="step" aria-pressed="{{ t.on }}" onClick="{{ t.go }}"><span aria-hidden="true">↓</span><span><strong>{{ t.name }}</strong></span><span class="tag" style="color: {{ t.ink }}">{{ t.tag }}</span></button></sc-for><div class="thing" data-on="{{ lastLit }}">{{ lastThing }}</div></div>
+<main id="steps" style="flex: 1 1 400px; min-width: 0; background: #fff; border-top: 3px solid #111; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div><h2 style="margin: 0; font-size: 22px; line-height: 1.25">{{ sel.name }}</h2><p style="margin: 6px 0 0; font: 14px/1.5 'JetBrains Mono', ui-monospace, monospace; font-variant-ligatures: none; overflow-wrap: anywhere">{{ sel.type }}</p></div>
+<p style="margin: 0; text-wrap: pretty">{{ sel.text }}</p>
+<div style="display: flex; flex-wrap: wrap; gap: 10px"><sc-if value="{{ canJoin }}"><button class="btn" onClick="{{ join }}">Join the next step</button></sc-if><sc-if value="{{ joined }}"><button class="btn" onClick="{{ single }}">Back to one step</button></sc-if></div>
+<div style="border-top: 1px solid #cfcac2; padding-top: 14px; display: flex; flex-direction: column; gap: 12px"><h3 style="margin: 0; font-size: 18px">Do both ways round agree?</h3>
+<div class="square"><span class="o">{{ sel.from }}</span><span class="a">{{ sel.arrow }}<br>→</span><span class="o">{{ sel.to }}</span><span class="a">{{ sel.left }} ↓</span><span></span><span class="a">{{ sel.down }} ↓</span><span class="o">{{ sel.known }}</span><strong style="font-size: 24px; color: {{ sel.ink }}">{{ sel.eq }}</strong><span class="o" style="border-style: {{ sel.edge }}">{{ sel.result }}</span></div>
+<p style="margin: 0; text-wrap: pretty"><strong style="color: {{ sel.ink }}">{{ sel.verdict }}</strong> {{ sel.why }}</p></div>
+<sc-if value="{{ sel.code }}"><div><p class="lab">{{ sel.codeName }}</p><pre class="lean" style="max-height: 260px; overflow: auto" tabindex="0">{{ sel.code }}</pre></div></sc-if>
+<div><button class="btn solid" onClick="{{ toKernel }}">{{ downLabel }}</button></div>
+</main>
+</div>
+</sc-if>
+
+<sc-if value="{{ l5 }}">
+<main style="background: #fff; border-top: 3px solid #111; padding: 18px; display: flex; flex-direction: column; gap: 16px">
+<div><p class="lab">What it computes</p><p class="math">out = x W<sup style="font-size: .62em; line-height: 0">T</sup></p></div>
+<div><p class="lab">How: each program fills one block, adding up strips of width BK</p><p class="math">block(p, q) = ∑<sub>k</sub> x[p, k] · w[q, k]<sup style="font-size: .62em; line-height: 0">T</sup></p></div>
+<div style="border: 1px solid #cfcac2; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px"><p class="lab" style="margin: 0">Who fills which row of out?</p>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 22px"><div style="flex: 1 1 210px; display: flex; align-items: center; gap: 10px"><label for="nn" style="flex: 0 0 84px">{{ N }} rows</label><input id="nn" type="range" min="1" max="24" value="{{ N }}" onChange="{{ setN }}" style="flex: 1 1 60px; min-width: 0; min-height: 44px; accent-color: #111"></div><div style="flex: 1 1 210px; display: flex; align-items: center; gap: 10px"><label for="rr" style="flex: 0 0 84px">Look at row {{ row }}</label><input id="rr" type="range" min="0" max="{{ maxRow }}" value="{{ row }}" onChange="{{ setRow }}" style="flex: 1 1 60px; min-width: 0; min-height: 44px; accent-color: #111"></div></div>
+<div role="group" aria-label="Rows in a block" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="margin-right: 6px">Rows in a block</span><sc-for list="{{ sizes }}" as="z"><button class="btn" aria-pressed="{{ z.on }}" onClick="{{ z.go }}">{{ z.n }}</button></sc-for></div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px"><sc-for list="{{ progs }}" as="p"><div style="flex: 0 1 132px; min-width: 100px"><strong style="font-size: 15px; color: {{ p.ink }}">Program {{ p.n }}</strong><sc-for list="{{ p.rows }}" as="c"><div style="height: 20px; margin-top: 2px; padding: 0 8px; font-size: 14px; line-height: 20px; box-sizing: border-box; background: {{ c.bg }}; color: {{ c.ink }}; border: 1px {{ c.edge }} #857f75">{{ c.t }}</div></sc-for></div></sc-for></div>
+<p aria-live="polite" style="margin: 0; text-wrap: pretty">Row {{ row }} belongs to program {{ row }} ÷ {{ b }}, rounded down: <strong>{{ owner }}</strong>. No other program writes it. {{ spare }}</p></div>
+<div><p class="lab">What Lean knows about it</p>
+<sc-for list="{{ facts }}" as="f"><div style="border-top: 1px solid #cfcac2; padding: 10px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center"><span style="flex: 1 1 260px; min-width: 0; text-wrap: pretty">{{ f.text }}</span><strong style="color: {{ f.ink }}">{{ f.state }}</strong><sc-if value="{{ f.open }}"><button class="btn" onClick="{{ f.go }}">Open the proof</button></sc-if></div></sc-for></div>
+<div><p class="lab">The kernel, as written</p><pre class="lean">{{ kernelCode }}</pre></div>
+</main>
+</sc-if>
+
+<sc-if value="{{ l9 }}">
+<main style="background: #fff; border-top: 3px solid #111; padding: 18px; display: flex; flex-direction: column; gap: 16px">
+<div><p class="lab">The rule, with P the text and τ the longest piece allowed</p><p class="math">R(P) = ask(P) if |P| ≤ τ</p><p class="math">R(P) = combine(R(piece<sub>1</sub>), …, R(piece<sub>k</sub>)) otherwise</p><p style="margin: 4px 0 0; text-wrap: pretty">If the text was cut, one last call turns the result into the answer.</p></div>
+<div style="border: 1px solid #cfcac2; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px"><label for="chars" style="flex: 0 0 210px">{{ chars }},000 characters</label><input id="chars" type="range" min="20" max="200" step="1" value="{{ chars }}" onChange="{{ setChars }}" style="flex: 1 1 160px; min-width: 0; min-height: 44px; accent-color: #111"></div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px 24px"><div role="group" aria-label="Ways to cut" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="margin-right: 4px">Cut in</span><sc-for list="{{ cuts }}" as="z"><button class="btn" aria-pressed="{{ z.on }}" onClick="{{ z.go }}">{{ z.n }}</button></sc-for></div>
+<div role="group" aria-label="Kind of question" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><sc-for list="{{ kinds }}" as="z"><button class="btn" aria-pressed="{{ z.on }}" onClick="{{ z.go }}">{{ z.n }}</button></sc-for></div></div>
+<div role="img" aria-label="{{ treeText }}" style="display: flex; flex-direction: column; gap: 5px"><sc-for list="{{ tree }}" as="r"><div style="position: relative; height: 32px"><sc-for list="{{ r.bars }}" as="c"><span style="position: absolute; top: 0; bottom: 0; left: {{ c.x }}; width: {{ c.w }}; padding-right: 3px; box-sizing: border-box"><span style="display: block; height: 100%; box-sizing: border-box; border: 1.5px solid {{ c.edge }}; background: {{ c.bg }}; color: {{ c.ink }}; font-size: 14px; line-height: 29px; font-weight: 600; text-align: center; overflow: hidden; white-space: nowrap">{{ c.t }}</span></span></sc-for></div></sc-for></div>
+<div class="key"><span><i style="border-color: #2f4a9e; background: #2f4a9e"></i>A piece the model reads</span><span><i style="{{ nodeKey }}"></i>{{ nodeText }}</span></div>
+<p aria-live="polite" style="margin: 0; text-wrap: pretty"><strong>{{ total }}</strong> {{ sum }}</p></div>
+<div><p class="lab">What Lean knows about it</p>
+<sc-for list="{{ facts2 }}" as="f"><div style="border-top: 1px solid #cfcac2; padding: 10px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center"><span style="flex: 1 1 260px; min-width: 0; text-wrap: pretty">{{ f.text }}</span><strong style="color: {{ f.ink }}">{{ f.state }}</strong><sc-if value="{{ f.open }}"><button class="btn" onClick="{{ f.go }}">Open the proof</button></sc-if></div></sc-for></div>
+</main>
+</sc-if>
+
+<sc-if value="{{ l6 }}">
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: stretch">
+<main style="flex: 1 1 400px; min-width: 0; background: #fff; border-top: 3px solid #111; padding: 14px 10px; box-sizing: border-box"><p style="margin: 0 8px 10px; text-wrap: pretty">{{ claimText }} Tap a line to see what is left to prove after it.</p>
+<sc-for list="{{ lines }}" as="l"><button class="ln" aria-pressed="{{ l.on }}" onClick="{{ l.go }}">{{ l.code }}</button></sc-for></main>
+<section aria-live="polite" style="flex: 1 1 300px; min-width: 0; background: #fff; border-top: 3px solid #1d5b57; padding: 14px 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 0; font-size: 19px">{{ goalHead }}</h2><pre class="lean">{{ goal }}</pre><p style="margin: 0; text-wrap: pretty">{{ goalText }}</p></section>
+</div>
+</sc-if>
+<p style="margin: 0; font-size: 14px; color: #5d5850; text-wrap: pretty">{{ foot }}</p>
+</template>
+<script>
+// The words for each level, by number (see PAGES).
+const PAGES = {
+  3: ['Tile DSL', 'Loose: parts and how they relate. No types yet.'],
+  4: ['From kernel to GPU', 'Stricter: every step has an input, an output and a check, and steps can be joined.'],
+  5: ['The linear kernel', 'Precise: formulas to try, and what is proved about them.'],
+  6: ['One row, one program', 'Exact: every line is checked by Lean.'],
+  7: ['ele-λ: asking about a long text', 'Loose: parts and how they relate. No types yet.'],
+  8: ['From question to answer', 'Stricter: every step has a type, and the type shows whether it asks the model.'],
+  9: ['One run, call by call', 'Precise: change the numbers and see every call before it is made.'],
+  10: ['Why the cutting stops', 'Exact: every line is checked by Lean.'],
+  11: ['How the project grew', 'Loosest: three streams of work, and the boxes that came out of them. Open a box to go in.'],
+  12: ['', 'A box: what it promises on the outside, and how it got here.'],
+  13: ['Layers as lenses', 'Precise: change the input and watch both directions.']
+};
+const NOTES = {
+  tile: 'The kernel, the Triton IR, the theorem and the goals come from tileproof, run in Lean 4.36. The test results are the ones in the tileproof paper.',
+  rlm: 'The code, the theorem and the goals come from ele-λ, run in Lean 4.36. Some types are shortened.',
+  map: 'The quotes are from the conversations with Claude in which this was built. Claude sorted that history into boxes, and the dates are the days a box first reached each stage, Pacific time.',
+  lens: 'The Lens code is from ProofFormer. The three small layers are an example made for this page.'
+};
+
+const KERN = "tile_kernel linear [BM BN BK] (x : [N, I]) (w : [O, I]) (out : [N, O]) where\n  grid (cdiv N BM, cdiv O BN)\n  let acc := zeros [BM, BN]\n  for k in range(0, I, BK) do\n    acc := acc + dotT x[pid 0 * BM +: BM, k +: BK] w[pid 1 * BN +: BN, k +: BK]\n  out[pid 0 * BM +: BM, pid 1 * BN +: BN] := acc";
+const TTIR = "// Generated by tileproof (src/main/lean/tileproof) for triton 3.9.0. Do not edit.\nmodule {\n  tt.func public @linear_16x16x16(%x_ptr: !tt.ptr<f64>, %w_ptr: !tt.ptr<f64>, %out_ptr: !tt.ptr<f64>, %N: i32, %I: i32, %O: i32) attributes {noinline = false} {\n    %0 = arith.constant dense<0x0000000000000000> : tensor<16x16xf64>\n    %1 = arith.constant 0 : i32\n    %2 = arith.constant 16 : i32\n    %3 = scf.for %4 = %1 to %I step %2 iter_args(%5 = %0) -> (tensor<16x16xf64>) : i32 {\n      %6 = tt.get_program_id x : i32\n      %7 = arith.constant 16 : i32\n      %8 = arith.muli %6, %7 : i32\n      %9 = tt.make_range {end = 16 : i32, start = 0 : i32} : tensor<16xi32>\n      %10 = tt.splat %8 : i32 -> tensor<16xi32>\n      %11 = arith.addi %10, %9 : tensor<16xi32>\n      %12 = tt.expand_dims %11 {axis = 1 : i32} : tensor<16xi32> -> tensor<16x1xi32>\n      %13 = tt.make_range {end = 16 : i32, start = 0 : i32} : tensor<16xi32>\n      %14 = tt.splat %4 : i32 -> tensor<16xi32>\n      %15 = arith.addi %14, %13 : tensor<16xi32>\n      %16 = tt.expand_dims %15 {axis = 0 : i32} : tensor<16xi32> -> tensor<1x16xi32>\n      %17 = tt.splat %N : i32 -> tensor<16x1xi32>\n      %18 = arith.cmpi slt, %12, %17 : tensor<16x1xi32>\n      %19 = tt.splat %I : i32 -> tensor<1x16xi32>\n      %20 = arith.cmpi slt, %16, %19 : tensor<1x16xi32>\n      %21 = tt.broadcast %18 : tensor<16x1xi1> -> tensor<16x16xi1>\n      %22 = tt.broadcast %20 : tensor<1x16xi1> -> tensor<16x16xi1>\n      %23 = arith.andi %21, %22 : tensor<16x16xi1>\n      %24 = tt.splat %I : i32 -> tensor<16x1xi32>\n      %25 = arith.muli %12, %24 : tensor<16x1xi32>\n      %26 = tt.broadcast %25 : tensor<16x1xi32> -> tensor<16x16xi32>\n      %27 = tt.broadcast %16 : tensor<1x16xi32> -> tensor<16x16xi32>\n      %28 = arith.addi %26, %27 : tensor<16x16xi32>\n      %29 = tt.splat %x_ptr : !tt.ptr<f64> -> tensor<16x16x!tt.ptr<f64>>\n      %30 = tt.addptr %29, %28 : tensor<16x16x!tt.ptr<f64>>, tensor<16x16xi32>\n      %31 = arith.constant dense<0x0000000000000000> : tensor<16x16xf64>\n      %32 = tt.load %30, %23, %31 : tensor<16x16x!tt.ptr<f64>>\n      %33 = tt.get_program_id y : i32\n      %34 = arith.constant 16 : i32\n      %35 = arith.muli %33, %34 : i32\n      %36 = tt.make_range {end = 16 : i32, start = 0 : i32} : tensor<16xi32>\n      %37 = tt.splat %35 : i32 -> tensor<16xi32>\n      %38 = arith.addi %37, %36 : tensor<16xi32>\n      %39 = tt.expand_dims %38 {axis = 1 : i32} : tensor<16xi32> -> tensor<16x1xi32>\n      %40 = tt.make_range {end = 16 : i32, start = 0 : i32} : tensor<16xi32>\n      %41 = tt.splat %4 : i32 -> tensor<16xi32>\n      %42 = arith.addi %41, %40 : tensor<16xi32>\n      %43 = tt.expand_dims %42 {axis = 0 : i32} : tensor<16xi32> -> tensor<1x16xi32>\n      %44 = tt.splat %O : i32 -> tensor<16x1xi32>\n      %45 = arith.cmpi slt, %39, %44 : tensor<16x1xi32>\n      %46 = tt.splat %I : i32 -> tensor<1x16xi32>\n      %47 = arith.cmpi slt, %43, %46 : tensor<1x16xi32>\n      %48 = tt.broadcast %45 : tensor<16x1xi1> -> tensor<16x16xi1>\n      %49 = tt.broadcast %47 : tensor<1x16xi1> -> tensor<16x16xi1>\n      %50 = arith.andi %48, %49 : tensor<16x16xi1>\n      %51 = tt.splat %I : i32 -> tensor<16x1xi32>\n      %52 = arith.muli %39, %51 : tensor<16x1xi32>\n      %53 = tt.broadcast %52 : tensor<16x1xi32> -> tensor<16x16xi32>\n      %54 = tt.broadcast %43 : tensor<1x16xi32> -> tensor<16x16xi32>\n      %55 = arith.addi %53, %54 : tensor<16x16xi32>\n      %56 = tt.splat %w_ptr : !tt.ptr<f64> -> tensor<16x16x!tt.ptr<f64>>\n      %57 = tt.addptr %56, %55 : tensor<16x16x!tt.ptr<f64>>, tensor<16x16xi32>\n      %58 = arith.constant dense<0x0000000000000000> : tensor<16x16xf64>\n      %59 = tt.load %57, %50, %58 : tensor<16x16x!tt.ptr<f64>>\n      %60 = tt.trans %59 {order = array<i32: 1, 0>} : tensor<16x16xf64> -> tensor<16x16xf64>\n      %61 = arith.constant dense<0x0000000000000000> : tensor<16x16xf64>\n      %62 = tt.dot %32, %60, %61 : tensor<16x16xf64> * tensor<16x16xf64> -> tensor<16x16xf64>\n      %63 = arith.addf %5, %62 : tensor<16x16xf64>\n      scf.yield %63 : tensor<16x16xf64>\n    }\n    %64 = tt.get_program_id x : i32\n    %65 = arith.constant 16 : i32\n    %66 = arith.muli %64, %65 : i32\n    %67 = tt.make_range {end = 16 : i32, start = 0 : i32} : tensor<16xi32>\n    %68 = tt.splat %66 : i32 -> tensor<16xi32>\n    %69 = arith.addi %68, %67 : tensor<16xi32>\n    %70 = tt.expand_dims %69 {axis = 1 : i32} : tensor<16xi32> -> tensor<16x1xi32>\n    %71 = tt.get_program_id y : i32\n    %72 = arith.constant 16 : i32\n    %73 = arith.muli %71, %72 : i32\n    %74 = tt.make_range {end = 16 : i32, start = 0 : i32} : tensor<16xi32>\n    %75 = tt.splat %73 : i32 -> tensor<16xi32>\n    %76 = arith.addi %75, %74 : tensor<16xi32>\n    %77 = tt.expand_dims %76 {axis = 0 : i32} : tensor<16xi32> -> tensor<1x16xi32>\n    %78 = tt.splat %N : i32 -> tensor<16x1xi32>\n    %79 = arith.cmpi slt, %70, %78 : tensor<16x1xi32>\n    %80 = tt.splat %O : i32 -> tensor<1x16xi32>\n    %81 = arith.cmpi slt, %77, %80 : tensor<1x16xi32>\n    %82 = tt.broadcast %79 : tensor<16x1xi1> -> tensor<16x16xi1>\n    %83 = tt.broadcast %81 : tensor<1x16xi1> -> tensor<16x16xi1>\n    %84 = arith.andi %82, %83 : tensor<16x16xi1>\n    %85 = tt.splat %O : i32 -> tensor<16x1xi32>\n    %86 = arith.muli %70, %85 : tensor<16x1xi32>\n    %87 = tt.broadcast %86 : tensor<16x1xi32> -> tensor<16x16xi32>\n    %88 = tt.broadcast %77 : tensor<1x16xi32> -> tensor<16x16xi32>\n    %89 = arith.addi %87, %88 : tensor<16x16xi32>\n    %90 = tt.splat %out_ptr : !tt.ptr<f64> -> tensor<16x16x!tt.ptr<f64>>\n    %91 = tt.addptr %90, %89 : tensor<16x16x!tt.ptr<f64>>, tensor<16x16xi32>\n    tt.store %91, %3, %84 : tensor<16x16x!tt.ptr<f64>>\n    tt.return\n  }\n}";
+
+const LOOSE = [
+  ['Write a kernel', 'names and shapes checked as you build', '0%', '7%', '-0.8deg', 'You write what one program does to one block. Lean refuses the kernel if a name is unknown or two shapes don\'t fit.'],
+  ['The tile language', 'loads, stores, dot, exp, loops', '38%', '10%', '0.6deg', 'A small language that everything else reads. A kernel can only touch memory through a block of a matrix, so it can\'t reach outside one.'],
+  ['Triton IR, for NVIDIA', 'then Triton\'s compiler, driven from Lean', '73%', '1%', '0.5deg', ''],
+  ['Metal, for Macs', 'a plain and a fast version', '73%', '37%', '-0.6deg', 'The first kernels have run on an Apple GPU from Lean. The kernels for the larger models have not run on a Mac yet.'],
+  ['Triton in Python', 'for testing on a CPU', '73%', '72%', '0.7deg', 'The same kernels printed as ordinary Triton code. Triton\'s own CPU interpreter runs them, so tests need no GPU.'],
+  ['Run it in Lean', 'and compare with the proved model', '0%', '66%', '0.8deg', 'Lean runs the kernel directly. For the transformer block, its six kernel launches are proved to give what the ProofFormer model says, in exact arithmetic.']
+];
+const TEAL = '#1d5b57', AMB = '#8a5700', RED = '#b3301a';
+const THINGS = ['Kernel', 'Triton IR', 'Triton IR, tidied', 'TritonGPU IR', 'LLVM dialect', 'PTX', 'cubin', 'GPU numbers'];
+const STEPS = [
+  ['Print', 'Kernel.ttir', 'Lean writes the kernel out as Triton IR, the form Triton\'s compiler reads. No Python is involved.', 'Tested', TEAL],
+  ['Tidy', 'ttirPipeline', 'Eight compiler passes remove repetition. For example, a sum and a matrix product become one operation.', 'Tested', TEAL],
+  ['Place on the GPU', 'ttgirPipeline', '42 passes decide which threads and which memory hold each tile.', 'Same as Triton', AMB],
+  ['Lower to threads', 'llirPipeline', '23 passes turn operations on tiles into instructions for each thread.', 'Same as Triton', AMB],
+  ['Generate code', 'tileproof-llvm', 'LLVM optimises the instructions and writes PTX, NVIDIA\'s assembly language.', 'Same as Triton', AMB],
+  ['Assemble', 'ptxas', 'NVIDIA\'s own tool turns PTX into a file the GPU can load.', 'Same as Triton', AMB],
+  ['Run', 'not written yet', 'Load the file and launch it from Lean. This part needs an NVIDIA GPU to build and test.', 'Never run', RED]
+];
+const PROOF = [
+  ['theorem owner_lt {r R b : Nat} (hb : 0 < b) (hr : r < R) :\n    r / b < cdiv R b := by', 'r R b : Nat\nhb : 0 < b\nhr : r < R\n⊢ r / b < cdiv R b', 'The claim: the program that owns row r is one of the programs we launch.'],
+  ['  unfold cdiv', 'r R b : Nat\nhb : 0 < b\nhr : r < R\n⊢ r / b < (R + b - 1) / b', 'cdiv is division rounded up. This writes it out.'],
+  ['  apply (Nat.le_div_iff_mul_le hb).mpr', 'r R b : Nat\nhb : 0 < b\nhr : r < R\n⊢ (r / b).succ * b ≤ R + b - 1', 'Turns a claim about division into one about multiplication.'],
+  ['  have := Nat.div_mul_le_self r b', 'r R b : Nat\nhb : 0 < b\nhr : r < R\nthis : r / b * b ≤ r\n⊢ (r / b).succ * b ≤ R + b - 1', 'Adds a known fact: a block starts at or before any row in it.'],
+  ['  rw [Nat.succ_mul]', 'r R b : Nat\nhb : 0 < b\nhr : r < R\nthis : r / b * b ≤ r\n⊢ r / b * b + b ≤ R + b - 1', 'Splits off one block, so what is left is simple arithmetic.'],
+  ['  omega', 'No goals left', 'omega settles arithmetic like this by itself. The proof is complete.']
+];
+
+const CODE2 = ["def detect (prompt si : String) (opts : GenOptions := {}) : Pending es TaskType :=\n  subM TaskType opts \"\" (detectionMessage prompt si)", "def plan (n τ : Nat) (task : TaskType) (k : Nat := 2) : PlanParams :=\n  { k := branching k, tau := threshold τ, depth := depth n τ k, compose := task.composeOp }", "def build {α : Type} (k τ : Nat) (l : List α) : Tree α :=\n  if l.length ≤ threshold τ then .leaf l\n  else .node ((split k l).attach.map fun ⟨c, _⟩ => build k τ c)\ntermination_by l.length\ndecreasing_by\n  have := one_le_threshold τ\n  exact length_lt_of_mem_split (by assumption) (by omega)", "    let children := (split params.k p.toList).map (build params.k params.tau)\n    -- Over the source, the leaves are the document's chunks, numbered 1 to n.\n    let n := if src == .source then (children.map (·.leaves.length)).sum else 0\n    let parts ← par (mapChildren (siteCall opts params.compose si src) par params.compose params.tau\n      (src == .source && n > 0) n 0 children)", "def combineAt (op : ComposeOp) (labelled : Bool) (n start : Nat) (cs : List (Tree Char))\n    (parts : List String) : String :=\n  if op == .synth && labelled then labelParts n (spans start cs) parts else reduce op parts", "/-- A plain-text answer. -/\ndef text (opts : GenOptions := {}) : Answer es String := subText opts"];
+const PROOF2 = [["theorem length_lt_of_mem_split {α : Type} {k : Nat} {l c : List α} (h : c ∈ split k l)\n    (hl : 2 ≤ l.length) : c.length < l.length := by", "α : Type\nk : Nat\nl c : List α\nh : c ∈ split k l\nhl : 2 ≤ l.length\n⊢ c.length < l.length", "The claim: when a text has two or more characters, every piece c of it is shorter than the text l. So the cutting has to stop."], ["  have hc := length_le_of_mem_split h", "α : Type\nk : Nat\nl c : List α\nh : c ∈ split k l\nhl : 2 ≤ l.length\nhc : c.length ≤ max (pieceSize l.length k) 1\n⊢ c.length < l.length", "A piece is never longer than the size we planned."], ["  have hk := two_le_branching k", "α : Type\nk : Nat\nl c : List α\nh : c ∈ split k l\nhl : 2 ≤ l.length\nhc : c.length ≤ max (pieceSize l.length k) 1\nhk : 2 ≤ branching k\n⊢ c.length < l.length", "We always cut into at least 2 pieces, even if someone asks for 1."], ["  have : pieceSize l.length k < l.length := by", "α : Type\nk : Nat\nl c : List α\nh : c ∈ split k l\nhl : 2 ≤ l.length\nhc : c.length ≤ max (pieceSize l.length k) 1\nhk : 2 ≤ branching k\n⊢ pieceSize l.length k < l.length", "A smaller claim that is enough: the planned size is less than the whole."], ["    unfold pieceSize", "α : Type\nk : Nat\nl c : List α\nh : c ∈ split k l\nhl : 2 ≤ l.length\nhc : c.length ≤ max (pieceSize l.length k) 1\nhk : 2 ≤ branching k\n⊢ (l.length + branching k - 1) / branching k < l.length", "Writes the planned size out: the length divided by k, rounded up."], ["    rw [Nat.div_lt_iff_lt_mul (by omega)]", "α : Type\nk : Nat\nl c : List α\nh : c ∈ split k l\nhl : 2 ≤ l.length\nhc : c.length ≤ max (pieceSize l.length k) 1\nhk : 2 ≤ branching k\n⊢ l.length + branching k - 1 < l.length * branching k", "Turns the division into a multiplication."], ["    exact add_lt_mul hl hk", "α : Type\nk : Nat\nl c : List α\nh : c ∈ split k l\nhl : 2 ≤ l.length\nhc : c.length ≤ max (pieceSize l.length k) 1\nhk : 2 ≤ branching k\nthis : pieceSize l.length k < l.length\n⊢ c.length < l.length", "The smaller claim is done. An earlier theorem, add_lt_mul, is exactly this inequality."], ["  omega", "No goals left", "The planned size is less than the text, and the piece is no longer than that, so the proof is complete."]];
+
+const LOOSE2 = [
+  ['Question and text', 'the text is too long for the model', '0%', '3%', '-0.7deg', 'The demo hides one sentence in a log of about 97,000 characters and asks for it. The model may only see part of the log at a time.', 0],
+  ['What kind of question?', 'asks the model once', '36.5%', '1%', '0.5deg', 'One of six kinds, such as finding a fact or summarising. Jev can answer this instead of the main model.', 0],
+  ['Make a plan', 'plain code', '73%', '3%', '-0.5deg', 'How big a piece may be, how many ways to cut, and how deep to go. All of this is fixed before the text is read.', 1],
+  ['Cut the text up', 'plain code', '73%', '42%', '0.7deg', 'Cut in two, then cut the halves, until each piece fits.', 2],
+  ['Ask about each piece', 'one call for each, all at once', '36.5%', '40%', '-0.6deg', 'Each call starts a fresh conversation, so no piece can influence another.', 3],
+  ['Put the answers together', 'code, or a call for summaries', '0%', '42%', '0.6deg', 'To find a fact, code keeps the longest answer that was found. To summarise, the model is asked again, and told which pieces it is reading about.', 4],
+  ['Ask one last time', 'gives the final answer', '36.5%', '78%', '0.4deg', 'The model answers the question from what was put together. It never sees the whole text.', 5]
+];
+const MOD = '#2f4a9e';
+const THINGS2 = ['Question + text', 'TaskType', 'PlanParams', 'Tree Char', 'List String', 'String', 'Answer'];
+const STEPS2 = [
+  ['Sort the question', 'detect', 'The model sees the question and the first 500 characters, and picks one of six kinds.', 'Asks the model', MOD],
+  ['Plan', 'plan', 'Works out the piece size, the number of cuts and the depth. No model is involved.', 'Proved', TEAL],
+  ['Cut up', 'build', 'Cuts the text into a tree of pieces, each small enough for the model.', 'Proved', TEAL],
+  ['Ask each piece', 'mapChildren', 'One call for each piece, in parallel.', 'Asks the model', MOD],
+  ['Put together', 'combineAt', 'Turns the answers into one text for the last call. A summary is labelled with the pieces it covers.', 'Partly proved', AMB],
+  ['Answer', 'answer', 'One last call, which reads what was put together.', 'Asks the model', MOD]
+];
+// from, to, left label, bottom left, right label, bottom right, sign, colour, verdict, why
+const SQ2 = [
+  ['question', 'chosen kind', 'a person decides', 'right kind', 'compare', 'not known', '?', AMB, 'This can\'t be proved.', 'The type promises one of the six kinds. It can\'t promise the right one, so recorded runs are replayed instead.'],
+  ['text', 'plan', 'count', 'its length', 'count', 'room in the plan', '≤', TEAL, 'Proved, for every length.', 'The plan always has room for the whole text.'],
+  ['text', 'tree of pieces', 'leave it alone', 'the text', 'read in order', 'the text', '=', TEAL, 'Proved, for every text.', 'Nothing is lost, repeated or moved. Every piece is small enough.'],
+  ['tree of pieces', 'answers', 'count on paper', 'calls we expect', 'read the log', 'calls it made', '=', TEAL, 'Proved, with a stand-in for the model.', 'Each piece is asked about once. The proof asks one after another, while real runs ask in parallel. What the model replies is not covered.'],
+  ['answers', 'one text', 'which pieces?', 'only a part', 'read the prompt', 'only a part', '=', AMB, 'Proved for the labels.', 'No summary along the way is told that it covers the whole text. Whether the summary is good is not proved.'],
+  ['one text', 'answer', 'a person checks', 'true answer', 'compare', 'not known', '?', AMB, 'This can\'t be proved.', 'It is tried instead. Two live runs on Gemini found the hidden sentence, in 6 calls, or 5 with Jev sorting the question. CI replays both.']
+];
+const FACTS2 = [['The cutting always stops.', 'Proved', TEAL, true], ['Every character is read by exactly one piece, in order.', 'Proved', TEAL], ['There are never more pieces than the plan allows.', 'Proved', TEAL], ['In a summary, only the last call is told that it speaks for the whole text.', 'Proved', TEAL], ['The answer is right.', 'Tried on recorded runs', AMB]];
+
+const DAY = d => d < 1200 ? d - 1122 : d - 1192, DATE = n => n < 9 ? 'Nov ' + (n + 22) : 'Dec ' + (n - 8);
+const ROADS = [
+  { id: 'lean', name: 'Understanding Lean', sub: 'and MiniLean', end: 1212, share: ['A proof by hand', 'The same proof in Lean', 'The term behind it', 'The kernel\'s check', 'A kernel you can read'], shareText: 'Every box takes one more step down from the same theorem, 1 + 2 + … + n = n(n+1)/2.', root: 'Started on Nov 22 with one small proof.' },
+  { id: 'verse', name: 'Read the Verse', sub: 'Indian mathematics', end: 1216, share: ['The verse', 'What each word says', 'What the commentators add', 'An algorithm', 'A proof in Lean'], shareText: 'Most boxes here follow the same five steps, so a new verse knows what it has to become.', root: 'Started on Dec 1, a week after the first Lean proof.' },
+  { id: 'stack', name: 'The Lean stack', sub: 'effects, models, GPUs', end: 1224, share: ['A model in Lean', 'Laws proved about it', 'A real engine', 'Do both agree?'], shareText: 'Each engine box has the same outside, so the pipeline can use any of the three.', root: 'Started on Dec 10, out of Read the Verse.' }
+];
+const BX = {
+  ele: { n: 'Ele', sub: 'effects and fibers', s: 'stack', x: 1, y: 1, t: [[1210, 3], [1212, 4]],
+    p: [['Each effect obeys its laws: failure, state, scopes, retries.', 'Proved'], ['A program on the pure scheduler comes to a stop.', 'Proved'], ['A timeout on one fiber ends by its deadline.', 'Proved'], ['Every run on real threads can be replayed on the model.', 'Tested'], ['It works over TLS on real networks.', 'Open']],
+    i: [['Time and logs'], ['Resources'], ['Fiber trees'], ['Rate and cost caps'], ['Channels, config, layers'], ['Injected faults']],
+    c: [[1210, 'a kyo inspired stack in Lean (essentially an app stack) would be extremely useful', 'The idea, and the first code the same day'], [1212, '', 'The first paper on Ele, with the laws proved'], [1214, 'I would like a roadmap for each of these.', 'The roadmap page'], [1214, '', 'Eight pull requests, merged the next morning'], [1223, '', 'Timeouts that interrupt, and property tests'], [1223, '', 'Real runs checked against the proved model']] },
+  rlm: { n: 'ele-λ', sub: 'asks a model about long text', s: 'stack', x: 2, y: 1, f: ['ele'], t: [[1214, 4]],
+    p: [['A text is cut into at most kᵈ pieces, read once and in order.', 'Proved'], ['A run makes the calls its plan predicts.', 'Proved'], ['Recorded runs give the same answer and the same number of calls.', 'Tested'], ['The same, call by call, with retries and in parallel.', 'Open']],
+    i: [['Its parts and steps', 7]],
+    c: [[1214, 'Lets do the lambda rlm implementation', ''], [1214, '', 'Code and proofs the same evening'], [1215, '', 'Found one fact in a long text in 6 calls, on a real Gemini model'], [1219, '', 'Each piece is now told which part it holds']] },
+  os: { n: 'Agentic OS', sub: 'agents that decide and learn', s: 'stack', x: 3, y: 1, f: ['rlm'], t: [[1214, 2]],
+    p: [['A choice gets the cheapest answer that is sure enough.', 'Open'], ['An agent can only do what it was granted.', 'Open'], ['A frequent choice moves from a model into code.', 'Open']],
+    i: [['Decide effect'], ['Decision log'], ['Compile loop'], ['OS kernel'], ['Live learning']],
+    c: [[1214, 'Like a harness but more like an agentic OS.', 'Five loose boxes on the roadmap'], [1222, '', 'Uses to aim for']] },
+  former: { n: 'ProofFormer', sub: 'a transformer in Lean', s: 'stack', x: 1, y: 3, t: [[1213, 3], [1214, 4]],
+    p: [['Without positions, the order of the tokens doesn\'t matter.', 'Proved'], ['The block that runs is the block in the proofs.', 'Proved'], ['The tape\'s gradients are the derivatives, over the reals.', 'Proved'], ['Floats stay close to the reals.', 'Open']],
+    i: [['Layers as lenses', 13], ['Attention'], ['The tape'], ['Operations']],
+    c: [[1213, 'I was wondering how much of the funcformer can be reimplemented in lean', ''], [1214, '', 'Its own track on the roadmap'], [1216, 'FuncFormer can be renamed to proofFormer to keep naming conflicts at bay', 'The name'], [1222, '', 'Layers as lenses'], [1223, '', 'The gradient proved']] },
+  torch: { n: 'PyTorch', sub: 'torchproof', s: 'stack', x: 2, y: 2, f: ['former'], t: [[1213, 1], [1214, 2], [1216, 3], [1217, 4]],
+    p: [['PyTorch\'s own library computes what the model says, for 306 operations.', 'Tested'], ['The laws of LU and its relatives hold.', 'Proved'], ['The block gives the same answer on PyTorch.', 'Tested']],
+    i: [['The Lean model of 306 operations'], ['The calls into libtorch'], ['Decompositions']],
+    c: [[1213, 'I was curious whether there are any lean stacks for pytorch', ''], [1216, 'Lets call it torchproof', 'The name'], [1216, '', 'The first code'], [1217, '', 'LU and solve proved'], [1218, '', 'Coursework run on it']] },
+  triton: { n: 'Triton', sub: 'tileproof, GPU kernels', s: 'stack', x: 2, y: 3, f: ['former'], t: [[1213, 1], [1214, 2], [1218, 4]],
+    p: [['Six kernels compute the block, for every shape and tile size, in exact arithmetic.', 'Proved'], ['Triton\'s compiler accepts every kernel Lean prints.', 'Tested'], ['The kernels run on an NVIDIA GPU.', 'Open']],
+    i: [['Tile DSL', 3], ['The steps to a GPU', 4], ['One kernel', 5]],
+    c: [[1213, 'So a Lean triton like stack may be very interesting to build', ''], [1218, '', 'The tile language and its first proofs'], [1218, '', 'Lean can drive Triton\'s compiler itself']] },
+  jax: { n: 'JAX', sub: 'jaxproof', s: 'stack', x: 2, y: 4, f: ['former'], t: [[1216, 2], [1219, 4]],
+    p: [['The traced program means ProofFormer\'s block.', 'Proved'], ['XLA computes that block, and its gradients agree.', 'Tested'], ['It runs on a TPU.', 'Open']],
+    i: [['The trace'], ['The printed program'], ['The call into XLA']],
+    c: [[1216, 'we should consider a jackproof if that makes sense. It perhaps makes sense for TPUs', 'A place on the roadmap'], [1219, '', 'Code and its first proof the same night']] },
+  pipe: { n: 'ML pipeline', sub: 'text in, trained model out', s: 'stack', x: 3, y: 3, f: ['torch', 'triton', 'jax'], t: [[1220, 3]],
+    p: [['Turning tokens back into text undoes turning text into tokens.', 'Proved'], ['The gradients of the decoder and of LoRA are the derivatives, over the reals.', 'Proved'], ['Weight files load back exactly.', 'Tested'], ['All three engines give the same answer.', 'Tested'], ['It trains on a GPU.', 'Open']],
+    i: [['PyTorch', 'torch'], ['Triton', 'triton'], ['JAX', 'jax'], ['The model', 'former']],
+    c: [[1220, '', 'One block, run three ways through one interface'], [1220, '', 'Tokenizer, weight files, training that resumes exactly'], [1222, '', 'Each model lowered to all three engines'], [1224, '', 'Decoder and LoRA gradients proved']] },
+
+  magic: { n: 'No Magic', sub: 'one proof, all the way down', s: 'lean', x: 1, y: 1, t: [[1122, 1], [1124, 3], [1126, 4]],
+    p: [['1 + 2 + … + n = n(n+1)/2.', 'Proved'], ['Every step on the page is checked by Lean when the site is built.', 'Tested']],
+    i: [['Hand proof'], ['Lean proof'], ['The proof term'], ['Curry–Howard'], ['The kernel\'s check']],
+    c: [[1122, 'So a reader can know that there\'s no magic here.', 'The article'], [1126, '', 'Its Lean code, compiled stage by stage']] },
+  check: { n: 'Who checks the checker', sub: 'independent checkers', s: 'lean', x: 2, y: 1, f: ['magic'], t: [[1126, 3]],
+    p: [['Other checkers accept the No Magic proof too.', 'Tested'], ['The statement can\'t change without a check failing.', 'Tested']],
+    i: [['leanchecker'], ['lean4lean'], ['nanoda'], ['A frozen statement']],
+    c: [[1126, '', 'The check runs on every change'], [1130, 'Wrt their request what’s missing in the workflow in our own writeups on lean and minilean?', 'A frozen statement, with fakes that must be refused']] },
+  mini: { n: 'MiniLean', sub: 'a kernel in 745 lines', s: 'lean', x: 1, y: 2, f: ['magic'], t: [[1126, 3]],
+    p: [['It proves the sum formula from nothing, with no axioms.', 'Tested'], ['It refuses five known bad declarations.', 'Tested'], ['Anything it accepts is true.', 'Open']],
+    i: [['Universe levels'], ['Terms'], ['Reduction'], ['Type checker'], ['A small proof language']],
+    c: [[1126, 'It would be very interesting to write a minilean in lean4 along the lines of what the book shows and illustrate the same example.', 'The kernel, and an article comparing it with Lean'], [1129, 'How much bigger is lean4’s kernel compared to minilean?', 'About 11 times']] },
+  steps: { n: 'Step by step', sub: 'how a prover is written', s: 'lean', x: 2, y: 2, f: ['mini'], t: [[1128, 3]],
+    p: [['Every output shown is what MiniLean really prints.', 'Tested']], i: [['Parser'], ['Names'], ['Tactics'], ['Proof term'], ['Kernel']],
+    c: [[1128, 'I.e. how the expansion is achieved by a series of pedantic steps to understand how a theorem prover is written', 'One small proof followed through all five stages']] },
+  valid: { n: 'Validation plan', sub: 'how far can it be trusted?', s: 'lean', x: 2, y: 3, f: ['mini'], t: [[1128, 1], [1129, 2]],
+    p: [['Fixed examples and refusals.', 'Tested'], ['Random tests of the kernel\'s rules.', 'Open'], ['It agrees with Lean on many programs.', 'Open']],
+    i: [['Pinned examples'], ['Refusals'], ['Property tests'], ['Comparing with Lean'], ['A written spec']],
+    c: [[1128, 'Give an estimate of proof checking the minilean kernel', 'A rough estimate of 3 to 9 months'], [1129, 'This would be interesting as a writeup in the steps towards validation of the theorem prover.', 'The plan, one rung at a time'], [1203, 'What subset applies to minilean', 'Which parts of the plan fit MiniLean']] },
+  sound: { n: 'Soundness proof', sub: 'months of work, not started', s: 'lean', x: 3, y: 3, f: ['valid'], t: [[1128, 1], [1129, 2]],
+    p: [['Anything MiniLean accepts is really well typed.', 'Open']], i: [['Rules written down'], ['The proof itself']],
+    c: [[1128, 'Give an estimate of proof checking the minilean kernel', ''], [1129, '', 'The last rung of the plan']] },
+  theory: { n: 'Lean\'s type theory', sub: 'the papers behind the kernel', s: 'lean', x: 1, y: 3, t: [[1130, 1], [1201, 2]],
+    p: [['A reading order for the main papers.', 'Written']], i: [['Carneiro\'s thesis'], ['Lean4Lean'], ['MetaCoq']],
+    c: [[1130, '', 'A reading outline that grows']] },
+  mathL: { n: 'Formulas beside Lean', sub: 'borrowed from Read the Verse', s: 'lean', x: 3, y: 1, f: ['check'], t: [[1204, 3]],
+    p: [['The formula on the page is made from the Lean code itself.', 'Tested']], i: [['Statements'], ['Definitions'], ['Rules']],
+    c: [[1204, 'Will this be available for the theorem prover writeups too?', 'The same typesetting, shared by both streams']] },
+  top: { n: 'No Magic, Top Down', sub: 'the whole stream as a paper', s: 'lean', x: 3, y: 2, f: ['steps'], t: [[1206, 3]],
+    p: [['Every formula links to its line of Lean.', 'Written']], i: [['Nine lemmas']],
+    c: [[1206, '', 'A draft paper']] },
+
+  ping: { n: 'Piṅgala', sub: 'syllable patterns as binary', s: 'verse', x: 1, y: 1, t: [[1201, 4]],
+    p: [['From a pattern to its number and back again gives the same pattern.', 'Proved'], ['His recursive rules and Kedārabhaṭṭa\'s step-by-step ones agree.', 'Proved']],
+    i: [['Prastāra'], ['Naṣṭa'], ['Uddiṣṭa'], ['Meru'], ['Saṅkhyā'], ['Adhvayoga']],
+    c: [[1201, 'It would be very interesting to actually illustrate the fibonacci series from sanskrit verse to actual algorithmic interpretation to actual code (in lean) proved.', 'The recipe that every later verse follows']] },
+  vira: { n: 'Virahāṅka', sub: 'the so-called Fibonacci numbers', s: 'verse', x: 2, y: 1, f: ['ping'], t: [[1201, 4]],
+    p: [['His rule lists every pattern exactly once.', 'Proved'], ['The number of patterns is F(n + 1).', 'Proved']], i: [['Mixing the two earlier rows'], ['Mātrā-meru']],
+    c: [[1201, '', 'The second entry, the same day']] },
+  madh: { n: 'Mādhava\'s π', sub: 'the series, by his route', s: 'verse', x: 1, y: 2, t: [[1201, 1], [1202, 4]],
+    p: [['π/4 = 1 − 1/3 + 1/5 − ⋯', 'Proved'], ['Stopping after N terms is off by at most 1/(2N+1).', 'Proved'], ['The verse\'s 11-digit value reads out correctly.', 'Tested']],
+    i: [['Arc cut into bits'], ['Power sums'], ['End corrections'], ['Faster series'], ['Powell\'s paradox']],
+    c: [[1201, 'I was wondering if anyone has proved his proofs in lean.', ''], [1202, 'Lets start with the Madhava entry from Stillwell’s book as the starting point', 'The series proved, with his corrections']] },
+  trig: { n: 'Arctangent, sine, cosine', sub: 'the rest of Mādhava', s: 'verse', x: 2, y: 2, f: ['madh'], t: [[1207, 4]],
+    p: [['The arctangent and √12 series.', 'Proved'], ['Sine and cosine, twice: once by the Yuktibhāṣā\'s own route.', 'Proved']], i: [['Arctangent'], ['Sine'], ['Cosine'], ['Arc from its sine']],
+    c: [[1207, 'What are the significant results of Madhava we haven’t covered yet', 'Five pull requests in a day']] },
+  bhas: { n: 'Bhāskara\'s 0/0', sub: 'a modern reading, not history', s: 'verse', x: 1, y: 3, t: [[1207, 4]],
+    p: [['The rules hold in the surreal numbers, up to an infinitesimal.', 'Proved'], ['The Līlāvatī example gives his answer, 14.', 'Proved'], ['The model does not give his two Bījagaṇita answers.', 'Proved']],
+    i: [['A kept zero'], ['Surreals'], ['Hyperreals'], ['Where it fails']],
+    c: [[1207, 'It’s astounding that no one has tried to connect it to surreals.', 'The entry, its proofs and a paper'], [1207, 'Lets keep the bhaskara project separate from the others.', 'Its own package, with its own dependency']] },
+  twelfth: { n: '1 + 2 + 3 + ⋯ = −1/12', sub: 'only talked about', s: 'verse', x: 2, y: 3, f: ['bhas'], t: [[1209, 1]],
+    p: [['Beside an infinite part, −1/12 is what is left.', 'Open']], i: [['A smooth cutoff']],
+    c: [[1209, 'Hypothetically How would 1+2+.. = -1/12 look like in surreals', 'Nothing is written yet']] },
+  pan: { n: 'Pāṇini', sub: 'grammar rules as code', s: 'verse', x: 1, y: 4, t: [[1204, 3]],
+    p: [['About 30 sandhi examples come out as the commentaries say.', 'Tested'], ['An article that explains it.', 'Open']], i: [['Śiva-sūtras'], ['Sound classes'], ['Vowel sandhi'], ['Which rule wins']],
+    c: [[1204, 'Can we import the panini and katapayadi project from duet', 'The code, brought in from an older project']] },
+  kata: { n: 'Kaṭapayādi', sub: 'numbers hidden in words', s: 'verse', x: 2, y: 4, t: [[1205, 3]],
+    p: [['The decoder matches the printed value for 111 of 114 phrases.', 'Tested']], i: [['The code'], ['Phrases'], ['Do they also mean something?']],
+    c: [[1205, '', 'A research note, and a decoder in Lean']] },
+  mathV: { n: 'Formulas beside Lean', sub: 'later lent to No Magic', s: 'verse', x: 3, y: 1, f: ['vira'], t: [[1204, 3]],
+    p: [['The formula on the page is made from the Lean code itself.', 'Tested']], i: [['Statements'], ['Definitions'], ['Sums and limits']],
+    c: [[1204, 'Are there any lean viewers that can show just the math when you see a lean. Function', 'Typesetting for every Lean page']] },
+  papers: { n: 'Three papers', sub: 'Piṅgala, Mādhava, Bhāskara', s: 'verse', x: 3, y: 2, f: ['vira', 'trig', 'bhas'], t: [[1206, 3]],
+    p: [['Every theorem links to its proof in Lean.', 'Written'], ['Submitted to arXiv.', 'Open']], i: [['Piṅgala'], ['Mādhava'], ['Bhāskara']],
+    c: [[1206, 'Can we extract all the proofs in Pingala, Madhava separately from Lean and have 2 separate papers written with references', 'Two draft papers'], [1207, 'Can we get a math like paper writeup along the lines of Madhava or Minilean?', 'The third']] }
+};
+const STAGE = ['', 'Talk', 'Planned', 'Built', 'Core proved'], SKIN = ['', 'open', 'ready', 'built', 'proved'], TONE = { Proved: '#1d5b57', Tested: '#8a5700', Open: '#b3301a', Written: '#5d5850' };
+const HOLES = [['tokenizer', '∀ s, decode (encode s) = s', 'Proved in the repo.', true], ['weights', '∀ w, load (save w) = w', 'Only tested so far.'], ['engine', '∀ w t, backend w t = model w t', 'Only tested, and floats agree closely, not exactly. This one needs an error limit first.']];
+const PIPE = `structure Parts (Text Tok Weights File Out : Type) where
+  encode : Text → Tok
+  decode : Tok → Text
+  save : Weights → File
+  load : File → Weights
+  model : Weights → Tok → Out
+  backend : Weights → Tok → Out
+  tokenizer : ∀ s, decode (encode s) = s
+  weights : ∀ w, load (save w) = w
+  engine : ∀ w t, backend w t = model w t
+
+theorem pipeline (p : Parts Text Tok Weights File Out) (w : Weights) (s : Text) :
+    p.decode (p.encode s) = s ∧
+    p.backend (p.load (p.save w)) (p.encode s)
+      = p.model w (p.encode s) := by
+  exact ⟨p.tokenizer s, by rw [p.weights, p.engine]⟩`;
+const LENS = `structure Lens (X X' Y Y' : Type) where
+  fwd : X → Y
+  bwd : X → Y' → X'
+
+def comp (f : Lens X X' Y Y') (g : Lens Y Y' Z Z') : Lens X X' Z Z' :=
+  ⟨fun x => g.fwd (f.fwd x), fun x dz => f.bwd x (g.bwd (f.fwd x) dz)⟩
+
+theorem comp_assoc (f : Lens X X' Y Y') (g : Lens Y Y' Z Z') (h : Lens Z Z' W W') :
+    (f.comp g).comp h = f.comp (g.comp h) := rfl`;
+const MORE = {'ele': 'ele-effects', 'rlm': 'rlm-paper.pdf', 'former': 'proofformer-paper.pdf', 'torch': 'torchproof-step-by-step', 'triton': 'tileproof-use-examples', 'jax': 'jaxproof-paper.pdf', 'pipe': 'lmproof-paper.pdf', 'os': 'decision-points-as-effects', 'magic': 'lean-no-magic', 'check': 'lean-no-magic', 'mini': 'minilean', 'steps': 'minilean-step-by-step', 'valid': 'minilean-validation', 'sound': 'minilean-validation', 'theory': 'lean-type-theory-reading', 'top': 'minilean-paper.pdf', 'ping': 'pingala-read-the-verse', 'vira': 'virahanka-matra-meru', 'madh': 'madhava-read-the-verse', 'trig': 'madhava-read-the-verse', 'bhas': 'bhaskara-read-the-verse', 'pan': 'panini-semantics-survey', 'kata': 'katapayadi-phrases', 'papers': 'madhava-paper.pdf'};
+
+class Page {
+  constructor() {
+    this.state = { level: 11, road: 2, day: 99, playing: false, at: 'pipe', holes: {}, lx: 3, res: false, group: 0, step: 0, span: 1, N: 13, b: 8, row: 9, line: 0, claim: 0, chars: 97, win: 20, k: 2, sumup: false };
+  }
+  setState(v) { Object.assign(this.state, typeof v === 'function' ? v(this.state) : v); if (!this.due) { this.due = true; queueMicrotask(() => { this.due = false; draw(); }); } }
+  streams(s, set, level) {
+    const L = s.level, road = ROADS[s.road], ids = Object.keys(BX).filter(k => BX[k].s === road.id), B = BX[s.at];
+    const days = ids.flatMap(k => [...BX[k].t.map(t => DAY(t[0])), ...BX[k].c.map(c => DAY(c[0]))]), lo = Math.min(...days), hi = Math.max(...days), day = Math.max(lo, Math.min(hi, s.day));
+    const stage = (b, d) => b.t.reduce((a, t) => DAY(t[0]) <= d ? Math.max(a, t[1]) : a, 0), open = id => () => { set({ at: id, holes: {} }); level(12)(); };
+    const list = w => w.length < 2 ? w.join('') : w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1];
+    const moved = g => ids.filter(k => stage(BX[k], day) === g && stage(BX[k], day - 1) < g).map(k => BX[k].n), said = [], seen = {};
+    ids.forEach(k => BX[k].c.forEach(c => { if (DAY(c[0]) === day && c[1] && !seen[c[1]]) { seen[c[1]] = 1; said.push({ t: c[1] }); } }));
+    const news = [[1, 'New as talk'], [2, 'Now on the plan'], [3, 'Built'], [4, 'Core proved']].map(([g, w]) => [w, moved(g)]).filter(x => x[1].length).map(x => x[0] + ': ' + list(x[1]) + '.');
+    if (road.id === 'stack' && day === DAY(1220)) news.push('PyTorch, Triton and JAX meet here, because one interface now fits all three.');
+    const rows = Math.max(...ids.map(k => BX[k].y)), px = b => (b.x - 0.5) * 100 / 3, py = b => (b.y - 0.5) * 100 / rows;
+    const wires = ids.flatMap(k => (BX[k].f || []).map(f => [BX[f], BX[k]])).filter(([a, b]) => stage(a, day) && stage(b, day)).map(([a, b]) => { const m = (px(a) + px(b)) / 2; return { d: 'M' + px(a) + ' ' + py(a) + (a.x === b.x ? ' L' : ' C' + m + ' ' + py(a) + ' ' + m + ' ' + py(b) + ' ') + px(b) + ' ' + py(b), ink: b === BX.pipe ? '#2f4a9e' : '#857f75' }; });
+    const tick = () => { this.film = setTimeout(() => { const n = this.state.day + 1; if (!this.state.playing || this.state.level !== 11) return this.setState({ playing: false }); this.setState({ day: Math.min(n, hi), playing: n < hi }); if (n < hi) tick(); }, 1100); };
+    const play = () => { clearTimeout(this.film); if (s.playing) return set({ playing: false }); set({ playing: true, day: day >= hi ? lo : day }); tick(); };
+    const full = HOLES.map((h, i) => !!h[3] || !!s.holes[i]), left = full.filter(x => !x).length;
+    const x = s.lx, a = (s.res ? 3 : 2) * x, b = Math.max(0, a), c = b * b, gb = 2 * b, ga = a > 0 ? gb : 0, gx = (s.res ? 3 : 2) * ga, first = s.res ? 'x + 2x' : '× 2', n0 = v => String(v).replace('-', '−');
+    const W = (f, g) => ({ wire: true, f: n0(f), b: n0(g) }), Y = (n, note, grow, j) => ({ n, note, grow, j: j ? 'yes' : 'no' });
+    return {
+      l11: L === 11, l12: L === 12, l13: L === 13, road, isStack: L === 12 && B.s === 'stack',
+      roads: ROADS.map((r, i) => { const d = Object.keys(BX).filter(k => BX[k].s === r.id).map(k => DAY(BX[k].t[0][0])), z = Math.min(...d), e = DAY(r.end); return { name: r.name, sub: r.sub, on: i === s.road, ink: i === s.road ? '#2f4a9e' : '#857f75', x: 100 * z / 33 + '%', w: 100 * (e - z + 1) / 33 + '%', when: DATE(z) + (r.id === 'stack' ? ' to now' : ' to ' + DATE(e)), go: () => { clearTimeout(this.film); set({ road: i, day: 99, playing: false }); } }; }),
+      day, dayMin: lo, dayMax: hi, dayText: DATE(day), setDay: ev => { clearTimeout(this.film); set({ day: +ev.target.value, playing: false }); }, play, playText: s.playing ? 'Pause' : day >= hi ? 'Play it back' : 'Play',
+      said, news: news.join(' ') || [...new Set(ids.flatMap(k => BX[k].c.filter(c => DAY(c[0]) === day && c[2]).map(c => c[2])))].map(w => w + '.').join(' ') || (said.length ? '' : 'Nothing new in this stream that day.'), wires, mapRows: 'repeat(' + rows + ', minmax(100px, 1fr))',
+      mapBoxes: ids.slice().sort((p, q) => DAY(BX[p].t[0][0]) - DAY(BX[q].t[0][0])).map(k => { const z = BX[k], g = stage(z, day); return { name: z.n, sub: z.sub, x: z.x, y: z.y, skin: SKIN[g], stage: STAGE[g], ink: g === 4 ? '#1d5b57' : g === 2 ? '#2f4a9e' : '#5d5850', born: g ? 'yes' : 'no', off: !g, go: open(k) }; }),
+      bx: { ink: { proved: '#1d5b57', ready: '#2f4a9e', built: '#111', open: '#857f75' }[SKIN[stage(B, 99)]], p: B.p.map(p => ({ t: p[0], s: p[1], ink: TONE[p[1]] })), i: B.i.map(i => ({ n: i[0], flat: i[1] === undefined, go: i[1] === undefined ? null : typeof i[1] === 'string' ? open(i[1]) : () => { set({ step: i[1] === 4 ? 2 : 0, span: 1, claim: 0, line: 0 }); level(i[1])(); } })), more: MORE[s.at] ? '../FP/' + MORE[s.at] : null, c: B.c.map(c => ({ d: DATE(DAY(c[0])), q: c[1], k: c[2] })) },
+      isPipe: s.at === 'pipe', pipeCode: PIPE, holes: HOLES.map((h, i) => ({ n: h[0], t: h[1], why: h[2], skin: full[i] ? 'proved' : 'open', on: !!s.holes[i], go: h[3] ? null : () => set({ holes: { ...s.holes, [i]: !s.holes[i] } }) })),
+      whole: left ? { skin: 'open', head: left === 1 ? '1 hole left' : left + ' holes left', text: 'Until they are filled, the box is only as sure as its tests.' } : { skin: 'proved', head: 'The whole box would be proved', text: 'Anything above it could then use it as one Lean fact, without looking inside.' },
+      lx: x, setLx: ev => set({ lx: +ev.target.value }), res: s.res, setRes: () => set({ res: !s.res }), groups: ['Three layers', 'Join the first two', 'Join the last two'].map((n, i) => ({ n, on: s.group === i, go: () => set({ group: i }) })),
+      chain: s.group === 1 ? [W(x, gx), Y(first + ', then ReLU', 'one layer now', 2, 1), W(b, gb), Y('square', 'x²', 1), W(c, 1)] : s.group === 2 ? [W(x, gx), Y(first, 'scales', 1), W(a, ga), Y('ReLU, then square', 'one layer now', 2, 1), W(c, 1)] : [W(x, gx), Y(first, s.res ? 'adds the input back' : 'scales', 1), W(a, ga), Y('ReLU', 'drops negatives', 1), W(b, gb), Y('square', 'x²', 1), W(c, 1)],
+      lensHead: n0(x) + ' goes in, ' + n0(c) + ' comes out, and the gradient at the input is ' + n0(gx) + '.', lensText: s.group ? 'Joining two layers gives another layer, and neither number changes. So a whole model can be one box to whoever uses it.' : 'Join two layers and see whether either number changes.',
+      lensFacts: [['It doesn\'t matter which layers you join first.', 'Proved'], ['If each layer\'s way back is right, so is the way back of the whole stack, residuals included.', 'Proved'], ['The same holds for the real model, which is a graph and not a chain.', 'Proved over the reals']].map(f => ({ t: f[0], s: f[1], ink: '#1d5b57' })), lensCode: LENS,
+    };
+  }
+  deeper(s, set, level) {
+    const L = s.level, more = this.streams(s, set, level), two = L > 6 && L < 11, ST = two ? STEPS2 : STEPS, TH = two ? THINGS2 : THINGS, LO = two ? LOOSE2 : LOOSE, PR = two ? PROOF2 : PROOF, top = ST.length - 1, a = Math.min(s.step, top), e = Math.min(top, a + s.span - 1), many = e > a;
+    const low = t => t[0].toLowerCase() + t.slice(1), names = ST.slice(a, e + 1), arrow = many ? names.map(x => low(x[0])).join(', then ') : low(names[0][0]);
+    const never = !two && e === 6, tested = a === 0 && e === 1, near = e <= 1 && !tested;
+    const cap = t => t[0].toUpperCase() + t.slice(1);
+    const count = Math.ceil(s.N / s.b), owner = Math.floor(s.row / s.b), spare = count * s.b - s.N;
+    const pick = i => () => { set({ step: i, span: 1 }); if (window.innerWidth < 860) setTimeout(() => { const m = document.getElementById('steps'); if (m) m.scrollIntoView({ block: 'start' }); }, 60); };
+    const nb = LO[Math.min(s.claim, LO.length - 1)], ln = Math.min(s.line, PR.length - 1), last = PR.length - 1;
+    const model = names.some(x => x[4] === MOD), q2 = many ? (model ? [TH[a], TH[e + 1], ...(e >= 3 && a <= 3 ? ['what it asks', 'as planned', 'what it answers'] : ['a person decides', 'right result', 'compare']), 'not known', '?', AMB, 'Not proved as a whole.', e >= 3 && a <= 3 ? 'Which pieces the model is asked about is proved. What it answers is not, and that can\'t be proved here.' : 'A model answers somewhere inside, so no law can promise the result.'] : [...SQ2[2].slice(0, 8), 'Proved, piece by piece.', 'Each part has its own proof, and neither one asks the model.']) : SQ2[a];
+    const tau = (s.win * 1000 - 8192) * 3, chars = s.chars * 1000, rows = [], leaves = [], inner = [];
+    const grow = (from, size, d) => { const leaf = size <= tau, n = { from, size, d, leaf }; (rows[d] = rows[d] || []).push(n); if (leaf) { leaves.push(n); n.a = n.z = leaves.length; return n; } const p = Math.ceil(size / s.k), kids = []; for (let i = 0; i < size; i += p) kids.push(grow(from + i, Math.min(p, size - i), d + 1)); n.a = kids[0].a; n.z = kids[kids.length - 1].z; if (d) inner.push(n); return n; };
+    if (L === 9) grow(0, chars, 0);
+    const cnt = leaves.length, one = cnt === 1; let deep = 0; while (chars > tau * Math.pow(s.k, deep)) deep++;
+    const most = 1 + (one ? 1 : cnt + (s.sumup ? inner.length : 0) + 1), kilo = x => Math.round(x / 1000) + 'k';
+    return { ...more,
+      l3: L === 3 || L === 7, l4: L === 4 || L === 8, l5: L === 5, l6: L === 6 || L === 10, l9: L === 9,
+      links: two ? 'M27 11 C31 13 33 9 37 9 M63 9 C67 8 70 12 74 12 M86 15 C88 26 87 34 86 46 M74 51 C70 54 66 50 62 50 M37 50 C33 52 30 54 26 53 M12 55 C13 78 24 88 38 87' : 'M27 22 C32 20 34 24 38 24 M65 20 C69 17 71 12 74 11 M65 27 C70 32 71 42 74 45 M57 20 C59 58 66 78 74 80 M46 20 C45 50 36 66 27 72',
+      words2: (two ? [['decides', '64%', '18.5%'], ['says how', '87.5%', '28%'], ['a fresh chat for each', '49%', '63%'], ['only what was found', '21%', '68%']] : [['turns into', '27.6%', '27%'], ['prints as', '60%', '37%'], ['prints as', '48.5%', '58%'], ['runs in', '29%', '50%']]).map(w => ({ t: w[0], x: w[1], y: w[2] })),
+      chars: s.chars, setChars: ev => set({ chars: +ev.target.value }), cuts: [2, 3, 4].map(n => ({ n, on: n === s.k, go: () => set({ k: n }) })), kinds: [['Find a fact', false], ['Summarise', true]].map(x => ({ n: x[0], on: s.sumup === x[1], go: () => set({ sumup: x[1] }) })),
+      tree: rows.map(r => ({ bars: r.map(n => ({ x: (100 * n.from / chars).toFixed(3) + '%', w: (100 * n.size / chars).toFixed(3) + '%', edge: n.leaf || (s.sumup && n.d) ? MOD : '#857f75', bg: n.leaf ? MOD : s.sumup && n.d ? '#dfe5f5' : '#fff', ink: n.leaf ? '#fff' : '#111', t: n.size / chars < 0.11 ? '' : s.sumup && !n.leaf && n.d && n.size / chars > 0.3 ? 'pieces ' + n.a + ' to ' + n.z : kilo(n.size) })) })),
+      treeText: cnt + (one ? ' piece' : ' pieces') + ' from ' + s.chars + ',000 characters', nodeKey: s.sumup ? 'border-color: #2f4a9e; background: #dfe5f5' : 'border-color: #857f75', nodeText: s.sumup ? 'A summary of some pieces' : 'Cut again',
+      total: (s.sumup && inner.length ? 'At most ' : '') + most + ' calls.', sum: one ? 'One to sort the question and one to answer it. The text fits, so nothing is cut.' : 'One to sort the question, ' + cnt + ' for the pieces, ' + (s.sumup && inner.length ? 'up to ' + inner.length + ' for summaries on the way, ' : '') + 'and one to answer. This plan allows at most ' + s.k + (deep === 1 ? '' : ' × '.concat(s.k).repeat(deep - 1)) + ' = ' + Math.pow(s.k, deep) + ' pieces.',
+      facts2: FACTS2.map(f => ({ text: f[0], state: f[1], ink: f[2], open: !!f[3], go: level(10) })), claimText: two ? 'When a text is cut, every piece is shorter than the text.' : 'Row r goes to program r / b, and that program exists.',
+      downLabel: two ? 'See every call of one run' : 'Follow one kernel down', lastThing: two ? 'Answer' : 'Numbers from a GPU',
+      loose: LO.map((b, i) => ({ name: b[0], sub: b[1], x: b[2], y: b[3], turn: b[4], s: 'built', deep: !two && i === 2, on: i === s.claim && (two || i !== 2), go: !two && i === 2 ? level(4) : () => set({ claim: i }) })),
+      note: { name: nb[0], text: nb[5], go: two ? () => { set({ step: nb[6], span: 1 }); level(8)(); } : null },
+      steps: ST.map((x, i) => ({ thing: TH[i], lit: i >= a && i <= e + 1 ? 'yes' : 'no', name: x[0], tag: x[3], ink: x[4], on: i >= a && i <= e, go: pick(i) })), lastLit: e === top ? 'yes' : 'no',
+      canJoin: e < top, joined: many, join: () => set({ span: s.span + 1 }), single: () => set({ span: 1 }),
+      sel: two ? { name: cap(arrow), type: names.map(x => x[1]).join(model ? ' >=> ' : ' ≫ ') + ' : ' + TH[a] + ' → ' + (model ? 'Pending es ' + (/ /.test(TH[e + 1]) ? '(' + TH[e + 1] + ')' : TH[e + 1]) : TH[e + 1]),
+        text: many ? names.length + ' steps joined into one. ' + (model ? 'One of them asks the model, so the joined step does too, and its type starts with Pending.' : 'None of them asks the model, so the joined step is plain code.') : names[0][2] + (model ? ' Its type starts with Pending: a program with calls still to make.' : ''),
+        from: q2[0], to: q2[1], arrow: many || a !== 0 ? arrow : 'model sorts it', left: q2[2], known: q2[3], down: q2[4], result: q2[5], eq: q2[6], ink: q2[7], edge: q2[6] === '?' ? 'dashed' : 'solid', verdict: q2[8], why: q2[9], code: many ? '' : CODE2[a], codeName: 'The code, from ele-λ' } : { name: cap(arrow), type: names.map(x => x[1]).reverse().join(' ∘ ') + ' : ' + THINGS[a] + ' → ' + THINGS[e + 1],
+        text: many ? names.length + ' steps joined into one, because each step\'s output is the next one\'s input. The joined step is only as well checked as its weakest part.' : names[0][2],
+        from: THINGS[a], to: THINGS[e + 1], arrow, left: a === 0 ? 'run in Lean' : never ? 'should give' : 'run', down: never ? 'gives' : 'run', known: never && a > 0 ? 'the same as Lean' : 'numbers',
+        eq: tested ? '=' : '?', ink: tested ? TEAL : never ? RED : AMB, edge: tested ? 'solid' : 'dashed', result: tested ? 'numbers' : 'not known',
+        verdict: tested ? 'Yes, on every test.' : near ? 'Only tested together.' : never ? 'Nobody has looked.' : 'Not checked this way.',
+        why: tested ? 'All 1,080 test cases agree to within 8.5e-14. This is tested, not proved.' : near ? 'The tests run after both Print and Tidy. Join the two steps to see the result.' : never ? 'This needs an NVIDIA GPU. Until then, its speed is unknown too.' : 'For all 53 kernels, the final files match the ones Triton\'s own compiler makes, byte for byte. A bug in Triton itself would still pass through.',
+        code: a === 0 ? TTIR : '', codeName: 'The linear kernel as Triton IR, as Lean printed it' },
+      toKernel: level(two ? 9 : 5),
+      N: s.N, b: s.b, row: s.row, maxRow: s.N - 1, owner, setN: ev => { const n = +ev.target.value; set({ N: n, row: Math.min(s.row, n - 1) }); }, setRow: ev => set({ row: +ev.target.value }),
+      sizes: [2, 4, 8].map(n => ({ n, on: n === s.b, go: () => set({ b: n }) })),
+      progs: Array.from({ length: count }, (_, p) => ({ n: p, ink: p === owner ? '#2f4a9e' : '#111', rows: Array.from({ length: s.b }, (_, i) => { const r = p * s.b + i, out = r >= s.N, me = r === s.row; return { t: out ? 'spare' : 'row ' + r, bg: me ? '#2f4a9e' : out ? '#fff' : p === owner ? '#dfe5f5' : '#f6f4f0', ink: me ? '#fff' : out ? '#5d5850' : '#111', edge: out ? 'dashed' : 'solid' }; }) })),
+      spare: spare ? 'The last program has ' + spare + ' spare ' + (spare === 1 ? 'row' : 'rows') + ' past the end, which it never writes.' : 'The rows divide evenly, so nothing is spare.',
+      facts: [['Row r goes to program r / b, and that program exists.', 'Proved', TEAL, true], ['No other program owns that row.', 'Proved', TEAL], ['No load or store ever leaves its matrix.', 'Proved for every kernel', TEAL], ['The result is x Wᵀ, for every shape and block size.', 'Proved in exact arithmetic', TEAL], ['The result on real floats is close to x Wᵀ.', 'Tested', AMB]].map(f => ({ text: f[0], state: f[1], ink: f[2], open: !!f[3], go: level(6) })),
+      kernelCode: KERN,
+      lines: PR.map((p, i) => ({ code: p[0], on: i === ln, go: () => set({ line: i }) })), goal: PR[ln][1], goalText: PR[ln][2], goalHead: ln === 0 ? 'What has to be proved' : ln === last ? 'Proved' : 'Left to prove after this line',
+    };
+  }  crumbs(s, set, level) {
+    const box = id => [BX[id].n, s.level === 12, () => { set({ at: id }); level(12)(); }], at = (n, name) => [name, s.level === n, level(n)], L = s.level;
+    const path = L === 11 ? [] : L === 12 ? [box(s.at)] : L === 13 ? [box('former'), at(13, 'Lenses')] : L < 7 ? [box('triton'), at(3, 'Tile DSL'), at(4, 'Steps'), at(5, 'Kernel'), at(6, 'Lean')] : [box('rlm'), at(7, 'Parts'), at(8, 'Steps'), at(9, 'Calls'), at(10, 'Lean')];
+    return path.length ? [at(11, 'Streams'), ...path].map(([name, on, go]) => ({ name, on, go })) : [];
+  }
+  values() {
+    const s = this.state, set = v => this.setState(v), L = s.level;
+    const level = n => () => { set({ level: n, playing: false }); toTop(); };
+    return { title: PAGES[L][0] || BX[s.at].n, strict: PAGES[L][1], foot: NOTES[L < 7 ? 'tile' : L < 11 ? 'rlm' : L < 13 ? 'map' : 'lens'], crumbs: this.crumbs(s, set, level), ...this.deeper(s, set, level) };
+  }
+}
+
+// A very small renderer. It fills the template below with values() and changes only
+// what differs, so a slider keeps its focus while it is being dragged.
+const HOLE = /\{\{\s*([\w.]+)\s*\}\}/g, WHOLE = /^\s*\{\{\s*([\w.]+)\s*\}\}\s*$/;
+const look = (path, scope) => path.split('.').reduce((v, k) => v == null ? v : v[k], scope);
+const fill = (text, scope) => { const m = text.match(WHOLE); return m ? look(m[1], scope) : text.replace(HOLE, (_, k) => { const v = look(k, scope); return v == null ? '' : v; }); };
+function expand(nodes, scope, out = []) {
+  for (const n of nodes) {
+    const tag = n.nodeType === 1 ? n.localName : '';
+    if (tag === 'sc-if') { if (fill(n.getAttribute('value'), scope)) expand(n.childNodes, scope, out); }
+    else if (tag === 'sc-for') { for (const x of fill(n.getAttribute('list'), scope) || []) expand(n.childNodes, { ...scope, [n.getAttribute('as')]: x }, out); }
+    else if (n.nodeType === 1 || n.nodeType === 3) out.push([n, scope]);
+  }
+  return out;
+}
+function patch(parent, nodes, scope) {
+  expand(nodes, scope).forEach(([n, inner], i) => {
+    let el = parent.childNodes[i];
+    while (el && el.from !== n && [...parent.childNodes].slice(i + 1).some(x => x.from === n)) { el.remove(); el = parent.childNodes[i]; }
+    if (!el || el.from !== n) { const made = n.cloneNode(false); made.from = n; parent.insertBefore(made, el || null); el = made; }
+    if (n.nodeType === 3) { const t = String(fill(n.data, inner) ?? ''); if (el.data !== t) el.data = t; return; }
+    for (const { name, value } of n.attributes) {
+      if (!value.includes('{{')) continue;
+      const v = fill(value, inner);
+      if (name.startsWith('on')) { el.removeAttribute(name); el[name === 'onchange' ? 'oninput' : name] = v; }
+      else if (name === 'value') continue;
+      else if (v == null || (v === false && !name.startsWith('aria-'))) el.removeAttribute(name);
+      else if (el.getAttribute(name) !== String(v)) el.setAttribute(name, v);
+    }
+    const value = n.getAttribute('value');
+    if (value) { const v = String(fill(value, inner)); if (el.value !== v) el.value = v; }
+    patch(el, n.childNodes, inner);
+  });
+  const want = expand(nodes, scope).length;
+  while (parent.childNodes.length > want) parent.lastChild.remove();
+}
+const root = document.getElementById('page'), source = document.getElementById('template').content, page = new Page();
+const draw = () => patch(root, source.childNodes, page.values());
+// Inside the Lean Stack page this file sits in a frame, which is kept as tall as its content.
+const frame = window.frameElement;
+const toTop = () => setTimeout(() => { if (!frame) scrollTo(0, 0); else if (frame.getBoundingClientRect().top < 0) frame.scrollIntoView({ block: 'start' }); }, 30);
+if (frame) new ResizeObserver(() => { frame.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 'px'; }).observe(document.body);
+draw();
+</script>
+</body>
+</html>
