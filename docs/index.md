@@ -15,6 +15,7 @@ The name is the Ellara Kannada word ಎತ್ತುಗೆ (*ettuge*), "example",
 
 ## Recent
 
+- **2026-12-25** · [How the Karate project grew: five streams, from study notes to Uchinaaguchi names](karate/#how-it-grew) · *Karate*
 - **2026-12-25** · [How the Ellara Kannada project grew: five streams, from the first Eke page to the podcasts](Deep-Dives/ellara-kannada/ch1#how-it-grew) · *Deep Dives*
 - **2026-12-25** · [How the Math Deep Dives grew: five streams of questions, played back day by day](Deep-Dives/math/ch1#how-it-grew) · *Deep Dives*
 - **2026-12-25** · [How the Lean stack grew: a map you can play back, and open down to the Lean](Essays/lean-stack#how-it-grew) · *The Lean Stack*
