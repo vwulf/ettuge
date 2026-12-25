@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the Ellara Kannada project grew</title>
+<!-- Shown in a frame on ellara-kannada.md, and on its own. Same shape as math-map.html and essays/lean-stack-map.html. No libraries: data first, then the page, then a small renderer. -->
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Schibsted+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Kannada:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light}
+body{margin:0;background:#e7e4df}
+a{color:#2f4a9e}a:hover{color:#1d3070}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid #2f4a9e;outline-offset:2px}
+.btn{color:#111;min-height:44px;padding:0 14px;border:1px solid #111;border-radius:3px;background:#fff;font-weight:600;font-size:15px}
+.btn:hover{background:#f1eee8}.solid,.btn[aria-pressed=true]{background:#111;color:#fff}.solid:hover,.btn[aria-pressed=true]:hover{background:#333}
+.lean{margin:0;padding:10px 12px;background:#f6f4f0;border:1px solid #cfcac2;font:14px/1.6 "JetBrains Mono",ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.hand{font:600 26px/1.15 Caveat,'Noto Sans Kannada','Segoe Print','Bradley Hand',cursive;margin:0}
+.lab{margin:0 0 6px;font-size:14px;font-weight:600;color:#5d5850}
+.box{position:relative;color:#111;text-align:left;min-width:0;min-height:76px;padding:9px 11px;border:1.5px solid #111;border-radius:6px;background:#fff;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.box:hover{background:#f6f4f0}
+.box strong{font-size:16px;line-height:1.2}.box small{font-size:14px;line-height:1.3;color:#5d5850}
+.box[data-s=open]{border-style:dashed;background:#efece7}.box[data-s=open] strong{font:600 24px/1.05 Caveat,'Noto Sans Kannada','Segoe Print','Bradley Hand',cursive}
+.box[data-s=later]{border:1.5px dashed #857f75;background:none}.box[data-s=later] strong{color:#5d5850}
+.box[data-s=ready]{border:3px solid #2f4a9e}.box[data-s=part]{border-style:dashed}
+.box[data-hot=yes]{border:3px dashed #2f4a9e}.box[aria-expanded=true],.box[aria-pressed=true]{box-shadow:0 0 0 3px #111}
+.arrow::after{content:"→";position:absolute;right:-18px;top:50%;transform:translateY(-50%);font:18px/1 'Schibsted Grotesk',sans-serif;color:#111}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;align-items:center}.key span{display:flex;gap:7px;align-items:center}.key i{width:26px;height:16px;border-radius:3px;box-sizing:border-box;border:1.5px solid #111;background:#fff}
+.road{color:#111;text-align:left;display:grid;grid-template-columns:200px minmax(0,1fr) 176px;gap:14px;align-items:center;min-height:62px;padding:8px 16px;background:#fff;border:0;border-left:6px solid transparent}.road:hover{background:#f6f4f0}.road[aria-pressed=true]{border-left-color:#2f4a9e;background:#dfe5f5}.road strong{display:block;font-size:19px;line-height:1.2}.road small{font-size:15px;color:#5d5850}.track{position:relative;height:16px;background:#d8d3cb}.track span{position:absolute;top:0;bottom:0}
+.map{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 44px}.map svg{position:absolute;inset:0;width:100%;height:100%}.map .box{transition:opacity .3s;gap:3px}.map .box .tag{margin-top:auto}.map .box[data-in=no]{opacity:0;visibility:hidden}.map .box strong{font-size:18px}
+.box[data-s=proved]{border:3px solid #1d5b57;background:#e0ecea}.box[data-s=proved]:hover{background:#d3e4e1}
+.share{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 30px}.share li{position:relative;margin-right:0;border:1.5px solid #111;border-radius:6px;padding:8px 12px;font-weight:600}.share li:not(:last-child)::after{content:"→";position:absolute;right:-25px;font-weight:400}
+.part{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 12px;background:#f1eee8;border-radius:3px}
+.holes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.holes .box{gap:8px;padding:13px 15px}.holes code{font:14px/1.5 "JetBrains Mono",ui-monospace,monospace}
+@media (max-width:640px){.road{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.road .track{grid-column:1/-1;grid-row:2;height:10px}.map{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none !important;gap:12px}.map svg{display:none}.map .box{grid-column:auto !important;grid-row:auto !important}.map .box[data-in=no]{display:none}.lens{flex-direction:column}.flowback{flex:none;flex-direction:row;gap:22px}.layer{flex:none}}
+@media (prefers-reduced-motion:reduce){.map .box{transition:none}}
+.stage{display:flex;flex-direction:column;gap:18px;max-width:1080px;margin:0 auto}
+.go{display:inline-block;align-self:flex-start;padding:0 7px;border-radius:3px;background:#2f4a9e;color:#fff;font-size:14px;font-weight:600}
+.tag{font-size:14px;font-weight:600;white-space:nowrap}
+@media (max-width:760px){.loose{height:auto;display:flex;flex-direction:column;gap:12px}.loose svg,.loose .hand{display:none}.loose .box{position:static;width:auto}}
+
+body{color:#111;font:16px/1.5 'Schibsted Grotesk','Noto Sans Kannada',system-ui,sans-serif;box-sizing:border-box;padding:20px clamp(12px,2.4vw,32px) 28px}
+[aria-disabled],button:disabled{cursor:default}
+.said{min-height:62px}
+.road small{overflow-wrap:normal}.when{white-space:nowrap}
+.slide{display:flex;align-items:center;gap:12px}.slide label{flex:0 0 64px;font-weight:600;font-variant-numeric:tabular-nums}.slide input{flex:1 1 160px;min-width:0;max-width:460px;min-height:44px;accent-color:#2f4a9e}
+.kn{font-family:'Noto Sans Kannada','Schibsted Grotesk',sans-serif}
+.aks{display:flex;flex-wrap:wrap;gap:8px}.aks div{min-width:52px;padding:8px 10px;border:1.5px solid #111;border-radius:6px;text-align:center}.aks b{display:block;font-size:26px;line-height:1.5;font-weight:600}.aks small{font:14px/1.3 "JetBrains Mono",ui-monospace,monospace;color:#5d5850}
+.holes{grid-template-columns:repeat(4,minmax(0,1fr))}.holes .box strong{font-size:22px;line-height:1.4}
+@media (max-width:900px){.holes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div id="page" class="stage"></div>
+<template id="template">
+<header style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between">
+<h1 style="margin: 0; font-size: clamp(26px, 4vw, 36px); line-height: 1.1; font-weight: 700">{{ title }}</h1>
+<nav aria-label="Where you are" style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{ crumbs }}" as="z"><button class="btn" aria-pressed="{{ z.on }}" onClick="{{ z.go }}">{{ z.name }}</button></sc-for></nav>
+</header>
+<p style="margin: 0; color: #5d5850; text-wrap: pretty">{{ strict }}</p>
+
+<sc-if value="{{ l1 }}">
+<div role="group" aria-label="Streams" style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{ roads }}" as="r"><button class="road" aria-pressed="{{ r.on }}" onClick="{{ r.go }}"><span class="who"><strong>{{ r.name }}</strong><small>{{ r.sub }}</small></span><span class="track"><span style="left: {{ r.x }}; width: {{ r.w }}; background: {{ r.ink }}"></span></span><small class="when">{{ r.when }}</small></button></sc-for></div>
+<section style="background: #fff; border-top: 3px solid #2f4a9e; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; justify-content: space-between"><h2 style="margin: 0; font-size: 22px; line-height: 1.25">{{ road.name }}, day by day</h2><span style="color: #5d5850">{{ road.root }}</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center"><button class="btn solid" onClick="{{ play }}" style="min-width: 116px">{{ playText }}</button><input id="day" type="range" aria-label="Day" aria-valuetext="{{ dayText }}" min="0" max="{{ dayMax }}" step="1" value="{{ day }}" onChange="{{ setDay }}" style="flex: 1 1 180px; min-width: 0; min-height: 44px; accent-color: #2f4a9e"><strong style="flex: 0 0 104px; font-variant-numeric: tabular-nums">{{ dayText }}</strong></div>
+<div class="said"><sc-for list="{{ said }}" as="q"><p style="margin: 0 0 6px; max-width: 80ch; text-wrap: pretty"><span class="hand" style="font-size: 23px; color: #2f4a9e">“{{ q.t }}”</span> <span style="color: #5d5850; font-size: 15px; margin-left: 8px">Vishwas</span></p></sc-for><p style="margin: 0; text-wrap: pretty">{{ news }}</p></div>
+<div class="map" style="grid-template-rows: {{ mapRows }}"><svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none"><sc-for list="{{ wires }}" as="w"><path d="{{ w.d }}" stroke="{{ w.ink }}" stroke-width="2.5" vector-effect="non-scaling-stroke"></path></sc-for></svg>
+<sc-for list="{{ mapBoxes }}" as="b"><button class="box" data-s="{{ b.skin }}" data-in="{{ b.born }}" disabled="{{ b.off }}" onClick="{{ b.go }}" style="grid-column: {{ b.x }}; grid-row: {{ b.y }}"><strong>{{ b.name }}</strong><small>{{ b.sub }}</small><span class="tag" style="color: {{ b.ink }}">{{ b.stage }}</span></button></sc-for></div>
+<div class="key"><span><i style="border-style: dashed; background: #efece7"></i>Talk</span><span><i style="border: 3px solid #2f4a9e"></i>In the repository</span><span><i></i>On ettuge</span><span><i style="border: 3px solid #1d5b57; background: #e0ecea"></i>Found in Bhat</span></div>
+</section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0; font-size: 19px">What its boxes share</h2><p style="margin: 4px 0 12px; max-width: 70ch; text-wrap: pretty">{{ road.shareText }}</p><ol class="share"><sc-for list="{{ road.share }}" as="x"><li>{{ x }}</li></sc-for></ol></section>
+</sc-if>
+
+<sc-if value="{{ l2 }}">
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+<main style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section style="background: #fff; border: 3px solid {{ bx.ink }}; border-radius: 6px; padding: 14px 18px"><h2 style="margin: 0 0 4px; font-size: 19px">What it says, and how sure it is</h2><p style="margin: 0 0 8px; color: #5d5850; text-wrap: pretty">Furthest stage: {{ bx.stage }}</p>
+<sc-for list="{{ bx.p }}" as="f"><div style="border-top: 1px solid #cfcac2; padding: 9px 0; display: flex; gap: 14px; align-items: baseline; justify-content: space-between"><span style="min-width: 0; text-wrap: pretty">{{ f.t }}</span><strong style="color: {{ f.ink }}; flex: none">{{ f.s }}</strong></div></sc-for></section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0 0 10px; font-size: 19px">What is inside</h2><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ bx.i }}" as="k"><sc-if value="{{ k.go }}"><button class="btn" onClick="{{ k.go }}" style="border-color: #2f4a9e; color: #2f4a9e">{{ k.n }} →</button></sc-if><sc-if value="{{ k.flat }}"><span class="part">{{ k.n }}</span></sc-if></sc-for></div><sc-if value="{{ bx.more }}"><p style="margin: 12px 0 0"><a href="{{ bx.more }}" target="_top">Read it on ettuge</a></p></sc-if></section>
+</main>
+<section style="flex: 1 1 340px; min-width: 0; background: #fff; border-top: 3px solid #2f4a9e; padding: 14px 18px; box-sizing: border-box"><h2 style="margin: 0 0 8px; font-size: 19px">How it got here</h2>
+<sc-for list="{{ bx.c }}" as="c"><div style="border-top: 1px solid #cfcac2; padding: 10px 0; display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 2px 8px"><span style="color: #5d5850">{{ c.d }}</span><sc-if value="{{ c.q }}"><span class="hand" style="grid-column: 2; font-size: 22px; color: #2f4a9e; overflow-wrap: anywhere">“{{ c.q }}”</span></sc-if><sc-if value="{{ c.k }}"><span style="grid-column: 2; text-wrap: pretty">{{ c.k }}</span></sc-if></div></sc-for></section>
+</div>
+<sc-if value="{{ isHub }}"><section style="background: #fff; border-top: 3px solid #1d5b57; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px"><h2 style="margin: 0; font-size: 22px; line-height: 1.25">What the dictionary changes</h2><p style="margin: 0; max-width: 70ch; text-wrap: pretty">A word that Bhat already gives beats a new one. Close his dictionary and see what this project would have said instead.</p>
+<div><button class="btn solid" aria-pressed="{{ gap }}" onClick="{{ setGap }}">{{ gapText }}</button></div>
+<div class="holes" aria-live="polite"><sc-for list="{{ leans }}" as="h"><div class="box" data-s="{{ h.skin }}"><small>{{ h.n }}</small><strong class="kn">{{ h.w }}</strong><small>{{ h.why }}</small></div></sc-for></div>
+<p style="margin: 0; font-size: 15px; color: #5d5850; max-width: 70ch; text-wrap: pretty">Bhat's words here are from Book 31. For authority and success he lists others too.</p></section></sc-if>
+</sc-if>
+
+<sc-if value="{{ l3 }}">
+<main style="background: #fff; border-top: 3px solid #111; padding: 18px; display: flex; flex-direction: column; gap: 16px">
+<div><label for="eke" class="lab" style="display: block">Eke</label><input id="eke" type="text" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" maxlength="60" value="{{ eke }}" onChange="{{ setEke }}" style="width: 100%; max-width: 560px; box-sizing: border-box; min-height: 48px; padding: 0 12px; border: 1.5px solid #111; border-radius: 3px; font: 18px 'JetBrains Mono', ui-monospace, monospace"></div>
+<div role="group" aria-label="Words to try" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ tries }}" as="w"><button class="btn" aria-pressed="{{ w.on }}" onClick="{{ w.go }}" style="font: 15px 'JetBrains Mono', ui-monospace, monospace">{{ w.t }}</button></sc-for></div>
+<p class="kn" aria-live="polite" style="margin: 0; font-size: clamp(34px, 9vw, 56px); line-height: 1.5; font-weight: 600; overflow-wrap: anywhere">{{ kannada }}</p>
+<div class="aks"><sc-for list="{{ aks }}" as="k"><div><b class="kn">{{ k.kn }}</b><small>{{ k.eke }}</small></div></sc-for></div>
+<p style="margin: 0; font-size: 17px; max-width: 70ch; text-wrap: pretty"><strong style="color: {{ vink }}">{{ verdict }}</strong> <span>{{ advice }}</span></p>
+<div><p class="lab">Four rules to know</p><ul style="margin: 0; padding-left: 20px; max-width: 70ch"><li>A capital vowel is long: a is ಅ, A is ಆ.</li><li>Capital T, D, N, L are ಟ, ಡ, ಣ, ಳ.</li><li>n or m before a different consonant becomes ಂ.</li><li>R is ಱ, Z is ೞ, u^ is ಉ್, and n: is ನ಼.</li></ul></div>
+</main>
+</sc-if>
+<p style="margin: 0; font-size: 14px; color: #5d5850; text-wrap: pretty">{{ foot }}</p>
+</template>
+<script>
+// The words for each level, by number.
+const PAGES = {
+  1: ['How the Ellara Kannada project grew', 'Five streams of work, and the boxes that came out of them. Open a box to go in.'],
+  2: ['', 'A box: what is in it and how sure it is, and how it got here.'],
+  3: ['Type Eke, read ಕನ್ನಡ', 'Precise: every letter you type has one sound, and capitals matter.']
+};
+const NOTES = {
+  1: 'The quotes are Vishwas\'s own words from this project\'s chats, some of them shortened. Claude sorted that history into boxes and drew the links. Exact dates are Pacific time, from ettuge\'s commits and dated chats. Where a long chat gives no date for a message, the map only says early, mid or late in the month. The zero essays and the podcasts were made mostly outside this project\'s chats, so they have dates but no quotes.',
+  3: 'The rules are those of the Eke reference page. ಐ and ಔ come out as ಅಯ್ and ಅವ್, the way Bhat spells them. The page checks letters, not word histories: bala passes, and it is still Sanskrit.'
+};
+const SITE = 'https://vwulf.github.io/ettuge/', K = 'kannaDa/', E = K + 'eke/', W = K + 'wordcoining/', G = K + 'grammar/', D = 'Deep-Dives/ellara-kannada/', B = K + 'dnsbhat/', R = 'https://github.com/vwulf/ettuge/blob/master/';
+
+// Dates are written as year, month and day, so 20261113 is November 13, 2026.
+// A date ending in .5 is only known roughly, and is shown as early, mid or late in its month.
+// Day 0 is December 17, 2024, the first commit.
+const YMD = d => { const n = Math.floor(d); return [Math.floor(n / 1e4), Math.floor(n / 100) % 100, n % 100]; };
+const DAY = d => { const [y, m, a] = YMD(d); return Math.round((Date.UTC(y, m - 1, a) - Date.UTC(2024, 11, 17)) / 864e5); };
+const SAY = d => { const [y, m, a] = YMD(d), mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]; return (d % 1 ? (a <= 10 ? 'early ' : a <= 20 ? 'mid ' : 'late ') + mon : mon + ' ' + a) + (y === 2026 ? '' : ', ' + y); };
+const ROADS = [
+  { id: 'eke', name: 'Eke and the letters', sub: 'one letter, one sound', end: 20261220, share: ['A sound', 'Is there a letter for it?', 'What does Bhat write?', 'A rule on the Eke page'], shareText: 'Each box starts from a sound or a letter that needed a decision.', root: 'Started on Dec 17, 2024, by hand, more than a year before the rest.' },
+  { id: 'shelf', name: 'Bhat\'s shelf', sub: '33 books, made readable', end: 20261220, share: ['A video or a scan', 'Clean the text', 'Summary and Eke', 'Chapter pages', 'A skill'], shareText: 'The same path for almost every book, from a garbled source to a page you can link to.', root: 'Started on Feb 3, 2026 with a list of videos.' },
+  { id: 'coin', name: 'Coining', sub: 'ಸೊಲ್ಲು ಕಟ್ಟುವ ಕೂಟ', end: 20261224, share: ['An English word', 'Is there one already?', 'Coin one', 'Check it with Bhat', 'The glossary'], shareText: 'The order changed along the way. Looking in Bhat used to come last, and now it decides.', root: 'Started on Mar 8, 2026 with the word-coiner skill.' },
+  { id: 'gram', name: 'Grammar, Bhat\'s way', sub: 'from one line of Pampa', end: 20261224, share: ['A line or a verb', 'What does Bhat say?', 'Count the forms', 'Compare the others'], shareText: 'The questions go back to the books, and some answers had to be taken back.', root: 'Started in late March 2026 with a line of Pampa and a verb.' },
+  { id: 'old', name: 'Old texts, word histories', sub: 'Rudram, Sangam Tamil, zero', end: 20261215, share: ['A verse or a word', 'How was it said?', 'Where is it from?', 'What is still open?'], shareText: 'These begin with something old, and many end with an open question.', root: 'Started in late March 2026 with the Rudram.' }
+];
+const BX = {
+  spec: { n: 'Eke', sub: 'ಕನ್ನಡ in plain letters', s: 'eke', x: 1, y: 1, t: [[20241217, 2], [20260323, 3]], l: E + 'reference',
+    p: [['One symbol for one sound: capitals mark long vowels and retroflexes.', 'Written'], ['The original Eke.md was written by hand, not by AI.', 'Written'], ['ಐ and ಔ are two sounds each, ay and av.', 'Our reading']],
+    i: [['Try it', 3], 'The letters', 'Two modes', 'The anusvara rule'],
+    c: [[20241217, '', 'The first commits of the Eke pages'], [20250203, '', 'The sections joined into one long document'], [20260323, '', 'A reference page and a motivation page for the site']] },
+  count: { n: '46 symbols', sub: 'how small can it be?', s: 'eke', x: 2, y: 1, f: ['spec'], t: [[20260324, 3]], l: E + 'motivation',
+    p: [['31 letters cover the ellara core, 41 with Sanskrit, 46 with the dialects.', 'Written']], i: ['Classical, Ellara, Eke', 'Dialect marks : and ^', 'Why capitals'],
+    c: [[20260324, '', 'A complexity table on the motivation page']] },
+  maha: { n: 'Why h?', sub: 'ಖ is ಕ and half a ಹ', s: 'eke', x: 3, y: 1, f: ['count'], t: [[20260302, 2], [20260417, 3]], l: E + 'reference',
+    p: [['Bhat argues that Kannada doesn\'t need the aspirates (Book 08).', 'In Bhat'], ['Brāhmī and Devanāgarī both let you see kh as k + h.', 'Our reading']], i: ['Book 08', 'ಕ್ಹ and ग्ह', 'Sh, the one exception'],
+    c: [[20260302, '', 'Book 08 cleaned and summarised'], [20260417, 'phonology of mahAprANa is identical to half character followed by ha', 'The reason for h, now on both Eke pages']] },
+  ekekn: { n: 'Eke, in Kannada', sub: 'the spec translates itself', s: 'eke', x: 1, y: 2, f: ['spec'], t: [[20260218, 2]], l: R + 'src/main/md/kannada/Eke.kn.md',
+    p: [['The whole specification in native Kannada, and that again in Eke.', 'Written']], i: ['Eke.kn.md', 'Eke.eke.md'],
+    c: [[20260218, '', 'First translation'], [20260219, '', 'Sanskrit loans swapped for native words']] },
+  script: { n: 'From hieroglyphs to ಕ', sub: 'where the letters come from', s: 'eke', x: 2, y: 2, f: ['count'], t: [[20260223, 2], [20260324, 3]], l: E + 'script-history',
+    p: [['Brāhmī, then Kadamba, then Kannada.', 'Written'], ['Brāhmī as a planned hybrid is one recent proposal, not the consensus.', 'Open']], i: ['The hybrid theory', 'Contrarian views', 'Tamil-Brāhmī', 'The ಅಕ್ಷರ episode'],
+    c: [[20260223, '', 'A lineage note'], [20260324, '', 'A page, with the contrarian views added the same day'], [20261215, '', 'Linked to the ಅಕ್ಷರ episode'], [20261220, '', 'Corrected after the sceptics in the episode']] },
+  nine: { n: 'ಎತ್ತುಗೆಗಳು', sub: 'nine texts, side by side', s: 'eke', x: 3, y: 2, f: ['maha', 'script'], t: [[20260417, 3]], l: E + 'examples.html',
+    p: [['The same text in Kannada, Brāhmī and Eke.', 'Written'], ['The Halmiḍi stone was in Kadamba script, so its Brāhmī row is approximate.', 'Our reading']], i: ['Halmiḍi', 'Basavaṇṇa', 'Mankutimmana Kagga', 'Māheśvara Sūtrāṇi'],
+    c: [[20260417, 'Treat kannaDa as primary source for creating brAhmi.', 'The Brāhmī rows, redone from the Kannada']] },
+  pan: { n: 'The pangram', sub: 'a guard, a monkey, a bull', s: 'eke', x: 1, y: 3, f: ['ekekn'], t: [[20260412, 1], [20261113, 3]], l: D + 'ch9',
+    p: [['Four lines to hold every ellara sound.', 'Written'], ['ಈ, ಐ and ಔ are missing, and line 3 is too long.', 'Open']], i: ['The verse', 'Loans swapped out', 'What is missing'],
+    c: [[20260412, 'Is it a pangram in ellara kannaDa', 'Close: five letters short'], [20260412, 'manga is nicer', 'So a monkey joined the story'], [20261113, '', 'Chapter 9 of the deep dives']] },
+  kana: { n: 'ಅಕ್ಷರ and かな', sub: 'Japanese through Kannada', s: 'eke', x: 2, y: 3, f: ['script'], t: [[20250330, 2], [20261118, 3]], l: 'nihongo/akSaragaLukana',
+    p: [['Every kana beside its closest akshara.', 'Written'], ['ಟ ಡ ಣ ಳ ಲ have no Japanese partner; つ ふ ざ have no plain Kannada one.', 'Written']], i: ['The kana table', '2,136 jōyō kanji', 'ん as anusvara', 'っ as a doubled letter'],
+    c: [[20250330, '', 'A first table, by hand'], [20261118, 'can we make the kanji symbols clickable to point to the joyo kanji table?', 'The table completed and linked']] },
+  half: { n: 'The unrounded ಉ್', sub: 'Tamil, Havyaka, coastal Gowda', s: 'eke', x: 3, y: 3, f: ['nine'], t: [[20261128, 4]], l: W + 'natrinai-invocation',
+    p: [['Bhat writes it ು್ in Book 17, as in ಕಟ್ಟು್.', 'In Bhat'], ['Tamil ன is ನ಼, and n: in Eke.', 'Our reading'], ['ು್ isn\'t standard Unicode, so some fonts may misplace it.', 'Open']], i: ['u^ in Eke', 'Book 17', 'n: for ன'],
+    c: [[20261128, 'Use nukta for n. That’s fine', 'The last two Tamil sounds got a spelling']] },
+
+  video: { n: '349 transcripts', sub: 'Bhat\'s talks, as text', s: 'shelf', x: 1, y: 1, t: [[20260203, 2], [20260320, 3]], l: B,
+    p: [['The machine transcripts are rough, and the worst parts were replaced from the books.', 'Written']], i: ['The video list', 'Transcripts', 'Cleaned parts'],
+    c: [[20260203, '', 'The videos listed'], [20260204, '', 'A script to pull the transcripts'], [20260321, '', 'Chapters, paragraphs and links to the matching book sections']] },
+  method: { n: 'The method in one prompt', sub: 'how Bhat builds a word', s: 'shelf', x: 2, y: 1, f: ['video'], t: [[20260217, 2]], l: R + 'src/main/md/kannada/dnsbhat/DNS_BHAT_WORD_FORMATION_PROMPT.md',
+    p: [['Distilled from the transcribed books and Bhat\'s blog.', 'Written']], i: ['Suffixes', 'Prefixes', 'Compounds'],
+    c: [[20260217, '', 'The seed of the word-coiner skill']] },
+  gap: { n: 'ಅರಿವಿನ ಬಿಡುಕು', sub: 'the knowledge gap', s: 'shelf', x: 3, y: 1, f: ['method'], t: [[20260223, 2], [20261113, 3]], l: B + 'kannada-knowledge-gap-analysis',
+    p: [['English Wikipedia isn\'t a superset of the others.', 'Written'], ['The gap runs both ways: translate down, and index what exists.', 'Our reading']], i: ['Top-down and bottom-up', 'What is online in Kannada', 'The podcast'],
+    c: [[20260223, '', 'The analysis'], [20261113, '', 'Linked from the ಕನ್ನಡ page'], [20261220, '', 'An episode in each language']] },
+  fonts: { n: 'Cleaning old fonts', sub: 'Nudi, Baraha and bad scans', s: 'shelf', x: 1, y: 2, f: ['video'], t: [[20260303, 2], [20260318, 3]], l: B,
+    p: [['1,887 lines of Book 07 were turned from Nudi into Unicode in one pass.', 'Written']], i: ['Swapped vowel signs', 'Arka-ottu', 'Page headers', 'The cleaner skill'],
+    c: [[20260303, '', 'Book 08, cleaned step by step'], [20260317, '', 'Five more books'], [20260318, '', 'The Nudi lines of Book 07']] },
+  books: { n: '33 books', sub: 'one shelf, one layout', s: 'shelf', x: 2, y: 2, f: ['method', 'fonts'], t: [[20260309, 2], [20260315, 3]], l: B,
+    p: [['All 33 are catalogued.', 'Written'], ['Some are only summaries. Book 32 comes from notes, not the full text.', 'Open']], i: ['Kannada text', 'Eke', 'English summary', 'Book, blog and video'],
+    c: [[20260309, '', 'A catalogue and clean sources'], [20260315, '', 'On the new site'], [20260320, '', 'One folder layout for every book'], [20260322, '', 'Books 30 to 32']] },
+  dict: { n: 'The dictionary, decoded', sub: 'Book 31, 487 pages', s: 'shelf', x: 3, y: 2, f: ['books'], t: [[20260322, 2], [20260323, 3]], l: B + '31-ingliS-padagaLige-kannaDaddE-padagaLu/',
+    p: [['12,121 entries, from English to native Kannada.', 'In Bhat'], ['5,411 garbled entries came down to 2.', 'Written']], i: ['A to W', 'The font code', '19 chapters'],
+    c: [[20260322, '', 'Taken from the PDF, with thousands of entries garbled'], [20260323, '', 'The font\'s code cracked the next day']] },
+  chap: { n: 'Chapter by chapter', sub: 'pages you can link to', s: 'shelf', x: 1, y: 3, f: ['books'], t: [[20260325, 3]], l: B,
+    p: [['Long books open one chapter at a time.', 'Written'], ['135 broken links repaired.', 'Written']], i: ['The splitter', 'Contents', 'Links into Eke and back'],
+    c: [[20260325, '', 'A splitter in the site build'], [20260417, 'Can you also verify that all books are chapterized correctly (except dictionaries)?', 'More books split'], [20261118, 'What are the broken links here?', '135, all repaired']] },
+  skills: { n: 'Books as skills', sub: 'Claude reads the shelf', s: 'shelf', x: 2, y: 3, f: ['books', 'dict'], t: [[20260308, 2]], l: R + 'docs/claude-project-instructions.md',
+    p: [['A book can be a skill: dictionary, Old Kannada, Havyaka, sound change.', 'Written'], ['The syntax skill still calls Kannada strictly SOV, which Bhat rejects.', 'Open']], i: ['Word coiner', 'Morphology', 'Vetted dictionary', 'Script reform', 'Reference grammar'],
+    c: [[20260308, '', 'The first skills'], [20260414.5, 'What are the broad topics or books that can be standalone skills?', 'A ranking, by how ready each book was'], [20260417, '', 'Eight new ones']] },
+
+  coiner: { n: 'The word coiner', sub: 'seven steps from Bhat', s: 'coin', x: 1, y: 1, t: [[20260308, 2]], l: R + 'docs/skills/01-word-coiner.md',
+    p: [['Translate the meaning, not the shape of the word.', 'Written'], ['Prefer the word that any speaker can take apart.', 'Our reading']], i: ['Suffixes', 'Prefixes', 'Greek and Latin roots', 'Eke output'],
+    c: [[20260308, '', 'The first skill'], [20260322, '/ellara-vocab-builder', 'An interactive word list, and a coiner to go with it']] },
+  news: { n: 'A newspaper\'s challenge', sub: 'nodal, squad, template', s: 'coin', x: 2, y: 1, f: ['coiner'], t: [[20260327, 1], [20260328, 3]], l: W + 'newspaper-challenge',
+    p: [['ಗಂಟಿನ, ಕಿರುತಂಡ, ಅಚ್ಚುಕ.', 'Coined'], ['ತಂಡ and ಕೂಟ are Dravidian.', 'Our reading']], i: ['The three words', 'The whole paragraph, rewritten', 'Day names'],
+    c: [[20260327, 'Are you sure that tanDa and kUTa are samskxta', 'No. Claude had called both Sanskrit'], [20260328, '', 'The first session page']] },
+  karate: { n: 'ಬರಿಗೈಕಾಳಗ', sub: 'karate and kobudō', s: 'coin', x: 3, y: 1, f: ['news'], t: [[20260327, 1], [20261113, 3]], l: W + 'karate-kobudo',
+    p: [['Weapons are named by shape, stances by the body.', 'Coined'], ['kama and eku need no coinage: ಕುಡುಗೋಲು, ಹುಟ್ಟು.', 'Existing']], i: ['ನಡೆಅಚ್ಚು, kata', 'ಮುರ್ಮೊನೆ, sai', 'ಇರ್ಪು, stance'],
+    c: [[20260327, 'Kama (okinawan)', 'A sickle is already ಕುಡುಗೋಲು'], [20261113, '', 'A session page']] },
+  phys: { n: 'Force, mass, 3D', sub: 'and tense, aspect, mood', s: 'coin', x: 1, y: 2, f: ['coiner'], t: [[20260324.5, 1], [20261113, 3]], l: W + 'physics-grammar',
+    p: [['ಒತ್ತಿಗೆ = ಅಡಕ × ಬೇಗಏರಿಕೆ, F = ma.', 'Coined'], ['ಮುರ್ಹರವು for 3D, on Bhat\'s own word ಹರವು.', 'Coined'], ['ಬೇಗ may be Sanskrit vega, and three words lean on it.', 'Open']], i: ['ಒತ್ತಿಗೆ', 'ಅಡಕ', 'ಹರವು', 'ಎಸಕನೋಟ', 'ಒಳನಿಲುವು'],
+    c: [[20260324.5, 'calana is samskxta', 'So motion became ನಡೆ'], [20260324.5, 'mana is also samskxta', 'So mood became ಒಳನಿಲುವು'], [20261113, '', 'A session page']] },
+  latin: { n: 'Latin law', sub: 'quid pro quo, ad hoc', s: 'coin', x: 2, y: 2, f: ['news'], t: [[20260404.5, 1], [20261113, 3]], l: W + 'latin-legal',
+    p: [['ಕೊಡುಕೊಳೆ, ಬಿಟ್ಟಿಕೆಲಸ and ಅದದಕ್ಕೆ beat the fresh compounds.', 'Existing']], i: ['ಮಯ್ದೋರಿಸಿ', 'ಮೊದಲ ನೋಟ', 'ಎಂದಿನ ಪಾಡು'],
+    c: [[20260404.5, 'hakku is kannaDa', 'Then a vetted list, better than every coinage'], [20261113, '', 'A session page']] },
+  bot: { n: 'A flower and a chair', sub: 'botany, and ಕುರ್ಚಿ', s: 'coin', x: 3, y: 2, f: ['latin'], t: [[20260404.5, 1], [20261113, 3]], l: W + 'botany',
+    p: [['ಗಂಡುದಳ, ಹೆಣ್ಣುದಳ, ಮೊಟ್ಟೆಗೂಡು.', 'Written'], ['ಕುರ್ಚಿ went from Dravidian to Persian, not the other way.', 'Open']], i: ['Stamen, carpel, ovary', 'Two lists compared', 'ಕೂರು, ಕೂತು, ಕೂರಿಸು'],
+    c: [[20260404.5, 'ಅಂಡ maybe Indo aryan', 'So the egg became ಮೊಟ್ಟೆ'], [20260404.5, 'verb forms of sitting match Dravidian but theres no equivalent in Persian', 'The case for ಕುರ್ಚಿ'], [20261113, '', 'A session page']] },
+  math: { n: 'ಎ-ಎಣಿಕೆ', sub: 'maths written in vowels', s: 'coin', x: 1, y: 3, f: ['phys'], t: [[20260425.5, 1], [20261113, 3]], l: W + 'maths',
+    p: [['ಏ, ಎ, ಇ: the full operator, the derived one, the imaginary.', 'Coined'], ['ನೇರಪಾಲು, ಪಕ್ಕಪಾಲು, ತಾಗುಪಾಲು for sin, cos and tan.', 'Coined'], ['ತಿ for the angle here, for the variable elsewhere.', 'Open']], i: ['The symbols', 'The ಪಾಲು family', 'Euler\'s identity'],
+    c: [[20260425.5, 'ಎ is taken for another elementary operator. So I’ll use nEra', 'So sin is ನೇರಪಾಲು'], [20260425.5, 'i is ಇ for illada', 'The number that isn\'t there'], [20261113, '', 'A page, and chapter 6 of the deep dives']] },
+  vet: { n: 'Bhat\'s word first', sub: 'a dictionary before a coinage', s: 'coin', x: 2, y: 3, f: ['latin', 'phys', 'bot'], t: [[20260324.5, 1], [20260417, 2], [20261202, 4]], l: W + 'chat-glossary',
+    p: [['ತಮ್ಮಡಿ for priest, ರೇವು for port, ಅಳವಿಗ for authority.', 'In Bhat'], ['Every glossary word is tagged: Bhat, existing, coined or unverified.', 'Written'], ['ಹಾರೈಕೆ was called native without a check.', 'Open']], i: ['The glossary', 'The lookup skill', 'Books 15 and 31'],
+    c: [[20260324.5, 'Its a word for priest in bhat’s book', 'ತಮ್ಮಡಿ, better than four coinages'], [20260404.5, 'What does Bhat say for authority', 'Claude couldn\'t open the book, so it stayed open'], [20260414.5, 'What about Vetted kannaDa words from the 2 dictionary type books', 'A skill that looks a word up before coining it'], [20261113, '', 'Every word of one long chat looked up, and ಅಳವಿಗ found'], [20261202, '', 'The glossary on the site, with delimitation and gerrymander added']] },
+  pod: { n: 'Spoken aloud', sub: 'podcast scripts', s: 'coin', x: 3, y: 3, f: ['vet'], t: [[20261216, 3]], l: W + 'podcasts',
+    p: [['About 330 words so far: some 130 from Book 31, some 150 coined.', 'Written'], ['The English term comes once, then the Kannada word alone.', 'Written']], i: ['Piṅgala', 'No Magic', 'ಸೊನ್ನೆ', 'ಅಕ್ಷರ', 'Mādhava', 'Bhāskara'],
+    c: [[20261216, '', 'A page of words from the scripts'], [20261224, '', 'ಕಯ್ಮುಗಿಯುತ್ತೀನಿ for hello, Vishwas\'s word']] },
+
+  pampa: { n: 'Pampa\'s ಮಾನಸರ್', sub: 'gender by what a word means', s: 'gram', x: 1, y: 1, t: [[20260324.5, 1], [20261113, 4]], l: D + 'ch1',
+    p: [['It takes -ಅರ್ because it refers to people.', 'In Bhat'], ['ಮಾನಸ comes from Sanskrit mānuṣa.', 'Open']], i: ['The line', 'Word by word', 'Book 14, chapter 11'],
+    c: [[20260324.5, 'Do a deep dive on what Bhat has said about this', 'Claude answered without the text'], [20260324.5, 'Its in the “nijakku haLegannaDa..” book', 'The right book'], [20261113, '', 'Rewritten from the book, with the first etymology dropped']] },
+  we: { n: 'Two kinds of we', sub: 'ನಾಮ್ and ಆಮ್', s: 'gram', x: 2, y: 1, f: ['pampa'], t: [[20261113, 3]], l: D + 'ch1',
+    p: [['The same line has both: with you, and without you.', 'Written'], ['When ನಾವು swallowed both.', 'Open']], i: ['ನಾಮೆಲ್ಲಂ', 'ಎಮ್ಮಂ'],
+    c: [[20261113, '', 'Noticed while writing up Pampa\'s line']] },
+  forms: { n: '36, 42 and 5', sub: 'ಮಾಡು, ಇರು, ಇಲ್ಲ', s: 'gram', x: 1, y: 2, f: ['pampa'], t: [[20260324.5, 1], [20260325, 4]], l: G,
+    p: [['ಮಾಡು has 36 forms and ಇರು has 42.', 'In Bhat'], ['ಇರು alone has a third tense, ಈಪೊತ್ತು.', 'Written']], i: ['ಮಾಡು', 'ಇರು', 'ಇಲ್ಲ', 'Illustrated pages'],
+    c: [[20260324.5, 'What are all the forms of iru?', 'A table from the morphology skill'], [20260324.5, 'Do they add up to 42 forms?', 'They didn\'t yet, so the tables were redone by Bhat\'s count'], [20260325, '', 'Three illustrated pages']] },
+  aux: { n: 'The missing helpers', sub: 'ಆರ್, ಒಲ್, ಬಲ್, ಬೇಕು, ಬಹುದು', s: 'gram', x: 2, y: 2, f: ['forms'], t: [[20260324.5, 1], [20261113, 3]], l: D + 'ch2',
+    p: [['ಮಾಡಲಾರೆ and ಮಾಡಬಲ್ಲೆ fall outside the 36.', 'Written'], ['How many forms each helper has.', 'Open']], i: ['ಮಾಡಲಾರೆ', 'ಮಾಡಲೊಲ್ಲೆ', 'ಮಾಡಬಲ್ಲೆ'],
+    c: [[20260324.5, 'Other than iru and illa, all verbs will have the 36 + 2 form?', 'Not all of them'], [20261113, '', 'Claude\'s counts came from memory, so they were left out']] },
+  tam: { n: 'Bhat and Chomsky', sub: 'tense, aspect and mood', s: 'gram', x: 3, y: 2, f: ['aux'], t: [[20261117, 3]], l: G + 'tense-aspect-mood',
+    p: [['Kannada\'s backbone is tense.', 'In Bhat'], ['Chomsky\'s tradition gives every clause the same skeleton.', 'Written'], ['Book 32 was read only through notes.', 'Open']], i: ['Four criteria', 'Cinque', 'Bybee and Dahl', 'Keśirāja'],
+    c: [[20261117, 'Have we done a deep dive into dns bhats views of grammar', 'No, so one was written that day']] },
+  jp: { n: 'Is Japanese like Kannada?', sub: 'a test of the model', s: 'gram', x: 3, y: 3, f: ['tam'], t: [[20261117, 3]], l: G + 'tense-aspect-mood',
+    p: [['The clauses are built alike, but its tense is weaker and younger.', 'Our reading'], ['Where Bhat himself puts Japanese.', 'Open']], i: ['-ta and -tari', 'Adjectives with tense', 'Six languages compared'],
+    c: [[20261117, 'see where Bhat’s model applies or not to Japanese', 'It fits in part']] },
+  skt: { n: 'And Sanskrit?', sub: 'the borrowed frame', s: 'gram', x: 2, y: 3, f: ['jp'], t: [[20261117, 3]], l: G + 'tense-aspect-mood',
+    p: [['Vedic leaned on aspect and mood, so its frame never fitted Kannada.', 'Our reading'], ['Bhat writes about Sanskrit-style grammars more than Sanskrit.', 'Written']], i: ['Vedic', 'Classical', 'Hindi'],
+    c: [[20261117, 'Can we add another case study for sanskrit? He’s written a lot about it', 'Mostly about its hold on Kannada grammar']] },
+  mirror: { n: 'The borrowed mirror', sub: 'Kannada grammar, spoken', s: 'gram', x: 1, y: 3, f: ['skt'], t: [[20261221, 2], [20261224, 3]], l: R + 'src/main/podcasts/kannada-grammar/README.md',
+    p: [['Two parts, each in English and in Ellara Kannada.', 'Written']], i: ['The borrowed mirror', 'Then and not yet'],
+    c: [[20261221, '', 'The scripts'], [20261224, '', 'All four episodes out']] },
+
+  rudra: { n: 'Rudram in ಕನ್ನಡ', sub: 'the opening verse', s: 'old', x: 1, y: 1, t: [[20260324.5, 1], [20261113, 3]], l: W + 'rudram-ritual',
+    p: [['ಗುಡುಗ for Rudra, the thunderer.', 'Coined'], ['ಬಾಗುವೆ, I bow, for namaḥ.', 'Existing'], ['The rest of the Namakam.', 'Open']], i: ['ಒಲವಿನ ಗುಡುಗನಿಗೆ ಬಾಗುವೆ', 'Endings', 'Prayer register'],
+    c: [[20260324.5, 'There’s an implicit I in the sentence when writing in kannaDa', 'So ಬಾಗು became ಬಾಗುವೆ'], [20260324.5, 'I like guDuga', 'Rudra\'s name, settled'], [20261113, '', 'A session page, and chapter 3 of the deep dives']] },
+  ara: { n: 'ಅಱ', sub: 'the word before dharma', s: 'old', x: 2, y: 1, f: ['rudra'], t: [[20260404.5, 1]],
+    p: [['The same word as Tamil aṟam.', 'Our reading'], ['It has no entry of its own on ettuge yet.', 'Open']], i: ['ಅಱ', 'அறம்'],
+    c: [[20260404.5, 'ara (<aRa)', 'The answer came from Vishwas, not from a coinage']] },
+  zero: { n: 'Zero Speculation', sub: 'did the dot come first?', s: 'old', x: 3, y: 1, t: [[20260409, 3]], l: E + 'zero-speculation-rebuttal',
+    p: [['Of the essay\'s 22 claims, 2 held up and 16 did not.', 'Written'], ['The last digit of the K-127 stone: 605 or 604.', 'Open']], i: ['The essay', 'Checked against the stones', 'Other roads to zero', 'Chandravalli', 'K-127'],
+    c: [[20260409, '', 'The essay'], [20261214, '', 'Two rebuttals of it, on the same site'], [20261215, '', 'The Chandravalli dots read as anusvaras, not viramas']] },
+  aink: { n: 'Aiṅkuṟunūṟu 323', sub: 'Tamil, written as it sounds', s: 'old', x: 1, y: 2, f: ['rudra'], t: [[20261108.5, 1], [20261113, 3]], l: D + 'ch4',
+    p: [['Eke can write Sangam Tamil by sound: gaDattiDay, venjurak.', 'Our reading']], i: ['The poem', 'Voicing', 'ற and ழ', 'Kannada cousins'],
+    c: [[20261108.5, 'based on how the word is pronounced rather than written', 'Eke, and Kannada script'], [20261113, '', 'Chapter 4 of the deep dives']] },
+  dhole: { n: 'Dhole', sub: 'not from ತೋಳ', s: 'old', x: 2, y: 2, f: ['aink'], t: [[20261108.5, 1], [20261113, 3]], l: D + 'ch5',
+    p: [['The ತೋಳ origin is weak in place, meaning and sound.', 'Our reading'], ['Where the word does come from.', 'Open']], i: ['ಕೆನ್ನಾಯಿ', 'Ramgarh, 1808', 'ತೋಳ is a wolf'],
+    c: [[20261108.5, 'Looks like tamiL doesn’t use the kannaDa word for wolf', 'It doesn\'t. The question came from the poem\'s red dog'], [20261113, '', 'Chapter 5 of the deep dives']] },
+  melu: { n: 'Meluhha\'s dog', sub: 'a gift to the king of Ur', s: 'old', x: 3, y: 2, f: ['dhole'], t: [[20261108.5, 1], [20261113, 3]], l: D + 'ch5',
+    p: [['One sign can be read red or speckled, so dhole or spotted cat.', 'Open'], ['The standard edition hasn\'t been checked.', 'Open']], i: ['Ibbi-Sin', 'dar or gun3', 'cem-nāy'],
+    c: [[20261108.5, 'What about the IVC era export of Dhole to the middle east?', 'One inscription, not a trade'], [20261113, '', 'Chapter 5 of the deep dives']] },
+  nat: { n: 'Naṟṟiṇai\'s invocation', sub: 'Tamil into Ellara Kannada', s: 'old', x: 1, y: 3, f: ['aink'], t: [[20261128, 3]], l: W + 'natrinai-invocation',
+    p: [['Only two words in it are clearly Sanskrit: vēta and ticai.', 'Our reading']], i: ['The original', 'As pronounced', 'Ellara Kannada', 'Word table'],
+    c: [[20261128, 'What would the equivalent be in ellara kannaDa', 'Almost word for word']] },
+  cats: { n: 'ಕಿರುಬ, ಚಿರತೆ, ಚಿಗಟೆ', sub: 'hyena, leopard, cheetah', s: 'old', x: 2, y: 3, f: ['dhole'], t: [[20261108.5, 1], [20261113, 3]], l: D + 'ch5',
+    p: [['ಕಿರುಬ and ಚಿರತೆ are siblings, from the root for small.', 'Our reading'], ['ಚಿಗಟೆ for the cheetah, in a 2015 Honalu article.', 'Existing'], ['Whether ಚಿರತೆ could come from jump.', 'Open']], i: ['ಕಿಱು and ಚಿಱು', 'citraka', 'ಕತ್ತೆಕಿರುಬ'],
+    c: [[20261108.5, 'I have seen claims that cir could also be from jump, rather than small', 'Not by sound'], [20261108.5, 'The other claim is the word ಚಿಗಟೆ for cheetah', 'A link then showed it in use'], [20261113, '', 'Chapter 5 of the deep dives']] }
+};
+const STAGE = ['', 'Talk', 'In the repository', 'On ettuge', 'Found in Bhat'], SKIN = ['', 'open', 'ready', 'built', 'proved'];
+const TONE = { 'In Bhat': '#1d5b57', Coined: '#8a5700', Open: '#b3301a', Written: '#5d5850', Existing: '#5d5850', 'Our reading': '#2f4a9e' };
+// English, Bhat's word (Book 31), and what this project had coined. "same" means they agree, "none" that Bhat has no entry.
+const LEANS = [
+  ['priest', 'ತಮ್ಮಡಿ', 'ಒಲಿಗ', ''],
+  ['authority', 'ಅಳವಿಗ', 'ನಡೆಸುಗ', ''],
+  ['empathy', 'ಹೊಂದಾಣಿಕೆ', 'ಒಳಹೊಕ್ಕಿಕೆ', ''],
+  ['success', 'ಗೆಲುವು', 'ನೆರವೇರಿಕೆ', ''],
+  ['floss', 'ನವಿರು ನೂಲು', 'ಹಲ್ಲುನೂಲು', ''],
+  ['dimension', 'ಹರವು', 'ಹರವು', 'same'],
+  ['realization', '', 'ಹೊಳಹು', 'none'],
+  ['gerrymander', '', 'ಎಲ್ಲೆಕಯ್ಚಳಕ', 'none']
+];
+const TRY = ['kannaDa', 'tammaDi', 'guDuganige bAguve', 'ellekaycaLaka', 'tamiZ', 'payin:dRu^', 'bhAShe'];
+
+// Eke to Kannada script, one syllable at a time.
+const CONS = { kh: 'ಖ', gh: 'ಘ', ch: 'ಛ', jh: 'ಝ', Th: 'ಠ', Dh: 'ಢ', th: 'ಥ', dh: 'ಧ', ph: 'ಫ', bh: 'ಭ', Sh: 'ಷ', k: 'ಕ', g: 'ಗ', G: 'ಙ', c: 'ಚ', j: 'ಜ', Y: 'ಞ', T: 'ಟ', D: 'ಡ', N: 'ಣ', t: 'ತ', d: 'ದ', n: 'ನ', p: 'ಪ', b: 'ಬ', m: 'ಮ', y: 'ಯ', r: 'ರ', l: 'ಲ', v: 'ವ', S: 'ಶ', s: 'ಸ', h: 'ಹ', L: 'ಳ', R: 'ಱ', Z: 'ೞ', f: 'ಫ಼', z: 'ಜ಼' };
+const VOW = { a: ['ಅ', ''], A: ['ಆ', 'ಾ'], i: ['ಇ', 'ಿ'], I: ['ಈ', 'ೀ'], u: ['ಉ', 'ು'], U: ['ಊ', 'ೂ'], x: ['ಋ', 'ೃ'], X: ['ೠ', 'ೄ'], q: ['ಌ', 'ೢ'], Q: ['ೡ', 'ೣ'], e: ['ಎ', 'ೆ'], E: ['ಏ', 'ೇ'], o: ['ಒ', 'ೊ'], O: ['ಓ', 'ೋ'] };
+const PIECE = /[kgcjTDtdpbS]h|[kgGcjYTDNtdnpbmyrlvSshLRZfz]:?|[aAiIuUxXqQeEoO]\^?|H/y;
+function toKannada(text) {
+  const out = []; let at = 0, open = '', eke = '', voiced = false;
+  const close = () => { if (open) out.push({ kn: open + '್', eke }); open = eke = ''; };
+  while (at < text.length) {
+    PIECE.lastIndex = at;
+    const m = PIECE.exec(text);
+    if (!m) { close(); voiced = false; out.push({ kn: text[at], eke: text[at], gap: true }); at++; continue; }
+    const w = m[0], next = text.slice(at + w.length); at += w.length;
+    if (w === 'H') { close(); out.push({ kn: 'ಃ', eke: w }); voiced = false; }
+    else if (VOW[w[0]]) { const v = VOW[w[0]], tail = w[1] ? '್' : ''; out.push({ kn: (open ? open + v[1] : v[0]) + tail, eke: eke + w }); open = eke = ''; voiced = true; }
+    else if (voiced && !open && ((w === 'n' && /^[kgcjTDtdrv]/.test(next)) || (w === 'm' && /^[pbylSshL]/.test(next)))) { const last = out[out.length - 1]; last.kn += 'ಂ'; last.eke += w; voiced = false; }
+    else { open += (open ? '್' : '') + (CONS[w] || CONS[w[0]] + '಼'); eke += w; voiced = voiced && false; }
+  }
+  close();
+  return out;
+}
+const plain = eke => eke.replace(/([kgcjTDtdpb])h/g, '$1').replace(/Sh/g, 'S');
+
+class Page {
+  constructor() { this.state = { level: 1, road: 2, day: 999, playing: false, at: 'vet', gap: false, eke: 'kannaDa' }; }
+  setState(v) { Object.assign(this.state, typeof v === 'function' ? v(this.state) : v); if (!this.due) { this.due = true; queueMicrotask(() => { this.due = false; draw(); }); } }
+  values() {
+    const s = this.state, set = v => this.setState(v), V = s.level, road = ROADS[s.road], box = BX[s.at];
+    const level = n => () => { clearTimeout(this.film); set({ level: n, playing: false }); toTop(); }, open = id => () => { set({ at: id, gap: false }); level(2)(); };
+    const ids = Object.keys(BX).filter(k => BX[k].s === road.id);
+    // The slider moves between the days on which something happened in this stream.
+    const days = [...new Set(ids.flatMap(k => [...BX[k].t, ...BX[k].c].map(x => DAY(x[0]))))].sort((a, b) => a - b), last = days.length - 1, at = Math.max(0, Math.min(last, s.day)), day = days[at];
+    const stage = (b, d) => b.t.reduce((a, t) => DAY(t[0]) <= d ? Math.max(a, t[1]) : a, 0);
+    const list = w => w.length < 2 ? w.join('') : w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1];
+    const moved = g => ids.filter(k => stage(BX[k], day) === g && stage(BX[k], day - 1) < g).map(k => BX[k].n);
+    const said = [...new Set(ids.flatMap(k => BX[k].c.filter(c => DAY(c[0]) === day && c[1]).map(c => c[1])))].map(t => ({ t }));
+    const news = [[1, 'New as talk'], [2, 'In the repository'], [3, 'On ettuge'], [4, 'Found in Bhat']].map(([g, w]) => [w, moved(g)]).filter(x => x[1].length).map(x => x[0] + ': ' + list(x[1]) + '.');
+    const rows = Math.max(...ids.map(k => BX[k].y)), px = b => (b.x - 0.5) * 100 / 3, py = b => (b.y - 0.5) * 100 / rows;
+    const wires = ids.flatMap(k => (BX[k].f || []).map(f => [BX[f], BX[k]])).filter(([a, b]) => stage(a, day) && stage(b, day)).map(([a, b]) => { const m = (px(a) + px(b)) / 2; return { d: 'M' + px(a) + ' ' + py(a) + (a.x === b.x ? ' L' : ' C' + m + ' ' + py(a) + ' ' + m + ' ' + py(b) + ' ') + px(b) + ' ' + py(b), ink: b === BX.vet || a === BX.vet ? '#2f4a9e' : '#857f75' }; });
+    const tick = () => { this.film = setTimeout(() => { const n = this.state.day + 1; if (!this.state.playing || this.state.level !== 1) return this.setState({ playing: false }); this.setState({ day: Math.min(n, last), playing: n < last }); if (n < last) tick(); }, 1900); };
+    const play = () => { clearTimeout(this.film); if (s.playing) return set({ playing: false }); set({ playing: true, day: at >= last ? 0 : at }); tick(); };
+    const span = DAY(20261225) + 1;
+    const label = n => SAY(ids.flatMap(k => [...BX[k].t, ...BX[k].c].map(x => x[0])).sort((a, b) => b % 1 - a % 1).find(d => DAY(d) === n));
+    const aks = toKannada(s.eke), odd = [...new Set(aks.flatMap(k => k.kn.match(/[ಖಘಛಝಠಢಥಧಫಭಷಋೃೠೄಌೢೡೣಃ]/g) || []))], old = [...new Set(aks.flatMap(k => k.kn.match(/[ಱೞ಼]/g) || []))], lean = plain(s.eke), join = a => a.map(k => k.kn).join('');
+    const crumbs = V === 1 ? [] : [['Streams', false, level(1)], ...(V === 2 ? [[box.n, true, () => {}]] : [['Eke', false, open('spec')], ['Try it', true, () => {}]])].map(([name, on, go]) => ({ name, on, go }));
+    return {
+      title: PAGES[V][0] || box.n, strict: PAGES[V][1], foot: NOTES[V === 3 ? 3 : 1], crumbs, l1: V === 1, l2: V === 2, l3: V === 3, road,
+      roads: ROADS.map((r, i) => { const first = Object.keys(BX).filter(k => BX[k].s === r.id).map(k => BX[k].t[0][0]).sort((a, b) => a - b)[0], z = DAY(first), e = DAY(r.end); return { name: r.name, sub: r.sub, on: i === s.road, ink: i === s.road ? '#2f4a9e' : '#857f75', x: 100 * z / span + '%', w: 100 * (e - z + 1) / span + '%', when: SAY(first) + ' to ' + SAY(r.end), go: () => { clearTimeout(this.film); set({ road: i, day: 999, playing: false }); } }; }),
+      day: at, dayMax: last, dayText: label(day), setDay: ev => { clearTimeout(this.film); set({ day: +ev.target.value, playing: false }); }, play, playText: s.playing ? 'Pause' : at >= last ? 'Play it back' : 'Play',
+      said, news: news.join(' ') || [...new Set(ids.flatMap(k => BX[k].c.filter(c => DAY(c[0]) === day && c[2]).map(c => BX[k].n + ': ' + c[2] + '.')))].join(' '), wires, mapRows: 'repeat(' + rows + ', minmax(108px, auto))',
+      mapBoxes: ids.slice().sort((p, q) => DAY(BX[p].t[0][0]) - DAY(BX[q].t[0][0])).map(k => { const z = BX[k], g = stage(z, day); return { name: z.n, sub: z.sub, x: z.x, y: z.y, skin: SKIN[g], stage: STAGE[g], ink: g === 4 ? '#1d5b57' : g === 2 ? '#2f4a9e' : '#5d5850', born: g ? 'yes' : 'no', off: !g, go: open(k) }; }),
+      bx: { ink: { proved: '#1d5b57', ready: '#2f4a9e', built: '#111', open: '#857f75' }[SKIN[stage(box, 9999)]], stage: STAGE[stage(box, 9999)], p: box.p.map(p => ({ t: p[0], s: p[1], ink: TONE[p[1]] })), i: box.i.map(i => ({ n: i[1] === 3 ? i[0] : i, flat: i[1] !== 3, go: i[1] === 3 ? level(3) : null })), more: box.l ? (box.l.startsWith('http') ? '' : SITE) + box.l : null, c: box.c.map(c => ({ d: SAY(c[0]), q: c[1], k: c[2] })) },
+      isHub: V === 2 && s.at === 'vet', gap: s.gap, setGap: () => set({ gap: !s.gap }), gapText: s.gap ? 'Open it again' : 'Close the dictionary',
+      leans: LEANS.map(([n, his, ours, how]) => ({ n, w: s.gap || how === 'none' ? ours : his, why: how === 'none' ? 'Coined. He has no entry.' : how === 'same' ? (s.gap ? 'Ours too. The same word.' : 'Bhat') : s.gap ? 'Our coinage' : 'Bhat', skin: how === 'none' ? 'built' : how === 'same' ? 'proved' : s.gap ? 'open' : 'proved' })),
+      eke: s.eke, setEke: ev => set({ eke: ev.target.value }), tries: TRY.map(t => ({ t, on: t === s.eke, go: () => set({ eke: t }) })), aks: aks.filter(k => !k.gap), kannada: join(aks) || '\u00a0',
+      verdict: !aks.some(k => !k.gap) ? 'Type a word.' : odd.length ? 'Outside the ellara set: ' + odd.map(c => /[ೃೄೢೣಃ]/.test(c) ? '◌' + c : c).join(' ') + '.' : old.length ? 'It uses letters for Old Kannada, Tamil or a dialect.' : 'Every letter is in the ellara set.', vink: odd.length ? '#b3301a' : old.length ? '#2f4a9e' : '#1d5b57',
+      advice: odd.length && lean !== s.eke ? 'With the aspirates dropped and ಷ as ಶ, it would be ' + lean + ', ' + join(toKannada(lean)) + '.' : ''
+    };
+  }
+}
+
+// A very small renderer. It fills the template below with values() and changes only
+// what differs, so a slider keeps its focus while it is being dragged.
+const HOLE = /\{\{\s*([\w.]+)\s*\}\}/g, WHOLE = /^\s*\{\{\s*([\w.]+)\s*\}\}\s*$/;
+const look = (path, scope) => path.split('.').reduce((v, k) => v == null ? v : v[k], scope);
+const fill = (text, scope) => { const m = text.match(WHOLE); return m ? look(m[1], scope) : text.replace(HOLE, (_, k) => { const v = look(k, scope); return v == null ? '' : v; }); };
+function expand(nodes, scope, out = []) {
+  for (const n of nodes) {
+    const tag = n.nodeType === 1 ? n.localName : '';
+    if (tag === 'sc-if') { if (fill(n.getAttribute('value'), scope)) expand(n.childNodes, scope, out); }
+    else if (tag === 'sc-for') { for (const x of fill(n.getAttribute('list'), scope) || []) expand(n.childNodes, { ...scope, [n.getAttribute('as')]: x }, out); }
+    else if (n.nodeType === 1 || n.nodeType === 3) out.push([n, scope]);
+  }
+  return out;
+}
+function patch(parent, nodes, scope) {
+  expand(nodes, scope).forEach(([n, inner], i) => {
+    let el = parent.childNodes[i];
+    while (el && el.from !== n && [...parent.childNodes].slice(i + 1).some(x => x.from === n)) { el.remove(); el = parent.childNodes[i]; }
+    if (!el || el.from !== n) { const made = n.cloneNode(false); made.from = n; parent.insertBefore(made, el || null); el = made; }
+    if (n.nodeType === 3) { const t = String(fill(n.data, inner) ?? ''); if (el.data !== t) el.data = t; return; }
+    for (const { name, value } of n.attributes) {
+      if (!value.includes('{{')) continue;
+      const v = fill(value, inner);
+      if (name.startsWith('on')) { el.removeAttribute(name); el[name === 'onchange' ? 'oninput' : name] = v; }
+      else if (name === 'value') continue;
+      else if (v == null || (v === false && !name.startsWith('aria-'))) el.removeAttribute(name);
+      else if (el.getAttribute(name) !== String(v)) el.setAttribute(name, v);
+    }
+    const value = n.getAttribute('value');
+    if (value) { const v = String(fill(value, inner)); if (el.value !== v) el.value = v; }
+    patch(el, n.childNodes, inner);
+  });
+  const want = expand(nodes, scope).length;
+  while (parent.childNodes.length > want) parent.lastChild.remove();
+}
+const root = document.getElementById('page'), source = document.getElementById('template').content, page = new Page();
+const draw = () => patch(root, source.childNodes, page.values());
+// Inside the Ellara Kannada Deep Dives page this file sits in a frame, which is kept as tall as its content.
+const frame = window.frameElement;
+const toTop = () => setTimeout(() => { if (!frame) scrollTo(0, 0); else if (frame.getBoundingClientRect().top < 0) frame.scrollIntoView({ block: 'start' }); }, 30);
+if (frame) new ResizeObserver(() => { frame.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 'px'; }).observe(document.body);
+draw();
+</script>
+</body>
+</html>
