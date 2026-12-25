@@ -2,6 +2,12 @@
 
 A cataloged index of my books, in three groups: **Influential** books that have shaped how I think, **Read** books that I valued but that were less formative, and books **On the Shelf** that I haven't read yet. Textbooks have their own catalog, [Technical](Technical.md), and research papers have theirs, [Papers](Papers.md).
 
+<a id="how-it-grew"></a>**How it grew.** [¶](https://vwulf.github.io/ettuge/Books/Books#how-it-grew) The catalog started as a list of influential books, and grew when a folder of shelf photos had to be turned into titles. The work sorts into six streams: before the photos, photos to titles, the three shelves, Technical, Papers, and the Drive folders and spreadsheet behind them. The map below plays that back day by day. Open a box to see what it says, how sure it is, and how it got there. It is the counterpart of the maps for [the Lean Stack](https://vwulf.github.io/ettuge/Essays/lean-stack#how-it-grew), [Math](https://vwulf.github.io/ettuge/Deep-Dives/math/ch1#how-it-grew) and [Karate](https://vwulf.github.io/ettuge/karate/#how-it-grew).
+
+<iframe id="books-map" src="https://vwulf.github.io/ettuge/Books/books-map.html" title="How the Books catalog grew, an interactive map" style="width: 100%; height: 1400px; border: 0"></iframe>
+
+[Open the map on its own page](https://vwulf.github.io/ettuge/Books/books-map.html)
+
 Within the influential section, books are organized by author or subject. Each entry links to a dedicated file with a full summary, critical analysis, and personal takeaways.
 
 ---
