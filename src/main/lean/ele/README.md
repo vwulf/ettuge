@@ -284,7 +284,10 @@ def pingPong : Pending [Async, Chan Nat] (List Nat) := do
   scheduler could not pause a fiber.
 - **Deadlock ends the run**: when every fiber still running waits on a
   channel, nothing can happen again, so the run ends, with the main fiber's
-  result if it had finished.
+  result if it had finished. `Ele.ChanSched` proves that such a run is really
+  stuck: each channel that a `recv` waits on is empty, each that a `send` waits
+  on is full, and none has both. A fiber that uses a channel that was never made
+  waits for ever, as Go's do on a `nil` channel.
 - On the real runtime, `Chan.io` performs channels with `Std.Channel`; a
   `recv` blocks its fiber's task. Stress-tested locally: 10,000 round trips,
   and 200 producers × 100 messages, repeatedly exact on two cores.
@@ -576,10 +579,11 @@ and any schedule:
 | **Proved** | the laws above, for every trace that replays |
 | **Proved** | the pure scheduler (`Async.run`) gives only such traces, for every program, so the laws hold for it (`Ele.TraceSched`) |
 | **Proved** | every program on it comes to a stop, and no fiber starves (`Ele.Progress`) |
+| **Proved** | both for the scheduler with channels too (`Chan.run`), and why each fiber waits when a run is stuck (`Ele.ChanSched`) |
 | **Tested** | that real runs replay: random programs on real threads, for every change and in the soak (`ele-props`) |
 | **Tested** | the real `Chan`, `Files`, `Clock`, `Random`, `Var` and `Http` handlers against their rules, with semaphores, a rate limiter and retries on top; ten handlers broken on purpose must be caught |
 | **Trusted** | the recorder; that `linearize` keeps each operation between its marks; `IO.Ref`, tasks and stop tokens |
-| **Open** | the same for `Chan.run`, the scheduler with channels; that every run on threads replays, which Lean cannot see |
+| **Open** | that every run on threads replays, which Lean cannot see |
 
 **The pure scheduler.** `traced_replays` says that `Async.run` is one of the
 schedules the model allows: whatever the program, its trace replays, and when
@@ -1103,8 +1107,7 @@ that the four leaves were in flight at once.
 
 ### TBD
 
-- **More about schedules**: the scheduler with channels (`Chan.run`) as one of
-  the allowed schedules; laws of `timeout`, `collectAll` and semaphores over
+- **More about schedules**: laws of `timeout`, `collectAll` and semaphores over
   whole runs, stated on traces.
 - **Live Spotify run of `ele-media`.** Needs `SPOTIFY_CLIENT_ID` and
   `SPOTIFY_CLIENT_SECRET`; a Personal-tier app needs its owner on Premium.
@@ -1114,7 +1117,7 @@ Done:
 - ~~A trace semantics, with real runs replayed against it~~ (Dec 23 2026):
   `Ele.Trace`, `Ele.TraceLaws`, `Runtime.runTraced`. The pure scheduler is
   proved to be one of its schedules (`Ele.TraceSched`), and to be fair
-  (`Ele.Progress`).
+  (`Ele.Progress`); and so is the one with channels (`Ele.ChanSched`).
 - ~~Timeouts that interrupt, finalizers, property tests and a soak~~
   (Dec 23 2026): `Async.timeout`, `Async.ensuring`, `ele-props` and the
   weekly `ele-soak.yml`.

@@ -11,6 +11,7 @@ import Ele.Files
 import Ele.Linearize
 import Ele.Lines
 import Ele.Meter
+import Ele.ChanSched
 import Ele.Progress
 import Ele.Resource
 import Ele.Retry
@@ -46,8 +47,10 @@ claim "A timeout as a race of fibers ends by its deadline" tested exe "ele-props
 claim "`collectAll` answers in order, or with its first failure" tested exe "ele-props/ele-props"
 claim "A semaphore of *k* permits admits at most *k*, and loses none to a timeout" tested
     exe "ele-props/ele-props"
-claim "The scheduler with channels (`Chan.run`) is one of the model's schedules" open
-    "it shares the pure scheduler's steps, but the proof does not cover it"
+claim "Every run of the scheduler with channels (`Chan.run`) is one of the model's schedules, and comes to a stop" proved
+    Ele.Trace.chan_replays Ele.Trace.chan_ends
+claim "When a run with channels is stuck, no two of the fibers left could serve each other" proved
+    Ele.Trace.chan_stuck
 
 area "Ele, runtime"
 
@@ -139,8 +142,10 @@ result "Theorem 11.4" "The scheduler is a schedule" proved
     Ele.Trace.traced_replays Ele.Trace.traced_finalizers_once
 result "Theorem 11.5" "Progress" proved
     Ele.Trace.traced_ends Ele.Trace.traced_result Ele.Trace.pass_none Ele.Trace.turn
-result "Proposition 11.6" "What the search finds replays" proved Ele.Trace.linearize_replays
-result "Proposition 11.7" "Pure handlers obey the rules" proved
+result "Theorem 11.6" "The scheduler with channels" proved
+    Ele.Trace.chan_replays Ele.Trace.chan_finalizers_once Ele.Trace.chan_ends Ele.Trace.chan_stuck
+result "Proposition 11.7" "What the search finds replays" proved Ele.Trace.linearize_replays
+result "Proposition 11.8" "Pure handlers obey the rules" proved
     Ele.Trace.memory_follows Ele.Trace.served_follows
 result "Theorem 12.1" "Chunking does not matter" proved
     Ele.Lines.feed_append Ele.Lines.feed_chunks Ele.Lines.feed_lossless Ele.Lines.feed_no_lf

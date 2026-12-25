@@ -19,7 +19,7 @@
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/b2bca72e08781e6c644fed263d52dc961bdcc634/src/main/lean/ele/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/b658ee4178e9f7040a89bd7ecf606e98052a9198/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
 \newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
@@ -139,7 +139,8 @@ limiter never starts more requests in a window than its rate allows. To say
 something about runs on real threads, a second model gives meaning to
 \emph{traces}: it leaves the schedule open, and laws such as ``every finalizer
 is started exactly once'' are proved for every trace that it accepts. The pure
-scheduler is proved to be one of these schedules, and to starve no fiber, while
+scheduler, with channels or without, is proved to be one of these schedules, and to
+bring every program to a stop, while
 the runtime records what it did, with the real channels, files, clock and network code, and
 tests look for a trace that explains it. Three
 observations about the design are stated as theorems on worked examples:
@@ -162,9 +163,9 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{b2bca72}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{b658ee4}; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
-Mathlib). This paper covers Ele itself, about 9{,}400 lines with its
+Mathlib). This paper covers Ele itself, about 10{,}500 lines with its
 examples, the YouTube and Spotify clients, 500 lines, $370$ lines of C
 that bind libcurl, and a separate package of property tests, 1{,}030 lines, the only
 part with a dependency (\cref{sec:props}). The libraries built on it, EleAi (3{,}700 lines with its
@@ -249,7 +250,7 @@ because the effects' laws follow from three laws about handlers.
 \item A runtime that runs the same programs on Lean's tasks
   (\cref{sec:runtime}), and a trace semantics that ties it to the model:
   laws of finalizers, interruption, joins and sleeps proved for every
-  schedule; a proof that the pure scheduler is one of them, and fair; and real runs of fibers, channels, files, clocks and HTTP explained by
+  schedule; a proof that the pure scheduler, also with channels, is one of them, and fair; and real runs of fibers, channels, files, clocks and HTTP explained by
   such a trace, by a linearizability search; the work turned up six bugs
   (\cref{sec:trace}).
 \item Effects for the edges of a program: a filesystem jailed to a root,
@@ -1383,7 +1384,7 @@ blocked on a channel must be set aside and woken later, and a handler outside
 the scheduler cannot pause a fiber. So channels are handled by an extension
 of the scheduler.
 
-\begin{definition}[Scheduler with channels \ele{Chan}{156}, \ele{Chan}{187}]
+\begin{definition}[Scheduler with channels \ele{Chan}{164}, \ele{Chan}{195}]
 A configuration adds to that of \cref{def:sched} a list $W$ of fibers
 waiting to receive, $(c, f, \kappa)$ with $\kappa : \tau \to
 \Pd{\rho}{A}$, a list $S$ of fibers waiting to send, $(c, f, v,
@@ -1392,8 +1393,9 @@ by channel number of a buffer and a capacity ($\none$ for unbounded). With
 $\rem{\Async}{\rho}{\rho_1}$ and $\rem{\Chan\,\tau}{\rho_1}{\rho_2}$, the
 cases of \cref{def:sched} are kept, $\kw{join}$ also waits for fibers in $W$
 and $S$, and $\kw{interrupt}$ also takes them off and puts them on the queue,
-stopped, to close \ele{Chan}{119}. A $\Chan$ operation of the
-front fiber $f$ gives \ele{Chan}{129}, with $k'$ its continuation:
+stopped, to close \ele{Chan}{122}. A $\Chan$ operation of the
+front fiber $f$ gives \ele{Chan}{133}, with $k'$ its continuation (one on a
+channel that was never made puts $f$ aside for ever, as Go's do on a \texttt{nil} channel):
 \[
 \begin{array}{@{}l@{\quad}l@{}}
 \kw{make},\ \kw{makeBounded}(m) & \text{continue } k'\,|B| \text{ at the front},\\
@@ -1415,9 +1417,9 @@ As before, the run ends when the queue is empty, with $\pure\,\mathit{res}$.
 When every fiber still running waits on a channel, and none is asleep, the queue is empty and
 nothing can happen again. The run then ends, with the main fiber's result if
 it had finished and none otherwise; a deadlock is detected instead of
-spending fuel.
+spending fuel. \Cref{thm:chansched} shows that a run that stops so is really stuck.
 
-\begin{proposition}[Laws of channels \ele{Chan}{195}, \ele{Chan}{201}, \ele{Chan}{210}]
+\begin{proposition}[Laws of channels \ele{Chan}{203}, \ele{Chan}{209}, \ele{Chan}{218}]
 A fiber alone that receives on a fresh channel ends the run without a
 result: $\run^{\Chan}_{n+2}(\kw{make} \bind \lambda c.\ \kw{recv}\,c \bind k)
 = \pure\,\none$. A value sent and then received by the same fiber comes back:
@@ -1444,9 +1446,9 @@ channel of capacity $1$ to a consumer gives the log $[\kw{sent}\,1,
 first; capacity $0$ alternates strictly.
 
 \paragraph{Hubs.}
-A hub \ele{Chan}{254} hands every published value to each of $n$
+A hub \ele{Chan}{262} hands every published value to each of $n$
 subscribers, through one bounded channel each, so $\kw{publish}$
-\ele{Chan}{267} waits on the fullest and the slowest consumer sets the
+\ele{Chan}{275} waits on the fullest and the slowest consumer sets the
 producer's pace, as with Kyo's and ZIO's bounded hubs. On real threads, ten
 values through a hub of capacity $1$ to a fast consumer and one that takes
 $20$\,ms per value take about $160$\,ms to publish, and both consumers see all
@@ -1568,7 +1570,7 @@ type, and there is one way to stop for each way to block:
 \item a $\kw{recv}$ waits for the channel and the token together
   \ele{Interrupt}{86}, and if the token wins it has taken nothing; a
   $\kw{send}$ on a full channel asks each millisecond whether there is room,
-  since a queued send cannot be withdrawn \ele{Chan}{224};
+  since a queued send cannot be withdrawn \ele{Chan}{232};
 \item a $\kw{join}$ waits for the task or the token \ele{Interrupt}{94};
 \item an HTTP transfer through libcurl waits for the network at most $50$\,ms
   at a time and then asks whether its task was cancelled \cfile{240}, and the
@@ -1736,17 +1738,17 @@ gives an answer that the rules allow and the next state
 $A$, let $\kw{traced}_n(A, x)$ be the events of the run $\run^{\Async}_n\,x$ with
 $A$'s answers, and how it stopped: \emph{done} with a result, when the queue is
 empty; \emph{stuck}, when every fiber is blocked and none sleeps; or \emph{out of
-fuel} \ele{TraceSched}{799}. Its result is that of $\run^{\Async}_n\,x$
-\leanref{\nm{traced\_run} \ele{TraceSched}{803}}.
+fuel} \ele{TraceSched}{809}. Its result is that of $\run^{\Async}_n\,x$
+\leanref{\nm{traced\_run} \ele{TraceSched}{813}}.
 
 \begin{theorem}[The scheduler is a schedule]\label{thm:sched}
 For all $x$, $n$ and $A$, the trace of $\kw{traced}_n(A, x)$ replays from $x$. If
 the run is done with the result $r$, the state it gives is complete, and its main
 fiber's result is $r$.
-\leanref{\nm{traced\_replays} \ele{TraceSched}{811}}
+\leanref{\nm{traced\_replays} \ele{TraceSched}{821}}
 So \cref{thm:trace} holds for it; in particular every finalizer is started exactly
 once in a run that is done.
-\leanref{\nm{traced\_finalizers\_once} \ele{TraceSched}{816}}
+\leanref{\nm{traced\_finalizers\_once} \ele{TraceSched}{826}}
 \end{theorem}
 \begin{proof}
 By simulation. Let a configuration and a state be related if they have the same
@@ -1798,6 +1800,45 @@ So the scheduler is fair: no fiber can keep the others from their turn, and a ru
 that is not done is a deadlock, such as two fibers that $\kw{join}$ each other. The
 theorem holds because programs are well-founded trees. A server that runs for ever
 is a loop in the runtime's shell and not a program of the model.
+
+Programs that use channels run on the scheduler of \cref{sec:chan}. Let the rules
+for channels be those of the real handler, given below: a $\kw{recv}$ gets the
+oldest value sent and not yet received, and a $\kw{send}$ finds room. With
+$\kw{traced}^{\Chan}_n(A, x)$ made from $\run^{\Chan}_n\,x$ in the same way
+\ele{ChanSched}{801}, where $A$ answers the effects other than channels:
+
+\begin{theorem}[The scheduler with channels]\label{thm:chansched}
+Let $x$ be a program with channels and $A$ an answerer.
+\begin{enumerate}
+\item For every $n$, the trace of $\kw{traced}^{\Chan}_n(A, x)$ replays from $x$, with
+  the channels under their rule. If the run is done with the result $r$, the state it
+  gives is complete, with the result $r$.
+  \leanref{\nm{chan\_replays} \ele{ChanSched}{822}}
+  So \cref{thm:trace} holds for it, as for finalizers.
+  \leanref{\nm{chan\_finalizers\_once} \ele{ChanSched}{831}}
+\item There is an $n$ such that the run is not out of fuel, and more fuel changes
+  nothing. \leanref{\nm{chan\_ends} \ele{ChanSched}{989}}
+\item If the run is stuck, then every fiber left in the queue waits for another and
+  none sleeps; every channel on which a fiber waits to receive is empty; every one on
+  which a fiber waits to send holds as many values as its capacity; and no channel has
+  both. \leanref{\nm{chan\_stuck} \ele{ChanSched}{841}}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+The relation of \cref{thm:sched} is kept between the state of the model and the
+queue followed by the fibers put aside, and with it an invariant: a fiber in $W$ is at a
+$\kw{recv}$ on an empty channel, one in $S$ at a $\kw{send}$ on a full one, no buffer is
+over its capacity, and no channel has a fiber in both \ele{ChanSched}{285}.
+Putting a fiber aside is no event. An operation that wakes another fiber is two events,
+and their order matters: when a $\kw{send}$ finds a waiting $\kw{recv}$, the value is
+sent and then received; when a $\kw{recv}$ finds a waiting $\kw{send}$ behind a full
+buffer, it first makes the room; and when the capacity is $0$, the $\kw{send}$ is first
+\ele{ChanSched}{67}. The invariant says that the rules allow both, and it gives
+(3). For (2), take the multiset of \cref{thm:progress} for the queue and the fibers put
+aside. A handoff makes it smaller twice. Putting a fiber aside leaves it as it is, but
+makes the queue shorter, and the two are ordered lexicographically
+\ele{ChanSched}{859}.
+\end{proof}
 
 \subsection{Real runs}
 
@@ -1935,17 +1976,17 @@ whose finalizer was already running dropped that finalizer and stopped what it h
 started; an interruption during a sleep still entered the $\kw{ensuring}$ after it;
 and one before two nested $\kw{ensuring}$s entered only the first. The runtime did
 right in all three, and the random programs had shown none of them. Now each finalizer is a fiber of its own, as in the
-model, and \cref{def:sched} is that scheduler.
+model, and \cref{def:sched} is that scheduler. The proof of \cref{thm:chansched} found one more: a
+$\kw{send}$ on a channel that was never made went on, as if the value had been
+taken. It now waits for ever.
 
 \paragraph{What is proved, tested and trusted.}
-\Cref{thm:trace,thm:sched,thm:progress} and \cref{prop:linearize,prop:pure} are proved. That real runs have a
+\Cref{thm:trace,thm:sched,thm:progress,thm:chansched} and \cref{prop:linearize,prop:pure} are proved. That real runs have a
 trace is tested, run by run. The recorder, Lean's tasks, references and stop
 tokens are trusted, and so is that $\kw{linearize}$ keeps each operation between
 its marks, which holds by construction and is not proved. For $\Http$ the check is
 of the client, over libcurl and plain HTTP to a server on the same machine; TLS
-and real networks are outside it. \Cref{thm:sched} is about the scheduler of
-\cref{def:sched}; the one with channels (\cref{sec:chan}) shares its steps, but is
-not covered.
+and real networks are outside it.
 
 %=============================================================================
 \section{Streaming HTTP}\label{sec:http}
@@ -2492,9 +2533,8 @@ theorem about the code that runs.
   $k$ permits admits at most $k$, and that $\kw{RateLimiter.limited}$ starts
   its computations on the schedule of \cref{thm:gcra}, hold on random programs
   and in tests (\cref{sec:props}). They can now be stated on the traces of
-  \cref{sec:trace}, whose laws hold for the scheduler of \cref{def:sched} by
-  \cref{thm:sched}. The same is to be proved for the scheduler with channels, on
-  which semaphores run.
+  \cref{sec:trace}, whose laws hold for both schedulers by
+  \cref{thm:sched,thm:chansched}.
 \item \textbf{Adequacy of the runtime.} Real runs are checked against the
   model one at a time (\cref{sec:trace}); that every run of the runtime
   replays is not proved, and cannot be inside Lean without a model of its tasks

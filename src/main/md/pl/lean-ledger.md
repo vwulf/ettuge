@@ -8,10 +8,10 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 39 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 41 |
 | **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 29 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
-| **open** | not known to hold, or not stated yet | 7 |
+| **open** | not known to hold, or not stated yet | 6 |
 
 Where numbers appear, most proofs are about exact arithmetic, and that `Float` comes close is tested, never proved. A few hold on `Float` bit for bit, because the two programs they compare do the same operations in the same order. Their claims say so.
 
@@ -26,7 +26,8 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | A timeout as a race of fibers ends by its deadline | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
 | `collectAll` answers in order, or with its first failure | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
 | A semaphore of *k* permits admits at most *k*, and loses none to a timeout | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
-| The scheduler with channels (`Chan.run`) is one of the model's schedules | open | it shares the pure scheduler's steps, but the proof does not cover it |
+| Every run of the scheduler with channels (`Chan.run`) is one of the model's schedules, and comes to a stop | proved | [`chan_replays`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/ChanSched.lean), [`chan_ends`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/ChanSched.lean) |
+| When a run with channels is stuck, no two of the fibers left could serve each other | proved | [`chan_stuck`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/ChanSched.lean) |
 
 ## Ele, runtime
 
@@ -171,14 +172,14 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 
 ## The papers
 
-Every theorem, proposition, lemma and corollary of the stack's papers: 206, of which 204 are proved in Lean. The others are argued on paper only:
+Every theorem, proposition, lemma and corollary of the stack's papers: 207, of which 205 are proved in Lean. The others are argued on paper only:
 
 - [ProofFormer](proofformer-paper.pdf), Corollary 7.7: The kernel application is exact on polynomials. It follows from Theorem 7.5 by linearity.
 - [The Models of lmproof](lmproof-paper.pdf), Proposition 2.20: Resume is exact. `lmproof-train --check` tests it bit for bit.
 
 ### Ele
 
-[PDF](ele-paper.pdf) · 29 of 29 proved in Lean
+[PDF](ele-paper.pdf) · 30 of 30 proved in Lean
 
 | | Claim | Proved by |
 |---|---|---|
@@ -205,8 +206,9 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 206, of w
 | Theorem 11.3 | Laws of every trace | [`finalizers_once`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TraceLaws.lean), [`finalizers_inside_out`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TraceLaws.lean), [`final_completes`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TraceLaws.lean), [`interrupt_quiet`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TraceLaws.lean), [`joined_ended`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TraceLaws.lean), [`ended_children`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TraceLaws.lean), [`ended_silent`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TraceLaws.lean), [`sleep_long`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TraceLaws.lean) |
 | Theorem 11.4 | The scheduler is a schedule | [`traced_replays`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TraceSched.lean), [`traced_finalizers_once`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TraceSched.lean) |
 | Theorem 11.5 | Progress | [`traced_ends`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Progress.lean), [`traced_result`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Progress.lean), [`pass_none`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Progress.lean), [`turn`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Progress.lean) |
-| Proposition 11.6 | What the search finds replays | [`linearize_replays`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Linearize.lean) |
-| Proposition 11.7 | Pure handlers obey the rules | [`memory_follows`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TracePure.lean), [`served_follows`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TracePure.lean) |
+| Theorem 11.6 | The scheduler with channels | [`chan_replays`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/ChanSched.lean), [`chan_finalizers_once`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/ChanSched.lean), [`chan_ends`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/ChanSched.lean), [`chan_stuck`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/ChanSched.lean) |
+| Proposition 11.7 | What the search finds replays | [`linearize_replays`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Linearize.lean) |
+| Proposition 11.8 | Pure handlers obey the rules | [`memory_follows`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TracePure.lean), [`served_follows`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/TracePure.lean) |
 | Theorem 12.1 | Chunking does not matter | [`feed_append`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Lines.lean), [`feed_chunks`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Lines.lean), [`feed_lossless`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Lines.lean), [`feed_no_lf`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Lines.lean) |
 | Proposition 12.2 | Comments | [`feed_comment`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Sse.lean) |
 | Theorem 14.2 | Normalizing never leaves the jail | [`normalize_safe`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Files.lean) |

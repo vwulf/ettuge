@@ -100,15 +100,18 @@ def takeWaiter {es : List Sig} {α : Type} (c : ChanId τ) : List (Waiter es τ 
 
 /-- The scheduler's state with channels: the fibers waiting to receive and to
 send (oldest first), and each channel's buffer and capacity (`none`:
-unbounded), indexed by its number. -/
+unbounded), indexed by its number. `lost` are the fibers that use a channel
+that was never made: they wait for ever, as Go's do on a `nil` channel. -/
 structure State (es : List Sig) (τ α : Type) where
   sched   : Async.Sched es α
   waiting : List (Waiter es τ α) := []
   senders : List (Sender es τ α) := []
+  lost    : List (Async.Fiber es α) := []
   bufs    : List (List τ × Option Nat) := []
 
 /-- The fibers waiting on channels. -/
-def State.parked (s : State es τ α) : List (Async.Fiber es α) := s.waiting.map (·.fiber) ++ s.senders.map (·.fiber)
+def State.parked (s : State es τ α) : List (Async.Fiber es α) :=
+  s.waiting.map (·.fiber) ++ s.senders.map (·.fiber) ++ s.lost
 
 /-- Replace the queue. -/
 def State.queue (s : State es τ α) (q : List (Async.Fiber es α)) : State es τ α :=
@@ -122,7 +125,8 @@ def State.unpark (s : State es τ α) (gone : List Nat) : State es τ α :=
   { s with
     sched := { s.sched with queue := s.sched.queue ++ (s.parked.filter hit).map (·.interrupt gone) }
     waiting := s.waiting.filter (!hit ·.fiber)
-    senders := s.senders.filter (!hit ·.fiber) }
+    senders := s.senders.filter (!hit ·.fiber)
+    lost := s.lost.filter (!hit ·) }
 
 /-- Perform one channel operation of the front fiber `f`, whose continuation
 is `k`, with `rest` behind it. -/
@@ -132,25 +136,29 @@ def State.act (s : State es τ α) (f : Async.Fiber es α) (rest : List (Async.F
   | .makeBounded cap, k =>
     { s.queue ({ f with comp := k ⟨s.bufs.length⟩ } :: rest) with bufs := s.bufs ++ [([], some cap)] }
   | .send c v, k =>
-    match takeWaiter c s.waiting with
-    | some (w, waiting) =>
-      { s.queue ({ f with comp := k () } :: rest ++ [{ w.fiber with comp := w.resume v }]) with waiting }
-    | none =>
-      let (buf, cap) := s.bufs.getD c.id ([], none)
-      if cap.any (buf.length ≥ ·) then { s.queue rest with senders := s.senders ++ [⟨c, f, v, k⟩] }
-      else { s.queue ({ f with comp := k () } :: rest) with bufs := s.bufs.set c.id (buf ++ [v], cap) }
+    match s.bufs[c.id]? with
+    | none => { s.queue rest with lost := s.lost ++ [f] }
+    | some (buf, cap) =>
+      match takeWaiter c s.waiting with
+      | some (w, waiting) =>
+        { s.queue ({ f with comp := k () } :: rest ++ [{ w.fiber with comp := w.resume v }]) with waiting }
+      | none =>
+        if cap.any (buf.length ≥ ·) then { s.queue rest with senders := s.senders ++ [⟨c, f, v, k⟩] }
+        else { s.queue ({ f with comp := k () } :: rest) with bufs := s.bufs.set c.id (buf ++ [v], cap) }
   | .recv c, k =>
-    let (buf, cap) := s.bufs.getD c.id ([], none)
-    match buf, takeSender c s.senders with
-    -- Room for one more: the oldest waiting sender's value joins the buffer.
-    | v :: vs, some (w, senders) =>
-      { s.queue ({ f with comp := k v } :: rest ++ [{ w.fiber with comp := w.resume () }]) with
-        senders, bufs := s.bufs.set c.id (vs ++ [w.value], cap) }
-    | v :: vs, none => { s.queue ({ f with comp := k v } :: rest) with bufs := s.bufs.set c.id (vs, cap) }
-    -- A rendezvous: take a waiting sender's value directly.
-    | [], some (w, senders) =>
-      { s.queue ({ f with comp := k w.value } :: rest ++ [{ w.fiber with comp := w.resume () }]) with senders }
-    | [], none => { s.queue rest with waiting := s.waiting ++ [⟨c, f, k⟩] }
+    match s.bufs[c.id]? with
+    | none => { s.queue rest with lost := s.lost ++ [f] }
+    | some (buf, cap) =>
+      match buf, takeSender c s.senders with
+      -- Room for one more: the oldest waiting sender's value joins the buffer.
+      | v :: vs, some (w, senders) =>
+        { s.queue ({ f with comp := k v } :: rest ++ [{ w.fiber with comp := w.resume () }]) with
+          senders, bufs := s.bufs.set c.id (vs ++ [w.value], cap) }
+      | v :: vs, none => { s.queue ({ f with comp := k v } :: rest) with bufs := s.bufs.set c.id (vs, cap) }
+      -- A rendezvous: take a waiting sender's value directly.
+      | [], some (w, senders) =>
+        { s.queue ({ f with comp := k w.value } :: rest ++ [{ w.fiber with comp := w.resume () }]) with senders }
+      | [], none => { s.queue rest with waiting := s.waiting ++ [⟨c, f, k⟩] }
 
 /-- The scheduler of `Async.run`, also handling channels. -/
 def step [ra : Remove Async es es₁] [rc : Remove (Chan τ) es₁ es₂] :
