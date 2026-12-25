@@ -278,6 +278,7 @@ jobs:
           rm -rf docs/Deep-Dives || true
           mkdir -p docs/Deep-Dives/textbooks
           cp src/main/md/deep-dives/*.md docs/Deep-Dives/
+          cp src/main/md/deep-dives/*.html docs/Deep-Dives/
           cp src/main/md/deep-dives/textbooks/*.md docs/Deep-Dives/textbooks/ 2>/dev/null || true
 
       - name: Copy Essays thread hubs into docs/Essays/
