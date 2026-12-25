@@ -9,7 +9,20 @@ ettuge is a personal knowledge garden at the intersection of language, computati
 
 The name is the Ellara Kannada word ಎತ್ತುಗೆ (*ettuge*), "example", the native word D. N. Shankara Bhat gives for "example", "illustration" and "instance" in his English–Kannada dictionary (ಎತ್ತುಗೆ ಕೊಡು, to illustrate), where textbooks borrow the Sanskrit ಉದಾಹರಣೆ. In his own prose "for example" is ಎತ್ತುಗೆಗಾಗಿ. Most of what is here works by example: a verse read line by line, a proof checked step by step, a word coined and then used.
 
-**Sections:** [Recent](#recent) · [Essays](#essays) · [Podcasts](#podcasts) · [Deep Dives](#deep-dives) · [ಕನ್ನಡ](#ಕನ್ನಡ--language-and-dns-bhat) · [CS & AI](#cs--ai) · [Books](#books) · [Karate](#karate) · [Reflection](#reflection) · [Tinkering](#tinkering) · [日本語](#日本語)
+**Sections:** [Roadmaps](#roadmaps) · [Recent](#recent) · [Essays](#essays) · [Podcasts](#podcasts) · [Deep Dives](#deep-dives) · [ಕನ್ನಡ](#ಕನ್ನಡ--language-and-dns-bhat) · [CS & AI](#cs--ai) · [Books](#books) · [Karate](#karate) · [Reflection](#reflection) · [Tinkering](#tinkering) · [日本語](#日本語)
+
+---
+
+## Roadmaps
+
+Interactive maps of the larger projects here. Most play back day by day how the project grew, from first questions to finished pages. Open a box to see what it says, how sure it is, and how it got there.
+
+- **[The Lean Stack](Essays/lean-stack#how-it-grew)**: from understanding Lean and Read the Verse to effects, models and GPU kernels, and down to the Lean itself
+- **[Mathematics](Deep-Dives/math/ch1#how-it-grew)**: the AI proof wave, the Riemann trail, Lean and trust, and hunches, meeting in tensor geometry
+- **[Ellara Kannada](Deep-Dives/ellara-kannada/ch1#how-it-grew)**: Eke, Bhat's books, coining, grammar and old texts
+- **[Karate](karate/#how-it-grew)**: the kata, kobudō, training, books and records, and names
+- **[Books](Books/Books#how-it-grew)**: from a list of influential books, through shelf photos, to the three shelves, Technical and Papers
+- **[Staying fit](Deep-Dives/staying-fit-map.html)**: what you can do, how you can tell it is working, and the papers it rests on
 
 ---
 
