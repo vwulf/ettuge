@@ -39,6 +39,11 @@
 \newcommand\ghg{https://github.com/vwulf/ettuge/blob/478f73f9d87e73a5eafa4b02ec26d3831e1fd7ad/src/main/lean/}
 \newcommand\srcg[2]{\href{\ghg #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leang[3]{\par\hfill{\footnotesize\nm{#1}, \srcg{#2}{#3}}}
+% The decoder, its gradients and their proofs are pinned to the latest commit.
+\newcommand\ghd{https://github.com/vwulf/ettuge/blob/2ed9a84175985db47eacb11f048f388d84042a60/src/main/lean/}
+\newcommand\srcd[2]{\href{\ghd #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leand[3]{\par\hfill{\footnotesize\nm{#1}, \srcd{#2}{#3}}}
+\newcommand\lmp{lmproof-proofs/LMProofProofs}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -98,7 +103,7 @@ Roadmap~6's eleven architectures share: configuration readers, checkpoints
 checked against their specs, seeded random models, one lowering interface
 whose reference instance is checked bit for bit against each model, and the
 few lemmas their eleven proofs share. An index lists every theorem in lmproof
-(224).
+(237) and the 67 that prove its gradients.
 \end{abstract}
 
 %=============================================================================
@@ -494,21 +499,21 @@ left fold from zero. Products associate to the left as written. Every kernel of
 \nm{LMProof.Kernels} computes, exactly:
 
 \begin{description}[style=nextline,leftmargin=1.5em,nosep]
-\item[\nm{matNT} (\src{\lm/Kernels.lean}{26})] $y_{rc} = \bigoplus_{l<i} x_{rl}\fmul w_{cl}$.
-\item[\nm{embedRows} (\src{\lm/Kernels.lean}{38})] $y_{rc} = E_{\mathit{ids}_r,c}$ (a copy).
-\item[\nm{rmsnormRows} (\src{\lm/Kernels.lean}{50})]
+\item[\nm{matNT} (\srcd{\lm/Kernels.lean}{57})] $y_{rc} = \bigoplus_{l<i} x_{rl}\fmul w_{cl}$.
+\item[\nm{embedRows} (\srcd{\lm/Kernels.lean}{62})] $y_{rc} = E_{\mathit{ids}_r,c}$ (a copy).
+\item[\nm{rmsnormRows} (\srcd{\lm/Kernels.lean}{70})]
   $\kappa_r = 1\oslash\sqrt{(\bigoplus_{c<d}x_{rc}\fmul x_{rc})\oslash d\fadd\varepsilon}$, \quad $y_{rc} = (x_{rc}\fmul\kappa_r)\fmul w_c$.
-\item[\nm{ropeAngle} (\src{\lm/Kernels.lean}{67})] $\phi_{p,j} = p\fmul(1\oslash\mathrm{pow}(\theta, 2j\oslash e))$.
-\item[\nm{rotate} (\src{\lm/Kernels.lean}{90})] with $c = \cos\phi$, $s = \sin\phi$ (negated for the gradient):
+\item[\nm{ropeAngle} (\srcd{\lm/Kernels.lean}{78})] $\phi_{p,j} = p\fmul(1\oslash\mathrm{pow}(\theta, 2j\oslash e))$.
+\item[\nm{rotate} (\srcd{\lm/Kernels.lean}{101})] with $c = \cos\phi$, $s = \sin\phi$ (negated for the gradient):
   $y_j = x_j\fmul c\ominus x_{j+e/2}\fmul s$, \quad $y_{j+e/2} = x_{j+e/2}\fmul c\fadd x_j\fmul s$.
-\item[\nm{attendHead} (\src{\lm/Kernels.lean}{113})] for one query $q$ and key/value rows $0,\ldots,\ell-1$:
+\item[\nm{attendHead} (\srcd{\lm/Kernels.lean}{139})] for one query $q$ and key/value rows $0,\ldots,\ell-1$:
   $\sigma_j = (\bigoplus_{l<e} q_l\fmul k_{jl})\fmul\lambda$ with $\lambda = 1\oslash\sqrt e$;
   $\mu = $ the running maximum of the $\sigma_j$, from $-10^{300}$;
   $\epsilon_j = \exp(\sigma_j\ominus\mu)$, $Z = \bigoplus_j \epsilon_j$, $P_j = \epsilon_j\oslash Z$;
   $o_l = \bigoplus_{j<\ell} P_j\fmul v_{jl}$.
-\item[\nm{attentionRows} (\src{\lm/Kernels.lean}{143})] row $t$ of sequence $b$, head $\eta$: \nm{attendHead} on that query against rows $bn,\ldots,bn+t$ of key/value head $\lfloor\eta/(h/g)\rfloor$.
-\item[\nm{swigluArr} (\src{\lm/Kernels.lean}{168})] $y = (G\fmul\sigma(G))\fmul U$, with $\sigma(x) = 1\oslash(1\fadd\exp(-x))$.
-\item[\nm{crossEntropyRows} (\src{\lm/Kernels.lean}{176})]
+\item[\nm{attentionRows} (\srcd{\lm/Kernels.lean}{147})] row $t$ of sequence $b$, head $\eta$: \nm{attendHead} on that query against rows $bn,\ldots,bn+t$ of key/value head $\lfloor\eta/(h/g)\rfloor$.
+\item[\nm{swigluArr} (\srcd{\lm/Kernels.lean}{179})] $y = (G\fmul\sigma(G))\fmul U$, with $\sigma(x) = 1\oslash(1\fadd\exp(-x))$.
+\item[\nm{crossEntropyRows} (\srcd{\lm/Kernels.lean}{184})]
   $\mu_r = \max_c\ell_{rc}$, $Z_r = \bigoplus_c\exp(\ell_{rc}\ominus\mu_r)$, loss $(\bigoplus_r (\mu_r\fadd\log Z_r)\ominus\ell_{r\tau_r})\oslash N$.
 \end{description}
 
@@ -521,12 +526,12 @@ output row $t$ of a sequence from its query row $t$ and its key/value rows
 $0,\ldots,t$, by one call of \nm{attendHead} per head, whose operations depend
 only on those rows and on $\ell = t+1$.
 \end{proposition}
-\leank{matNT\_row}{\lm/CacheExact.lean}{177}
-\leank{rmsnorm\_row}{\lm/CacheExact.lean}{197}
-\leank{embed\_row}{\lm/CacheExact.lean}{215}
-\leank{rotate\_row}{\lm/CacheExact.lean}{327}
-\leank{tables\_row}{\lm/CacheExact.lean}{369}
-\leank{attention\_row}{\lm/CacheExact.lean}{412}
+\leand{matNT\_row}{\lm/CacheExact.lean}{152}
+\leand{rmsnorm\_row}{\lm/CacheExact.lean}{170}
+\leand{embed\_row}{\lm/CacheExact.lean}{177}
+\leand{rotate\_row}{\lm/CacheExact.lean}{277}
+\leand{tables\_row}{\lm/CacheExact.lean}{316}
+\leand{attention\_row}{\lm/CacheExact.lean}{418}
 
 \noindent In Lean each statement compares two runs of a kernel: row $r$ of its
 output on a whole sequence is its output on row $r$ alone, bit for bit. For
@@ -536,7 +541,7 @@ output on a whole sequence is its output on row $r$ alone, bit for bit. For
 loops write into arrays in place; the proofs follow both runs in step and show
 that no other row's turn touches row $r$.
 
-This is why the KV cache (\nm{Cache.step}, \src{\lm/Decode.lean}{55}) reproduces
+This is why the KV cache (\nm{Cache.step}, \srcd{\lm/Decode.lean}{61}) reproduces
 the full forward pass bit for bit: the cached step at position $t$ runs every
 kernel on one row, with the RoPE table started at $t$ (the same expression
 $\phi_{t,j}$), and calls \nm{attendHead} on the cached rows $0,\ldots,t$, so it
@@ -565,7 +570,7 @@ and a VJP: a function from a gradient $\bar v\in\R^m$ to one gradient per
 parent. A tape is a list of nodes; \nm{record} appends one and returns its
 index, so a node's parents always come before it. Leaves (inputs and
 parameters) are nodes with no parents.
-\lean{Node, record}{proofformer/ProofFormer/Autodiff.lean}{40}
+\leand{Node, record}{proofformer/ProofFormer/Autodiff.lean}{44}
 \end{definition}
 
 \begin{definition}[Backward]
@@ -573,7 +578,7 @@ Given a tape of $T$ nodes whose last node is a scalar loss, start with
 $\bar v_{T-1} = [1]$ and $\bar v_i = 0$ otherwise. For $i = T-1,\ldots,0$, apply
 node $i$'s VJP to $\bar v_i$ and add the $k$-th result into $\bar v_{p_k}$ for
 its $k$-th parent $p_k$.
-\lean{backward}{proofformer/ProofFormer/Autodiff.lean}{133}
+\leand{backward}{proofformer/ProofFormer/Autodiff.lean}{143}
 \end{definition}
 
 Because parents precede children, $\bar v_i$ is complete when node $i$ is
@@ -601,9 +606,11 @@ heads) collects both contributions, and the proof covers any such graph. The Lea
 statement is about the loop that runs, for any type of value and any pairing that is
 additive, so it needs no Mathlib; the ProofFormer paper \cite{proofformer}, \S9,
 proves the hypothesis for the operations of its block, and so that its training
-gradient is the derivative of its loss. For the decoder's operations, whose VJPs
-are in the models paper, \S2.3, the hypothesis is tested against finite
-differences, not proved.
+gradient is the derivative of its loss. For the decoder's operations the
+models paper \cite{models}, \S2.3, does the same, for the whole decoder and for LoRA:
+the kernels of \cref{sec:kernels}, their VJPs and the tape are written for any kind of
+number, so these theorems over $\R$ are about the definitions that train on
+\texttt{Float}.
 
 %=============================================================================
 \part{Names and checkpoints}\label{part:ckpt}
@@ -810,7 +817,7 @@ lm\_head.weight
 \end{center} Code reaches a
 parameter by its name, through the index $\iota$ of the models paper
 (\S2.1), never by position arithmetic.
-\lean{Proj, Param, Param.name}{\lm/Model.lean}{70}
+\leand{Proj, Param, Param.name}{\lm/Model.lean}{74}
 \end{definition}
 
 \begin{definition}[safetensors]
@@ -846,12 +853,14 @@ value bit for bit, round-trips 900 seeded tensors, and refuses 7 broken files.
 \section*{Index of theorems}\label{sec:index}
 %=============================================================================
 
-Every theorem in \texttt{src/main/lean/lmproof} (229), each linked. The
+Every theorem in \texttt{src/main/lean/lmproof} (237), and in
+\texttt{lmproof-proofs} (67), each linked. The
 tokenizers' 19 are linked at commit \texttt{02b2333} and stated in the text
 above; the architectures' 100 are linked at commits \texttt{0325024} (31) and
 \texttt{33f71a1} (69, those that use \cref{thm:stack,thm:pieces}), and TAMEV-Micro's
-4 at commit \texttt{9389338}; the 106 about the evals and the KV cache at commit
-\texttt{dc75391}. Their main results are stated in \cite{models}, and the
+4 at commit \texttt{9389338}; the 30 about the evals at commit
+\texttt{dc75391}, and the 84 about the KV cache and those of \texttt{lmproof-proofs}
+at commit \texttt{2ed9a84}. Their main results are stated in \cite{models}, and the
 kernels' rows in \cref{prop:local}.
 
 {\small
@@ -889,20 +898,27 @@ kernels' rows in \cref{prop:local}.
 
 \paragraph{\texttt{lmproof/LMProof/Eval.lean}} \href{\ghk lmproof/LMProof/Eval.lean\#L186}{\textsf{picks\_step}}, \href{\ghk lmproof/LMProof/Eval.lean\#L203}{\textsf{argmax\_eq}}, \href{\ghk lmproof/LMProof/Eval.lean\#L222}{\textsf{argmax\_picks}}, \href{\ghk lmproof/LMProof/Eval.lean\#L239}{\textsf{argmax\_largest}}, \href{\ghk lmproof/LMProof/Eval.lean\#L244}{\textsf{argmax\_first}}, \href{\ghk lmproof/LMProof/Eval.lean\#L249}{\textsf{argmax\_iff}}, \href{\ghk lmproof/LMProof/Eval.lean\#L259}{\textsf{ranked\_int}}, \href{\ghk lmproof/LMProof/Eval.lean\#L276}{\textsf{judge\_right}}, \href{\ghk lmproof/LMProof/Eval.lean\#L280}{\textsf{judge\_right\_norm}}, \href{\ghk lmproof/LMProof/Eval.lean\#L291}{\textsf{tally\_counts}}, \href{\ghk lmproof/LMProof/Eval.lean\#L316}{\textsf{runWith\_counts}}.
 
-\paragraph{\texttt{lmproof/LMProof/CacheExact.lean}} \href{\ghk lmproof/LMProof/CacheExact.lean\#L44}{\textsf{get!\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L49}{\textsf{get!\_set!}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L56}{\textsf{size\_set!}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L59}{\textsf{ext'}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L67}{\textsf{foldl\_congr}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L76}{\textsf{foldl\_fst}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L82}{\textsf{foldl\_snd}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L88}{\textsf{forIn\_congr}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L105}{\textsf{push\_foldl}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L115}{\textsf{tab\_foldl}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L129}{\textsf{size\_tab}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L135}{\textsf{idx\_lt}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L140}{\textsf{get\_tab}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L162}{\textsf{split\_idx}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L172}{\textsf{matNT\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L177}{\textsf{matNT\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L187}{\textsf{rmsnorm\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L197}{\textsf{rmsnorm\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L206}{\textsf{embed\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L215}{\textsf{embed\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L223}{\textsf{size\_matNT}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L226}{\textsf{size\_embed}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L230}{\textsf{entries\_get}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L237}{\textsf{entries\_size}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L241}{\textsf{addArr\_get}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L245}{\textsf{size\_addArr}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L248}{\textsf{swiglu\_get}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L252}{\textsf{size\_swiglu}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L263}{\textsf{Is.set}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L275}{\textsf{idx\_ne}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L283}{\textsf{Is.other}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L292}{\textsf{size\_zeros}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L294}{\textsf{get\_zeros}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L297}{\textsf{is\_zeros}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L303}{\textsf{foldl\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L321}{\textsf{foldl\_inv}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L327}{\textsf{rotate\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L354}{\textsf{tables\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L369}{\textsf{tables\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L383}{\textsf{bind\_congr$_2$}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L387}{\textsf{attendHead\_congr}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L412}{\textsf{attention\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L445}{\textsf{appendRow\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L500}{\textsf{hidden\_succ}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L519}{\textsf{step\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L529}{\textsf{size\_rmsnorm}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L532}{\textsf{finish\_row}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L554}{\textsf{upto\_append}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L574}{\textsf{get\_set}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L579}{\textsf{turns}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L621}{\textsf{step\_exact}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L645}{\textsf{Fed.next}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L663}{\textsf{prefill\_exact}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L708}{\textsf{Ext.refl}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L710}{\textsf{Ext.trans}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L713}{\textsf{Reads.ext}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L716}{\textsf{runs\_bind}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L719}{\textsf{runs\_mono}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L722}{\textsf{val\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L727}{\textsf{runs\_val}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L736}{\textsf{gives\_record}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L743}{\textsf{gives\_pure}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L747}{\textsf{gives\_bind}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L753}{\textsf{gives\_linear}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L757}{\textsf{gives\_embed}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L760}{\textsf{gives\_rmsnorm}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L764}{\textsf{gives\_rope}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L768}{\textsf{gives\_attention}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L773}{\textsf{gives\_swiglu}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L776}{\textsf{gives\_add}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L783}{\textsf{Params.On.ext}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L786}{\textsf{runs\_leaves}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L819}{\textsf{complete\_of\_size}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L833}{\textsf{gives\_forward}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L898}{\textsf{logits\_eq}}, \href{\ghk lmproof/LMProof/CacheExact.lean\#L910}{\textsf{prefill\_logits}}.
+\paragraph{\texttt{lmproof/LMProof/CacheExact.lean}} \href{\ghd lmproof/LMProof/CacheExact.lean\#L46}{\textsf{get!\_eq}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L51}{\textsf{get!\_set!}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L58}{\textsf{size\_set!}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L61}{\textsf{ext'}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L69}{\textsf{foldl\_congr}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L78}{\textsf{foldl\_fst}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L84}{\textsf{foldl\_snd}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L90}{\textsf{forIn\_congr}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L104}{\textsf{at\_eq}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L106}{\textsf{push\_foldl}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L116}{\textsf{size\_tab}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L119}{\textsf{idx\_lt}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L124}{\textsf{get\_tab}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L129}{\textsf{get\_one}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L133}{\textsf{get\_fn}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L136}{\textsf{sumTo\_congr}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L142}{\textsf{split\_idx}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L152}{\textsf{matNT\_row}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L160}{\textsf{rmsnorm\_get}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L170}{\textsf{rmsnorm\_row}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L177}{\textsf{embed\_row}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L184}{\textsf{size\_matNT}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L187}{\textsf{size\_embed}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L190}{\textsf{addArr\_get}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L194}{\textsf{size\_addArr}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L197}{\textsf{swiglu\_get}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L202}{\textsf{size\_swiglu}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L213}{\textsf{Is.set}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L225}{\textsf{idx\_ne}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L233}{\textsf{Is.other}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L242}{\textsf{size\_zeros}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L245}{\textsf{get\_zeros}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L247}{\textsf{is\_zeros}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L253}{\textsf{foldl\_row}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L271}{\textsf{foldl\_inv}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L277}{\textsf{rotate\_row}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L301}{\textsf{tables\_eq}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L316}{\textsf{tables\_row}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L330}{\textsf{bind\_congr$_2$}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L333}{\textsf{maxTo\_congr}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L339}{\textsf{ofFn\_congr}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L348}{\textsf{attnWeights\_congr}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L363}{\textsf{attnMix\_congr}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L374}{\textsf{size\_attnMix}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L382}{\textsf{attendRow\_get}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L406}{\textsf{size\_attendRow}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L412}{\textsf{div\_flat}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L415}{\textsf{mod\_flat}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L418}{\textsf{attention\_row}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L457}{\textsf{appendRow\_eq}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L512}{\textsf{hidden\_succ}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L531}{\textsf{step\_eq}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L541}{\textsf{size\_rmsnorm}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L544}{\textsf{finish\_row}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L566}{\textsf{upto\_append}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L586}{\textsf{get\_set}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L591}{\textsf{turns}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L633}{\textsf{step\_exact}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L657}{\textsf{Fed.next}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L675}{\textsf{prefill\_exact}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L720}{\textsf{Ext.refl}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L722}{\textsf{Ext.trans}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L725}{\textsf{Reads.ext}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L728}{\textsf{runs\_bind}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L731}{\textsf{runs\_mono}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L734}{\textsf{val\_eq}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L739}{\textsf{runs\_val}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L748}{\textsf{gives\_record}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L755}{\textsf{gives\_pure}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L759}{\textsf{gives\_bind}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L765}{\textsf{gives\_linear}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L769}{\textsf{gives\_embed}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L772}{\textsf{gives\_rmsnorm}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L776}{\textsf{gives\_rope}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L780}{\textsf{gives\_attention}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L785}{\textsf{gives\_swiglu}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L788}{\textsf{gives\_add}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L795}{\textsf{Params.On.ext}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L798}{\textsf{runs\_leaves}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L831}{\textsf{complete\_of\_size}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L846}{\textsf{gives\_layer}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L882}{\textsf{gives\_forward}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L909}{\textsf{logits\_eq}}, \href{\ghd lmproof/LMProof/CacheExact.lean\#L921}{\textsf{prefill\_logits}}.
 
 \paragraph{\texttt{lmproof/LMProof/EvalExact.lean}} \href{\ghk lmproof/LMProof/EvalExact.lean\#L52}{\textsf{after\_succ}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L58}{\textsf{size\_after}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L65}{\textsf{after\_get}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L82}{\textsf{prefill\_eq}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L91}{\textsf{step\_row}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L101}{\textsf{forIn\_inv}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L117}{\textsf{continuation\_eq}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L142}{\textsf{after\_extract}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L149}{\textsf{afterIds\_eq}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L162}{\textsf{choice\_eq}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L183}{\textsf{scoreItem\_eq}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L209}{\textsf{Shuffled.get}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L213}{\textsf{Shuffled.size}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L223}{\textsf{argmax\_shuffle}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L243}{\textsf{right\_shuffle}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L263}{\textsf{mapM\_ok}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L299}{\textsf{scoreItem\_each}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L309}{\textsf{shuffled\_scores}}, \href{\ghk lmproof/LMProof/EvalExact.lean\#L330}{\textsf{scoreItem\_shuffle}}.
+
+\paragraph{\texttt{lmproof-proofs/LMProofProofs/Vjp.lean}} \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L44}{\textsf{loop\_total}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L55}{\textsf{pair\_zeros}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L58}{\textsf{pair\_addAt}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L70}{\textsf{addAt\_step}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L76}{\textsf{matTN\_spec}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L87}{\textsf{matNN\_spec}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L99}{\textsf{matNT\_adjoint}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L116}{\textsf{matNT\_const\_adjoint}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L123}{\textsf{embed\_adjoint}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L147}{\textsf{rmsnorm\_adjoint}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L223}{\textsf{sum\_pairs}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L231}{\textsf{rotate\_at}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L245}{\textsf{rotate\_adjoint}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L309}{\textsf{softmax\_has}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L338}{\textsf{attnWeights\_at}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L355}{\textsf{attnMix\_at}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L375}{\textsf{head\_transpose}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L411}{\textsf{add\_three}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L418}{\textsf{kv\_head}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L437}{\textsf{attentionVjp\_spec}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L485}{\textsf{div\_flat}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L487}{\textsf{mod\_flat}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L491}{\textsf{attention\_probs}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L508}{\textsf{attention\_out}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L525}{\textsf{attention\_adjoint}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L596}{\textsf{sigmoid\_has}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L613}{\textsf{swiglu\_adjoint}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L639}{\textsf{logsumexp\_eq}}, \href{\ghd lmproof-proofs/LMProofProofs/Vjp.lean\#L648}{\textsf{crossEntropy\_adjoint}}.
+
+\paragraph{\texttt{lmproof-proofs/LMProofProofs/Decoder.lean}} \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L49}{\textsf{gives\_linear}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L58}{\textsf{gives\_embed}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L66}{\textsf{gives\_rmsnorm}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L75}{\textsf{gives\_rope}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L83}{\textsf{gives\_attention}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L95}{\textsf{gives\_swiglu}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L104}{\textsf{gives\_plus}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L110}{\textsf{gives\_crossEntropy}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L129}{\textsf{Ext.refl}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L131}{\textsf{runs\_of\_gives}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L136}{\textsf{runs\_pure}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L139}{\textsf{Runs.bind}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L163}{\textsf{WeightsOf.Sound.ext}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L171}{\textsf{runs\_layer}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L205}{\textsf{runs\_forward}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L231}{\textsf{run\_leaves\_list}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L248}{\textsf{run\_leaves}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L256}{\textsf{get\_map\_leaf}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L260}{\textsf{tracked\_leaves}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L284}{\textsf{gradOf\_hasFDerivAt}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L323}{\textsf{params\_toList}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L338}{\textsf{flatMap\_get}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L357}{\textsf{shape\_index}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L396}{\textsf{numel\_one}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L397}{\textsf{numel\_two}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L411}{\textsf{lossAndGrad\_hasFDerivAt}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L441}{\textsf{size\_lineParams}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L444}{\textsf{get\_lineParams}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L449}{\textsf{lineParams\_zero}}, \href{\ghd lmproof-proofs/LMProofProofs/Decoder.lean\#L458}{\textsf{lossAndGrad\_directional}}.
+
+\paragraph{\texttt{lmproof-proofs/LMProofProofs/Lora.lean}} \href{\ghd lmproof-proofs/LMProofProofs/Lora.lean\#L33}{\textsf{gives\_linearConst}}, \href{\ghd lmproof-proofs/LMProofProofs/Lora.lean\#L41}{\textsf{scale\_adjoint}}, \href{\ghd lmproof-proofs/LMProofProofs/Lora.lean\#L54}{\textsf{gives\_scaleBy}}, \href{\ghd lmproof-proofs/LMProofProofs/Lora.lean\#L60}{\textsf{size\_embedRows}}, \href{\ghd lmproof-proofs/LMProofProofs/Lora.lean\#L73}{\textsf{forIn\_keeps}}, \href{\ghd lmproof-proofs/LMProofProofs/Lora.lean\#L86}{\textsf{targets\_fits}}, \href{\ghd lmproof-proofs/LMProofProofs/Lora.lean\#L130}{\textsf{adapterSize\_eq}}, \href{\ghd lmproof-proofs/LMProofProofs/Lora.lean\#L156}{\textsf{lora\_hasFDerivAt}}.
 }
 
 \section*{Tool and computational resource disclosure}
 
 \paragraph{Code and checks.} The Lean sources are in the ettuge repository under
 \texttt{src/main/lean/lmproof} (and the tape in
-\texttt{src/main/lean/proofformer}), built with Lean~4.36.0 and no Mathlib;
+\texttt{src/main/lean/proofformer}), built with Lean~4.36.0 and no Mathlib
+(\texttt{lmproof-proofs}, about the gradients, uses Mathlib);
 every link points to commit \texttt{02b2333}, except those of
 \cref{part:arch} and the architectures' theorems, which point to
-\texttt{0325024}, those of the KV cache's proofs, which point to
-\texttt{dc75391}, those of the shared composition proofs, which point to
+\texttt{0325024}, those of the kernels, the tape and the KV cache's proofs, which point to
+\texttt{2ed9a84}, those of the evals' proofs, which point to \texttt{dc75391}, those of the shared composition proofs, which point to
 \texttt{33f71a1}, and \cref{thm:tape}'s, which points to
 \texttt{478f73f}.
 

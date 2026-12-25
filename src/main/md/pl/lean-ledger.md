@@ -8,7 +8,7 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 36 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 39 |
 | **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 29 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
 | **open** | not known to hold, or not stated yet | 7 |
@@ -129,7 +129,7 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | A resumed training run is the uninterrupted one, bit for bit | tested | [`lmproof-train`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | Decoding with the KV cache is the full recomputation, bit for bit | proved | [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean) |
 | The compiled decoder does what its definitions say | tested | [`lmproof-decode`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-smol`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
-| Every layer's backward map is its derivative | tested | [`lmproof-model`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-lora`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
+| On floats, the training gradients agree with finite differences | tested | [`lmproof-model`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-lora`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 
 ## lmproof, evals
 
@@ -161,12 +161,20 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | Those models on real or random weights agree with their Python references | tested | [`lmproof-moe`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-mla`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-bert`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-vit`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-clip`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-mamba`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-deltanet`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-dit`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-fno`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-egnn`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-evoformer`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-tamev`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | On libtorch, XLA and tileproof the models (all but TAMEV-Micro) compute the same | tested | [`lmproof-torch-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-torch), [`lmproof-jax-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-jax), [`lmproof-tile-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-tile) |
 
+## lmproof, gradients
+
+| Claim | Mark | By |
+|---|---|---|
+| The decoder's training gradient is the derivative of its loss, over the reals | proved | [`lossAndGrad_hasFDerivAt`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Decoder.lean), [`lossAndGrad_directional`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Decoder.lean) |
+| So is LoRA's, for the adapters on a frozen model | proved | [`lora_hasFDerivAt`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Lora.lean), [`targets_fits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Lora.lean) |
+| Every layer's backward map is the transpose of its derivative, over the reals | proved | [`matNT_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`embed_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`rmsnorm_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`rotate_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`attention_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`swiglu_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`crossEntropy_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean) |
+
 ## The papers
 
-Every theorem, proposition, lemma and corollary of the stack's papers: 202, of which 200 are proved in Lean. The others are argued on paper only:
+Every theorem, proposition, lemma and corollary of the stack's papers: 206, of which 204 are proved in Lean. The others are argued on paper only:
 
 - [ProofFormer](proofformer-paper.pdf), Corollary 7.7: The kernel application is exact on polynomials. It follows from Theorem 7.5 by linearity.
-- [The Models of lmproof](lmproof-paper.pdf), Proposition 2.17: Resume is exact. `lmproof-train --check` tests it bit for bit.
+- [The Models of lmproof](lmproof-paper.pdf), Proposition 2.20: Resume is exact. `lmproof-train --check` tests it bit for bit.
 
 ### Ele
 
@@ -265,12 +273,16 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 202, of w
 
 ### The Models of lmproof
 
-[PDF](lmproof-paper.pdf) · 17 of 18 proved in Lean
+[PDF](lmproof-paper.pdf) · 21 of 22 proved in Lean
 
 | | Claim | Proved by |
 |---|---|---|
-| Proposition 2.17 | Resume is exact | on paper only |
+| Lemma 2.14 | Each VJP is a transpose | [`matNT_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`embed_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`rmsnorm_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`rotate_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`attention_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`swiglu_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`crossEntropy_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean) |
+| Theorem 2.15 | The training gradient is the derivative of the loss | [`lossAndGrad_hasFDerivAt`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Decoder.lean) |
+| Corollary 2.16 | Along a line | [`lossAndGrad_directional`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Decoder.lean) |
+| Proposition 2.20 | Resume is exact | on paper only |
 | Theorem 4.2 | The cache is the recomputation | [`step_exact`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`logits_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean) |
+| Theorem 5.4 | The adapters' gradient is the derivative | [`lora_hasFDerivAt`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Lora.lean) |
 | Theorem 6.2 | The pick | [`argmax_picks`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean), [`judge_right`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean) |
 | Theorem 6.3 | The count | [`runWith_counts`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean) |
 | Theorem 6.4 | The shortcut is exact | [`scoreItem_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/EvalExact.lean) |

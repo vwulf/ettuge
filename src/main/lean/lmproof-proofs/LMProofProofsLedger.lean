@@ -26,3 +26,4 @@ result "Lemma 2.14" "Each VJP is a transpose" proved
 result "Theorem 2.15" "The training gradient is the derivative of the loss" proved
     LMProof.Model.lossAndGrad_hasFDerivAt
 result "Corollary 2.16" "Along a line" proved LMProof.Model.lossAndGrad_directional
+result "Theorem 5.4" "The adapters' gradient is the derivative" proved LMProof.Lora.lora_hasFDerivAt
