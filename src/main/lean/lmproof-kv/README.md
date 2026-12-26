@@ -149,17 +149,17 @@ The trace is SmolLM2-135M with the picker "ends, and both", 1,024 tokens. Over t
 model's block with 8-bit numbers would be about 33 kB. Times are the median of three
 runs, in ms per token:
 
-| | Model takes 20 ms | Model takes 5 ms |
-|---|---|---|
-| one block at a time | 38.9 | 23.1 |
-| a layer's blocks side by side | 32.6 | 17.1 |
-| and two layers early | 26.9 | 11.1 |
-| and 256 blocks (13 MB) in memory | 25.4 | 9.5 |
-| and 512 blocks (25 MB) in memory | 22.8 | 7.3 |
+| | MacBook Air, 20 ms model | MacBook Air, 5 ms | Cloud, 20 ms | Cloud, 5 ms |
+|---|---|---|---|---|
+| one block at a time | 50.1 | 35.5 | 38.9 | 23.1 |
+| a layer's blocks side by side | 33.5 | 18.1 | 32.6 | 17.1 |
+| and two layers early | 26.0 | 11.4 | 26.9 | 11.1 |
+| and 256 blocks (13 MB) in memory | 25.2 | 9.7 | 25.4 | 9.5 |
+| and 512 blocks (25 MB) in memory | 22.7 | 7.5 | 22.8 | 7.3 |
 
-**Reading blocks as they are asked for is too slow.** It doubles the time of a 20 ms
-model. With everything on, and a quarter of the 94 MB file in memory, the disk adds 14%
-to a 20 ms token and 46% to a 5 ms one.
+**Reading blocks as they are asked for is too slow.** On the laptop a 20 ms model then
+takes two and a half times as long. With everything on, and a quarter of the 94 MB file
+in memory, the disk adds 13% to a 20 ms token and 50% to a 5 ms one.
 
 **The pool does most of it, once it holds one token's picks.** Layers read in a circle,
 so a pool that keeps the last used and is smaller than one round has just dropped
@@ -169,27 +169,33 @@ used at 256 (40%).
 
 **Then reading ahead has little left to do.** Of a layer's picks, 77% are what it picked
 for the last token, and those are in the pool already. At 256 blocks and 20 ms the plain
-pool took 25.0 ms and the one with reading ahead 25.4. A guess about the *new* picks is
+pool took 27.1 ms on the laptop and the one with reading ahead 25.2; in the cloud, 25.0
+and 25.4. A guess about the *new* picks is
 what is missing.
 
-**Picking has to come first.** Loading all blocks, 1,830 a token, adds 163 ms one at a
-time and 53 ms with reading ahead.
+**Picking has to come first.** Loading all blocks, 1,830 a token, adds 277 ms one at a
+time and 88 ms with reading ahead on the laptop, and 163 and 53 ms in the cloud.
 
-The machine is a cloud container with four cores and a virtual disk: 700 MB/s for one
-53 kB read at a time and 2.2 GB/s for sixteen. The reads go past Linux's cache
-(`O_DIRECT`), but the host may have one of its own. A laptop's SSD has not been timed.
-The replay loads a block into memory and stops there: it does not copy it to a GPU.
-With the file in Linux's cache, the same reads one at a time add 4 ms a token: that is
-the checksum, the copying and the bookkeeping.
+The laptop is an M1 with 16 GB, its own SSD and `F_NOCACHE`: 450 MB/s for one 53 kB
+read at a time and 2.5 GB/s for sixteen. During the replay the drive showed 229 to 265
+MB/s, so the reads were not answered from memory. Another program used about one of its
+eight cores throughout. The cloud container has four cores and a virtual disk: 700 MB/s
+and 2.2 GB/s. Its reads go past Linux's cache (`O_DIRECT`), but the host may have one of
+its own.
+
+The file is small, so a longer context could find less of what it needs in a pool of the
+same share. The replay loads a block into memory and stops there: it does not copy it to
+a GPU. With the file in the system's cache, the same reads one at a time add 4 ms a
+token on either machine: that is the checksum, the copying and the bookkeeping.
 
 ## Not done
 
-* **A real SSD, and a GPU path.** See above.
+* **A GPU path**, and contexts longer than 1,024 tokens.
 * **Guessing new picks**, for instance from the query of the layer before.
 * **Smaller blocks.** Rows are stored as 64-bit floats, exactly. HorizonKV stores
   8-bit integers.
 * **The file as a lawful store** is tested, not proved, and so are the threads that read
-  ahead. macOS (`F_NOCACHE`, `F_FULLFSYNC`) has not been run.
+  ahead. The checks pass on Linux and on macOS 15; CI runs Linux only.
 
 ## Files
 

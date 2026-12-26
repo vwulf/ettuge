@@ -27,5 +27,5 @@ claim "The file behaves as a lawful store, also when blocks are read ahead by ot
     exe "lmproof-kv/lmproof-kv-check"
 claim "The checksum and the conversion of numbers in C equal their Lean definitions" tested
     exe "lmproof-kv/lmproof-kv-check"
-claim "Speed on a laptop's or a server's SSD, and recall over long contexts" open
-    "reads were timed on one cloud machine's virtual disk, over 1,024 tokens"
+claim "Speed with a GPU, and recall over long contexts" open
+    "reads were timed on a laptop's SSD and a cloud disk, over 1,024 tokens, with a wait in place of the model"
