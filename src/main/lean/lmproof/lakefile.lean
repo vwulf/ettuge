@@ -154,6 +154,13 @@ lean_exe «lmproof-egnn» where
 lean_exe «lmproof-evoformer» where
   root := `EvoformerMain
 
+/-- LastKV: past chunks read from the last layer's keys and values. One chunk
+against A1, gradients, decoding against the chunked forward pass, the cache's
+size, and a short training run; `--train` compares it with A1. -/
+@[default_target]
+lean_exe «lmproof-lastkv» where
+  root := `LastKVMain
+
 /-- The commands of the stack's ledger (`../ledger`). -/
 lean_lib Ledger where
   srcDir := ".." / "ledger"
