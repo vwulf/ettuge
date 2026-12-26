@@ -26,6 +26,16 @@ prompt's last token is, since its logits are wanted. The chunks of the file past
 the common prefix are dropped, so a file serves one conversation at a time.
 
 A read that finds a bad checksum fails; it never returns the damaged rows.
+
+**Reading ahead.** A hint starts a task for each block it names, which reads the
+record, checks it and decodes it. A later `read` of the block waits for that task and
+takes its result. At most `inflight` results are kept: when there is no room for a new
+one, the oldest is dropped unread. With `inflight = 0` hints do nothing and every read
+is done where it is asked for. Records are never rewritten, so a task that started
+early reads the same block as a read that starts late.
+
+The checksum and the conversion of numbers are written in Lean here and run as C
+(`c/kv_file.c`), like the file access; `lmproof-kv-check` compares the two.
 -/
 
 namespace LMProofKv.Disk
@@ -64,11 +74,14 @@ def wordAt (bs : ByteArray) (o : Nat) : UInt64 :=
   (bs.get! (o + 6)).toUInt64 <<< 48 ||| (bs.get! (o + 7)).toUInt64 <<< 56
 
 /-- FNV-1a over the 64-bit words of the bytes `[start, stop)`. -/
-def checksum (bs : ByteArray) (start stop : Nat) : UInt64 := Id.run do
+def checksumSpec (bs : ByteArray) (start stop : Nat) : UInt64 := Id.run do
   let mut h := tagSeed
   for i in [0:(stop - start) / 8] do
     h := (h ^^^ wordAt bs (start + 8 * i)) * 0x100000001b3
   return h
+
+@[extern "lmproof_kv_checksum"]
+def checksum (bs : @& ByteArray) (start stop : @& Nat) : UInt64 := checksumSpec bs start stop
 
 def pushWord (out : ByteArray) (x : UInt64) : ByteArray := LMProof.Safetensors.pushLE out x 8
 
@@ -87,19 +100,26 @@ def headerBytes : Nat := 56
 def Layout.record (y : Layout) : Nat := 8 * (4 + 2 * y.block * y.width + 1)
 def Layout.offset (y : Layout) (n : Nat) : UInt64 := (headerBytes + n * y.record).toUInt64
 
-def pushFloats (out : ByteArray) (X : FloatArray) (n : Nat) : ByteArray := Id.run do
+/-- The first `n` floats of `X`, zeros after its end. -/
+def pushFloatsSpec (out : ByteArray) (X : FloatArray) (n : Nat) : ByteArray := Id.run do
   let mut out := out
   for i in [0:n] do out := pushWord out (if h : i < X.size then X[i].toBits else 0)
   return out
+
+@[extern "lmproof_kv_push_floats"]
+def pushFloats (out : ByteArray) (X : @& FloatArray) (n : @& Nat) : ByteArray := pushFloatsSpec out X n
 
 def encode (y : Layout) (stream : Nat) (b : Block FloatArray) : ByteArray :=
   let out := [stream.toUInt64, b.start.toUInt64, b.rows.toUInt64, b.tag].foldl pushWord (.emptyWithCapacity y.record)
   withSum (pushFloats (pushFloats out b.keys (y.block * y.width)) b.values (y.block * y.width))
 
-def readFloats (bs : ByteArray) (off n : Nat) : FloatArray := Id.run do
+def readFloatsSpec (bs : ByteArray) (off n : Nat) : FloatArray := Id.run do
   let mut out := FloatArray.emptyWithCapacity n
   for i in [0:n] do out := out.push (Float.ofBits (wordAt bs (off + 8 * i)))
   return out
+
+@[extern "lmproof_kv_read_floats"]
+def readFloats (bs : @& ByteArray) (off n : @& Nat) : FloatArray := readFloatsSpec bs off n
 
 /-- A record's stream and block, if it is whole and undamaged. -/
 def decode (y : Layout) (bs : ByteArray) : Option (Nat × Block FloatArray) := do
@@ -113,31 +133,104 @@ def decode (y : Layout) (bs : ByteArray) : Option (Nat × Block FloatArray) := d
 
 /-! ## The store -/
 
+def bad (msg : String) : IO.Error := .userError s!"kv store: {msg}"
+
+/-- Read record `n`, which should be a block of stream `s`. -/
+def fetch (file : File) (y : Layout) (s n : Nat) : IO (Block FloatArray) := do
+  let bs ← file.pread (y.offset n) y.record.toUSize
+  let some (s', b) := decode y bs | throw (bad s!"record {n} is damaged")
+  if s' != s then throw (bad s!"record {n} is of stream {s'}, not {s}")
+  return b
+
+/-- What a store has done since it was opened. Times are in nanoseconds, and are those
+of the thread that decodes. -/
+structure Stats where
+  /-- Records asked for by `read`. -/
+  reads : Nat := 0
+  /-- Of these: a hint had come before, and the block was already there. -/
+  ready : Nat := 0
+  /-- A hint had come, and the read waited for the rest of the work. -/
+  waited : Nat := 0
+  /-- Records that hints started reading. -/
+  started : Nat := 0
+  /-- Of these: dropped before anyone asked for them. -/
+  dropped : Nat := 0
+  /-- Time spent in `read`: how long decoding stood still for its blocks. -/
+  readNs : Nat := 0
+  /-- Time spent in `hint`. -/
+  hintNs : Nat := 0
+  /-- Time spent in `append` and `commit`. -/
+  writeNs : Nat := 0
+
+/-- A record that is being read, or has been and is waiting to be asked for. -/
+structure Pending where
+  record : Nat
+  task : Task (Except IO.Error (Block FloatArray))
+
 /-- An open store: its file, and which record each stream's blocks are in. -/
 structure Handle where
   file : File
   layout : Layout
   table : Array (Array Nat)
   count : Nat := 0
-  /-- Records read since opening. -/
-  reads : Nat := 0
+  /-- Blocks read ahead, the oldest first: at most `inflight`. -/
+  pending : Array Pending := #[]
+  inflight : Nat := 0
+  stats : Stats := {}
 
-def bad (msg : String) : IO.Error := .userError s!"kv store: {msg}"
+def Handle.record (h : Handle) (s i : Nat) : Option Nat := h.table[s]? >>= (·[i]?)
 
 def store : Store FloatArray Handle IO where
   append s b := do
+    let t0 ← IO.monoNanosNow
     let h ← get
     h.file.pwrite (h.layout.offset h.count) (encode h.layout s b)
-    set { h with table := h.table.modify s (·.push h.count), count := h.count + 1 }
+    let ns := (← IO.monoNanosNow) - t0
+    set { h with
+      table := h.table.modify s (·.push h.count), count := h.count + 1
+      stats := { h.stats with writeNs := h.stats.writeNs + ns } }
   read s i := do
+    let t0 ← IO.monoNanosNow
     let h ← get
-    let some n := h.table[s]? >>= (·[i]?) | throw (bad s!"stream {s} has no block {i}")
-    let bs ← h.file.pread (h.layout.offset n) h.layout.record.toUSize
-    let some (s', b) := decode h.layout bs | throw (bad s!"record {n} is damaged")
-    if s' != s then throw (bad s!"record {n} is of stream {s'}, not {s}")
-    set { h with reads := h.reads + 1 }
-    return b
-  commit := do (← get).file.sync
+    let some n := h.record s i | throw (bad s!"stream {s} has no block {i}")
+    let st := { h.stats with reads := h.stats.reads + 1 }
+    match h.pending.findIdx? (·.record == n) with
+    | some j =>
+      let some p := h.pending[j]? | throw (bad "no such task")
+      let ready ← IO.hasFinished p.task
+      let b ← IO.ofExcept (← IO.wait p.task)
+      let ns := (← IO.monoNanosNow) - t0
+      set { h with
+        pending := h.pending.eraseIdxIfInBounds j
+        stats := { st with
+          ready := st.ready + (if ready then 1 else 0), waited := st.waited + (if ready then 0 else 1)
+          readNs := st.readNs + ns } }
+      return b
+    | none =>
+      let b ← fetch h.file h.layout s n
+      let ns := (← IO.monoNanosNow) - t0
+      set { h with stats := { st with readNs := st.readNs + ns } }
+      return b
+  hint s is := do
+    if (← get).inflight = 0 then return
+    let t0 ← IO.monoNanosNow
+    for i in is do
+      let h ← get
+      if let some n := h.record s i then
+        if !h.pending.any (·.record == n) then
+          let task ← IO.asTask (fetch h.file h.layout s n)
+          let full := h.pending.size ≥ h.inflight
+          set { h with
+            pending := (if full then h.pending.eraseIdxIfInBounds 0 else h.pending).push { record := n, task }
+            stats := { h.stats with
+              started := h.stats.started + 1, dropped := h.stats.dropped + (if full then 1 else 0) } }
+    let ns := (← IO.monoNanosNow) - t0
+    modify fun h => { h with stats := { h.stats with hintNs := h.stats.hintNs + ns } }
+  commit := do
+    let t0 ← IO.monoNanosNow
+    (← get).file.sync
+    let ns := (← IO.monoNanosNow) - t0
+    modify fun h => { h with stats := { h.stats with writeNs := h.stats.writeNs + ns } }
 
 /-- A fingerprint of a model: its shape and every weight. -/
 def fingerprint (c : Config) (ps : Params) : UInt64 := Id.run do
@@ -157,22 +250,24 @@ def layoutOf (c : Config) (p : Policy) (ps : Params) : Layout where
   block := p.block
   streams := p.streams
 
-/-- An empty store at `path`, replacing any file there. -/
-def create (path : System.FilePath) (y : Layout) (uncached := false) : IO Handle := do
+/-- An empty store at `path`, replacing any file there. `inflight` is how many blocks
+may be read ahead. -/
+def create (path : System.FilePath) (y : Layout) (uncached := false) (inflight := 0) : IO Handle := do
   let file ← File.openRaw path.toString true uncached
   file.pwrite 0 y.header
   file.sync
-  return { file, layout := y, table := Array.replicate y.streams #[] }
+  return { file, layout := y, table := Array.replicate y.streams #[], inflight }
 
 /-- Open the store at `path` for the prompt `ids`: the store cut back to the longest
 usable prefix, and the state after it. Feed `ids` from `State.len` on. -/
-def resume (path : System.FilePath) (c : Config) (p : Policy) (ps : Params) (ids : Array Nat) (uncached := false) :
+def resume (path : System.FilePath) (c : Config) (p : Policy) (ps : Params) (ids : Array Nat) (uncached := false)
+    (inflight := 0) :
     IO (Handle × State) := do
   let y := layoutOf c p ps
   let file ← File.openRaw path.toString false uncached
   if (← file.pread 0 headerBytes.toUSize).data != y.header.data then
     throw (bad "the file is not a store for this model and policy")
-  let mut h : Handle := { file, layout := y, table := Array.replicate y.streams #[] }
+  let mut h : Handle := { file, layout := y, table := Array.replicate y.streams #[], inflight }
   let mut st := State.empty c p
   let mut going := true
   while going && st.len + p.chunk < ids.size do

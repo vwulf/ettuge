@@ -132,16 +132,19 @@ end Choice
 
 /-! ## Pickers -/
 
-/-- Chooses and loads: given the queries, the index and a way to read block `i`,
-the blocks that attention will see, in order of position. -/
-abbrev Picker (A : Type) (m : Type → Type) := Query A → Array (Entry A) → (Nat → m (Block A)) → m (List (Block A))
+/-- Chooses and loads: given the queries, the index and a stream to read from, the
+blocks that attention will see, in order of position. -/
+abbrev Picker (A : Type) (m : Type → Type) := Query A → Array (Entry A) → Reader A m → m (List (Block A))
 
 variable {m : Type → Type} [Monad m]
 
-/-- Load what a choice names. -/
-def Choice.picker (c : Choice A) : Picker A m := fun y ix read =>
+/-- Load what a choice names. The store hears of all of it before the first read, so
+it can load the blocks at the same time. -/
+def Choice.picker (c : Choice A) : Picker A m := fun y ix S => do
   let flags := c y ix
-  ((List.range ix.size).filter fun i => flags[i]!).mapM read
+  let chosen := (List.range ix.size).filter fun i => flags[i]!
+  S.hint chosen
+  chosen.mapM S.read
 
 /-- Blocks loaded so far, with their numbers, the last one first. -/
 abbrev Loaded (A : Type) := List (Nat × Block A)
@@ -168,10 +171,12 @@ rows reach: all later bounds are lower, so an unread row is not above those `k`.
 /-- Every block that holds one of a head's `k` best rows, for every head, found
 without reading the others: `LMProofKv.Bound.exactTop_sound`. `also` is loaded
 first and counts towards the `k`. -/
-@[specialize] def exactTop (k : Nat) (also : Choice A := Choice.none) : Picker A m := fun y ix read => do
+@[specialize] def exactTop (k : Nat) (also : Choice A := Choice.none) : Picker A m := fun y ix S => do
   let flags := also y ix
-  let L ← ((List.range ix.size).filter fun i => flags[i]!).foldlM (fun L i => return (i, ← read i) :: L) ([] : Loaded A)
-  let L ← (List.range y.nh).foldlM (fun L h => search y h k read (ranked (bound y h) ix) (allScores y h L) L) L
+  let chosen := (List.range ix.size).filter fun i => flags[i]!
+  S.hint chosen
+  let L ← chosen.foldlM (fun L i => return (i, ← S.read i) :: L) ([] : Loaded A)
+  let L ← (List.range y.nh).foldlM (fun L h => search y h k S.read (ranked (bound y h) ix) (allScores y h L) L) L
   return (L.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
 
 end

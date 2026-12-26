@@ -8,8 +8,8 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 51 |
-| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 30 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 53 |
+| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 31 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
 | **open** | not known to hold, or not stated yet | 7 |
 
@@ -183,9 +183,12 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | The index has the box of every stored block, for any policy and any picker that only reads | proved | [`prefill_index`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`choice_reads`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`exactTop_reads`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean) |
 | A box's bound is at least the score of every row in it, in any arithmetic that rounds monotonically | proved | [`score_le_bound`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean), [`orderedArith`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean) |
 | The exact search never leaves out one of a head's k best rows | proved | [`exactTop_sound`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean), [`exactTop_top`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean) |
+| Any two lawful stores, and any distance for fetching ahead, give the same logits and state | proved | [`prefill_same`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Same.lean), [`choice_same`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Same.lean), [`exactTop_same`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Same.lean) |
+| A pool of any size, with any rule for what to keep, changes no answer and keeps its size | proved | [`pooled_lawful`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Pool.lean), [`prefill_pooled`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Same.lean), [`pooled_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Pool.lean) |
 | The bound holds and the search is right on `Float` | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
-| The file behaves as a lawful store, and a cut or damaged file resumes at its last good chunk | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
-| Speed on a real SSD, and recall over long contexts | open | only correctness has been checked, on a CPU |
+| The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
+| The checksum and the conversion of numbers in C equal their Lean definitions | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
+| Speed on a laptop's or a server's SSD, and recall over long contexts | open | reads were timed on one cloud machine's virtual disk, over 1,024 tokens |
 
 ## The papers
 
