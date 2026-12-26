@@ -320,7 +320,7 @@ def main (args : List String) : IO UInt32 := do
             if P.slots.size > cap || P.inner.pending.size > inflight then bounded := false
             if P.misses != P.inner.stats.reads then bounded := false
             runs := runs + 1; hits := hits + P.hits
-            ahead := ahead + P.inner.stats.ready + P.inner.stats.waited
+            ahead := ahead + P.inner.stats.ready + P.inner.stats.waited + P.inner.stats.taken
   IO.println s!"a pool and reading ahead: {runs} runs on disk ({hits} reads from the pool, {ahead} read ahead) equal the store in memory bit for bit: {same}; the pool and the reads under way stay within their bounds: {bounded}"
   if !(same && bounded && hits > 0 && ahead > 0) then failures := failures + 1
   -- A damaged block fails the read that asks for it, also when it was read ahead.

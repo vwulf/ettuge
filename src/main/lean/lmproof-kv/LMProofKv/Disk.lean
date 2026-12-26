@@ -28,8 +28,9 @@ the common prefix are dropped, so a file serves one conversation at a time.
 A read that finds a bad checksum fails; it never returns the damaged rows.
 
 **Reading ahead.** A hint starts a task for each block it names, which reads the
-record, checks it and decodes it. A later `read` of the block waits for that task and
-takes its result. At most `inflight` results are kept: when there is no room for a new
+record, checks it and decodes it. A later `read` of the block takes that task's result,
+and waits for it if need be. If the task has not started, `read` does the work itself:
+waking another thread takes longer than reading one block. At most `inflight` results are kept: when there is no room for a new
 one, the oldest is dropped unread. With `inflight = 0` hints do nothing and every read
 is done where it is asked for. Records are never rewritten, so a task that started
 early reads the same block as a read that starts late.
@@ -151,6 +152,8 @@ structure Stats where
   ready : Nat := 0
   /-- A hint had come, and the read waited for the rest of the work. -/
   waited : Nat := 0
+  /-- A hint had come, but no thread had started, so the read did the work. -/
+  taken : Nat := 0
   /-- Records that hints started reading. -/
   started : Nat := 0
   /-- Of these: dropped before anyone asked for them. -/
@@ -162,10 +165,16 @@ structure Stats where
   /-- Time spent in `append` and `commit`. -/
   writeNs : Nat := 0
 
-/-- A record that is being read, or has been and is waiting to be asked for. -/
+/-- A record that is being read, or has been and is waiting to be asked for. Whoever
+sets `claimed` first does the work, the task or a `read`; the task returns `none` if it
+was not the first. -/
 structure Pending where
   record : Nat
-  task : Task (Except IO.Error (Block FloatArray))
+  claimed : IO.Ref Bool
+  task : Task (Except IO.Error (Option (Block FloatArray)))
+
+/-- True for the first caller only. -/
+def claim (r : IO.Ref Bool) : BaseIO Bool := r.modifyGet fun was => (!was, true)
 
 /-- An open store: its file, and which record each stream's blocks are in. -/
 structure Handle where
@@ -198,12 +207,16 @@ def store : Store FloatArray Handle IO where
     | some j =>
       let some p := h.pending[j]? | throw (bad "no such task")
       let ready ← IO.hasFinished p.task
-      let b ← IO.ofExcept (← IO.wait p.task)
+      let mine ← claim p.claimed
+      let b ← if mine then fetch h.file h.layout s n else do
+        let some b ← IO.ofExcept (← IO.wait p.task) | throw (bad "a block was asked for twice")
+        pure b
       let ns := (← IO.monoNanosNow) - t0
       set { h with
         pending := h.pending.eraseIdxIfInBounds j
         stats := { st with
-          ready := st.ready + (if ready then 1 else 0), waited := st.waited + (if ready then 0 else 1)
+          ready := st.ready + (if ready then 1 else 0), taken := st.taken + (if mine then 1 else 0)
+          waited := st.waited + (if ready || mine then 0 else 1)
           readNs := st.readNs + ns } }
       return b
     | none =>
@@ -218,10 +231,14 @@ def store : Store FloatArray Handle IO where
       let h ← get
       if let some n := h.record s i then
         if !h.pending.any (·.record == n) then
-          let task ← IO.asTask (fetch h.file h.layout s n)
+          let claimed ← IO.mkRef false
+          let task ← IO.asTask do
+            if ← claim claimed then some <$> fetch h.file h.layout s n else pure none
           let full := h.pending.size ≥ h.inflight
+          -- What is dropped need not be read, if no thread has started.
+          if full then if let some p := h.pending[0]? then let _ ← claim p.claimed
           set { h with
-            pending := (if full then h.pending.eraseIdxIfInBounds 0 else h.pending).push { record := n, task }
+            pending := (if full then h.pending.eraseIdxIfInBounds 0 else h.pending).push { record := n, claimed, task }
             stats := { h.stats with
               started := h.stats.started + 1, dropped := h.stats.dropped + (if full then 1 else 0) } }
     let ns := (← IO.monoNanosNow) - t0
