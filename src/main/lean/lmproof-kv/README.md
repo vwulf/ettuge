@@ -139,7 +139,8 @@ For the first table the index took 2.2 MB in memory, for 35 MB on disk.
 of the model's arithmetic, so the same picks can be timed for a model of any speed:
 
 ```
-lmproof-kv-check --smol ends+box1+mid1 1024 16 run.trace     # 14 minutes
+gunzip -c traces/smollm2-ends-box1-mid1-1024.txt.gz > run.trace
+# or record it again: lmproof-kv-check --smol ends+box1+mid1 1024 16 run.trace   (14 minutes)
 lmproof-kv-replay run.trace compute=667 inflight=128 ahead=2 cap=512
 ```
 
