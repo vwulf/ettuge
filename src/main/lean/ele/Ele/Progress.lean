@@ -435,14 +435,17 @@ theorem ends [r : Remove Async es es'] {R : Rules es'} (A : Answers R) {s : Sche
             (awake_act s' f rest ha' hq o _ fun ms he => by subst he; simpa [Async.Fiber.over, Async.over, hc, hv] using ho) rfl
           exact ⟨n + 1, by simpa only [sched, hq, hb', ho, Bool.false_eq_true, ite_false, hc, hv, h3] using hn⟩
         | miss u' hr =>
-          obtain ⟨t₁, -, h2, h3⟩ := h.other A hq ho hc hv
-          have hd : Dec (work ({ f with comp := k (cast hr.symm (A.ans t.world u').2) } :: rest)) (work s'.queue) := by
-            rw [hq]; exact dec_next (f' := { f with comp := k (cast hr.symm (A.ans t.world u').2) }) (new := []) hc _ rfl rfl (.refl _) (fun _ h => nomatch h)
+          cases hy : A.ans t.world u' with
+          | none => exact ⟨1, by simp [sched, hq, hb', ho, hc, hv, hy]⟩
+          | some y =>
+          obtain ⟨t₁, -, h2, h3⟩ := h.other A hq ho hc hv hy
+          have hd : Dec (work ({ f with comp := k (cast hr.symm y.2) } :: rest)) (work s'.queue) := by
+            rw [hq]; exact dec_next (f' := { f with comp := k (cast hr.symm y.2) }) (new := []) hc _ rfl rfl (.refl _) (fun _ h => nomatch h)
           obtain ⟨n, hn⟩ := ih _ (hd.perm hp (.refl _)) h2 (fun g hg => by
             rcases List.mem_cons.1 hg with rfl | hg
             · exact ha' f List.mem_cons_self
             · exact ha' g (List.mem_cons_of_mem _ hg)) rfl
-          exact ⟨n + 1, by simpa only [sched, hq, hb', ho, Bool.false_eq_true, ite_false, hc, hv, h3] using hn⟩
+          exact ⟨n + 1, by simpa only [sched, hq, hb', ho, Bool.false_eq_true, ite_false, hc, hv, hy, h3] using hn⟩
   -- If any fiber can go on, it gets its turn.
   have some_go : ∀ {s' : Sched es α}, Sim s' t → Awake s'.queue → s'.queue = s.queue →
       (∃ g ∈ s'.queue, g.blocked s'.now s'.queue = false) → ∃ n, (sched A n s' t.world).2 ≠ .outOfFuel := by
@@ -496,7 +499,8 @@ theorem ends [r : Remove Async es es'] {R : Rules es'} (A : Answers R) {s : Sche
 /-- **No program runs for ever, and no fiber starves.** For every program and
 every way to perform its other effects, some amount of fuel is enough. Then
 every fiber has ended (`done`), or nothing can happen: all that are left wait
-for each other, and none is asleep (`stuck`, see `pass_none`). -/
+for each other, and none is asleep (`stuck`, see `pass_none`), or a typed failure went
+past the scheduler and ended the run (`failed`). -/
 theorem traced_ends [Remove Async es es'] {R : Rules es'} (A : Answers R) (x : Pending es α) :
     ∃ n, (traced A n x).2 ≠ .outOfFuel :=
   ends A (sim_start R x) (fun g hg => by rw [List.mem_singleton.1 hg]; exact fun _ => rfl)
@@ -551,7 +555,11 @@ theorem sched_more [r : Remove Async es es'] {R : Rules es'} (A : Answers R) (n 
             simp only [hc] at h ⊢
             cases hv : r.view u with
             | hit o hr => simp only [hv] at h ⊢; rw [ih _ _ h]
-            | miss u' hr => simp only [hv] at h ⊢; rw [ih _ _ h]
+            | miss u' hr =>
+              simp only [hv] at h ⊢
+              cases hy : A.ans w u' with
+              | none => rfl
+              | some y => simp only [hy] at h ⊢; rw [ih _ _ h]
 
 /-- So a program has one result, however much fuel it is given beyond what is
 enough. -/
