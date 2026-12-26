@@ -107,7 +107,7 @@ counted over the last 72):
 | 2 | 34% | 1/2 |
 
 So boxes over raw key columns are not enough for a search that is both exact and
-cheap. HorizonKV does not claim one: it loads a fixed number of blocks.
+cheap. HorizonKV uses the bound to rank blocks and loads a fixed number of them.
 
 For the first table the index took 2.2 MB in memory, for 35 MB on disk.
 
