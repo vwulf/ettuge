@@ -8,8 +8,8 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 43 |
-| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 27 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 46 |
+| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 28 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
 | **open** | not known to hold, or not stated yet | 6 |
 
@@ -159,6 +159,10 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | EGNN: turning and moving the input turns and moves the output | proved | [`run_equivariant`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Egnn.lean) |
 | Evoformer: the order of the residues does not matter | proved | [`run_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Evoformer.lean) |
 | TAMEV-Micro: the order of the options does not matter | proved | [`decide_reorder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Tamev.lean) |
+| LastKV: with one chunk it is the A1 decoder, bit for bit | proved | [`one_chunk`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean) |
+| LastKV: decoding from the last layer's cache is the chunked forward pass, bit for bit | proved | [`logits_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean), [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean) |
+| LastKV: after T tokens the cache holds C·⌊T/C⌋ + L·(T mod C) rows | proved | [`rows_prefill`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean) |
+| LastKV: gradients through the shared history agree with finite differences, and it trains | tested | [`lmproof-lastkv`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | Those models on real or random weights agree with their Python references | tested | [`lmproof-moe`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-mla`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-bert`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-vit`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-clip`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-mamba`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-deltanet`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-dit`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-fno`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-egnn`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-evoformer`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-tamev`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | On libtorch, XLA and tileproof the models (all but TAMEV-Micro) compute the same | tested | [`lmproof-torch-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-torch), [`lmproof-jax-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-jax), [`lmproof-tile-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-tile) |
 
