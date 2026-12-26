@@ -28,6 +28,7 @@ in Lean and checked, starting on CPU.
 | E(n)-equivariant graph network (Roadmap 6, A12): messages from features and squared distances, points moved along differences, virtual nodes (VN-EGNN), owkin's binding-site model | `LMProof.Egnn` | E(n) equivariance **proved** over any field for any orthogonal map and shift, for a VN-EGNN of any depth and any message, weight and update functions (`conv_equivariant`, `run_equivariant`); tested (`lmproof-egnn`): E(3) equivariance in Float to 2.5e-15, and owkin's trained VN-EGNN matches owkin's code float64 to 8.1e-15 |
 | Evoformer (Roadmap 6, A13), as ESMFold's folding trunk: residue attention with a pair bias, sequence to pair, triangle multiplicative updates (outgoing, incoming), triangle attention (starting, ending node), transitions | `LMProof.Evoformer` | independence of the residues' order **proved** over any commutative ring for any block of pointwise steps and sums over the residues (`sumL_perm`, `run_perm`); tested (`lmproof-evoformer`): ESMFold's first trunk block matches transformers float64 to 4.4e-15, and relabelling the residues reorders the output to 1.2e-15 |
 | TAMEV-Micro: a tiny decision model (pick one of a list of options for a context), MiniLM-L6 with a bilinear pointer head and per-K calibration | `LMProof.Tamev` | option order does not matter, **proved** over any commutative semiring (`decide_reorder`); tested (`lmproof-tamev`): TAMEV-Micro's WordPiece ids, pooled vectors, logits and calibrated probabilities match PyTorch float64 to 3e-15 on 5 decisions with 2 to 6 options, the same choices; reordered options to 2e-16 |
+| LastKV: past chunks read from the last layer's keys and values ([Cai et al. 2026](https://zefancai.com/en/blog/lastkv/)), the variant without the learned blend | `LMProof.LastKV`, `LMProof.LastKVExact` | **proved** on the code that runs, bit for bit: with one chunk it is the A1 decoder (`one_chunk`); decoding from the last layer's cache is the chunked forward pass (`prefill_logits`); after `T` tokens the cache holds `C·⌊T/C⌋ + L·(T mod C)` rows, A1's `L·T` (`rows_prefill`). Tested (`lmproof-lastkv`): gradients through the shared history vs finite differences, and a short training run |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -1215,4 +1216,66 @@ A decision takes about 5 s in Lean on one core (each of its texts is a
 separate encoder pass). The model's choices are its own: on the model card's
 own example (a Visa card rejected in Tokyo, four service queues) it picks
 `file_fraud_dispute` at 88%, and PyTorch and the ONNX export agree.
+
+## LastKV: one layer of cache for past chunks
+
+[LastKV](https://zefancai.com/en/blog/lastkv/) (Cai et al., "Last Layer KV
+Cache is All You Need", 2026; [code](https://github.com/Zefan-Cai/LastKV), MIT)
+changes only where attention looks for the past. The sequence is cut into chunks
+of `C` tokens. Inside a chunk every layer uses its own keys and values, causally,
+as A1 does; for earlier chunks every layer reads the keys and values that the
+**last** layer computed for them:
+
+```
+A[c, ℓ] = Attn(Q[c, ℓ], [K[<c, L]; K[c, ℓ]], [V[<c, L]; V[c, ℓ]])
+```
+
+`LMProof.LastKV` is the paper's `reusekv` variant without its blend (the paper
+also mixes chunk `c - 1`'s own keys with the last layer's through a learned gate
+per key/value head). So a LastKV model has exactly A1's parameters and
+checkpoints. Chunks run one after another on the tape, and the gradient of a later
+chunk's loss flows back through the shared keys and values into earlier chunks
+(`attentionPrefixRows` and its VJP, `cat`). `Cache.step` decodes one token,
+keeping the last layer's rows for finished chunks and every layer's for the
+current one.
+
+`LMProof.LastKVExact` proves three things about these definitions at `Float`, bit
+for bit, with no law of `Float` used (like `LMProof.CacheExact`, whose row lemmas
+it reuses):
+
+* `one_chunk`: when `C ≥ n`, `LastKV.logits` is `Model.logits`.
+* `prefill_logits`: the logits that `LastKV.prefill` gives after token `r` are
+  row `r` of `LastKV.logits` on the whole sequence, for any chunk size.
+* `rows_prefill`: after `T` tokens the cache holds `C·⌊T/C⌋ + L·(T mod C)` key
+  rows (and as many value rows). A1's holds `L·T`.
+
+`lake exe lmproof-lastkv` (no download, 6 s) checks one chunk against A1 and that
+with several chunks the first chunk's rows still equal A1's; every gradient
+against a five-point stencil with three chunks over 8 tokens (1.5e-11 of the
+largest entry; cutting the gradient into the history makes it 3.1, so the check
+sees it); decoding against the forward pass bit for bit for chunk sizes 1 to 16
+on GQA, MHA and tied MQA models; the cache's size for every `T`; and that 40
+training steps lower the held-out loss (5.77 → 4.82).
+
+`lake exe lmproof-lastkv --train 600` trains three 158k-parameter models (2
+layers, d 64) on the frozen `lean-stack-why.md` corpus with windows of 32 tokens,
+600 steps each, and prints the held-out loss for each quarter of the window:
+
+| Model | 0–7 | 8–15 | 16–23 | 24–31 | mean |
+|---|---|---|---|---|---|
+| A1 on the whole window | 4.27 | 4.35 | 4.08 | 4.22 | 4.23 |
+| LastKV, chunks of 8 | 4.16 | 4.26 | 3.95 | 4.04 | 4.10 |
+| A1 on 8 tokens at a time (no history) | 4.22 | 4.36 | 4.09 | 4.23 | 4.23 |
+| A1's trained weights run as LastKV | 4.27 | 4.56 | 4.23 | 4.49 | 4.39 |
+
+One run of each, on a corpus small enough that every model overfits (training
+loss about 2.5 to 2.8). It shows that LastKV trains and that the code is right;
+it says nothing about whether LastKV is better. Its first chunk is computed
+exactly as A1's is, yet its loss there is 0.11 lower too, so the differences are
+of the size that training noise makes; and A1 does no better than the model that
+sees only 8 tokens, so at this scale the longer context is not used. What it
+does show is the paper's point that LastKV has to be trained in: A1's weights run
+as LastKV lose 0.2 to 0.3 on every chunk after the first. A LastKV step took 1.13
+times as long as an A1 step (330 s against 293 s for 600 steps). The cache after
+32 tokens holds 32 rows per sequence instead of 64.
 

@@ -100,6 +100,9 @@ jobs:
       - name: Gated DeltaNet (A9), the chunked form against the recurrence
         run: .lake/build/bin/lmproof-deltanet
 
+      - name: LastKV (one chunk is A1, gradients through the history, decoding, cache size, training)
+        run: .lake/build/bin/lmproof-lastkv
+
       # A tar keeps the programs executable; upload-artifact drops the mode. They are
       # large (gzip took 98 seconds), so zstd compresses them, and the upload does not.
       - name: Pack the programs for the model checks
