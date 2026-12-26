@@ -161,6 +161,8 @@ theorem sched_steps [r : Remove Async es es₁] {R : Rules es₁} (A : Answers R
               exact next (.act hq ho (by rw [hq]; exact hb) hc hv)
             | miss u₁ h =>
               simp only [sched, hq, hb, ho, Bool.false_eq_true, ite_false, hc, hv]
-              exact next (.say _ hq ho hc hv)
+              cases A.ans w u₁ with
+              | none => exact ⟨s, .refl, nofun⟩
+              | some y => exact next (.say _ hq ho hc hv)
 
 end Ele.Trace

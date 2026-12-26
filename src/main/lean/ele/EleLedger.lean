@@ -45,7 +45,9 @@ claim "A timeout ends by its deadline, on the virtual clock and one fiber" prove
     Ele.Clock.timeout_by_deadline
 claim "A timeout as a race of fibers ends by its deadline, if the finalizers in it neither sleep nor fail" proved
     Ele.Trace.timeout_by_deadline Ele.Trace.timeout_by_deadline_chan
-claim "`collectAll` answers in order, or with its first failure" tested exe "ele-props/ele-props"
+claim "`collectAll` answers in order, or with its first failure, on every schedule" proved
+    Ele.Trace.EndsIn.collectAll Ele.Trace.EndsIn.replayed Ele.Trace.EndsIn.run Ele.Trace.EndsIn.run_chan
+claim "`collectAll` takes as long as its slowest child" tested exe "ele-props/ele-props"
 claim "A semaphore of *k* permits admits at most *k*, and loses none to an interruption, on every schedule" proved
     Ele.Trace.permits_kept Ele.Trace.permits_bound Ele.Trace.permits_back
 claim "Every run of the scheduler with channels (`Chan.run`) is one of the model's schedules, and comes to a stop" proved
@@ -149,8 +151,10 @@ result "Theorem 11.7" "Semaphores" proved
     Ele.Trace.permits_kept Ele.Trace.permits_bound Ele.Trace.permits_back
 result "Theorem 11.8" "Timeouts on the scheduler" proved
     Ele.Trace.timeout_by_deadline Ele.Trace.timeout_by_deadline_chan
-result "Proposition 11.9" "What the search finds replays" proved Ele.Trace.linearize_replays
-result "Proposition 11.10" "Pure handlers obey the rules" proved
+result "Theorem 11.9" "Collecting over whole runs" proved
+    Ele.Trace.EndsIn.collectAll Ele.Trace.EndsIn.replayed Ele.Trace.EndsIn.run Ele.Trace.EndsIn.run_chan
+result "Proposition 11.10" "What the search finds replays" proved Ele.Trace.linearize_replays
+result "Proposition 11.11" "Pure handlers obey the rules" proved
     Ele.Trace.memory_follows Ele.Trace.served_follows
 result "Theorem 12.1" "Chunking does not matter" proved
     Ele.Lines.feed_append Ele.Lines.feed_chunks Ele.Lines.feed_lossless Ele.Lines.feed_no_lf
