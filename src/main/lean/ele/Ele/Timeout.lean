@@ -25,6 +25,9 @@ nothing of `x` runs on behind the caller's back. The price is that an
 operation that never looks at its stop token (see `Ele.Interrupt`) delays the
 timeout until it is done.
 
+`Ele.Deadline` proves that a timeout ends by its deadline, for every program whose
+finalizers do not sleep.
+
 `Clock.viaAsync` performs `Clock` on the scheduler's own clock, so a program
 that sleeps, retries or measures time with `Clock` is tested under
 `Async.timeout` in virtual time, with no handler for `Clock` further out.
@@ -34,6 +37,15 @@ namespace Ele
 
 namespace Async
 variable {es es' : List Sig} {τ : Type}
+
+/-- Take the result that fiber `body` left in its slot. It has none if it was
+interrupted. -/
+def timeoutResult (ε : Type) [Member (Abort ε) es] [Member (Slots (Except ε τ)) es] (body : Nat) : Pending es (Option τ) := do
+  let slots ← Var.get (σ := List (Nat × Except ε τ))
+  Var.update (σ := List (Nat × Except ε τ)) (·.filter fun p => p.1 != body)
+  match slots.lookup body with
+  | some r => some <$> Abort.get r
+  | none => pure none
 
 /-- Run `x` with a time limit of `ms` milliseconds: `some` result if it
 finishes in time, `none` if it was interrupted. An `ε` failure of `x` within
@@ -50,11 +62,7 @@ def timeout (ε : Type) [Member Async es] [Remove (Abort ε) es es'] [Member (Sl
     interrupt [body]
   join [body]
   interrupt [timer]
-  let slots ← Var.get (σ := List (Nat × Except ε τ))
-  Var.update (σ := List (Nat × Except ε τ)) (·.filter fun p => p.1 != body)
-  match slots.lookup body with
-  | some r => some <$> Abort.get r
-  | none => pure none
+  timeoutResult ε body
 
 end Async
 

@@ -15,7 +15,8 @@ A `Semaphore` is a channel holding its free permits: `withPermit` takes one
 (waiting if there is none) and gives it back. Waiting is the channel's, so it
 works on the pure scheduler (`Chan.run`) and on real threads (`Chan.io`) with
 no new machinery. With `k` permits, at most `k` computations run inside
-`withPermit` at once.
+`withPermit` at once, and none is ever lost: `Ele.Permits` proves both for every
+schedule.
 
 ## Rate limiter
 
