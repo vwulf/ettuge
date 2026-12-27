@@ -311,9 +311,24 @@ a loss too: with two blocks a head, 17 where the full cache has 23.
 load a third to a half of the blocks.
 
 **More heads load more.** The heads of a layer choose different blocks, and a block has the
-rows of all heads. So the 1.7B model loads 8% where the small one loads 4%. If each head
-loaded only its own part of a block, two blocks and the ends would be 2% for any
-number of heads. That is not tried.
+rows of all heads. So the 1.7B model loads 8% where the small one loads 4%.
+
+**Loading each head's rows apart does not help.** With `+apart` the script stores a block in
+one part per key head, and a head sees only the parts that it, or a query head that shares
+its keys, picked. The share loaded falls, but so do the facts found (4-bit keys):
+
+| Blocks a head | 135M, whole | 135M, apart | 360M, whole | 360M, apart | 1.7B, whole | 1.7B, apart |
+|---|---|---|---|---|---|---|
+| 1 | 28, 9 (2.0%) | 27, 9 (1.6%) | 15, 4 (2.4%) | 12, 3 (1.5%) | 31, 15 (2.7%) | 21, 5 (1.3%) |
+| 2 | 32, 11 (3.9%) | 30, 10 (2.3%) | 27, 9 (4.7%) | 22, 5 (2.2%) | 32, 17 (7.6%) | 24, 9 (1.6%) |
+| 4 | 32, 11 (7.3%) | 32, 11 (3.8%) | 31, 12 (8.7%) | 26, 7 (3.6%) | 32, 21 (15.1%) | 27, 10 (2.4%) |
+| 8 | 32, 11 (13.3%) | 32, 11 (6.7%) | 32, 14 (17.8%) | 29, 10 (6.5%) | 32, 22 (29.1%) | 32, 11 (3.8%) |
+| 16 | | 32, 11 (12.2%) | | 32, 13 (12.3%) | | 32, 15 (6.9%) |
+
+For the same share loaded, whole blocks find about as many facts, and more of the reworded
+ones on the 1.7B model: 15 from 2.7%, where parts need 6.9%. So the blocks that other heads
+picked are of use to a head. Parts would also be many more and smaller reads. The store
+keeps whole blocks.
 
 These are base models of one family. `stream=`, the picker used for the whole text, was
 not run on the two larger ones. Revisions: 360M `f8027fd0eaee`, 1.7B `effd688a1292`.
@@ -321,7 +336,6 @@ not run on the two larger ones. Revisions: 360M `f8027fd0eaee`, 1.7B `effd688a12
 ## Not done
 
 * **A GPU path**, and timing beyond 1,024 tokens.
-* **Blocks for each head apart**, so that a head's choice loads only its own rows.
 * **An exact search from rounded keys.** `exactTop` still goes by the boxes. A rounded row
   gives a bound too, which may be tighter. That is not worked out here.
 * **Smaller boxes.** They are kept as 64-bit floats, so they take more memory than the

@@ -13,6 +13,11 @@ compared with the Lean one in the README.
 
 The text is read once with the full cache. Then all questions and pickers go through
 the model side by side, one token at a time, each with its own picks and its own rows.
+
+A picker's name may end in `+apart`: then a block is stored in one part per key head,
+and only the parts are loaded that the query heads of that key head picked. Without it,
+a block that one head picks is loaded whole and every head sees it. The count of blocks
+read counts parts as fractions of a block. The Lean package does not have this.
 """
 import json
 import math
@@ -96,16 +101,17 @@ class Model:
 
 
 class Picks:
-    """Which stored blocks each sequence loads at one layer, by the picker's name."""
+    """Which stored blocks each sequence loads at one layer, for each key head, by the picker's name."""
 
-    def __init__(self, names):
+    def __init__(self, names, kv):
+        self.kv = kv
         self.parts = [set(n.split("+")) for n in names]
 
     def flags(self, q, exact, coarse, lo, hi, stored):
         """q: sequences, heads, 1, head size. exact, coarse: each head's score of each row, sequences by heads
         by rows. lo, hi: boxes, sequences by heads by blocks by head size."""
         S, H = q.shape[:2]
-        out = torch.zeros(S, stored, dtype=torch.bool)
+        out = torch.zeros(S, self.kv, stored, dtype=torch.bool)
         if stored == 0:
             return out
         best = {}
@@ -120,8 +126,8 @@ class Picks:
             if "all" in parts:
                 out[s] = True
                 continue
-            out[s, 0] = True
-            out[s, -2:] = True
+            out[s, :, 0] = True
+            out[s, :, -2:] = True
             for p in parts:
                 if p[:3] in ("box", "mid", "row"):
                     n = int(p[3:])
@@ -133,7 +139,10 @@ class Picks:
                     else:
                         b = top("box", n, lambda: (hi @ q.clamp(min=0).transpose(-1, -2)
                                                    + lo @ q.clamp(max=0).transpose(-1, -2))[..., 0])
-                    out[s, b[s].flatten()] = True
+                    if "apart" in parts:
+                        out[s].scatter_(1, b[s].reshape(self.kv, -1), True)
+                    else:
+                        out[s, :, b[s].flatten()] = True
         return out
 
 
@@ -163,7 +172,7 @@ def main():
         steps = [len(t) - 1 for t in tokens]
 
         own = [[X[:, whole:].expand(S, -1, -1, -1) for X in kv] for kv in cache]
-        picks = Picks([n for n, _ in seqs])
+        picks = Picks([n for n, _ in seqs], m.kv)
         right, logp = [True] * S, [0.0] * S
         reads, offered, had = torch.zeros(S), torch.zeros(S), torch.zeros(S)
         for j in range(max(steps)):
@@ -186,14 +195,14 @@ def main():
                 lo, hi = boxes(oK[:, :, :filed])
                 lo, hi = (torch.cat([per(a).expand(S, -1, -1, -1), per(b)], 2) for a, b in ((sLo, lo), (sHi, hi)))
                 flags = picks.flags(q, exact, scores(sR, rounded(oK)), lo, hi, stored)
-                reads += flags.sum(-1) * live
+                reads += flags.sum((1, 2)) / m.kv * live
                 offered += stored * live
                 for s, (_, a) in enumerate(seqs):
                     if j == len(a["question"]) - 1:
-                        had[s] += flags[s, a["at"] // BLOCK]
+                        had[s] += flags[s, :, a["at"] // BLOCK].float().mean()
                 seen = torch.cat([flags.repeat_interleave(BLOCK, -1),
-                                  torch.ones(S, whole + oK.shape[2] - stored * BLOCK, dtype=torch.bool)], -1)
-                p = (exact / math.sqrt(m.hd)).masked_fill(~seen[:, None], -math.inf).softmax(-1)
+                                  torch.ones(S, m.kv, whole + oK.shape[2] - stored * BLOCK, dtype=torch.bool)], -1)
+                p = (exact / math.sqrt(m.hd)).masked_fill(~seen.repeat_interleave(r, 1), -math.inf).softmax(-1)
                 a = torch.einsum("shl,hld->shd", p[..., :whole], per(sV))
                 a += (p[:, :, None, whole:] @ per(oV))[:, :, 0]
                 x = m.finish(i, x, a[:, :, None])
@@ -206,7 +215,7 @@ def main():
                     logp[s] += float(logits[s, want])
         print(f"{file}: {len(ids)} tokens read in {read_s:.0f} s, {S} questions in {time.time() - t0:.0f} s")
         for s, (n, a) in enumerate(seqs):
-            print(f"RECALL {n} {a['wording']} {int(right[s])} {int(reads[s])} {int(offered[s])} "
+            print(f"RECALL {n} {a['wording']} {int(right[s])} {round(float(reads[s]))} {int(offered[s])} "
                   f"{float(had[s]) / m.layers:.6f} {a['at'] / len(ids):.6f} {logp[s]:.6f}", flush=True)
 
 
