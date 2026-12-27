@@ -188,7 +188,7 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | The bound holds and the search is right on `Float` | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | The checksum, the conversion of numbers, the decoder's inner loops and the index of rounded keys in C equal their Lean definitions | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
-| Speed with a GPU, and recall in a larger model and beyond 4,000 tokens | open | reads were timed with a wait in place of the model, and recall was measured on SmolLM2-135M with made-up facts |
+| Speed with a GPU, and recall in other models and beyond 4,000 tokens | open | reads were timed with a wait in place of the model, and recall was measured on SmolLM2 of up to 1.7B parameters, with made-up facts |
 
 ## The papers
 

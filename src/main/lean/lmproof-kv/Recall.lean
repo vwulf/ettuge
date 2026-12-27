@@ -23,6 +23,7 @@ ahead would give the same answers.
 | `block` | rows per block | 16 |
 | `stream` | read the text with this picker too, and ask with it alone | the full cache |
 | `pickers` | only these, separated by commas | all of them |
+| `text` | write the text, the questions and the answers to this file, as tokens, and stop (for `scripts/recall.py`) | |
 | `model` | folder of a Llama-shaped model | `../lmproof/.lake/smollm2` |
 
 `lmproof-kv-recall --sum FILE …` adds up the lines that runs printed.
@@ -247,6 +248,14 @@ def main (args : List String) : IO UInt32 := do
     let s := prose[next % prose.size]!
     ids := ids ++ (← enc (if ids.isEmpty then s else " " ++ s))
     next := next + 1
+  if let some file := opt "text" then
+    let mut asks : Array Lean.Json := #[]
+    for i in [0:facts.size] do
+      for (wording, q) in [("same", facts[i]!.same), ("other", facts[i]!.other)] do
+        asks := asks.push (.mkObj [("wording", .str wording), ("question", Lean.toJson (← enc ("\n\n" ++ q))),
+          ("answer", Lean.toJson (← enc (" " ++ answers[i]!))), ("at", Lean.toJson spans[i]!.2.2)])
+    IO.FS.writeFile file (Lean.Json.mkObj [("text", Lean.toJson ids), ("asks", .arr asks)]).compress
+    return 0
   let p := (Policy.perLayer c 32 block).rounded c
   let S := memStore (A := FloatArray) IO
   let stream := opt "stream"

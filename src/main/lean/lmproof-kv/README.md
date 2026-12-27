@@ -270,16 +270,58 @@ It also holds when the picker is used for the whole text, not only for the quest
 | boxes: best 8 by middle | 16 | 7 | 13% |
 | boxes: best two by bound and by middle | 8 | 2 | 6% |
 
-What this does not show: one small model, made-up facts, four overlapping stretches of
+What this does not show: one model (larger ones follow), made-up facts, four overlapping stretches of
 the same two essays, and differences of a few facts are within chance. The reworded
 questions are hard for this model even with its full cache. The 4-bit rows are the
 store's own index (`LMProofKv.Rounded`); 1 and 2 bits are simulated with rounded floats
 in `Recall.lean`. It saves reads, not arithmetic, since every query is still compared with
 every rounded key.
 
+### Larger models
+
+`scripts/recall.py` is the same test in PyTorch with 32-bit floats, for models that do not
+fit in memory as Lean's 64-bit ones. It takes its texts and questions from
+`lmproof-kv-recall SEED text=FILE`. It is also a check on the Lean side: for SmolLM2-135M,
+with nine pickers and all four texts, the two find the same number of facts. In every
+other respect the setting is the one above: 32 facts, about 4,000 tokens, the full cache
+for the text and the picker for the question. Each cell has the facts found when asked in
+the same words, those found when asked reworded, and the share of blocks loaded:
+
+| Picker | 135M (9 heads) | 360M (15 heads) | 1.7B (32 heads) |
+|---|---|---|---|
+| the full cache | 32, 11 | 32, 19 | 32, 23 |
+| ends alone | 1, 1 (1%) | 1, 2 (1%) | 2, 0 (1%) |
+| boxes: best two by bound and by middle | 10, 3 (6%) | 14, 4 (7%) | 20, 14 (13%) |
+| boxes: best 8 by middle | 16, 7 (13%) | 26, 11 (16%) | 27, 18 (27%) |
+| boxes: best 16 by middle | 24, 9 (23%) | 31, 12 (29%) | 32, 25 (45%) |
+| exact keys, best 2 | 32, 12 (4%) | 27, 8 (4%) | 32, 17 (7%) |
+| 4-bit keys, best 1 | 28, 9 (2%) | 15, 4 (2%) | 31, 15 (3%) |
+| 4-bit keys, best 2 (`topRow 2`) | 32, 11 (4%) | 27, 9 (5%) | 32, 17 (8%) |
+| 4-bit keys, best 4 | 32, 11 (7%) | 31, 12 (9%) | 32, 21 (15%) |
+| 4-bit keys, best 8 | 32, 11 (13%) | 32, 14 (18%) | 32, 22 (29%) |
+
+**4 bits are still enough.** They find as many facts as exact keys do, within two, on all
+three models.
+
+**Two blocks a head are not always.** The 360M model misses 5 of 32 with them, and needs
+four to eight. The larger models answer more of the reworded questions, so those now show
+a loss too: with two blocks a head, 17 where the full cache has 23.
+
+**Boxes need several times the reading for the same facts**, and catch up once they may
+load a third to a half of the blocks.
+
+**More heads load more.** The heads of a layer choose different blocks, and a block has the
+rows of all heads. So the 1.7B model loads 8% where the small one loads 4%. If each head
+loaded only its own part of a block, two blocks and the ends would be 2% for any
+number of heads. That is not tried.
+
+These are base models of one family. `stream=`, the picker used for the whole text, was
+not run on the two larger ones. Revisions: 360M `f8027fd0eaee`, 1.7B `effd688a1292`.
+
 ## Not done
 
 * **A GPU path**, and timing beyond 1,024 tokens.
+* **Blocks for each head apart**, so that a head's choice loads only its own rows.
 * **An exact search from rounded keys.** `exactTop` still goes by the boxes. A rounded row
   gives a bound too, which may be tighter. That is not worked out here.
 * **Smaller boxes.** They are kept as 64-bit floats, so they take more memory than the
