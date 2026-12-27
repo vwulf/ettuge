@@ -199,6 +199,8 @@ them and all their descendants, after their finalizers (see Interruption).
 `collectAll` keys each result by its fiber's
 id and joins only its own children, so it nests: λ-RLM's MAP runs as a tree
 of fibers, each node's `collectAll` inside its parent's.
+`Ele.Gather` proves for every schedule that no result is lost, taken twice or
+given to another caller (see Traces).
 Each runtime fiber has its own thread (`Task.Priority.dedicated`), so a
 blocking call (an HTTP transfer, a file read) does not starve the other
 fibers of Lean's worker pool.
@@ -587,6 +589,7 @@ and any schedule:
 | **Proved** | both for the scheduler with channels too (`Chan.run`), and why each fiber waits when a run is stuck (`Ele.ChanSched`) |
 | **Proved** | on every trace that replays, a semaphore of `k` permits has at most `k` fibers inside, and all `k` are free at the end (`Ele.Permits`) |
 | **Proved** | on both schedulers, a timeout ends by its deadline (`Ele.Deadline`) |
+| **Proved** | on every trace that replays, `collectAll` gives a result of each program, in order, or the failure of the first that failed, also nested, under timeouts and with permits (`Ele.Gather`) |
 | **Tested** | that real runs replay: random programs on real threads, for every change and in the soak (`ele-props`) |
 | **Tested** | the real `Chan`, `Files`, `Clock`, `Random`, `Var` and `Http` handlers against their rules, with semaphores, a rate limiter and retries on top; ten handlers broken on purpose must be caught |
 | **Trusted** | the recorder; that `linearize` keeps each operation between its marks; `IO.Ref`, tasks and stop tokens |
@@ -599,12 +602,41 @@ for any fuel, and however the other effects are performed, if that follows
 their rules.
 
 `traced_ends` says that some amount of fuel is enough for every program, and
-`traced_result` that more changes nothing. So a run stops in one of two ways:
-every fiber has ended, or every one that is left waits for another and none is
-asleep (`pass_none`), as when two fibers `join` each other. `turn` says that the
+`traced_result` that more changes nothing. So a run stops in one of three ways:
+every fiber has ended; or every one that is left waits for another and none is
+asleep (`pass_none`), as when two fibers `join` each other; or a typed failure
+that no fiber caught ended the run. `turn` says that the
 first fiber that can go on is next, after one step that passes over the blocked
 ones before it. The proof counts the work left as a multiset of programs: a step replaces one
 by smaller ones.
+
+**`collectAll` over whole runs.** `EndsIn τ P E x` says how `x` may end: in a value
+of which `P` holds, or in an `ε` failure of which `E` holds. There is a rule for each
+way to build a program (`EndsIn.bind`, `EndsIn.tryCatch`, `EndsIn.timeout`,
+`EndsIn.ensuring`, `EndsIn.withPermit` …), and the one for `collectAll` is its law:
+
+```lean
+theorem EndsIn.collectAll (hx : ∀ n (h : n < xs.length), EndsIn τ (P n) (E n) xs[n]) :
+    EndsIn τ (fun vs => vs.length = xs.length ∧ ∀ n (h : n < vs.length), P n vs[n])
+      (fun e => ∃ n, n < xs.length ∧ E n e ∧ ∀ m, m < n → ∃ v, P m v)
+      (Async.collectAll ε xs)
+```
+
+`EndsIn.run` and `EndsIn.run_chan` carry it to the results of `Async.run` and
+`Chan.run`. Since the rule asks the same of each `xs[n]` as it gives, calls nest: the
+example `count_run` counts the leaves of a tree of any depth and width, whose leaves
+share a semaphore. What a program must keep to: it does not interrupt a child of
+`collectAll` by the child's id, nor touch the slots by itself; a fiber or finalizer
+that it starts by itself handles its own `ε` failures; and all the calls in it share
+one failure type and one result type. The time that `collectAll` takes is still only
+tested.
+
+**A gap in the theorems, now closed.** Until Dec 26 2026 the theorems about
+whole runs (`traced_replays`, `chan_replays`, `timeout_by_deadline` …) asked for somebody
+who answers every operation (`Answers`), also a typed failure, which has no answer. So
+nobody could be an `Answers` for a row with `Abort` left in it, and for such programs
+the theorems were true but said nothing. A failure may now go without an answer; the run
+then stops as `failed`. Examples run such rows, so that the theorems are seen to apply.
 
 Building the replay turned up these bugs, all fixed (Dec 23 2026):
 
@@ -1055,6 +1087,7 @@ that the four leaves were in flight at once.
 | Trace | for every trace that replays, whatever the schedule: `finalizers_once`, `finalizers_inside_out`, `final_completes`, `interrupt_quiet`, `joined_ended`, `ended_children`, `ended_silent`, `sleep_long` (see Traces); `linearize_replays`: what the search finds is such a trace |
 | Scheduler, over whole runs | `traced_replays`: every run of `Async.run` is such a trace; `traced_finalizers_once`; `traced_ends`, `traced_result`: some fuel is enough, and more changes nothing; `turn`, `pass_none`: no fiber starves |
 | Semaphore, over whole runs | `permits_kept`: the free permits and those held add up to `k` at every moment of every trace; `permits_bound`: so at most `k` fibers are inside; `permits_back`: when all have ended, all `k` are free. The program uses the semaphore only through `withPermit` (`Keeps`), and makes it first |
+| `collectAll`, over whole runs | `EndsIn.collectAll`: as many values as programs, each one its program's, in order, or the failure of the first that failed; `EndsIn.replayed`, `EndsIn.run`, `EndsIn.run_chan`: for every trace that replays, and for both schedulers; `EndsIn.timeout`: a timeout gives a value of its program, or nothing |
 | Timeout, over whole runs | `timeout_by_deadline`, `timeout_by_deadline_chan`: for every `Stoppable x`, at most `ms` milliseconds pass until `Async.timeout ε ms x` returns |
 | Retry | `retry_attempts`: `retry` never asks for an attempt numbered above the schedule's limit, so it makes at most `limit + 1`; `retry_stop`: a permanent failure is not retried; `both_assoc`, `either_assoc`, `both_comm`: schedule composition |
 | Abort (fallbacks) | `orElse ε (fail e) y = y`; `orElse ε (pure a) y = pure a`; `fold f g (fail e) = pure (f e)`; `fold f g (pure a) = pure (g a)` |
@@ -1116,7 +1149,8 @@ that the four leaves were in flight at once.
 
 ### TBD
 
-- **More about schedules**: the law of `collectAll` over whole runs.
+- **More about schedules**: `collectAll` with slots of several types in one
+  program, how long it takes, and the rate limiter over whole runs.
 - **Live Spotify run of `ele-media`.** Needs `SPOTIFY_CLIENT_ID` and
   `SPOTIFY_CLIENT_SECRET`; a Personal-tier app needs its owner on Premium.
 
@@ -1127,7 +1161,8 @@ Done:
   proved to be one of its schedules (`Ele.TraceSched`), and to be fair
   (`Ele.Progress`); and so is the one with channels (`Ele.ChanSched`).
   Semaphores and timeouts are proved over whole runs (`Ele.Permits`,
-  `Ele.Deadline`; Dec 25 2026).
+  `Ele.Deadline`; Dec 25 2026), and so is `collectAll` (`Ele.Gather`;
+  Dec 26 2026).
 - ~~Timeouts that interrupt, finalizers, property tests and a soak~~
   (Dec 23 2026): `Async.timeout`, `Async.ensuring`, `ele-props` and the
   weekly `ele-soak.yml`.
