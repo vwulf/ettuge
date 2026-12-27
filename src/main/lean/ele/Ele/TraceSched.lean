@@ -29,10 +29,12 @@ variable {es es' : List Sig} {α : Type}
 
 /-! ## The trace of a scheduler's run -/
 
-/-- Someone who performs the other effects, in a way that the rules allow. -/
+/-- Someone who performs the other effects, in a way that the rules allow. `none` is an
+operation that gets no answer: a typed failure (`Abort`), which no answer could follow. The
+handler outside the scheduler then drops the rest of the run. -/
 structure Answers (R : Rules es') where
-  ans : R.World → (u : Union es') → R.World × Union.Ret es' u
-  ok  : ∀ w i u, R.step w i u u (ans w u).2 = some (ans w u)
+  ans : R.World → (u : Union es') → Option (R.World × Union.Ret es' u)
+  ok  : ∀ {w i u w' y}, ans w u = some (w', y) → R.step w i u u y = some (w', y)
 
 /-- What the front fiber `f` does when it closes. -/
 def closing (s : Sched es α) (f : Async.Fiber es α) : Event es' := match f.fins with
@@ -55,11 +57,21 @@ inductive Outcome (α : Type) where
   | done (r : Option α)
   /-- Every fiber left waits for another one, for ever. -/
   | stuck (r : Option α)
+  /-- An effect gave no answer, so a typed failure ended the whole run. -/
+  | failed
   | outOfFuel
 
 def Outcome.result : Outcome α → Option α
   | .done r | .stuck r => r
-  | .outOfFuel => none
+  | .failed | .outOfFuel => none
+
+/-- What the scheduler gives back, if no failure went past it. -/
+def Outcome.back : Outcome α → Option (Option α)
+  | .failed => none
+  | x => some x.result
+
+theorem result_of_back {x : Outcome α} {a : α} (h : x.back = some (some a)) : x.result = some a := by
+  cases x <;> cases h <;> rfl
 
 /-- `Async.step`, with the other effects performed by `A`, writing down what
 each fiber does. -/
@@ -86,21 +98,60 @@ def sched [r : Remove Async es es'] {R : Rules es'} (A : Answers R) : Nat → Sc
             let (tr, x) := sched A n (s.act f rest o fun x => k (cast h.symm x)).1 w
             (doing s f o ++ tr, x)
           | .miss u' h =>
-            let (w', y) := A.ans w u'
-            let (tr, x) := sched A n { s with queue := { f with comp := k (cast h.symm y) } :: rest } w'
-            (.other f.id u' y :: tr, x)
+            match A.ans w u' with
+            | none => ([], .failed)
+            | some (w', y) =>
+              let (tr, x) := sched A n { s with queue := { f with comp := k (cast h.symm y) } :: rest } w'
+              (.other f.id u' y :: tr, x)
 
-/-- Perform the effects of a program by `A`. -/
-def Answers.run {R : Rules es'} (A : Answers R) {β : Type} : R.World → Pending es' β → β
-  | _, .pure b => b
-  | w, .suspend u k => let (w', y) := A.ans w u; A.run w' (k y)
+/-- Perform the effects of a program by `A`: its result, or `none` if it failed. -/
+def Answers.run {R : Rules es'} (A : Answers R) {β : Type} : R.World → Pending es' β → Option β
+  | _, .pure b => some b
+  | w, .suspend u k => match A.ans w u with
+    | none => none
+    | some (w', y) => A.run w' (k y)
+
+/-- Nobody is needed where there is no other effect. -/
+def Answers.nil : Answers Rules.nil := ⟨fun _ u => (nomatch u), fun {_ _ u _ _} => nomatch u⟩
+
+/-- `f` performs the effect `e`, and `A` the others. -/
+def Answers.cons {e : Sig} {σ : Type} {s : σ} {rule : σ → (i : Nat) → (o o' : e.Op) → e.Ret o' → Option (σ × e.Ret o)} {R : Rules es'}
+    (f : σ → (o : e.Op) → Option (σ × e.Ret o)) (hf : ∀ {s i o s' y}, f s o = some (s', y) → rule s i o o y = some (s', y)) (A : Answers R) :
+    Answers (Rules.cons s rule R) where
+  ans
+    | (s, w), .inl o => (f s o).map fun (s, y) => ((s, w), y)
+    | (s, w), .inr u => (A.ans w u).map fun (w, y) => ((s, w), y)
+  ok := by
+    rintro ⟨s, w⟩ i (o | u) w' y h <;> simp only [Option.map_eq_some_iff] at h <;> obtain ⟨⟨s', y'⟩, h, h'⟩ := h <;> cases h'
+    · simp [Rules.cons, hf h]
+    · simp [Rules.cons, A.ok h]
+
+/-- State that all fibers share, as `Var.run` outside the scheduler keeps it. -/
+def Answers.var {σ : Type} [BEq σ] [ReflBEq σ] {s : σ} {R : Rules es'} : Answers R → Answers (Rules.cons s varRule R) :=
+  .cons (fun s o => match o with
+    | .get => some (s, s)
+    | .set s' => some (s', ())
+    | .update f => some (f s, ())
+    | .updateGet f => some (f s, f s))
+    fun {s i o s' y} h => by cases o <;> cases h <;> simp [varRule]
+
+/-- For the slots of `collectAll` and `timeout`. -/
+scoped instance {ε α : Type} [DecidableEq ε] [DecidableEq α] : DecidableEq (Except ε α)
+  | .ok a, .ok b => if h : a = b then .isTrue (h ▸ rfl) else .isFalse fun e => by cases e; exact h rfl
+  | .error a, .error b => if h : a = b then .isTrue (h ▸ rfl) else .isFalse fun e => by cases e; exact h rfl
+  | .ok _, .error _ | .error _, .ok _ => .isFalse nofun
+
+/-- A failure has no answer: it ends the run, as it does with `Abort.run` outside the
+scheduler. -/
+def Answers.abort {ε : Type} {R : Rules es'} : Answers R → Answers (Rules.cons () (e := Abort ε) (fun _ _ _ _ _ => none) R) :=
+  .cons (fun _ _ => none) nofun
 
 theorem over_pure [r : Remove Async es es'] {f : Async.Fiber es α} {a : α} (h : f.comp = .pure a) : f.over = true := by
   simp [Async.Fiber.over, Async.over, h]
 
 /-- **`sched` is the scheduler**: it ends as `Async.step` does. -/
 theorem sched_step [r : Remove Async es es'] {R : Rules es'} (A : Answers R) (n : Nat) :
-    ∀ (s : Sched es α) (w : R.World), A.run w (Async.step n s) = (sched A n s w).2.result := by
+    ∀ (s : Sched es α) (w : R.World), A.run w (Async.step n s) = (sched A n s w).2.back := by
   induction n with
   | zero => intro s w; cases hq : s.queue <;> simp only [Async.step, sched, hq] <;> rfl
   | succ n ih =>
@@ -124,7 +175,11 @@ theorem sched_step [r : Remove Async es es'] {R : Rules es'} (A : Answers R) (n 
             simp only
             cases hv : r.view u with
             | hit o h => exact ih _ _
-            | miss u' h => exact ih _ _
+            | miss u' h =>
+              simp only [Answers.run]
+              cases A.ans w u' with
+              | none => rfl
+              | some y => exact ih _ _
 
 /-! ## The simulation -/
 
@@ -150,7 +205,8 @@ structure Sim [Remove Async es es'] {W : Type} (s : Sched es α) (t : State es �
   live  : ∀ g ∈ s.queue, ∃ m, t.fibers g.id = some m ∧ Same s.now g m
   /-- A fiber that is not in the queue has ended. -/
   gone  : ∀ i m, t.fibers i = some m → m.clock ≤ s.now ∧ i < s.next ∧ (m.ended = true ∨ ∃ g ∈ s.queue, g.id = i)
-  main  : ∃ m, t.fibers 0 = some m ∧ (m.ended = true → s.res = match m.comp with | .pure a => some a | _ => none)
+  main  : ∃ m, t.fibers 0 = some m ∧ (m.ended = true → s.res = match m.comp with | .pure a => some a | _ => none) ∧
+    (s.res ≠ none → m.ended = true)
 
 theorem Same.later [Remove Async es es'] {now now' : Nat} {g : Async.Fiber es α} {m : Fiber es α} (h : Same now g m)
     (hn : now ≤ now') : Same now' g m :=
@@ -209,10 +265,12 @@ theorem Sim.update [Remove Async es es'] {W W' : Type} {s : Sched es α} {t : St
       · exact absurd hge.symm he
       · exact List.mem_cons_of_mem _ hg
   main := by
-    obtain ⟨m, h1, h2⟩ := h.main
+    obtain ⟨m, h1, h2, h3⟩ := h.main
     by_cases he : 0 = f.id
-    · exact ⟨m', by simp [← he], fun hc => by rw [hs.live] at hc; cases hc⟩
-    · exact ⟨m, by simpa [he] using h1, h2⟩
+    · obtain ⟨m₀, h4, h5⟩ := h.live f (by rw [hq]; exact List.mem_cons_self)
+      rw [← he, h1] at h4; cases h4
+      exact ⟨m', by simp [← he], (fun hc => by rw [hs.live] at hc; cases hc), fun hc => by rw [h5.live] at h3; cases h3 hc⟩
+    · exact ⟨m, by simpa [he] using h1, h2, h3⟩
 
 /-- A fiber starts, under the next id. -/
 theorem Sim.add [Remove Async es es'] {W : Type} {s : Sched es α} {t : State es α W} (h : Sim s t) {c : Async.Fiber es α}
@@ -243,9 +301,9 @@ theorem Sim.add [Remove Async es es'] {W : Type} {s : Sched es α} {t : State es
     · simp only [he, ite_false] at hm
       obtain ⟨h1, h2, h3⟩ := h.gone i m' hm
       exact ⟨h1, Nat.lt_succ_of_lt h2, h3.imp_right fun ⟨g, hg, hge⟩ => ⟨g, List.mem_cons_of_mem _ hg, hge⟩⟩
-  · obtain ⟨m, h1, h2⟩ := h.main
+  · obtain ⟨m, h1, h2, h3⟩ := h.main
     have : (0 : Nat) ≠ s.next := fun he => by rw [he, hf] at h1; cases h1
-    exact ⟨m, by simpa [this] using h1, h2⟩
+    exact ⟨m, by simpa [this] using h1, h2, h3⟩
 
 /-- One fiber ends. -/
 theorem Sim.leave [Remove Async es es'] {W : Type} {s : Sched es α} {t : State es α W} (h : Sim s t)
@@ -273,10 +331,10 @@ theorem Sim.leave [Remove Async es es'] {W : Type} {s : Sched es α} {t : State 
       rcases List.mem_cons.1 hg with rfl | hg
       · exact absurd hge.symm he
       · exact hg
-  · obtain ⟨m', h1, h3⟩ := h.main
+  · obtain ⟨m', h1, h3, h4⟩ := h.main
     by_cases he : 0 = f.id
-    · exact ⟨_, by simp [← he]; rfl, fun _ => by simp [← he, h2.comp]⟩
-    · exact ⟨m', by simpa [he] using h1, by simpa [Ne.symm he] using h3⟩
+    · exact ⟨_, by simp [← he]; rfl, (fun _ => by simp [← he, h2.comp]), fun _ => rfl⟩
+    · exact ⟨m', by simpa [he] using h1, by simpa [Ne.symm he] using h3, by simpa [Ne.symm he] using h4⟩
 
 /-- What waits for nobody in the scheduler does not in the model. -/
 theorem Sim.settled [Remove Async es es'] {W : Type} {s : Sched es α} {t : State es α W} (h : Sim s t) {i : Nat}
@@ -355,9 +413,9 @@ theorem Sim.interrupt [Remove Async es es'] {W : Type} {s : Sched es α} {t : St
     rcases h3 with h3 | ⟨g, hg, rfl⟩
     · left; split <;> simp [hk, h3]
     · exact .inr ⟨_, List.mem_map_of_mem hg, hid g⟩
-  · obtain ⟨m, h1, h2⟩ := h.main
+  · obtain ⟨m, h1, h2, h3⟩ := h.main
     have hk := mk m (if 0 = i then .halted else .asked)
-    refine ⟨_, by simp only [State.stopping, h1, Option.map_some]; rfl, fun he => ?_⟩
+    refine ⟨_, by simp only [State.stopping, h1, Option.map_some]; rfl, fun he => ?_, fun hr => by have := h3 hr; split <;> simp [hk, this]⟩
     have he' : m.ended = true := by split at he <;> simp_all
     have hc : (if (descendants t.tree ids).contains 0 then m.mark (if 0 = i then .halted else .asked) else m).comp = m.comp := by
       split <;> simp [hk]
@@ -688,10 +746,10 @@ theorem Sim.perform [r : Remove Async es es'] {R : Rules es'} {s : Sched es α} 
 theorem Sim.other [r : Remove Async es es'] {R : Rules es'} (A : Answers R) {s : Sched es α} {t : State es α R.World} (h : Sim s t)
     {f : Async.Fiber es α} {rest : List (Async.Fiber es α)} (hq : s.queue = f :: rest) (ho : f.over = false)
     {u : Union es} {k : Union.Ret es u → Pending es α} {u' : Union es'} {hr : Union.Ret es u = Union.Ret es' u'}
-    (hc : f.comp = .suspend u k) (hv : r.view u = .miss u' hr) :
-    ∃ t', step R t (.other f.id u' (A.ans t.world u').2) = some t' ∧
-      Sim { s with queue := { f with comp := k (cast hr.symm (A.ans t.world u').2) } :: rest } t' ∧ t'.world = (A.ans t.world u').1 :=
-  h.perform hq ho hc hv (A.ok _ _ _)
+    (hc : f.comp = .suspend u k) (hv : r.view u = .miss u' hr) {w : R.World} {y : Union.Ret es' u'} (ha : A.ans t.world u' = some (w, y)) :
+    ∃ t', step R t (.other f.id u' y) = some t' ∧
+      Sim { s with queue := { f with comp := k (cast hr.symm y) } :: rest } t' ∧ t'.world = w :=
+  h.perform hq ho hc hv (A.ok ha)
 
 /-! ## A whole run -/
 
@@ -706,8 +764,9 @@ theorem run_trans [Remove Async es es'] {R : Rules es'} (tr tr' : List (Event es
     exact ih h2
 
 /-- What is true of the model's state `t` when a run of the scheduler stops. -/
-def Outcome.fits {W : Type} (t : State es α W) : Outcome α → Prop
+def Outcome.fits [Remove Async es es'] {W : Type} (t : State es α W) : Outcome α → Prop
   | .done x => t.complete = true ∧ t.result = x
+  | .stuck x => ∃ s, Sim s t ∧ s.result = x
   | _ => True
 
 /-- When the queue is empty, every fiber of the model has ended. -/
@@ -723,7 +782,7 @@ theorem Sim.done [Remove Async es es'] {W : Type} {s : Sched es α} {t : State e
     split
     · next m hm => exact all n m hm
     · rfl
-  · obtain ⟨m, h1, h2⟩ := h.main
+  · obtain ⟨m, h1, h2, h3⟩ := h.main
     rw [h2 (all 0 m h1)]
     unfold State.result
     rw [h1]
@@ -748,7 +807,7 @@ theorem Sim.run [r : Remove Async es es'] {R : Rules es'} (A : Answers R) (n : N
       by_cases hb : f.blocked s.now (f :: rest) = true
       · simp only [hb, ite_true]
         cases hp : s.pass [] with
-        | none => exact ⟨t, rfl, trivial⟩
+        | none => exact ⟨t, rfl, s, h, rfl⟩
         | some s' =>
           refine ih (s := s') ?_
           unfold Async.Sched.pass Async.Sched.passAmong at hp
@@ -785,10 +844,14 @@ theorem Sim.run [r : Remove Async es es'] {R : Rules es'} (A : Answers R) (n : N
               rw [h3] at h4 h5
               exact ⟨t', (run_trans _ _ h1).trans h4, h5⟩
             | miss u' hr =>
-              obtain ⟨t₁, h1, h2, h3⟩ := h.other A hq ho hc hv
-              obtain ⟨t', h4, h5⟩ := ih h2
-              rw [h3] at h4 h5
-              exact ⟨t', by simp only [Trace.run, h1]; exact h4, h5⟩
+              simp only
+              cases ha : A.ans t.world u' with
+              | none => exact ⟨t, rfl, trivial⟩
+              | some y =>
+                obtain ⟨t₁, h1, h2, h3⟩ := h.other A hq ho hc hv ha
+                obtain ⟨t', h4, h5⟩ := ih h2
+                rw [h3] at h4 h5
+                exact ⟨t', by simp only [Trace.run, h1]; exact h4, h5⟩
 
 theorem sim_start [Remove Async es es'] (R : Rules es') (x : Pending es α) :
     Sim { queue := [{ id := 0, parent := 0, under := 0, comp := x }] } (start R x) where
@@ -802,7 +865,7 @@ theorem sim_start [Remove Async es es'] (R : Rules es') (x : Pending es α) :
     split at hm
     · next hi => cases hm; subst hi; exact ⟨Nat.le_refl _, Nat.zero_lt_one, .inr ⟨_, List.mem_singleton_self _, rfl⟩⟩
     · cases hm
-  main := ⟨_, rfl, fun hc => nomatch hc⟩
+  main := ⟨_, rfl, (fun hc => nomatch hc), fun hc => absurd rfl hc⟩
 
 /-- `Async.run`, with the other effects performed by `A`: what each fiber did,
 and how the run stopped. -/
@@ -811,7 +874,7 @@ def traced [Remove Async es es'] {R : Rules es'} (A : Answers R) (fuel : Nat) (x
 
 /-- `traced` is `Async.run`. -/
 theorem traced_run [Remove Async es es'] {R : Rules es'} (A : Answers R) (n : Nat) (x : Pending es α) :
-    A.run R.init (Async.run n x) = (traced A n x).2.result := sched_step A n _ _
+    A.run R.init (Async.run n x) = (traced A n x).2.back := sched_step A n _ _
 
 /-- **The pure scheduler is one of the schedules that the model allows.** For
 every program, any fuel, and other effects performed by anything that follows

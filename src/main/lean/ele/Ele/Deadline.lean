@@ -1332,8 +1332,9 @@ it does, any fuel, and other effects performed by anything that follows their ru
 `Async.run` gives a result, no more than `ms` milliseconds passed between the start and
 the return of the timeout. -/
 theorem timeout_by_deadline (hx : Stoppable (es₁ := es₁) x) {R : Rules es₁} (A : Answers R) (n : Nat) {r : Option τ} {d : Nat}
-    (h : A.run R.init (Async.run n (timed ε ms x)) = some (r, d)) : d ≤ ms := by
+    (h : A.run R.init (Async.run n (timed ε ms x)) = some (some (r, d))) : d ≤ ms := by
   rw [traced_run] at h
+  replace h := result_of_back h
   obtain ⟨s, h1, h2⟩ := sched_steps (es := es) (es₁ := es₁) A n _ R.init
   exact (timed_course (es₁ := es₁) (ε := ε) hx h1).gives (h2 _ h)
 
@@ -1341,8 +1342,9 @@ theorem timeout_by_deadline (hx : Stoppable (es₁ := es₁) x) {R : Rules es₁
 send or to receive. -/
 theorem timeout_by_deadline_chan {κ : Type} [BEq κ] [ReflBEq κ] {es₂ : List Sig} [Remove (Chan κ) es₁ es₂] (hx : Stoppable (es₁ := es₁) x)
     {R : Rules es₂} (A : Answers R) (n : Nat) {r : Option τ} {d : Nat}
-    (h : A.run R.init (Chan.run κ n (timed ε ms x)) = some (r, d)) : d ≤ ms := by
+    (h : A.run R.init (Chan.run κ n (timed ε ms x)) = some (some (r, d))) : d ≤ ms := by
   rw [chan_run] at h
+  replace h := result_of_back h
   obtain ⟨s, h1, h2⟩ := chan_steps (es₁ := es₁) (τ := κ) A n (timed ε ms x)
   exact (timed_course (es₁ := es₁) (ε := ε) hx h1).gives (h2 _ h)
 
@@ -1366,8 +1368,19 @@ theorem job_stoppable (s : Semaphore) (d e : Nat) : Stoppable (es₁ := Rest) (j
   Mild.bind (Mild.fork (Mild.sleep d)) fun _ => Mild.withPermit (Mild.sleep e)
 
 theorem job_by_deadline (s : Semaphore) (d e n : Nat) {R : Rules [Slots (Except String Unit), Abort String]} (A : Answers R)
-    {r : Option Unit} {t : Nat} (h : A.run R.init (Chan.run Unit n (timed String 50 (job s d e))) = some (r, t)) : t ≤ 50 :=
+    {r : Option Unit} {t : Nat} (h : A.run R.init (Chan.run Unit n (timed String 50 (job s d e))) = some (some (r, t))) : t ≤ 50 :=
   timeout_by_deadline_chan (es₁ := Rest) (job_stoppable s d e) A n h
+
+/-! There is somebody who performs the effects so, and such runs do give results. -/
+
+def rules : Rules [Slots (Except String Unit), Abort String] := .cons [] varRule (.cons () (fun _ _ _ _ _ => none) .nil)
+
+def answers : Answers rules := .var (.abort .nil)
+
+#guard answers.run rules.init (Chan.run Unit 100 (timed String 50 (es := Row) (es₁ := Rest) (Async.sleep 80))) == some (some (none, 50))
+#guard answers.run rules.init (Chan.run Unit 100 (timed String 50 (es := Row) (es₁ := Rest) (Async.sleep 20))) == some (some (some (), 20))
+-- A failure that nobody catches ends the run, and there is no result to speak of.
+#guard answers.run rules.init (Chan.run Unit 100 (timed String 50 (es := Row) (es₁ := Rest) (Abort.fail "no" : Pending Row Unit))) == none
 
 end DeadlineExample
 
