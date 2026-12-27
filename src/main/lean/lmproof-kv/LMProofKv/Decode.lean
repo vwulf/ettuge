@@ -1,4 +1,5 @@
 import LMProofKv.Index
+import LMProofKv.Fast
 
 /-!
 # Decoding with finished chunks in a store
@@ -12,7 +13,8 @@ boxes join the index, and the open rows are dropped.
 At each layer the query must exist before its blocks can be chosen, so the loop
 goes layer by layer: compute the queries, let the picker load blocks of the stream
 that `Policy.reads` names, and attend over those rows and the open chunk's.
-Attention is lmproof's `attendRow`, given fewer rows; no kernel changes.
+Attention is lmproof's `attendRow`, given fewer rows. `LMProofKv.Fast` has it, and the
+other two functions that take most of the time, with C code to run in their place.
 
 `Policy.shared g` lets each run of `g` layers read what the run's last layer wrote.
 `g = 1` is the ordinary cache and `g = L` is LastKV. In between is untried here
@@ -25,7 +27,6 @@ for bit. Core Lean only.
 namespace LMProofKv
 
 open LMProof.Model
-open LMProof.Decode (appendRow attendRow)
 
 /-- Which layers' rows are kept for finished chunks, and which layer reads which. -/
 structure Policy where
@@ -120,7 +121,7 @@ def cut (w C B start : Nat) (tag : UInt64) (K V : FloatArray) : List (Block Floa
 
 /-- The rows of some blocks, one after another. -/
 def gather (f : Block FloatArray → FloatArray) (bs : List (Block FloatArray)) : FloatArray :=
-  bs.foldl (fun a b => appendRow a (f b)) .empty
+  bs.foldl (fun a b => Fast.appendRow a (f b)) .empty
 
 def rowsIn (bs : List (Block FloatArray)) : Nat := bs.foldl (fun n b => n + b.rows) 0
 
@@ -138,17 +139,17 @@ def layerStep (index : Array (Array (Entry FloatArray))) (pos : Nat)
   let tbl := ropeTablesFrom c.ropeTheta pos 1 c.headDim
   let rope := fun heads x => rotate tbl 1 1 1 heads c.headDim x
   let norm := fun p x => (rmsnormRows c.eps 1 d x (W p)).1
-  let proj := fun p o inp x => matNT 1 o inp x (W (.proj i p))
+  let proj := fun p o inp x => Fast.matNT 1 o inp x (W (.proj i p))
   let ((x, keys, values), last) := s
   let next := (i + p.ahead) % c.nLayers
   S.hint (p.reads next) (if p.ahead = 0 then [] else last[next]!)
   let h := norm (.attnNorm i) x
   let q := rope c.nHeads (proj .q c.qDim d h)
-  let K := appendRow keys[i]! (rope c.nKv (proj .k c.kvDim d h))
-  let V := appendRow values[i]! (proj .v c.kvDim d h)
+  let K := Fast.appendRow keys[i]! (rope c.nKv (proj .k c.kvDim d h))
+  let V := Fast.appendRow values[i]! (proj .v c.kvDim d h)
   let bs ← pick { layer := i, nh := c.nHeads, nkv := c.nKv, hd := c.headDim, q } index[p.reads i]! (S.reader (p.reads i))
-  let a := attendRow c.nHeads c.nKv c.headDim (rowsIn bs + (pos % p.chunk + 1)) q
-    (appendRow (gather (·.keys) bs) K) (appendRow (gather (·.values) bs) V)
+  let a := Fast.attendRow c.nHeads c.nKv c.headDim (rowsIn bs + (pos % p.chunk + 1)) q
+    (Fast.appendRow (gather (·.keys) bs) K) (Fast.appendRow (gather (·.values) bs) V)
   let x := ProofFormer.AD.addArr x (proj .o d c.qDim a)
   let h := norm (.mlpNorm i) x
   let g := swigluArr (proj .gate c.ffn d h) (proj .up c.ffn d h)
@@ -164,7 +165,7 @@ def push (s : Nat) (index : Array (Array (Entry FloatArray))) (bs : List (Block 
 def step (st : State) (token : Nat) : StateT σ m (FloatArray × State) := do
   let ((x, keys, values), last) ← (List.range c.nLayers).foldlM (layerStep c p S pick ps st.index st.len)
     ((embedRows c.dModel #[token] (ps[c.index .embed]!), st.keys, st.values), st.last)
-  let l := matNT 1 c.vocab c.dModel (rmsnormRows c.eps 1 c.dModel x (ps[c.index .finalNorm]!)).1 (ps[c.index .head]!)
+  let l := Fast.matNT 1 c.vocab c.dModel (rmsnormRows c.eps 1 c.dModel x (ps[c.index .finalNorm]!)).1 (ps[c.index .head]!)
   let len := st.len + 1
   let tag := tagNext st.tag token
   if len % p.chunk = 0 then

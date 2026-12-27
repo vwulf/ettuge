@@ -91,16 +91,19 @@ theorem empty_append (a : FloatArray) : appendRow .empty a = a := by
 theorem append_empty (a : FloatArray) : appendRow a .empty = a := by
   rw [appendRow_eq]; show FloatArray.mk (a.data ++ #[]) = a; simp
 
+theorem gather_eq (f : Block FloatArray → FloatArray) (bs : List (Block FloatArray)) :
+    gather f bs = bs.foldl (fun a b => appendRow a (f b)) .empty := rfl
+
 theorem gather_from (f : Block FloatArray → FloatArray) : ∀ (bs : List (Block FloatArray)) (a : FloatArray),
     bs.foldl (fun a b => appendRow a (f b)) a = appendRow a (gather f bs)
   | [], a => (append_empty a).symm
   | b :: bs, a => by
-    unfold gather
+    simp only [gather_eq]
     rw [List.foldl_cons, List.foldl_cons, gather_from f bs, gather_from f bs, empty_append, appendRow_assoc]
 
 theorem gather_append (f : Block FloatArray → FloatArray) (as bs : List (Block FloatArray)) :
     gather f (as ++ bs) = appendRow (gather f as) (gather f bs) := by
-  rw [gather, List.foldl_append, gather_from]; rfl
+  rw [gather_eq, List.foldl_append, gather_from]; rfl
 
 theorem rowsIn_from : ∀ (bs : List (Block FloatArray)) (n : Nat), bs.foldl (fun n b => n + b.rows) n = n + rowsIn bs
   | [], n => rfl
