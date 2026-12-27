@@ -26,7 +26,7 @@ import LMProof.HfTokenizer
 
 `--smol PICKER [tokens] [block] [trace]` runs SmolLM2-135M (`../lmproof/scripts/fetch-smollm2.sh`)
 over a page of text with one picker and prints its loss, what it read, and its most
-likely next tokens (to compare runs).
+likely next tokens (to compare runs). `--pick [blocks]` times choosing alone.
 -/
 
 open LMProof LMProof.Model LMProof.Check LMProofKv
@@ -153,10 +153,38 @@ def smol (name : String) (tokens block : Nat) (trace : Option System.FilePath) :
     IO.println s!"the picks are in {f}"
   return 0
 
+/-- How long choosing takes: 30 layers of 9 heads, as in SmolLM2-135M, with `n` blocks in
+each layer's index. -/
+def pick (n : Nat) : IO Unit := do
+  let (nh, nkv, hd, layers) := (9, 3, 64, 30)
+  let (bs, r) := randomBlocks n 16 (nkv * hd) ⟨5⟩
+  let mut r := r
+  let ix := (bs.map (entryOf (fun b => Rounded4.encode nkv hd b.rows b.keys) (nkv * hd))).toArray
+  let mut qs : Array FloatArray := #[]
+  for _ in [0:layers] do let (q, r') := drifting 1 (nh * hd) r; r := r'; qs := qs.push q
+  let time (name : String) (f : FloatArray → Nat) : IO Unit := do
+    let mut best := 0
+    let mut sum := 0
+    for i in [0:20] do
+      let t ← IO.monoNanosNow
+      for q in qs do sum := sum + f q
+      let t := (← IO.monoNanosNow) - t
+      if i == 0 || t < best then best := t
+    IO.println s!"{name}: {fmt (best.toFloat / 1e6)} ms per token ({sum})"
+  IO.println s!"{layers} layers, {n} blocks of 16 rows each, best of 20 runs:"
+  time "  rounding the query" fun q => (Rounded4.query nh hd q).size
+  time "  and comparing it with every row" fun q =>
+    let q := Rounded4.query nh hd q
+    ix.foldl (fun a e => a + (Rounded4.best nh nkv hd e.rows q e.extra).size) 0
+  for (name, c) in ([("topRow 2", .topRow 2), ("topMid 2", .topMid 2), ("topBox 2", .topBox 2)] :
+      List (String × Choice FloatArray)) do
+    time name fun q => ((c { nh, nkv, hd, q } ix).filter id).size
+
 def main (args : List String) : IO UInt32 := do
   if let "--smol" :: name :: rest := args then 
     return ← smol name ((rest[0]? >>= String.toNat?).getD 384) ((rest[1]? >>= String.toNat?).getD 16)
       (rest[2]?.map System.FilePath.mk)
+  if let "--pick" :: rest := args then pick ((rest[0]? >>= String.toNat?).getD 250); return 0
   IO.FS.createDirAll dir
   let mut failures := 0
   -- 1. The bound on Float.
@@ -345,6 +373,16 @@ def main (args : List String) : IO UInt32 := do
             off := max off ((((Rounded4.codeAt hd e o l).toFloat - 7.5) * d - K[i * hd + l]!).abs / d)
   IO.println s!"the index of rounded keys in C equals its definition: {sameIndex}; no entry is off by more than {fmt off} steps"
   if !(sameIndex && off < 0.50001) then failures := failures + 1
+  -- Choosing the largest in one pass is sorting and taking the first, also among equals.
+  let mut sameTop := true
+  for i in [0:60] do
+    let (X, r') := drifting 1 (i + 1) r; r := r'
+    let X := X.data.map fun x => (x * 3).round
+    let sorted := ((List.range X.size).map fun j => (j, X[j]!)).mergeSort fun a b => decide (b.2 ≤ a.2)
+    for n in [0, 1, 2, 5, 100] do
+      if (largest n X.size fun j _ => X[j]!).map (·.1) != (sorted.take n).map (·.1) then sameTop := false
+  IO.println s!"the largest in one pass are those that sorting gives: {sameTop}"
+  if !sameTop then failures := failures + 1
   -- 6. A pool and reading ahead change no answer, and the pool keeps its size.
   let mut same := true
   let mut bounded := true

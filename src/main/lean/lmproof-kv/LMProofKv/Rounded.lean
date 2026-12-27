@@ -100,7 +100,6 @@ def Choice.topRow (n : Nat) : Choice FloatArray := fun y ix =>
   let q := Rounded4.query y.nh y.hd y.q
   let best := ix.map fun e => Rounded4.best y.nh y.nkv y.hd e.rows q e.extra
   (List.range y.nh).foldl (init := Array.replicate ix.size false) fun out h =>
-    let order := ((List.range ix.size).map fun i => (i, best[i]![h]!)).mergeSort fun a b => decide (b.2 ≤ a.2)
-    (order.take n).foldl (fun out p => out.set! p.1 true) out
+    (largest n ix.size fun i _ => best[i]![h]!).foldl (fun out p => out.set! p.1 true) out
 
 end LMProofKv
