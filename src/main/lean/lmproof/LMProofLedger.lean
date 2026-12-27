@@ -12,6 +12,7 @@ import LMProof.EvalExact
 import LMProof.Evoformer
 import LMProof.Fno
 import LMProof.HfTokenizer
+import LMProof.LastKVExact
 import LMProof.Mamba
 import LMProof.Mla
 import LMProof.Moe
@@ -70,6 +71,12 @@ claim "Fourier neural operator: on band-limited functions, the spectral layer do
 claim "EGNN: turning and moving the input turns and moves the output" proved LMProof.Egnn.run_equivariant
 claim "Evoformer: the order of the residues does not matter" proved LMProof.Evoformer.run_perm
 claim "TAMEV-Micro: the order of the options does not matter" proved LMProof.Tamev.decide_reorder
+claim "LastKV: with one chunk it is the A1 decoder, bit for bit" proved LMProof.LastKVExact.one_chunk
+claim "LastKV: decoding from the last layer's cache is the chunked forward pass, bit for bit" proved
+    LMProof.LastKVExact.logits_eq LMProof.LastKVExact.prefill_logits
+claim "LastKV: after T tokens the cache holds C·⌊T/C⌋ + L·(T mod C) rows" proved LMProof.LastKVExact.rows_prefill
+claim "LastKV: gradients through the shared history agree with finite differences, and it trains" tested
+    exe "lmproof/lmproof-lastkv"
 claim "Those models on real or random weights agree with their Python references" tested
     exe "lmproof/lmproof-moe" exe "lmproof/lmproof-mla" exe "lmproof/lmproof-bert" exe "lmproof/lmproof-vit"
     exe "lmproof/lmproof-clip" exe "lmproof/lmproof-mamba" exe "lmproof/lmproof-deltanet"
