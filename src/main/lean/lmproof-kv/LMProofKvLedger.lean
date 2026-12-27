@@ -25,7 +25,7 @@ claim "A pool of any size, with any rule for what to keep, changes no answer and
 claim "The bound holds and the search is right on `Float`" tested exe "lmproof-kv/lmproof-kv-check"
 claim "The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk" tested
     exe "lmproof-kv/lmproof-kv-check"
-claim "The checksum and the conversion of numbers in C equal their Lean definitions" tested
+claim "The checksum, the conversion of numbers and the decoder's inner loops in C equal their Lean definitions" tested
     exe "lmproof-kv/lmproof-kv-check"
-claim "Speed with a GPU, and recall over long contexts" open
-    "reads were timed on a laptop's SSD and a cloud disk, over 1,024 tokens, with a wait in place of the model"
+claim "Speed with a GPU, and recall in a larger model and beyond 4,000 tokens" open
+    "reads were timed with a wait in place of the model, and recall was measured on SmolLM2-135M with made-up facts"
