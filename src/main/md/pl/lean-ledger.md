@@ -8,10 +8,10 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 47 |
-| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 28 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 52 |
+| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 30 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
-| **open** | not known to hold, or not stated yet | 6 |
+| **open** | not known to hold, or not stated yet | 7 |
 
 Where numbers appear, most proofs are about exact arithmetic, and that `Float` comes close is tested, never proved. A few hold on `Float` bit for bit, because the two programs they compare do the same operations in the same order. Their claims say so.
 
@@ -174,6 +174,19 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | The decoder's training gradient is the derivative of its loss, over the reals | proved | [`lossAndGrad_hasFDerivAt`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Decoder.lean), [`lossAndGrad_directional`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Decoder.lean) |
 | So is LoRA's, for the adapters on a frozen model | proved | [`lora_hasFDerivAt`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Lora.lean), [`targets_fits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Lora.lean) |
 | Every layer's backward map is the transpose of its derivative, over the reals | proved | [`matNT_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`embed_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`rmsnorm_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`rotate_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`attention_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`swiglu_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean), [`crossEntropy_adjoint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Vjp.lean) |
+
+## lmproof-kv, a KV cache on an SSD
+
+| Claim | Mark | By |
+|---|---|---|
+| With every block loaded, decoding from a lawful store is the ordinary KV cache, bit for bit | proved | [`prefill_perLayer`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`prefill_perLayer_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean) |
+| With every block loaded, it is LastKV, bit for bit | proved | [`prefill_lastKV`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`prefill_lastKV_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean) |
+| The index has the box of every stored block, for any policy and any picker that only reads | proved | [`prefill_index`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`choice_reads`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`exactTop_reads`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean) |
+| A box's bound is at least the score of every row in it, in any arithmetic that rounds monotonically | proved | [`score_le_bound`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean), [`orderedArith`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean) |
+| The exact search never leaves out one of a head's k best rows | proved | [`exactTop_sound`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean), [`exactTop_top`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean) |
+| The bound holds and the search is right on `Float` | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
+| The file behaves as a lawful store, and a cut or damaged file resumes at its last good chunk | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
+| Speed on a real SSD, and recall over long contexts | open | only correctness has been checked, on a CPU |
 
 ## The papers
 

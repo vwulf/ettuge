@@ -1,0 +1,66 @@
+name: lmproof-kv — a KV cache on an SSD, against the decoder in memory
+
+# Builds src/main/lean/lmproof-kv (its proofs and #guard checks run as it
+# compiles) and runs lmproof-kv-check on small models: the file store against
+# arrays and lmproof's decoders, the block search against a scan, and resuming
+# from cut and damaged files. No download. Core Lean and one small C file.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/lmproof-kv/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/lmproof/lakefile.lean"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/ledger/**"
+      - ".github/workflows/lmproof-kv-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/lmproof-kv/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/lmproof/lakefile.lean"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/ledger/**"
+      - ".github/workflows/lmproof-kv-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/main/lean/lmproof-kv
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/lmproof-kv
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Build (proofs, #guard checks)
+        run: lake build
+
+      # The build above checked the claims in LMProofKvLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean LMProofKvLedger > ../ledger/exported/LMProofKvLedger.json
+          git diff --exit-code ../ledger/exported/LMProofKvLedger.json
+
+      - name: The store, the pickers and resuming, on small models
+        run: .lake/build/bin/lmproof-kv-check

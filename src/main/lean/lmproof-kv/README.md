@@ -1,0 +1,129 @@
+# lmproof-kv: a KV cache on an SSD, in parts that can be swapped
+
+A decoder keeps every past token's keys and values, and that cache outgrows memory
+before anything else does. This package moves the finished part of it to a file and
+loads back only the blocks that a layer needs. The model, its kernels and its
+weights are [`lmproof`](../lmproof)'s, unchanged.
+
+It is meant for trying ideas, so each decision is an argument of the decoder:
+
+| Part | Choices so far | Where |
+|---|---|---|
+| **Policy**: which layers' rows are kept for finished chunks, and which layer reads them | `perLayer` (the ordinary cache), `lastKV` ([LastKV](https://zefancai.com/en/blog/lastkv/): one layer's rows for all), `shared g` (one per `g` layers) | `LMProofKv.Decode` |
+| **Picker**: which blocks to load for a query | `all`, `none`, `first n`, `recent n`, `topBox n`, `topMid n`, any of these joined with `or`; and `exactTop k`, which reads before it decides | `LMProofKv.Index` |
+| **Store**: where blocks are | `memStore` (arrays), `Disk.store` (a file) | `LMProofKv.Store`, `LMProofKv.Disk` |
+
+```lean
+-- LastKV, chunks of 32 tokens in blocks of 16 rows, on disk, loading the first
+-- block, the last two, and each head's best block by the middle of its box:
+let p := Policy.lastKV c 32 16
+let pick := (((Choice.first 1).or (.recent 2)).or (.topMid 1)).picker
+let disk ← Disk.create "session.kv" (Disk.layoutOf c p weights)
+let ((logits, state), disk) ← (prefill c p Disk.store pick weights tokens).run disk
+```
+
+The open chunk stays in memory for every layer. When it fills, its rows are cut into
+blocks and appended to the store. For each block the index keeps a **box**: the
+smallest and the largest value of every key column. From a box and a query comes an
+upper bound on the score of any row in the block. The index and the bound are
+[HorizonKV](https://github.com/ashhart/HKV)'s idea (MIT; no code copied). A layer's
+query has to exist before its blocks can be picked, so decoding goes layer by layer,
+and attention is lmproof's own `attendRow`, over fewer rows.
+
+## What is proved
+
+Core Lean, no axioms beyond its three.
+
+* **Loading every block is decoding in memory, bit for bit** (`prefill_perLayer`,
+  `prefill_lastKV`), for any store that returns what was appended, and any weights,
+  tokens, chunk and block size. With lmproof's theorems, the logits are then those of
+  the whole forward pass (`prefill_perLayer_logits`, `prefill_lastKV_logits`).
+* **A box's bound holds** (`score_le_bound`): no row of the block scores above it.
+* **`exactTop k` never drops a true top match** (`exactTop_sound`): a row in a block
+  that was not loaded is matched or beaten by `k` rows that were, for every head.
+* **The index is right** (`prefill_index`): after any prompt, with any policy and any
+  picker that only reads, it has the box of every stored block.
+
+The two theorems about scores need the order of numbers, and hold in any arithmetic
+that rounds monotonically: they use no associativity. IEEE arithmetic without NaNs is
+such an arithmetic, but Lean's `Float` is opaque, so for `Float` that step is an
+argument plus a test. It depends on adding the terms in the same order as the score
+does. The usual way to write the bound, positive part and negative part summed apart,
+fell below a score in 2,144 of 19,200 random `Float` blocks (by rounding only); the
+one here in none.
+
+What is *not* true is that a fixed number of blocks chosen by their bounds holds the
+best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
+
+## What is tested
+
+`lake exe lmproof-kv-check` (6 s, no download):
+
+| Check | Result |
+|---|---|
+| every block loaded, on disk and in arrays, against `Decode.prefill` and `LastKV.prefill`: 3 models, 3 seeds, 6 chunk and block sizes | equal, bit for bit |
+| `exactTop 1` and `exactTop 4` against a scan of all rows, 160 heads each | none missed; it read 76% and 91% of the blocks |
+| `topBox 2` on the same heads | 48 and 90 of 160 miss one of the best rows |
+| resuming: the file whole, cut at 60 places, and with one byte changed at 60 places | starts at the last good chunk; same logits, bit for bit |
+| a block damaged while the store is open | the read fails |
+| another prompt; another model | keeps the chunks they share; refused |
+
+## Pickers on a real model
+
+`lake exe lmproof-kv-check --smol PICKER 384` runs SmolLM2-135M (fetched by
+`../lmproof/scripts/fetch-smollm2.sh`) over the start of `lean-stack-why.md`, with
+the ordinary per-layer policy, chunks of 32 and blocks of 16. The loss is over the last
+256 tokens, and "agrees" is how often the most likely next token is the one that the
+full cache gives:
+
+| Picker | Blocks read | Loss | Agrees |
+|---|---|---|---|
+| all | 100% | 3.58 | 256 of 256 |
+| none (only the open chunk) | 0% | 4.73 | 131 |
+| ends: the first block and the last two | 20% | 3.86 | 206 |
+| the first block and the last eight | 59% | 3.75 | 233 |
+| ends, and each head's best block by its bound (`topBox 1`) | 25% | 3.78 | 216 |
+| ends, and each head's best by its middle (`topMid 1`) | 27% | 3.69 | 227 |
+| ends, and both | 30% | 3.66 | 233 |
+| ends, and `exactTop 1` | 100% | 3.58 | 256 |
+
+This is one page and a short context (at most 24 blocks per layer), so it shows that
+the parts work on a real model, not which picker is best. It says nothing about recall
+over long contexts. Two things
+stand out all the same.
+
+**Choosing by content beats taking the most recent.** "Ends, and both" reads half as many blocks as "the last eight" does, for a lower loss.
+
+**The exact guarantee prunes nothing here.** With blocks of 16, `exactTop 1` read
+every block: over 64 columns the box is so wide that no bound falls below the best
+score. Smaller blocks have tighter boxes and a larger index (a run of 200 tokens,
+counted over the last 72):
+
+| Rows per block | Blocks read by `exactTop 1` | Index in memory, against the file |
+|---|---|---|
+| 16 | 100% (the run above) | 1/16 |
+| 8 | 99% | 1/8 |
+| 4 | 86% | 1/4 |
+| 2 | 34% | 1/2 |
+
+So boxes over raw key columns are not enough for a search that is both exact and
+cheap. HorizonKV uses the bound to rank blocks and loads a fixed number of them.
+
+For the first table the index took 2.2 MB in memory, for 35 MB on disk.
+
+## Not done
+
+* **Speed.** Everything runs on one CPU core and reads one block at a time. The time
+  per token above is the model's own arithmetic. No number here says what an SSD does.
+* **A memory pool, asynchronous reads and a GPU path.** `Store` runs in `StateT`, so a
+  pool of loaded blocks can wrap another store without touching the decoder.
+* **Smaller blocks.** Rows are stored as 64-bit floats, exactly. HorizonKV stores
+  8-bit integers.
+* **The file as a lawful store** is tested, not proved, and macOS (`F_NOCACHE`,
+  `F_FULLFSYNC`) has not been run.
+
+## Files
+
+`c/kv_file.c` binds `pread`, `pwrite`, `fsync` and `ftruncate`, because Lean's file
+handles cannot seek. The format is described at the top of `LMProofKv/Disk.lean`: a
+header and fixed-size records with checksums, never rewritten, synced once per chunk.
