@@ -112,13 +112,15 @@ def chanSched [ra : Remove Async es es₁] [rc : Remove (Chan τ) es₁ es₂] {
               let (tr, x) := chanSched A n (s.act f rest o fun x => k (cast h₁.symm (cast h₂.symm x))) w
               (talking s f o ++ tr, x)
             | .miss u₂ h₂ =>
-              let (w', y) := A.ans w u₂
-              let (tr, x) := chanSched A n (s.queue ({ f with comp := k (cast h₁.symm (cast h₂.symm y)) } :: rest)) w'
-              (.other f.id u₁ (cast h₂.symm y) :: tr, x)
+              match A.ans w u₂ with
+              | none => ([], .failed)
+              | some (w', y) =>
+                let (tr, x) := chanSched A n (s.queue ({ f with comp := k (cast h₁.symm (cast h₂.symm y)) } :: rest)) w'
+                (.other f.id u₁ (cast h₂.symm y) :: tr, x)
 
 /-- **`chanSched` is the scheduler**: it ends as `Chan.step` does. -/
 theorem chanSched_step [ra : Remove Async es es₁] [rc : Remove (Chan τ) es₁ es₂] {R : Rules es₂} (A : Answers R) (n : Nat) :
-    ∀ (s : Chan.State es τ α) (w : R.World), A.run w (Chan.step n s) = (chanSched A n s w).2.result := by
+    ∀ (s : Chan.State es τ α) (w : R.World), A.run w (Chan.step n s) = (chanSched A n s w).2.back := by
   induction n with
   | zero => intro s w; cases hq : s.sched.queue <;> simp only [Chan.step, chanSched, hq] <;> first | rfl | (split <;> rfl)
   | succ n ih =>
@@ -144,7 +146,11 @@ theorem chanSched_step [ra : Remove Async es es₁] [rc : Remove (Chan τ) es₁
               simp only
               cases hv' : rc.view u₁ with
               | hit o h₂ => exact ih _ _
-              | miss u₂ h₂ => exact ih _ _
+              | miss u₂ h₂ =>
+                simp only [Answers.run]
+                cases A.ans w u₂ with
+                | none => rfl
+                | some y => exact ih _ _
 
 /-! ## Fibers put aside -/
 
@@ -634,15 +640,17 @@ theorem Fits.talk [BEq τ] [ReflBEq τ] [ra : Remove Async es es₁] [rc : Remov
   | recv c => exact h.recv hq hf
 
 theorem chans_other [BEq τ] [rc : Remove (Chan τ) es₁ es₂] {R : Rules es₂} (A : Answers R) (cs : List (List τ × Option Nat)) (w : R.World)
-    (i : Nat) {u₁ : Union es₁} {u₂ : Union es₂} {h₂ : Union.Ret es₁ u₁ = Union.Ret es₂ u₂} (hv : rc.view u₁ = .miss u₂ h₂) :
-    (Rules.chans τ R).step (cs, w) i u₁ u₁ (cast h₂.symm (A.ans w u₂).2) = some ((cs, (A.ans w u₂).1), cast h₂.symm (A.ans w u₂).2) := by
-  simp [Rules.chans, hv, A.ok]
+    (i : Nat) {u₁ : Union es₁} {u₂ : Union es₂} {h₂ : Union.Ret es₁ u₁ = Union.Ret es₂ u₂} (hv : rc.view u₁ = .miss u₂ h₂)
+    {w' : R.World} {y : Union.Ret es₂ u₂} (ha : A.ans w u₂ = some (w', y)) :
+    (Rules.chans τ R).step (cs, w) i u₁ u₁ (cast h₂.symm y) = some ((cs, w'), cast h₂.symm y) := by
+  simp [Rules.chans, hv, A.ok ha]
 
 /-- The first fiber can go on, and does. -/
 theorem Fits.advance [BEq τ] [ReflBEq τ] [ra : Remove Async es es₁] [rc : Remove (Chan τ) es₁ es₂] {R : Rules es₂} (A : Answers R)
     {s : Chan.State es τ α} {t : State es α (List (List τ × Option Nat) × R.World)} (h : Fits (es₁ := es₁) (es₂ := es₂) s t)
     {f : Async.Fiber es α} {rest : List (Async.Fiber es α)} (hq : s.sched.queue = f :: rest)
     (hb : f.blocked s.sched.now (s.sched.queue ++ s.parked) = false) :
+    (∀ n, chanSched (ra := ra) (rc := rc) A (n + 1) s t.world.2 = ([], .failed)) ∨
     ∃ tr s' w, Leads (es₁ := es₁) R s t tr s' w ∧ ∀ n, chanSched (ra := ra) (rc := rc) A (n + 1) s t.world.2 =
       (tr ++ (chanSched (ra := ra) (rc := rc) A n s' w).1, (chanSched (ra := ra) (rc := rc) A n s' w).2) := by
   have hq' : (whole s).queue = f :: (rest ++ s.parked) := by simp [whole, hq]
@@ -659,7 +667,7 @@ theorem Fits.advance [BEq τ] [ReflBEq τ] [ra : Remove Async es es₁] [rc : Re
     have ha := awake_close (whole s) f _ (hq' ▸ h.awake)
     have hm := Moves.close (es₁ := es₁) hq' ho hbusy
     rw [h4] at h2 hd ha hm
-    refine ⟨[closing s.sched f], { s with sched := s.sched.close f rest }, t.world.2,
+    refine .inr ⟨[closing s.sched f], { s with sched := s.sched.close f rest }, t.world.2,
       ⟨t₁, run_one h1, by rw [h3], ⟨h2.move h5.symm (Nat.le_refl _), by rw [h3]; exact h.bufs,
         ⟨h.waits.recvs, h.waits.sends, h.waits.losts, h.waits.room, h.waits.apart⟩, ha.perm h5.symm⟩, .inl (hd.perm (.refl _) (work_perm h5)),
         hm.steps.tail (.perm _ h5.symm)⟩, fun n => ?_⟩
@@ -690,7 +698,7 @@ theorem Fits.advance [BEq τ] [ReflBEq τ] [ra : Remove Async es es₁] [rc : Re
           unfold whole; rw [h6]
         have hw : Waits (es₁ := es₁) (es₂ := es₂) ({ s with sched := (s.sched.act f rest o fun x => k (cast hr.symm x)).1 } : Chan.State es τ α) :=
           ⟨h.waits.recvs, h.waits.sends, h.waits.losts, h.waits.room, h.waits.apart⟩
-        refine ⟨doing s.sched f o, ({ s with sched := (s.sched.act f rest o fun x => k (cast hr.symm x)).1 } : Chan.State es τ α).unpark
+        refine .inr ⟨doing s.sched f o, ({ s with sched := (s.sched.act f rest o fun x => k (cast hr.symm x)).1 } : Chan.State es τ α).unpark
           (s.sched.act f rest o fun x => k (cast hr.symm x)).2, t.world.2, ⟨t₁, ?_, by rw [h3], ⟨?_, ?_, hw.unpark _, ?_⟩, .inl ?_, ?_⟩, fun n => ?_⟩
         · exact h1
         · rw [e]; exact h2.move hp (Nat.le_refl _)
@@ -704,13 +712,16 @@ theorem Fits.advance [BEq τ] [ReflBEq τ] [ra : Remove Async es es₁] [rc : Re
         | hit o h₂ =>
           have hst : f.stopped = false := by simpa [Async.Fiber.over, Async.over, hc, hv] using ho
           have := h.talk hq (o := o) (k := fun x => k (cast h₁.symm (cast h₂.symm x))) ⟨u, k, u₁, h₁, h₂, hc, hv, hv', rfl, hst⟩
-          refine ⟨_, _, _, this, fun n => ?_⟩
+          refine .inr ⟨_, _, _, this, fun n => ?_⟩
           simp only [chanSched, hq, hb₁, ho, Bool.false_eq_true, ite_false, hc, hv, hv']
         | miss u₂ h₂ =>
-          obtain ⟨t₁, h1, h2, h3⟩ := h.sim.perform (R := Rules.chans τ R) hq' ho hc hv (chans_other A t.world.1 t.world.2 f.id hv')
-          have e : whole (s.queue ({ f with comp := k (cast h₁.symm (cast h₂.symm (A.ans t.world.2 u₂).2)) } :: rest)) =
-            { whole s with queue := { f with comp := k (cast h₁.symm (cast h₂.symm (A.ans t.world.2 u₂).2)) } :: (rest ++ s.parked) } := rfl
-          refine ⟨[_], s.queue ({ f with comp := k (cast h₁.symm (cast h₂.symm (A.ans t.world.2 u₂).2)) } :: rest), (A.ans t.world.2 u₂).1,
+          cases hy : A.ans t.world.2 u₂ with
+          | none => exact .inl fun n => by simp only [chanSched, hq, hb₁, ho, Bool.false_eq_true, ite_false, hc, hv, hv', hy]
+          | some y =>
+          obtain ⟨t₁, h1, h2, h3⟩ := h.sim.perform (R := Rules.chans τ R) hq' ho hc hv (chans_other A t.world.1 t.world.2 f.id hv' hy)
+          have e : whole (s.queue ({ f with comp := k (cast h₁.symm (cast h₂.symm y.2)) } :: rest)) =
+            { whole s with queue := { f with comp := k (cast h₁.symm (cast h₂.symm y.2)) } :: (rest ++ s.parked) } := rfl
+          refine .inr ⟨[_], s.queue ({ f with comp := k (cast h₁.symm (cast h₂.symm y.2)) } :: rest), y.1,
             ⟨t₁, run_one h1, by rw [h3], ⟨by rw [e]; exact h2, by rw [h3]; exact h.bufs,
               ⟨h.waits.recvs, h.waits.sends, h.waits.losts, h.waits.room, h.waits.apart⟩, ?_⟩, .inl ?_, (Moves.say _ hq' ho hc hv).steps⟩, fun n => ?_⟩
           · intro g hg
@@ -720,8 +731,8 @@ theorem Fits.advance [BEq τ] [ReflBEq τ] [ra : Remove Async es es₁] [rc : Re
             · exact ha f List.mem_cons_self
             · exact ha g (List.mem_cons_of_mem _ hg)
           · rw [e, hq']
-            exact dec_next (new := []) (f' := { f with comp := k (cast h₁.symm (cast h₂.symm (A.ans t.world.2 u₂).2)) }) hc _ rfl rfl (.refl _) (fun _ h => nomatch h)
-          · simp only [chanSched, hq, hb₁, ho, Bool.false_eq_true, ite_false, hc, hv, hv']
+            exact dec_next (new := []) (f' := { f with comp := k (cast h₁.symm (cast h₂.symm y.2)) }) hc _ rfl rfl (.refl _) (fun _ h => nomatch h)
+          · simp only [chanSched, hq, hb₁, ho, Bool.false_eq_true, ite_false, hc, hv, hv', hy]
             rfl
 
 /-- Passing over the blocked fibers changes nothing for the model. -/
@@ -773,7 +784,7 @@ def Outcome.fitsChan [Remove Async es es₁] [Remove (Chan τ) es₁ es₂] {W :
   | .done x => t.complete = true ∧ t.result = x
   | .stuck x => Fits (es₁ := es₁) (es₂ := es₂) s t ∧ s.sched.result = x ∧
       ∀ g ∈ s.sched.queue, g.wake = none ∧ g.waits (s.sched.queue ++ s.parked) = true
-  | .outOfFuel => True
+  | .failed | .outOfFuel => True
 
 theorem pass_none_among [Remove Async es es₁] {s : Sched es α} {P : List (Async.Fiber es α)} (h : s.pass P = none) :
     ∀ g ∈ s.queue, g.wake = none ∧ g.waits (s.queue ++ P) = true := by
@@ -826,7 +837,8 @@ theorem Fits.run [BEq τ] [ReflBEq τ] [ra : Remove Async es es₁] [rc : Remove
         | some x =>
           obtain ⟨s', t', h1, h2, h3, h4⟩ := ih (h.pass hp)
           exact ⟨s', t', h1, h2, (h.pass_steps hp).trans h3, h4⟩
-      · obtain ⟨tr, s', w, ⟨t₁, h1, h2, h3, -, h7⟩, h4⟩ := h.advance A hq (by simpa using hb)
+      · rcases h.advance A hq (by simpa using hb) with h4 | ⟨tr, s', w, ⟨t₁, h1, h2, h3, -, h7⟩, h4⟩
+        · rw [h4]; exact ⟨s, t, rfl, trivial, .refl, nofun⟩
         obtain ⟨s'', t', h5, h6, h8, h9⟩ := ih h3
         rw [h2] at h5 h6 h9
         rw [h4]
@@ -840,7 +852,7 @@ def chanTraced (τ : Type) [ra : Remove Async es es₁] [rc : Remove (Chan τ) e
 
 /-- `chanTraced` is `Chan.run`. -/
 theorem chan_run [Remove Async es es₁] [Remove (Chan τ) es₁ es₂] {R : Rules es₂} (A : Answers R) (n : Nat) (x : Pending es α) :
-    A.run R.init (Chan.run τ n x) = (chanTraced τ A n x).2.result := chanSched_step A n _ _
+    A.run R.init (Chan.run τ n x) = (chanTraced τ A n x).2.back := chanSched_step A n _ _
 
 theorem chan_start [BEq τ] [Remove Async es es₁] [Remove (Chan τ) es₁ es₂] (R : Rules es₂) (x : Pending es α) :
     Fits (es₁ := es₁) (es₂ := es₂) (τ := τ) { sched := { queue := [{ id := 0, parent := 0, under := 0, comp := x }] } }
@@ -923,7 +935,8 @@ theorem Fits.ends [BEq τ] [ReflBEq τ] [ra : Remove Async es es₁] [rc : Remov
         s₁.sched.queue.length = m → s₁.sched.queue = f :: rest → f.blocked s₁.sched.now (s₁.sched.queue ++ s₁.parked) = false →
         ∃ n, (chanSched (ra := ra) (rc := rc) A n s₁ t'.world.2).2 ≠ .outOfFuel := by
       intro s₁ f rest h hp hm hq hb
-      obtain ⟨tr, s₂, w, ⟨t₂, -, h2, h3, h4⟩, h5⟩ := h.advance A hq hb
+      rcases h.advance A hq hb with h5 | ⟨tr, s₂, w, ⟨t₂, -, h2, h3, h4⟩, h5⟩
+      · exact ⟨1, by rw [h5]; exact nofun⟩
       have : ∃ n, (chanSched (ra := ra) (rc := rc) A n s₂ t₂.world.2).2 ≠ .outOfFuel := by
         rcases h4 with h4 | ⟨h4, h6⟩
         · exact ih _ (h4.perm hp (.refl _)) h3 rfl
@@ -1028,10 +1041,15 @@ theorem chanSched_more [ra : Remove Async es es₁] [rc : Remove (Chan τ) es₁
               simp only [hv] at h ⊢
               cases hv' : rc.view u₁ with
               | hit o h₂ => simp only [hv'] at h ⊢; rw [ih _ _ h]
-              | miss u₂ h₂ => simp only [hv'] at h ⊢; rw [ih _ _ h]
+              | miss u₂ h₂ =>
+                simp only [hv'] at h ⊢
+                cases hy : A.ans w u₂ with
+                | none => rfl
+                | some y => simp only [hy] at h ⊢; rw [ih _ _ h]
 
 /-- For every program some amount of fuel is enough, and any more changes nothing. Then
-every fiber has ended, or the run is stuck, and `chan_stuck` says why. -/
+every fiber has ended, or the run is stuck, and `chan_stuck` says why, or a typed failure
+went past the scheduler and ended it. -/
 theorem chan_ends [BEq τ] [ReflBEq τ] [Remove Async es es₁] [Remove (Chan τ) es₁ es₂] {R : Rules es₂} (A : Answers R) (x : Pending es α) :
     ∃ n, (chanTraced (es₁ := es₁) τ A n x).2 ≠ .outOfFuel ∧ ∀ m, chanTraced (es₁ := es₁) τ A (n + m) x = chanTraced (es₁ := es₁) τ A n x := by
   obtain ⟨n, hn⟩ := (chan_start (es₁ := es₁) (τ := τ) R x).ends A
