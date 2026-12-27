@@ -809,7 +809,7 @@ PDF page = printed page. **Why it is here.** This release finishes what the [Dec
 
 **The claim.** Let A be an abelian variety of rank r over a number field K. Then Ш(A/K) is finite, L(A/K, s) vanishes at s = 1 to order exactly r, and
 
-L⁽ʳ⁾(A/K, 1) / r! = Ω · R · #Ш · ∏ cᵥ / (#A(K)_tors · #A^∨(K)_tors)
+L⁽ʳ⁾(A/K, 1) / r! = Ω · R · #Ш · ∏ cᵥ / (#A(K)\_tors · #A^∨(K)\_tors)
 
 (Theorem 1.1). Here Ω is the period, R the regulator (a determinant of heights of points), cᵥ the Tamagawa numbers, and A^∨ the dual variety. The rank paper matched only the order of vanishing, and only for elliptic curves over ℚ.
 
@@ -833,7 +833,7 @@ L⁽ʳ⁾(A/K, 1) / r! = Ω · R · #Ш · ∏ cᵥ / (#A(K)_tors · #A^∨(K)_t
 
 - **Reaching the center.** The arithmetic side gives only a limit "in planar density", which ignores small bad sets. A harmonicity theorem (elliptic paper, Theorem 1.4) shows that the function is harmonic on a punctured disk around the center, so that limit pins down its value there.
 - **Fixing the constant.** Comparing isogenous varieties leaves one unknown number for each type of simple variety. Paper IV realizes the Lie-algebra coordinates at all places by a single isomorphism, and the product formula then makes every such number zero (Theorem 1.3).
-- **Fixing the sign.** Determinants see only |L|. The main paper bounds smooth sums of Frobenius traces, each divided by its norm, by X^ε for norms near X. The Weil bound alone gives √X. That keeps L(A/K, s) nonzero for Re s > 1 and positive on the real axis, so the coefficient is positive.
+- **Fixing the sign.** Determinants see only the absolute value of L. The main paper bounds smooth sums of Frobenius traces, each divided by its norm, by X^ε for norms near X. The Weil bound alone gives √X. That keeps L(A/K, s) nonzero for Re s > 1 and positive on the real axis, so the coefficient is positive.
 
 *Terms:* planar density, harmonic representative, discrepancy δ, product formula, Frobenius cancellation (Theorem 1.3 of the main paper)  
 → Paper IV, pp. 2–7; main paper, pp. 1–5
