@@ -10,12 +10,16 @@ It is meant for trying ideas, so each decision is an argument of the decoder:
 | Part | Choices so far | Where |
 |---|---|---|
 | **Policy**: which layers' rows are kept for finished chunks, and which layer reads them | `perLayer` (the ordinary cache), `lastKV` ([LastKV](https://zefancai.com/en/blog/lastkv/): one layer's rows for all), `shared g` (one per `g` layers) | `LMProofKv.Decode` |
-| **Picker**: which blocks to load for a query | `all`, `none`, `first n`, `recent n`, `topBox n`, `topMid n`, any of these joined with `or`; and `exactTop k`, which reads before it decides | `LMProofKv.Index` |
+| **Index**: what stays in memory about each block | its box, always; and with `Policy.rounded`, its keys at 4 bits a number | `LMProofKv.Index`, `LMProofKv.Rounded` |
+| **Picker**: which blocks to load for a query | `all`, `none`, `first n`, `recent n`, `topBox n`, `topMid n`, `topRow n` (by the rounded keys), any of these joined with `or`; and `exactTop k`, which reads before it decides | `LMProofKv.Index`, `LMProofKv.Rounded` |
 | **Store**: where blocks are | `memStore` (arrays), `Disk.store` (a file) | `LMProofKv.Store`, `LMProofKv.Disk` |
 | **Pool**: which blocks stay in memory | `pooled cap keep S` around any store `S`; `keep` is `lru`, `lfu`, `fifo` or your own | `LMProofKv.Pool` |
 | **Reading ahead**: what is loaded before it is needed | `inflight` blocks at a time, on other threads; `ahead` layers early | `LMProofKv.Disk`, `Policy.ahead` |
 
 ```lean
+-- The ordinary cache, and each head's two blocks with the best row by 4-bit keys:
+let p := (Policy.perLayer c 32 16).rounded c
+let pick := (((Choice.first 1).or (.recent 2)).or (.topRow 2)).picker
 -- LastKV, chunks of 32 tokens in blocks of 16 rows, on disk, loading the first
 -- block, the last two, and each head's best block by the middle of its box:
 let p := Policy.lastKV c 32 16
@@ -54,8 +58,8 @@ Core Lean, no axioms beyond its three.
 * **`exactTop k` never drops a true top match** (`exactTop_sound`): a row in a block
   that was not loaded is matched or beaten by `k` rows that were, for every head.
 * **The index is right** (`prefill_index`): after any prompt, with any policy and any
-  picker that only reads, it has the box of every stored block.
-
+  picker that only reads, it has the box of every stored block, and its rounded keys if
+  the policy keeps them. That `topRow` picks *well* is measured, not proved.
 * **Where the blocks come from changes no answer** (`prefill_same`): two lawful stores,
   the same `Choice` or `exactTop`, and any two values of `ahead` give the same logits
   and the same state, bit for bit.
@@ -83,11 +87,12 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 | every block loaded, on disk and in arrays, against `Decode.prefill` and `LastKV.prefill`: 3 models, 3 seeds, 6 chunk and block sizes | equal, bit for bit |
 | `exactTop 1` and `exactTop 4` against a scan of all rows, 160 heads each | none missed; it read 76% and 91% of the blocks |
 | `topBox 2` on the same heads | 48 and 90 of 160 miss one of the best rows |
-| resuming: the file whole, cut at 60 places, and with one byte changed at 60 places | starts at the last good chunk; same logits, bit for bit |
+| resuming: the file whole, cut at 60 places, and with one byte changed at 60 places | starts at the last good chunk; same logits, bit for bit, with picks by box and by rounded keys |
 | a block damaged while the store is open | the read fails |
-| a pool of 0 to 100 blocks with each rule, 0 to 64 reads ahead, 0 to 3 layers early, 3 pickers, on disk: 450 runs | equal the store in memory, bit for bit |
+| a pool of 0 to 100 blocks with each rule, 0 to 64 reads ahead, 0 to 3 layers early, 4 pickers, on disk: 600 runs | equal the store in memory, bit for bit |
 | a damaged block that was read ahead | the read that asks for it fails |
 | the checksum, the conversion of numbers and the decoder's inner loops, which run as C | equal their Lean definitions, bit for bit |
+| rounding the keys and scoring them, which run as C, also with NaNs, infinities and too few bytes | equal their Lean definitions, bit for bit; no entry off by more than half a step |
 | another prompt; another model | keeps the chunks they share; refused |
 
 ## Pickers on a real model
@@ -107,6 +112,8 @@ full cache gives:
 | ends, and each head's best block by its bound (`topBox 1`) | 25% | 3.78 | 216 |
 | ends, and each head's best by its middle (`topMid 1`) | 27% | 3.69 | 227 |
 | ends, and both | 30% | 3.66 | 233 |
+| ends, and each head's best by 4-bit keys (`topRow 1`) | 24% | 3.72 | 221 |
+| ends, and `topRow 2` | 37% | 3.63 | 241 |
 | ends, and `exactTop 1` | 100% | 3.58 | 256 |
 
 This is one page and a short context (at most 24 blocks per layer), so it shows that
@@ -130,7 +137,10 @@ counted over the last 72):
 So boxes over raw key columns are not enough for a search that is both exact and
 cheap. HorizonKV uses the bound to rank blocks and loads a fixed number of them.
 
-For the first table the index took 2.2 MB in memory, for 35 MB on disk.
+For the first table the boxes took 2.2 MB in memory, for 35 MB on disk, and the 4-bit keys
+1.2 MB more. On this page they are no better than the boxes: the first table has "both"
+at 30% of the blocks between `topRow 1` and `topRow 2`, in loss as in reads. What they
+are better at is finding one particular row, see below.
 
 ## How long decoding waits for the disk
 
@@ -187,6 +197,24 @@ same share. The replay loads a block into memory and stops there: it does not co
 a GPU. With the file in the system's cache, the same reads one at a time add 4 ms a
 token on either machine: that is the checksum, the copying and the bookkeeping.
 
+**Picking by 4-bit keys costs a little more reading here.** The same replay of a run with
+`topRow 2` (`--smol ends+row2 1024`), next to "ends, and both", both on the cloud machine
+in a later session, one run each:
+
+| 20 ms model | Ends, and both | `topRow 2` |
+|---|---|---|
+| blocks a token | 186 | 216 |
+| picked for the last token too | 77% | 69% |
+| one block at a time | 37.9 ms | 41.1 ms |
+| side by side and two layers early | 26.8 | 31.0 |
+| and 512 blocks in memory | 22.4 | 24.3 |
+
+**The picking itself is not in these times.** For 4,000 tokens stored (250 blocks for each
+of 30 layers), `topRow 2` takes 21 ms a token on one core of that machine: 11 ms to compare
+the query with every rounded row, in C, and most of the rest to sort. By boxes, in Lean, it takes 38 ms.
+The scan grows with the length of the text, so for a fast model it is the next thing to
+make cheaper.
+
 ## Recall: which pickers find a hidden fact
 
 `lmproof-kv-recall SEED` hides eight made-up facts ("Captain Marlow was born in Lima.")
@@ -206,7 +234,7 @@ the last two, and all pickers below load those too.
 | boxes: best 8 by middle | 16 | 7 | 13% | 1/16 |
 | boxes: best 16 by middle | 24 | 9 | 23% | 1/16 |
 | **each head's two blocks with the best row** (reads everything to choose) | 32 | 12 | 4% | |
-| the same, keys rounded to 4 bits | 32 | 11 | 4% | 1/4 |
+| the same, keys rounded to 4 bits (`topRow 2`) | 32 | 11 | 4% | 1/4 |
 | the same, 2 bits | 26 | 8 | 7% | 1/8 |
 | the same, 1 bit | 7 | 4 | 7% | 1/16 |
 | ends and the fact's own blocks | 30 | 16 | 2% | |
@@ -220,8 +248,9 @@ are wide (it was not tested apart). Loading six times as many blocks still finds
 three facts in four.
 
 **Coarse copies of the keys choose well.** Keys rounded to 4 bits pick as well as exact
-ones. That index is four times as large as the boxes, and one of the same size, at 1
-bit, does no better than they do.
+ones. With its steps, that index is 28% of a cache of 8-bit numbers (36 bytes for each 64
+keys, and nothing for the values), over four times what boxes of 8-bit numbers would
+take. An index as small as those, at 1 bit, does no better than they do.
 
 It also holds when the picker is used for the whole text, not only for the question
 (`stream=PICKER`):
@@ -234,16 +263,18 @@ It also holds when the picker is used for the whole text, not only for the quest
 
 What this does not show: one small model, made-up facts, four overlapping stretches of
 the same two essays, and differences of a few facts are within chance. The reworded
-questions are hard for this model even with its full cache. The 4-bit index is
-simulated: `Recall.lean` rounds the keys and keeps them as floats, and it is not yet part
-of the store. It saves reads, not arithmetic, since every query is still compared with
+questions are hard for this model even with its full cache. The 4-bit rows are the
+store's own index (`LMProofKv.Rounded`); 1 and 2 bits are simulated with rounded floats
+in `Recall.lean`. It saves reads, not arithmetic, since every query is still compared with
 every rounded key.
 
 ## Not done
 
 * **A GPU path**, and timing beyond 1,024 tokens.
-* **An index of rounded keys**, built as blocks are filed, in place of the boxes or beside
-  them. `Entry` has only boxes, and the proofs about `exactTop` are about those.
+* **An exact search from rounded keys.** `exactTop` still goes by the boxes. A rounded row
+  gives a bound too, which may be tighter. That is not worked out here.
+* **Smaller boxes.** They are kept as 64-bit floats, so they take more memory than the
+  rounded keys do, and they stay when only the rounded keys are used.
 * **Guessing new picks**, for instance from the query of the layer before.
 * **Smaller blocks.** Rows are stored as 64-bit floats, exactly. HorizonKV stores
   8-bit integers.

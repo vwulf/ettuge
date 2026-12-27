@@ -42,6 +42,8 @@ structure Policy where
   /-- Fetch ahead: while layer `i` runs, hint the blocks that layer `i + ahead` picked
   last time. 0: no hints. -/
   ahead : Nat := 0
+  /-- What the index keeps of a block beside its box; nothing, or `Policy.rounded`. -/
+  extra : Block FloatArray → ByteArray := fun _ => .empty
 
 namespace Policy
 
@@ -81,7 +83,7 @@ end Policy
 
 /-- What decoding keeps in memory. -/
 structure State where
-  /-- For each stream, its blocks' boxes. -/
+  /-- For each stream, its blocks' entries. -/
   index : Array (Array (Entry FloatArray))
   /-- Each layer's keys and values for the open chunk. -/
   keys : Array FloatArray
@@ -105,10 +107,10 @@ def State.empty (c : Config) (p : Policy) : State where
   tag := tagSeed
   last := Array.replicate c.nLayers []
 
-/-- Floats held in memory: the boxes and the open chunk. -/
-def State.floats (st : State) : Nat :=
-  st.index.foldl (fun n es => es.foldl (fun n e => n + e.lo.size + e.hi.size) n) 0 +
-    st.keys.foldl (fun n a => n + a.size) 0 + st.values.foldl (fun n a => n + a.size) 0
+/-- Bytes held in memory: the index and the open chunk. -/
+def State.bytes (st : State) : Nat :=
+  st.index.foldl (fun n es => es.foldl (fun n e => n + 8 * (e.lo.size + e.hi.size) + e.extra.size) n) 0 +
+    8 * (st.keys.foldl (fun n a => n + a.size) 0 + st.values.foldl (fun n a => n + a.size) 0)
 
 /-- Entries `[i, j)`. -/
 def slice (X : FloatArray) (i j : Nat) : FloatArray := ⟨X.data.extract i j⟩
@@ -159,7 +161,7 @@ def layerStep (index : Array (Array (Entry FloatArray))) (pos : Nat)
 /-- Append blocks to stream `s`, and their boxes to its index. -/
 def push (s : Nat) (index : Array (Array (Entry FloatArray))) (bs : List (Block FloatArray)) :
     StateT σ m (Array (Array (Entry FloatArray))) :=
-  bs.foldlM (fun ix b => do S.append s b; return ix.modify s (·.push (entryOf c.kvDim b))) index
+  bs.foldlM (fun ix b => do S.append s b; return ix.modify s (·.push (entryOf p.extra c.kvDim b))) index
 
 /-- Feed one token: the logits for the next one, and the state. -/
 def step (st : State) (token : Nat) : StateT σ m (FloatArray × State) := do
@@ -170,7 +172,7 @@ def step (st : State) (token : Nat) : StateT σ m (FloatArray × State) := do
   let tag := tagNext st.tag token
   if len % p.chunk = 0 then
     let index ← (List.range p.streams).foldlM (fun ix s =>
-      push c S s ix (cut c.kvDim p.chunk p.block (len - p.chunk) tag keys[p.source s]! values[p.source s]!)) st.index
+      push c p S s ix (cut c.kvDim p.chunk p.block (len - p.chunk) tag keys[p.source s]! values[p.source s]!)) st.index
     S.commit
     return (l, { index, keys := Array.replicate c.nLayers .empty, values := Array.replicate c.nLayers .empty, len, tag, last })
   else

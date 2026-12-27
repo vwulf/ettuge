@@ -56,7 +56,8 @@ def Rule.keep : Rule → Keep
 /-- Pickers for a store in memory and for a pool over the disk. -/
 def pooledPicks : List (String × Pick (Mem FloatArray) Id × Pick (Pool FloatArray Disk.Handle) IO) :=
   let some' : Choice FloatArray := (Choice.first 1).or (.topMid 1)
-  [("all", Choice.all.picker, Choice.all.picker), ("some", some'.picker, some'.picker),
+  let rows : Choice FloatArray := (Choice.first 1).or (.topRow 1)
+  [("all", Choice.all.picker, Choice.all.picker), ("rows", rows.picker, rows.picker), ("some", some'.picker, some'.picker),
    ("exact", exactTop 1 (.recent 1), exactTop 1 (.recent 1))]
 
 def dir : System.FilePath := ".lake/kv"
@@ -106,6 +107,7 @@ def smol (name : String) (tokens block : Nat) (trace : Option System.FilePath) :
   let some ids := tok.encode text | throw (IO.userError "text does not encode")
   let ids := (ids.toArray).extract 0 (tokens + 1)
   let p := Policy.perLayer c 32 block
+  let p := if name.startsWith "ends+row" then p.rounded c else p
   let ends : Choice FloatArray := (Choice.first 1).or (.recent 2)
   let some (pick : Pick Disk.Handle IO) := (match name with
     | "all" => some Choice.all.picker
@@ -115,6 +117,8 @@ def smol (name : String) (tokens block : Nat) (trace : Option System.FilePath) :
     | "ends+box1" => some (ends.or (.topBox 1)).picker
     | "ends+mid1" => some (ends.or (.topMid 1)).picker
     | "ends+box1+mid1" => some ((ends.or (.topBox 1)).or (.topMid 1)).picker
+    | "ends+row1" => some (ends.or (.topRow 1)).picker
+    | "ends+row2" => some (ends.or (.topRow 2)).picker
     | "ends+exact1" => some (exactTop 1 ends)
     | "ends+exact4" => some (exactTop 4 ends)
     | _ => none) | throw (IO.userError s!"no picker {name}")
@@ -142,7 +146,7 @@ def smol (name : String) (tokens block : Nat) (trace : Option System.FilePath) :
     lines := lines ++ traceLine st.last ++ "\n"
   let ms := (← IO.monoMsNow) - t0
   let record := h.layout.record
-  IO.println s!"RESULT {name}, blocks of {block}: loss {fmt (nll / count.toFloat)} over {count} tokens; read {h.stats.reads} of {offered} blocks ({fmt (100 * h.stats.reads.toFloat / offered.toFloat)}%), {h.stats.reads * record / count / 1000} kB per token; {ms / (ids.size - 1)} ms per token; {st.floats * 8 / 1000} kB in memory, {h.count * record / 1000} kB on disk"
+  IO.println s!"RESULT {name}, blocks of {block}: loss {fmt (nll / count.toFloat)} over {count} tokens; read {h.stats.reads} of {offered} blocks ({fmt (100 * h.stats.reads.toFloat / offered.toFloat)}%), {h.stats.reads * record / count / 1000} kB per token; {ms / (ids.size - 1)} ms per token; {st.bytes / 1000} kB in memory, {h.count * record / 1000} kB on disk"
   IO.println s!"TOP {name}{args}"
   if let some f := trace then
     IO.FS.writeFile f (s!"{c.nLayers} {c.kvDim} 32 {block}\n" ++ lines)
@@ -166,7 +170,7 @@ def main (args : List String) : IO UInt32 := do
       let (q, g') := drifting 1 64 g; g := g'
       let y : Query FloatArray := { nh := 4, nkv := 2, hd := 16, q }
       for b in bs do
-        let e := entryOf 32 b
+        let e := entryOf (fun _ => .empty) 32 b
         for h in [0:4] do
           let best := (scoresOf y h b).foldl max (-1e300)
           pairs := pairs + 1
@@ -207,7 +211,7 @@ def main (args : List String) : IO UInt32 := do
       let (bs, g') := randomBlocks n 8 32 g; g := g'
       let (q, g') := drifting 1 64 g; g := g'
       let y : Query FloatArray := { nh := 4, nkv := 2, hd := 16, q }
-      let ix := (bs.map (entryOf 32)).toArray
+      let ix := (bs.map (entryOf (fun _ => .empty) 32)).toArray
       let M : Mem FloatArray := #[bs.toArray]
       let out := (Id.run ((exactTop k Choice.none y ix ((memStore Id).reader 0)).run M)).1
       let box := (Id.run ((Choice.topBox 2).picker y ix ((memStore Id).reader 0) |>.run M)).1
@@ -222,11 +226,12 @@ def main (args : List String) : IO UInt32 := do
     if missed != 0 then failures := failures + 1
   -- 4. Resuming.
   let c := (configs.map (·.2)).headD { vocab := 1, dModel := 1, nLayers := 1, nHeads := 1, nKv := 1, headDim := 2, ffn := 1 }
-  for (pname, p) in [("perLayer", Policy.perLayer c 4 3), ("LastKV", Policy.lastKV c 4 3)] do
+  for (pname, p) in [("perLayer", (Policy.perLayer c 4 3).rounded c), ("LastKV", (Policy.lastKV c 4 3).rounded c)] do
     let ps := params c 5
     let ids := randTokens 5 27 c.vocab
     let path := dir / "resume.kv"
-    let pick : Pick Disk.Handle IO := exactTop 1
+    -- Its picks depend on the boxes and on the rounded keys, which resuming works out again.
+    let pick : Pick Disk.Handle IO := exactTop 1 (.topRow 1)
     let ((full, _), _) ← onDisk path c p pick ps ids
     let whole ← IO.FS.readBinFile path
     let y := Disk.layoutOf c p ps
@@ -315,6 +320,31 @@ def main (args : List String) : IO UInt32 := do
     if !sameArr (Fast.appendRow (Fast.appendRow .empty q) V) (LMProof.Decode.appendRow q V) then sameMath := false
   IO.println s!"the decoder's inner loops in C equal lmproof's functions bit for bit: {sameMath}"
   if !sameMath then failures := failures + 1
+  -- The index of rounded keys, as C and as it is defined, and how far off it is.
+  let mut sameIndex := true
+  let mut off := 0.0
+  for (nh, nkv, hd, rows, short) in ([(4, 2, 4, 9, 0), (3, 1, 7, 5, 0), (9, 3, 64, 16, 0), (2, 2, 33, 3, 0), (4, 2, 6, 4, 5),
+      (3, 2, 4, 2, 0), (2, 1, 4, 0, 0)] : List (Nat × Nat × Nat × Nat × Nat)) do
+    for special in [false, true] do
+      let (K, r') := drifting rows (nkv * hd) r; r := r'
+      let (q, r') := drifting 1 (nh * hd) r; r := r'
+      let K := if special then ProofFormer.Buffer.ofFn (A := FloatArray) K.size fun j => match j % 11 with
+        | 0 => 0.0 / 0.0 | 1 => 1.0 / 0.0 | 2 => -0.0 | _ => if j < hd then 0 else K[j]! else K
+      let K := slice K 0 (K.size - short)
+      let e := Rounded4.encode nkv hd rows K
+      if e.data != (Rounded4.encodeSpec nkv hd rows K).data then sameIndex := false
+      if e.size != rows * nkv * Rounded4.stride hd then sameIndex := false
+      let q := Rounded4.query nh hd q
+      for (q, e) in [(q, e), (q, e.extract 0 (e.size - 1)), (q.extract 0 (q.size - 1), e)] do
+        if !sameArr (Rounded4.best nh nkv hd rows q e) (Rounded4.bestSpec nh nkv hd rows q e) then sameIndex := false
+      if !special && short == 0 then
+        for i in [0:rows * nkv] do
+          let o := i * Rounded4.stride hd
+          let d := (Rounded4.stepAt e o).toFloat
+          for l in [0:hd] do
+            off := max off ((((Rounded4.codeAt hd e o l).toFloat - 7.5) * d - K[i * hd + l]!).abs / d)
+  IO.println s!"the index of rounded keys in C equals its definition: {sameIndex}; no entry is off by more than {fmt off} steps"
+  if !(sameIndex && off < 0.50001) then failures := failures + 1
   -- 6. A pool and reading ahead change no answer, and the pool keeps its size.
   let mut same := true
   let mut bounded := true
@@ -324,7 +354,7 @@ def main (args : List String) : IO UInt32 := do
   for (_, c) in configs do
     let ps := params c 8
     let ids := randTokens 8 24 c.vocab
-    for (lname, mk) in [("perLayer", fun c C B => Policy.perLayer c C B), ("lastKV", fun c C B => Policy.lastKV c C B)] do
+    for (lname, mk) in [("perLayer", fun c C B => (Policy.perLayer c C B).rounded c), ("lastKV", fun c C B => (Policy.lastKV c C B).rounded c)] do
       let slow := mk c 4 2
       for (pname, pick, pickP) in pooledPicks do
         let want := inMemory c slow pick ps ids

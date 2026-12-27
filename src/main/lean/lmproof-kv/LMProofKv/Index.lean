@@ -19,6 +19,7 @@ position. A picker may read before it decides, which `exactTop` needs.
 * `Choice`: a picker that decides from the boxes alone. `all`, `recent`, `first`,
   `topBox`, `topMid`, and `or` to combine them. HorizonKV's rule is
   `(topBox n).or (topMid n)`.
+* `topRow` (`LMProofKv.Rounded`) decides from rounded keys, if the policy keeps them.
 * `exactTop k`: reads blocks in the order of their bounds, and stops when the
   bounds show that no unread row can be among a head's `k` best.
 
@@ -30,14 +31,16 @@ namespace LMProofKv
 
 open ProofFormer ProofFormer.Buffer
 
-/-- One block in the index: where it is in the sequence, and its box. -/
+/-- One block in the index: where it is in the sequence, its box, and whatever else a
+policy keeps about it (`LMProofKv.Rounded`: its keys, rounded). -/
 structure Entry (A : Type) where
   start : Nat
   rows : Nat
   lo : A
   hi : A
+  extra : ByteArray := .empty
 
-instance {A : Type} [Inhabited A] : Inhabited (Entry A) := ⟨⟨0, 0, default, default⟩⟩
+instance {A : Type} [Inhabited A] : Inhabited (Entry A) := ⟨{ start := 0, rows := 0, lo := default, hi := default }⟩
 
 /-- One token's queries at one layer: `nh` heads of `hd` entries in `q`; the keys
 have `nkv` heads. -/
@@ -67,12 +70,13 @@ def mostOf (f : Nat → α) : Nat → α
   | 0 => f 0
   | n + 1 => let m := mostOf f n; let x := f (n + 1); if m ≤ x then x else m
 
-/-- A block's entry: the box around its key rows, each `w` wide. -/
-@[specialize] def entryOf (w : Nat) (b : Block A) : Entry A where
+/-- A block's entry: the box around its key rows, each `w` wide, and `extra`. -/
+@[specialize] def entryOf (extra : Block A → ByteArray) (w : Nat) (b : Block A) : Entry A where
   start := b.start
   rows := b.rows
   lo := ofFn w fun c => leastOf (fun r => at! b.keys (r * w + c)) (b.rows - 1)
   hi := ofFn w fun c => mostOf (fun r => at! b.keys (r * w + c)) (b.rows - 1)
+  extra := extra b
 
 /-- Head `h`'s score of row `r`: the sum that `attnWeights` takes the softmax of,
 before its scale. -/

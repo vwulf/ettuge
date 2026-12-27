@@ -1,6 +1,7 @@
 import Ledger
 import LMProofKv.Bound
 import LMProofKv.Exact
+import LMProofKv.Rounded
 import LMProofKv.Same
 
 /-! The claims of this package in the stack's ledger, checked as it builds:
@@ -12,7 +13,7 @@ claim "With every block loaded, decoding from a lawful store is the ordinary KV 
     LMProofKv.prefill_perLayer LMProofKv.prefill_perLayer_logits
 claim "With every block loaded, it is LastKV, bit for bit" proved
     LMProofKv.prefill_lastKV LMProofKv.prefill_lastKV_logits
-claim "The index has the box of every stored block, for any policy and any picker that only reads" proved
+claim "The index has the box of every stored block, and its rounded keys if the policy keeps them, for any policy and any picker that only reads" proved
     LMProofKv.prefill_index LMProofKv.choice_reads LMProofKv.exactTop_reads
 claim "A box's bound is at least the score of every row in it, in any arithmetic that rounds monotonically" proved
     LMProofKv.score_le_bound LMProofKv.Rounded.orderedArith
@@ -25,7 +26,7 @@ claim "A pool of any size, with any rule for what to keep, changes no answer and
 claim "The bound holds and the search is right on `Float`" tested exe "lmproof-kv/lmproof-kv-check"
 claim "The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk" tested
     exe "lmproof-kv/lmproof-kv-check"
-claim "The checksum, the conversion of numbers and the decoder's inner loops in C equal their Lean definitions" tested
+claim "The checksum, the conversion of numbers, the decoder's inner loops and the index of rounded keys in C equal their Lean definitions" tested
     exe "lmproof-kv/lmproof-kv-check"
 claim "Speed with a GPU, and recall in a larger model and beyond 4,000 tokens" open
     "reads were timed with a wait in place of the model, and recall was measured on SmolLM2-135M with made-up facts"
