@@ -93,6 +93,7 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 | a damaged block that was read ahead | the read that asks for it fails |
 | the checksum, the conversion of numbers and the decoder's inner loops, which run as C | equal their Lean definitions, bit for bit |
 | three texts cut into pieces at random, several in one pass, on 4 models | the logits of one token at a time, bit for bit |
+| a cache handed over as bytes, in pieces of 1, 7 and 64 rows | equal, and so are the logits after it, bit for bit |
 | finding the `n` largest in one pass | the same as sorting, also among equals |
 | rounding the keys and scoring them, which run as C, also with NaNs, infinities and too few bytes | equal their Lean definitions, bit for bit; no entry off by more than half a step |
 | another prompt; another model | keeps the chunks they share; refused |
@@ -384,8 +385,60 @@ instead of 133 s. For larger chunks the difference is within the noise.
 What this does not show: a GPU does far more arithmetic for each byte it reads, so there a
 prompt of this length stalls streams for much less time than 700 of their tokens, as it does
 here. The shape of the trade carries over, the numbers do not. One prompt arrives, not a
-stream of them, and the machine is shared, which shows in the runs of 32. Reading the
-prompt on another machine and sending its cache over is not tried.
+stream of them, and the machine is shared, which shows in the runs of 32.
+
+### Reading in another process
+
+`split:N:R` gives the prompt to a second process, `N` tokens in a pass. That process says
+the first token as soon as it has it, and sends the keys and values over a pipe held to `R`
+MB/s (`LMProofKv.Handoff`). The new text joins the others when all of it has arrived. The
+cache is 92 kB a token at 64 bits, 369 MB for the prompt.
+
+How fast should the link be? The speed that counts is the one at which sending a prompt's
+cache takes as long as computing it. For a 70B Llama and 8,192 tokens the
+[Mooncake paper](https://usenix.org/system/files/fast25-qin.pdf) (section 2.2) puts it at
+6 GB/s on eight A800s and 19 GB/s on eight H800s, so one 400 Gbps link needs 12% to 38% of the time that the
+prompt does. Here it is about 5 MB/s. 40 MB/s then stands for a fast link (13% of the
+reading time), 10 MB/s for a slow one (about half), and 3 MB/s cannot keep up.
+
+Measured in one session, whose machine was faster than the one above, so the plans in one
+process were run again. Two to four runs each, smallest and largest:
+
+| Plan | First token | Second token after another | Longest wait of a stream |
+|---|---|---|---|
+| one process, whole prompt | 67 to 75 s | 0.2 to 0.3 s | 67 to 75 s |
+| one process, 128 in each pass | 74 to 77 s | 0.2 s | 3.8 to 4.7 s |
+| one process, 32 in each pass | 92 to 95 s | 0.2 s | 1.2 to 1.4 s |
+| two, whole prompt, then 40 MB/s | 66 to 77 s | 9.4 to 9.6 s | 0.19 to 0.25 s |
+| two, whole prompt, then 10 MB/s | 71 to 75 s | 37 s | 0.24 to 0.26 s |
+| two, 512 in a pass, sent meanwhile at 40 MB/s | 77 to 90 s | 1.3 s | 0.20 to 0.25 s |
+| two, the same at 10 MB/s | 67 to 84 s | 4.0 to 4.2 s | 0.19 to 0.25 s |
+| two, the same at 3 MB/s | 72 to 74 s | 53 to 55 s | 0.25 to 0.27 s |
+
+All plans wrote the same tokens and the same logits after the prompt, bit for bit.
+
+**Splitting ends the stall.** No stream waits longer than 0.27 s, where chunks of 32 in one
+process still make them wait more than a second. While the prompt is read, a stream gets a
+token every 0.09 to 0.13 s, against 0.08 to 0.11 s before. Part of that is their own texts,
+which grow by 700 to 1,100 tokens meanwhile. The longest waits come after the new text has
+joined, and its 4,000 rows are read again in each pass.
+
+**The cost moves to the second token**, which has to wait for the cache. Sent afterwards,
+that takes the whole transfer: 37 s on the slow link.
+
+**Sending while reading hides the link, if it is faster than the reading.** Only the last
+piece is left to wait for: at 10 MB/s the 37 s become 4 s. At 3 MB/s the pieces queue up and
+nothing is hidden for long.
+
+What this does not show:
+
+* **Two processes use two cores.** For this one prompt, a second server that simply answered
+  it alone would do as well, with nothing to send. Splitting pays when many prompts keep
+  arriving, which needs a simulation of traffic.
+* **The processes share a machine**, so its memory bandwidth too. First tokens of the same
+  plan differ by up to 25% between runs. Differences among the split plans' first tokens are
+  within that.
+* **The link is a pipe with a speed limit**: no delay of its own, no other traffic, no loss.
 
 ## Not done
 
@@ -397,6 +450,7 @@ prompt on another machine and sending its cache over is not tried.
 * **Guessing new picks**, for instance from the query of the layer before.
 * **Smaller blocks.** Rows are stored as 64-bit floats, exactly. HorizonKV stores
   8-bit integers.
+* **Many prompts at once**, in one process or two: when splitting pays.
 * **A proof about `forward`**: that many tokens in a pass give the logits of one at a time is
   tested (also on 300 tokens of SmolLM2, `lmproof-kv-serve --same 300`), not proved. The cache of
   `LMProofKv.Batch` is in memory, and is not joined to the store.

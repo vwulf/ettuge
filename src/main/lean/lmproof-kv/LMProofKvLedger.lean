@@ -30,5 +30,7 @@ claim "The checksum, the conversion of numbers, the decoder's inner loops and th
     exe "lmproof-kv/lmproof-kv-check"
 claim "One pass over many tokens, of one text or several and cut anywhere, gives the logits of one token at a time bit for bit" tested
     exe "lmproof-kv/lmproof-kv-check"
+claim "A text whose cache is handed to another process as bytes goes on as if it had never moved, bit for bit" tested
+    exe "lmproof-kv/lmproof-kv-check"
 claim "Speed with a GPU, and recall in other models and beyond 4,000 tokens" open
     "reads were timed with a wait in place of the model, and recall was measured on SmolLM2 of up to 1.7B parameters, with made-up facts"

@@ -23,7 +23,8 @@ import LMProof.HfTokenizer
 6. **A pool and reading ahead**, over sizes and rules, give the same logits bit for
    bit, and stay within their bounds. A damaged block that was read ahead fails.
 7. **Many tokens at once** (`LMProofKv.Batch`): three texts, cut into pieces at random and
-   mixed in the same passes, give the logits of one token at a time bit for bit.
+   mixed in the same passes, give the logits of one token at a time bit for bit. So does
+   a text whose cache is handed over in pieces, as bytes, and continued from there.
 8. **A trained LastKV model**, with several pickers.
 
 `--smol PICKER [tokens] [block] [trace]` runs SmolLM2-135M (`../lmproof/scripts/fetch-smollm2.sh`)
@@ -383,6 +384,21 @@ def main (args : List String) : IO UInt32 := do
         for (p, l) in parts.zip ls do
           let last := caches[p.text]!.len - 1
           if !(if p.logits then sameArr l want[p.text]![last]! else l.size == 0) then same := false
+      -- The first text again, handed over after 11 to 36 tokens.
+      let ids := texts[0]!
+      let at' := 11 + 5 * seed
+      let whole := (Batch.forward c m #[Batch.Cache.empty c] #[{ text := 0, tokens := ids.extract 0 at' }]).2[0]!
+      for size in [1, 7, 64] do
+        let mut got := Batch.Cache.empty c
+        while got.len < at' do
+          let rows := min size (at' - got.len)
+          got := Handoff.join c got rows (Handoff.encode c whole got.len rows)
+        for i in [0:c.nLayers] do
+          if !(sameArr got.keys[i]! whole.keys[i]! && sameArr got.values[i]! whole.values[i]!) then same := false
+          if !sameArr (Handoff.rowsOf c.kvDim 3 5 whole.keys[i]!)
+              (slice (Batch.unpack c.kvDim 8 whole.keys[i]!) (3 * c.kvDim) (8 * c.kvDim)) then same := false
+        let (ls, _) := Batch.forward c m #[got] #[{ text := 0, tokens := ids.extract at' ids.size }]
+        if !sameArr ls[0]! want[0]!.back! then same := false
     IO.println s!"many tokens at once, {name}: {passes} passes over pieces of three texts equal one token at a time bit for bit: {same}"
     if !same then failures := failures + 1
   -- The index of rounded keys, as C and as it is defined, and how far off it is.

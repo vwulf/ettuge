@@ -16,6 +16,12 @@ plans, then writes `after` more passes with the new text among the others:
 | `whole` | the prompt is read in one go, and the others wait |
 | `between:N` | `N` tokens of the prompt, a pass for the others, the next `N`, … |
 | `together:N` | each pass takes `N` tokens of the prompt and the others' next tokens |
+| `split:N:R` | another process reads the prompt, `N` tokens in a pass, and sends its keys and values at `R` MB/s while it goes on reading; the new text joins the others once all have arrived |
+
+`N = 0` is the whole prompt, and `R = 0` a link with no limit. The other process is this
+program again (`--prefill`), on another core of the same machine: its first token and the
+word that it is ready come over standard error, the cache over standard output, `piece`
+rows at a time. Each piece starts when the one before has left.
 
 Every plan must write the same tokens, and end the prompt with the same logits bit for
 bit. The program fails if one does not.
@@ -26,6 +32,7 @@ bit. The program fails if one does not.
 | `tokens` | length of the prompt | 4000 |
 | `streams` | texts already being written | 3 |
 | `before`, `after` | passes before the prompt arrives and after it is read | 10 |
+| `under` | start the other process with this command, such as `taskset -c 2,3` to give it a core of its own | |
 | `times` | write when each token came out to this file | |
 
 `lmproof-kv-serve --rates` times passes by their number of tokens, and the same
@@ -39,12 +46,15 @@ open LMProof LMProof.Model LMProof.Check LMProofKv LMProofKv.Batch
 inductive Plan where
   | between (n : Nat)
   | together (n : Nat)
+  /-- Read by another process, over a link of so many MB/s. -/
+  | split (n rate : Nat)
 
 def Plan.parse (s : String) : Option Plan :=
   match s.splitOn ":" with
   | ["whole"] => some (.between 0)
   | ["between", n] => n.toNat?.map .between
   | ["together", n] => n.toNat?.map .together
+  | ["split", n, r] => return .split (← n.toNat?) (← r.toNat?)
   | _ => none
 
 def ms (ns : Nat) : Float := ns.toFloat / 1e6
@@ -65,6 +75,8 @@ structure Run where
   wrote : Array Nat
   /-- When the prompt's first token was out. -/
   first : Nat
+  /-- When it had its second, from which on it is one of the streams. -/
+  second : Nat
   /-- The tokens of each text, the new one last. -/
   out : Array (Array Nat)
   /-- The logits after the prompt. -/
@@ -98,11 +110,12 @@ def serve (c : Config) (m : Batch.Weights) (caches : Array Cache) (out : Array (
   let mut logits := FloatArray.empty
   let mut first := 0
   while fed < prompt.size do
-    let size := match plan with | .between k => if k == 0 then prompt.size else k | .together k => max k 1
+    let size := match plan with | .between k => if k == 0 then prompt.size else k | .together k => max k 1 | .split .. => 0
     let upto := min prompt.size (fed + size)
     let piece : Part := { text := n, tokens := prompt.extract fed upto, logits := upto == prompt.size }
     fed := upto
     match plan with
+    | .split .. => throw (IO.userError "not for one process")
     | .between _ =>
       let (ls, cs) ← pass c m caches #[piece]
       caches := cs; logits := ls[0]!
@@ -123,7 +136,118 @@ def serve (c : Config) (m : Batch.Weights) (caches : Array Cache) (out : Array (
     let (ls, cs) ← pass c m caches (nexts out (n + 1))
     caches := cs; out := write out ls (n + 1)
     wrote := wrote.push ((← IO.monoNanosNow) - t0)
-  return { arrived, wrote, first, out, logits }
+  return { arrived, wrote, first, second := wrote[wrote.size - after]!, out, logits }
+
+/-! ## Two processes -/
+
+/-- Rows in a message. -/
+def piece : Nat := 128
+
+def readExactly (h : IO.FS.Handle) (n : Nat) : IO ByteArray := do
+  let mut out := ByteArray.emptyWithCapacity n
+  while out.size < n do
+    let bs ← h.read (min (n - out.size) 1048576).toUSize
+    if bs.isEmpty then throw (IO.userError "the other process closed the link")
+    out := out ++ bs
+  return out
+
+/-- Send `bytes` no faster than `rate` MB/s, starting when the link is free. Returns when
+it is free again. -/
+def send (h : IO.FS.Stream) (rate : Nat) (free : Nat) (bytes : ByteArray) : IO Nat := do
+  let start := max free (← IO.monoNanosNow)
+  let slice := 262144
+  for i in [0:(bytes.size + slice - 1) / slice] do
+    let upto := min bytes.size ((i + 1) * slice)
+    if rate > 0 then
+      let due := start + upto * 1000 / rate
+      let now ← IO.monoNanosNow
+      if now < due then IO.sleep ((due - now) / 1000000).toUInt32
+    h.write (bytes.extract (i * slice) upto)
+  h.flush
+  return ← if rate > 0 then pure (start + bytes.size * 1000 / rate) else IO.monoNanosNow
+
+/-- The process that reads the prompt. It waits for a line, reads, says its first token
+at once, and sends the cache and then the logits. -/
+def prefillSide (c : Config) (m : Batch.Weights) (prompt : Array Nat) (size rate : Nat) : IO Unit := do
+  let out ← IO.getStdout
+  let err ← IO.getStderr
+  err.putStrLn "ready"; err.flush
+  if (← (← IO.getStdin).getLine).isEmpty then return
+  let size := if size == 0 then prompt.size else size
+  let mut caches := #[Batch.Cache.empty c]
+  let mut link : Task (Except IO.Error Nat) := .pure (.ok 0)
+  let mut fed := 0
+  let mut logits := FloatArray.empty
+  while fed < prompt.size do
+    let upto := min prompt.size (fed + size)
+    let (ls, cs) ← pass c m caches #[{ text := 0, tokens := prompt.extract fed upto, logits := upto == prompt.size }]
+    caches := cs; logits := ls[0]!
+    if upto == prompt.size then
+      err.putStrLn s!"{Decode.argmax logits}"; err.flush
+    while fed < upto do
+      let rows := min piece (upto - fed)
+      let bytes := Handoff.encode c caches[0]! fed rows
+      link ← IO.mapTask (prio := .dedicated) (fun free => do send out rate (← IO.ofExcept free) bytes) link
+      fed := fed + rows
+  let _ ← IO.ofExcept (← IO.wait link)
+  let _ ← send out 0 0 (Disk.pushFloats .empty logits c.vocab)
+
+/-- The process that writes. Two threads listen to the other one, so that no stream waits
+for the link; only putting the rows into the cache happens between passes. -/
+def serveSplit (c : Config) (m : Batch.Weights) (caches : Array Cache) (out : Array (Array Nat)) (tokens : Nat)
+    (before after size rate : Nat) (under : List String) : IO Run := do
+  let n := out.size
+  let command := under ++ [(← IO.appPath).toString, "--prefill", toString tokens, toString size, toString rate]
+  let child ← IO.Process.spawn {
+    cmd := command.head!, args := command.tail.toArray
+    stdin := .piped, stdout := .piped, stderr := .piped }
+  let said ← child.stderr.getLine
+  if said != "ready\n" then throw (IO.userError s!"the other process said {said}")
+  let t0 ← IO.monoNanosNow
+  let mut caches := caches.push (Cache.empty c)
+  let mut out := out
+  let mut wrote := #[]
+  for _ in [0:before] do
+    let (ls, cs) ← pass c m caches (nexts out n)
+    caches := cs; out := write out ls n
+    wrote := wrote.push ((← IO.monoNanosNow) - t0)
+  let arrived := (← IO.monoNanosNow) - t0
+  child.stdin.putStrLn "go"; child.stdin.flush
+  let firstTok ← IO.asTask (prio := .dedicated) do
+    let l ← child.stderr.getLine
+    let some t := l.trimAscii.toString.toNat? | throw (IO.userError s!"the other process said {l}")
+    return (t, (← IO.monoNanosNow) - t0)
+  let queue : IO.Ref (Array (Nat × ByteArray)) ← IO.mkRef #[]
+  let listen ← IO.asTask (prio := .dedicated) do
+    let mut got := 0
+    while got < tokens do
+      -- A pass of the other process is cut into pieces of its own.
+      let ends := if size == 0 then tokens else min tokens ((got / size + 1) * size)
+      let rows := min piece (ends - got)
+      let bytes ← readExactly child.stdout (rows * Handoff.rowBytes c)
+      queue.modify (·.push (rows, bytes))
+      got := got + rows
+    let logits ← readExactly child.stdout (c.vocab * 8)
+    return Disk.readFloats logits 0 c.vocab
+  while caches[n]!.len < tokens do
+    let (ls, cs) ← pass c m caches (nexts out n)
+    caches := cs; out := write out ls n
+    wrote := wrote.push ((← IO.monoNanosNow) - t0)
+    for (rows, bytes) in ← queue.modifyGet fun q => (q, #[]) do
+      caches ← IO.lazyPure fun _ => caches.modify n fun s => Handoff.join c s rows bytes
+    -- A broken link would leave this loop waiting.
+    if ← IO.hasFinished listen then
+      if let .error e := listen.get then throw e
+  let (t, first) ← IO.ofExcept (← IO.wait firstTok)
+  out := out.push #[t]
+  for _ in [0:after] do
+    let (ls, cs) ← pass c m caches (nexts out (n + 1))
+    caches := cs; out := write out ls (n + 1)
+    wrote := wrote.push ((← IO.monoNanosNow) - t0)
+  let logits ← IO.ofExcept (← IO.wait listen)
+  let code ← child.wait
+  if code != 0 then throw (IO.userError s!"the other process ended with {code}")
+  return { arrived, wrote, first, second := wrote[wrote.size - after]!, out, logits }
 
 /-- One text's tokens agree as far as both go. -/
 def agree (a b : Array Nat) : Bool := (a.zip b).all fun (x, y) => x == y
@@ -196,6 +320,9 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"{ids.size} tokens in {pieces} pieces: the logits after each piece equal those of one token at a time bit for bit: {same}"
     return if same then 0 else 1
   let m ← IO.lazyPure fun _ => Batch.Weights.of c ps
+  if let ["--prefill", tokens, size, rate] := args then
+    let some [tokens, size, rate] := [tokens, size, rate].mapM String.toNat? | throw (IO.userError "not numbers")
+    prefillSide c m (long.extract 0 tokens) size rate; return 0
   if args.head? == some "--rates" then rates c m long; return 0
   let (tokens, streams, before, after) := (num "tokens" 4000, num "streams" 3, num "before" 10, num "after" 10)
   let prompt := long.extract 0 tokens
@@ -206,24 +333,27 @@ def main (args : List String) : IO UInt32 := do
     ({ text := i, tokens := long.extract from' (from' + 40) } : Part)
   let (ls, caches) ← pass c m (Array.replicate streams (Cache.empty c)) starts
   let out := write (Array.replicate streams #[]) ls streams
+  let under := ((opt "under").getD "").splitOn " " |>.filter (· != "")
   let names := ((opt "plans").getD "whole,between:512,between:128,between:32,together:512,together:128,together:32").splitOn ","
   IO.println s!"{streams} streams; a prompt of {tokens} tokens arrives after {before} passes. Times in ms."
-  IO.println "| Plan | First token | Between tokens, before | While reading, median | Longest wait | Tokens each stream got meanwhile | Between tokens, after |"
-  IO.println "|---|---|---|---|---|---|---|"
+  IO.println "| Plan | First token | Second token | Between tokens, before | While reading, median | Longest wait | Tokens each stream got before that | Between tokens, after |"
+  IO.println "|---|---|---|---|---|---|---|---|"
   let mut reference : Option Run := none
   let mut same := true
   let mut lines := "plan,event,ms\n"
   for name in names do
     let some plan := Plan.parse name | throw (IO.userError s!"no plan {name}")
-    let r ← serve c m caches out prompt before after plan
+    let r ← match plan with
+      | .split size rate => serveSplit c m caches out tokens before after size rate under
+      | _ => serve c m caches out prompt before after plan
     let old := gaps (r.wrote.filter (· ≤ r.arrived))
     -- The waits that overlap the reading: up to the first pass after it.
     let during := gaps (r.wrote.extract (before - 1) (r.wrote.size - after + 1))
     let new := gaps (r.wrote.extract (r.wrote.size - after) r.wrote.size)
-    let met := (r.wrote.filter fun t => r.arrived < t && t ≤ r.first).size
-    IO.println s!"| {name} | {tenth (ms (r.first - r.arrived))} | {tenth (ms (median old))} | {tenth (ms (median during))} | {tenth (ms (during.foldl max 0))} | {met} | {tenth (ms (median new))} |"
+    let met := (r.wrote.filter fun t => r.arrived < t && t < r.second).size
+    IO.println s!"| {name} | {tenth (ms (r.first - r.arrived))} | {tenth (ms (r.second - r.arrived))} | {tenth (ms (median old))} | {tenth (ms (median during))} | {tenth (ms (during.foldl max 0))} | {met} | {tenth (ms (median new))} |"
     (← IO.getStdout).flush
-    lines := lines ++ s!"{name},arrived,{tenth (ms r.arrived)}\n{name},first,{tenth (ms r.first)}\n"
+    lines := lines ++ s!"{name},arrived,{tenth (ms r.arrived)}\n{name},first,{tenth (ms r.first)}\n{name},second,{tenth (ms r.second)}\n"
     for t in r.wrote do lines := lines ++ s!"{name},wrote,{tenth (ms t)}\n"
     match reference with
     | none => reference := some r
