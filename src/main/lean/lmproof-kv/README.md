@@ -12,6 +12,8 @@ It is meant for trying ideas, so each decision is an argument of the decoder:
 | **Policy**: which layers' rows are kept for finished chunks, and which layer reads them | `perLayer` (the ordinary cache), `lastKV` ([LastKV](https://zefancai.com/en/blog/lastkv/): one layer's rows for all), `shared g` (one per `g` layers) | `LMProofKv.Decode` |
 | **Picker**: which blocks to load for a query | `all`, `none`, `first n`, `recent n`, `topBox n`, `topMid n`, any of these joined with `or`; and `exactTop k`, which reads before it decides | `LMProofKv.Index` |
 | **Store**: where blocks are | `memStore` (arrays), `Disk.store` (a file) | `LMProofKv.Store`, `LMProofKv.Disk` |
+| **Pool**: which blocks stay in memory | `pooled cap keep S` around any store `S`; `keep` is `lru`, `lfu`, `fifo` or your own | `LMProofKv.Pool` |
+| **Reading ahead**: what is loaded before it is needed | `inflight` blocks at a time, on other threads; `ahead` layers early | `LMProofKv.Disk`, `Policy.ahead` |
 
 ```lean
 -- LastKV, chunks of 32 tokens in blocks of 16 rows, on disk, loading the first
@@ -20,6 +22,11 @@ let p := Policy.lastKV c 32 16
 let pick := (((Choice.first 1).or (.recent 2)).or (.topMid 1)).picker
 let disk ← Disk.create "session.kv" (Disk.layoutOf c p weights)
 let ((logits, state), disk) ← (prefill c p Disk.store pick weights tokens).run disk
+-- The same with 256 blocks kept in memory, 64 read at a time, two layers early:
+let p := { p with ahead := 2 }
+let disk ← Disk.create "session.kv" (Disk.layoutOf c p weights) (inflight := 64)
+let store := pooled 256 Keep.lru Disk.store
+let ((logits, state), pool) ← (prefill c p store pick weights tokens).run { inner := disk }
 ```
 
 The open chunk stays in memory for every layer. When it fills, its rows are cut into
@@ -29,6 +36,11 @@ upper bound on the score of any row in the block. The index and the bound are
 [HorizonKV](https://github.com/ashhart/HKV)'s idea (MIT; no code copied). A layer's
 query has to exist before its blocks can be picked, so decoding goes layer by layer,
 and attention is lmproof's own `attendRow`, over fewer rows.
+
+The next layer's query does not exist yet, so what it will need can only be guessed.
+`ahead` guesses that a layer will pick what it picked for the last token. A picker also
+tells the store all its picks before it reads the first, so those load side by side.
+Both are hints: a store may ignore them, and a wrong one costs a read.
 
 ## What is proved
 
@@ -44,6 +56,13 @@ Core Lean, no axioms beyond its three.
 * **The index is right** (`prefill_index`): after any prompt, with any policy and any
   picker that only reads, it has the box of every stored block.
 
+* **Where the blocks come from changes no answer** (`prefill_same`): two lawful stores,
+  the same `Choice` or `exactTop`, and any two values of `ahead` give the same logits
+  and the same state, bit for bit.
+* **A pool over a lawful store is a lawful store** (`pooled_lawful`), whatever its size
+  and its rule for what to keep. So all of the above holds with a pool. It never has
+  more than `cap` blocks (`pooled_size`).
+
 The two theorems about scores need the order of numbers, and hold in any arithmetic
 that rounds monotonically: they use no associativity. IEEE arithmetic without NaNs is
 such an arithmetic, but Lean's `Float` is opaque, so for `Float` that step is an
@@ -57,7 +76,7 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 
 ## What is tested
 
-`lake exe lmproof-kv-check` (6 s, no download):
+`lake exe lmproof-kv-check` (9 s, no download):
 
 | Check | Result |
 |---|---|
@@ -66,6 +85,9 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 | `topBox 2` on the same heads | 48 and 90 of 160 miss one of the best rows |
 | resuming: the file whole, cut at 60 places, and with one byte changed at 60 places | starts at the last good chunk; same logits, bit for bit |
 | a block damaged while the store is open | the read fails |
+| a pool of 0 to 100 blocks with each rule, 0 to 64 reads ahead, 0 to 3 layers early, 3 pickers, on disk: 450 runs | equal the store in memory, bit for bit |
+| a damaged block that was read ahead | the read that asks for it fails |
+| the checksum, the conversion of numbers and the decoder's inner loops, which run as C | equal their Lean definitions, bit for bit |
 | another prompt; another model | keeps the chunks they share; refused |
 
 ## Pickers on a real model
@@ -88,9 +110,8 @@ full cache gives:
 | ends, and `exactTop 1` | 100% | 3.58 | 256 |
 
 This is one page and a short context (at most 24 blocks per layer), so it shows that
-the parts work on a real model, not which picker is best. It says nothing about recall
-over long contexts. Two things
-stand out all the same.
+the parts work on a real model, not which picker is best. For recall over long
+contexts see the next section. Two things stand out all the same.
 
 **Choosing by content beats taking the most recent.** "Ends, and both" reads half as many blocks as "the last eight" does, for a lower loss.
 
@@ -111,19 +132,131 @@ cheap. HorizonKV uses the bound to rank blocks and loads a fixed number of them.
 
 For the first table the index took 2.2 MB in memory, for 35 MB on disk.
 
+## How long decoding waits for the disk
+
+`lmproof-kv-replay` makes the store calls of a recorded run again, with a wait in place
+of the model's arithmetic, so the same picks can be timed for a model of any speed:
+
+```
+gunzip -c traces/smollm2-ends-box1-mid1-1024.txt.gz > run.trace
+# or record it again: lmproof-kv-check --smol ends+box1+mid1 1024 16 run.trace   (2 minutes)
+lmproof-kv-replay run.trace compute=667 inflight=128 ahead=2 cap=512
+```
+
+The trace is SmolLM2-135M with the picker "ends, and both", 1,024 tokens. Over the last
+192, a token reads 193 of up to 1,860 stored blocks, of 49 kB each (9.5 MB). An 8B
+model's block with 8-bit numbers would be about 33 kB. Times are the median of three
+runs, in ms per token:
+
+| | MacBook Air, 20 ms model | MacBook Air, 5 ms | Cloud, 20 ms | Cloud, 5 ms |
+|---|---|---|---|---|
+| one block at a time | 50.1 | 35.5 | 38.9 | 23.1 |
+| a layer's blocks side by side | 33.5 | 18.1 | 32.6 | 17.1 |
+| and two layers early | 26.0 | 11.4 | 26.9 | 11.1 |
+| and 256 blocks (13 MB) in memory | 25.2 | 9.7 | 25.4 | 9.5 |
+| and 512 blocks (25 MB) in memory | 22.7 | 7.5 | 22.8 | 7.3 |
+
+**Reading blocks as they are asked for is too slow.** On the laptop a 20 ms model then
+takes two and a half times as long. With everything on, and a quarter of the 94 MB file
+in memory, the disk adds 13% to a 20 ms token and 50% to a 5 ms one.
+
+**The pool does most of it, once it holds one token's picks.** Layers read in a circle,
+so a pool that keeps the last used and is smaller than one round has just dropped
+whatever comes next: 128 blocks answered 0% of the reads, 192 answered 35%, 256 81% and
+512 93%. Keeping the most used instead got 26% out of 128 blocks, but less than the last
+used at 256 (40%).
+
+**Then reading ahead has little left to do.** Of a layer's picks, 77% are what it picked
+for the last token, and those are in the pool already. At 256 blocks and 20 ms the plain
+pool took 27.1 ms on the laptop and the one with reading ahead 25.2; in the cloud, 25.0
+and 25.4. A guess about the *new* picks is
+what is missing.
+
+**Picking has to come first.** Loading all blocks, 1,830 a token, adds 277 ms one at a
+time and 88 ms with reading ahead on the laptop, and 163 and 53 ms in the cloud.
+
+The laptop is an M1 with 16 GB, its own SSD and `F_NOCACHE`: 450 MB/s for one 53 kB
+read at a time and 2.5 GB/s for sixteen. During the replay the drive showed 229 to 265
+MB/s, so the reads were not answered from memory. Another program used about one of its
+eight cores throughout. The cloud container has four cores and a virtual disk: 700 MB/s
+and 2.2 GB/s. Its reads go past Linux's cache (`O_DIRECT`), but the host may have one of
+its own.
+
+The file is small, so a longer context could find less of what it needs in a pool of the
+same share. The replay loads a block into memory and stops there: it does not copy it to
+a GPU. With the file in the system's cache, the same reads one at a time add 4 ms a
+token on either machine: that is the checksum, the copying and the bookkeeping.
+
+## Recall: which pickers find a hidden fact
+
+`lmproof-kv-recall SEED` hides eight made-up facts ("Captain Marlow was born in Lima.")
+in 4,000 tokens of prose, one in each eighth, and asks SmolLM2-135M for each: once in
+the fact's own words, once reworded. An answer counts if every token of it is the
+model's most likely next one. These are four texts, so 32 facts. The text was read with
+the full cache, and only the question used the picker. "Ends" is the first block and
+the last two, and all pickers below load those too.
+
+| Picker | Same words | Reworded | Blocks loaded | Index, against a cache of 8-bit numbers |
+|---|---|---|---|---|
+| the full cache | 32 of 32 | 11 of 32 | 100% | |
+| ends alone | 1 | 1 | 1% | |
+| the last eight | 2 | 2 | 4% | |
+| boxes: each head's best by bound and by middle | 4 | 2 | 4% | 1/16 |
+| boxes: best two of each | 10 | 3 | 6% | 1/16 |
+| boxes: best 8 by middle | 16 | 7 | 13% | 1/16 |
+| boxes: best 16 by middle | 24 | 9 | 23% | 1/16 |
+| **each head's two blocks with the best row** (reads everything to choose) | 32 | 12 | 4% | |
+| the same, keys rounded to 4 bits | 32 | 11 | 4% | 1/4 |
+| the same, 2 bits | 26 | 8 | 7% | 1/8 |
+| the same, 1 bit | 7 | 4 | 7% | 1/16 |
+| ends and the fact's own blocks | 30 | 16 | 2% | |
+
+**Few blocks are enough.** With a perfect choice, 4% of the blocks answer as many
+questions as the whole cache does.
+
+**Boxes choose the wrong ones.** A box spans 16 rows, and the rotation that encodes
+position turns every key by a different angle, which is a likely reason why the boxes
+are wide (it was not tested apart). Loading six times as many blocks still finds only
+three facts in four.
+
+**Coarse copies of the keys choose well.** Keys rounded to 4 bits pick as well as exact
+ones. That index is four times as large as the boxes, and one of the same size, at 1
+bit, does no better than they do.
+
+It also holds when the picker is used for the whole text, not only for the question
+(`stream=PICKER`):
+
+| Picker, for text and question | Same words | Reworded | Blocks loaded |
+|---|---|---|---|
+| each head's two best, 4-bit keys | 32 of 32 | 10 of 32 | 4% |
+| boxes: best 8 by middle | 16 | 7 | 13% |
+| boxes: best two by bound and by middle | 8 | 2 | 6% |
+
+What this does not show: one small model, made-up facts, four overlapping stretches of
+the same two essays, and differences of a few facts are within chance. The reworded
+questions are hard for this model even with its full cache. The 4-bit index is
+simulated: `Recall.lean` rounds the keys and keeps them as floats, and it is not yet part
+of the store. It saves reads, not arithmetic, since every query is still compared with
+every rounded key.
+
 ## Not done
 
-* **Speed.** Everything runs on one CPU core and reads one block at a time. The time
-  per token above is the model's own arithmetic. No number here says what an SSD does.
-* **A memory pool, asynchronous reads and a GPU path.** `Store` runs in `StateT`, so a
-  pool of loaded blocks can wrap another store without touching the decoder.
+* **A GPU path**, and timing beyond 1,024 tokens.
+* **An index of rounded keys**, built as blocks are filed, in place of the boxes or beside
+  them. `Entry` has only boxes, and the proofs about `exactTop` are about those.
+* **Guessing new picks**, for instance from the query of the layer before.
 * **Smaller blocks.** Rows are stored as 64-bit floats, exactly. HorizonKV stores
   8-bit integers.
-* **The file as a lawful store** is tested, not proved, and macOS (`F_NOCACHE`,
-  `F_FULLFSYNC`) has not been run.
+* **The file as a lawful store** is tested, not proved, and so are the threads that read
+  ahead. The checks pass on Linux and on macOS 15; CI runs Linux only.
 
 ## Files
 
+`c/kv_math.c` has the matrix product, the attention of one token and the joining of rows.
+`LMProofKv.Fast` defines them as lmproof's functions, which the proofs are about, and the C
+adds up every sum in the same order. It makes a token of SmolLM2 take 0.1 s instead of 0.8.
+
 `c/kv_file.c` binds `pread`, `pwrite`, `fsync` and `ftruncate`, because Lean's file
-handles cannot seek. The format is described at the top of `LMProofKv/Disk.lean`: a
+handles cannot seek, and has the checksum and the conversion of numbers, because Lean's
+loops over bytes took longer than the disk. The format is described at the top of `LMProofKv/Disk.lean`: a
 header and fixed-size records with checksums, never rewritten, synced once per chunk.

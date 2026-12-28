@@ -41,8 +41,9 @@ theorem Mem.view_empty {A : Type} (n : Nat) : (Mem.empty n : Mem A).view = fun _
 
 /-- Lawful stores exist. -/
 theorem memStore_lawful {A : Type} [Inhabited A] {m : Type → Type} [Monad m] [LawfulMonad m] :
-    Lawful (memStore (A := A) m) Mem.view where
-  append M s b := by
+    Lawful (memStore (A := A) m) (fun M K => M.view = K) where
+  append M K s b hK := by
+    subst hK
     refine ⟨_, rfl, ?_⟩
     funext t
     simp only [Mem.view, Contents.add]
@@ -65,7 +66,8 @@ theorem memStore_lawful {A : Type} [Inhabited A] {m : Type → Type} [Monad m] [
         · rename_i h2
           rw [show M[t]? = none by simp; omega]
           split <;> rfl
-  read M s i h := by
+  read M K s i h hK := by
+    subst hK
     refine ⟨M, ?_, rfl⟩
     simp only [Mem.view] at h ⊢
     have e0 : (memStore (A := A) m).read s i M = pure (M[s]![i]!, M) := by
@@ -75,7 +77,8 @@ theorem memStore_lawful {A : Type} [Inhabited A] {m : Type → Type} [Monad m] [
     have e2 : (M[s]?.getD #[])[i]! = (M[s]?.getD #[]).toList[i] := by
       rw [getElem!_pos _ i (by simpa using h)]; simp
     rw [e0, e1, e2]
-  commit M := ⟨M, rfl, rfl⟩
+  hint M K _ _ h := ⟨M, rfl, h⟩
+  commit M K h := ⟨M, rfl, h⟩
 
 /-! ## Slices -/
 
@@ -88,16 +91,19 @@ theorem empty_append (a : FloatArray) : appendRow .empty a = a := by
 theorem append_empty (a : FloatArray) : appendRow a .empty = a := by
   rw [appendRow_eq]; show FloatArray.mk (a.data ++ #[]) = a; simp
 
+theorem gather_eq (f : Block FloatArray → FloatArray) (bs : List (Block FloatArray)) :
+    gather f bs = bs.foldl (fun a b => appendRow a (f b)) .empty := rfl
+
 theorem gather_from (f : Block FloatArray → FloatArray) : ∀ (bs : List (Block FloatArray)) (a : FloatArray),
     bs.foldl (fun a b => appendRow a (f b)) a = appendRow a (gather f bs)
   | [], a => (append_empty a).symm
   | b :: bs, a => by
-    unfold gather
+    simp only [gather_eq]
     rw [List.foldl_cons, List.foldl_cons, gather_from f bs, gather_from f bs, empty_append, appendRow_assoc]
 
 theorem gather_append (f : Block FloatArray → FloatArray) (as bs : List (Block FloatArray)) :
     gather f (as ++ bs) = appendRow (gather f as) (gather f bs) := by
-  rw [gather, List.foldl_append, gather_from]; rfl
+  rw [gather_eq, List.foldl_append, gather_from]; rfl
 
 theorem rowsIn_from : ∀ (bs : List (Block FloatArray)) (n : Nat), bs.foldl (fun n b => n + b.rows) n = n + rowsIn bs
   | [], n => rfl
@@ -162,7 +168,7 @@ theorem run_bind {β γ : Type} {x : StateT σ m β} {s s' : σ} {a : β} (h : x
   show (x s >>= fun p => f p.1 p.2) = _
   rw [h, pure_bind]
 
-variable {c : Config} {p : Policy} {S : Store FloatArray σ m} {view : σ → Contents FloatArray} {ps : Params}
+variable {c : Config} {p : Policy} {S : Store FloatArray σ m} {Holds : σ → Contents FloatArray → Prop} {ps : Params}
 
 /-- The index has, for every stream, the box of each block in the store. -/
 structure Boxed (c : Config) (p : Policy) (K : Contents FloatArray) (ix : Array (Array (Entry FloatArray))) : Prop where
@@ -174,11 +180,11 @@ theorem modify_get {α : Type} [Inhabited α] (a : Array α) (i j : Nat) (f : α
   rw [getElem!_pos _ j (by simpa using hj), getElem!_pos _ j hj, Array.getElem_modify]
 
 /-- Appending one block keeps the index in step. -/
-theorem push_spec (hS : Lawful S view) (t : Nat) (ht : t < p.streams) :
+theorem push_spec (hS : Lawful S Holds) (t : Nat) (ht : t < p.streams) :
     ∀ (bs : List (Block FloatArray)) (K : Contents FloatArray) (ix : Array (Array (Entry FloatArray))) (s : σ),
-      Boxed c p K ix → view s = K →
+      Boxed c p K ix → Holds s K →
       Yields (push c S t ix bs) s (fun ix' => Boxed c p (fun t' => if t' = t then K t ++ bs else K t') ix')
-        (fun s' => view s' = fun t' => if t' = t then K t ++ bs else K t')
+        (Holds · fun t' => if t' = t then K t ++ bs else K t')
   | [], K, ix, s, h, hv => by
     have e : (fun t' => if t' = t then K t ++ [] else K t') = K := by
       funext t'; split <;> simp_all
@@ -186,9 +192,9 @@ theorem push_spec (hS : Lawful S view) (t : Nat) (ht : t < p.streams) :
   | b :: bs, K, ix, s, h, hv => by
     unfold push
     rw [List.foldlM_cons]
-    refine yields_bind (R := Boxed c p (K.add t b)) (P := fun s' => view s' = K.add t b) ?_ fun ix' s' h' hv' => ?_
-    · refine yields_bind (R := fun _ => True) (P := fun s' => view s' = K.add t b)
-        ⟨(), trivial, by have := hS.append s t b; rwa [hv] at this⟩ fun _ s' _ hv' => yields_pure ?_ hv'
+    refine yields_bind (R := Boxed c p (K.add t b)) (P := (Holds · (K.add t b))) ?_ fun ix' s' h' hv' => ?_
+    · refine yields_bind (R := fun _ => True) (P := (Holds · (K.add t b)))
+        ⟨(), trivial, hS.append s K t b hv⟩ fun _ s' _ hv' => yields_pure ?_ hv'
       refine ⟨by simp [h.size], fun t' ht' => ?_⟩
       rw [modify_get _ _ _ _ (by rw [h.size]; exact ht')]
       by_cases e : t = t'
@@ -202,14 +208,14 @@ theorem push_spec (hS : Lawful S view) (t : Nat) (ht : t < p.streams) :
       exact this
 
 /-- Filing a full chunk: each stream gets its blocks, and the index their boxes. -/
-theorem flush_spec (hS : Lawful S view) (new : Nat → List (Block FloatArray)) {K : Contents FloatArray}
-    {ix : Array (Array (Entry FloatArray))} {s : σ} (h : Boxed c p K ix) (hv : view s = K) :
+theorem flush_spec (hS : Lawful S Holds) (new : Nat → List (Block FloatArray)) {K : Contents FloatArray}
+    {ix : Array (Array (Entry FloatArray))} {s : σ} (h : Boxed c p K ix) (hv : Holds s K) :
     ∀ n ≤ p.streams, Yields ((List.range n).foldlM (fun ix t => push c S t ix (new t)) ix) s
       (Boxed c p fun t => if t < n then K t ++ new t else K t)
-      (fun s' => view s' = fun t => if t < n then K t ++ new t else K t) := by
+      (Holds · fun t => if t < n then K t ++ new t else K t) := by
   intro n
   induction n with
-  | zero => intro _; simpa using yields_pure (m := m) (R := Boxed c p K) (Q := fun s' => view s' = K) h hv
+  | zero => intro _; simpa using yields_pure (m := m) (R := Boxed c p K) (Q := (Holds · K)) h hv
   | succ n ih =>
     intro hn
     rw [List.range_succ, List.foldlM_append]
@@ -226,91 +232,92 @@ theorem flush_spec (hS : Lawful S view) (new : Nat → List (Block FloatArray)) 
     exact this
 
 /-- A picker that runs, and changes nothing that a later read can see. -/
-def ReadsOnly (view : σ → Contents FloatArray) (S : Store FloatArray σ m) (pick : Picker FloatArray (StateT σ m)) : Prop :=
-  ∀ y ix t s, ix.size = (view s t).length → Yields (pick y ix (S.read t)) s (fun _ => True) fun s' => view s' = view s
+def ReadsOnly (Holds : σ → Contents FloatArray → Prop) (S : Store FloatArray σ m)
+    (pick : Picker FloatArray (StateT σ m)) : Prop :=
+  ∀ y ix t K s, Holds s K → ix.size = (K t).length → Yields (pick y ix (S.reader t)) s (fun _ => True) (Holds · K)
 
 theorem Boxed.length {K : Contents FloatArray} {ix : Array (Array (Entry FloatArray))} (h : Boxed c p K ix) {t : Nat}
     (ht : t < p.streams) : ix[t]!.size = (K t).length := by
   rw [← Array.length_toList, h.boxes t ht, List.length_map]
 
 /-- One token, any picker: the index still has the store's boxes. -/
-theorem step_boxed (hS : Lawful S view) {pick : Picker FloatArray (StateT σ m)} (hp : ReadsOnly view S pick)
-    (hr : ∀ i < c.nLayers, p.reads i < p.streams) {st : State} {s : σ} (h : Boxed c p (view s) st.index) (t : Nat) :
-    ∃ a s', step c p S pick ps st t s = pure (a, s') ∧ Boxed c p (view s') a.2.index := by
+theorem step_boxed (hS : Lawful S Holds) {pick : Picker FloatArray (StateT σ m)} (hp : ReadsOnly Holds S pick)
+    (hr : ∀ i < c.nLayers, p.reads i < p.streams) {st : State} {K : Contents FloatArray} {s : σ}
+    (h : Boxed c p K st.index) (hK : Holds s K) (t : Nat) :
+    ∃ a s' K', step c p S pick ps st t s = pure (a, s') ∧ Boxed c p K' a.2.index ∧ Holds s' K' := by
   obtain ⟨b, _, s1, e1, hv⟩ : Yields ((List.range c.nLayers).foldlM (layerStep c p S pick ps st.index st.len)
-      (embedRows c.dModel #[t] (ps[c.index .embed]!), st.keys, st.values)) s (fun _ => True) (fun s' => view s' = view s) := by
-    refine yields_foldlM _ (fun i hi b s' _ hv => ?_) _ _ trivial rfl
+      ((embedRows c.dModel #[t] (ps[c.index .embed]!), st.keys, st.values), st.last)) s (fun _ => True) (Holds · K) := by
+    refine yields_foldlM _ (fun i hi b s' _ hv => ?_) _ _ trivial hK
     unfold layerStep
-    refine yields_bind (R := fun _ => True) (P := fun s' => view s' = view s) ?_ fun _ s'' _ hv' => yields_pure trivial hv'
-    obtain ⟨a, _, s'', e, hv'⟩ := hp { layer := i, nh := c.nHeads, nkv := c.nKv, hd := c.headDim, q := _ }
-      st.index[p.reads i]! (p.reads i) s' (by rw [hv]; exact h.length (hr i (by simpa using hi)))
-    exact ⟨a, trivial, s'', e, hv'.trans hv⟩
+    refine yields_bind (R := fun _ => True) (P := (Holds · K)) ⟨(), trivial, hS.hint _ _ _ _ hv⟩ fun _ s' _ hv => ?_
+    refine yields_bind (R := fun _ => True) (P := (Holds · K)) ?_ fun _ s'' _ hv' => yields_pure trivial hv'
+    exact hp { layer := i, nh := c.nHeads, nkv := c.nKv, hd := c.headDim, q := _ }
+      st.index[p.reads i]! (p.reads i) K s' hv (h.length (hr i (by simpa using hi)))
   unfold step
   rw [run_bind e1]
   dsimp only
   split
   · obtain ⟨ix, hix, s2, e2, hv2⟩ := flush_spec hS (fun t' => cut c.kvDim p.chunk p.block (st.len + 1 - p.chunk)
-      (tagNext st.tag t) b.2.1[p.source t']! b.2.2[p.source t']!) (hv ▸ h) rfl p.streams (Nat.le_refl _)
-    obtain ⟨s3, e3, hv3⟩ := hS.commit s2
-    refine ⟨(finalLogits c ps 1 b.1, ⟨ix, Array.replicate c.nLayers .empty, Array.replicate c.nLayers .empty,
-      st.len + 1, tagNext st.tag t⟩), s3, ?_, ?_⟩
-    · rw [run_bind e2, run_bind e3]; rfl
-    · rw [hv3, hv2]; exact hix
-  · exact ⟨_, s1, rfl, hv ▸ h⟩
+      (tagNext st.tag t) b.1.2.1[p.source t']! b.1.2.2[p.source t']!) h hv p.streams (Nat.le_refl _)
+    obtain ⟨s3, e3, hv3⟩ := hS.commit s2 _ hv2
+    refine ⟨(finalLogits c ps 1 b.1.1, ⟨ix, Array.replicate c.nLayers .empty, Array.replicate c.nLayers .empty,
+      st.len + 1, tagNext st.tag t, b.2⟩), s3, _, ?_, hix, hv3⟩
+    rw [run_bind e2, run_bind e3]; rfl
+  · exact ⟨_, s1, K, rfl, h, hv⟩
 
-theorem empty_boxed {s : σ} (hv : view s = fun _ => []) : Boxed c p (view s) (State.empty c p).index :=
-  ⟨by simp [State.empty], fun t ht => by simp [State.empty, hv, getElem!_pos, ht]⟩
+theorem empty_boxed : Boxed c p (fun _ => []) (State.empty c p).index :=
+  ⟨by simp [State.empty], fun t ht => by simp [State.empty, getElem!_pos, ht]⟩
 
 /-- **The index is the store's, whatever is picked.** After any prompt, with any
 policy and any picker that only reads, the index has the box of every stored block. -/
-theorem prefill_index (hS : Lawful S view) {pick : Picker FloatArray (StateT σ m)} (hp : ReadsOnly view S pick)
-    (hr : ∀ i < c.nLayers, p.reads i < p.streams) {s : σ} (hv : view s = fun _ => []) (ids : Array Nat) :
-    ∃ a s', prefill c p S pick ps ids s = pure (a, s') ∧ Boxed c p (view s') a.2.index := by
-  have go : ∀ (l : List Nat) (r : Array FloatArray × State) (s : σ), Boxed c p (view s) r.2.index →
-      ∃ a s', (l.foldlM (fun (r : Array FloatArray × State) t => do
+theorem prefill_index (hS : Lawful S Holds) {pick : Picker FloatArray (StateT σ m)} (hp : ReadsOnly Holds S pick)
+    (hr : ∀ i < c.nLayers, p.reads i < p.streams) {s : σ} (hv : Holds s fun _ => []) (ids : Array Nat) :
+    ∃ a s' K, prefill c p S pick ps ids s = pure (a, s') ∧ Boxed c p K a.2.index ∧ Holds s' K := by
+  have go : ∀ (l : List Nat) (r : Array FloatArray × State) (K : Contents FloatArray) (s : σ),
+      Boxed c p K r.2.index → Holds s K →
+      ∃ a s' K', (l.foldlM (fun (r : Array FloatArray × State) t => do
           let (l, st) ← step c p S pick ps r.2 t; return (r.1.push l, st)) r : StateT σ m _) s = pure (a, s') ∧
-        Boxed c p (view s') a.2.index := by
+        Boxed c p K' a.2.index ∧ Holds s' K' := by
     intro l
     induction l with
-    | nil => intro r s h; exact ⟨r, s, rfl, h⟩
+    | nil => intro r K s h hK; exact ⟨r, s, K, rfl, h, hK⟩
     | cons t l ih =>
-      intro r s h
-      obtain ⟨a, s1, e, h1⟩ := step_boxed (ps := ps) hS hp hr h t
-      obtain ⟨a', s2, e', h2⟩ := ih (r.1.push a.1, a.2) s1 h1
-      refine ⟨a', s2, ?_, h2⟩
+      intro r K s h hK
+      obtain ⟨a, s1, K1, e, h1, hK1⟩ := step_boxed (ps := ps) hS hp hr h hK t
+      obtain ⟨a', s2, K2, e', h2⟩ := ih (r.1.push a.1, a.2) K1 s1 h1 hK1
+      refine ⟨a', s2, K2, ?_, h2⟩
       rw [List.foldlM_cons]
       rw [run_bind (a := (r.1.push a.1, a.2)) (s' := s1) (by rw [run_bind e]; rfl)]
       exact e'
-  exact go ids.toList _ s (empty_boxed hv)
+  exact go ids.toList _ _ s empty_boxed hv
 
 /-- A choice's picker only reads. -/
-theorem choice_reads (hS : Lawful S view) (ch : Choice FloatArray) : ReadsOnly view S ch.picker := by
-  intro y ix t s hn
+theorem choice_reads (hS : Lawful S Holds) (ch : Choice FloatArray) : ReadsOnly Holds S ch.picker := by
+  intro y ix t K s hK hn
   unfold Choice.picker
   dsimp only
-  have go : ∀ (l : List Nat) (s' : σ), (∀ i ∈ l, i < ix.size) → view s' = view s →
-      Yields (l.mapM (S.read t)) s' (fun _ => True) fun s' => view s' = view s := by
+  have go : ∀ (l : List Nat) (s' : σ), (∀ i ∈ l, i < ix.size) → Holds s' K →
+      Yields (l.mapM (S.read t)) s' (fun _ => True) (Holds · K) := by
     intro l
     induction l with
     | nil => intro s' _ h; rw [List.mapM_nil]; exact yields_pure trivial h
     | cons i l ih =>
       intro s' h hv
       rw [List.mapM_cons]
-      obtain ⟨s1, e, hv1⟩ := hS.read s' t i (by rw [hv, ← hn]; exact h i (by simp))
-      exact yields_bind (R := fun _ => True) (P := fun s' => view s' = view s) ⟨_, trivial, s1, e, hv1.trans hv⟩
+      exact yields_bind (R := fun _ => True) (P := (Holds · K))
+        ⟨_, trivial, hS.read s' K t i (by rw [← hn]; exact h i (by simp)) hv⟩
         fun _ s2 _ hv2 => yields_bind (ih s2 (fun j hj => h j (by simp [hj])) hv2) fun _ _ _ hv3 => yields_pure trivial hv3
-  exact go _ s (fun i hi => by simpa using (List.mem_filter.1 hi).1) rfl
+  exact yields_bind (R := fun _ => True) (P := (Holds · K)) ⟨(), trivial, hS.hint _ _ _ _ hK⟩ fun _ s _ hv =>
+    go _ s (fun i hi => by simpa using (List.mem_filter.1 hi).1) hv
 
 /-- So does the exact search. -/
-theorem exactTop_reads (hS : Lawful S view) (k : Nat) (also : Choice FloatArray) : ReadsOnly view S (exactTop k also) := by
-  intro y ix t s hn
-  have rd : ∀ i < ix.size, ∀ s', view s' = view s → Yields (S.read t i) s' (fun _ => True) fun s' => view s' = view s := by
-    intro i hi s' hv
-    obtain ⟨s1, e, hv1⟩ := hS.read s' t i (by rw [hv, ← hn]; exact hi)
-    exact ⟨_, trivial, s1, e, hv1.trans hv⟩
+theorem exactTop_reads (hS : Lawful S Holds) (k : Nat) (also : Choice FloatArray) : ReadsOnly Holds S (exactTop k also) := by
+  intro y ix t K s hK hn
+  have rd : ∀ i < ix.size, ∀ s', Holds s' K → Yields (S.read t i) s' (fun _ => True) (Holds · K) :=
+    fun i hi s' hv => ⟨_, trivial, hS.read s' K t i (by rw [← hn]; exact hi) hv⟩
   have se : ∀ (h : Nat) (todo : List (Nat × Float)), (∀ q ∈ todo, q.1 < ix.size) → ∀ (seen : List Float)
-      (L : Loaded FloatArray) (s' : σ), view s' = view s →
-      Yields (search y h k (S.read t) todo seen L) s' (fun _ => True) fun s' => view s' = view s := by
+      (L : Loaded FloatArray) (s' : σ), Holds s' K →
+      Yields (search y h k (S.read t) todo seen L) s' (fun _ => True) (Holds · K) := by
     intro h todo
     induction todo with
     | nil => intro _ seen L s' hv; exact yields_pure trivial hv
@@ -324,10 +331,11 @@ theorem exactTop_reads (hS : Lawful S view) (k : Nat) (also : Choice FloatArray)
         · exact ih _ _ _ hv
         · exact yields_bind (rd _ (hq q (by simp)) s' hv) fun b s1 _ hv1 => ih _ _ _ hv1
   unfold exactTop
-  refine yields_bind (R := fun _ => True) (P := fun s' => view s' = view s)
+  refine yields_bind (R := fun _ => True) (P := (Holds · K)) ⟨(), trivial, hS.hint _ _ _ _ hK⟩ fun _ s _ hv => ?_
+  refine yields_bind (R := fun _ => True) (P := (Holds · K))
     (yields_foldlM _ (fun i hi L s' _ hv => yields_bind (rd i (by simpa using (List.mem_filter.1 hi).1) s' hv)
-      fun _ _ _ hv' => yields_pure trivial hv') _ _ trivial rfl) fun L s' _ hv => ?_
-  refine yields_bind (R := fun _ => True) (P := fun s' => view s' = view s)
+      fun _ _ _ hv' => yields_pure trivial hv') _ _ trivial hv) fun L s' _ hv => ?_
+  refine yields_bind (R := fun _ => True) (P := (Holds · K))
     (yields_foldlM _ (fun h _ L s' _ hv => se h _ (fun q hq => ?_) _ _ _ hv) _ _ trivial hv) fun _ _ _ hv' =>
       yields_pure trivial hv'
   rw [ranked, List.mem_mergeSort, List.mem_map] at hq
@@ -339,12 +347,13 @@ theorem exactTop_reads (hS : Lawful S view) (k : Nat) (also : Choice FloatArray)
 /-! ## Loading everything -/
 
 /-- `Choice.all` returns the stream. -/
-theorem all_gives {read : Nat → StateT σ m (Block FloatArray)} {Q : σ → Prop} {bs : List (Block FloatArray)}
+theorem all_gives {S : Reader FloatArray (StateT σ m)} {Q : σ → Prop} {bs : List (Block FloatArray)}
     {ix : Array (Entry FloatArray)} (y : Query FloatArray) (hn : ix.size = bs.length)
-    (hread : ∀ i (hi : i < bs.length) s, Q s → Gives (read i) s bs[i] Q) {s : σ} (hs : Q s) :
-    Gives (Choice.all.picker y ix read) s bs Q := by
+    (hread : ∀ i (hi : i < bs.length) s, Q s → Gives (S.read i) s bs[i] Q)
+    (hhint : ∀ is s, Q s → Gives (S.hint is) s () Q) {s : σ} (hs : Q s) :
+    Gives (Choice.all.picker y ix S) s bs Q := by
   have go : ∀ (l : List Nat) (s : σ), (∀ i ∈ l, i < bs.length) → Q s →
-      Gives (l.mapM read) s (l.map fun i => bs[i]!) Q := by
+      Gives (l.mapM S.read) s (l.map fun i => bs[i]!) Q := by
     intro l
     induction l with
     | nil => intro s _ hs; rw [List.mapM_nil]; exact gives_pure hs
@@ -363,6 +372,7 @@ theorem all_gives {read : Nat → StateT σ m (Block FloatArray)} {Q : σ → Pr
   unfold Choice.picker
   dsimp only
   rw [e]
+  refine gives_bind (hhint _ s hs) fun s hs => ?_
   have := go (List.range bs.length) s (fun i hi => by simpa using hi) hs
   rwa [show (List.range bs.length).map (fun i => bs[i]!) = bs from
     List.ext_getElem (by simp) fun i h1 h2 => by simp [h2]] at this
@@ -458,37 +468,43 @@ structure Policy.Ok (p : Policy) (c : Config) : Prop where
   reads : ∀ i < c.nLayers, p.reads i < p.streams
   source : ∀ t < p.streams, p.source t < c.nLayers
 
-theorem all_step (hS : Lawful S view) (ok : p.Ok c) {st : State} {r : Ref} {s : σ}
-    (h : Mirrors c p (view s) st r) (t : Nat) :
-    ∃ st' s', step c p S Choice.all.picker ps st t s = pure (((r.step c p ps t).1, st'), s') ∧
-      Mirrors c p (view s') st' (r.step c p ps t).2 := by
+theorem all_step (hS : Lawful S Holds) (ok : p.Ok c) {st : State} {r : Ref} {K : Contents FloatArray} {s : σ}
+    (h : Mirrors c p K st r) (hK : Holds s K) (t : Nat) :
+    ∃ st' s' K', step c p S Choice.all.picker ps st t s = pure (((r.step c p ps t).1, st'), s') ∧
+      Mirrors c p K' st' (r.step c p ps t).2 ∧ Holds s' K' := by
   -- The layers.
-  have layers : ∀ n ≤ c.nLayers, Gives ((List.range n).foldlM (layerStep c p S Choice.all.picker ps st.index st.len)
-      (embedRows c.dModel #[t] (ps[c.index .embed]!), st.keys, st.values)) s (r.layers c p ps t n)
-      (fun s' => view s' = view s) := by
+  have layers : ∀ n ≤ c.nLayers, Yields ((List.range n).foldlM (layerStep c p S Choice.all.picker ps st.index st.len)
+      ((embedRows c.dModel #[t] (ps[c.index .embed]!), st.keys, st.values), st.last)) s
+      (fun b => b.1 = r.layers c p ps t n) (Holds · K) := by
     intro n
     induction n with
-    | zero => intro _; rw [h.keys, h.values]; exact gives_pure rfl
+    | zero => intro _; rw [h.keys, h.values]; exact yields_pure rfl hK
     | succ n ih =>
       intro hn
       rw [List.range_succ, List.foldlM_append]
-      refine gives_bind (ih (by omega)) fun s' hv => ?_
+      refine yields_bind (ih (by omega)) fun b s' hb hv => ?_
+      obtain ⟨b, last⟩ := b
+      dsimp only at hb
+      subst hb
       simp only [List.foldlM_cons, List.foldlM_nil, bind_pure]
       have hr := ok.reads n (by omega)
       unfold layerStep
-      refine gives_bind (a := view s (p.reads n)) (P := fun s' => view s' = view s)
-        (all_gives _ (h.boxed.length hr) (fun i hi s1 hv1 => ?_) hv) fun s1 hv1 => ?_
-      · obtain ⟨s2, e, hv2⟩ := hS.read s1 (p.reads n) i (by rw [hv1]; exact hi)
-        exact ⟨s2, by rw [e]; simp only [hv1], hv2.trans hv1⟩
-      · obtain ⟨hk, hv', hrows⟩ := h.hist _ hr
-        have hpos : rowsIn (view s (p.reads n)) + (st.len % p.chunk + 1) = r.len + 1 := by
-          rw [hrows, h.len]; have := Nat.div_add_mod' r.len p.chunk; omega
-        have e : r.layers c p ps t (n + 1) =
-            turnL c ps r.len (r.hist (p.reads n)).1 (r.hist (p.reads n)).2 (r.layers c p ps t n) n := by
-          simp [Ref.layers, List.range_succ]
-        rw [e, hpos, hk, hv', h.len]
-        exact gives_pure hv1
-  obtain ⟨s1, e1, hv1⟩ := layers c.nLayers (Nat.le_refl _)
+      refine yields_bind (R := fun _ => True) (P := (Holds · K)) ⟨(), trivial, hS.hint _ _ _ _ hv⟩ fun _ s' _ hv => ?_
+      refine yields_bind (R := (· = K (p.reads n))) (P := (Holds · K))
+        ⟨_, rfl, all_gives _ (h.boxed.length hr) (fun i hi s1 hv1 => hS.read s1 K _ i hi hv1)
+          (fun is s hs => hS.hint _ _ _ _ hs) hv⟩ fun bs s1 e hv1 => ?_
+      subst e
+      obtain ⟨hk, hv', hrows⟩ := h.hist _ hr
+      have hpos : rowsIn (K (p.reads n)) + (st.len % p.chunk + 1) = r.len + 1 := by
+        rw [hrows, h.len]; have := Nat.div_add_mod' r.len p.chunk; omega
+      have e : r.layers c p ps t (n + 1) =
+          turnL c ps r.len (r.hist (p.reads n)).1 (r.hist (p.reads n)).2 (r.layers c p ps t n) n := by
+        simp [Ref.layers, List.range_succ]
+      rw [e, hpos, hk, hv', h.len]
+      exact yields_pure rfl hv1
+  obtain ⟨⟨b, last⟩, hb, s1, e1, hv1⟩ := layers c.nLayers (Nat.le_refl _)
+  dsimp only at hb
+  subst hb
   have op := open_layers (p := p) (ps := ps) h.opened t
   unfold step
   rw [run_bind e1]
@@ -509,18 +525,17 @@ theorem all_step (hS : Lawful S view) (ok : p.Ok c) {st : State} {r : Ref} {s : 
     rw [ite_eq_left full]
     obtain ⟨ix, hix, s2, e2, hv2⟩ := flush_spec hS (fun t' => cut c.kvDim p.chunk p.block (r.len + 1 - p.chunk)
       (tagNext st.tag t) (r.layers c p ps t c.nLayers).2.1[p.source t']! (r.layers c p ps t c.nLayers).2.2[p.source t']!)
-      (hv1 ▸ h.boxed) rfl p.streams (Nat.le_refl _)
-    obtain ⟨s3, e3, hv3⟩ := hS.commit s2
+      h.boxed hv1 p.streams (Nat.le_refl _)
+    obtain ⟨s3, e3, hv3⟩ := hS.commit s2 _ hv2
     refine ⟨{ index := ix, keys := Array.replicate c.nLayers .empty, values := Array.replicate c.nLayers .empty,
-              len := r.len + 1, tag := tagNext st.tag t }, s3, ?_, ?_⟩
+              len := r.len + 1, tag := tagNext st.tag t, last }, s3, _, ?_, ?_, hv3⟩
     · rw [run_bind e2, run_bind e3]; rfl
-    · rw [hv3, hv2]
-      simp only [Ref.step, full, ite_true]
+    · simp only [Ref.step, full, ite_true]
       refine ⟨hix, rfl, rfl, rfl, fun t' ht' => ?_, by rw [full]; exact open_empty c⟩
       obtain ⟨hk, hv', hrows⟩ := h.hist t' ht'
       obtain ⟨o1, o2⟩ := op.rows _ (ok.source t' ht')
       obtain ⟨g1, g2⟩ := gather_cut (start := r.len + 1 - p.chunk) (tag := tagNext st.tag t) ok.block o1 o2
-      simp only [ht', ite_true, gather_append, rowsIn_append, rowsIn_cut ok.block, hv1, hk, hv', hrows, g1, g2, hC.2,
+      simp only [ht', ite_true, gather_append, rowsIn_append, rowsIn_cut ok.block, hk, hv', hrows, g1, g2, hC.2,
         and_self]
   · have hC : (r.len + 1) % p.chunk = r.len % p.chunk + 1 ∧ (r.len + 1) / p.chunk = r.len / p.chunk := by
       have h1 := Nat.div_add_mod' (r.len + 1) p.chunk
@@ -531,36 +546,37 @@ theorem all_step (hS : Lawful S view) (ok : p.Ok c) {st : State} {r : Ref} {s : 
         rw [h3] at h2
         exact ⟨h2, Nat.eq_of_mul_eq_mul_right ok.chunk (by omega)⟩
     rw [ite_eq_right full]
-    refine ⟨_, s1, rfl, ?_⟩
+    refine ⟨_, s1, K, rfl, ?_, hv1⟩
     simp only [Ref.step, full, ite_false]
-    refine ⟨hv1 ▸ h.boxed, rfl, rfl, rfl, fun t' ht' => ?_, by rw [hC.1]; exact op⟩
-    rw [hv1, hC.2]; exact h.hist t' ht'
+    refine ⟨h.boxed, rfl, rfl, rfl, fun t' ht' => ?_, by rw [hC.1]; exact op⟩
+    rw [hC.2]; exact h.hist t' ht'
 
 /-- One token of a prompt. -/
 def Ref.feed (c : Config) (p : Policy) (ps : Params) (a : Ref × Array FloatArray) (t : Nat) : Ref × Array FloatArray :=
   ((a.1.step c p ps t).2, a.2.push (a.1.step c p ps t).1)
 
 /-- A prompt with every block loaded: the logits are those of `Ref`. -/
-theorem all_prefill (hS : Lawful S view) (ok : p.Ok c) {s : σ} (hv : view s = fun _ => []) (ids : Array Nat) :
+theorem all_prefill (hS : Lawful S Holds) (ok : p.Ok c) {s : σ} (hv : Holds s fun _ => []) (ids : Array Nat) :
     ∃ a s', prefill c p S Choice.all.picker ps ids s = pure (a, s') ∧
       a.1 = (ids.toList.foldl (Ref.feed c p ps) (.empty c, #[])).2 := by
-  have go : ∀ (l : List Nat) (out : Array FloatArray) (st : State) (r : Ref) (s : σ), Mirrors c p (view s) st r →
+  have go : ∀ (l : List Nat) (out : Array FloatArray) (st : State) (r : Ref) (K : Contents FloatArray) (s : σ),
+      Mirrors c p K st r → Holds s K →
       ∃ a s', (l.foldlM (fun (r : Array FloatArray × State) t => do
           let (l, st) ← step c p S Choice.all.picker ps r.2 t; return (r.1.push l, st)) (out, st) : StateT σ m _) s =
           pure (a, s') ∧ a.1 = (l.foldl (Ref.feed c p ps) (r, out)).2 := by
     intro l
     induction l with
-    | nil => intro out st r s _; exact ⟨_, s, rfl, rfl⟩
+    | nil => intro out st r K s _ _; exact ⟨_, s, rfl, rfl⟩
     | cons t l ih =>
-      intro out st r s h
-      obtain ⟨st', s1, e, h1⟩ := all_step (ps := ps) hS ok h t
-      obtain ⟨a, s2, e', h2⟩ := ih (out.push (r.step c p ps t).1) st' _ s1 h1
+      intro out st r K s h hK
+      obtain ⟨st', s1, K1, e, h1, hK1⟩ := all_step (ps := ps) hS ok h hK t
+      obtain ⟨a, s2, e', h2⟩ := ih (out.push (r.step c p ps t).1) st' _ K1 s1 h1 hK1
       refine ⟨a, s2, ?_, h2⟩
       rw [List.foldlM_cons]
       rw [run_bind (a := (out.push (r.step c p ps t).1, st')) (s' := s1) (by rw [run_bind e]; rfl)]
       exact e'
-  refine go ids.toList #[] _ _ s ⟨empty_boxed hv, rfl, rfl, rfl, fun t _ => ?_, ?_⟩
-  · rw [hv]; exact ⟨rfl, rfl, by simp [rowsIn, Ref.empty]⟩
+  refine go ids.toList #[] _ _ _ s ⟨empty_boxed, rfl, rfl, rfl, fun t _ => ?_, ?_⟩ hv
+  · exact ⟨rfl, rfl, by simp [rowsIn, Ref.empty]⟩
   · rw [show (Ref.empty c).len % p.chunk = 0 from Nat.zero_mod _]; exact open_empty c
 
 end
@@ -568,37 +584,37 @@ end
 /-! ## The two policies in memory -/
 
 section Policies
-variable {c : Config} {ps : Params} {C B : Nat}
+variable {c : Config} {ps : Params} {C B ahead : Nat}
 
-theorem lastKV_ok (hC : 0 < C) (hB : 0 < B) (hL : 0 < c.nLayers) : (Policy.lastKV c C B).Ok c :=
+theorem lastKV_ok (hC : 0 < C) (hB : 0 < B) (hL : 0 < c.nLayers) : (Policy.lastKV c C B ahead).Ok c :=
   ⟨hC, hB, fun _ _ => Nat.zero_lt_one, fun _ _ => by simp only [Policy.lastKV]; omega⟩
 
-theorem perLayer_ok (hC : 0 < C) (hB : 0 < B) : (Policy.perLayer c C B).Ok c := ⟨hC, hB, fun _ h => h, fun _ h => h⟩
+theorem perLayer_ok (hC : 0 < C) (hB : 0 < B) : (Policy.perLayer c C B ahead).Ok c := ⟨hC, hB, fun _ h => h, fun _ h => h⟩
 
 /-- `Ref` with LastKV's policy is `LastKV.Cache`. -/
 theorem ref_lastKV (ids : Array Nat) :
-    (ids.toList.foldl (Ref.feed c (.lastKV c C B) ps) (.empty c, #[])).2 = (LMProof.LastKV.prefill c C ps ids).1 := by
+    (ids.toList.foldl (Ref.feed c (.lastKV c C B ahead) ps) (.empty c, #[])).2 = (LMProof.LastKV.prefill c C ps ids).1 := by
   rw [LMProof.LastKVExact.prefill_eq, Prod.fst_swap]
   have go : ∀ (l : List Nat) (r : Ref) (k : LMProof.LastKV.Cache) (out : Array FloatArray),
       r.hist 0 = (k.histK, k.histV) → r.keys = k.keys → r.values = k.values → r.len = k.len →
-      (l.foldl (Ref.feed c (.lastKV c C B) ps) (r, out)).2 = (l.foldl (feedL c C ps) (k, out)).2 := by
+      (l.foldl (Ref.feed c (.lastKV c C B ahead) ps) (r, out)).2 = (l.foldl (feedL c C ps) (k, out)).2 := by
     intro l
     induction l with
     | nil => intros; rfl
     | cons t l ih =>
       intro r k out hh hk hv hl
       have e := LMProof.LastKVExact.step_eq c C ps k t
-      have el : r.layers c (.lastKV c C B) ps t c.nLayers = (List.range c.nLayers).foldl (turnL c ps k.len k.histK k.histV)
+      have el : r.layers c (.lastKV c C B ahead) ps t c.nLayers = (List.range c.nLayers).foldl (turnL c ps k.len k.histK k.histV)
           (embedRows c.dModel #[t] (W c ps .embed), k.keys, k.values) := by
         simp only [Ref.layers, Policy.lastKV, hh, hk, hv, hl]
       simp only [List.foldl_cons, Ref.feed, feedL]
       rw [e]
       simp only [Ref.step, el, hl]
       by_cases full : (k.len + 1) % C = 0
-      · simp only [full, beq_self_eq_true, ite_true, show (Policy.lastKV c C B).chunk = C from rfl]
+      · simp only [full, beq_self_eq_true, ite_true, show (Policy.lastKV c C B ahead).chunk = C from rfl]
         exact ih _ _ _ (by simp [hh, Policy.lastKV]) rfl rfl rfl
       · have full' : ((k.len + 1) % C == 0) = false := by simpa using full
-        simp only [full, full', Bool.false_eq_true, ite_false, show (Policy.lastKV c C B).chunk = C from rfl]
+        simp only [full, full', Bool.false_eq_true, ite_false, show (Policy.lastKV c C B ahead).chunk = C from rfl]
         exact ih _ _ _ hh rfl rfl rfl
   exact go _ _ _ _ rfl rfl rfl rfl
 
@@ -636,9 +652,9 @@ theorem joined_turn {hist : Nat → FloatArray × FloatArray} {n pos : Nat} (hn 
 
 theorem joined_layers {r : Ref} {k : LMProof.Decode.Cache} (hj : Joined c r.hist r.keys r.values k.keys k.values)
     (hl : r.len = k.len) (t : Nat) : ∀ n ≤ c.nLayers,
-      (r.layers c (.perLayer c C B) ps t n).1 =
+      (r.layers c (.perLayer c C B ahead) ps t n).1 =
         ((List.range n).foldl (turn c ps k.len) (embedRows c.dModel #[t] (W c ps .embed), k.keys, k.values)).1 ∧
-      Joined c r.hist (r.layers c (.perLayer c C B) ps t n).2.1 (r.layers c (.perLayer c C B) ps t n).2.2
+      Joined c r.hist (r.layers c (.perLayer c C B ahead) ps t n).2.1 (r.layers c (.perLayer c C B ahead) ps t n).2.2
         ((List.range n).foldl (turn c ps k.len) (embedRows c.dModel #[t] (W c ps .embed), k.keys, k.values)).2.1
         ((List.range n).foldl (turn c ps k.len) (embedRows c.dModel #[t] (W c ps .embed), k.keys, k.values)).2.2 := by
   intro n
@@ -650,15 +666,15 @@ theorem joined_layers {r : Ref} {k : LMProof.Decode.Cache} (hj : Joined c r.hist
   | succ n ih =>
     intro hn
     have ⟨h1, h2⟩ := ih (by omega)
-    have e : r.layers c (.perLayer c C B) ps t (n + 1) =
-        turnL c ps k.len (r.hist n).1 (r.hist n).2 (r.layers c (.perLayer c C B) ps t n) n := by
+    have e : r.layers c (.perLayer c C B ahead) ps t (n + 1) =
+        turnL c ps k.len (r.hist n).1 (r.hist n).2 (r.layers c (.perLayer c C B ahead) ps t n) n := by
       rw [← hl]; simp [Ref.layers, List.range_succ, Policy.perLayer]
     rw [e, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
     exact joined_turn (by omega) h1 h2
 
 /-- `Ref` with a stream per layer is `Decode.Cache`, wherever the chunks end. -/
 theorem ref_perLayer (ids : Array Nat) :
-    (ids.toList.foldl (Ref.feed c (.perLayer c C B) ps) (.empty c, #[])).2 = (LMProof.Decode.prefill c ps ids).1 := by
+    (ids.toList.foldl (Ref.feed c (.perLayer c C B ahead) ps) (.empty c, #[])).2 = (LMProof.Decode.prefill c ps ids).1 := by
   have e : (LMProof.Decode.prefill c ps ids).1 =
       (ids.toList.foldl (LMProof.CacheExact.feed c ps) (LMProof.Decode.Cache.empty c, #[])).2 := by
     unfold LMProof.Decode.prefill
@@ -667,14 +683,14 @@ theorem ref_perLayer (ids : Array Nat) :
   rw [e]
   have go : ∀ (l : List Nat) (r : Ref) (k : LMProof.Decode.Cache) (out : Array FloatArray),
       Joined c r.hist r.keys r.values k.keys k.values → r.len = k.len →
-      (l.foldl (Ref.feed c (.perLayer c C B) ps) (r, out)).2 = (l.foldl (LMProof.CacheExact.feed c ps) (k, out)).2 := by
+      (l.foldl (Ref.feed c (.perLayer c C B ahead) ps) (r, out)).2 = (l.foldl (LMProof.CacheExact.feed c ps) (k, out)).2 := by
     intro l
     induction l with
     | nil => intros; rfl
     | cons t l ih =>
       intro r k out hj hl
       have e := LMProof.CacheExact.step_eq c ps k t
-      obtain ⟨hx, j⟩ := joined_layers (C := C) (B := B) (ps := ps) hj hl t c.nLayers (Nat.le_refl _)
+      obtain ⟨hx, j⟩ := joined_layers (C := C) (B := B) (ahead := ahead) (ps := ps) hj hl t c.nLayers (Nat.le_refl _)
       simp only [List.foldl_cons, Ref.feed, LMProof.CacheExact.feed]
       rw [e]
       simp only [Ref.step, hx]
@@ -697,37 +713,37 @@ end Policies
 
 section Results
 variable {σ : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
-variable {c : Config} {S : Store FloatArray σ m} {view : σ → Contents FloatArray} {ps : Params} {C B : Nat}
+variable {c : Config} {S : Store FloatArray σ m} {Holds : σ → Contents FloatArray → Prop} {ps : Params} {C B ahead : Nat}
 
 /-- **Loading every block is LastKV in memory, bit for bit**, for any lawful store
 that starts empty, any weights, tokens, chunk and block size. -/
-theorem prefill_lastKV (hS : Lawful S view) (hC : 0 < C) (hB : 0 < B) (hL : 0 < c.nLayers) {s : σ}
-    (hv : view s = fun _ => []) (ids : Array Nat) :
-    ∃ a s', prefill c (.lastKV c C B) S Choice.all.picker ps ids s = pure (a, s') ∧
+theorem prefill_lastKV (hS : Lawful S Holds) (hC : 0 < C) (hB : 0 < B) (hL : 0 < c.nLayers) {s : σ}
+    (hv : Holds s fun _ => []) (ids : Array Nat) :
+    ∃ a s', prefill c (.lastKV c C B ahead) S Choice.all.picker ps ids s = pure (a, s') ∧
       a.1 = (LMProof.LastKV.prefill c C ps ids).1 := by
   obtain ⟨a, s', e, h⟩ := all_prefill (ps := ps) hS (lastKV_ok hC hB hL) hv ids
   exact ⟨a, s', e, h.trans (ref_lastKV ids)⟩
 
 /-- **Loading every block is the ordinary KV cache in memory, bit for bit.** -/
-theorem prefill_perLayer (hS : Lawful S view) (hC : 0 < C) (hB : 0 < B) {s : σ}
-    (hv : view s = fun _ => []) (ids : Array Nat) :
-    ∃ a s', prefill c (.perLayer c C B) S Choice.all.picker ps ids s = pure (a, s') ∧
+theorem prefill_perLayer (hS : Lawful S Holds) (hC : 0 < C) (hB : 0 < B) {s : σ}
+    (hv : Holds s fun _ => []) (ids : Array Nat) :
+    ∃ a s', prefill c (.perLayer c C B ahead) S Choice.all.picker ps ids s = pure (a, s') ∧
       a.1 = (LMProof.Decode.prefill c ps ids).1 := by
   obtain ⟨a, s', e, h⟩ := all_prefill (ps := ps) hS (perLayer_ok hC hB) hv ids
   exact ⟨a, s', e, h.trans (ref_perLayer ids)⟩
 
 /-- So its logits are the chunked forward pass's. -/
-theorem prefill_lastKV_logits (hS : Lawful S view) (hC : 0 < C) (hB : 0 < B) (hL : 0 < c.nLayers)
-    (hdvd : c.nHeads % c.nKv = 0) (hps : Complete c ps) {s : σ} (hv : view s = fun _ => []) (ids : Array Nat) :
-    ∃ a s', prefill c (.lastKV c C B) S Choice.all.picker ps ids s = pure (a, s') ∧
+theorem prefill_lastKV_logits (hS : Lawful S Holds) (hC : 0 < C) (hB : 0 < B) (hL : 0 < c.nLayers)
+    (hdvd : c.nHeads % c.nKv = 0) (hps : Complete c ps) {s : σ} (hv : Holds s fun _ => []) (ids : Array Nat) :
+    ∃ a s', prefill c (.lastKV c C B ahead) S Choice.all.picker ps ids s = pure (a, s') ∧
       a.1 = (Array.range ids.size).map fun r => rowOf c.vocab r (LMProof.LastKV.logits c C ps 1 ids.size ids) := by
   obtain ⟨a, s', e, h⟩ := prefill_lastKV (ps := ps) hS hC hB hL hv ids
   exact ⟨a, s', e, h.trans (LMProof.LastKVExact.prefill_logits hC hL hdvd hps ids)⟩
 
 /-- And the ordinary decoder's are the forward pass's. -/
-theorem prefill_perLayer_logits (hS : Lawful S view) (hC : 0 < C) (hB : 0 < B)
-    (hdvd : c.nHeads % c.nKv = 0) (hps : Complete c ps) {s : σ} (hv : view s = fun _ => []) (ids : Array Nat) :
-    ∃ a s', prefill c (.perLayer c C B) S Choice.all.picker ps ids s = pure (a, s') ∧
+theorem prefill_perLayer_logits (hS : Lawful S Holds) (hC : 0 < C) (hB : 0 < B)
+    (hdvd : c.nHeads % c.nKv = 0) (hps : Complete c ps) {s : σ} (hv : Holds s fun _ => []) (ids : Array Nat) :
+    ∃ a s', prefill c (.perLayer c C B ahead) S Choice.all.picker ps ids s = pure (a, s') ∧
       a.1 = (Array.range ids.size).map fun r => rowOf c.vocab r (logits c ps 1 ids.size ids) := by
   obtain ⟨a, s', e, h⟩ := prefill_perLayer (ps := ps) hS hC hB hv ids
   exact ⟨a, s', e, h.trans (LMProof.CacheExact.prefill_logits hdvd hps ids)⟩
