@@ -87,7 +87,7 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 | a block damaged while the store is open | the read fails |
 | a pool of 0 to 100 blocks with each rule, 0 to 64 reads ahead, 0 to 3 layers early, 3 pickers, on disk: 450 runs | equal the store in memory, bit for bit |
 | a damaged block that was read ahead | the read that asks for it fails |
-| the checksum and the conversion of numbers, which run as C | equal their Lean definitions |
+| the checksum, the conversion of numbers and the decoder's inner loops, which run as C | equal their Lean definitions, bit for bit |
 | another prompt; another model | keeps the chunks they share; refused |
 
 ## Pickers on a real model
@@ -110,9 +110,8 @@ full cache gives:
 | ends, and `exactTop 1` | 100% | 3.58 | 256 |
 
 This is one page and a short context (at most 24 blocks per layer), so it shows that
-the parts work on a real model, not which picker is best. It says nothing about recall
-over long contexts. Two things
-stand out all the same.
+the parts work on a real model, not which picker is best. For recall over long
+contexts see the next section. Two things stand out all the same.
 
 **Choosing by content beats taking the most recent.** "Ends, and both" reads half as many blocks as "the last eight" does, for a lower loss.
 
@@ -140,7 +139,7 @@ of the model's arithmetic, so the same picks can be timed for a model of any spe
 
 ```
 gunzip -c traces/smollm2-ends-box1-mid1-1024.txt.gz > run.trace
-# or record it again: lmproof-kv-check --smol ends+box1+mid1 1024 16 run.trace   (14 minutes)
+# or record it again: lmproof-kv-check --smol ends+box1+mid1 1024 16 run.trace   (2 minutes)
 lmproof-kv-replay run.trace compute=667 inflight=128 ahead=2 cap=512
 ```
 
@@ -188,9 +187,63 @@ same share. The replay loads a block into memory and stops there: it does not co
 a GPU. With the file in the system's cache, the same reads one at a time add 4 ms a
 token on either machine: that is the checksum, the copying and the bookkeeping.
 
+## Recall: which pickers find a hidden fact
+
+`lmproof-kv-recall SEED` hides eight made-up facts ("Captain Marlow was born in Lima.")
+in 4,000 tokens of prose, one in each eighth, and asks SmolLM2-135M for each: once in
+the fact's own words, once reworded. An answer counts if every token of it is the
+model's most likely next one. These are four texts, so 32 facts. The text was read with
+the full cache, and only the question used the picker. "Ends" is the first block and
+the last two, and all pickers below load those too.
+
+| Picker | Same words | Reworded | Blocks loaded | Index, against a cache of 8-bit numbers |
+|---|---|---|---|---|
+| the full cache | 32 of 32 | 11 of 32 | 100% | |
+| ends alone | 1 | 1 | 1% | |
+| the last eight | 2 | 2 | 4% | |
+| boxes: each head's best by bound and by middle | 4 | 2 | 4% | 1/16 |
+| boxes: best two of each | 10 | 3 | 6% | 1/16 |
+| boxes: best 8 by middle | 16 | 7 | 13% | 1/16 |
+| boxes: best 16 by middle | 24 | 9 | 23% | 1/16 |
+| **each head's two blocks with the best row** (reads everything to choose) | 32 | 12 | 4% | |
+| the same, keys rounded to 4 bits | 32 | 11 | 4% | 1/4 |
+| the same, 2 bits | 26 | 8 | 7% | 1/8 |
+| the same, 1 bit | 7 | 4 | 7% | 1/16 |
+| ends and the fact's own blocks | 30 | 16 | 2% | |
+
+**Few blocks are enough.** With a perfect choice, 4% of the blocks answer as many
+questions as the whole cache does.
+
+**Boxes choose the wrong ones.** A box spans 16 rows, and the rotation that encodes
+position turns every key by a different angle, which is a likely reason why the boxes
+are wide (it was not tested apart). Loading six times as many blocks still finds only
+three facts in four.
+
+**Coarse copies of the keys choose well.** Keys rounded to 4 bits pick as well as exact
+ones. That index is four times as large as the boxes, and one of the same size, at 1
+bit, does no better than they do.
+
+It also holds when the picker is used for the whole text, not only for the question
+(`stream=PICKER`):
+
+| Picker, for text and question | Same words | Reworded | Blocks loaded |
+|---|---|---|---|
+| each head's two best, 4-bit keys | 32 of 32 | 10 of 32 | 4% |
+| boxes: best 8 by middle | 16 | 7 | 13% |
+| boxes: best two by bound and by middle | 8 | 2 | 6% |
+
+What this does not show: one small model, made-up facts, four overlapping stretches of
+the same two essays, and differences of a few facts are within chance. The reworded
+questions are hard for this model even with its full cache. The 4-bit index is
+simulated: `Recall.lean` rounds the keys and keeps them as floats, and it is not yet part
+of the store. It saves reads, not arithmetic, since every query is still compared with
+every rounded key.
+
 ## Not done
 
-* **A GPU path**, and contexts longer than 1,024 tokens.
+* **A GPU path**, and timing beyond 1,024 tokens.
+* **An index of rounded keys**, built as blocks are filed, in place of the boxes or beside
+  them. `Entry` has only boxes, and the proofs about `exactTop` are about those.
 * **Guessing new picks**, for instance from the query of the layer before.
 * **Smaller blocks.** Rows are stored as 64-bit floats, exactly. HorizonKV stores
   8-bit integers.
@@ -198,6 +251,10 @@ token on either machine: that is the checksum, the copying and the bookkeeping.
   ahead. The checks pass on Linux and on macOS 15; CI runs Linux only.
 
 ## Files
+
+`c/kv_math.c` has the matrix product, the attention of one token and the joining of rows.
+`LMProofKv.Fast` defines them as lmproof's functions, which the proofs are about, and the C
+adds up every sum in the same order. It makes a token of SmolLM2 take 0.1 s instead of 0.8.
 
 `c/kv_file.c` binds `pread`, `pwrite`, `fsync` and `ftruncate`, because Lean's file
 handles cannot seek, and has the checksum and the conversion of numbers, because Lean's

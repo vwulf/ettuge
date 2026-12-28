@@ -18,7 +18,8 @@ import LMProof.HfTokenizer
    bit for bit; also when the file is cut at any point or a byte is changed.
    Reading a damaged block fails. Another prompt keeps the chunks it shares, and
    another model is refused.
-5. **C**: the checksum and the conversion of numbers against their Lean definitions.
+5. **C**: the checksum, the conversion of numbers and the decoder's inner loops
+   against their Lean definitions.
 6. **A pool and reading ahead**, over sizes and rules, give the same logits bit for
    bit, and stay within their bounds. A damaged block that was read ahead fails.
 7. **A trained LastKV model**, with several pickers.
@@ -298,6 +299,22 @@ def main (args : List String) : IO UInt32 := do
       if Disk.checksum bytes a b != Disk.checksumSpec bytes a b then sameC := false
   IO.println s!"checksum and conversion of numbers in C equal their definitions in Lean: {sameC}"
   if !sameC then failures := failures + 1
+  let mut sameMath := true
+  for (n, o, i, nh, nkv, hd, len, short) in ([(1, 17, 5, 4, 2, 4, 9, 0), (3, 8, 16, 3, 1, 6, 1, 0), (2, 31, 1, 2, 2, 2, 23, 0),
+      (1, 3, 7, 9, 3, 8, 14, 0), (1, 5, 4, 4, 2, 4, 0, 0), (2, 11, 6, 4, 2, 4, 10, 3)] :
+      List (Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat)) do
+    -- Numbers of very different sizes, so that the order of a sum shows in its last bits.
+    let (big, r') := drifting 40 64 r; r := r'
+    let take := fun (k : Nat) => ProofFormer.Buffer.ofFn (A := FloatArray) k fun j => big[j % big.size]! * (if j % 5 == 0 then 1e9 else 1) / (1 + j.toFloat)
+    let (x, w) := (take (n * i), take (o * i - short))
+    if !sameArr (Fast.matNT n o i x w) (LMProof.Model.matNT n o i x w) then sameMath := false
+    let kw := nkv * hd
+    let (q, K, V) := (ProofFormer.Flat.map (· / 1e8) (take (nh * hd)), take (len * kw), take (len * kw - short))
+    if !sameArr (Fast.attendRow nh nkv hd len q K V) (LMProof.Decode.attendRow nh nkv hd len q K V) then sameMath := false
+    if !sameArr (Fast.appendRow x w) (LMProof.Decode.appendRow x w) then sameMath := false
+    if !sameArr (Fast.appendRow (Fast.appendRow .empty q) V) (LMProof.Decode.appendRow q V) then sameMath := false
+  IO.println s!"the decoder's inner loops in C equal lmproof's functions bit for bit: {sameMath}"
+  if !sameMath then failures := failures + 1
   -- 6. A pool and reading ahead change no answer, and the pool keeps its size.
   let mut same := true
   let mut bounded := true
