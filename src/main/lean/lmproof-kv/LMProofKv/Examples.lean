@@ -52,7 +52,7 @@ def five : Mem FloatArray := #[(Array.range 5).map fun i => { start := i, rows :
 pool at the end, and how many reads the pool answered. -/
 def through (cap : Nat) (keep : Keep) (is : List Nat) : List Nat × List Nat × Nat :=
   let (bs, P) := Id.run ((is.mapM ((pooled cap keep (memStore Id)).read 0)).run { inner := five })
-  (bs.map (·.start), (P.slots.toList.map (·.1.2)).mergeSort, if P.order.size == P.slots.size then P.hits else 1000)
+  (bs.map (·.start), (P.cache.slots.toList.map (·.1.2)).mergeSort, P.hits)
 
 -- Each rule drops another block when 2 comes: the one used longest ago, the one
 -- used least, the one loaded longest ago.

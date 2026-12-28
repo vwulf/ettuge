@@ -3,20 +3,24 @@ open Lake DSL System
 
 /-! lmproof-kv: a KV cache that lives on an SSD, around lmproof's decoder.
 The cache policy, the block picker and the store are each an argument, so ideas
-can be tried one at a time. Core Lean, plus a small C file for positional reads
-(`pread`), which Lean's file handles do not have. -/
+can be tried one at a time. The file, reading ahead and the pool in memory are
+Ele's. Core Lean, plus C for the inner loops. -/
 
 package «lmproof-kv»
 
 require lmproof from ".." / "lmproof"
 
-/-- Positional file access. Compiled with the system C compiler, since the Lean
+-- Ele without its copy of the ledger's commands: lmproof has them.
+require ele from ".." / "ele" with (∅ : Lean.NameMap String).insert `ledger "off"
+
+/-- The bytes of a record. Where its two loops land in memory changes a read by a tenth,
+hence the alignment. Compiled with the system C compiler, since the Lean
 toolchain ships no libc headers (as `ele_curl` is). -/
-target kv_file.o pkg : FilePath := do
-  let oFile := pkg.buildDir / "c" / "kv_file.o"
-  let srcJob ← inputTextFile <| pkg.dir / "c" / "kv_file.c"
+target kv_record.o pkg : FilePath := do
+  let oFile := pkg.buildDir / "c" / "kv_record.o"
+  let srcJob ← inputTextFile <| pkg.dir / "c" / "kv_record.c"
   let weakArgs := #["-I", (← getLeanIncludeDir).toString]
-  buildO oFile srcJob weakArgs #["-std=gnu11", "-O2", "-fPIC", "-U_FORTIFY_SOURCE"] "cc"
+  buildO oFile srcJob weakArgs #["-std=gnu11", "-O2", "-falign-loops=64", "-fPIC", "-U_FORTIFY_SOURCE"] "cc"
 
 /-- The decoder's inner loops. No fused multiply-add: it would change the last bit. -/
 target kv_math.o pkg : FilePath := do
@@ -34,13 +38,13 @@ target kv_batch.o pkg : FilePath := do
   buildO oFile srcJob weakArgs
     #["-std=gnu11", "-O3", "-ffp-contract=off", "-fPIC", "-U_FORTIFY_SOURCE"] "cc"
 
-target libkvfile pkg : FilePath := do
-  buildStaticLib (pkg.staticLibDir / nameToStaticLib "kvfile") #[← kv_file.o.fetch, ← kv_math.o.fetch, ← kv_batch.o.fetch]
+target libkvmath pkg : FilePath := do
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "kvmath") #[← kv_record.o.fetch, ← kv_math.o.fetch, ← kv_batch.o.fetch]
 
 @[default_target]
 lean_lib LMProofKv where
   globs := #[.andSubmodules `LMProofKv]
-  moreLinkObjs := #[libkvfile]
+  moreLinkObjs := #[libkvmath]
 
 /-- The stack on small random models, on disk and in memory; `--smol` runs
 SmolLM2-135M (fetched by `../lmproof/scripts/fetch-smollm2.sh`). -/

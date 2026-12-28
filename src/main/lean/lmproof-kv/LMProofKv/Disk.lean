@@ -1,11 +1,13 @@
 import LMProofKv.Decode
 import LMProof.Safetensors
+import Ele.Ahead
+import Ele.RandomAccess
 
 /-!
 # The store on disk
 
 One file: a header, then records of one fixed size, so record `n` is at a known
-offset and reading a block is a single positional read (`c/kv_file.c`). Nothing is
+offset and reading a block is a single positional read (`Ele.RandomAccess`). Nothing is
 rewritten. When a chunk fills, its records are written and then synced.
 
 ```
@@ -27,35 +29,20 @@ the common prefix are dropped, so a file serves one conversation at a time.
 
 A read that finds a bad checksum fails; it never returns the damaged rows.
 
-**Reading ahead.** A hint starts a task for each block it names, which reads the
-record, checks it and decodes it. A later `read` of the block takes that task's result,
-and waits for it if need be. If the task has not started, `read` does the work itself:
-waking another thread takes longer than reading one block. At most `inflight` results are kept: when there is no room for a new
-one, the oldest is dropped unread. With `inflight = 0` hints do nothing and every read
+**Reading ahead** is Ele's (`Ele.Ahead`). A hint starts a task for each block it names,
+which reads the record, checks it and decodes it, and a later `read` takes its result.
+At most `inflight` results are kept. With `inflight = 0` hints do nothing and every read
 is done where it is asked for. Records are never rewritten, so a task that started
 early reads the same block as a read that starts late.
 
 The checksum and the conversion of numbers are written in Lean here and run as C
-(`c/kv_file.c`), like the file access; `lmproof-kv-check` compares the two.
+(`c/kv_record.c`); `lmproof-kv-check` compares the two.
 -/
 
 namespace LMProofKv.Disk
 
 open LMProof.Model
-
-/-! ## Files with positional access -/
-
-opaque FilePointed : NonemptyType
-/-- An open file; closed when nothing refers to it. -/
-def File : Type := FilePointed.type
-instance : Nonempty File := FilePointed.property
-
-@[extern "lmproof_kv_open"] opaque File.openRaw (path : @& String) (fresh uncached : Bool) : IO File
-@[extern "lmproof_kv_pread"] opaque File.pread (f : @& File) (off : UInt64) (len : USize) : IO ByteArray
-@[extern "lmproof_kv_pwrite"] opaque File.pwrite (f : @& File) (off : UInt64) (bytes : @& ByteArray) : IO Unit
-@[extern "lmproof_kv_sync"] opaque File.sync (f : @& File) : IO Unit
-@[extern "lmproof_kv_truncate"] opaque File.truncate (f : @& File) (len : UInt64) : IO Unit
-@[extern "lmproof_kv_size"] opaque File.size (f : @& File) : IO UInt64
+open Ele.RandomAccess (File)
 
 /-! ## Records -/
 
@@ -101,7 +88,7 @@ def Layout.header (y : Layout) : ByteArray :=
 def headerBytes : Nat := 64
 /-- Bytes in a record. -/
 def Layout.record (y : Layout) : Nat := 8 * (4 + y.block * (y.width + y.vwidth) + 1)
-def Layout.offset (y : Layout) (n : Nat) : UInt64 := (headerBytes + n * y.record).toUInt64
+def Layout.offset (y : Layout) (n : Nat) : Nat := headerBytes + n * y.record
 
 /-- The first `n` floats of `X`, zeros after its end. -/
 def pushFloatsSpec (out : ByteArray) (X : FloatArray) (n : Nat) : ByteArray := Id.run do
@@ -140,26 +127,16 @@ def bad (msg : String) : IO.Error := .userError s!"kv store: {msg}"
 
 /-- Read record `n`, which should be a block of stream `s`. -/
 def fetch (file : File) (y : Layout) (s n : Nat) : IO (Block FloatArray) := do
-  let bs ← file.pread (y.offset n) y.record.toUSize
+  let bs ← file.pread (y.offset n) y.record
   let some (s', b) := decode y bs | throw (bad s!"record {n} is damaged")
   if s' != s then throw (bad s!"record {n} is of stream {s'}, not {s}")
   return b
 
 /-- What a store has done since it was opened. Times are in nanoseconds, and are those
-of the thread that decodes. -/
+of the thread that decodes. What became of the hints is in `Handle.counts`. -/
 structure Stats where
   /-- Records asked for by `read`. -/
   reads : Nat := 0
-  /-- Of these: a hint had come before, and the block was already there. -/
-  ready : Nat := 0
-  /-- A hint had come, and the read waited for the rest of the work. -/
-  waited : Nat := 0
-  /-- A hint had come, but no thread had started, so the read did the work. -/
-  taken : Nat := 0
-  /-- Records that hints started reading. -/
-  started : Nat := 0
-  /-- Of these: dropped before anyone asked for them. -/
-  dropped : Nat := 0
   /-- Time spent in `read`: how long decoding stood still for its blocks. -/
   readNs : Nat := 0
   /-- Time spent in `hint`. -/
@@ -167,27 +144,23 @@ structure Stats where
   /-- Time spent in `append` and `commit`. -/
   writeNs : Nat := 0
 
-/-- A record that is being read, or has been and is waiting to be asked for. Whoever
-sets `claimed` first does the work, the task or a `read`; the task returns `none` if it
-was not the first. -/
-structure Pending where
-  record : Nat
-  claimed : IO.Ref Bool
-  task : Task (Except IO.Error (Option (Block FloatArray)))
-
-/-- True for the first caller only. -/
-def claim (r : IO.Ref Bool) : BaseIO Bool := r.modifyGet fun was => (!was, true)
-
 /-- An open store: its file, and which record each stream's blocks are in. -/
 structure Handle where
   file : File
   layout : Layout
   table : Array (Array Nat)
   count : Nat := 0
-  /-- Blocks read ahead, the oldest first: at most `inflight`. -/
-  pending : Array Pending := #[]
-  inflight : Nat := 0
+  /-- Blocks, by stream and record, and those that are being read ahead. -/
+  blocks : Ele.Ahead (Nat × Nat) (Block FloatArray)
   stats : Stats := {}
+
+/-- A store with no blocks yet, in an open file. -/
+def Handle.new (file : File) (y : Layout) (inflight : Nat) : BaseIO Handle :=
+  return { file, layout := y, table := Array.replicate y.streams #[],
+           blocks := ← Ele.Ahead.new inflight fun (s, n) => fetch file y s n }
+
+/-- What became of the hints. -/
+def Handle.counts (h : Handle) : BaseIO Ele.Ahead.Counts := h.blocks.counts
 
 def Handle.record (h : Handle) (s i : Nat) : Option Nat := h.table[s]? >>= (·[i]?)
 
@@ -204,47 +177,17 @@ def store : Store FloatArray Handle IO where
     let t0 ← IO.monoNanosNow
     let h ← get
     let some n := h.record s i | throw (bad s!"stream {s} has no block {i}")
-    let st := { h.stats with reads := h.stats.reads + 1 }
-    match h.pending.findIdx? (·.record == n) with
-    | some j =>
-      let some p := h.pending[j]? | throw (bad "no such task")
-      let ready ← IO.hasFinished p.task
-      let mine ← claim p.claimed
-      let b ← if mine then fetch h.file h.layout s n else do
-        let some b ← IO.ofExcept (← IO.wait p.task) | throw (bad "a block was asked for twice")
-        pure b
-      let ns := (← IO.monoNanosNow) - t0
-      set { h with
-        pending := h.pending.eraseIdxIfInBounds j
-        stats := { st with
-          ready := st.ready + (if ready then 1 else 0), taken := st.taken + (if mine then 1 else 0)
-          waited := st.waited + (if ready || mine then 0 else 1)
-          readNs := st.readNs + ns } }
-      return b
-    | none =>
-      let b ← fetch h.file h.layout s n
-      let ns := (← IO.monoNanosNow) - t0
-      set { h with stats := { st with readNs := st.readNs + ns } }
-      return b
-  hint s is := do
-    if (← get).inflight = 0 then return
-    let t0 ← IO.monoNanosNow
-    for i in is do
-      let h ← get
-      if let some n := h.record s i then
-        if !h.pending.any (·.record == n) then
-          let claimed ← IO.mkRef false
-          let task ← IO.asTask do
-            if ← claim claimed then some <$> fetch h.file h.layout s n else pure none
-          let full := h.pending.size ≥ h.inflight
-          -- What is dropped need not be read, if no thread has started.
-          if full then if let some p := h.pending[0]? then let _ ← claim p.claimed
-          set { h with
-            pending := (if full then h.pending.eraseIdxIfInBounds 0 else h.pending).push { record := n, claimed, task }
-            stats := { h.stats with
-              started := h.stats.started + 1, dropped := h.stats.dropped + (if full then 1 else 0) } }
+    let b ← h.blocks.get (s, n)
     let ns := (← IO.monoNanosNow) - t0
-    modify fun h => { h with stats := { h.stats with hintNs := h.stats.hintNs + ns } }
+    set { h with stats := { h.stats with reads := h.stats.reads + 1, readNs := h.stats.readNs + ns } }
+    return b
+  hint s is := do
+    let h ← get
+    if h.blocks.cap = 0 then return
+    let t0 ← IO.monoNanosNow
+    h.blocks.hint (is.filterMap fun i => (h.record s i).map (s, ·))
+    let ns := (← IO.monoNanosNow) - t0
+    set { h with stats := { h.stats with hintNs := h.stats.hintNs + ns } }
   commit := do
     let t0 ← IO.monoNanosNow
     (← get).file.sync
@@ -272,20 +215,20 @@ def layoutOf (c : Config) (p : Policy) (ps : Params) : Layout where
 /-- An empty store at `path`, replacing any file there. `inflight` is how many blocks
 may be read ahead. -/
 def create (path : System.FilePath) (y : Layout) (uncached := false) (inflight := 0) : IO Handle := do
-  let file ← File.openRaw path.toString true uncached
+  let file ← File.open path .create uncached
   file.pwrite 0 y.header
   file.sync
-  return { file, layout := y, table := Array.replicate y.streams #[], inflight }
+  Handle.new file y inflight
 
 /-- Open the store at `path`, of layout `y` and for a model of `layers` layers, for the
 prompt `ids`: the store cut back to the longest usable prefix, and the state after it.
 Feed `ids` from `State.len` on. -/
 def resumeAs (path : System.FilePath) (y : Layout) (layers : Nat) (p : Policy) (ids : Array Nat) (uncached := false)
     (inflight := 0) : IO (Handle × State) := do
-  let file ← File.openRaw path.toString false uncached
-  if (← file.pread 0 headerBytes.toUSize).data != y.header.data then
+  let file ← File.open path .update uncached
+  if (← file.pread 0 headerBytes).data != y.header.data then
     throw (bad "the file is not a store for this model and policy")
-  let mut h : Handle := { file, layout := y, table := Array.replicate y.streams #[], inflight }
+  let mut h ← Handle.new file y inflight
   let mut st := State.start layers p
   let mut going := true
   while going && st.len + p.chunk < ids.size do
@@ -297,7 +240,7 @@ def resumeAs (path : System.FilePath) (y : Layout) (layers : Nat) (p : Policy) (
     for s in [0:p.streams] do
       for j in [0:p.cuts] do
         if going then
-          match decode y (← file.pread (y.offset n) y.record.toUSize) with
+          match decode y (← file.pread (y.offset n) y.record) with
           | some (s', b) =>
             if s' == s && b.start == st.len + j * p.block && b.rows == min p.block (p.chunk - j * p.block) && b.tag == tag then
               index := index.modify s (·.push (entryOf p.extra y.width b))

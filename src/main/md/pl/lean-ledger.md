@@ -8,8 +8,8 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 58 |
-| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 34 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 62 |
+| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 36 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
 | **open** | not known to hold, or not stated yet | 8 |
 
@@ -46,9 +46,15 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | The real `Chan`, `Files`, `Clock`, `Random`, `Var` and `Http` handlers obey them | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
 | A normalized path, and the temporary file beside it, stays inside the jail | proved | [`normalize_safe`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Files.lean), [`beside_dir`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Files.lean) |
 | No link on the disk leads out of the jail | tested | [examples](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/FilesExamples.lean), [Jailed filesystem MCP server survives a traversal suite](https://github.com/vwulf/ettuge/blob/master/.github/workflows/ele-check.yml) |
+| What is written to a file at a position is read back, and the rest of the file stays as it was, in the model | proved | [`slice_splice`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/RandomAccess.lean), [`slice_splice_apart`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/RandomAccess.lean), [`runMemory_write_read`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/RandomAccess.lean) |
+| A real file, read through the system's cache or past it, answers as that model | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
+| A cache of any size, with any rule for what to keep, changes no answer and keeps its size | proved | [`find?_holds`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`insert_holds`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`insert_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`find?_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean) |
+| A value just put in a cache is there, and the one dropped for it was the least worth keeping | proved | [`insert_finds`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`evict_least`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`insert_synced`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`find?_synced`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`erase_synced`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean) |
+| A hint to fetch ahead changes no result, and no more results are kept than allowed | proved | [`run_hint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean), [`push_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean), [`take_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean) |
+| Threads that work ahead at once get the right values and do no piece of work twice | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
 | The line decoder in use is the one whose laws are proved | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
 | `Http` over TLS and real networks | open | the checks use plain HTTP to a server on the same machine |
-| libcurl and the C binding to it are correct | trusted | C code; the tests exercise it |
+| libcurl, and the C bindings to it and to the system's file calls, are correct | trusted | C code; the tests exercise it |
 
 ## EleAi
 

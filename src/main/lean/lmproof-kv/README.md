@@ -13,9 +13,9 @@ It is meant for trying ideas, so each decision is an argument of the decoder:
 | **Policy**: which layers' rows are kept for finished chunks, and which layer reads them | `each` and `perLayer` (the ordinary cache), `lastKV` ([LastKV](https://zefancai.com/en/blog/lastkv/): one layer's rows for all), `shared g` (one per `g` layers) | `LMProofKv.Decode` |
 | **Index**: what stays in memory about each block | its box, always; and with `Policy.rounded`, its keys at 4 bits a number | `LMProofKv.Index`, `LMProofKv.Rounded` |
 | **Picker**: which blocks to load for a query | `all`, `none`, `first n`, `recent n`, `topBox n`, `topMid n`, `topRow n` (by the rounded keys), any of these joined with `or`; and `exactTop k`, which reads before it decides | `LMProofKv.Index`, `LMProofKv.Rounded` |
-| **Store**: where blocks are | `memStore` (arrays), `Disk.store` (a file) | `LMProofKv.Store`, `LMProofKv.Disk` |
-| **Pool**: which blocks stay in memory | `pooled cap keep S` around any store `S`; `keep` is `lru`, `lfu`, `fifo` or your own | `LMProofKv.Pool` |
-| **Reading ahead**: what is loaded before it is needed | `inflight` blocks at a time, on other threads; `ahead` layers early | `LMProofKv.Disk`, `Policy.ahead` |
+| **Store**: where blocks are | `memStore` (arrays), `Disk.store` (a file) | `LMProofKv.Store`; `LMProofKv.Disk`, on `Ele.RandomAccess` |
+| **Pool**: which blocks stay in memory | `pooled cap keep S` around any store `S`; `keep` is `lru`, `lfu`, `fifo` or your own | `LMProofKv.Pool`, on `Ele.Cache` |
+| **Reading ahead**: what is loaded before it is needed | `inflight` blocks at a time, on other threads; `ahead` layers early | `LMProofKv.Disk`, on `Ele.Ahead`; `Policy.ahead` |
 
 ```lean
 -- The ordinary cache, and each head's two blocks with the best row by 4-bit keys:
@@ -33,6 +33,8 @@ let disk ← Disk.create "session.kv" (Disk.layoutOf c p weights) (inflight := 6
 let store := pooled 256 Keep.lru Disk.store
 let ((logits, state), pool) ← (prefill c p store pick weights tokens).run { inner := disk }
 ```
+
+The file, the pool and reading ahead are [Ele](../ele)'s: nothing in them is about models.
 
 The open chunk stays in memory for every layer. When it fills, its rows are cut into
 blocks and appended to the store. For each block the index keeps a **box**: the
@@ -501,7 +503,6 @@ adds up every sum in the same order. It makes a token of SmolLM2 take 0.1 s inst
 `c/kv_batch.c` has the loops of `LMProofKv.Batch`, over weights and keys stored eight rows
 interleaved, with a copy for each width of vector on x86 (GCC only).
 
-`c/kv_file.c` binds `pread`, `pwrite`, `fsync` and `ftruncate`, because Lean's file
-handles cannot seek, and has the checksum and the conversion of numbers, because Lean's
-loops over bytes took longer than the disk. The format is described at the top of `LMProofKv/Disk.lean`: a
+`c/kv_record.c` has the checksum and the conversion of numbers, because Lean's loops over
+bytes took longer than the disk. The format is described at the top of `LMProofKv/Disk.lean`: a
 header and fixed-size records with checksums, never rewritten, synced once per chunk.
