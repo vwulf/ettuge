@@ -17,6 +17,8 @@ import LMProof.Ops
 import LMProof.BackendCheck
 import LMProof.Moe
 import LMProof.Mla
+import LMProof.MlaDecode
+import LMProof.MlaExact
 import LMProof.MlaLower
 import LMProof.Bert
 import LMProof.BertLower
