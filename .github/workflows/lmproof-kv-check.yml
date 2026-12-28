@@ -3,7 +3,8 @@ name: lmproof-kv — a KV cache on an SSD, against the decoder in memory
 # Builds src/main/lean/lmproof-kv (its proofs and #guard checks run as it
 # compiles) and runs lmproof-kv-check on small models: the file store against
 # arrays and lmproof's decoders, the block search against a scan, and resuming
-# from cut and damaged files. No download. Core Lean and one small C file.
+# from cut and damaged files; and latent attention on the store, also with a tiny
+# DeepSeek-V3.1 (20 MB, pinned). Core Lean and one small C file.
 
 on:
   push:
@@ -61,6 +62,16 @@ jobs:
         run: |
           lake env lean --run ../ledger/Export.lean LMProofKvLedger > ../ledger/exported/LMProofKvLedger.json
           git diff --exit-code ../ledger/exported/LMProofKvLedger.json
+
+      - name: Restore the tiny DeepSeek-V3.1
+        uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/tinydeepseek
+          key: tinydeepseek-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-tinydeepseek.sh') }}
+
+      - name: Fetch yujiepan/deepseek-v3.1-tiny-random (pinned revision, SHA-256 checked)
+        working-directory: src/main/lean/lmproof
+        run: scripts/fetch-tinydeepseek.sh
 
       - name: The store, the pickers and resuming, on small models
         run: .lake/build/bin/lmproof-kv-check

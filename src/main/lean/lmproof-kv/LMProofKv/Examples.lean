@@ -61,11 +61,11 @@ def through (cap : Nat) (keep : Keep) (is : List Nat) : List Nat × List Nat × 
 #guard through 2 Keep.fifo [0, 1, 0, 2] == ([0, 1, 0, 2], [1, 2], 1)
 #guard through 0 Keep.lru [0, 0] == ([0, 0], [], 0)
 
-/-- `prefill_pooled`'s hypotheses can be met: a store in memory that starts empty. -/
+/-- `Net.prefill_pooled`'s hypotheses can be met: a store in memory that starts empty. -/
 example (c : LMProof.Model.Config) (ps : LMProof.Model.Params) (ids : Array Nat) :
     ∃ a s P, prefill c ((Policy.lastKV c 32 16).with 0) (memStore Id) (Choice.topMid 1).picker ps ids (Mem.empty 1) = pure (a, s) ∧
       prefill c ((Policy.lastKV c 32 16).with 2) (pooled 8 Keep.lru (memStore Id)) (Choice.topMid 1).picker ps ids
         { inner := Mem.empty 1 } = pure (a, P) :=
-  prefill_pooled memStore_lawful _ 8 Keep.lru (fun _ _ => Nat.zero_lt_one) 2 (Mem.view_empty 1) ids
+  Net.prefill_pooled (N := plain c ps) memStore_lawful _ 8 Keep.lru (fun _ _ => Nat.zero_lt_one) 2 (Mem.view_empty 1) ids
 
 end LMProofKv.Examples

@@ -3,6 +3,7 @@ import LMProof.Check
 import LMProof.Train
 import LMProof.Hf
 import LMProof.HfTokenizer
+import LMProof.BackendCheck
 
 /-!
 `lake exe lmproof-kv-check`: the SSD-backed cache on small models (no download).
@@ -26,6 +27,12 @@ import LMProof.HfTokenizer
    mixed in the same passes, give the logits of one token at a time bit for bit. So does
    a text whose cache is handed over in pieces, as bytes, and continued from there.
 8. **A trained LastKV model**, with several pickers.
+9. **Latent attention** (`LMProofKv.Latent`): random DeepSeek-style models, dense and MoE,
+   with compressed rows on disk. Every block loaded gives the absorbed forward pass bit for
+   bit (proved for a lawful store: `Latent.prefill_all_logits`); so do pickers on disk, with
+   a pool and with reading ahead, against arrays; cut and damaged files resume as in 4. Then
+   yujiepan/deepseek-v3.1-tiny-random, if `../lmproof/scripts/fetch-tinydeepseek.sh` has
+   fetched it.
 
 `--smol PICKER [tokens] [block] [trace]` runs SmolLM2-135M (`../lmproof/scripts/fetch-smollm2.sh`)
 over a page of text with one picker and prints its loss, what it read, and its most
@@ -182,6 +189,109 @@ def pick (n : Nat) : IO Unit := do
   for (name, c) in ([("topRow 2", .topRow 2), ("topMid 2", .topMid 2), ("topBox 2", .topBox 2)] :
       List (String × Choice FloatArray)) do
     time name fun q => ((c { nh, nkv, hd, q } ix).filter id).size
+
+/-- Latent attention on the store: the number of failures. -/
+def latent : IO Nat := do
+  let mut failures := 0
+  let path := dir / "latent.kv"
+  -- Every block, against the forward pass over the whole text.
+  let mut same := true
+  let mut sizes := true
+  let mut runs := 0
+  for seed in [0:12] do
+    let c := BackendCheck.tinyMla seed
+    let weights := BackendCheck.randMlaWeights c seed
+    let w := fun name => weights.getD name .empty
+    let N := Latent.net c w
+    let ids := randTokens seed 17 c.vocab
+    let want := (Mla.logits c w 1 ids.size ids (absorbed := true)).1
+    for (C, B) in [(1, 1), (3, 2), (4, 4), (5, 8)] do
+      let p := Policy.each c.nLayers C B
+      let y := Latent.layoutOf c p w
+      let ((rows, st), h) ← (N.prefill p Disk.store Choice.all.picker ids).run (← Disk.create path y)
+      if !sameArr (rows.foldl LMProof.Decode.appendRow .empty) want then same := false
+      -- Four words and a checksum a block, and the compressed rows: no values.
+      if (← h.file.size).toNat != Disk.headerBytes + h.count * 8 * (5 + B * c.cachedPerToken) then sizes := false
+      if h.count != c.nLayers * p.cuts * (ids.size / C) || st.values.any (·.size != 0) then sizes := false
+      runs := runs + 1
+  IO.println s!"latent attention, loading every block: {runs} runs on disk equal the absorbed forward pass bit for bit: {same}; the file has compressed rows only: {sizes}"
+  if !(same && sizes) then failures := failures + 1
+  -- Pickers, a pool and reading ahead.
+  let mut agree := true
+  runs := 0
+  let mut hits := 0
+  let mut ahead := 0
+  let mut fewer := false
+  for seed in [0:6] do
+    let c := BackendCheck.tinyMla seed
+    let weights := BackendCheck.randMlaWeights c seed
+    let w := fun name => weights.getD name .empty
+    let N := Latent.net c w
+    let ids := randTokens (seed + 40) 24 c.vocab
+    let p := Latent.rounded (.each c.nLayers 4 2) c
+    for (name, pick, pickP) in pooledPicks do
+      let ((want, _), _) := Id.run ((N.prefill p (memStore Id) pick ids).run (Mem.empty p.streams))
+      if name == "rows" && !sameRows want (Mla.prefill c w ids).1 then fewer := true
+      for (cap, inflight, d) in [(0, 0, 0), (3, 8, 1), (100, 64, 1)] do
+        let h ← Disk.create path (Latent.layoutOf c p w) false inflight
+        let ((rows, _), P) ← (N.prefill { p with ahead := d } (pooled cap Keep.lru Disk.store) pickP ids).run { inner := h }
+        if !sameRows rows want then agree := false
+        runs := runs + 1; hits := hits + P.hits
+        ahead := ahead + P.inner.stats.ready + P.inner.stats.waited + P.inner.stats.taken
+  IO.println s!"  4 pickers with a pool and reading ahead: {runs} runs on disk ({hits} reads from the pool, {ahead} read ahead) equal the store in memory bit for bit: {agree}; picking by rounded rows does leave blocks out: {fewer}"
+  if !(agree && fewer && hits > 0 && ahead > 0) then failures := failures + 1
+  -- Resuming.
+  let c := BackendCheck.tinyMla 0
+  let weights := BackendCheck.randMlaWeights c 0
+  let w := fun name => weights.getD name .empty
+  let N := Latent.net c w
+  let p := Latent.rounded (.each c.nLayers 4 3) c
+  let y := Latent.layoutOf c p w
+  let ids := randTokens 5 27 c.vocab
+  let pick : Pick Disk.Handle IO := exactTop 1 (.topRow 1)
+  let ((full, _), _) ← (N.prefill p Disk.store pick ids).run (← Disk.create path y)
+  let whole ← IO.FS.readBinFile path
+  let perChunk := p.streams * p.cuts * y.record
+  let again : IO (Nat × Bool) := do
+    let (h, st) ← Disk.resumeAs path y c.nLayers p ids
+    let ((rest, _), _) ← (N.feed p Disk.store pick st (ids.toList.drop st.len)).run h
+    return (st.len, sameRows rest (full.extract st.len full.size))
+  let (kept, right) ← again
+  let mut ok := kept == 24 && right
+  for i in [0:30] do
+    let len := Disk.headerBytes + i * (whole.size - Disk.headerBytes) / 29
+    IO.FS.writeBinFile path (whole.extract 0 len)
+    let (kept, right) ← again
+    if !(kept == (len - Disk.headerBytes) / perChunk * p.chunk && right) then ok := false
+    let at' := min (len + i % 8) (whole.size - 1)
+    IO.FS.writeBinFile path (whole.set! at' (whole.get! at' ^^^ 0x10))
+    let (kept, right) ← again
+    if !(kept == (at' - Disk.headerBytes) / perChunk * p.chunk && right) then ok := false
+  IO.FS.writeBinFile path whole
+  let refused ← try
+    let other := BackendCheck.randMlaWeights c 1
+    let _ ← Disk.resumeAs path (Latent.layoutOf c p fun name => other.getD name .empty) c.nLayers p ids
+    pure false
+  catch _ => pure true
+  IO.println s!"  resuming: whole file, 30 cuts and 30 changed bytes: each resumes at the last good chunk and gives the same logits bit for bit: {ok}; another model is refused: {refused}"
+  if !(ok && refused) then failures := failures + 1
+  -- The checkpoint.
+  let root := "../lmproof/.lake/tinydeepseek"
+  if ← System.FilePath.pathExists s!"{root}/model.safetensors" then
+    let c ← Mla.loadConfig s!"{root}/config.json"
+    let w ← Safetensors.loadWeights s!"{root}/model.safetensors" c.specs
+    let N := Latent.net c w
+    let ids := randTokens 1 40 c.vocab
+    let want := (Mla.logits c w 1 ids.size ids (absorbed := true)).1
+    let p := Policy.each c.nLayers 8 4
+    let ((rows, _), h) ← (N.prefill p Disk.store Choice.all.picker ids).run (← Disk.create path (Latent.layoutOf c p w))
+    let equal := sameArr (rows.foldl LMProof.Decode.appendRow .empty) want
+    let bytes := (← h.file.size).toNat
+    let expanded := Disk.headerBytes + h.count * 8 * (5 + 4 * c.expandedPerToken)
+    IO.println s!"  yujiepan/deepseek-v3.1-tiny-random, {ids.size} tokens on disk equal the absorbed forward pass bit for bit: {equal}; {bytes} bytes, where every head's keys and values would take {expanded}"
+    if !equal then failures := failures + 1
+  else IO.println "  yujiepan/deepseek-v3.1-tiny-random: skipped (run ../lmproof/scripts/fetch-tinydeepseek.sh to fetch it)"
+  return failures
 
 def main (args : List String) : IO UInt32 := do
   if let "--smol" :: name :: rest := args then 
@@ -498,5 +608,6 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"  {name}: loss {fmt (loss / (ids.size - 1).toFloat)}, {fmt (100 * h.stats.reads.toFloat / offered.toFloat)}% of the blocks read"
     if name == "all" && !(sameRows rows want && h.stats.reads == offered) then
       IO.println "FAIL: loading everything differs from LastKV.prefill"; failures := failures + 1
+  failures := failures + (← latent)
   if failures == 0 then IO.println "all KV store checks pass"; return 0
   else IO.println s!"{failures} failures"; return 1
