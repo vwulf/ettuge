@@ -266,7 +266,7 @@ theorem step_boxed (hS : Lawful S Holds) {pick : Picker FloatArray (StateT σ m)
   · exact ⟨_, s1, K, rfl, h, hv⟩
 
 theorem empty_boxed : Boxed c p (fun _ => []) (State.empty c p).index :=
-  ⟨by simp [State.empty], fun t ht => by simp [State.empty, getElem!_pos, ht]⟩
+  ⟨by simp [State.empty, State.start], fun t ht => by simp [State.empty, State.start, getElem!_pos, ht]⟩
 
 /-- **The index is the store's, whatever is picked.** After any prompt, with any
 policy and any picker that only reads, the index has the box of every stored block. -/

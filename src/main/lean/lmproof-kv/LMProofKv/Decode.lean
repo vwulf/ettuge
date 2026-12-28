@@ -99,13 +99,16 @@ def tagSeed : UInt64 := 0xcbf29ce484222325
 /-- One more token (FNV-1a, a word at a time). -/
 def tagNext (h : UInt64) (token : Nat) : UInt64 := (h ^^^ token.toUInt64) * 0x100000001b3
 
-def State.empty (c : Config) (p : Policy) : State where
+/-- Before the first token, for a model of `layers` layers. -/
+def State.start (layers : Nat) (p : Policy) : State where
   index := Array.replicate p.streams #[]
-  keys := Array.replicate c.nLayers .empty
-  values := Array.replicate c.nLayers .empty
+  keys := Array.replicate layers .empty
+  values := Array.replicate layers .empty
   len := 0
   tag := tagSeed
-  last := Array.replicate c.nLayers []
+  last := Array.replicate layers []
+
+def State.empty (c : Config) (p : Policy) : State := .start c.nLayers p
 
 /-- Bytes held in memory: the index and the open chunk. -/
 def State.bytes (st : State) : Nat :=

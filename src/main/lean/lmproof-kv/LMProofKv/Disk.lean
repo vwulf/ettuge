@@ -9,8 +9,8 @@ offset and reading a block is a single positional read (`c/kv_file.c`). Nothing 
 rewritten. When a chunk fills, its records are written and then synced.
 
 ```
-header:  magic, model fingerprint, key width, rows per chunk, rows per block, streams, checksum
-record:  stream, start, rows, tag, keys (block × width f64), values (the same), checksum
+header:  magic, model fingerprint, key width, value width, rows per chunk, rows per block, streams, checksum
+record:  stream, start, rows, tag, keys (block × width f64), values (block × value width), checksum
 ```
 
 All numbers are little-endian 64-bit words. A block shorter than `Policy.block` is
@@ -62,7 +62,9 @@ instance : Nonempty File := FilePointed.property
 /-- What fixes a file's layout, and which model it belongs to. -/
 structure Layout where
   model : UInt64
+  /-- Numbers in a key row, and in a value row (0 where the keys say it all, as in MLA). -/
   width : Nat
+  vwidth : Nat := width
   chunk : Nat
   block : Nat
   streams : Nat
@@ -91,14 +93,14 @@ def withSum (body : ByteArray) : ByteArray := pushWord body (checksum body 0 bod
 
 def sealed (bs : ByteArray) : Bool := bs.size ≥ 8 && checksum bs 0 (bs.size - 8) == wordAt bs (bs.size - 8)
 
-def magic : UInt64 := 0x31304b56504d4c -- "LMPVK01"
+def magic : UInt64 := 0x32304b56504d4c -- "LMPVK02"
 
 def Layout.header (y : Layout) : ByteArray :=
-  withSum ([magic, y.model, y.width.toUInt64, y.chunk.toUInt64, y.block.toUInt64, y.streams.toUInt64].foldl pushWord .empty)
+  withSum ([magic, y.model, y.width.toUInt64, y.vwidth.toUInt64, y.chunk.toUInt64, y.block.toUInt64, y.streams.toUInt64].foldl pushWord .empty)
 
-def headerBytes : Nat := 56
+def headerBytes : Nat := 64
 /-- Bytes in a record. -/
-def Layout.record (y : Layout) : Nat := 8 * (4 + 2 * y.block * y.width + 1)
+def Layout.record (y : Layout) : Nat := 8 * (4 + y.block * (y.width + y.vwidth) + 1)
 def Layout.offset (y : Layout) (n : Nat) : UInt64 := (headerBytes + n * y.record).toUInt64
 
 /-- The first `n` floats of `X`, zeros after its end. -/
@@ -112,7 +114,7 @@ def pushFloats (out : ByteArray) (X : @& FloatArray) (n : @& Nat) : ByteArray :=
 
 def encode (y : Layout) (stream : Nat) (b : Block FloatArray) : ByteArray :=
   let out := [stream.toUInt64, b.start.toUInt64, b.rows.toUInt64, b.tag].foldl pushWord (.emptyWithCapacity y.record)
-  withSum (pushFloats (pushFloats out b.keys (y.block * y.width)) b.values (y.block * y.width))
+  withSum (pushFloats (pushFloats out b.keys (y.block * y.width)) b.values (y.block * y.vwidth))
 
 def readFloatsSpec (bs : ByteArray) (off n : Nat) : FloatArray := Id.run do
   let mut out := FloatArray.emptyWithCapacity n
@@ -127,10 +129,10 @@ def decode (y : Layout) (bs : ByteArray) : Option (Nat × Block FloatArray) := d
   guard (bs.size == y.record && sealed bs)
   let rows := (wordAt bs 16).toNat
   guard (rows ≤ y.block)
-  let n := rows * y.width
   return ((wordAt bs 0).toNat,
     { start := (wordAt bs 8).toNat, rows, tag := wordAt bs 24,
-      keys := readFloats bs 32 n, values := readFloats bs (32 + 8 * y.block * y.width) n })
+      keys := readFloats bs 32 (rows * y.width),
+      values := readFloats bs (32 + 8 * y.block * y.width) (rows * y.vwidth) })
 
 /-! ## The store -/
 
@@ -275,17 +277,16 @@ def create (path : System.FilePath) (y : Layout) (uncached := false) (inflight :
   file.sync
   return { file, layout := y, table := Array.replicate y.streams #[], inflight }
 
-/-- Open the store at `path` for the prompt `ids`: the store cut back to the longest
-usable prefix, and the state after it. Feed `ids` from `State.len` on. -/
-def resume (path : System.FilePath) (c : Config) (p : Policy) (ps : Params) (ids : Array Nat) (uncached := false)
-    (inflight := 0) :
-    IO (Handle × State) := do
-  let y := layoutOf c p ps
+/-- Open the store at `path`, of layout `y` and for a model of `layers` layers, for the
+prompt `ids`: the store cut back to the longest usable prefix, and the state after it.
+Feed `ids` from `State.len` on. -/
+def resumeAs (path : System.FilePath) (y : Layout) (layers : Nat) (p : Policy) (ids : Array Nat) (uncached := false)
+    (inflight := 0) : IO (Handle × State) := do
   let file ← File.openRaw path.toString false uncached
   if (← file.pread 0 headerBytes.toUSize).data != y.header.data then
     throw (bad "the file is not a store for this model and policy")
   let mut h : Handle := { file, layout := y, table := Array.replicate y.streams #[], inflight }
-  let mut st := State.empty c p
+  let mut st := State.start layers p
   let mut going := true
   while going && st.len + p.chunk < ids.size do
     let tag := (List.range p.chunk).foldl (fun t j => tagNext t ids[st.len + j]!) st.tag
@@ -299,7 +300,7 @@ def resume (path : System.FilePath) (c : Config) (p : Policy) (ps : Params) (ids
           match decode y (← file.pread (y.offset n) y.record.toUSize) with
           | some (s', b) =>
             if s' == s && b.start == st.len + j * p.block && b.rows == min p.block (p.chunk - j * p.block) && b.tag == tag then
-              index := index.modify s (·.push (entryOf p.extra c.kvDim b))
+              index := index.modify s (·.push (entryOf p.extra y.width b))
               table := table.modify s (·.push n)
               n := n + 1
             else going := false
@@ -309,5 +310,10 @@ def resume (path : System.FilePath) (c : Config) (p : Policy) (ps : Params) (ids
       st := { st with index, len := st.len + p.chunk, tag }
   file.truncate (y.offset h.count)
   return (h, st)
+
+/-- `resumeAs` for lmproof's decoder. -/
+def resume (path : System.FilePath) (c : Config) (p : Policy) (ps : Params) (ids : Array Nat) (uncached := false)
+    (inflight := 0) : IO (Handle × State) :=
+  resumeAs path (layoutOf c p ps) c.nLayers p ids uncached inflight
 
 end LMProofKv.Disk
