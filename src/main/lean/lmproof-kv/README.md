@@ -92,6 +92,7 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 | a pool of 0 to 100 blocks with each rule, 0 to 64 reads ahead, 0 to 3 layers early, 4 pickers, on disk: 600 runs | equal the store in memory, bit for bit |
 | a damaged block that was read ahead | the read that asks for it fails |
 | the checksum, the conversion of numbers and the decoder's inner loops, which run as C | equal their Lean definitions, bit for bit |
+| three texts cut into pieces at random, several in one pass, on 4 models | the logits of one token at a time, bit for bit |
 | finding the `n` largest in one pass | the same as sorting, also among equals |
 | rounding the keys and scoring them, which run as C, also with NaNs, infinities and too few bytes | equal their Lean definitions, bit for bit; no entry off by more than half a step |
 | another prompt; another model | keeps the chunks they share; refused |
@@ -333,6 +334,59 @@ keeps whole blocks.
 These are base models of one family. `stream=`, the picker used for the whole text, was
 not run on the two larger ones. Revisions: 360M `f8027fd0eaee`, 1.7B `effd688a1292`.
 
+## A long prompt among other streams
+
+`LMProofKv.Batch` runs one pass of the model over many tokens: the next token of several
+texts, a piece of a prompt, or both. `lmproof-kv-serve` uses it for the case that makes
+servers split reading from writing. Three texts are being written, one token each per pass,
+when a prompt of 4,000 tokens arrives. SmolLM2-135M, 64-bit floats, one core of the cloud
+machine. Where runs differed, the table has the smallest and the largest:
+
+| The prompt is read | First token of the new text | Longest wait of a stream | Median wait meanwhile | Runs |
+|---|---|---|---|---|
+| in one pass | 89 to 95 s | 89 to 95 s | (one wait) | 2 |
+| 512 tokens, then a pass for the streams | 92 to 95 s | 16 to 17 s | 13 s | 2 |
+| 128, then a pass for the streams | 102 to 103 s | 5.0 s | 3.2 to 3.3 s | 2 |
+| 32, then a pass for the streams | 128 to 147 s | 1.7 to 2.4 s | 1.0 to 1.2 s | 4 |
+| 512 in the same pass as the streams | 94 to 96 s | 17 to 18 s | 11 s | 2 |
+| 128 in the same pass | 98 s | 4.8 to 4.9 s | 2.9 to 3.0 s | 2 |
+| 32 in the same pass | 117 to 134 s | 1.4 to 2.2 s | 0.9 to 1.1 s | 4 |
+
+Before the prompt arrives a stream waits 0.13 to 0.16 s for a token. Every plan wrote the
+same tokens, and ended the prompt with the same logits bit for bit.
+
+![Left: time to first token against the longest wait, for each plan. Right: the wait for each token while the prompt is read](figures/chunked-prefill.png)
+
+**The stall is as long as the prompt, and chunks cut it.** Chunks of 128 make the longest
+wait about 18 times shorter, and the first token about a tenth later. Chunks of 32 make it
+40 to 60 times shorter, for a first token that comes a quarter to a half later. Even then a
+stream runs at about an eighth of its speed until the prompt is read.
+
+**A fixed chunk is not a fixed wait.** Each chunk attends to everything read before it, so
+the waits grow about threefold from the first chunk to the last. A limit on the wait
+needs chunks that shrink as the prompt goes by, or a limit that knows the prompt's length.
+
+**One token waits for memory, many wait for arithmetic**, also on a CPU
+(`lmproof-kv-serve --rates`):
+
+| Tokens in a pass | 1 | 2 | 4 | 6 | 12 | 24 | 48 | 192 |
+|---|---|---|---|---|---|---|---|---|
+| ms a pass | 89 | 107 | 122 | 129 | 190 | 306 | 564 | 2,262 |
+| ms a token | 89 | 53 | 31 | 21 | 16 | 13 | 12 | 12 |
+
+A pass reads 1 GB of weights whatever it does with them. The same multiplications for one
+row take 25 ms with 226 MB of weights from memory and 6 ms with weights that stay in the
+cache; for six rows, 33 and 13 ms. So six streams cost less than one and a half times what
+one does, and small chunks are dear because each pass reads the weights again. Sharing the
+pass saves one of those readings: for chunks of 32 the median first token came at 122 s
+instead of 133 s. For larger chunks the difference is within the noise.
+
+What this does not show: a GPU does far more arithmetic for each byte it reads, so there a
+prompt of this length stalls streams for much less time than 700 of their tokens, as it does
+here. The shape of the trade carries over, the numbers do not. One prompt arrives, not a
+stream of them, and the machine is shared, which shows in the runs of 32. Reading the
+prompt on another machine and sending its cache over is not tried.
+
 ## Not done
 
 * **A GPU path**, and timing beyond 1,024 tokens.
@@ -343,6 +397,9 @@ not run on the two larger ones. Revisions: 360M `f8027fd0eaee`, 1.7B `effd688a12
 * **Guessing new picks**, for instance from the query of the layer before.
 * **Smaller blocks.** Rows are stored as 64-bit floats, exactly. HorizonKV stores
   8-bit integers.
+* **A proof about `forward`**: that many tokens in a pass give the logits of one at a time is
+  tested (also on 300 tokens of SmolLM2, `lmproof-kv-serve --same 300`), not proved. The cache of
+  `LMProofKv.Batch` is in memory, and is not joined to the store.
 * **The file as a lawful store** is tested, not proved, and so are the threads that read
   ahead. The checks pass on Linux and on macOS 15; CI runs Linux only.
 
@@ -351,6 +408,9 @@ not run on the two larger ones. Revisions: 360M `f8027fd0eaee`, 1.7B `effd688a12
 `c/kv_math.c` has the matrix product, the attention of one token and the joining of rows.
 `LMProofKv.Fast` defines them as lmproof's functions, which the proofs are about, and the C
 adds up every sum in the same order. It makes a token of SmolLM2 take 0.1 s instead of 0.8.
+
+`c/kv_batch.c` has the loops of `LMProofKv.Batch`, over weights and keys stored eight rows
+interleaved, with a copy for each width of vector on x86 (GCC only).
 
 `c/kv_file.c` binds `pread`, `pwrite`, `fsync` and `ftruncate`, because Lean's file
 handles cannot seek, and has the checksum and the conversion of numbers, because Lean's
