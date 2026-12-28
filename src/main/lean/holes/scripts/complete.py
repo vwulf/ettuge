@@ -38,8 +38,11 @@ def prompt(p, src, style, chars):
         note += f"-- The next proof uses {', '.join(p['lemmas'])}.\n"
     if style == "goal" and p["goal"]:
         note += f"/- Where the next proof stops, the goal is\n{p['goal'][-1200:]} -/\n"
-    # Models split words better when they write the space before a word themselves.
-    return (before + note + head).rstrip(" ")
+    # Models split words better when they write the space before a word themselves,
+    # so one space is left to them. The rest of the indentation keeps a model in the
+    # proof: without it, small ones start the next theorem instead.
+    text = (before + note + head).rstrip(" ")
+    return text + " " * (p["indent"] - 1) if text.endswith("\n") else text
 
 
 def trim(p, prompt, text):
@@ -52,6 +55,8 @@ def trim(p, prompt, text):
             lines.pop(0)
     first = lines[0].lstrip(" ")
     col = len(line) + len(lines[0]) - len(first)
+    if not line.strip():  # A model that left out its one space still meant the hole's column.
+        col = max(col, p["indent"])
     kept, open_ = [first], True
     for l in lines[1:]:
         ind = len(l) - len(l.lstrip(" "))
