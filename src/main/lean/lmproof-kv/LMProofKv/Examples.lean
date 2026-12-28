@@ -22,7 +22,7 @@ def query (r : Rat → Rat) : Query (Num r) := { nh := 1, nkv := 1, hd := 2, q :
 
 /-- Where the blocks that a picker returns start. -/
 def picked {r : Rat → Rat} (pick : Picker (Num r) (StateT (Mem (Num r)) Id)) : List Nat :=
-  let ix := ((blocks r).map (entryOf 2)).toArray
+  let ix := ((blocks r).map (entryOf (fun _ => .empty) 2)).toArray
   ((pick (query r) ix ((memStore Id).reader 0)).run #[(blocks r).toArray]).1.map (·.start)
 
 /-- Rounding down to a multiple of 1/4. -/
@@ -52,7 +52,7 @@ def five : Mem FloatArray := #[(Array.range 5).map fun i => { start := i, rows :
 pool at the end, and how many reads the pool answered. -/
 def through (cap : Nat) (keep : Keep) (is : List Nat) : List Nat × List Nat × Nat :=
   let (bs, P) := Id.run ((is.mapM ((pooled cap keep (memStore Id)).read 0)).run { inner := five })
-  (bs.map (·.start), (P.slots.toList.map (·.1.2)).mergeSort, if P.order.size == P.slots.size then P.hits else 1000)
+  (bs.map (·.start), (P.cache.slots.toList.map (·.1.2)).mergeSort, P.hits)
 
 -- Each rule drops another block when 2 comes: the one used longest ago, the one
 -- used least, the one loaded longest ago.
@@ -61,11 +61,11 @@ def through (cap : Nat) (keep : Keep) (is : List Nat) : List Nat × List Nat × 
 #guard through 2 Keep.fifo [0, 1, 0, 2] == ([0, 1, 0, 2], [1, 2], 1)
 #guard through 0 Keep.lru [0, 0] == ([0, 0], [], 0)
 
-/-- `prefill_pooled`'s hypotheses can be met: a store in memory that starts empty. -/
+/-- `Net.prefill_pooled`'s hypotheses can be met: a store in memory that starts empty. -/
 example (c : LMProof.Model.Config) (ps : LMProof.Model.Params) (ids : Array Nat) :
     ∃ a s P, prefill c ((Policy.lastKV c 32 16).with 0) (memStore Id) (Choice.topMid 1).picker ps ids (Mem.empty 1) = pure (a, s) ∧
       prefill c ((Policy.lastKV c 32 16).with 2) (pooled 8 Keep.lru (memStore Id)) (Choice.topMid 1).picker ps ids
         { inner := Mem.empty 1 } = pure (a, P) :=
-  prefill_pooled memStore_lawful _ 8 Keep.lru (fun _ _ => Nat.zero_lt_one) 2 (Mem.view_empty 1) ids
+  Net.prefill_pooled (N := plain c ps) memStore_lawful _ 8 Keep.lru (fun _ _ => Nat.zero_lt_one) 2 (Mem.view_empty 1) ids
 
 end LMProofKv.Examples

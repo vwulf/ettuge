@@ -128,3 +128,88 @@ LEAN_EXPORT lean_obj_res lmproof_kv_append_row(lean_obj_arg a, b_lean_obj_arg b)
   lean_sarray_set_size(a, n + k);
   return a;
 }
+
+/* The index of rounded keys (LMProofKv/Rounded.lean). */
+
+/* `rows` key rows of `nkv` heads: a step and `hd` codes of 4 bits for each head. */
+LEAN_EXPORT lean_obj_res lmproof_kv_round_keys(b_lean_obj_arg nkv_, b_lean_obj_arg hd_, b_lean_obj_arg rows_,
+                                               b_lean_obj_arg k_) {
+  size_t hd = lean_usize_of_nat(hd_), n = lean_usize_of_nat(rows_) * lean_usize_of_nat(nkv_);
+  size_t half = (hd + 1) / 2, stride = 4 + half, ks = lean_sarray_size(k_);
+  const double *K = lean_float_array_cptr(k_);
+  lean_object *out = lean_alloc_sarray(1, n * stride, n * stride);
+  uint8_t *y = lean_sarray_cptr(out);
+  for (size_t r = 0; r < n; r++, y += stride) {
+    double top = 0;
+    for (size_t l = 0; l < hd; l++) {
+      double v = fabs(at(K, ks, r * hd + l));
+      if (top < v) top = v;
+    }
+    double d = top / 8;
+    float f = (float)d;
+    uint32_t bits;
+    memcpy(&bits, &f, 4);
+    for (int i = 0; i < 4; i++) y[i] = (uint8_t)(bits >> (8 * i));
+    memset(y + 4, 0, half);
+    for (size_t l = 0; l < 2 * half; l++) {
+      double x = l < hd ? at(K, ks, r * hd + l) : 0, u = fabs(x) / d;
+      int c = u >= 7 ? 7 : u > 0 ? (int)u : 0;
+      c = x < 0 ? 7 - c : 8 + c;
+      if (l < half) y[4 + l] |= (uint8_t)c;
+      else y[4 + l - half] |= (uint8_t)(c << 4);
+    }
+  }
+  return out;
+}
+
+/* The sum of q[l] * (2 c[l] - 15) over one row's codes; q has 2 * half numbers, and
+ * `all` is their sum. Multiplying by the bare codes lets the compiler add the products
+ * in pairs, 8 numbers at a time, and is twice as fast. */
+static int64_t row_score(const int16_t *restrict q, int64_t all, const uint8_t *restrict b, size_t half) {
+  int64_t sum = 0;
+  for (size_t j = 0; j < half;) {
+    /* So few that 32 bits hold the sum. */
+    size_t stop = half - j > 1024 ? j + 1024 : half;
+    int32_t s = 0, t = 0;
+    for (; j < stop; j++) {
+      int16_t lo = b[j] & 15, hi = b[j] >> 4;
+      s += q[j] * lo;
+      t += q[half + j] * hi;
+    }
+    sum += (int64_t)s + t;
+  }
+  return 2 * sum - 15 * all;
+}
+
+/* For each query head, the score of a block's best row. */
+LEAN_EXPORT lean_obj_res lmproof_kv_best_rows(b_lean_obj_arg nh_, b_lean_obj_arg nkv_, b_lean_obj_arg hd_,
+                                              b_lean_obj_arg rows_, b_lean_obj_arg q_, b_lean_obj_arg b_) {
+  size_t nh = lean_usize_of_nat(nh_), nkv = lean_usize_of_nat(nkv_), hd = lean_usize_of_nat(hd_);
+  size_t rows = lean_usize_of_nat(rows_), half = (hd + 1) / 2, stride = 4 + half;
+  const uint8_t *qb = lean_sarray_cptr(q_), *b = lean_sarray_cptr(b_);
+  lean_object *out = floats(nh);
+  double *y = lean_float_array_cptr(out);
+  int whole = lean_sarray_size(q_) >= 2 * nh * hd && lean_sarray_size(b_) >= rows * nkv * stride && nkv > 0 && nh % nkv == 0;
+  /* One head of the query, with a zero after an odd number of entries. */
+  lean_object *tmp = lean_alloc_sarray(1, 4 * half, 4 * half);
+  int16_t *q = (int16_t *)lean_sarray_cptr(tmp);
+  for (size_t h = 0; h < nh; h++) {
+    double m = -1.0e300;
+    if (whole) {
+      const uint8_t *row = b + h / (nh / nkv) * stride;
+      memset(q, 0, 4 * half);
+      memcpy(q, qb + 2 * h * hd, 2 * hd);
+      int64_t all = 0;
+      for (size_t l = 0; l < hd; l++) all += q[l];
+      for (size_t r = 0; r < rows; r++, row += nkv * stride) {
+        float d;
+        memcpy(&d, row, 4);
+        double s = (double)row_score(q, all, row + 4, half) * (double)d;
+        if (m < s) m = s;
+      }
+    }
+    y[h] = m;
+  }
+  lean_dec_ref(tmp);
+  return out;
+}

@@ -26,7 +26,8 @@ the zero vector, and any expert that works row by row. It is the property
 Roadmap 6 names for A3 ("dispatch then combine equals the dense mixture with
 zeroed experts"). On `Float`, `0 · y` can be `-0` or `NaN`, so the laws fail
 and there the equality is tested instead (`lmproof-moe`, bit for bit on finite
-inputs).
+inputs). `dispatch_eq_routed` needs no law, so it holds on `Float`: a row's output depends on
+that row alone, which decoding one token at a time relies on (`LMProof.MlaExact`).
 
 `auxLoss` is Switch Transformer's load-balancing loss as Mixtral uses it, and
 `logits` the whole decoder: lmproof's attention (`LMProof.Kernels`) with this
@@ -182,6 +183,40 @@ theorem dispatch_eq_dense [Zero α] (add : V → V → V) (smul : α → V → V
     rw [step, Option.map_map]
     rfl
 
+/-- What a row gets from the experts it was routed to, `sel` with their weights: the
+others add nothing. -/
+def routedRow [Zero α] (add : V → V → V) (smul : α → V → V) (E : Nat) (sel : List (Nat × α)) (f : Nat → V) (v : V) : V :=
+  (List.range E).foldl (fun acc e => if (sel.lookup e).isSome then add acc (smul ((sel.lookup e).getD 0) (f e)) else acc) v
+
+/-- **A row of `dispatch` depends on that row alone**, with no law of arithmetic. -/
+theorem dispatch_eq_routed [Zero α] (add : V → V → V) (smul : α → V → V) (E : Nat) (sel : Array (List (Nat × α)))
+    (f : Nat → Nat → V) (expert : Nat → List Nat → List V) (hrow : ∀ e rows, expert e rows = rows.map (f e))
+    (out : Array V) {r : Nat} (hr : r < sel.size) :
+    (dispatch add smul E sel expert out)[r]? = out[r]?.map (routedRow add smul E sel[r] fun e => f e r) := by
+  unfold dispatch routedRow
+  generalize List.range E = es
+  induction es generalizing out with
+  | nil => simp
+  | cons e es ih =>
+    simp only [List.foldl_cons]
+    rw [ih]
+    have hc : contributions smul sel e (expert e (routedTo sel e)) =
+        (routedTo sel e).map fun x => (x, smul (gate sel x e) (f e x)) := by
+      simp only [contributions, hrow, zip_map_self, List.map_map]
+      rfl
+    have hn : (((routedTo sel e).map fun x => (x, smul (gate sel x e) (f e x))).map Prod.fst).Nodup := by
+      rw [List.map_map]
+      simpa [Function.comp_def] using routedTo_nodup sel e
+    have hd : sel.getD r [] = sel[r] := by simp [Array.getD, hr]
+    have hm : r ∈ routedTo sel e ↔ (sel[r].lookup e).isSome := by
+      simp [routedTo, hr]
+    rw [hc, scatter_get add _ hn, lookup_map_self]
+    by_cases h : (sel[r].lookup e).isSome
+    · simp only [hm.2 h, h, ite_true, gate, hd]
+      cases out[r]? <;> rfl
+    · have h' : r ∉ routedTo sel e := fun x => h (hm.1 x)
+      simp only [h', h, ite_false, Bool.false_eq_true]
+
 /-- A sparse layer of a network with state `X`: its routing, what each expert computes
 for each row, what the outputs are added to, and what the network does with the result. -/
 structure SparseLayer (X α V : Type) where
@@ -260,15 +295,12 @@ def route (E k : Nat) (logits : FloatArray) (r : Nat) : List (Nat × Float) :=
 /-- One expert's SwiGLU MLP, `(silu(x w₁ᵀ) ⊙ x w₃ᵀ) w₂ᵀ`, on the rows `rs` of `x`
 (`d` wide), run once on all of them. -/
 def expertRows (d f : Nat) (w1 w3 w2 : FloatArray) (x : Array FloatArray) (rs : List Nat) :
-    List FloatArray := Id.run do
+    List FloatArray :=
   let n := rs.length
-  let mut xs := FloatArray.emptyWithCapacity (n * d)
-  for r in rs do
-    for v in x[r]! do xs := xs.push v
-  let g := matNT n f d xs w1
-  let u := matNT n f d xs w3
-  let y := matNT n d f (swigluArr g u) w2
-  return (List.range n).map fun j => ⟨y.data.extract (j * d) ((j + 1) * d)⟩
+  let at' := rs.toArray
+  let xs := ProofFormer.Buffer.rows n d fun j => x[at'[j]!]!
+  let y := matNT n d f (swigluArr (matNT n f d xs w1) (matNT n f d xs w3)) w2
+  (List.range n).map fun j => ⟨y.data.extract (j * d) ((j + 1) * d)⟩
 
 def rowsOf (d rows : Nat) (x : FloatArray) : Array FloatArray :=
   (Array.range rows).map fun r => ⟨x.data.extract (r * d) ((r + 1) * d)⟩
@@ -281,10 +313,7 @@ def ofRows (rs : Array FloatArray) : FloatArray := Id.run do
 
 def addRow (a b : FloatArray) : FloatArray := ProofFormer.AD.addArr a b
 
-def scaleRow (w : Float) (y : FloatArray) : FloatArray := Id.run do
-  let mut out := FloatArray.emptyWithCapacity y.size
-  for v in y do out := out.push (v * w)
-  return out
+def scaleRow (w : Float) (y : FloatArray) : FloatArray := mapArr (· * w) y
 
 /-- An MoE layer's weights: the router (`E × d`) and each expert's `w₁`, `w₃`
 (`f × d`) and `w₂` (`d × f`). -/

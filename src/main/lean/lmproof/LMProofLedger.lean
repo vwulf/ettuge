@@ -14,7 +14,7 @@ import LMProof.Fno
 import LMProof.HfTokenizer
 import LMProof.LastKVExact
 import LMProof.Mamba
-import LMProof.Mla
+import LMProof.MlaExact
 import LMProof.Moe
 import LMProof.Tamev
 import LMProof.Vit
@@ -55,6 +55,10 @@ claim "Mixture of experts: dispatch is the dense mixture" proved
     LMProof.Moe.dispatch_eq_dense LMProof.Moe.net_dispatch_eq_dense
 claim "Latent attention: the absorbed form is the decompressed one" proved
     LMProof.Mla.headAbsorbed_eq LMProof.Mla.net_absorbed_eq
+claim "Latent attention: decoding from latents and shared RoPE keys alone gives the absorbed forward pass bit for bit, MoE layers included" proved
+    LMProof.Mla.prefill_logits LMProof.Mla.step_exact LMProof.Moe.dispatch_eq_routed
+claim "Latent attention: the cache has the rank plus the RoPE width in numbers per token and layer" proved
+    LMProof.Mla.prefill_size
 claim "BERT without positions: permuting the tokens permutes the output" proved
     LMProof.Bert.equivariant_encoder
 claim "ViT: cutting into patches is a bijection" proved
