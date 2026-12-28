@@ -14,6 +14,8 @@ import Ele.Meter
 import Ele.ChanSched
 import Ele.Progress
 import Ele.Resource
+import Ele.Sandbox
+import Ele.Sealed
 import Ele.Retry
 import Ele.Row
 import Ele.Scope
@@ -77,6 +79,19 @@ claim "No link on the disk leads out of the jail" tested
 claim "The line decoder in use is the one whose laws are proved" tested exe "ele-props/ele-props"
 claim "`Http` over TLS and real networks" open "the checks use plain HTTP to a server on the same machine"
 claim "libcurl and the C binding to it are correct" trusted "C code; the tests exercise it"
+
+area "Ele, containers"
+
+claim "A program performs no operation that its effect row does not allow" proved
+    Ele.Pending.uses_le Ele.Pending.uses_offline Ele.Pending.uses_no_files
+claim "Without the network in the row, a container is told to have none; without files, to show none" proved
+    Ele.Sandbox.offline Ele.Sandbox.no_files Ele.Sandbox.read_only Ele.Sealed.offline Ele.Sealed.no_files
+claim "Nothing that a job says becomes an option of the container engine" proved
+    Ele.Sandbox.Spec.options_known Ele.Sandbox.Spec.argv_split Ele.Sandbox.Bind.fields_render
+claim "Code in a container does not get out of it, under Docker's own runtime and gVisor's" tested
+    step "ele-check.yml" "Code that tries to leave its container"
+    step "ele-check.yml" "The same under gVisor"
+claim "Docker and gVisor do what their options say" trusted "the tests try it, on the attempts we thought of"
 
 area "EleAi"
 

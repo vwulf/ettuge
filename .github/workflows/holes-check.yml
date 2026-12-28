@@ -9,10 +9,14 @@ on:
     branches: ["master"]
     paths:
       - "src/main/lean/holes/**"
+      - "src/main/lean/ele/Ele/Sandbox.lean"
+      - "src/main/lean/ele/Ele/Workers.lean"
       - ".github/workflows/holes-check.yml"
   pull_request:
     paths:
       - "src/main/lean/holes/**"
+      - "src/main/lean/ele/Ele/Sandbox.lean"
+      - "src/main/lean/ele/Ele/Workers.lean"
       - ".github/workflows/holes-check.yml"
   workflow_dispatch:
 
@@ -49,6 +53,13 @@ jobs:
 
       - name: The judge against honest proofs and cheats
         run: .lake/build/bin/holes selftest
+
+      - name: The same in containers, Docker's own and gVisor's
+        run: |
+          docker pull -q debian:stable-slim
+          .lake/build/bin/holes selftest --box debian:stable-slim
+          ../ele/EleSandbox/install-gvisor.sh
+          ELE_SANDBOX_RUNTIME=runsc .lake/build/bin/holes selftest --box debian:stable-slim
 
       - name: Cut two packages, and judge the proofs that were cut out
         run: |

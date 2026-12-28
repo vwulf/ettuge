@@ -69,6 +69,15 @@ lean_lib EleMedia where
 lean_exe «ele-media» where
   root := `EleMedia.Main
 
+-- Code in containers: lake exe ele-sandbox run [--net] [--share DIR] -- cmd args… | selftest | quiet | web URL
+@[default_target]
+lean_lib EleSandbox where
+  globs := #[.submodules `EleSandbox]
+
+@[default_target]
+lean_exe «ele-sandbox» where
+  root := `EleSandbox.Main
+
 /-- The commands of the stack's ledger (`../ledger`). -/
 lean_lib Ledger where
   srcDir := ".." / "ledger"

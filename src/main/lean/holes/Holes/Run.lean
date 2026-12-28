@@ -1,5 +1,6 @@
 import Holes.Basic
 import Ele.Workers
+import Ele.Sandbox
 open Lean
 open Ele.Workers (Ended inParallel)
 
@@ -10,6 +11,11 @@ Each file is handled in its own process, so a proof that hangs, crashes or eats
 memory costs one answer and not the run. The parent watches the clock: a worker
 that overruns is killed, the answer it was on is marked, and a new worker takes
 the rest.
+
+A worker that judges answers runs text that a model wrote. The judge refuses
+the syntax that runs programs, but that is a list, and lists have gaps. With a
+`Box`, each such worker runs in a container (`Ele.Sandbox`) that has no network
+and can write to nothing but its own `/tmp`.
 -/
 
 namespace Holes
@@ -48,13 +54,54 @@ def runWorker (args : Array String) (leanPath : String) (input : String) (limit 
     (line : String → IO Unit) : IO Ended := do
   Ele.Workers.run (← IO.appPath).toString args input limit line (env := #[("LEAN_PATH", some leanPath)])
 
+/-- Where answers are judged, if not in a plain process: a container that sees
+the packages and Lean itself, read only, and nothing else. -/
+structure Box where
+  host    : Ele.Sandbox.Host
+  image   : String
+  sysroot : String
+
+def Box.make (root : System.FilePath) (image : String) : IO Box := do
+  let sysroot ← IO.FS.realPath (← findSysroot)
+  let app := (← IO.appPath).parent.getD "/"
+  let see := [(← IO.FS.realPath root).toString, sysroot.toString, app.toString].eraseDups
+  let host ← ({ images := [image], tools := see.map fun d => (d, d) } : Ele.Sandbox.Host).fromEnv
+  let r ← host.call ["image", "inspect", image]
+  if r.exitCode != 0 then throw <| IO.userError s!"no image to judge in: {r.stderr.trimAscii}"
+  -- A box in which Lean does not start would fail every answer, and look like a bad model.
+  let try_ : Ele.Sandbox.Job := {
+    image, cmd := [(sysroot / "bin" / "lean").toString, "--stdin"], stdin := "import Lean\n"
+    limits := { wallMs := 60000, memoryMb := 4096 } }
+  match ← host.perform try_ with
+  | .ok o => unless o.ok do throw <| IO.userError s!"Lean does not run in the container: {o.stdout}{o.stderr}"
+  | .error e => throw <| IO.userError s!"judging in a container: {e}"
+  return { host, image, sysroot := sysroot.toString }
+
+/-- `runWorker`, in a container. -/
+def Box.runWorker (b : Box) (args : Array String) (leanPath : String) (input : String) (limit : IO Nat)
+    (line : String → IO Unit) : IO Ended := do
+  let name ← Ele.Sandbox.freshName
+  let job : Ele.Sandbox.Job := {
+    image := b.image, cmd := (← IO.appPath).toString :: args.toList
+    env := [("LEAN_PATH", leanPath), ("LEAN_SYSROOT", b.sysroot)]
+    -- The worker keeps itself under 6 GB. Its time is the caller's to watch.
+    limits := { memoryMb := 7168, cpuSeconds := none, processes := 256, cpus := 2 } }
+  match ← b.host.prepare name job with
+  | .error e => throw <| IO.userError s!"judging in a container: {e}"
+  | .ok spec =>
+    try Ele.Workers.run b.host.engine ("run" :: "--rm=true" :: spec.argv).toArray input limit line
+          (onKill := discard <| b.host.call ["kill", name])
+    finally b.host.remove name
+
 /-- How long a worker may take to import and to get past the proofs before the
 theorem it is asked about. -/
 def setupMs : Nat := 300000
 
-/-- Judges answers against their problems, in `procs` processes. -/
+/-- Judges answers against their problems, in `procs` processes, or containers. -/
 def judgeAll (root : System.FilePath) (problems : Array Problem) (answers : Array Answer) (wallMs procs chunk : Nat)
-    (emit : Verdict → IO Unit) : IO Unit := do
+    (emit : Verdict → IO Unit) (box : Option Box := none) : IO Unit := do
+  let root ← IO.FS.realPath root
+  let runWorker := match box with | some b => b.runWorker | none => runWorker
   let byId : Std.HashMap String Problem := problems.foldl (fun m p => m.insert p.id p) {}
   let mut files : Std.HashMap (String × String) (Array (Problem × Answer)) := {}
   for a in answers do
@@ -89,7 +136,10 @@ def judgeAll (root : System.FilePath) (problems : Array Problem) (answers : Arra
             current.set none
             left.modify (·.filter (some ·.1 != i.toNat?))
             match Json.parse v >>= fromJson? with
-            | .ok v => emit v
+            -- A worker speaks only for the answers it was given.
+            | .ok v => match js[i.toNat?.getD js.size]? with
+              | some (_, a) => emit { (v : Verdict) with id := a.id, by_ := a.by_ }
+              | none => pure ()
             | .error e => throw <| IO.userError s!"bad verdict: {e}"
           | _ => IO.eprintln l
       let why := match ended with
