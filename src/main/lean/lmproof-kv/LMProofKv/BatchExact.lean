@@ -548,7 +548,7 @@ theorem layer_eq (P : Layout) (now : Array Cache) (x : FloatArray) {i : Nat} (hi
       (r.1, finish c ps P.n i x r.2) := by
   have h1 : (Weights.of c ps).packed[c.index (.attnNorm i)]! = W c ps (.attnNorm i) := packed_get c ps (.attnNorm i) hi
   have h2 : (Weights.of c ps).packed[c.index (.mlpNorm i)]! = W c ps (.mlpNorm i) := packed_get c ps (.mlpNorm i) hi
-  simp only [layer, h1, h2, mat_proj c ps hi .q rfl, mat_proj c ps hi .k rfl, mat_proj c ps hi .v rfl,
+  simp only [layer, layerWith, h1, h2, mat_proj c ps hi .q rfl, mat_proj c ps hi .k rfl, mat_proj c ps hi .v rfl,
     mat_proj c ps hi .o rfl, mat_proj c ps hi .gate rfl, mat_proj c ps hi .up rfl, mat_proj c ps hi .down rfl]
   rfl
 
@@ -685,7 +685,7 @@ theorem layers_size (m' : Weights) (P : Layout) : ∀ (l : List Nat) (s : Array 
   | i :: l, s => by
     rw [List.foldl_cons, layers_size m' P l]
     obtain ⟨a, x⟩ := s
-    simp only [layer, size_addArr]
+    simp only [layer, layerWith, size_addArr]
 
 theorem total_congr {f g : Nat → Nat} : ∀ J, (∀ j < J, f j = g j) → total f J = total g J
   | 0, _ => rfl

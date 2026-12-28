@@ -53,10 +53,10 @@ structure Model.Lawful (M : Model τ L σ) [Inhabited L] (B N : Nat) (Ok : σ �
   before : ∀ s, Prefix.Local B (Has s)
   /-- No rows are easily right. -/
   empty : ∀ s b q t, t.length ≤ q * B → Has s b q t
-  copy_ok : ∀ s src dst n, Ok s → Ok (M.copy s src dst n)
+  copy_ok : ∀ s src dst n, Ok s → src < N → dst < N → src ≠ dst → n ≤ B → Ok (M.copy s src dst n)
   copy_has : ∀ s src dst n q t, Ok s → src < N → dst < N → src ≠ dst → n ≤ B → t.length ≤ q * B + n → Has s src q t →
     Has (M.copy s src dst n) dst q t
-  copy_other : ∀ s src dst n b q t, Ok s → src < N → dst < N → n ≤ B → b ≠ dst → Has s b q t → Has (M.copy s src dst n) b q t
+  copy_other : ∀ s src dst n b q t, Ok s → src < N → dst < N → src ≠ dst → n ≤ B → b ≠ dst → Has s b q t → Has (M.copy s src dst n) b q t
   pass_ok : ∀ s parts texts, Ok s → Fits B N (Has s) parts texts → Ok (M.pass s parts).2
   /-- Each piece gets the answers it would get alone. -/
   pass_answers : ∀ s parts texts, Ok s → Fits B N (Has s) parts texts → ∀ (j : Nat) (p : Piece τ), parts[j]? = some p → p.answer = true →
@@ -516,7 +516,7 @@ theorem Going.owned (hB : 0 < c.rows) {M : Model τ L σ} [Inhabited L] (hM : M.
         · exact h.sound.index.forget b'
       have hn : s.cached % c.rows ≤ c.rows := Nat.le_of_lt (Nat.mod_lt _ hB)
       have other : ∀ x q t, x ≠ b' → Has f.store x q t → Has (M.copy f.store b b' (s.cached % c.rows)) x q t :=
-        fun x q t hx => hM.copy_other _ _ _ _ _ _ _ h.sound.ok hbN hb'N hn hx
+        fun x q t hx => hM.copy_other _ _ _ _ _ _ _ h.sound.ok hbN hb'N (Ne.symm hne) hn hx
       have cnt : ∀ x, x ≠ b' → (tables (f.ready.map (·.1)) ++ tables (s' :: rest)).count x ≤
           (tables (f.ready.map (·.1)) ++ tables (s :: rest)).count x := fun x hx => by
         have := hU x
@@ -524,7 +524,7 @@ theorem Going.owned (hB : 0 < c.rows) {M : Model τ L σ} [Inhabited L] (hM : M.
         split at this <;> omega
       have inU : ∀ x ∈ f.ready, ∀ (q b'' : Nat), x.1.table[q]? = some b'' → b'' ∈ tables (f.ready.map (·.1)) := fun x hx q b'' hb'' =>
         mem_tables (List.mem_map.2 ⟨x, hx, rfl⟩) hb''
-      refine ⟨⟨⟨hM.copy_ok _ _ _ _ h.sound.ok, Blocks.Owns.release (((ho.congr hU).reindex (x := P'.index)
+      refine ⟨⟨⟨hM.copy_ok _ _ _ _ h.sound.ok hbN hb'N (Ne.symm hne) hn, Blocks.Owns.release (((ho.congr hU).reindex (x := P'.index)
           (s := _) (fun _ h => .inl h) (fun _ h => .inl h))), ?_⟩, fun x hx => ?_, ?_, fun x hx => ?_, h.waiting⟩, rfl, rfl, rfl⟩
       · rw [Blocks.release_index]
         exact hix.mono fun x q t hx => other x q t fun e => by rw [e, hb'k] at hx; cases hx
