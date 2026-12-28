@@ -2,6 +2,7 @@ import Ledger
 import LMProofKv.Bound
 import LMProofKv.Exact
 import LMProofKv.Latent
+import LMProofKv.PagedExact
 import LMProofKv.Rounded
 import LMProofKv.Same
 import LMProofKv.SpeculativeSampling
@@ -39,6 +40,10 @@ claim "With sampling, every output of speculative decoding is exactly as likely 
     LMProofKv.Batch.sample_mean
 claim "Whatever is drawn, both caches are right after every round, and a model that drafts for itself has every guess kept" proved
     LMProofKv.Batch.sample_caches LMProofKv.Batch.sample_accepts
+claim "Attention over blocks that texts share gives the logits of one token at a time, bit for bit" proved
+    LMProofKv.Paged.pass_exact LMProofKv.Paged.model_lawful
+claim "Many requests served from one bounded memory: each gets, token for token, what greedy decoding writes for it alone, whatever it shares and however often it was paused, and all are finished" proved
+    LMProofKv.Paged.engine_exact LMProofKv.Paged.engine_done
 claim "The bound holds and the search is right on `Float`" tested exe "lmproof-kv/lmproof-kv-check"
 claim "The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk" tested
     exe "lmproof-kv/lmproof-kv-check"
@@ -47,6 +52,8 @@ claim "Latent attention on disk: every block, pickers, a pool, reading ahead, an
 claim "The checksum, the conversion of numbers, the decoder's inner loops and the index of rounded keys in C equal their Lean definitions" tested
     exe "lmproof-kv/lmproof-kv-check"
 claim "The compiled code, its C included, does the same for texts cut anywhere, and so does speculative decoding with good, bad and absurd guesses" tested
+    exe "lmproof-kv/lmproof-kv-check"
+claim "The compiled engine, its C included, does the same for every lookup and order, blocks and memories of several sizes, and requests that come meanwhile" tested
     exe "lmproof-kv/lmproof-kv-check"
 claim "The compiled code of speculative sampling gives the exact probabilities, counted out for tiny models, and its generator's numbers pass a chi-square test" tested
     exe "lmproof-kv/lmproof-kv-check"

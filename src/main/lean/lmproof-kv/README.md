@@ -131,6 +131,8 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 | speculative decoding with sampling, all draws of six tiny models counted out: 36 cases | every output has exactly the probability it has when the model draws alone |
 | the same with the real weights and the generator, 2 × 20,000 runs | the counts fit the exact probabilities (chi-square) |
 | a cache handed over as bytes, in pieces of 1, 7 and 64 rows | equal, and so are the logits after it, bit for bit |
+| the paged engine on 4 models: every lookup and order, 7 sizes of block and memory, requests that come meanwhile: 336 runs of 8 requests, with 2,539 pauses | the tokens of greedy decoding, each time |
+| writing to shared blocks, copying them and attention over them, which run as C | equal their Lean definitions, bit for bit |
 | finding the `n` largest in one pass | the same as sorting, also among equals |
 | rounding the keys and scoring them, which run as C, also with NaNs, infinities and too few bytes | equal their Lean definitions, bit for bit; no entry off by more than half a step |
 | another prompt; another model | keeps the chunks they share; refused |
@@ -606,6 +608,110 @@ Chance makes a text harder to guess, so there is less to gain than with greedy d
 and less at a higher temperature. Here the second model needs about 7 of 10 guesses kept to pay.
 
 
+## Many requests, one memory: a paged engine
+
+The cache of `Batch` has arrays for each text, so two texts that begin alike store their
+beginning twice, and nothing bounds the whole. `LMProofKv.Paged` keeps the keys and values of
+all texts in one memory, cut into blocks of a few tokens. A text has a table of its blocks, and
+attention follows the table. [`Ele.Batching`](../ele) decides which request runs, which blocks
+it gets, and who is paused when there are none left.
+
+```lean
+let cfg : Config Nat FloatArray := { rows := 16, blocks := 256, slots := 4, chunk := 128, rule := .tree }
+let st ← submit cfg (Paged.start c cfg) (Ask.request { prompt, limit := 64 })
+let st := steps cfg (Paged.model c weights 16) 1000 st      -- or `step`, one pass at a time
+```
+
+**Proved**, about the code that runs, for any weights, requests, lookup, order and size of memory:
+
+* **Every request gets, token for token, what `LMProof.Decode.generate` writes for it alone**,
+  greedy, also with stop tokens, whatever else runs and however often it was paused
+  (`engine_exact`).
+* **All requests are finished**, once each (`engine_done`).
+
+As before, no law of `Float` is assumed, and the C is tested against the definitions, not proved.
+
+### Where the known systems fit
+
+Each idea is one part here, and most are an argument, so that they run in the same engine on the
+same requests. No code was copied. The ideas are as described in
+[Xuewen Yang's post](https://xuewyang.github.io/posts/kv/) and the papers.
+
+| Idea | Known from | Here |
+|---|---|---|
+| the batch changes at every pass | Orca | `step` |
+| keys and values in blocks, a table for each text | vLLM | `Paged`, `Ele.Blocks` |
+| whole blocks found by a hash of all tokens up to their end | vLLM | `rule := .blocks` |
+| beginnings of any length found in a tree | SGLang | `rule := .tree` |
+| the longest known beginning goes first | SGLang | `order := .longestKnown` |
+| out of blocks: pause the newest text, and read it again later | vLLM | `fill` |
+| a long prompt read in pieces beside the texts being written | Sarathi-Serve | `chunk` |
+| another machine reads the prompts | DistServe, Mooncake | not joined to this engine; [above](#reading-in-another-process) for one text |
+
+### Measured
+
+`lmproof-kv-engine`: SmolLM2-135M on one core of the cloud machine, blocks of 16 tokens, up to 128
+tokens of prompts in a pass. Before that, a decoder that reads one token at a time with other C code
+writes each answer alone, and the tokens must be the same. They were, in every row below.
+Times are from two runs.
+
+**Eight questions, two texts.** Four questions about each of two texts of 400 tokens; 16 tokens
+written for each; four run at once.
+
+| Blocks in memory | Lookup | Passes | Tokens read | Found in blocks | Pauses | Blocks copied | Seconds | First token, mean s |
+|---|---|---|---|---|---|---|---|---|
+| 256 | `off` | 47 | 3416 | 0 | 0 | 0 | 34.2, 35.5 | 18.8, 18.7 |
+| 256 | `blocks` | 38 | 1064 | 2352 | 0 | 0 | 13.3, 13.3 | 9.3, 9.4 |
+| 256 | `tree` | 38 | 1052 | 2364 | 0 | 4 | 13.2, 13.3 | 9.3, 9.6 |
+| 64 | `off` | 79 | 3416 | 0 | 0 | 0 | 36.2, 38.3 | 19.8, 20.9 |
+| 64 | `blocks` | 38 | 1064 | 2352 | 0 | 0 | 12.5, 11.6 | 9.0, 8.6 |
+| 64 | `tree` | 38 | 1052 | 2364 | 0 | 4 | 12.3, 11.6 | 8.8, 8.6 |
+
+**Too little memory.** Four questions about each of two texts of 60 tokens; 48 tokens written for
+each; all eight may run at once. That takes up to 64 blocks without sharing. With 20, texts have to be paused.
+
+| Blocks in memory | Lookup | Passes | Tokens read | Found in blocks | Pauses | Blocks copied | Seconds | First token, mean s |
+|---|---|---|---|---|---|---|---|---|
+| 128 | `off` | 52 | 952 | 0 | 0 | 0 | 13.3, 12.7 | 3.2, 3.5 |
+| 128 | `blocks` | 50 | 643 | 309 | 0 | 0 | 11.8, 9.9 | 2.2, 2.2 |
+| 128 | `tree` | 49 | 620 | 332 | 0 | 2 | 11.7, 10.7 | 2.2, 2.2 |
+| 20 | `off` | 151 | 1390 | 0 | 5 | 0 | 19.9, 22.6 | 7.1, 7.8 |
+| 20 | `blocks` | 122 | 837 | 896 | 9 | 0 | 13.9, 16.0 | 1.9, 2.0 |
+| 20 | `tree` | 122 | 725 | 1008 | 9 | 8 | 12.9, 15.3 | 1.7, 1.7 |
+
+**Who goes first.** Three questions about each of four texts of 300 tokens, coming in turns; one
+runs at a time, and the 32 blocks have room for one text.
+
+| Lookup | Order | Tokens read | Found in blocks | Blocks given up | Seconds | First token, mean s |
+|---|---|---|---|---|---|---|
+| `blocks` | `arrival` | 3768 | 0 | 197 | 38.6, 38.2 | 20.3, 20.2 |
+| `blocks` | `longestKnown` | 1464 | 2304 | 53 | 17.5, 18.0 | 10.4, 10.4 |
+| `tree` | `arrival` | 3768 | 0 | 208 | 43.2, 39.0 | 22.7, 20.9 |
+| `tree` | `longestKnown` | 1352 | 2416 | 64 | 14.9, 16.8 | 8.7, 9.7 |
+
+* **Sharing beginnings is what counts**: 2.6 to 3.3 times faster on the first requests, and the output is
+  the same.
+* **Whole blocks are nearly as good as a tree.** The tree also finds the last few tokens, less than a
+  block for each request, and pays with a copy of that block. It gains more where
+  texts are short or paused.
+* **With too little memory, order matters more than the lookup.** First come, first served finds
+  nothing at all: by the time a text comes round again, three others have pushed it out. The longest
+  known beginning first finds six tokens of ten. The price is that an unusual request can wait long.
+* **A pause costs little when beginnings are kept**: the text finds most of its own blocks again, unless
+  they had to go.
+* **Following the table costs nothing measurable.** Attention over 2,000 tokens takes 0.57 ms a query
+  row for all nine heads whether the blocks are scattered or in one piece.
+
+Carry over the counts, not the seconds: on a GPU, reading prompts is much cheaper compared to
+writing, so sharing saves less time there.
+
+```sh
+lake exe lmproof-kv-engine                                                      # 2 minutes, one more for the reference
+lake exe lmproof-kv-engine docs=2 questions=4 shared=60 limit=48 slots=8 blocks=128,20
+lake exe lmproof-kv-engine docs=4 questions=3 shared=300 limit=4 slots=1 blocks=32 orders=arrival,longest rules=blocks,tree
+```
+
+
 ## Not done
 
 * **Latent attention with a trained model.** Which blocks its queries need, and how well
@@ -619,8 +725,13 @@ and less at a higher temperature. Here the second model needs about 7 of 10 gues
 * **Guessing new picks**, for instance from the query of the layer before.
 * **Smaller blocks.** Rows are stored as 64-bit floats, exactly. HorizonKV stores
   8-bit integers.
-* **Many prompts at once**, in one process or two: when splitting pays.
-* **The batch's cache on the store.** The cache of `LMProofKv.Batch` is in memory.
+* **Many prompts at once, with another process that reads them**: when splitting pays.
+* **The engine's blocks on the store.** They are in memory, and a paused text is read again
+  rather than kept on the disk.
+* **Drawing at random, and guessing ahead, in the engine.** A request's `pick` may depend on how many
+  tokens it has written, so it can have its own random numbers, but nothing here tests that. A
+  pass takes one new token of each text.
+* **Requests over a network.** `step` is a function; a server around it is not written.
 * **The file as a lawful store** is tested, not proved, and so are the threads that read
   ahead. The checks pass on Linux and on macOS 15; CI runs Linux only.
 
@@ -631,7 +742,8 @@ and less at a higher temperature. Here the second model needs about 7 of 10 gues
 adds up every sum in the same order. It makes a token of SmolLM2 take 0.1 s instead of 0.8.
 
 `c/kv_batch.c` has the loops of `LMProofKv.Batch`, over weights and keys stored eight rows
-interleaved, with a copy for each width of vector on x86 (GCC only).
+interleaved, with a copy for each width of vector on x86 (GCC only). Those of `LMProofKv.Paged` are the
+same ones, following a table.
 
 `c/kv_record.c` has the checksum and the conversion of numbers, because Lean's loops over
 bytes took longer than the disk. The format is described at the top of `LMProofKv/Disk.lean`: a
