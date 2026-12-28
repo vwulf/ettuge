@@ -33,6 +33,11 @@ SmolLM2-135M (fetched by `../lmproof/scripts/fetch-smollm2.sh`). -/
 lean_exe «lmproof-kv-check» where
   root := `Main
 
+/-- Replays the reads of a recorded run against the disk, and times them. -/
+@[default_target]
+lean_exe «lmproof-kv-replay» where
+  root := `Replay
+
 /-- This package's claims, each with its proof or its test. The commands come from
 lmproof's `Ledger` library. -/
 @[default_target]

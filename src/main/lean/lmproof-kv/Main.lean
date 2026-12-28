@@ -18,9 +18,12 @@ import LMProof.HfTokenizer
    bit for bit; also when the file is cut at any point or a byte is changed.
    Reading a damaged block fails. Another prompt keeps the chunks it shares, and
    another model is refused.
-5. **A trained LastKV model**, with several pickers.
+5. **C**: the checksum and the conversion of numbers against their Lean definitions.
+6. **A pool and reading ahead**, over sizes and rules, give the same logits bit for
+   bit, and stay within their bounds. A damaged block that was read ahead fails.
+7. **A trained LastKV model**, with several pickers.
 
-`--smol PICKER [tokens] [block]` runs SmolLM2-135M (`../lmproof/scripts/fetch-smollm2.sh`)
+`--smol PICKER [tokens] [block] [trace]` runs SmolLM2-135M (`../lmproof/scripts/fetch-smollm2.sh`)
 over a page of text with one picker and prints its loss, what it read, and its most
 likely next tokens (to compare runs).
 -/
@@ -40,6 +43,20 @@ def sameRows (a b : Array FloatArray) : Bool := a.size == b.size && (List.range 
 
 def inMemory (c : Config) (p : Policy) (pick : Pick (Mem FloatArray) Id) (ps : Params) (ids : Array Nat) :
     Array FloatArray := (Id.run ((prefill c p (memStore Id) pick ps ids).run (Mem.empty p.streams))).1.1
+
+/-- The rules for what a pool keeps, by name. -/
+inductive Rule | lru | lfu | fifo
+
+def Rule.keep : Rule → Keep
+  | .lru => Keep.lru
+  | .lfu => Keep.lfu
+  | .fifo => Keep.fifo
+
+/-- Pickers for a store in memory and for a pool over the disk. -/
+def pooledPicks : List (String × Pick (Mem FloatArray) Id × Pick (Pool FloatArray Disk.Handle) IO) :=
+  let some' : Choice FloatArray := (Choice.first 1).or (.topMid 1)
+  [("all", Choice.all.picker, Choice.all.picker), ("some", some'.picker, some'.picker),
+   ("exact", exactTop 1 (.recent 1), exactTop 1 (.recent 1))]
 
 def dir : System.FilePath := ".lake/kv"
 
@@ -75,7 +92,11 @@ def splitBound (y : Query FloatArray) (h : Nat) (e : Entry FloatArray) : Float :
     neg := neg + min x 0 * e.lo[y.off h + l]!
   return pos + neg
 
-def smol (name : String) (tokens block : Nat) : IO UInt32 := do
+/-- The blocks that each layer picked for a token: `;` between layers. -/
+def traceLine (picks : Array (List Nat)) : String :=
+  ";".intercalate (picks.toList.map fun is => " ".intercalate (is.map toString))
+
+def smol (name : String) (tokens block : Nat) (trace : Option System.FilePath) : IO UInt32 := do
   let root := "../lmproof/.lake/smollm2"
   let c ← Hf.loadConfig s!"{root}/config.json"
   let tok ← HfTokenizer.load s!"{root}/tokenizer.json"
@@ -103,9 +124,10 @@ def smol (name : String) (tokens block : Nat) : IO UInt32 := do
   let mut count := 0
   let mut offered := 0
   let mut args := ""
+  let mut lines := ""
   let t0 ← IO.monoMsNow
   for i in [0:ids.size - 1] do
-    let was := h.reads
+    let was := h.stats.reads
     let stored := st.index.foldl (fun n es => n + es.size) 0
     let ((l, st'), h') ← (step c p Disk.store pick ps st ids[i]!).run h
     st := st'; h := h'
@@ -115,16 +137,21 @@ def smol (name : String) (tokens block : Nat) : IO UInt32 := do
       count := count + 1
       offered := offered + stored
       args := args ++ s!" {LMProof.Decode.argmax l}"
-    else h := { h with reads := was }
+    else h := { h with stats.reads := was }
+    lines := lines ++ traceLine st.last ++ "\n"
   let ms := (← IO.monoMsNow) - t0
   let record := h.layout.record
-  IO.println s!"RESULT {name}, blocks of {block}: loss {fmt (nll / count.toFloat)} over {count} tokens; read {h.reads} of {offered} blocks ({fmt (100 * h.reads.toFloat / offered.toFloat)}%), {h.reads * record / count / 1000} kB per token; {ms / (ids.size - 1)} ms per token; {st.floats * 8 / 1000} kB in memory, {h.count * record / 1000} kB on disk"
+  IO.println s!"RESULT {name}, blocks of {block}: loss {fmt (nll / count.toFloat)} over {count} tokens; read {h.stats.reads} of {offered} blocks ({fmt (100 * h.stats.reads.toFloat / offered.toFloat)}%), {h.stats.reads * record / count / 1000} kB per token; {ms / (ids.size - 1)} ms per token; {st.floats * 8 / 1000} kB in memory, {h.count * record / 1000} kB on disk"
   IO.println s!"TOP {name}{args}"
+  if let some f := trace then
+    IO.FS.writeFile f (s!"{c.nLayers} {c.kvDim} 32 {block}\n" ++ lines)
+    IO.println s!"the picks are in {f}"
   return 0
 
 def main (args : List String) : IO UInt32 := do
   if let "--smol" :: name :: rest := args then 
     return ← smol name ((rest[0]? >>= String.toNat?).getD 384) ((rest[1]? >>= String.toNat?).getD 16)
+      (rest[2]?.map System.FilePath.mk)
   IO.FS.createDirAll dir
   let mut failures := 0
   -- 1. The bound on Float.
@@ -181,8 +208,8 @@ def main (args : List String) : IO UInt32 := do
       let y : Query FloatArray := { nh := 4, nkv := 2, hd := 16, q }
       let ix := (bs.map (entryOf 32)).toArray
       let M : Mem FloatArray := #[bs.toArray]
-      let out := (Id.run ((exactTop k Choice.none y ix ((memStore Id).read 0)).run M)).1
-      let box := (Id.run ((Choice.topBox 2).picker y ix ((memStore Id).read 0) |>.run M)).1
+      let out := (Id.run ((exactTop k Choice.none y ix ((memStore Id).reader 0)).run M)).1
+      let box := (Id.run ((Choice.topBox 2).picker y ix ((memStore Id).reader 0) |>.run M)).1
       reads := reads + out.length
       for h in [0:4] do
         heads := heads + 1
@@ -249,7 +276,69 @@ def main (args : List String) : IO UInt32 := do
     let refused ← try let _ ← Disk.resume path c p (params c 6) other; pure false catch _ => pure true
     IO.println s!"  a damaged block fails the read: {failed}; another prompt keeps the {kept} tokens of shared chunks and is right: {same}; another model is refused: {refused}"
     if !(failed && kept == 8 && same && refused) then failures := failures + 1
-  -- 5. A trained LastKV model.
+  -- 5. The parts of a record that run as C, against their definitions.
+  let mut sameC := true
+  let mut r : Rng := ⟨17⟩
+  for i in [0:200] do
+    let mut X : FloatArray := .empty
+    for j in [0:i % 37] do
+      let (x, r') := r.normal; r := r'
+      X := X.push (match j % 9 with
+        | 0 => Float.ofBits 0x7ff8000000000001 | 1 => 0.0 / 0.0 | 2 => 1.0 / 0.0 | 3 => -0.0
+        | 4 => Float.ofBits 1 | _ => x)
+    let n := i % 41
+    let pre := ByteArray.mk ((Array.range (i % 11)).map (·.toUInt8))
+    let bytes := Disk.pushFloats pre X n
+    let kept := pre.size == i % 11 && bytes.size == pre.size + 8 * n
+    if !(kept && bytes.data == (Disk.pushFloatsSpec pre X n).data) then sameC := false
+    -- Also past the end of the bytes.
+    for (off, k) in [(pre.size, n), (0, n + 2), (i, 3)] do
+      if !sameArr (Disk.readFloats bytes off k) (Disk.readFloatsSpec bytes off k) then sameC := false
+    for (a, b) in [(0, bytes.size), (pre.size, bytes.size), (3, bytes.size + 9), (8, 0)] do
+      if Disk.checksum bytes a b != Disk.checksumSpec bytes a b then sameC := false
+  IO.println s!"checksum and conversion of numbers in C equal their definitions in Lean: {sameC}"
+  if !sameC then failures := failures + 1
+  -- 6. A pool and reading ahead change no answer, and the pool keeps its size.
+  let mut same := true
+  let mut bounded := true
+  let mut runs := 0
+  let mut hits := 0
+  let mut ahead := 0
+  for (_, c) in configs do
+    let ps := params c 8
+    let ids := randTokens 8 24 c.vocab
+    for (lname, mk) in [("perLayer", fun c C B => Policy.perLayer c C B), ("lastKV", fun c C B => Policy.lastKV c C B)] do
+      let slow := mk c 4 2
+      for (pname, pick, pickP) in pooledPicks do
+        let want := inMemory c slow pick ps ids
+        for (cap, keep) in ([(0, .lru), (1, .lru), (3, .lfu), (5, .fifo), (100, .lru)] : List (Nat × Rule)) do
+          for (inflight, d) in [(0, 0), (1, 1), (8, 0), (8, 1), (64, 3)] do
+            let p := { mk c 4 2 with ahead := d }
+            let h ← Disk.create (dir / s!"pool-{lname}-{pname}.kv") (Disk.layoutOf c p ps) (inflight == 64) inflight
+            let ((rows, _), P) ← (prefill c p (pooled cap keep.keep Disk.store) pickP ps ids).run { inner := h }
+            if !sameRows rows want then same := false
+            if P.slots.size > cap || P.inner.pending.size > inflight then bounded := false
+            if P.misses != P.inner.stats.reads then bounded := false
+            runs := runs + 1; hits := hits + P.hits
+            ahead := ahead + P.inner.stats.ready + P.inner.stats.waited + P.inner.stats.taken
+  IO.println s!"a pool and reading ahead: {runs} runs on disk ({hits} reads from the pool, {ahead} read ahead) equal the store in memory bit for bit: {same}; the pool and the reads under way stay within their bounds: {bounded}"
+  if !(same && bounded && hits > 0 && ahead > 0) then failures := failures + 1
+  -- A damaged block fails the read that asks for it, also when it was read ahead.
+  let c := (configs.map (·.2)).headD { vocab := 1, dModel := 1, nLayers := 1, nHeads := 1, nKv := 1, headDim := 2, ffn := 1 }
+  let p := Policy.perLayer c 4 2 1
+  let ps := params c 8
+  let ids := randTokens 8 24 c.vocab
+  let y := Disk.layoutOf c p ps
+  let h ← Disk.create (dir / "damaged.kv") y false 8
+  let ((_, st), h) ← (prefill c p Disk.store Choice.all.picker ps ids).run h
+  h.file.pwrite (y.offset 1 + 40) (.mk #[1, 2, 3, 4, 5, 6, 7, 8])
+  let failed ← try
+    let _ ← (feed c p Disk.store Choice.all.picker ps st [1, 2]).run h
+    pure false
+  catch _ => pure true
+  IO.println s!"  a damaged block that was read ahead fails the read: {failed}"
+  if !failed then failures := failures + 1
+  -- 7. A trained LastKV model.
   let (tok, trainIds, valIds) ← corpus "../lmproof/test/corpus/lean-stack-why.md" 64
   let c : Config := { vocab := tok.vocabSize, dModel := 32, nLayers := 2, nHeads := 4, nKv := 2, headDim := 8, ffn := 88 }
   let s : Train.Settings := { batch := 4, n := 32, steps := 40, warmup := 5 }
@@ -268,8 +357,8 @@ def main (args : List String) : IO UInt32 := do
     let ((rows, _), h) ← onDisk (dir / "trained.kv") c p pick st.params ids
     let loss := (List.range (ids.size - 1)).foldl (fun a i => a + (crossEntropyRows 1 c.vocab #[ids[i + 1]!] rows[i]!).1) 0
     let offered := (List.range ids.size).foldl (fun a i => a + c.nLayers * (i / 8 * 2)) 0
-    IO.println s!"  {name}: loss {fmt (loss / (ids.size - 1).toFloat)}, {fmt (100 * h.reads.toFloat / offered.toFloat)}% of the blocks read"
-    if name == "all" && !(sameRows rows want && h.reads == offered) then
+    IO.println s!"  {name}: loss {fmt (loss / (ids.size - 1).toFloat)}, {fmt (100 * h.stats.reads.toFloat / offered.toFloat)}% of the blocks read"
+    if name == "all" && !(sameRows rows want && h.stats.reads == offered) then
       IO.println "FAIL: loading everything differs from LastKV.prefill"; failures := failures + 1
   if failures == 0 then IO.println "all KV store checks pass"; return 0
   else IO.println s!"{failures} failures"; return 1

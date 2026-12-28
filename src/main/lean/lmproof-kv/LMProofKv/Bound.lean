@@ -278,14 +278,15 @@ theorem ranked_spec (f : Entry A → α) (ix : Array (Entry A)) :
     exact ⟨(ix[i], i), by rw [List.mk_mem_zipIdx_iff_getElem?]; simp [hi], rfl⟩
 
 /-- **The picker never drops a true top match.** Let the index hold the boxes of a
-stream's blocks `bs`, and let `read` return those blocks. Then `exactTop k` returns
+stream's blocks `bs`, and let `S.read` return those blocks. Then `exactTop k` returns
 blocks `out`, all of the stream, such that for every head and every block of the
 stream either the block is in `out`, or each of its rows scores no higher than at
 least `k` rows of `out`. -/
-theorem exactTop_sound {read : Nat → StateT σ m (Block A)} {Q : σ → Prop} {bs : List (Block A)}
+theorem exactTop_sound {S : Reader A (StateT σ m)} {Q : σ → Prop} {bs : List (Block A)}
     {ix : Array (Entry A)} (y : Query A) (hd : y.nh % y.nkv = 0) (hix : ix.toList = bs.map (entryOf y.width))
-    (hread : ∀ i (hi : i < bs.length) s, Q s → Gives (read i) s bs[i] Q) (k : Nat) (also : Choice A) {s : σ} (hs : Q s) :
-    Yields (exactTop k also y ix read) s
+    (hread : ∀ i (hi : i < bs.length) s, Q s → Gives (S.read i) s bs[i] Q)
+    (hhint : ∀ is s, Q s → Gives (S.hint is) s () Q) (k : Nat) (also : Choice A) {s : σ} (hs : Q s) :
+    Yields (exactTop k also y ix S) s
       (fun out => (∀ b ∈ out, b ∈ bs) ∧ ∀ h < y.nh, ∀ b ∈ bs, b ∈ out ∨ ∀ r < b.rows,
         k ≤ (out.flatMap (scoresOf y h)).countP fun t => decide (score y h b.keys r ≤ t)) Q := by
   have hsz : ix.size = bs.length := by rw [← Array.length_toList, hix, List.length_map]
@@ -295,6 +296,7 @@ theorem exactTop_sound {read : Nat → StateT σ m (Block A)} {Q : σ → Prop} 
     simpa using this
   unfold exactTop
   -- What `also` asks for.
+  refine yields_bind (R := fun _ => True) (P := Q) ⟨(), trivial, hhint _ s hs⟩ fun _ s _ hs => ?_
   refine yields_bind (R := Real bs) (P := Q)
     (yields_foldlM _ (fun i hi L s hL hs => ?_) _ _ (by intro p hp; simp at hp) hs) fun L s hL hs => ?_
   · have hi : i < bs.length := by simp at hi; omega
@@ -306,7 +308,7 @@ theorem exactTop_sound {read : Nat → StateT σ m (Block A)} {Q : σ → Prop} 
     · exact hL p hp'
   -- The heads, one after another.
   have heads : ∀ n ≤ y.nh, Yields ((List.range n).foldlM
-      (fun L h => search y h k read (ranked (bound y h) ix) (allScores y h L) L) L) s
+      (fun L h => search y h k S.read (ranked (bound y h) ix) (allScores y h L) L) L) s
       (fun L' => Real bs L' ∧ ∀ h < n, Covers y k bs h L') Q := by
     intro n
     induction n with
@@ -348,13 +350,14 @@ theorem exactTop_sound {read : Nat → StateT σ m (Block A)} {Q : σ → Prop} 
       rwa [(hp.flatMap_right fun p => scoresOf y h p.2).countP_eq]
 
 /-- The case `k = 1`: whatever the best row is, a loaded row scores as high. -/
-theorem exactTop_top {read : Nat → StateT σ m (Block A)} {Q : σ → Prop} {bs : List (Block A)}
+theorem exactTop_top {S : Reader A (StateT σ m)} {Q : σ → Prop} {bs : List (Block A)}
     {ix : Array (Entry A)} (y : Query A) (hd : y.nh % y.nkv = 0) (hix : ix.toList = bs.map (entryOf y.width))
-    (hread : ∀ i (hi : i < bs.length) s, Q s → Gives (read i) s bs[i] Q) (also : Choice A) {s : σ} (hs : Q s) :
-    Yields (exactTop 1 also y ix read) s
+    (hread : ∀ i (hi : i < bs.length) s, Q s → Gives (S.read i) s bs[i] Q)
+    (hhint : ∀ is s, Q s → Gives (S.hint is) s () Q) (also : Choice A) {s : σ} (hs : Q s) :
+    Yields (exactTop 1 also y ix S) s
       (fun out => ∀ h < y.nh, ∀ b ∈ bs, ∀ r < b.rows, ∃ b' ∈ out, ∃ r' < b'.rows,
         score y h b.keys r ≤ score y h b'.keys r') Q := by
-  obtain ⟨out, ⟨_, h⟩, g⟩ := exactTop_sound y hd hix hread 1 also hs
+  obtain ⟨out, ⟨_, h⟩, g⟩ := exactTop_sound y hd hix hread hhint 1 also hs
   refine ⟨out, fun j hj b hb r hr => ?_, g⟩
   rcases h j hj b hb with hin | hc
   · exact ⟨b, hin, r, hr, OrderedArith.refl _⟩
