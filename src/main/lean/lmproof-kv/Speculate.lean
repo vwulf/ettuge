@@ -1,4 +1,4 @@
-import LMProofKv.Speculative
+import LMProofKv.SpeculativeSampling
 import LMProof.Check
 import LMProof.Hf
 import LMProof.HfTokenizer
@@ -8,11 +8,16 @@ import LMProof.HfTokenizer
 guesses, on one core. The guesses come from SmolLM2-135M, or are copied from the text
 (`lookup`). Every way must write the same tokens; the program fails if one does not.
 
+With a `temperature` the tokens are drawn at random, so each way writes a text of its own. That
+all of them have the same probabilities is proved, not checked here.
+
 | Option | Meaning | Default |
 |---|---|---|
 | `tokens` | how many tokens to write after each prompt | 64 |
 | `k` | numbers of guesses to try, separated by commas | `2,4,6` |
 | `prompts` | which prompts, of `story`, `code`, `edit` | all |
+| `temperature`, `topk`, `topp` | draw the tokens, as in `LMProof.Decode.Sampling` | 0, 0, 1 |
+| `seeds` | with a temperature: how many texts to write each way | 1 |
 | `reference` | also compare this many tokens with `LMProof.Decode.generate`, which is slow | 0 |
 
 It needs `../lmproof/scripts/fetch-smollm2.sh` and `../lmproof/scripts/fetch-smollm2-360m.sh`.
@@ -56,6 +61,50 @@ def passTime (c : Config) (m : Batch.Weights) (prompt : Array Nat) (n : Nat) : I
     ts := ts.push t
   return median ts
 
+/-- Tokens drawn at random: several texts for every prompt and way of guessing. -/
+def sampled (c c' : Config) (m m' : Batch.Weights) (encode : String → IO (Array Nat)) (names : List String) (ks : List Nat)
+    (n seeds : Nat) (s : Decode.Sampling) : IO Unit := do
+  let M := onePass c m
+  let M' := onePass c' m'
+  let w := SpeculativeSampling.weights s
+  IO.println s!"temperature {s.temperature}, top-k {s.topK}, top-p {s.topP}: {seeds} texts of {n} tokens each way"
+  IO.println "| Text | Guesses from | At most | Passes of the large model | Guesses kept | ms a token | Speedup |\n|---|---|---|---|---|---|---|"
+  for (name, text) in prompts do
+    if !names.contains name then continue
+    let ids ← encode text
+    let (_, t0) ← timed fun _ => M.add (Cache.empty c) ids.pop
+    let (_, t0') ← timed fun _ => M'.add (Cache.empty c') ids.pop
+    let run {δ : Type} (D : SpeculativeSampling.Drafter δ) (d : Array Nat → δ) (k read : Nat) : IO (Nat × Nat × Nat × Float) := do
+      let mut passes := 0
+      let mut guessed := 0
+      let mut kept := 0
+      let mut time := 0
+      for seed in [0:seeds] do
+        let (((_, log), _), t) ← timed fun _ =>
+          (SpeculativeSampling.write M w D (Cache.empty c) d k ids n).run ⟨(seed * 7919 + k).toUInt64⟩
+        passes := passes + log.size
+        for (a, b) in log do
+          guessed := guessed + a
+          kept := kept + b
+        time := time + (t - read)
+      return (passes, guessed, kept, ms time / (n * seeds).toFloat)
+    let nothing : SpeculativeSampling.Drafter Unit := { next := fun _ _ => (none, ()), settle := fun _ _ _ _ => () }
+    let (_, _, _, plain) ← run nothing (fun _ => ()) 0 t0
+    IO.println s!"| {name} | nothing | 0 | {n * seeds} | | {dec 0 plain} | 1.00 |"
+    for k in ks do
+      let row (who : String) (r : Nat × Nat × Nat × Float) : IO Unit := do
+        let (passes, guessed, kept, each) := r
+        IO.println s!"| {name} | {who} | {k} | {passes} | {kept} of {guessed} | {dec 0 each} | {dec 2 (plain / each)} |"
+        (← IO.getStdout).flush
+      row "SmolLM2-135M" (← run (SpeculativeSampling.drafted M' w) (M'.add (Cache.empty c')) k (t0 + t0'))
+      row "lookup" (← run (SpeculativeSampling.certain k (lookup 2)) (fun _ => (none, ())) k t0)
+
+/-- A decimal number. -/
+def toFloat (s : String) : Float := match s.splitOn "." with
+  | [a] => a.toNat!.toFloat
+  | [a, b] => (a ++ b).toNat!.toFloat / (10 ^ b.length).toFloat
+  | _ => 0
+
 def main (args : List String) : IO UInt32 := do
   let opt (k d : String) : String := (args.findSome? fun o => match o.splitOn "=" with
     | [a, v] => if a == k then some v else none
@@ -79,6 +128,14 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"{reference} tokens equal LMProof.Decode.generate's: {same}"
   let (c', ps') ← load "smollm2"
   let m' ← IO.lazyPure fun _ => Batch.Weights.of c' ps'
+  let heat := toFloat (opt "temperature" "0")
+  if heat > 0 then
+    let encode (text : String) : IO (Array Nat) := do
+      let some ids := tok.encode text | throw (IO.userError "text does not encode")
+      return ids.toArray
+    sampled c c' m m' encode names ks n (opt "seeds" "1").toNat!
+      { temperature := heat, topK := (opt "topk" "0").toNat!, topP := toFloat (opt "topp" "1") }
+    return if same then 0 else 1
   let M := onePass c m
   let M' := onePass c' m'
   for (name, text) in prompts do

@@ -4,7 +4,7 @@ import LMProofKv.Exact
 import LMProofKv.Latent
 import LMProofKv.Rounded
 import LMProofKv.Same
-import LMProofKv.Speculative
+import LMProofKv.SpeculativeSampling
 
 /-! The claims of this package in the stack's ledger, checked as it builds:
 [`../ledger`](../ledger). -/
@@ -35,6 +35,10 @@ claim "Speculative decoding, checking all of a round's guesses in one pass, writ
 claim "After every round of speculative decoding, the large model's cache and the drafting model's are those of one token at a time" proved
     LMProofKv.Batch.caches_right
 claim "A model that drafts for itself has every guess accepted" proved LMProofKv.Batch.same_model_accepts
+claim "With sampling, every output of speculative decoding is exactly as likely as when the model draws one token at a time, given equally likely draws" proved
+    LMProofKv.Batch.sample_mean
+claim "Whatever is drawn, both caches are right after every round, and a model that drafts for itself has every guess kept" proved
+    LMProofKv.Batch.sample_caches LMProofKv.Batch.sample_accepts
 claim "The bound holds and the search is right on `Float`" tested exe "lmproof-kv/lmproof-kv-check"
 claim "The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk" tested
     exe "lmproof-kv/lmproof-kv-check"
@@ -43,6 +47,8 @@ claim "Latent attention on disk: every block, pickers, a pool, reading ahead, an
 claim "The checksum, the conversion of numbers, the decoder's inner loops and the index of rounded keys in C equal their Lean definitions" tested
     exe "lmproof-kv/lmproof-kv-check"
 claim "The compiled code, its C included, does the same for texts cut anywhere, and so does speculative decoding with good, bad and absurd guesses" tested
+    exe "lmproof-kv/lmproof-kv-check"
+claim "The compiled code of speculative sampling gives the exact probabilities, counted out for tiny models, and its generator's numbers pass a chi-square test" tested
     exe "lmproof-kv/lmproof-kv-check"
 claim "A text whose cache is handed to another process as bytes goes on as if it had never moved, bit for bit" tested
     exe "lmproof-kv/lmproof-kv-check"

@@ -16,7 +16,7 @@ import LMProof.LastKVExact
 import LMProof.Mamba
 import LMProof.MlaExact
 import LMProof.Moe
-import LMProof.SpeculativeExact
+import LMProof.SpeculativeSampling
 import LMProof.Tamev
 import LMProof.Vit
 import ProofFormer.Tape
@@ -37,6 +37,10 @@ claim "Greedy speculative decoding writes the tokens of plain greedy decoding, f
     LMProof.Speculative.write_eq LMProof.Speculative.generate_eq
 claim "After every round, both models' caches are those of the text so far without its last token" proved
     LMProof.Speculative.rounds_hold LMProof.Speculative.drafted_lawful
+claim "The rule for keeping or replacing a guess gives exactly the large model's probabilities, in whole-number weights" proved
+    LMProof.Draws.replace_mean
+claim "Speculative decoding with sampling gives every output exactly the probability it has when the model draws one token at a time" proved
+    LMProof.SpeculativeSampling.write_mean LMProof.SpeculativeSampling.generate_mean
 claim "The compiled decoder does what its definitions say" tested
     exe "lmproof/lmproof-decode" exe "lmproof/lmproof-smol"
 claim "On floats, the training gradients agree with finite differences" tested

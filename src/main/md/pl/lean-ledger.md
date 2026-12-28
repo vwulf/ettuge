@@ -8,8 +8,8 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 68 |
-| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 36 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 72 |
+| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 37 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
 | **open** | not known to hold, or not stated yet | 8 |
 
@@ -138,6 +138,8 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | Decoding with the KV cache is the full recomputation, bit for bit | proved | [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean) |
 | Greedy speculative decoding writes the tokens of plain greedy decoding, for any model whose cache can be cut back and any way of guessing | proved | [`write_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Speculative.lean), [`generate_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/SpeculativeExact.lean) |
 | After every round, both models' caches are those of the text so far without its last token | proved | [`rounds_hold`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Speculative.lean), [`drafted_lawful`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Speculative.lean) |
+| The rule for keeping or replacing a guess gives exactly the large model's probabilities, in whole-number weights | proved | [`replace_mean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Draws.lean) |
+| Speculative decoding with sampling gives every output exactly the probability it has when the model draws one token at a time | proved | [`write_mean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/SpeculativeSampling.lean), [`generate_mean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/SpeculativeSampling.lean) |
 | The compiled decoder does what its definitions say | tested | [`lmproof-decode`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-smol`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | On floats, the training gradients agree with finite differences | tested | [`lmproof-model`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof), [`lmproof-lora`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 
@@ -202,11 +204,14 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | Speculative decoding, checking all of a round's guesses in one pass, writes the tokens of greedy decoding, whatever makes the guesses | proved | [`generate_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Speculative.lean) |
 | After every round of speculative decoding, the large model's cache and the drafting model's are those of one token at a time | proved | [`caches_right`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Speculative.lean) |
 | A model that drafts for itself has every guess accepted | proved | [`same_model_accepts`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Speculative.lean) |
+| With sampling, every output of speculative decoding is exactly as likely as when the model draws one token at a time, given equally likely draws | proved | [`sample_mean`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/SpeculativeSampling.lean) |
+| Whatever is drawn, both caches are right after every round, and a model that drafts for itself has every guess kept | proved | [`sample_caches`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/SpeculativeSampling.lean), [`sample_accepts`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/SpeculativeSampling.lean) |
 | The bound holds and the search is right on `Float` | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | Latent attention on disk: every block, pickers, a pool, reading ahead, and a cut or damaged file, on random models and yujiepan/deepseek-v3.1-tiny-random | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | The checksum, the conversion of numbers, the decoder's inner loops and the index of rounded keys in C equal their Lean definitions | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | The compiled code, its C included, does the same for texts cut anywhere, and so does speculative decoding with good, bad and absurd guesses | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
+| The compiled code of speculative sampling gives the exact probabilities, counted out for tiny models, and its generator's numbers pass a chi-square test | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | A text whose cache is handed to another process as bytes goes on as if it had never moved, bit for bit | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | Which stored rows a trained latent-attention model needs, and which pickers find them | open | the checkpoint in the tests has random weights |
 | Speed with a GPU, and recall in other models and beyond 4,000 tokens | open | reads were timed with a wait in place of the model, and recall was measured on SmolLM2 of up to 1.7B parameters, with made-up facts |

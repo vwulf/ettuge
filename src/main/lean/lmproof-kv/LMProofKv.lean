@@ -9,4 +9,5 @@ import LMProofKv.Pool
 import LMProofKv.Rounded
 import LMProofKv.Same
 import LMProofKv.Speculative
+import LMProofKv.SpeculativeSampling
 import LMProofKv.Examples
