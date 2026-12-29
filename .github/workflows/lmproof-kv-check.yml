@@ -4,7 +4,7 @@ name: lmproof-kv — a KV cache on an SSD, against the decoder in memory
 # compiles) and runs lmproof-kv-check on small models: the file store against
 # arrays and lmproof's decoders, the block search against a scan, and resuming
 # from cut and damaged files; and latent attention on the store, also with a tiny
-# DeepSeek-V3.1 (20 MB, pinned). Core Lean and one small C file.
+# DeepSeek-V3.1 (20 MB, pinned). Core Lean and a little C.
 
 on:
   push:
@@ -13,6 +13,9 @@ on:
       - "src/main/lean/lmproof-kv/**"
       - "src/main/lean/lmproof/LMProof/**"
       - "src/main/lean/lmproof/lakefile.lean"
+      - "src/main/lean/ele/Ele/**"
+      - "src/main/lean/ele/c/**"
+      - "src/main/lean/ele/lakefile.lean"
       - "src/main/lean/proofformer/ProofFormer/**"
       - "src/main/lean/ledger/**"
       - ".github/workflows/lmproof-kv-check.yml"
@@ -21,6 +24,9 @@ on:
       - "src/main/lean/lmproof-kv/**"
       - "src/main/lean/lmproof/LMProof/**"
       - "src/main/lean/lmproof/lakefile.lean"
+      - "src/main/lean/ele/Ele/**"
+      - "src/main/lean/ele/c/**"
+      - "src/main/lean/ele/lakefile.lean"
       - "src/main/lean/proofformer/ProofFormer/**"
       - "src/main/lean/ledger/**"
       - ".github/workflows/lmproof-kv-check.yml"

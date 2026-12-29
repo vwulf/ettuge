@@ -93,13 +93,14 @@ def main (args : List String) : IO UInt32 := do
   for t in [0:warm] do P ← file P t
   let mut last : Array (List Nat) := picks[warm - 1]!
   let mut before := P
+  let mut hints ← P.inner.counts
   let mut t0 := 0
   let mut bytes := 0
   let mut same := 0
   let mut asked := 0
   for t in [warm:start + count] do
     if t == start then
-      before := P; t0 ← IO.monoNanosNow; bytes ← driveBytes; same := 0; asked := 0
+      before := P; hints ← P.inner.counts; t0 ← IO.monoNanosNow; bytes ← driveBytes; same := 0; asked := 0
     for i in [0:layers] do
       let mine := picks[t]![i]!
       let next := (i + ahead) % layers
@@ -115,10 +116,11 @@ def main (args : List String) : IO UInt32 := do
   let total := (← IO.monoNanosNow) - t0
   let fromDrive := (← driveBytes) - bytes
   let (a, b) := (before.inner.stats, P.inner.stats)
+  let hinted ← P.inner.counts
   let per (n : Nat) : String := dec (n.toFloat / count.toFloat)
   let ms (n : Nat) : String := dec (n.toFloat / count.toFloat / 1e6)
   let pct (n d : Nat) : String := dec (100 * n.toFloat / (max d 1).toFloat)
   let own := layers * compute * count
   IO.println s!"compute {ms own} ms/token, inflight {inflight}, ahead {ahead}, pool {cap}: {ms total} ms/token (+{pct (total - own) own}%); reading {ms (b.readNs - a.readNs)}, hinting {ms (b.hintNs - a.hintNs)}, writing {ms (b.writeNs - a.writeNs)}"
-  IO.println s!"  blocks/token {per asked}, picked last time too {pct same asked}%, from the pool {pct (P.hits - before.hits) asked}%, from the disk {per (b.reads - a.reads)} (ready {pct (b.ready - a.ready) (b.reads - a.reads)}%, waited for {pct (b.waited - a.waited) (b.reads - a.reads)}%, taken over {pct (b.taken - a.taken) (b.reads - a.reads)}%), read ahead for nothing {per (b.dropped - a.dropped)}; drive {dec (fromDrive.toFloat / count.toFloat / 1e6)} MB/token; pool {P.slots.size} blocks of {y.record / 1000} kB"
+  IO.println s!"  blocks/token {per asked}, picked last time too {pct same asked}%, from the pool {pct (P.hits - before.hits) asked}%, from the disk {per (b.reads - a.reads)} (ready {pct (hinted.ready - hints.ready) (b.reads - a.reads)}%, waited for {pct (hinted.waited - hints.waited) (b.reads - a.reads)}%, taken over {pct (hinted.taken - hints.taken) (b.reads - a.reads)}%), read ahead for nothing {per (hinted.dropped - hints.dropped)}; drive {dec (fromDrive.toFloat / count.toFloat / 1e6)} MB/token; pool {P.size} blocks of {y.record / 1000} kB"
   return 0
