@@ -51,6 +51,10 @@
 \newcommand\ghd{https://github.com/vwulf/ettuge/blob/2ed9a84175985db47eacb11f048f388d84042a60/src/main/lean/}
 \newcommand\srcd[2]{\href{\ghd #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leand[3]{\par\hfill{\footnotesize\nm{#1}, \srcd{#2}{#3}}}
+% LastKV and MLA's compressed cache are pinned to the latest.
+\newcommand\ghv{https://github.com/vwulf/ettuge/blob/539749403e22ed183e0fd1a801e739deefd40308/src/main/lean/}
+\newcommand\srcv[2]{\href{\ghv #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leanv[3]{\par\hfill{\footnotesize\nm{#1}, \srcv{#2}{#3}}}
 \newcommand\lmp{lmproof-proofs/LMProofProofs}
 \emergencystretch=4em
 
@@ -111,13 +115,15 @@ Evoformer, and that the decision model's choice does not depend on the
 order of its options) and tested on the Float model. Every definition is linked to the
 Lean declaration it is read from. About the code that runs, on floats, it is
 proved that decoding with the KV cache equals recomputing the sequence bit for
-bit, and that the evals' shared cache does not change a score. The decoder's
+bit, that the same holds for LastKV, which keeps one layer's cache for finished
+chunks, and for the compressed cache of latent attention, and that the evals' shared cache does not change a score. The decoder's
 training code is generic in its number type, and over $\R$ the gradient that it
 computes is proved to be the derivative of its loss, for the whole model and for
 LoRA adapters. A companion paper \cite{core} covers what
 the models share: the BPE core with both tokenizers' round-trip theorems, the
 kernels as exact sequences of floating-point operations, the tape, the
-checkpoint format, and the pieces the architectures share.
+checkpoint format, and the pieces the architectures share. Another \cite{kvpaper} covers
+serving: a cache on disk, speculative decoding and a paged engine.
 \end{abstract}
 
 %=============================================================================
@@ -132,8 +138,8 @@ floating-point operations matters (it does, for the KV cache), the companion
 \cite{core} writes the order out.
 
 \paragraph{What is proved and what is tested.} Few theorems in this paper are
-about the Float code: that decoding with the KV cache is the recomputation
-(\cref{prop:cache}), and that the evals turn the model into the right accuracy
+about the Float code: that decoding with a KV cache is the recomputation
+(\cref{prop:cache,thm:lastkv,thm:mlacache}), and that the evals turn the model into the right accuracy
 (\cref{sec:eval}). They hold because operations are the same, or for scores
 that can be ranked. Otherwise, Lean's \texttt{Float} is IEEE binary64 and core
 Lean has no laws for it, so a statement such as ``the gradient is the
@@ -166,6 +172,8 @@ Forward and backward pass & \nm{Model}, \nm{Kernels} & \cref{sec:a1} \\
 Train from scratch, checkpoint, resume & \nm{Train} & \cref{sec:train} \\
 Fine-tune (LoRA, merge, PEFT's format) & \nm{Lora} & \cref{sec:lora} \\
 Generate (KV cache, sampling) & \nm{Decode} & \cref{sec:decode} \\
+A cache of one layer's rows & \nm{LastKV} & \cref{sec:lastkv} \\
+Serve (disk, guesses, many requests) & \nm{lmproof-kv} & \cite{kvpaper} \\
 Evaluate (multiple choice, bits per byte) & \nm{Eval} & \cref{sec:eval} \\
 Run on libtorch, XLA, tile kernels & \nm{Lower} and its instances & \cref{sec:lower} \\
 \bottomrule
@@ -665,6 +673,53 @@ draws at $T = 0.7$ land within 1.6 standard errors of every probability. On
 SmolLM2-135M, 24 greedy tokens from each prompt above are exactly the tokens
 PyTorch's greedy decoding produces, in float64 and in float32, at about 0.7\,s a
 token on one core.
+
+\subsection{LastKV: one layer's cache for the past}\label{sec:lastkv}
+
+The cache of \cref{def:step} has $L$ rows for each token. LastKV \cite{lastkv} keeps fewer by changing where
+attention looks for the past.
+
+\begin{definition}[LastKV]\label{def:lastkv}
+Cut the sequence into chunks of $C$ tokens. In layer $i$ and chunk $c$, let $K^{(i)}_c,V^{(i)}_c$ be the layer's own
+rotated keys and values. Attention in layer $i<L$ for the queries of chunk $c$ is over
+\[
+  \bigl[K^{(L-1)}_0;\ldots;K^{(L-1)}_{c-1};\,K^{(i)}_c\bigr],\qquad
+  \bigl[V^{(L-1)}_0;\ldots;V^{(L-1)}_{c-1};\,V^{(i)}_c\bigr],
+\]
+causal within the chunk: earlier chunks are read from the \emph{last} layer's rows, whichever layer asks. All else is
+\cref{def:forward}. Decoding keeps the last layer's rows for finished chunks and every layer's for the open one; when a chunk is
+full, its last layer's rows join the past and the others are dropped.
+\leanv{LastKV.forward}{\lm/LastKV.lean}{216}
+\leanv{LastKV.Cache.step}{\lm/LastKV.lean}{256}
+\end{definition}
+
+This is the variant without the learned blend that the authors also use, so a LastKV model has exactly A1's parameters and
+checkpoints. Chunks run one after another, and in training the gradient of a later chunk's loss flows back through the
+shared rows into earlier chunks.
+
+\begin{theorem}[LastKV's cache]\label{thm:lastkv}
+Let $C>0$, $L>0$ and let the key/value heads divide the query heads. Bit for bit, for any weights, one for each parameter, and any tokens:
+\begin{enumerate}[nosep]
+\item if the sequence has at least one token and at most $C$, LastKV's logits are A1's;
+\item the logits that decoding returns after token $t$ are row $t$ of LastKV's forward pass on the whole sequence;
+\item after $T$ tokens, if rows are not empty, the cache has $C\lfloor T/C\rfloor + L\,(T\bmod C)$ key rows, and A1's has $LT$.
+\end{enumerate}
+\leanv{LastKVExact.one\_chunk}{\lm/LastKVExact.lean}{352}
+\leanv{LastKVExact.prefill\_logits}{\lm/LastKVExact.lean}{793}
+\leanv{LastKVExact.rows\_prefill}{\lm/LastKVExact.lean}{824}
+\end{theorem}
+\begin{proof}
+(1) With one chunk there are no earlier rows to read. (2) As for \cref{prop:cache}, by induction on the
+tokens, with a larger invariant: the past holds the last layer's rows of the forward pass for all finished chunks, and the open chunk's
+cache of layer $i$ holds that layer's rows so far. The attention call for row $t$ then reads the same rows in the same order in both.
+Closing a chunk moves the last layer's rows from the second part of the invariant to the first. (3) By the same induction, counting.
+\end{proof}
+
+\paragraph{Checks.} \texttt{lmproof-lastkv} compares every gradient with a five-point stencil, with three chunks over 8 tokens: $1.5\cdot10^{-11}$ of the largest
+entry. Cutting the gradient into the past makes that $3.1$, so the check sees it. In a small training run (158k parameters, 600 steps, windows of 32 tokens) LastKV with chunks
+of 8 reaches a held-out loss of $4.10$ and A1 $4.23$, on a corpus so small that the difference is within the noise of training and an A1 that sees only
+8 tokens does as well as one that sees 32. What the run does show is that LastKV has to be trained in: A1's trained weights
+run as LastKV lose $0.15$ to $0.27$ on each chunk after the first.
 
 %=============================================================================
 \section{LoRA}\label{sec:lora}
@@ -1216,6 +1271,26 @@ then the top $k$ experts in them, renormalised and scaled, plus shared
 experts), dispatched by MoE's \nm{dispatch}.
 \leana{Mla.logits}{\lm/Mla.lean}{493}
 
+\paragraph{Decoding from the compressed cache.} The cache of a decoder in this form keeps, for each token and layer, the
+\emph{compressed row} $[c_j;k^r_j]$ and nothing else. No head's key or value is ever formed.
+\leanv{Mla.Cache.step}{\lm/MlaDecode.lean}{75}
+
+\begin{theorem}[The compressed cache]\label{thm:mlacache}
+For any configuration, weights and tokens, the logits that decoding returns after token $t$ are, bit for bit, row $t$ of the
+absorbed forward pass on the whole sequence, and after $n$ tokens each layer's cache has $n(d_c+d_r)$ numbers, where $d_r$ is the width of $k^r_j$.
+\end{theorem}
+\leanv{Mla.prefill\_logits}{\lm/MlaExact.lean}{407}
+\leanv{Mla.prefill\_size}{\lm/MlaExact.lean}{425}
+\begin{proof}
+The induction of \cref{prop:cache}, with compressed rows. What is new is the MoE layer, where the forward pass runs each expert once on
+all rows that are routed to it: a row's output depends on that row alone, by following it through the gathering and the scattering
+(\nm{Moe.dispatch\_eq\_routed}, \srcv{\lm/Moe.lean}{192}). \Cref{thm:moe}'s equality with the dense form would not do, since it needs $0\cdot v=0$, which binary64 does not have.
+\end{proof}
+
+\noindent For DeepSeek-V3's published shape, a row has $576$ numbers where the keys and values of all heads have $40{,}960$, $71$ times as many. This is
+arithmetic on its configuration; that model was not run. So three forms are tied together: this cache to the absorbed pass bit for bit, the absorbed to the expanded head
+by \cref{thm:mla} in exact arithmetic, and the expanded pass to PyTorch by the checks below. The companion \cite{kvpaper} keeps these rows on a disk.
+
 \paragraph{Checks.} On integers the two heads agree exactly (200 random
 heads); on Float within $1.8\cdot10^{-15}$. The only small MLA checkpoint in
 the stock format has random weights (yujiepan/deepseek-v3.1-tiny-random):
@@ -1663,7 +1738,7 @@ encoder pass for each text.
 %=============================================================================
 
 Statements about the Float code are tested, not proved, except that the cached
-decode is the recomputation (\cref{prop:cache}) and what an eval makes of the
+decode is the recomputation (\cref{prop:cache,thm:lastkv,thm:mlacache}) and what an eval makes of the
 model (\cref{thm:pick,thm:count,thm:shortcut,thm:order}). These need no
 law of floating-point arithmetic. The gradients are proved over $\R$, for the
 definitions that training runs on floats (\cref{lem:vjp,thm:grad,thm:lora}). In
@@ -1704,7 +1779,7 @@ point to \texttt{0325024}, those of \cref{sec:tamev}, which point to
 \texttt{9389338}, and those of \cref{sec:eval}, which point to
 \texttt{263bd76}; the proofs about the evals' shortcut
 (\cref{thm:shortcut,thm:order}) are at \texttt{dc75391},
-and the proofs that share the composition theorems at \texttt{33f71a1}. The numbers
+the proofs that share the composition theorems at \texttt{33f71a1}, and LastKV and MLA's compressed cache at \texttt{5397494}. The numbers
 are from the checks' output at those commits.
 
 \paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code, wrote the Lean code and this paper, which follows it; the author
@@ -1718,6 +1793,10 @@ listed as an author.
 \begin{thebibliography}{99}
 \bibitem{core} V.~Srinivasan. \emph{The Shared Core of lmproof, in Mathematical
   Notation}. Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/lmproof-core.pdf}
+\bibitem{kvpaper} V.~Srinivasan. \emph{Serving a Small Language Model from Lean}.
+  Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/lmproof-kv-paper.pdf}
+\bibitem{lastkv} Z.~Cai, S.~Bi, L.~Zhang et al. Last layer KV cache is all you need. 2026.
+  \url{https://zefancai.com/en/blog/lastkv/}
 \bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
   Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
 \bibitem{tileproof} V.~Srinivasan. \emph{tileproof: a Tile Language in Lean,

@@ -17,12 +17,20 @@
 %   \ele{Module}{line}  -> src/main/lean/ele/Ele/Module.lean#Lline
 %   \med{Module}{line}  -> src/main/lean/ele/EleMedia/Module.lean#Lline
 %   \cfile{line}        -> src/main/lean/ele/c/ele_curl.c#Lline
+%   \elv, \eln, \els    -> the same as \ele, for the newer sections, at later commits
 %   \nm{name}           -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
 \newcommand\gh{https://github.com/vwulf/ettuge/blob/b09dd6130251ac4eed7cc7604a7bcf9352c9a122/src/main/lean/ele/}
 \newcommand\ele[2]{\href{\gh Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
 \newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
+% Storage and batching, search, and containers are pinned to later commits.
+\newcommand\ghv{https://github.com/vwulf/ettuge/blob/539749403e22ed183e0fd1a801e739deefd40308/src/main/lean/ele/}
+\newcommand\elv[2]{\href{\ghv Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\ghn{https://github.com/vwulf/ettuge/blob/de0e2648a974646089452445ddf5fa8b06f9591f/src/main/lean/ele/}
+\newcommand\eln[2]{\href{\ghn Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\ghp{https://github.com/vwulf/ettuge/blob/aaa5bb3bb3ec9d92194def10eda38fab7341b7a3/src/main/lean/ele/}
+\newcommand\els[2]{\href{\ghp Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\leanref[1]{\hfill(#1)}
 
@@ -153,10 +161,14 @@ collections nest. A streaming HTTP effect has a pure handler for tests
 and a real one that binds libcurl in process and cuts lines from chunks with
 a decoder whose model is proved independent of how the body was chunked;
 clients for YouTube's and Spotify's paged APIs stream items across pages and
-fetch a page only when it is wanted. Three libraries are built on Ele, each
+fetch a page only when it is wanted. For programs with more data than memory there
+are files read at any position, a bounded cache that is proved to change no answer, and
+hints that let other threads work ahead; for servers of language models, a batching loop that is proved to
+give each request what it would get alone, and to finish them all; for lookups, an exact nearest-neighbour search; and
+for code that is not trusted, containers whose permissions are read off the effect row. Four libraries are built on Ele, each
 with its own paper: EleAi, which makes language models, tools, the Model
 Context Protocol and speech into effects; EleTts, which voices podcast
-scripts through EleAi's speech effect; and a port of $\lambda$-RLM. The point of the exercise is that this is one
+scripts through EleAi's speech effect; a port of $\lambda$-RLM; and lmproof-kv, which serves small language models. The point of the exercise is that this is one
 artefact: the same Lean code is a practical application stack that runs, and
 the proofs of its laws are checked by the same compiler that builds it, where
 in Scala and Haskell effect laws are documented or sampled by property tests.
@@ -166,12 +178,12 @@ checks them, and every result links to its source line.
 
 \paragraph{How to read the links.}
 The small \ele{Core}{43} tags link to the Lean source on GitHub, pinned to
-commit \texttt{b09dd61}; names in sans serif, such as \nm{handle\_bind}, are
+commit \texttt{b09dd61}, and in \cref{sec:storage,sec:batching,sec:nearest,sec:sandbox} to the later commits named there; names in sans serif, such as \nm{handle\_bind}, are
 the Lean names of the results. The development is core Lean~4.36 only (no
 Mathlib). This paper covers Ele itself, about 14{,}500 lines with its
 examples, the YouTube and Spotify clients, 500 lines, $370$ lines of C
 that bind libcurl, and a separate package of property tests, 1{,}030 lines, the only
-part with a dependency (\cref{sec:props}). The libraries built on it, EleAi (3{,}700 lines with its
+part with a dependency (\cref{sec:props}). The four newer sections add about 5{,}200 lines. The libraries built on it, EleAi (3{,}700 lines with its
 tests), EleTts (1{,}700) and the $\lambda$-RLM port (1{,}500), have their
 own papers \cite{eleai-paper,eletts-paper,rlm-paper}. Every
 theorem in it depends on at most Lean's standard axioms (\cref{app:table}).
@@ -266,7 +278,12 @@ because the effects' laws follow from three laws about handlers.
   for tests and a native one over libcurl, lines cut from chunks by a
   decoder whose model is proved chunking-invariant, and paged APIs that
   fetch on demand, exercised on YouTube and Spotify
-  (\cref{sec:http,sec:media}). On these, three libraries with papers of
+  (\cref{sec:http,sec:media}).
+\item Parts for programs that keep and share a lot of state: files read at any position, a bounded cache and
+  working ahead (\cref{sec:storage}); a batching loop for models that serve many texts from one memory, proved to
+  give each what it would get alone and to finish them all (\cref{sec:batching}); and an exact nearest-neighbour search (\cref{sec:nearest}).
+\item Containers whose permissions come from the effect row, with proofs that end at the engine's
+  command line (\cref{sec:sandbox}). On all of these, four libraries with papers of
   their own (\cref{sec:built}).
 \end{itemize}
 
@@ -2566,10 +2583,220 @@ process, which must not grow in open files, threads or memory, and runs
 $\lambda$-RLM under injected faults with a new seed each time.
 
 %=============================================================================
+\section{Data that does not fit in memory}\label{sec:storage}
+%=============================================================================
+
+A program that keeps more than fits in memory needs three things: a file that
+it can read at any position, a bounded memory in front of it, and a way to
+start slow reads before their results are needed. Ele has one part for each. They
+were built for a language model's cache on a disk \cite{kv-paper} and know nothing
+of it, nor of each other. The links in this section and the next are pinned to
+commit \texttt{5397494}.
+
+\paragraph{One file, at any position.}
+$\kw{Files}$ (\cref{sec:files}) reads and writes whole texts by name. $\kw{RandomAccess}$
+\elv{RandomAccess}{105} is about one binary file that is already open: $\kw{read}\,o\,n$,
+$\kw{write}\,o\,b$, $\kw{size}$, $\kw{truncate}\,n$ and $\kw{sync}$. A program with
+this effect cannot name a file, so it reaches only the one that it was given.
+Lean's handles have no seek; the real handler binds the system's positional calls, which move no
+shared position, so any number of threads may read at once. The pure handler
+$\kw{runMemory}$ keeps the bytes. Let $\kw{slice}(d,o,n)$ be the $n$ bytes of $d$ from $o$ on, and
+$\kw{splice}(d,o,b)$ be $d$ with $b$ written over it at $o$, longer than $d$ and with zeros in the gap if need be.
+
+\begin{proposition}[Files of records]\label{prop:splice}
+$\kw{slice}(\kw{splice}(d,o,b),o,|b|)=b$. A range of $d$ that does not meet the bytes $o,\ldots,o+|b|-1$
+is the same in $\kw{splice}(d,o,b)$. So under $\kw{runMemory}$ a program that writes $b$ and
+reads it back gets $b$.
+\leanref{\nm{slice\_splice} \elv{RandomAccess}{166}, \nm{slice\_splice\_apart} \elv{RandomAccess}{181},
+\nm{runMemory\_write\_read} \elv{RandomAccess}{217}}
+\end{proposition}
+\begin{proof}
+Byte by byte from the definition of $\kw{splice}$, and the $\beta$-law of the handler. That a
+real file answers as this model does is tested with random programs (\cref{sec:props}).
+\end{proof}
+
+\paragraph{A bounded cache.}
+$\kw{Cache}\,\kappa\,A$ \elv{Cache}{62} is plain data: a map from keys to values, with the clock and the counts
+that a rule needs, and the same entries in order of their worth. It has at most $\mathit{cap}$ values. What to give up is
+an argument $\mathit{keep}$, a function that rates an entry: when it was last used, how often, when it was loaded, or any
+other. In a program it sits in a $\Var$ that fibers share, and $\kw{get}\,\mathit{cap}\,\mathit{keep}\,k\,x$ \elv{Cache}{127} returns the
+value under $k$, or else runs $x$ and keeps its result.
+
+\begin{theorem}[Caches]\label{thm:cache}
+For any $\mathit{cap}$ and $\mathit{keep}$:
+\begin{enumerate}
+\item If $R\,k\,v$ holds for every entry, it does after a lookup, and after inserting a $v$ with $R\,k\,v$. So if every
+  value put in is right for its key, every value found is.
+\item There are never more than $\mathit{cap}$ entries.
+\item If $\mathit{cap}>0$, a value that was just inserted is found.
+\item The entry that is given up is one that $\mathit{keep}$ rates lowest.
+\item If $k$ is there with the value $v$, $\kw{get}$ returns $v$ and does not run $x$.
+\end{enumerate}
+\leanref{\nm{find?\_holds} \elv{Cache}{176}, \nm{insert\_holds} \elv{Cache}{187}, \nm{insert\_size} \elv{Cache}{223},
+\nm{insert\_finds} \elv{Cache}{461}, \nm{evict\_least} \elv{Cache}{363}, \nm{run\_get\_hit} \elv{Cache}{491}}
+\end{theorem}
+\begin{proof}
+(1) and (2) are about the map alone: entries come in by \nm{insert} only, after room was made. (3) and (4) need the
+invariant that the map and the order hold the same entries, with distinct ranks, which every
+operation keeps; then the least in the order is the lowest rated. (5) is the
+$\beta$-law of $\Var$.
+\end{proof}
+
+With $R\,k\,v$ read as ``$v$ is what loading $k$ gives'', (1) says that a cache in front of a load changes no answer.
+
+\paragraph{Working ahead.}
+$\kw{Fetch}\,\kappa\,B$ \elv{Ahead}{158} has two operations: $\kw{get}\,k$ returns the value of $k$, and $\kw{hint}\,\mathit{ks}$
+says that these will be wanted soon. A program says what it knows about its future and does not know who listens. One handler
+answers from a function and ignores hints. The other, $\kw{Ahead}$, starts a task for
+each hinted key and keeps at most $\mathit{cap}$ of them; a $\kw{get}$ takes the task's result, waits for it, or, if
+no thread has begun it, does the work itself.
+
+\begin{proposition}[Hints]\label{prop:hint}
+Under the first handler, a program with a hint gives the same result as without it. $\kw{Ahead}$ never keeps more
+than $\mathit{cap}>0$ tasks.
+\leanref{\nm{Fetch.run\_hint} \elv{Ahead}{180}, \nm{push\_size} \elv{Ahead}{83}}
+\end{proposition}
+
+That $\kw{Ahead}$ gives the answers of the first handler, and that no piece of work is done twice, rests
+on Lean's references being atomic, and is tested with several threads. A failure while
+working ahead is not reported: $\kw{get}$ tries again, and its own failure is the one that the caller sees.
+
+%=============================================================================
+\section{Many texts in one memory}\label{sec:batching}
+%=============================================================================
+
+A language-model server continues many texts at once. For each it keeps some memory that grows with the
+text, and texts that begin alike could share the beginning. Which text runs, which memory it gets,
+and who has to wait is a question of scheduling, and none of it depends on what the model is. So it is a part
+of Ele, in three modules, and \cite{kv-paper} puts a transformer under it.
+
+A model here is any pair of functions on a memory $\sigma$ of $N$ blocks of $B$ rows \elv{Batching}{50}: $\kw{pass}$ reads some
+tokens of several texts at once, each text with a table of its blocks, and answers after the last of them; and $\kw{copy}$ copies
+the first rows of a block into another. $\kw{Blocks}$ \elv{Blocks}{56} counts who uses each block. $\kw{Prefix}$ finds the
+blocks that a text begins with, among those that earlier texts left: whole blocks by a hash of
+everything up to their end, as vLLM does \cite{vllm}, or token by token down a tree, as SGLang does \cite{sglang}. $\kw{Batching}$ is the loop. In each
+$\kw{step}$ \elv{Batching}{329} requests join, texts look for their beginning, blocks are handed out, the model makes one pass, and
+texts that are done leave. A block that somebody else uses is copied before it is written
+to, and when there is no block left the text that joined last is paused, to be read again later.
+
+The laws that a model must satisfy are stated with a relation: block $b$ \emph{has} part $q$ of the text $t$. A pass may assume that the
+pieces it is given \emph{fit}: each table has the parts of its text, and a block that will be
+written to stands in one table only, once \elv{BatchingLaws}{39}. In return it gives each piece the answer that its text would get alone,
+leaves the new rows in its blocks, and changes no other \elv{BatchingLaws}{50}.
+
+\begin{theorem}[Batching]\label{thm:batching}
+For any lawful model, any lookup, any order of joining and any settings with $B>0$, and any requests that come
+at any time between steps:
+\begin{enumerate}
+\item what $\kw{step}$ hands to the model always fits;
+\item a request that is done got what it would get alone, one token at a time;
+\item after $1+\sum_r(|\mathit{prompt}_r| + \mathit{limit}_r - 1)$ steps every request is done, each exactly once.
+\end{enumerate}
+\leanref{\nm{fill\_spec} \elv{BatchingLaws}{616}, \nm{Filled.fits} \elv{BatchingLaws}{780}, \nm{Reach.alone} \elv{BatchingLaws}{1247},
+\nm{Reach.all\_done} \elv{BatchingLaws}{1284}}
+\end{theorem}
+\begin{proof}
+The invariant between steps \leanref{\nm{Reach.good} \elv{BatchingLaws}{1222}} is: the tables' blocks have the parts of their texts; a block's count is the
+number of its places in all tables; a free block is in no table and unknown to $\kw{Prefix}$; and each block that $\kw{Prefix}$ knows has the
+part that it is filed under. (1) A block about to be written is a new one, which nobody has, or it has one user and is not known,
+or it was just copied. (2) By (1) the model's laws apply, so each new token is the one that follows the request's own text;
+pausing forgets blocks and not tokens. (3) The text that has run longest is never paused for another's sake, and
+when it runs alone there is always a block for it, since a request that could not fit alone was refused
+when it came. So the tokens that are left to read, not counting what that text has in its blocks,
+become fewer in every step.
+\end{proof}
+
+The second part would hold of an engine that never finishes anything, and the third says that this one does.
+As with the scheduler of \cref{sec:concurrency}, the state is plain data and $\kw{step}$ a total
+function, so the theorem is about the code that runs. The build runs it on a toy model whose memory is the tokens themselves.
+
+%=============================================================================
+\section{Exact nearest neighbours}\label{sec:nearest}
+%=============================================================================
+
+Looking things up by meaning takes a table of vectors and a search for those closest to a question's. It is
+usually done with an approximate index, whose misses are hard to tell from the encoder's. Ele starts from the other
+end: the search is exact, it is proved to be, and so a faster one can be held to its
+answers. The links of this section are pinned to commit \texttt{de0e264}.
+
+\begin{definition}[The best $k$ \eln{Nearest}{52}]\label{def:best}
+Let candidates $0,\ldots,n-1$ have integer scores. Candidate $a$ comes \emph{before} $b$ if it scores higher, or the same with a lower number.
+A list is $\kw{Best}\,k\,n$ if it has $\min(k,n)$ entries, each a candidate with its own score,
+in order, and each candidate that is not in it comes after all that are.
+\end{definition}
+
+\begin{theorem}[Exact search]\label{thm:nearest}
+One pass over the candidates with a list of the best so far, $\kw{search}$ \eln{Nearest}{43}, returns a list that is
+$\kw{Best}\,k\,n$, and there is only one such list.
+\leanref{\nm{search\_best} \eln{Nearest}{159}, \nm{best\_unique} \eln{Nearest}{240}}
+\end{theorem}
+\begin{proof}
+After $i$ candidates the list is $\kw{Best}\,k\,i$; inserting the next in its place and cutting at $k$ keeps that. Two best lists
+have the same members, by the last clause and their equal lengths, and ``before'' is a strict total order, so they are
+sorted alike.
+\end{proof}
+
+$\kw{Vectors}$ \eln{Vectors}{23} is a table of rows of 16-bit integers. A row of floats is scaled to
+length one and rounded when it is added, and that is the only rounding. The dot product runs in machine
+integers, and is proved to be the sum over $\mathbb{Z}$, since with fewer than $2^{32}$ columns nothing overflows
+\leanref{\nm{dot\_exact} \eln{Vectors}{197}}. So $\kw{nearest}$ returns the best $k$ rows by the exact dot product
+\leanref{\nm{nearest\_best} \eln{Vectors}{209}}, and a table of fewer than $2^{64}$ rows comes back from its file as it was
+\leanref{\nm{decode\_encode} \eln{Vectors}{253}}. $\kw{Keywords}$ \eln{Keywords}{53} is the usual search by words, BM25, with its float score rounded
+once to a whole number, so \cref{thm:nearest} applies to it too. $\kw{fuse}$ \eln{Nearest}{255} joins several lists by their members' places.
+
+On one core the search takes $2$\,ms among $1{,}000$ rows of $384$ and $120$\,ms among $50{,}000$. The first use is a small
+retrieval stack \cite{eleai-paper}, where answering takes seconds and
+the search is not what one waits for.
+
+%=============================================================================
+\section{From the row to a container}\label{sec:sandbox}
+%=============================================================================
+
+A row says which operations a program may ask for. When the program is not trusted, for instance because a model
+wrote a part of it, someone outside has to enforce that. Ele derives the settings of a container from the row. The links of this section are
+pinned to commit \texttt{aaa5bb3}.
+
+$\kw{Perms}$ \els{Perms}{55} is what a container can enforce: whether there is a network, and whether files can be read, or read and written.
+An effect declares what it needs as a whole and for each operation \els{Perms}{116}, and the
+needs of a row are the join, found by type-class resolution. An effect without a declaration does not compile here, instead of counting as harmless;
+$\kw{Sys}$, which runs any $\IO$, has none on purpose.
+
+$\kw{Sandbox}\,p$ is the effect of running a command in a container that allows no more than $p$. A job asks for its own permissions, and an
+operation carries the proof that they are within $p$, so a job that is written down in the program and asks for too much
+is a type error, and one put together at run time is refused before it reaches the handler
+\els{Sandbox}{146}. $\kw{Sealed}$ does the same for a whole program: its $\kw{main}$ packs itself into an image without
+a shell and runs there with the permissions of its own row.
+
+\begin{theorem}[What reaches the engine]\label{thm:sandbox}
+\begin{enumerate}
+\item Every operation that a program in the row $\rho$ performs, whatever it is answered, needs no more than the
+  permissions of $\rho$.
+\item If $p$ has no network, the options with which the engine is started say \texttt{network=none}, and say nothing else about
+  networks. If $p$ has no files, the container is shown no folder but the handler's own tools; if $p$ does not
+  allow writing, every folder that it is shown is read-only.
+\item Every option is one of twenty names, and those that open a container up, such as
+  \texttt{privileged}, \texttt{device} and \texttt{cap-add}, are not among them. The job's own
+  words come after the image's name, where the engine reads no options. The name of a shared folder, checked for commas, quotes and
+  control characters, cannot add a setting.
+\end{enumerate}
+\leanref{\nm{Pending.uses\_le} \els{Perms}{185}, \nm{offline} \els{Sandbox}{353}, \nm{no\_files} \els{Sandbox}{360}, \nm{read\_only} \els{Sandbox}{374},
+\nm{Spec.options\_known} \els{Sandbox}{239}, \nm{Spec.argv\_split} \els{Sandbox}{263}, \nm{Bind.fields\_render} \els{Sandbox}{295}}
+\end{theorem}
+\begin{proof}
+(1) By induction on the tree, with the evidence that an operation's need is within its effect's. (2) and (3) by computation on
+the list of options, which are kept as pairs of a name and a value and written as one argument each.
+\end{proof}
+
+The proofs end at the engine's command line. That Docker obeys it is trusted, and tried: a self-test makes $36$ checks, most of
+them attempts to get out, to reach the network, to gain rights or to use up the machine, under Docker's
+own runtime and under gVisor's \cite{gvisor}. Containers share the host's kernel, so for code that may be hostile gVisor is the one to use. The
+network is all or nothing, and a shared folder has no limit on its size.
+
+%=============================================================================
 \section{Libraries built on Ele}\label{sec:built}
 %=============================================================================
 
-An application stack is judged by what is built on it. Three libraries are,
+An application stack is judged by what is built on it. Four libraries are,
 each with its own paper.
 \begin{itemize}
 \item \textbf{EleAi} \cite{eleai-paper} treats a language model as an
@@ -2589,8 +2816,11 @@ each with its own paper.
   Kannada.
 \item \textbf{$\lambda$-RLM} \cite{rlm-paper} is a recursive long-context
   executor on EleAi, with its termination and leaf bound proved.
+\item \textbf{lmproof-kv} \cite{kv-paper} serves small language models: a cache on a disk, over the file, cache and hints of
+  \cref{sec:storage}, and a paged engine that is \cref{sec:batching} with a transformer in it. That the transformer is a
+  lawful model is its own theorem.
 \end{itemize}
-They use only what is described here: the effects, their laws, the
+EleAi has since gained a lookup that answers only with a citation, over \cref{sec:nearest}. All of them use only what is described here: the effects, their laws, the
 scheduler, and $\Http$ with its pure and native handlers. That the same
 row-typed programs run against pure fakes in tests and against real services
 from the command line is the point of \cref{sec:handlers,sec:runtime}.
@@ -2648,6 +2878,12 @@ ZIO's \cite{zio}, and its rate limiter is the generic cell rate algorithm of
 ATM traffic management \cite{gcra}, whose spacing guarantee is here a
 theorem about the code that runs.
 
+\paragraph{Batching and capabilities.}
+Changing the batch at every pass is Orca's idea \cite{orca}, blocks with tables and shared prefixes are vLLM's \cite{vllm}, and the tree of prefixes with the
+longest match first is SGLang's \cite{sglang}. Reading a program's permissions off its effects is what
+effect systems with capabilities do inside a language \cite{effekt}; here the same information configures a
+container outside it.
+
 %=============================================================================
 \section{Limitations and future work}\label{sec:future}
 %=============================================================================
@@ -2682,6 +2918,8 @@ theorem about the code that runs.
   quadratic on left-nested binds. A faster kernel can be attached with
   \texttt{@[implemented\_by]} behind the same definitions, so that the proofs
   stay about the reference model.
+\item \textbf{Storage and containers.} The laws of $\kw{RandomAccess}$ and of hints are about the pure handlers; files, threads and the
+  engine are tested against them. $\kw{Batching}$ is a step function, and a network server around it is not written.
 \item \textbf{HTTP.} The Spotify client has not yet been run against the
   real API. The line decoder is checked against its proved model, not proved
   equal to it. A request body is text, so multipart uploads (audio to be
@@ -2745,6 +2983,11 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:progress}(1) & \nm{traced\_ends}, \nm{traced\_result} & pcq & \ref{thm:progress}(2,3) & \nm{pass\_none}, \nm{turn} & pq\\
 \ref{thm:chansched} & \nm{chan\_\{replays,ends,stuck\}} & pcq & \ref{thm:permits} & \nm{permits\_\{kept,bound,back\}} & pcq\\
 \ref{thm:deadline} & \nm{timeout\_by\_deadline\{,\_chan\}} & pcq & \ref{thm:gather} & \nm{collectAll}, \nm{replayed}, \nm{run\{,\_chan\}} & pcq\\
+\ref{prop:splice} & \nm{slice\_splice\{,\_apart\}}, \nm{\dots write\_read} & pcq & \ref{thm:cache}(1,2) & \nm{find?\_holds}, \nm{insert\_\{holds,size\}} & pcq\\
+\ref{thm:cache}(3--5) & \nm{insert\_finds}, \nm{evict\_least}, \nm{run\_get\_hit} & pcq & \ref{prop:hint} & \nm{run\_hint}, \nm{push\_size} & pq\\
+\ref{thm:batching}(1) & \nm{fill\_spec}, \nm{Filled.fits} & pcq & \ref{thm:batching}(2,3) & \nm{Reach.\{alone,all\_done\}} & pcq\\
+\ref{thm:nearest} & \nm{search\_best}, \nm{best\_unique} & pcq & \S\ref{sec:nearest} & \nm{dot\_exact}, \nm{decode\_encode} & pcq\\
+\ref{thm:sandbox}(1,2) & \nm{uses\_le}, \nm{offline}, \nm{no\_files}, \nm{read\_only} & pcq & \ref{thm:sandbox}(3) & \nm{options\_known}, \nm{fields\_render} & pcq\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -2828,6 +3071,14 @@ listed as an author.
 \newblock Koka: programming with row polymorphic effect types.
 \newblock \emph{MSFP}, 2014.
 
+\bibitem{gvisor} gVisor.
+\newblock The container security platform.
+\newblock \url{https://gvisor.dev/docs/}.
+
+\bibitem{vllm} W.~Kwon et al.
+\newblock Efficient memory management for large language model serving with PagedAttention.
+\newblock \emph{SOSP}, 2023.
+
 \bibitem{lean4} L.~de Moura, S.~Ullrich.
 \newblock The Lean 4 theorem prover and programming language.
 \newblock \emph{CADE}, 2021.
@@ -2874,6 +3125,12 @@ machine-checked termination and leaf bound, on an effect system.
 \newblock Draft, 2026.
 \newblock \url{https://vwulf.github.io/ettuge/FP/rlm-paper.pdf}.
 
+\bibitem{kv-paper} V.~Srinivasan.
+\newblock Serving a small language model from Lean: a cache on disk, chunked prompts, speculative decoding and a
+paged engine, each proved to change no token.
+\newblock Draft, 2026.
+\newblock \url{https://vwulf.github.io/ettuge/FP/lmproof-kv-paper.pdf}.
+
 \bibitem{lambda-rlm} V.~Srinivasan.
 \newblock kyo-lambda-rlm: an experimental reproduction of $\lambda$-RLM on Kyo.
 \newblock \url{https://github.com/vwulf/kyo-lambda-rlm}.
@@ -2902,6 +3159,14 @@ machine-checked termination and leaf bound, on an effect system.
 \bibitem{itrees} L.~Xia, Y.~Zakowski, P.~He, C.-K.~Hur, G.~Malecha, B.~C.~Pierce, S.~Zdancewic.
 \newblock Interaction trees: representing recursive and impure programs in Coq.
 \newblock \emph{POPL}, 2020.
+
+\bibitem{orca} G.-I.~Yu, J.~S.~Jeong, G.-W.~Kim, S.~Kim, B.-G.~Chun.
+\newblock Orca: a distributed serving system for transformer-based generative models.
+\newblock \emph{OSDI}, 2022.
+
+\bibitem{sglang} L.~Zheng et al.
+\newblock SGLang: efficient execution of structured language model programs.
+\newblock \emph{NeurIPS}, 2024.
 
 \bibitem{zio} ZIO.
 \newblock ZIO: type-safe, composable asynchronous and concurrent programming for Scala.
