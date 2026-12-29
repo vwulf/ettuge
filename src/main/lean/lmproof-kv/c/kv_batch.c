@@ -1,7 +1,7 @@
 /*
- * kv_batch.c: the loops of LMProofKv/Batch.lean, over many rows at once.
+ * kv_batch.c: the loops of LMProofKv/Batch.lean and Handoff.lean, over many rows at once.
  *
- * Their definitions are in that file, by way of lmproof's own functions. Every sum here
+ * Their definitions are in those files, by way of lmproof's own functions. Every sum here
  * adds the same products in the same order, so the results have the same bits. What
  * differs is that eight sums run side by side, which needs the weights and the keys
  * packed: eight rows are stored interleaved, a "panel". Compiled without fused
@@ -59,6 +59,21 @@ LEAN_EXPORT lean_obj_res lmproof_kv_pack_rows(b_lean_obj_arg w_, b_lean_obj_arg 
         p[(len + r) / W * W * w + l * W + (len + r) % W] = r * w + l < xs ? x[r * w + l] : 0.0;
   }
   return P;
+}
+
+/* Rows `start` to `start + n` of P, one after the other. */
+LEAN_EXPORT lean_obj_res lmproof_kv_rows(b_lean_obj_arg w_, b_lean_obj_arg start_, b_lean_obj_arg n_,
+                                         b_lean_obj_arg P_) {
+  size_t w = lean_usize_of_nat(w_), start = lean_usize_of_nat(start_), n = lean_usize_of_nat(n_);
+  if (lean_sarray_size(P_) < panels(start + n) * W * w) lean_internal_panic("lmproof_kv_rows: too few rows");
+  lean_object *out = floats(n * w);
+  double *y = lean_float_array_cptr(out);
+  const double *P = lean_float_array_cptr(P_);
+  for (size_t r = 0; r < n; r++) {
+    const double *b = P + (start + r) / W * W * w + (start + r) % W;
+    for (size_t l = 0; l < w; l++) y[r * w + l] = b[l * W];
+  }
+  return out;
 }
 
 LEAN_EXPORT lean_obj_res lmproof_kv_cut(b_lean_obj_arg x_, b_lean_obj_arg i_, b_lean_obj_arg j_) {
