@@ -8,7 +8,7 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 54 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 56 |
 | **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 37 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
 | **open** | not known to hold, or not stated yet | 8 |
@@ -150,6 +150,8 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | LoRA: loss, gradients and merge are PEFT's | tested | [`lmproof-lora`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | Mixture of experts: dispatch is the dense mixture | proved | [`dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean), [`net_dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean) |
 | Latent attention: the absorbed form is the decompressed one | proved | [`headAbsorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean), [`net_absorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean) |
+| Latent attention: decoding from latents and shared RoPE keys alone gives the absorbed forward pass bit for bit, MoE layers included | proved | [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/MlaExact.lean), [`step_exact`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/MlaExact.lean), [`dispatch_eq_routed`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean) |
+| Latent attention: the cache has the rank plus the RoPE width in numbers per token and layer | proved | [`prefill_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/MlaExact.lean) |
 | BERT without positions: permuting the tokens permutes the output | proved | [`equivariant_encoder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Bert.lean) |
 | ViT: cutting into patches is a bijection | proved | [`unpatchify_patchify`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Vit.lean), [`patchify_unpatchify`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Vit.lean) |
 | CLIP: the loss is symmetric in its two towers | proved | [`clipLoss_swap`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Clip.lean) |
