@@ -28,6 +28,7 @@ in Lean and checked, starting on CPU.
 | E(n)-equivariant graph network (Roadmap 6, A12): messages from features and squared distances, points moved along differences, virtual nodes (VN-EGNN), owkin's binding-site model | `LMProof.Egnn` | E(n) equivariance **proved** over any field for any orthogonal map and shift, for a VN-EGNN of any depth and any message, weight and update functions (`conv_equivariant`, `run_equivariant`); tested (`lmproof-egnn`): E(3) equivariance in Float to 2.5e-15, and owkin's trained VN-EGNN matches owkin's code float64 to 8.1e-15 |
 | Evoformer (Roadmap 6, A13), as ESMFold's folding trunk: residue attention with a pair bias, sequence to pair, triangle multiplicative updates (outgoing, incoming), triangle attention (starting, ending node), transitions | `LMProof.Evoformer` | independence of the residues' order **proved** over any commutative ring for any block of pointwise steps and sums over the residues (`sumL_perm`, `run_perm`); tested (`lmproof-evoformer`): ESMFold's first trunk block matches transformers float64 to 4.4e-15, and relabelling the residues reorders the output to 1.2e-15 |
 | TAMEV-Micro: a tiny decision model (pick one of a list of options for a context), MiniLM-L6 with a bilinear pointer head and per-K calibration | `LMProof.Tamev` | option order does not matter, **proved** over any commutative semiring (`decide_reorder`); tested (`lmproof-tamev`): TAMEV-Micro's WordPiece ids, pooled vectors, logits and calibrated probabilities match PyTorch float64 to 3e-15 on 5 decisions with 2 to 6 options, the same choices; reordered options to 2e-16 |
+| MiniLM for search: an encoder (a text to a vector) and a re-reader (a question and a passage to a score), and BERT's uncased tokenizer for any script | `LMProof.MiniLM`, `LMProof.BertText` | tested (`lmproof-minilm`): ids the same as `tokenizers` on texts in several scripts, vectors to 5e-16 and scores to 1e-14 of PyTorch float64. [`lmproof-search`](../lmproof-search) uses it |
 | LastKV: past chunks read from the last layer's keys and values ([Cai et al. 2026](https://zefancai.com/en/blog/lastkv/)), the variant without the learned blend | `LMProof.LastKV`, `LMProof.LastKVExact` | **proved** on the code that runs, bit for bit: with one chunk it is the A1 decoder (`one_chunk`); decoding from the last layer's cache is the chunked forward pass (`prefill_logits`); after `T` tokens the cache holds `C·⌊T/C⌋ + L·(T mod C)` rows, A1's `L·T` (`rows_prefill`). Tested (`lmproof-lastkv`): gradients through the shared history vs finite differences, and a short training run |
 | A KV cache on an SSD, for the ordinary cache, LastKV and anything between: block store, bounding-box index, swappable pickers, memory pool, reading ahead | [`lmproof-kv`](../lmproof-kv), a package of its own | **proved**: with every block loaded it is the decoder in memory bit for bit, the exact picker never leaves out a head's best rows, and a pool or reading ahead changes no answer |
 
@@ -610,8 +611,8 @@ word, position and token-type embeddings are summed and LayerNormed. Each layer
 is post-LN: bidirectional multi-head attention with biases, then a GELU MLP.
 The masked-LM head is a dense layer, GELU and LayerNorm, then the tied word
 embeddings plus a bias. `Vocab.encode` is the uncased WordPiece tokenizer for
-ASCII text. It refuses other text, because the accent stripping and CJK
-splitting it would need Unicode tables.
+ASCII text. It refuses other text; `BertText.encode` reads any, with Unicode
+tables for the accents, capitals and punctuation.
 
 **Permutation equivariance, proved.** Without position embeddings an encoder
 cannot see token order. `attnLayer_reorder` proves this for one multi-head

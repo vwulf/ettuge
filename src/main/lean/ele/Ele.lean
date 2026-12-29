@@ -20,6 +20,9 @@ import Ele.Files
 import Ele.RandomAccess
 import Ele.Cache
 import Ele.Ahead
+import Ele.Nearest
+import Ele.Vectors
+import Ele.Keywords
 import Ele.Config
 import Ele.Meter
 import Ele.Timeout

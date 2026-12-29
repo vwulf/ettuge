@@ -177,12 +177,14 @@ end Proofs
 
 /-- `erfc x` for `x ≥ 2` by the continued fraction
 `erfc x = e^(−x²)/√π · 1/(x + 1/2/(x + 1/(x + 3/2/(x + …))))`, evaluated
-backwards from 200 terms. -/
+backwards from 200 terms. The counters here and in `erf` are floats, because
+`Nat.toFloat` goes through big integers and took most of the time. -/
 def erfcLarge (x : Float) : Float := Id.run do
   let mut t := x
-  for i in [0:200] do
-    let k := (200 - i).toFloat
+  let mut k := 200.0
+  for _ in [0:200] do
     t := x + (k / 2) / t
+    k := k - 1
   return Float.exp (-x * x) / (Float.sqrt 3.141592653589793 * t)
 
 /-- The error function: the Maclaurin series `2/√π Σ (−1)ⁿ x²ⁿ⁺¹ / (n! (2n+1))`
@@ -196,9 +198,14 @@ def erf (x : Float) : Float := Id.run do
   let mut term := x
   let mut s := x
   let x2 := x * x
+  let mut k := 1.0
   for n in [1:80] do
-    term := -term * x2 / n.toFloat
-    s := s + term / (2 * n + 1).toFloat
+    term := -term * x2 / k
+    let s' := s + term / (2 * k + 1)
+    -- From here on the terms only shrink (`x² < 2.25 < n`), so none changes the sum.
+    if s' == s && n > 2 then break
+    s := s'
+    k := k + 1
   return 2 / Float.sqrt 3.141592653589793 * s
 
 /-- `x · Φ(x) = x/2 · (1 + erf(x/√2))`; for `x ≤ −1.5√2`, `1 + erf` is
@@ -238,9 +245,12 @@ def layerNorm (eps : Float) (rows d : Nat) (X W B : FloatArray) : FloatArray := 
     for c in [0:d] do y := y.push ((X[r * d + c]! - mean) * k * W[c]! + B[c]!)
   return y
 
+/-- The type of `matNT`. -/
+abbrev Mat := (n o i : Nat) → (x w : FloatArray) → FloatArray
+
 /-- `x Wᵀ + b`. -/
-def dense (rows o i : Nat) (x W b : FloatArray) : FloatArray := Id.run do
-  let y := matNT rows o i x W
+def dense (rows o i : Nat) (x W b : FloatArray) (mat : Mat := matNT) : FloatArray := Id.run do
+  let y := mat rows o i x W
   let mut out := FloatArray.emptyWithCapacity y.size
   for r in [0:rows] do
     for j in [0:o] do out := out.push (y[r * o + j]! + b[j]!)
@@ -275,11 +285,17 @@ def attention (batch n H hd : Nat) (q k v : FloatArray) : FloatArray := Id.run d
           for l in [0:hd] do out := out.set! (qi + l) (out[qi + l]! + e[j]! / z * v[vj + l]!)
   return out
 
-/-- The encoder's last hidden states, `(batch · n) × d`, for `ids` (token type
-0). With `positions := false` the position embeddings are left out, which is
+/-- The two loops that take most of the time, for running the model with faster ones that
+give the same bits. -/
+structure Kernels where
+  mat : Mat := matNT
+  attention : (batch n H hd : Nat) → (q k v : FloatArray) → FloatArray := attention
+
+/-- The encoder's last hidden states, `(batch · n) × d`, for `ids`, whose token types
+are `types` (0 where it has none). With `positions := false` the position embeddings are left out, which is
 the model the equivariance theorem is about. -/
 def encode (c : Config) (w : String → FloatArray) (batch n : Nat) (ids : Array Nat)
-    (positions := true) : FloatArray := Id.run do
+    (positions := true) (types : Array Nat := #[]) (run : Kernels := {}) : FloatArray := Id.run do
   let rows := batch * n
   let d := c.dModel
   let we := embedRows d ids (w "bert.embeddings.word_embeddings.weight")
@@ -289,16 +305,16 @@ def encode (c : Config) (w : String → FloatArray) (batch n : Nat) (ids : Array
   for r in [0:rows] do
     for j in [0:d] do
       let p := if positions then pe[(r % n) * d + j]! else 0
-      x := x.push (we[r * d + j]! + p + te[j]!)
+      x := x.push (we[r * d + j]! + p + te[types.getD r 0 * d + j]!)
   x := layerNorm c.eps rows d x (w "bert.embeddings.LayerNorm.weight") (w "bert.embeddings.LayerNorm.bias")
   for i in [0:c.nLayers] do
     let p := s!"bert.encoder.layer.{i}."
     let lin (nm : String) (o inp : Nat) (h : FloatArray) :=
-      dense rows o inp h (w (p ++ nm ++ ".weight")) (w (p ++ nm ++ ".bias"))
+      dense rows o inp h (w (p ++ nm ++ ".weight")) (w (p ++ nm ++ ".bias")) run.mat
     let q := lin "attention.self.query" d d x
     let k := lin "attention.self.key" d d x
     let v := lin "attention.self.value" d d x
-    let a := lin "attention.output.dense" d d (attention batch n c.nHeads c.headDim q k v)
+    let a := lin "attention.output.dense" d d (run.attention batch n c.nHeads c.headDim q k v)
     x := layerNorm c.eps rows d (ProofFormer.AD.addArr a x)
       (w (p ++ "attention.output.LayerNorm.weight")) (w (p ++ "attention.output.LayerNorm.bias"))
     let m := lin "output.dense" d c.ffn (mapArr gelu (lin "intermediate.dense" c.ffn d x))

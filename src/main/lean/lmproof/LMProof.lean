@@ -40,3 +40,5 @@ import LMProof.EgnnLower
 import LMProof.Evoformer
 import LMProof.EvoformerLower
 import LMProof.Tamev
+import LMProof.BertText
+import LMProof.MiniLM

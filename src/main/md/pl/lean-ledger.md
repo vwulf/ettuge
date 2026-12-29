@@ -8,10 +8,10 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 62 |
-| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 36 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 65 |
+| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 38 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
-| **open** | not known to hold, or not stated yet | 8 |
+| **open** | not known to hold, or not stated yet | 10 |
 
 Where numbers appear, most proofs are about exact arithmetic, and that `Float` comes close is tested, never proved. A few hold on `Float` bit for bit, because the two programs they compare do the same operations in the same order. Their claims say so.
 
@@ -52,6 +52,10 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | A value just put in a cache is there, and the one dropped for it was the least worth keeping | proved | [`insert_finds`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`evict_least`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`insert_synced`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`find?_synced`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`erase_synced`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean) |
 | A hint to fetch ahead changes no result, and no more results are kept than allowed | proved | [`run_hint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean), [`push_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean), [`take_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean) |
 | Threads that work ahead at once get the right values and do no piece of work twice | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
+| The search for the nearest returns the k best of all, best first, and there is no other right answer | proved | [`search_best`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Nearest.lean), [`search_complete`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Nearest.lean), [`best_unique`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Nearest.lean), [`search_best`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Keywords.lean) |
+| Vectors are compared by their exact dot product, which cannot overflow, and none that is closer is left out | proved | [`dot_exact`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Vectors.lean), [`nearest_best`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Vectors.lean) |
+| A row added to a table of vectors is read back, the others stay as they were, and the table survives its file | proved | [`at_pushRow`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Vectors.lean), [`decode_encode`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Vectors.lean) |
+| Rounding a vector to 16 bits a number leaves the order of the passages as it was | open | the order is exact for the rounded vectors; what rounding does to close scores is not bounded by a proof |
 | The line decoder in use is the one whose laws are proved | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
 | `Http` over TLS and real networks | open | the checks use plain HTTP to a server on the same machine |
 | libcurl, and the C bindings to it and to the system's file calls, are correct | trusted | C code; the tests exercise it |
@@ -168,6 +172,7 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | EGNN: turning and moving the input turns and moves the output | proved | [`run_equivariant`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Egnn.lean) |
 | Evoformer: the order of the residues does not matter | proved | [`run_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Evoformer.lean) |
 | TAMEV-Micro: the order of the options does not matter | proved | [`decide_reorder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Tamev.lean) |
+| MiniLM for search: token ids in any script are `tokenizers`', vectors and scores are PyTorch's | tested | [`lmproof-minilm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | LastKV: with one chunk it is the A1 decoder, bit for bit | proved | [`one_chunk`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean) |
 | LastKV: decoding from the last layer's cache is the chunked forward pass, bit for bit | proved | [`logits_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean), [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean) |
 | LastKV: after T tokens the cache holds C·⌊T/C⌋ + L·(T mod C) rows | proved | [`rows_prefill`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean) |
@@ -204,6 +209,13 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | A text whose cache is handed to another process as bytes goes on as if it had never moved, bit for bit | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | Which stored rows a trained latent-attention model needs, and which pickers find them | open | the checkpoint in the tests has random weights |
 | Speed with a GPU, and recall in other models and beyond 4,000 tokens | open | reads were timed with a wait in place of the model, and recall was measured on SmolLM2 of up to 1.7B parameters, with made-up facts |
+
+## lmproof-search, passages for a small model
+
+| Claim | Mark | By |
+|---|---|---|
+| The compiled search, dot products and file format do what their definitions say, and the encoder's loops in C give Lean's bits | tested | [`lmproof-search`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-search) |
+| The search finds the right passage more often than keyword search | open | measured on 60 questions about this site in two wordings, which Claude wrote and nobody has checked |
 
 ## The papers
 

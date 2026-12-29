@@ -1,8 +1,10 @@
 """Greedy answers of at most 32 tokens, one line of JSON each.
 
-    python3 run.py MODEL_DIR OUT.jsonl CONDITIONS [--half] [--f32]
+    python3 run.py MODEL_DIR OUT.jsonl CONDITIONS [--half] [--f32] [--found FOUND.jsonl]
 
 CONDITIONS: a comma-separated list of none, right, wrong, five, top5, rev5, top1.
+With --found, the output of `lmproof-search answer`, also words1, words5, meaning1, joined5,
+reread1 and so on: the first passages that that search finds. Only its questions are asked.
 --half takes every other SQuAD question. Weights are bfloat16 (as published) unless --f32.
 """
 import json
@@ -17,6 +19,14 @@ conds = conds.split(",")
 items = json.load(open("items.json"))
 if "--half" in sys.argv:
     items = [i for i in items if i["set"] != "squad" or int(i["id"].split("-")[1]) % 2 == 0]
+if "--found" in sys.argv:
+    found = {r["id"]: r for r in map(json.loads, open(sys.argv[sys.argv.index("--found") + 1]))}
+    items = [i for i in items if i["id"] in found]
+    for i in items:
+        for c in conds:
+            search, k = c.rstrip("0123456789"), c.lstrip("abcdefghijklmnopqrstuvwxyz")
+            if search in found[i["id"]]:
+                i[c] = found[i["id"]][search][:int(k)]
 tok = AutoTokenizer.from_pretrained(path)
 tok.padding_side = "left"
 model = AutoModelForCausalLM.from_pretrained(
@@ -34,7 +44,7 @@ def prompt(item, cond):
 
 
 jobs = sorted(((i, c, prompt(i, c)) for i in items for c in conds), key=lambda j: len(j[2]))
-size = 4 if {"five", "top5", "rev5"} & set(conds) else 16
+size = 4 if any(c == "five" or c.endswith("5") for c in conds) else 16
 start = time.time()
 with torch.inference_mode(), open(out, "w") as f:
     for k in range(0, len(jobs), size):

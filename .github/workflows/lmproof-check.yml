@@ -342,3 +342,20 @@ jobs:
       - name: TAMEV-Micro, a tiny decision model, against PyTorch, and option order
         if: matrix.group == 'mamba-fno-tamev'
         run: .lake/build/bin/lmproof-tamev
+
+      - name: Restore MiniLM
+        if: matrix.group == 'tiny'
+        uses: actions/cache@v6
+        with:
+          path: |
+            src/main/lean/lmproof/.lake/minilm
+            src/main/lean/lmproof/.lake/minilm-rerank
+          key: minilm-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-minilm.sh') }}
+
+      - name: Fetch MiniLM, the encoder and the re-reader (pinned revisions, SHA-256 checked)
+        if: matrix.group == 'tiny'
+        run: scripts/fetch-minilm.sh
+
+      - name: MiniLM for search, token ids in several scripts, vectors and scores, against PyTorch
+        if: matrix.group == 'tiny'
+        run: .lake/build/bin/lmproof-minilm
