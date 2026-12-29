@@ -166,6 +166,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The Ledger is made from the packages' claims, not kept in git, where any two
+      # changes to it clashed. Only core Lean is needed, and no other package.
+      - name: Set up Lean for the ledger
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/ledger
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Make the ledger page
+        working-directory: src/main/lean/ledger
+        run: lake exe ledger page  # writes src/main/md/pl/lean-ledger.md
+
       - name: Copy Kannada markdown sources into docs/kannaDa/
         run: |
           rm -rf docs/kannaDa docs/dnsbhat || true
