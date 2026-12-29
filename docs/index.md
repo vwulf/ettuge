@@ -25,6 +25,7 @@ The larger projects here each have an interactive map. Open a box to go into its
 
 ## Recent
 
+- **2026-12-29** · [Lean and AI Formalization: an anonymous library claims Langlands reciprocity for GLₙ (unconfirmed)](FP/lean-ai-formalization#s24) · *CS & AI*
 - **2026-12-27** · [The full BSD conjecture: OpenAI's eight Dec 25 papers, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch23), with [what the Lean covers](FP/lean-ai-formalization#s23) · *Deep Dives*
 - **2026-12-25** · [How the Karate project grew: five streams, from study notes to Uchinaaguchi names](karate/#how-it-grew) · *Karate*
 - **2026-12-25** · [How the Ellara Kannada project grew: five streams, from the first Eke page to the podcasts](Deep-Dives/ellara-kannada/ch1#how-it-grew) · *Deep Dives*
