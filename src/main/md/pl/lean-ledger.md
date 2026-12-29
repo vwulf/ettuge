@@ -9,9 +9,9 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 | Mark | It means | Claims |
 |---|---|---|
 | **proved** | a theorem that Lean checks, about the definitions in the code | 67 |
-| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 38 |
+| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 42 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
-| **open** | not known to hold, or not stated yet | 12 |
+| **open** | not known to hold, or not stated yet | 13 |
 
 Where numbers appear, most proofs are about exact arithmetic, and that `Float` comes close is tested, never proved. A few hold on `Float` bit for bit, because the two programs they compare do the same operations in the same order. Their claims say so.
 
@@ -220,6 +220,16 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | The compiled search, dot products and file format do what their definitions say, and the encoder's loops in C give Lean's bits | tested | [`lmproof-search`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-search) |
 | The search finds the right passage more often than keyword search | open | measured on 60 questions about this site in two wordings, which Claude wrote and nobody has checked |
 | A reply names the passage that it is from, or says that nothing fits | open | the citation is proved in Ele (`Lookup.Cite`); whether the answer is right is measured, at 135M, 360M and 1.7B |
+
+## servesim, language model servers under traffic in virtual time
+
+| Claim | Mark | By |
+|---|---|---|
+| Every request gets exactly its tokens, and no server sets aside more memory than it has | tested | [`servesim`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/servesim) |
+| One machine with prompts of one length waits as an M/D/1 queue does, and every start is the one worked out by hand | tested | [`servesim`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/servesim) |
+| With three speeds taken from SmolLM2 on a CPU, the simulator predicts when a long prompt's first token comes and how long streams wait | tested | [`servesim`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/servesim) |
+| For a 70B model on 32 A100s, splitting keeps a tight promise for each token and chunks a tight one for the first, as a published study found | tested | [`servesim`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/servesim) |
+| The rates at which splitting beats chunking on real GPUs | open | the pass times are a roofline model with an assumed overhead for each pass, one length in the published comparison is chosen to fit, and the lengths of prompts and answers are partly assumed |
 
 ## The papers
 

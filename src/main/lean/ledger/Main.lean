@@ -19,8 +19,8 @@ def packages : List (String × String) :=
    ("aten-model-proofs", "AtenModelProofsLedger"), ("jaxproof", "JaxProofLedger"),
    ("tileproof", "TileProofLedger"), ("tileproof-proofs", "TileProofProofsLedger"),
    ("lmproof", "LMProofLedger"), ("lmproof-proofs", "LMProofProofsLedger"),
-   ("lmproof-kv", "LMProofKvLedger"),
-   ("lmproof-search", "LMProofSearchLedger")]
+   ("lmproof-kv", "LMProofKvLedger"), ("lmproof-search", "LMProofSearchLedger"),
+   ("servesim", "ServeSimLedger")]
 
 /-- The papers, `src/main/tex/NAME/NAME.tex`, in the page's order. -/
 def papers : List (String × String) :=
