@@ -1,7 +1,8 @@
 """Phase 4: files of questions for `lmproof-search replies` and `whole`, and their scores.
 
     python3 in_use.py questions FOUND.jsonl...         # writes replies-, trivia- and whole-in.jsonl
-    python3 in_use.py score NAME=OUT.jsonl...          # of `replies --least -1000000000 replies-in.jsonl`
+    python3 in_use.py score [N,N...] NAME=OUT.jsonl... # of `replies --least -1000000000 replies-in.jsonl`,
+                                                       # as it would be with each least score N
     python3 in_use.py trivia NAME=OUT.jsonl...         # of `replies --memory trivia-in.jsonl`
     python3 in_use.py whole NAME=OUT.jsonl...          # the output of `whole`
 
@@ -89,11 +90,14 @@ def shares(name, rows):
           f"  seconds {sum(r['ms'] for _, r in rows) / n / 1000:.1f}", sep="  ")
 
 
+LEASTS = (None, -99, 0, 2, 4, 6)
+
+
 def score(name, rows):
     for s in ("squad", "ettuge", "ettuge-reworded"):
         rs = [r for r in rows if items[r["id"]]["set"] == s]
-        for least in (None, -99, 0, 2, 4, 6):
-            print(f"{name:5} {s:16}", "always answers" if least is None else f"least {least:3}     ", end="")
+        for least in LEASTS:
+            print(f"{name:5} {s:16}", "always answers" if least is None else f"least {least:<4}    ", end="")
             for out in (False, True):
                 c = collections.Counter(outcome(r, least) for r in rs if r["without"] == out)
                 n = sum(c.values())
@@ -126,6 +130,9 @@ def score_whole(name, rows):
 if sys.argv[1] == "questions":
     questions(sys.argv[2:])
 else:
-    for arg in sys.argv[2:]:
+    args = sys.argv[2:]
+    if "=" not in args[0]:
+        LEASTS = [float(x) for x in args.pop(0).split(",")]
+    for arg in args:
         name, path = arg.split("=")
         dict(score=score, trivia=score_trivia, whole=score_whole)[sys.argv[1]](name, read(path))

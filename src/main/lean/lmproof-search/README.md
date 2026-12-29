@@ -11,12 +11,13 @@ A small language model knows few facts, but it can read. Handed the right passag
 | By meaning | an encoder turns each passage into 384 numbers once; the 100 closest to the question's | `LMProof.MiniLM.embed`, `Ele.Vectors` |
 | Joined | the best 20 by their places in both lists | `Ele.Nearest.fuse` |
 | Re-read | a second small model reads the question beside each of the 20 and puts them in order | `LMProof.MiniLM.judge` |
+| Read twice | a third, trained to find answers, reads the best five again; both scores decide | `LMProof.MiniLM.margin`, `Store.readTwice` |
 
-Everything runs in Lean on a CPU, with the inner loops of the two models in
+Everything runs in Lean on a CPU, with the inner loops of the three models in
 [`lmproof-kv`](../lmproof-kv)'s C. The search itself is [Ele](../ele)'s and knows
 nothing about texts.
 
-    ../lmproof/scripts/fetch-minilm.sh      # both models, 182 MB
+    ../lmproof/scripts/fetch-minilm.sh      # the three models, 315 MB
     lake build
     .lake/build/bin/lmproof-search index STORE page.md …
     .lake/build/bin/lmproof-search ask STORE "Which historian found …?"      # the best passages
@@ -105,8 +106,8 @@ To repeat it, in `src/main/python/retrieval-test` after its own steps:
 it is from, or that nothing in the store answers the question. The rules around the model
 are Ele's [`EleAi.Lookup`](../ele/EleAi/Lookup.lean):
 
-1. The best passage must score 4 or more with the re-reader. If not, nothing fits, and the
-   model is not asked.
+1. The best passage must score 5 or more with the two readers
+   ([below](#a-second-reader)). If not, nothing fits, and the model is not asked.
 2. At least half of the words that the answer adds to the question must be in the passage.
    If not, nothing fits either.
 
@@ -134,9 +135,9 @@ signal tells the right passage from the closest wrong one (50% is guessing):
   right on 15. So `reply` always looks first. `replies --memory` adds what the model says
   unaided when nothing fits, marked as having no source.
 
-### What it does on held-back questions
+### What it does on held-back questions, with the re-reader alone
 
-The least score, 4, was chosen on 200 tuning questions from Wikipedia, for the most right
+This was measured before there was a second reader. The least score, 4, was chosen on 200 tuning questions from Wikipedia, for the most right
 passages less wrong ones, before the questions below were scored. Each was asked twice,
 with its passage in the store and with it taken out, so that half of them have no answer
 there. *Right* means that the answer holds an accepted one and so does the cited passage.
@@ -156,7 +157,7 @@ there. *Right* means that the answer holds an accepted one and so does the cited
 * **The price is in the reworded questions.** The re-reader gives the right passage a lower
   score when the words differ, so a score that suits Wikipedia's questions refuses most of
   them. A lower one (`replies --least`) answers more and is wrong more often. No single score
-  serves both kinds, and this is the next thing to improve.
+  serves both kinds.
 * The rule about words catches less: of the 152 questions with a high enough score, it
   refused 17 answers of 1.7B, 14 of them wrong.
 * Of 1.7B's 101 right answers with a source, the quoted sentence itself holds the answer for 99.
@@ -175,6 +176,85 @@ answers, right):
 
 So the smallest model with the store beats the largest without it on the first two sets. On
 the reworded one, with score 4, no difference can be told.
+
+### A second reader
+
+A question asked in other words than its passage gets a low score from the re-reader, so most
+of those were refused. To find a better judge without looking at the held-back questions,
+Claude put 79 of the Wikipedia tuning questions in other words
+([`reworded.txt`](../../python/retrieval-test/reworded.txt)). They share 26% of their words
+with their passage, against 75% before. How often each model puts the right passage first of
+the 20 found (for the reworded ones it is among them for 76%), and how often it cites the
+right one if it may cite a wrong one for 1 in 10 when the right one is taken out (first
+wording):
+
+| Model | Weights | Time | First, first wording | First, reworded | Cites, first wording | Cites, reworded |
+|---|---|---|---|---|---|---|
+| ms-marco-MiniLM-L6 (the re-reader) | 23M | 1 | 89% | 41% | 58% | 3% |
+| ms-marco-MiniLM-L12 | 33M | 2 | 95% | 43% | 58% | 5% |
+| mxbai-rerank-xsmall | 71M | 5 | 89% | 51% | 65% | 10% |
+| mxbai-rerank-base | 184M | 19 | 90% | 58% | 44% | 15% |
+| bge-reranker-base | 278M | 5 | 59% | 38% | 6% | 4% |
+| gte-reranker-modernbert-base | 150M | 10 | 92% | 58% | 72% | 13% |
+| minilm-uncased-squad2 (finds answers) | 33M | 2 | 81% | 47% | 33% | 3% |
+| roberta-base-squad2 (finds answers) | 124M | 5 | 87% | 57% | 56% | 14% |
+| **the pair: the re-reader, and minilm-uncased-squad2 on its best five** | 56M | 1.5 | 96% | 54% | 78% | 11% |
+
+* **A larger re-reader helps, but costs 5 to 19 times the time.**
+* **Two small models that were trained for different things do nearly as well.** The re-reader
+  learned from what people click on. minilm-uncased-squad2 learned to point at an answer's
+  words, or at nothing. The first's score plus a quarter of the second's margin puts the right
+  passage first for 96% and 54%, and it cites about as many as the best large model does.
+* The second only has to read the first's best five. Reading all 20 changes nothing.
+* Training the small re-reader further on this machine did not help. After 15 minutes on
+  8,000 questions, right passage against near misses, it put the right passage first for 28%
+  of the reworded questions. After 15 more on passages in other words, starting afresh, for
+  30%. Longer training, or learning from the large one's scores, was not tried.
+
+With the pair, `reply` needs a score of 5: on the tuning questions it then cites no more
+passages when the right one is out than the re-reader alone did from 4. On the held-back ones,
+the best passage:
+
+| Questions | | Right one cited | A wrong one | Right one taken out: cites another |
+|---|---|---|---|---|
+| Wikipedia (199) | re-reader alone, 4 | 61% | 3% | 12% |
+| | the pair, 5 | **69%** | 4% | 10% |
+| | the pair, 4.25 | 75% | 5% | 13% |
+| ettuge, page's wording (60) | re-reader alone, 4 | 90% | 0% | 7% |
+| | the pair, 5 | **93%** | 0% | 2% |
+| | the pair, 4.25 | 95% | 0% | 3% |
+| ettuge, reworded (60) | re-reader alone, 4 | 13% | 0% | 2% |
+| | the pair, 5 | **20%** | 2% | 2% |
+| | the pair, 4.25 | 25% | 3% | 3% |
+
+And what 1.7B then answers:
+
+| Questions | | In the store: right | wrong | nothing | Taken out: answers anyway | Of its answers, right |
+|---|---|---|---|---|---|---|
+| Wikipedia (99) | re-reader alone, 4 | 48% | 13% | 38% | 11% | 67% |
+| | the pair, 5 | **55%** | 16% | 29% | 13% | 66% |
+| | the pair, 4.25 | 59% | 16% | 25% | 17% | 65% |
+| ettuge, page's wording (60) | re-reader alone, 4 | 75% | 5% | 20% | 10% | 89% |
+| | the pair, 5 | 75% | 7% | 18% | 8% | 89% |
+| | the pair, 4.25 | 77% | 7% | 17% | 12% | 88% |
+| ettuge, reworded (60) | re-reader alone, 4 | 8% | 5% | 87% | 2% | 5 of 9 |
+| | the pair, 5 | **15%** | 7% | 78% | 7% | 11 of 17 |
+| | the pair, 4.25 | 17% | 12% | 72% | 10% | 12 of 23 |
+
+* **The gain is real but small.** On Wikipedia the pair cites the right passage 9 points more
+  often (95% interval 4 to 14). On the reworded questions the gain, 7 points, is within what
+  chance could do (−2 to 15), and most of them are still refused.
+* Answers when nothing fits change by +2, −2 and +5 points, also within chance. None of 100
+  trivia questions gets a citation.
+* 4.25 was tried first, as it gave the most right passages less wrong ones on the tuning
+  questions. With it 1.7B answered more often when nothing fits, so the score was then set by
+  the stricter rule above. The rule uses only the tuning questions, but it was chosen after
+  the held-back ones had been seen.
+* A quarter of the reworded questions fail before any of this, because the right passage is
+  not among the 20 found.
+
+The passages here were scored in PyTorch in 16-bit floats. Lean, run on the 60 reworded
+questions, puts the same passage first for all 60, with scores within 0.06.
 
 ### Against reading everything
 
@@ -211,6 +291,9 @@ In `src/main/python/retrieval-test`, after the steps above:
     lmproof-search replies --least -1000000000 replies-in.jsonl out.jsonl
     python3 in_use.py score 1.7B=out.jsonl
 
+For the second reader, `reread.py` scores passages with any of the models above and compares
+them (`score`, `compare`, `pick`, `held`, `pair`; its first lines say how).
+
 `signals.py` collects the signals of the first table.
 
 ## Speed
@@ -220,15 +303,15 @@ On four cores of a cloud machine:
 | | |
 |---|---|
 | Turning a passage into a vector | 0.2 s each, 4 minutes for the site's 1,097. Once: indexing again reads only new ones |
-| Answering a question | 5 s, nearly all of it re-reading 20 passages |
+| Answering a question | 7.5 s, nearly all of it reading: 20 passages once (5 s), five of them twice |
 | The exact search in it | 2 ms for 1,000 passages, 120 ms for 50,000 (one core, `lmproof-search time`) |
 
 So for a collection of this size a faster index would save nothing that anyone would notice.
 
 ## Not done
 
-* One score that suits both plain and reworded questions: a re-reader trained on reworded
-  ones, or a larger one.
+* Most reworded questions are still refused. What is left to try: rewording the question
+  before the search, a large re-reader, or hours of training instead of minutes.
 * Answers that need more than one passage, and models that ask for a search themselves.
 * Fine-tuning any of the models on these pages.
-* Other languages: both models were trained on English.
+* Other languages: all three models were trained on English.

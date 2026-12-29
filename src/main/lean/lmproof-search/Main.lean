@@ -8,8 +8,9 @@ import LMProofSearch
     lmproof-search ask STORE QUESTION          the five best passages
     lmproof-search answer STORE IN.json OUT    many questions: IN is [{"id", "question"}, …],
                                                OUT gets a line of JSON for each, with the
-                                               passages each search finds, best first, and
-                                               the re-reader's scores in millionths
+                                               passages each search finds, best first: 20
+                                               scored by the re-reader (`judged`) and five
+                                               of them read twice (`reread`, `scores`)
     lmproof-search reply STORE QUESTION        an answer and the sentence it is from, or that
                                                nothing fits, by the model that `ele-ai` would
                                                use (`ELE_AI_BASE_URL` for a local one)
@@ -33,8 +34,9 @@ open Ele.Nearest (Hit)
 
 def models : System.FilePath := "../lmproof/.lake"
 
-def loadEncoder : IO Net := load (models / "minilm") 256 false
-def loadReader : IO Net := load (models / "minilm-rerank") 512 true
+def loadEncoder : IO Net := load (models / "minilm") 256 .vector
+def loadReaders : IO Store.Readers :=
+  return { score := ← load (models / "minilm-rerank") 512 .score, span := ← load (models / "minilm-squad2") 512 .span }
 
 def read (path : System.FilePath) : IO (List Pages.Passage) := do
   let text ← IO.FS.readFile path
@@ -65,7 +67,7 @@ def open_ (dir : System.FilePath) : IO Store := do
 def askOne (dir : System.FilePath) (text : String) : IO Unit := do
   let store ← open_ dir
   let some q := Store.ask (← loadEncoder) text | throw (.userError "no vector for the question")
-  for h in store.reRead (← loadReader) 5 q do
+  for h in store.read (← loadReaders) q do
     let p := store.passages[h.id]!
     IO.println s!"{(Float.ofInt h.score / 1000000)}  {p.page}\n{p.text}\n"
 
@@ -78,17 +80,18 @@ def answer (dir : System.FilePath) (input output : System.FilePath) : IO Unit :=
   let store ← open_ dir
   let items : Array Item ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile input) >>= Lean.fromJson?)
   let encoder ← loadEncoder
-  let reader ← loadReader
+  let readers ← loadReaders
   let out ← IO.FS.Handle.mk output .write
   let start ← IO.monoMsNow
   for i in items do
     let some q := Store.ask encoder i.question | throw (.userError s!"no vector for {i.id}")
     let found (hits : List Hit) := Lean.toJson (hits.map fun h => store.passages[h.id]!.text)
-    let reread := store.reRead reader 20 q
+    let judged := store.reRead readers.score 20 q
+    let read := store.readTwice readers q judged
     out.putStrLn (Lean.Json.mkObj [("id", i.id), ("question", i.question), ("words", found (store.byWords 20 q)),
       ("meaning", found (store.byMeaning 20 q)), ("joined", found (store.joined 20 q)),
-      ("reread", found reread),
-      ("scores", Lean.toJson (reread.map (·.score)))]).compress
+      ("judged", found judged), ("judgedScores", Lean.toJson (judged.map (·.score))),
+      ("reread", found read), ("scores", Lean.toJson (read.map (·.score)))]).compress
     out.flush
   IO.println s!"{items.size} questions in {((← IO.monoMsNow) - start) / 1000} s"
 
@@ -104,7 +107,7 @@ def showOutcome {r : Rule} {q : String} (o : Outcome r q) : List (String × Lean
 def replyOne (dir : System.FilePath) (text : String) : IO Unit := do
   let store ← open_ dir
   let some q := Store.ask (← loadEncoder) text | throw (.userError "no vector for the question")
-  let hits := store.reRead (← loadReader) 5 q
+  let hits := store.read (← loadReaders) q
   let found := hits.map fun h =>
     let p := store.passages[h.id]!
     ({ passage := ⟨p.page, p.text⟩, score := h.score } : Found)

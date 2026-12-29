@@ -1,0 +1,80 @@
+# SQuAD questions of extra.json (tune-N), asked again by Claude in words that their passage does not use
+0|Which nation's small automobiles did buyers turn to because they burned less petrol?
+2|Who was put in charge of the American Broadcasting Company's journalism in the late seventies?
+3|Which murdered head of state was the spaceport in Florida named for?
+4|Which Golden Horde ruler was attacking the Black Sea trading town when his men fell ill with the Black Death?
+5|Which building blocks of protein can't a plant's green organelles make because of the element in them?
+6|How did activists shut a New Zealand spy base for a while?
+8|How much money do American builders take in each year?
+10|How many instalments of the BBC's time travel show have aired?
+11|What suffers when the gap between rich and poor widens?
+12|In which year did European employers and unions lay the groundwork for the EU's charter on workers' rights?
+14|Between which two places did the fighting between French and English settlers in America run?
+15|What share of the city's residents with roots in Asia come from a hill people of Laos and Vietnam?
+16|What weakness in how the Khwarezmian ruler placed his troops let the invaders beat him?
+18|When did the head of America's oldest college pass away, setting off a quarrel about who should follow?
+19|What did French Protestants call their earliest settlement on Parris Island?
+20|What did a German doctor's Nobel-winning work show to be behind contagious illnesses?
+21|Which Asian power is also described as having built an empire?
+22|Who stood in as head of the UN's climate science body after its leader stepped down?
+24|What was the sixteenth-century French settlement near today's Jacksonville called?
+26|Which stringed instrument did the German reformer play when singing church songs at home?
+27|Since when have patients in the north-east of England had their own broadcaster run by unpaid staff?
+28|On which day did the inventor of the alternating current motor start his tests in the Rocky Mountains?
+29|When did the Viking settlers of northern France become a people of their own?
+30|What was the job of the Englishman who discovered oxygen by heating a mercury compound with sunlight?
+32|What sort of teamwork in hospitals do drug specialists take part in?
+33|In what kind of ring can each ideal be written as an intersection of primary ones?
+34|Which Philippine programme pays for pupils to go to private schools when the public ones are full?
+35|How far below its present level was the water between Britain and Denmark during the Ice Age?
+36|What is the name for the complaint that Scots MPs vote on laws that affect only England?
+37|Which regulator gives the British satellite broadcaster permission to run its service?
+39|Which kind of steam engine lets steam in and out by the rocking of its cylinder?
+40|How many days do the festivities at the Bay Area exhibition hall before the big football game go on?
+42|Which passage of scripture do Methodists give for being against executions?
+43|Which woman won the physics prize after Marie Curie?
+44|What kind of dry land makes north-western Victoria so hot?
+46|How far is the Polish capital from the German one?
+47|Which Great Khan was the grandfather of the prince who would not obey Kublai?
+48|What share of American filling stations had run dry in the winter of the oil crisis?
+49|Which agency's spacecraft tracked Saharan sand blown to the South American rainforest?
+50|In which year did the American TV network celebrate four decades on the air?
+52|What was the death toll in France of the epidemic in the time of Louis XIII?
+54|What may a judge read into a protester's bold statement in court, to the protester's cost?
+55|Who wrote an early sixties paper on machines that must answer as fast as their input arrives?
+56|What kind of building contract stresses cooperation between client and contractor?
+58|On which holiday does the long special of the time travel series go out?
+59|What part of the wealthiest people in the US were born into well-off families?
+60|What kinds of EU law are made on the basis of the founding agreements?
+61|Which account of why things fall has replaced Newton's?
+63|What is the record for wintry weather in that Central Valley city of California?
+64|Which famous commander left Genghis Khan's rival to join him?
+66|Where do students at the university in Cambridge, Massachusetts go to work out?
+67|Which Frenchman wanted to change the Catholic Church from within before Calvin?
+68|Which part of the body's protection against germs do most living things rely on?
+69|When did the head of the American Geographical Society join the US president's group preparing for peace?
+70|When was the money pot of the UN's climate panel set up?
+71|What did some members of the Egyptian Islamist movement resort to against the state?
+72|What is it called when better-off families moved out and left the Florida city poorer?
+73|In which languages does the Kenyan state do its business?
+74|How did illness change the tone of what the German reformer wrote?
+76|What did the Serbian-American inventor switch on without cables to impress visitors?
+77|When did a Norman adventurer fight the Seljuks from Edessa?
+78|Which Scottish scientist first made plenty of the gas we breathe in fluid form?
+79|In what order do routers usually send on the data they receive?
+81|Whose guess about prime numbers generalises the one about twin primes?
+82|Which Catholic order, besides the Christian Brothers, has private schools in Ireland?
+83|Which waterway in Europe is longer than the one through Cologne?
+84|On which weekday do Scots vote for their parliament?
+85|What did British welfare officials take football channels at a single mother's home as a sign of?
+88|Which player fell when the grass gave way at the San Francisco 49ers' new ground?
+89|What practice, with two adults leading one classroom, is becoming popular?
+90|When did two American Protestant churches join to make the Methodist one of today?
+91|Which shooter games came from a graduate of the University of Chicago?
+92|When did Australian gold diggers rise up with weapons over licence fees?
+93|Which designer of the Indian capital's war memorial has drawings kept in a London museum?
+94|In which Warsaw building can you see trees from warm countries all year round?
+95|What do people in China call the dynasty that Kublai Khan founded?
+96|Which European nation got off lightly when Arab states stopped selling oil in 1973?
+98|When did the smallest American towns finally get their own station of the network?
+99|When did the Americans first think up their programme to land people on the Moon?

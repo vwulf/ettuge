@@ -175,7 +175,7 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | EGNN: turning and moving the input turns and moves the output | proved | [`run_equivariant`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Egnn.lean) |
 | Evoformer: the order of the residues does not matter | proved | [`run_perm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Evoformer.lean) |
 | TAMEV-Micro: the order of the options does not matter | proved | [`decide_reorder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Tamev.lean) |
-| MiniLM for search: token ids in any script are `tokenizers`', vectors and scores are PyTorch's | tested | [`lmproof-minilm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
+| MiniLM for search: token ids in any script are `tokenizers`', vectors, scores and margins are PyTorch's | tested | [`lmproof-minilm`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | LastKV: with one chunk it is the A1 decoder, bit for bit | proved | [`one_chunk`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean) |
 | LastKV: decoding from the last layer's cache is the chunked forward pass, bit for bit | proved | [`logits_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean), [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean) |
 | LastKV: after T tokens the cache holds C·⌊T/C⌋ + L·(T mod C) rows | proved | [`rows_prefill`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean) |
