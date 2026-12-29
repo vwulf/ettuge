@@ -49,7 +49,9 @@ The same questions with what keyword search (BM25) finds, among 2,067 Wikipedia 
 
 Phase 2 built that search, in Lean: [`lmproof-search`](../../lean/lmproof-search). On the
 reworded questions it has the right passage first for 57%, and 1.7B with that one passage
-answers 50%. `run.py --found` and `found.py` are the scripts for it.
+answers 50%. `run.py --found` and `found.py` are the scripts for it. Phase 4, also there, has the
+program say that nothing fits; its scripts are `more_items.py`, `signals.py`, `in_use.py` and
+`serve.py`.
 
 ## What a model adds over no model
 

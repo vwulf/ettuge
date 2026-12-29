@@ -8,10 +8,10 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 65 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 67 |
 | **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 38 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
-| **open** | not known to hold, or not stated yet | 10 |
+| **open** | not known to hold, or not stated yet | 12 |
 
 Where numbers appear, most proofs are about exact arithmetic, and that `Float` comes close is tested, never proved. A few hold on `Float` bit for bit, because the two programs they compare do the same operations in the same order. Their claims say so.
 
@@ -65,6 +65,9 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | Claim | Mark | By |
 |---|---|---|
 | Model loops are bounded, answers are typed, streams are cut or retried as documented | tested | [Streams that are cut (ele-ai ask --stream)](https://github.com/vwulf/ettuge/blob/master/.github/workflows/ele-check.yml), [Retries under injected 429s, through two providers](https://github.com/vwulf/ettuge/blob/master/.github/workflows/ele-check.yml) |
+| Every citation of `Lookup.answer` is a passage that the search found, with a quote that stands in it | proved | [`isFound`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleAi/Lookup.lean), [`enough`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleAi/Lookup.lean), [`inText`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleAi/Lookup.lean) |
+| `Lookup.answer` asks the model at most once, and once more if it may answer from memory | proved | [`answer_calls`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleAi/Lookup.lean), [`answer_nothing`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/EleAi/Lookup.lean) |
+| The cited sentence supports the answer | open | measured in lmproof-search on questions with known answers |
 | `AI.chat` makes at most its number of model calls | open | bounded by its fuel; no theorem states it yet |
 
 ## EleTts
@@ -216,6 +219,7 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 |---|---|---|
 | The compiled search, dot products and file format do what their definitions say, and the encoder's loops in C give Lean's bits | tested | [`lmproof-search`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-search) |
 | The search finds the right passage more often than keyword search | open | measured on 60 questions about this site in two wordings, which Claude wrote and nobody has checked |
+| A reply names the passage that it is from, or says that nothing fits | open | the citation is proved in Ele (`Lookup.Cite`); whether the answer is right is measured, at 135M, 360M and 1.7B |
 
 ## The papers
 
