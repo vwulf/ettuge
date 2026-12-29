@@ -220,6 +220,7 @@ jobs:
           # pl/ — ॐλ only; FP.md (Forays) not ready yet
           cp "src/main/md/pl/ॐλ.md" docs/FP/om-lambda.md
           cp src/main/md/pl/lean-ai-formalization.md docs/FP/
+          cp src/main/md/pl/maass-ramanujan-two-routes.md docs/FP/
           cp src/main/md/pl/lean-no-magic.md docs/FP/
           cp src/main/md/pl/minilean.md docs/FP/
           cp src/main/md/pl/minilean-step-by-step.md docs/FP/
@@ -1056,6 +1057,7 @@ jobs:
               ]),
               ('bucket-proof-formalization.md', 'Proof and Formalization', 5, [
                   ('lean-ai-formalization.md',      'Lean and AI Formalization',   1),
+                  ('maass-ramanujan-two-routes.md', 'Two Routes to Ramanujan',     2),
                   # The No Magic / MiniLean articles are in the Essays section (Pass 6a).
               ]),
               # Read the Verse moved to the Essays section (Pass 6a).
