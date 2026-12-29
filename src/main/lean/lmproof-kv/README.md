@@ -95,7 +95,8 @@ Core Lean, no axioms beyond its three.
   and the same state, bit for bit.
 * **One pass over many tokens is one token at a time** (`Batch.forward_exact`), for texts
   mixed in any way, bit for bit; and speculative decoding on top of it is greedy decoding
-  (`Batch.generate_eq`, [below](#guessing-ahead-speculative-decoding)).
+  (`Batch.generate_eq`, [below](#guessing-ahead-speculative-decoding)), or with sampling gives
+  every output the same probability (`Batch.sample_mean`).
 * **A pool over a lawful store is a lawful store** (`pooled_lawful`), whatever its size
   and its rule for what to keep. So all of the above holds with a pool. It never has
   more than `cap` blocks (`pooled_size`).
@@ -113,7 +114,7 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 
 ## What is tested
 
-`lake exe lmproof-kv-check` (17 s; the last row needs `../lmproof/scripts/fetch-tinydeepseek.sh`, 20 MB):
+`lake exe lmproof-kv-check` (27 s; the last row needs `../lmproof/scripts/fetch-tinydeepseek.sh`, 20 MB):
 
 | Check | Result |
 |---|---|
@@ -127,6 +128,8 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 | the checksum, the conversion of numbers and the decoder's inner loops, which run as C | equal their Lean definitions, bit for bit |
 | three texts cut into pieces at random, several in one pass, on 4 models | the logits of one token at a time, bit for bit |
 | speculative decoding on 4 models, with drafting models good and bad, `lookup` and nonsense, 0 to 9 guesses a round: 640 runs | the tokens of greedy decoding; both caches as one token at a time leaves them, bit for bit |
+| speculative decoding with sampling, all draws of six tiny models counted out: 36 cases | every output has exactly the probability it has when the model draws alone |
+| the same with the real weights and the generator, 2 × 20,000 runs | the counts fit the exact probabilities (chi-square) |
 | a cache handed over as bytes, in pieces of 1, 7 and 64 rows | equal, and so are the logits after it, bit for bit |
 | finding the `n` largest in one pass | the same as sorting, also among equals |
 | rounding the keys and scoring them, which run as C, also with NaNs, infinities and too few bytes | equal their Lean definitions, bit for bit; no entry off by more than half a step |
@@ -546,9 +549,62 @@ came out 1 to 11% faster.
   takes six rows at once, so a seventh token (six guesses and the last token) also makes the
   pass itself jump, from about 300 to about 430 ms.
 
-What this does not show: one text at a time, three short prompts, greedy only. When many
+What this does not show: one text at a time, three short prompts. When many
 texts share a pass, it is no longer memory that it waits for, and the gain shrinks. A drafting
 model that is a far smaller part of the large one, as is usual, would cost less.
+
+### With sampling
+
+When tokens are drawn at random, a guess cannot be compared with *the* right token. Instead,
+let `p` be the large model's probability of the guessed token and `q` the one it was guessed
+with. The guess is kept with probability `min(1, p/q)`. If it is refused, the token is
+drawn from what the large model gives more of than the guesser did.
+
+```lean
+let w := weights { temperature := 0.7, topP := 0.9 }
+(write M w (drafted M' w) (Cache.empty c) (M'.add (Cache.empty c')) 4 prompt 64).run ⟨seed⟩
+(write M w (certain 4 (lookup 2)) (Cache.empty c) (fun _ => (none, ())) 4 prompt 64).run ⟨seed⟩
+```
+
+**Proved**, about the code that runs, for any weights and any drafter
+(`LMProof.SpeculativeSampling`, `LMProofKv.SpeculativeSampling`):
+
+* **Every output is exactly as likely as when the model draws one token at a time**
+  (`sample_mean`), also with stop tokens. At temperature 0 it is `generate`'s
+  output for certain (`sample_greedy`).
+* Whatever is drawn, both caches are right after every round (`sample_caches`), and a
+  model that drafts for itself has every guess kept (`sample_accepts`).
+
+Three things make "exactly" true of a program, not only of a formula:
+
+* `weights` turns the logits into whole numbers, the largest near 2⁴⁰, and probabilities are
+  their fractions. All rounding happens there, and it is the same with and without guesses.
+* A program that draws is a value (`LMProof.Draws.Rand`): it asks for whole numbers below a
+  bound. `run` answers from a generator, `mean` averages over all answers.
+* A drafter does not draw. It gives its distribution and the loop draws from it, so it
+  cannot claim other odds than it used.
+
+What is assumed is that the generator's numbers are equally likely and independent.
+
+**A mistake that is easy to make** is to draw the replacement from all of the large model's
+distribution. The text still looks fine, but the odds are wrong. The check counts out
+all draws and sees it on two of its six tiny models.
+
+Measured as above, with at most 4 guesses. Every row is two texts of 64 tokens. The text
+differs from row to row, since tokens are drawn, so small differences mean little.
+
+| Text | Temperature | SmolLM2-135M: guesses kept | Speedup | `lookup 2`: guesses kept | Speedup |
+|---|---|---|---|---|---|
+| story | 0.7 | 75 of 197 | 0.80 | 1 of 36 | 0.96 |
+| story | 1 | 79 of 192 | 0.82 | 1 of 8 | 0.98 |
+| code | 0.7 | 93 of 136 | 1.16 | 22 of 110 | 1.08 |
+| code | 1 | 82 of 174 | 0.98 | 8 of 60 | 1.09 |
+| edit | 0.7 | 98 of 119 | 1.24 | 62 of 88 | 1.67 |
+| edit | 1 | 86 of 156 | 0.90 | 58 of 76 | 1.69 |
+
+Chance makes a text harder to guess, so there is less to gain than with greedy decoding,
+and less at a higher temperature. Here the second model needs about 7 of 10 guesses kept to pay.
+
 
 ## Not done
 
@@ -565,7 +621,6 @@ model that is a far smaller part of the large one, as is usual, would cost less.
   8-bit integers.
 * **Many prompts at once**, in one process or two: when splitting pays.
 * **The batch's cache on the store.** The cache of `LMProofKv.Batch` is in memory.
-* **Speculative decoding with sampling**, where a guess is accepted with some probability.
 * **The file as a lawful store** is tested, not proved, and so are the threads that read
   ahead. The checks pass on Linux and on macOS 15; CI runs Linux only.
 

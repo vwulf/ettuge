@@ -400,16 +400,12 @@ theorem chain_spec (hM : M.Lawful Holds after) : ∀ (k : Nat) {d : σ} {t : Lis
     refine ⟨by simp [ih.1], ⟨rfl, ih.2.1⟩, ?_⟩
     simpa [List.dropLast_cons_cons] using ih.2.2
 
-/-- The drafting model's cache is right after a round, also when all its guesses were. -/
-theorem drafted_lawful (hM : M.Lawful Holds after) : (drafted M pick).Lawful Holds := by
-  intro d text k a h0 h g ha
-  have ⟨hl, _, hc⟩ := chain_spec (pick := pick) hM k text.back! h
-  have hg : g = (chain M pick k d text.back!).1 := by
-    show List.take k _ = _
-    exact List.take_of_length_le (by simp only [drafted]; omega)
+/-- If the drafting model has read all but its last guess, `settle` leaves the cache of the
+text and the right guesses. -/
+theorem settled (hM : M.Lawful Holds after) (pick : L → Nat) {d : σ} {text : Array Nat} {g : List Nat} {a : Nat}
+    (h0 : text ≠ #[]) (hc : Holds d (text.toList.dropLast ++ (text.back! :: g).dropLast)) (ha : a ≤ g.length) :
+    Holds ((drafted M pick).settle d text g a) (text.toList ++ g.take a) := by
   simp only [drafted]
-  rw [← hg] at hc
-  generalize (chain M pick k d text.back!).2 = d' at hc ⊢
   have hb := back_eq h0
   have fin : ∀ {d'' : σ} {u : List Nat}, Holds d'' u → text.size + a ≤ u.length →
       u.take (text.size + a) = text.toList ++ g.take a →
@@ -436,6 +432,16 @@ theorem drafted_lawful (hM : M.Lawful Holds after) : (drafted M pick).Lawful Hol
     rw [List.take_append, List.take_of_length_le (by simp)]
     rw [Array.length_toList, Nat.add_sub_cancel_left, List.dropLast_eq_take, List.take_take,
       Nat.min_eq_left (by omega)]
+
+/-- The drafting model's cache is right after a round, also when all its guesses were. -/
+theorem drafted_lawful (hM : M.Lawful Holds after) : (drafted M pick).Lawful Holds := by
+  intro d text k a h0 h g ha
+  have ⟨hl, _, hc⟩ := chain_spec (pick := pick) hM k text.back! h
+  have hg : g = (chain M pick k d text.back!).1 := by
+    show List.take k _ = _
+    exact List.take_of_length_le (by simp only [drafted]; omega)
+  rw [← hg] at hc
+  exact settled hM pick h0 hc ha
 
 /-- **A drafter that agrees is never refused.** If the drafting model writes what the model
 writes, every guess of every round is right. -/
