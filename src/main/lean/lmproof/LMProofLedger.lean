@@ -123,6 +123,8 @@ paper "lmproof-paper"
 result "Proposition 2.20" "Resume is exact" argued "`lmproof-train --check` tests it bit for bit."
 result "Theorem 4.2" "The cache is the recomputation" proved
     LMProof.CacheExact.step_exact LMProof.CacheExact.logits_eq LMProof.CacheExact.prefill_logits
+result "Theorem 4.5" "LastKV's cache" proved
+    LMProof.LastKVExact.one_chunk LMProof.LastKVExact.prefill_logits LMProof.LastKVExact.rows_prefill
 result "Theorem 6.2" "The pick" proved LMProof.Eval.argmax_picks LMProof.Eval.judge_right
 result "Theorem 6.3" "The count" proved LMProof.Eval.runWith_counts
 result "Theorem 6.4" "The shortcut is exact" proved LMProof.Eval.scoreItem_eq
@@ -131,6 +133,7 @@ result "Theorem 9.1" "Dispatch then combine equals the dense mixture" proved
     LMProof.Moe.dispatch_eq_dense LMProof.Moe.net_dispatch_eq_dense
 result "Theorem 10.1" "Absorption" proved
     LMProof.Mla.headAbsorbed_eq LMProof.Mla.net_absorbed_eq
+result "Theorem 10.2" "The compressed cache" proved LMProof.Mla.prefill_logits LMProof.Mla.prefill_size
 result "Theorem 11.1" "Permutation equivariance" proved
     LMProof.Bert.attnLayer_reorder LMProof.Bert.equivariant_encoder
 result "Theorem 12.1" "Patchify is a bijection" proved

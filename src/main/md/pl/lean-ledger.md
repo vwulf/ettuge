@@ -217,14 +217,17 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 
 ## The papers
 
-Every theorem, proposition, lemma and corollary of the stack's papers: 210, of which 208 are proved in Lean. The others are argued on paper only:
+Every theorem, proposition, lemma and corollary of the stack's papers: 218, of which 213 are proved in this repository's Lean. The others are argued on paper, or their proof is not in it yet:
 
-- [ProofFormer](proofformer-paper.pdf), Corollary 7.7: The kernel application is exact on polynomials. It follows from Theorem 7.5 by linearity.
-- [The Models of lmproof](lmproof-paper.pdf), Proposition 2.20: Resume is exact. `lmproof-train --check` tests it bit for bit.
+- [Ele](ele-paper.pdf), Theorem 18.1: Batching: proved in `Ele.BatchingLaws` at the commit the paper links to, which is not merged yet (#460)
+- [Ele](ele-paper.pdf), Theorem 19.2: Exact search: proved in `Ele.Nearest` at the commit the paper links to, which is not merged yet (#463, #467)
+- [Ele](ele-paper.pdf), Theorem 20.1: What reaches the engine: proved in `Ele.Perms` and `Ele.Sandbox` at the commit the paper links to, which is not merged yet (#461)
+- [ProofFormer](proofformer-paper.pdf), Corollary 7.7: The kernel application is exact on polynomials: It follows from Theorem 7.5 by linearity.
+- [The Models of lmproof](lmproof-paper.pdf), Proposition 2.20: Resume is exact: `lmproof-train --check` tests it bit for bit.
 
 ### Ele
 
-[PDF](ele-paper.pdf) · 33 of 33 proved in Lean
+[PDF](ele-paper.pdf) · 36 of 39 proved in Lean
 
 | | Claim | Proved by |
 |---|---|---|
@@ -261,6 +264,12 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 210, of w
 | Proposition 12.2 | Comments | [`feed_comment`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Sse.lean) |
 | Theorem 14.2 | Normalizing never leaves the jail | [`normalize_safe`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Files.lean) |
 | Proposition 14.3 | Temporary files | [`beside_dir`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Files.lean), [`path_beside`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Files.lean), [`tmpLabel_inj`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Files.lean) |
+| Proposition 17.1 | Files of records | [`slice_splice`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/RandomAccess.lean), [`slice_splice_apart`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/RandomAccess.lean), [`runMemory_write_read`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/RandomAccess.lean) |
+| Theorem 17.2 | Caches | [`find?_holds`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`insert_holds`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`insert_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`insert_finds`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`evict_least`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`run_get_hit`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean) |
+| Proposition 17.3 | Hints | [`run_hint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean), [`push_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean) |
+| Theorem 18.1 | Batching | not here yet, see above |
+| Theorem 19.2 | Exact search | not here yet, see above |
+| Theorem 20.1 | What reaches the engine | not here yet, see above |
 
 ### EleTts
 
@@ -323,7 +332,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 210, of w
 
 ### The Models of lmproof
 
-[PDF](lmproof-paper.pdf) · 21 of 22 proved in Lean
+[PDF](lmproof-paper.pdf) · 23 of 24 proved in Lean
 
 | | Claim | Proved by |
 |---|---|---|
@@ -332,6 +341,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 210, of w
 | Corollary 2.16 | Along a line | [`lossAndGrad_directional`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Decoder.lean) |
 | Proposition 2.20 | Resume is exact | on paper only |
 | Theorem 4.2 | The cache is the recomputation | [`step_exact`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`logits_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean), [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/CacheExact.lean) |
+| Theorem 4.5 | LastKV's cache | [`one_chunk`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean), [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean), [`rows_prefill`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/LastKVExact.lean) |
 | Theorem 5.4 | The adapters' gradient is the derivative | [`lora_hasFDerivAt`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-proofs/LMProofProofs/Lora.lean) |
 | Theorem 6.2 | The pick | [`argmax_picks`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean), [`judge_right`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean) |
 | Theorem 6.3 | The count | [`runWith_counts`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Eval.lean) |
@@ -339,6 +349,7 @@ Every theorem, proposition, lemma and corollary of the stack's papers: 210, of w
 | Theorem 6.5 | The order of the choices | [`scoreItem_shuffle`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/EvalExact.lean) |
 | Theorem 9.1 | Dispatch then combine equals the dense mixture | [`dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean), [`net_dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean) |
 | Theorem 10.1 | Absorption | [`headAbsorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean), [`net_absorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean) |
+| Theorem 10.2 | The compressed cache | [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/MlaExact.lean), [`prefill_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/MlaExact.lean) |
 | Theorem 11.1 | Permutation equivariance | [`attnLayer_reorder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Bert.lean), [`equivariant_encoder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Bert.lean) |
 | Theorem 12.1 | Patchify is a bijection | [`unpatchify_patchify`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Vit.lean), [`patchify_unpatchify`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Vit.lean) |
 | Theorem 13.1 | The loss is symmetric in the towers | [`clipLoss_swap`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Clip.lean) |
