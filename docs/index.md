@@ -25,6 +25,8 @@ The larger projects here each have an interactive map. Open a box to go into its
 
 ## Recent
 
+- **2026-12-29** · [Small Models in Lean](Essays/small-models), a new thread: [serving a small model](FP/serving-from-lean), [looking things up with a source](FP/lookup-with-a-source) and [`sorry` problems from our own proofs](FP/sorry-problems) · *Small Models in Lean*
+- **2026-12-29** · [Serving a Small Language Model from Lean, the paper](FP/lmproof-kv-paper.pdf) (PDF), and new sections in the papers on [Ele](FP/ele-paper.pdf), [EleAi](FP/eleai-paper.pdf) and [lmproof](FP/lmproof-paper.pdf) (PDFs) · *The Lean Stack*
 - **2026-12-27** · [The full BSD conjecture: OpenAI's eight Dec 25 papers, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch23), with [what the Lean covers](FP/lean-ai-formalization#s23) · *Deep Dives*
 - **2026-12-25** · [How the Karate project grew: five streams, from study notes to Uchinaaguchi names](karate/#how-it-grew) · *Karate*
 - **2026-12-25** · [How the Ellara Kannada project grew: five streams, from the first Eke page to the podcasts](Deep-Dives/ellara-kannada/ch1#how-it-grew) · *Deep Dives*
@@ -96,6 +98,7 @@ Original writing, grouped into threads that cross each other: the scripts carry 
 - **[Read the Verse: Indian mathematics](Essays/read-the-verse)**: Piṅgala, Virahāṅka and Mādhava read from the verse, turned into algorithms, and proved correct in Lean
 - **[Scripts and Numerals](Essays/scripts-and-numerals)**: from older scripts to Brāhmī to ಕ, and the Dravidian case for zero
 - **[The Lean Stack: Effects to Tensors](Essays/lean-stack)**: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer, its backends on libtorch (torchproof), XLA (jaxproof) and GPU kernels (tileproof), and lmproof, a small language-model pipeline checked against PyTorch
+- **[Small Models in Lean](Essays/small-models)**: what models of 135M to 4B parameters can do with Lean around them: a server whose tricks are proved to change no token, answers that carry a proof of their source, and `sorry` problems with a judge that can't be talked round
 
 ---
 
