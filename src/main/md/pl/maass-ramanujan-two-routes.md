@@ -2,7 +2,7 @@
 
 *Started Dec 29, 2026 · Vishwas*
 
-> **Status: a reading note on an unconfirmed proof.** The source is an anonymous Lean library, [`constantterm/gln`](https://github.com/constantterm/gln), released Dec 29, 2026, with no paper. We read the main statements and the top-level arguments at one fixed commit, which every code link here points to. We did not compile the library, and we did not check the long geometric and automorphic lemmas underneath. What is known about outside checks is in [§7](#s7).
+> **Status: a reading note on an unconfirmed proof.** The source is an anonymous Lean library, [`constantterm/gln`](https://github.com/constantterm/gln), released in late December 2026 with no paper. We read the main statements and the top-level arguments at one fixed commit, which every code link here points to. We did not compile the library, and we did not check the long geometric and automorphic lemmas underneath. What is known about outside checks is in [§7](#s7).
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -214,6 +214,6 @@ Claude Opus 5.6 (Anthropic), used through Claude Code, was used extensively to r
 
 ## References {#references}
 
-- [constantterm/gln](https://github.com/constantterm/gln/tree/9924a353b78b2920c20fdf585ae0e302d6206451), anonymous Lean 4 library, Dec 29, 2026, read at commit `9924a35`. Route 1 is in `GaussianModel/RankTwo`, Route 2 in `Functoriality/SmallRank`.
+- [constantterm/gln](https://github.com/constantterm/gln/tree/9924a353b78b2920c20fdf585ae0e302d6206451), anonymous Lean 4 library, late December 2026, read at commit `9924a35`. Route 1 is in `GaussianModel/RankTwo`, Route 2 in `Functoriality/SmallRank`.
 - Abhishek Saha, thread on X about Ramanujan and the Riemann hypothesis for Maass forms, Dec 29, 2026: the question behind §2 and the outline compared in §4 and §5.
 - Andrew Sutherland, [verification files for the GLₙ library](https://math.mit.edu/~drew/gln/), Dec 29, 2026.
