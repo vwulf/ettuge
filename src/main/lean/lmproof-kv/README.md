@@ -92,6 +92,7 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 | a pool of 0 to 100 blocks with each rule, 0 to 64 reads ahead, 0 to 3 layers early, 4 pickers, on disk: 600 runs | equal the store in memory, bit for bit |
 | a damaged block that was read ahead | the read that asks for it fails |
 | the checksum, the conversion of numbers and the decoder's inner loops, which run as C | equal their Lean definitions, bit for bit |
+| finding the `n` largest in one pass | the same as sorting, also among equals |
 | rounding the keys and scoring them, which run as C, also with NaNs, infinities and too few bytes | equal their Lean definitions, bit for bit; no entry off by more than half a step |
 | another prompt; another model | keeps the chunks they share; refused |
 
@@ -138,9 +139,15 @@ So boxes over raw key columns are not enough for a search that is both exact and
 cheap. HorizonKV uses the bound to rank blocks and loads a fixed number of them.
 
 For the first table the boxes took 2.2 MB in memory, for 35 MB on disk, and the 4-bit keys
-1.2 MB more. On this page they are no better than the boxes: the first table has "both"
-at 30% of the blocks between `topRow 1` and `topRow 2`, in loss as in reads. What they
-are better at is finding one particular row, see below.
+1.2 MB more. On this short page the 4-bit keys are no better than the boxes. With 1,024
+tokens of the same text they are, over the last 896:
+
+| Picker | Blocks read | Loss |
+|---|---|---|
+| all | 100% | 3.41 |
+| ends, and `topBox 1` and `topMid 1` | 16% | 3.70 |
+| ends, and `topRow 1` | 11% | 3.60 |
+| ends, and `topRow 2` | 19% | 3.49 |
 
 ## How long decoding waits for the disk
 
@@ -209,11 +216,13 @@ in a later session, one run each:
 | side by side and two layers early | 26.8 | 31.0 |
 | and 512 blocks in memory | 22.4 | 24.3 |
 
-**The picking itself is not in these times.** For 4,000 tokens stored (250 blocks for each
-of 30 layers), `topRow 2` takes 21 ms a token on one core of that machine: 11 ms to compare
-the query with every rounded row, in C, and most of the rest to sort. By boxes, in Lean, it takes 38 ms.
-The scan grows with the length of the text, so for a fast model it is the next thing to
-make cheaper.
+**The picking itself is not in these times.** `lmproof-kv-check --pick 250` times it alone,
+for as many blocks as 4,000 tokens fill in each of 30 layers. On one core of that machine
+`topRow 2` takes 8.5 to 10 ms a token, nearly all of it to compare the query with every
+rounded row, in C. By boxes, in Lean, it takes 27 to 36 ms. The time grows with the length
+of the text: 2.2 ms at 1,000 tokens. It was 21 ms at first. Half of that went to sorting all
+blocks to find two, where one pass will do. Sharing a layer's work between 2 or 4 tasks
+gained nothing, since one layer takes only 0.3 ms.
 
 ## Recall: which pickers find a hidden fact
 

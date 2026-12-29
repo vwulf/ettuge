@@ -97,6 +97,18 @@ before its scale. -/
 @[specialize] def ranked (f : Entry A → α) (ix : Array (Entry A)) : List (Nat × α) :=
   (ix.toList.zipIdx.map fun (e, i) => (i, f e)).mergeSort fun a b => decide (b.2 ≤ a.2)
 
+/-- `(i, u)` in its place in a list that falls, after its equals; the first `n` of that. -/
+@[specialize] def insertBest (i : Nat) (u : α) : Nat → List (Nat × α) → List (Nat × α)
+  | 0, _ => []
+  | _ + 1, [] => [(i, u)]
+  | n + 1, p :: l => if u ≤ p.2 then p :: insertBest i u n l else (i, u) :: (p :: l).take n
+
+/-- The `n` of the numbers below `size` with the largest `f`, largest first and the
+smaller number first among equals. One pass, which for a few of many is much faster
+than sorting. -/
+@[specialize] def largest (n size : Nat) (f : (i : Nat) → i < size → α) : List (Nat × α) :=
+  size.fold (fun i hi l => insertBest i (f i hi) n l) []
+
 /-! ## Choosing from the index alone -/
 
 /-- Which blocks to load, from the queries and the index: a flag per block. -/
@@ -120,7 +132,7 @@ def first (n : Nat) : Choice A := fun _ ix => (Array.range ix.size).map fun i =>
 /-- For each head, the `n` blocks with the largest `f`. -/
 @[specialize] def topBy (f : Query A → Nat → Entry A → α) (n : Nat) : Choice A := fun y ix =>
   (List.range y.nh).foldl (fun out h =>
-    ((ranked (f y h) ix).take n).foldl (fun out p => out.set! p.1 true) out) (Array.replicate ix.size false)
+    (largest n ix.size fun i _ => f y h ix[i]).foldl (fun out p => out.set! p.1 true) out) (Array.replicate ix.size false)
 
 /-- For each head, the `n` blocks with the largest bound. A fixed `n` can miss the
 best row: a block with a wide box can outrank the block that holds it. -/

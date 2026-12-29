@@ -162,20 +162,23 @@ LEAN_EXPORT lean_obj_res lmproof_kv_round_keys(b_lean_obj_arg nkv_, b_lean_obj_a
   return out;
 }
 
-/* The sum of q[l] * (2 c[l] - 15) over one row's codes; q has 2 * half numbers. */
-static int64_t row_score(const int16_t *q, const uint8_t *b, size_t half) {
+/* The sum of q[l] * (2 c[l] - 15) over one row's codes; q has 2 * half numbers, and
+ * `all` is their sum. Multiplying by the bare codes lets the compiler add the products
+ * in pairs, 8 numbers at a time, and is twice as fast. */
+static int64_t row_score(const int16_t *restrict q, int64_t all, const uint8_t *restrict b, size_t half) {
   int64_t sum = 0;
   for (size_t j = 0; j < half;) {
     /* So few that 32 bits hold the sum. */
     size_t stop = half - j > 1024 ? j + 1024 : half;
-    int32_t s = 0;
+    int32_t s = 0, t = 0;
     for (; j < stop; j++) {
-      int16_t lo = (int16_t)(2 * (b[j] & 15) - 15), hi = (int16_t)(2 * (b[j] >> 4) - 15);
-      s += q[j] * lo + q[half + j] * hi;
+      int16_t lo = b[j] & 15, hi = b[j] >> 4;
+      s += q[j] * lo;
+      t += q[half + j] * hi;
     }
-    sum += s;
+    sum += (int64_t)s + t;
   }
-  return sum;
+  return 2 * sum - 15 * all;
 }
 
 /* For each query head, the score of a block's best row. */
@@ -196,10 +199,12 @@ LEAN_EXPORT lean_obj_res lmproof_kv_best_rows(b_lean_obj_arg nh_, b_lean_obj_arg
       const uint8_t *row = b + h / (nh / nkv) * stride;
       memset(q, 0, 4 * half);
       memcpy(q, qb + 2 * h * hd, 2 * hd);
+      int64_t all = 0;
+      for (size_t l = 0; l < hd; l++) all += q[l];
       for (size_t r = 0; r < rows; r++, row += nkv * stride) {
         float d;
         memcpy(&d, row, 4);
-        double s = (double)row_score(q, row + 4, half) * (double)d;
+        double s = (double)row_score(q, all, row + 4, half) * (double)d;
         if (m < s) m = s;
       }
     }
