@@ -399,7 +399,9 @@ machine. Where runs differed, the table has the smallest and the largest:
 Before the prompt arrives a stream waits 0.13 to 0.16 s for a token. Every plan wrote the
 same tokens, and ended the prompt with the same logits bit for bit.
 
-![Left: time to first token against the longest wait, for each plan. Right: the wait for each token while the prompt is read](figures/chunked-prefill.png)
+![Left: time to first token against the longest wait, for each plan. Right: the wait for each token while the prompt is read](figures/chunked-prefill.svg)
+
+[`figures`](../figures) draws it, in Lean, from two files that `times=FILE` wrote.
 
 **The stall is as long as the prompt, and chunks cut it.** Chunks of 128 make the longest
 wait about 18 times shorter, and the first token about a tenth later. Chunks of 32 make it

@@ -23,7 +23,7 @@ Llama 70B on four machines of eight H100s. Each cell asks: how many requests a s
 while nine in ten get their first token and their later tokens in time? It shows the best of
 three splits over the best of five chunk sizes (256 to 4,096).
 
-![The load of the best split over that of the best chunk size](figures/split-or-chunks.png)
+![The load of the best split over that of the best chunk size](figures/split-or-chunks.svg)
 
 - **A well-chosen chunk size mostly wins, by 10 to 40%.** Every machine can do either job, so
   none stands idle while the other kind has a queue.
@@ -51,14 +51,14 @@ minutes are too few, and the cells at 2 s moved between 0.9 and 1.9. The run wit
 one seed and five minutes. Differences below about 10% mean little anywhere, since loads are
 tried 20% apart.
 
-The figure is drawn from four runs:
+[`figures`](../figures) draws the picture, in Lean, from four runs:
 
 ```bash
 for e in 3 10; do
-  lake exe servesim sweep extra=$e csv=all$e.csv
-  lake exe servesim sweep extra=$e seconds=3000 "kinds=coding agent, n" csv=long$e.csv
+  lake exe servesim sweep extra=$e csv=../figures/data/sweep-${e}ms.csv
+  lake exe servesim sweep extra=$e seconds=3000 "kinds=coding agent, n" csv=../figures/data/sweep-${e}ms-long.csv
 done
-python3 scripts/plot_sweep.py figures/split-or-chunks.png 3 all3.csv long3.csv 10 all10.csv long10.csv
+cd ../figures && lake exe figures
 ```
 
 ## Why to believe it, and how far
