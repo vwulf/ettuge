@@ -5,11 +5,7 @@ name: holes — open models on the sorry problems
 # only inside this job's machine. Each row is one model, or a share of its problems.
 
 on:
-  push:
-    branches: ["holes-models/**"]
-    paths:
-      - "src/main/lean/holes/scripts/**"
-      - ".github/workflows/holes-models.yml"
+  # By hand only: all of it is about 30 hours of runner time.
   workflow_dispatch:
 
 permissions:
@@ -101,7 +97,7 @@ jobs:
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/model.gguf" "$URL"
           sha256sum "$RUNNER_TEMP/model.gguf"
-          "$RUNNER_TEMP/llama/build/bin/llama-server" -m "$RUNNER_TEMP/model.gguf" -c 16384 -t 4 -np 1 --port 8080 > "$RUNNER_TEMP/server.log" 2>&1 &
+          "$RUNNER_TEMP/llama/build/bin/llama-server" -m "$RUNNER_TEMP/model.gguf" -c 8192 --cache-ram 0 -t 4 -np 1 --port 8080 > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 120); do curl -s http://127.0.0.1:8080/health | grep -q ok && break; sleep 1; done
           gunzip -c data/problems.jsonl.gz > problems.jsonl
           python3 scripts/complete.py problems.jsonl --name "$NAME" --shard "$SHARD" --per-level 60 --samples 3 --out answers.jsonl
