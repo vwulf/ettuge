@@ -26,6 +26,9 @@
 \newcommand\eai[2]{\href{\gh EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
 \newcommand\med[2]{\href{\gh EleMedia/#1.lean\#L#2}{\texttt{\scriptsize EleMedia/#1:#2}}}
 \newcommand\cfile[1]{\href{\gh c/ele\_curl.c\#L#1}{\texttt{\scriptsize c/ele\_curl.c:#1}}}
+% Section~\ref{sec:lookup} is pinned to a later commit.
+\newcommand\ghk{https://github.com/vwulf/ettuge/blob/de0e2648a974646089452445ddf5fa8b06f9591f/src/main/lean/ele/}
+\newcommand\look[2]{\href{\ghk EleAi/#1.lean\#L#2}{\texttt{\scriptsize EleAi/#1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\leanref[1]{\hfill(#1)}
 
@@ -123,7 +126,10 @@ in both its stateless 2026 revision and the earlier ones, and has been
 checked against the official SDK. The same method makes speech an effect:
 turns of dialogue with a voice and a style for each speaker go in, audio
 comes out, and Gemini, OpenAI-compatible and ElevenLabs speech APIs are
-handlers that differ in how many speakers one request may hold. Two
+handlers that differ in how many speakers one request may hold. For questions
+over a store of documents, a lookup lets the model read one passage and decides the rest in code: an answer comes with
+a citation that cannot be built without proofs that its passage was found, scored high enough, holds the
+answer's words and contains the quote, or the reply is that nothing fits. Two
 programs are built on it, each with a paper of its own: a port of
 $\lambda$-RLM, and EleTts, which voices podcast scripts through the speech
 effect. Every definition below links to its line of Lean.
@@ -131,7 +137,7 @@ effect. Every definition below links to its line of Lean.
 
 \paragraph{How to read the links.}
 The small \eai{LLM}{128} tags link to the Lean source on GitHub, pinned to
-commit \texttt{7d8bf29}; names in sans serif are the Lean names. Ele's own
+commit \texttt{7d8bf29} (in \cref{sec:lookup}, to \texttt{de0e264}); names in sans serif are the Lean names. Ele's own
 definitions and laws, which this paper uses, are in its paper
 \cite{ele-paper}: rows of effects $\rho$, computations $\Pd{\rho}{A}$,
 handlers, removal $\rem{e}{\rho}{\rho'}$, $\Abort$, $\Var$, $\Http$, the
@@ -154,7 +160,7 @@ effect, and it follows Kyo's
 conversation as state. It is the base of the port of $\lambda$-RLM
 \cite{rlm-paper}, so its design is driven by what that needs: typed answers,
 a bound on the number of model calls, and conversations that can be
-forgotten. Nothing in it is proved yet beyond what the types say and what it
+forgotten. Except for the lookup of \cref{sec:lookup}, nothing in it is proved yet beyond what the types say and what it
 inherits from Ele's laws; it is checked by $113$ \texttt{\#guard}s that run
 at build time, and by running it against other implementations
 (\cref{sec:checked}).
@@ -172,6 +178,8 @@ at build time, and by running it against other implementations
   handlers of one effect (\cref{sec:mcp}).
 \item Speech as an effect, with three providers whose limits on speakers
   per request are checked before anything is sent (\cref{sec:speech}).
+\item Answers from a store of documents whose citations carry proofs, with a bound on the
+  calls to the model, and measurements of what small models can and cannot judge (\cref{sec:lookup}).
 \end{itemize}
 
 %=============================================================================
@@ -463,6 +471,90 @@ the two handlers are interchangeable at the type $\Speech$.
 
 
 %=============================================================================
+\section{Looking things up, with a source or not at all}\label{sec:lookup}
+%=============================================================================
+
+A small model knows few facts and reads well. So a program that answers questions with one should find
+a passage, let the model read it, and say where the answer is from. The usual way to do the last part is to ask the
+model for it. $\kw{Lookup}$ \look{Lookup}{30} takes the opposite view: the model only reads, and everything that is a decision
+is made around it, by code whose promises can be proved.
+
+\begin{definition}[Rule and citation]\label{def:cite}
+A \emph{rule} $r$ \look{Lookup}{113} has a least score $s$, and says whether the model may answer from memory. Let the \emph{new words} of an
+answer be those that are neither in the question nor common words. An answer is \emph{backed} by a passage \look{Lookup}{129} if it has new
+words and at least half of them are in the passage. A \emph{citation} of an answer for a question, among the passages $F$ that a
+search found \look{Lookup}{136}, is the answer with a passage $h$, a quote $q$ and proofs that
+\begin{enumerate}
+\item $h\in F$;
+\item $h$ scored at least $s$;
+\item the answer is backed by $h$;
+\item $q$ is a contiguous part of the text of $h$, character for character.
+\end{enumerate}
+\end{definition}
+
+A citation is a value whose type has these four properties as fields, so there is no way to make one
+without them, in this module or in any other. The quote is copied by code: the passage is cut into sentences, which put back together
+are the passage \leanref{\nm{flatten\_sentences} \look{Lookup}{84}}, and the quote is the
+sentence with most of the answer's new words.
+
+A reply is a citation, or an answer from memory that is marked as such, or \emph{nothing}. The program
+$\kw{answer}\,r\,\mathit{search}\,q$ \look{Lookup}{209} runs the caller's search. If its best passage reaches the least score, the model
+is asked to answer from it in a few words, and if a citation can be made of what it says, that is the reply. Otherwise the reply is
+\emph{nothing}, or what the model says unaided if the rule allows it.
+
+\begin{theorem}[Calls]\label{thm:calls}
+\begin{enumerate}
+\item If the search asks the model at most $n$ times, $\kw{answer}$ asks it at most $n+1$ times, or $n+2$ if the rule allows
+  memory, whatever the model says.
+\item If the best passage scores below the least score and the rule does not allow memory, the reply is \emph{nothing} and
+  the model is not asked at all.
+\end{enumerate}
+\leanref{\nm{answer\_calls} \look{Lookup}{265}, \nm{answer\_nothing} \look{Lookup}{281}}
+\end{theorem}
+\begin{proof}
+(1) ``Asks at most $n$ times'' is a property of the tree of a program, for every way the operations may be answered, and it adds up along
+$\bind$. Each branch of $\kw{answer}$ has at most one call to read and one from memory. (2) By computation.
+\end{proof}
+
+What is \emph{not} proved, because no proof could show it, is that the passage is true, or that the quoted sentence supports the answer. That
+is measured.
+
+\paragraph{Why the model does not decide.}
+The first use is a search over the pages of a website, all in Lean \cite{ettuge-search}: keywords and vectors (Ele's exact search
+\cite{ele-paper}), then a small encoder that re-reads the best twenty passages beside the question and scores them. Of the signals
+that could tell a passage with the answer from the closest one without, that encoder's score tells the two apart $88\%$ of the time on $100$ questions
+from Wikipedia. Asking the language model whether the text has the answer does so $54$, $53$ and $77\%$ of the time for SmolLM2 with 135 million,
+360 million and 1.7 billion parameters, where guessing gives $50\%$. Nor does a model know what it knows: asked whether it is certain of an
+answer, the 360M model says yes to all $150$ questions and gets $14$ of them right.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+& & \multicolumn{2}{c}{Passage in the store} & Taken out: & Of its answers,\\
+\cmidrule(lr){3-4}
+Questions & Least score & right & nothing & answers anyway & right \\
+\midrule
+Wikipedia (99) & none & 69\% & 0\% & 100\% & 36\% \\
+ & 4 & 48\% & 38\% & 11\% & 67\% \\
+the site, in its own words (60) & none & 82\% & 0\% & 100\% & 46\% \\
+ & 4 & 75\% & 20\% & 10\% & 89\% \\
+the site, reworded (60) & none & 52\% & 0\% & 100\% & 30\% \\
+ & 4 & 8\% & 87\% & 2\% & 5 of 9 \\
+\bottomrule
+\end{tabular}
+\caption{Answers of SmolLM2-1.7B with $\kw{Lookup}$. Each question is asked twice, with its passage in the store and with it taken out,
+so half of the questions have no answer there. The least score was chosen on other questions.}
+\label{tab:lookup}
+\end{table}
+
+\Cref{tab:lookup} shows what the rule buys and costs. Where the store has no answer it now says so for $89$ to $98\%$ of the questions, against
+none before, and of $101$ right answers with a source the quoted sentence holds the answer in $99$. The price is in reworded questions, where the encoder gives
+the right passage a low score and the rule refuses most of them. No single least score serves both kinds, and a better re-reader
+is being worked on, so these numbers are those of commit \texttt{de0e264} and not the last word. The site's questions were written by Claude and have not
+been checked by a person.
+
+%=============================================================================
 \section{The programs}\label{sec:programs}
 %=============================================================================
 
@@ -549,6 +641,10 @@ interfaces, and the Model Context Protocol \cite{mcp} standardizes it between
 programs; EleAi implements MCP's revisions from its own reading of the
 specification and checks itself against the official SDK.
 
+\paragraph{Citations.}
+Systems that answer from retrieved text usually ask the model to cite, or train it to, and then check samples of what it cites. $\kw{Lookup}$ checks
+every reply, for the part that a program can check, and leaves the rest to measurement.
+
 \paragraph{Speech.}
 Speech APIs differ more than chat APIs do. Gemini generates multi-speaker
 dialogue in one request, with styles given in words; OpenAI's speech
@@ -563,7 +659,7 @@ so that a program can plan its requests to fit \cite{eletts-paper}.
 %=============================================================================
 
 \begin{itemize}
-\item \textbf{No theorems yet.} The first to prove are that $\kw{AI.chat}$
+\item \textbf{Few theorems.} \Cref{thm:calls} bounds the calls of a lookup. The next to prove are that $\kw{AI.chat}$
   and $\kw{AI.gen}$ make at most their number of iterations of model calls,
   under any handler, and that $\kw{AI.forget}$ leaves the conversation as it
   was; both should follow from Ele's handler laws and those of $\Var$.
@@ -575,6 +671,8 @@ so that a program can plan its requests to fit \cite{eletts-paper}.
   live model is committed; Anthropic, OpenAI and a local model are next. An
   error that a provider reports inside a stream, rather than by its status, is
   not retried, and limiters and breakers are one per run, not one per provider.
+\item \textbf{Lookup.} One least score does not fit both plain and reworded questions, an answer is read from
+  one passage only, and the model cannot ask for a search itself.
 \item \textbf{Speech.} There is no speech to text yet: Gemini and OpenAI
   both transcribe, but OpenAI's transcription takes a multipart upload,
   which $\Http$ cannot send. Audio is read whole, not streamed. All three
@@ -589,7 +687,7 @@ so that a program can plan its requests to fit \cite{eletts-paper}.
 \paragraph{Code and checks.} The code is in the ettuge repository, under
 \texttt{src/main/lean/ele} (\texttt{EleAi/}), with Lean~4.36.0 and no
 Mathlib. CI builds the package, which runs every \texttt{\#guard}, and runs
-the command-line tools against fake servers. Links point to one commit.
+the command-line tools against fake servers. The links of \cref{sec:lookup} point to one commit and all others to another.
 
 \paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code,
 wrote the code, its tests and this draft, following a plan agreed with the
@@ -614,6 +712,10 @@ handlers, with fibers, channels and resource safety, and machine-checked laws.
 chunking.
 \newblock Draft, 2026.
 \newblock \url{https://vwulf.github.io/ettuge/FP/eletts-paper.pdf}.
+
+\bibitem{ettuge-search} lmproof-search.
+\newblock Finding the passage that answers a question. Software, with its measurements, 2026.
+\newblock \href{https://github.com/vwulf/ettuge/tree/de0e2648a974646089452445ddf5fa8b06f9591f/src/main/lean/lmproof-search}{\nolinkurl{github.com/vwulf/ettuge}, \texttt{src/main/lean/lmproof-search}}.
 
 \bibitem{kyo} F.~Brasil and contributors.
 \newblock Kyo: toolkit for Scala development.

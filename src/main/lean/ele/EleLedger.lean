@@ -32,6 +32,7 @@ import Ele.TraceSched
 import Ele.Var
 import Ele.Vectors
 import EleAi.Audio
+import EleAi.Lookup
 import EleRlm.Calls
 import EleRlm.Coverage
 import EleRlm.Plan
@@ -130,6 +131,12 @@ area "EleAi"
 claim "Model loops are bounded, answers are typed, streams are cut or retried as documented" tested
     step "ele-check.yml" "Streams that are cut (ele-ai ask --stream)"
     step "ele-check.yml" "Retries under injected 429s, through two providers"
+claim "Every citation of `Lookup.answer` is a passage that the search found, with a quote that stands in it" proved
+    EleAi.Lookup.Cite.isFound EleAi.Lookup.Cite.enough EleAi.Lookup.Cite.inText
+claim "`Lookup.answer` asks the model at most once, and once more if it may answer from memory" proved
+    EleAi.Lookup.answer_calls EleAi.Lookup.answer_nothing
+claim "The cited sentence supports the answer" open
+    "measured in lmproof-search on questions with known answers"
 claim "`AI.chat` makes at most its number of model calls" open
     "bounded by its fuel; no theorem states it yet"
 
@@ -209,6 +216,19 @@ result "Proposition 12.2" "Comments" proved Ele.Sse.feed_comment
 result "Theorem 14.2" "Normalizing never leaves the jail" proved Ele.Files.Path.normalize_safe
 result "Proposition 14.3" "Temporary files" proved
     Ele.Files.Place.beside_dir Ele.Files.Place.path_beside Ele.Files.tmpLabel_inj
+result "Proposition 17.1" "Files of records" proved
+    Ele.RandomAccess.Bytes.slice_splice Ele.RandomAccess.Bytes.slice_splice_apart Ele.RandomAccess.runMemory_write_read
+result "Theorem 17.2" "Caches" proved
+    Ele.Cache.find?_holds Ele.Cache.insert_holds Ele.Cache.insert_size Ele.Cache.insert_finds
+    Ele.Cache.evict_least Ele.Cache.run_get_hit
+result "Proposition 17.3" "Hints" proved Ele.Fetch.run_hint Ele.Ahead.push_size
+result "Theorem 18.1" "Batching" proved
+    Ele.Batching.fill_spec Ele.Batching.Filled.fits Ele.Batching.Reach.alone Ele.Batching.Reach.all_done
+result "Theorem 19.2" "Exact search" open
+    "proved in `Ele.Nearest` at the commit the paper links to, which is not merged yet (#463, #467)"
+result "Theorem 20.1" "What reaches the engine" proved
+    Ele.Pending.uses_le Ele.Sandbox.offline Ele.Sandbox.no_files Ele.Sandbox.read_only
+    Ele.Sandbox.Spec.options_known Ele.Sandbox.Spec.argv_split Ele.Sandbox.Bind.fields_render
 
 paper "eletts-paper"
 
