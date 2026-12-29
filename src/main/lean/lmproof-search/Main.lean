@@ -52,7 +52,7 @@ def askOne (dir : System.FilePath) (text : String) : IO Unit := do
   let some q := Store.ask (← loadEncoder) text | throw (.userError "no vector for the question")
   for h in store.reRead (← loadReader) 5 q do
     let p := store.passages[h.id]!
-    IO.println s!"{h.score.toNat / 1000000 - (-h.score).toNat / 1000000}  {p.page}\n{p.text}\n"
+    IO.println s!"{(Float.ofInt h.score / 1000000)}  {p.page}\n{p.text}\n"
 
 structure Item where
   id : String
