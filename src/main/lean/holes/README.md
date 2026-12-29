@@ -4,7 +4,7 @@ Lean says for certain whether a proof is right, so problems made from Lean code 
 be scored without a person or a second model. `holes` takes a Lean package that
 builds, cuts proofs or parts of proofs out of it, and judges what a solver puts back.
 It is step 1 of "Specialised models, with Lean as the training ground" in Roadmap 6,
-and the first task suite of Roadmap 4. It trains nothing and calls no model.
+and the first task suite of Roadmap 4. The package itself calls no model; a script beside it does, for the scores below.
 
 ```sh
 lake build                                   # here; the packages to cut must be built too
@@ -96,6 +96,56 @@ none: these theorems are about the packages' own definitions, which it does not 
 `probe` tries the list in turn as one answer, which is how the table was made; `tactics`
 then tries each tactic alone wherever the probe stopped early. All of it took about an
 hour and a half on 4 cores, most of it on a few very long proofs in `ele`.
+
+## Open models, before any training
+
+Eleven open models, each asked four times about the same 240 held-out problems: 60 a
+level, no two of a level from one theorem. The first answer is the model's most likely
+one, the other three are sampled at temperature 0.7. The table counts problems solved
+by any of the four, and in brackets by the first alone.
+
+| Model | Level 1, of 60 | Level 2, of 60 | Level 3, of 60 | Level 4, of 60 | Levels 2 to 4, of 180 |
+|---|---|---|---|---|---|
+| SmolLM2 135M | 19 | 5 | 1 | 1 | 7 (6) |
+| SmolLM2 360M | 17 | 3 | 2 | 2 | 7 (5) |
+| Qwen3.5 0.8B | 23 | 5 | 2 | 3 | 10 (8) |
+| Qwen2.5-Coder 1.5B | 25 | 6 | 3 | 4 | 13 (10) |
+| SmolLM2 1.7B | 19 | 5 | 2 | 4 | 11 (9) |
+| Kimina-Prover 1.7B | 26 | 7 | 2 | 4 | 13 (8) |
+| Qwen3.5 2B | 29 | 6 | 2 | 2 | 10 (6) |
+| **Qwen3.5 4B** | 39 | 8 | 4 | 7 | **19 (13)** |
+| Qwen2.5-Coder 7B | 36 | 12 | 5 | 6 | 23 (14) |
+| Qwen3.5 9B | 34 | 8 | 7 | 6 | 21 (14) |
+| DeepSeek-Prover-V2 7B, on 180 of the 240 | 34 of 45 | 7 of 45 | 1 of 45 | 7 of 45 | 15 of 135 (7) |
+
+- **The fixed list is still the better solver overall.** It closes all of level 1 and
+  none of the rest, by definition. Weighted to the whole held-out set, that is 46% of
+  the problems. The models alone reach 15% to 40%. The list with a model behind it
+  reaches 48% to 53%.
+- **The step up is between 2B and 4B.** On levels 2 to 4, Qwen3.5 4B solves nine
+  problems that the 2B misses, and misses none that it solves. The 4B, 7B and 9B can't be told
+  apart: each of the larger two solves some that the 4B misses, and the reverse.
+- **Training on Lean shows mostly on level 1.** On the 180 problems DeepSeek-Prover
+  answered, it solves 34 of 45 there against 29 for Qwen3.5 4B, and 15 of 135 above it
+  against 14.
+- **Small models mostly copy.** For the two smallest, 4 of the 7 problems solved above
+  level 1 have an answer that stands word for word in the text just above the hole.
+  For the 4B it is 5 of 19, and for the 7B coder 4 of 23.
+- Together the models solve 43 of the 180. The other 137 no model solved.
+
+What this does not show. One sample of 180 gives counts a few problems either way. The
+two provers are used here as plain text completers, not in the chat format with long
+reasoning they were trained for, so they are likely undersold. DeepSeek's last quarter
+is missing because its machine was shut down twice, and we don't know why.
+
+`scripts/complete.py` asks a llama.cpp server, showing the model the last 1,500
+characters of the file before the theorem, the goal, and the proof up to the hole. The
+answer is cut off where the layout says the hole ends; the 240 original proofs put
+through the same step are all accepted. Showing the goal was chosen on training
+problems, where it barely mattered (5 of 60 against 4). Models up to 4B run at 8 bits,
+larger ones at 4. The workflow `holes-models.yml` holds the exact files, and is started
+by hand. Every answer and its verdict is in
+[`data/baselines.jsonl.gz`](data).
 
 ## Limits
 
