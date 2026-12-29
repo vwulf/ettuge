@@ -8,9 +8,9 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 83 |
-| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 44 |
-| **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 86 |
+| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 45 |
+| **trusted** | assumed: Lean cannot see it, and no test is about it alone | 5 |
 | **open** | not known to hold, or not stated yet | 13 |
 
 Where numbers appear, most proofs are about exact arithmetic, and that `Float` comes close is tested, never proved. A few hold on `Float` bit for bit, because the two programs they compare do the same operations in the same order. Their claims say so.
@@ -63,6 +63,16 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | The line decoder in use is the one whose laws are proved | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
 | `Http` over TLS and real networks | open | the checks use plain HTTP to a server on the same machine |
 | libcurl, and the C bindings to it and to the system's file calls, are correct | trusted | C code; the tests exercise it |
+
+## Ele, containers
+
+| Claim | Mark | By |
+|---|---|---|
+| A program performs no operation that its effect row does not allow | proved | [`uses_le`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Perms.lean), [`uses_offline`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Perms.lean), [`uses_no_files`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Perms.lean) |
+| Without the network in the row, a container is told to have none; without files, to show none | proved | [`offline`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Sandbox.lean), [`no_files`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Sandbox.lean), [`read_only`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Sandbox.lean), [`offline`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Sealed.lean), [`no_files`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Sealed.lean) |
+| Nothing that a job says becomes an option of the container engine | proved | [`options_known`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Sandbox.lean), [`argv_split`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Sandbox.lean), [`fields_render`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Sandbox.lean) |
+| Code in a container does not get out of it, under Docker's own runtime and gVisor's | tested | [Code that tries to leave its container](https://github.com/vwulf/ettuge/blob/master/.github/workflows/ele-check.yml), [The same under gVisor](https://github.com/vwulf/ettuge/blob/master/.github/workflows/ele-check.yml) |
+| Docker and gVisor do what their options say | trusted | the tests try it, on the attempts we thought of |
 
 ## EleAi
 
