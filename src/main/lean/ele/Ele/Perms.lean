@@ -1,4 +1,5 @@
 import Ele.Files
+import Ele.RandomAccess
 import Ele.Http
 import Ele.Env
 import Ele.Var
@@ -25,7 +26,7 @@ files.
 
 An effect with no `Needs` instance does not compile here, rather than counting
 as harmless. `Sys` has none on purpose: it runs any `IO` action, so its type
-says nothing.
+says nothing. Nor has `Fetch`, whose values may come from anywhere.
 
 This speaks of the operations in the program. The handlers that perform them
 are ordinary `IO` and could do anything, which is why `Ele.Sandbox` and
@@ -168,6 +169,13 @@ instance : Needs Files where
     | .write .. | .remove _ | .mkdirs _ => { files := .write }
   within o := by cases o <;> first | exact Perms.le_refl _ | exact Perms.read_le_write
 
+instance : Needs RandomAccess where
+  perms := { files := .write }
+  opPerms
+    | .read .. | .size => { files := .read }
+    | .write .. | .truncate _ | .sync => { files := .write }
+  within o := by cases o <;> first | exact Perms.le_refl _ | exact Perms.read_le_write
+
 /-- A scope's finalizers are programs in a row of their own. -/
 instance {fs : List Sig} [r : RowNeeds fs] : Needs (Scope fs) :=
   ⟨r.perms, fun _ => r.perms, fun _ => Perms.le_refl _⟩
@@ -208,6 +216,7 @@ abbrev permsOf (es : List Sig) [r : RowNeeds es] : Perms := r.perms
 #guard permsOf [Clock, Console, Abort String] == {}
 #guard permsOf [Clock, Http, Var Nat] == { net := true }
 #guard permsOf [Files, Abort FilesError] == { files := .write }
+#guard permsOf [RandomAccess, Clock] == { files := .write }
 #guard permsOf [Scope [Http], Files] == { net := true, files := .write }
 
 end Ele
