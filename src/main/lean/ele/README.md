@@ -453,6 +453,16 @@ change.
 seeds in one process, which must not grow in open files, threads or memory,
 beside `ele-rlm` under injected faults with a new seed each time.
 
+## Worker processes (`Ele.Workers`)
+
+Some work can't be stopped from inside: a proof search that never returns, or
+code that may crash. `Workers.run` starts it as a process, writes its input,
+passes on each line it prints, and kills it with its children if it stays silent
+past a limit. It says whether the worker finished, was killed or crashed.
+`Workers.inParallel` runs a list of such jobs a few at a time. Both are plain
+`IO`, tested in `WorkersExamples.lean` and not modelled. [`holes`](../holes)
+judges proofs with them.
+
 ## Meters, budgets and breakers
 
 `Ele.Meter` has the two limits model APIs impose. A `Semaphore` is a channel
@@ -554,6 +564,44 @@ them), `best_unique` (no other list is right, so a faster index must return this
 and `decode_encode` (what is stored is what is read). The one rounding is when a vector
 goes in, to 16 bits a number. One question takes about 2 ms for 1,000 rows of 384 and
 120 ms for 50,000, on one core of a cloud machine.
+
+## Serving many texts from one memory
+
+A language model that writes for many people at once keeps some memory for each text. Three
+modules decide who gets it. They know nothing of models: a model is anything that can read
+the next tokens of several texts in one pass, and copy a block.
+
+| Module | What it does |
+|---|---|
+| `Ele.Prefix` | finds the stored blocks that a text begins with. How is an argument: whole blocks by their hash (`Rule.blocks`), or as far as the tokens agree (`Rule.tree`), or not at all (`Rule.off`) |
+| `Ele.Blocks` | a fixed number of blocks. It counts who uses which, keeps those that a later text may want, and gives up the one unused for longest when it needs room |
+| `Ele.Batching` | who runs. Requests join and leave at every step, long prompts are read in pieces beside the texts being written, a block is copied before it is written to if somebody else has it, and when no block is left the text that joined last is paused, to be read again later |
+
+```lean
+let cfg : Batching.Config τ L := { blocks := 256, slots := 8, chunk := 128, rule := .tree, order := .longestKnown }
+let st ← submit cfg (.start cfg memory) { prompt, limit := 64, pick := fun _ answer => best answer }
+let st := step cfg model st        -- one pass; requests may be submitted between steps
+```
+
+The state is plain data and `step` is a function, so a program can keep it in a `Var`, and the
+proofs are about the code that runs.
+
+**Proved**, for every model that satisfies `Model.Lawful`, every lookup and every order, whatever
+requests come and when (`Ele.BatchingLaws`):
+
+* **Each request gets what it would get alone** (`Reach.alone`), also if it was paused.
+* **Every request is finished** (`Reach.all_done`), after at most as many steps as there
+  are tokens to read, and exactly once.
+* **No block is freed or written to while another text uses it.** This is what the first rests on:
+  no block in use is ever free (`Reach.good`), and a block that a pass writes to is in one
+  table, once, and not in the index (`fill_spec`, `Filled.fits`).
+
+`Ele.BatchingExamples` runs all of it as it compiles, with a model whose memory is the tokens
+themselves. [`lmproof-kv`](../lmproof-kv) runs a real model on it.
+
+Two things to know. With `Order.longestKnown` a request with an unusual beginning can wait
+behind others for as long as those keep coming; it is finished once they stop. And a request that
+could not be finished even alone in the memory is refused when it is submitted.
 
 ## Running for real
 
@@ -1181,6 +1229,8 @@ that the four leaves were in flight at once.
 | Vectors | `dot_exact`, `nearest_best`: the rows returned have the largest exact dot products; `at_pushRow`: a new row is read back and the others stay; `decode_encode`: the file gives the table back |
 | Lookup | `Cite`: a citation's passage was found, scored enough, shares half of the answer's new words, and holds the quote; `flatten_sentences`; `answer_calls`: at most one model call, two with `memory`; `answer_nothing` |
 | Ahead | `push_size`: at most `cap` results are kept; `Fetch.run_hint`: a hint changes nothing |
+| Prefix, Blocks | `find_spec`, `add_spec`: if every block put in is right for its text, so is every block found, and no hash is trusted; `Owns`: a block in use is never free, each is counted as often as it is used, and with nothing in use all can be had (`Owns.idle_le`) |
+| Batching | `Reach.alone`: each request gets what it would get alone; `Reach.all_done`: all are finished, once each; `fill_spec`: a block written to is in one table only |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap

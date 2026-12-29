@@ -19,12 +19,16 @@ import Ele.Live
 import Ele.Files
 import Ele.RandomAccess
 import Ele.Cache
+import Ele.Prefix
+import Ele.Blocks
+import Ele.BatchingLaws
 import Ele.Ahead
 import Ele.Nearest
 import Ele.Vectors
 import Ele.Keywords
 import Ele.Config
 import Ele.Meter
+import Ele.Workers
 import Ele.Timeout
 import Ele.TraceLaws
 import Ele.TraceSched
@@ -45,7 +49,9 @@ import Ele.Sse
 import Ele.HttpStream
 import Ele.Examples
 import Ele.RuntimeExamples
+import Ele.WorkersExamples
 import Ele.TimeExamples
 import Ele.FilesExamples
 import Ele.ConfigExamples
 import Ele.StorageExamples
+import Ele.BatchingExamples

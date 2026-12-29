@@ -2,8 +2,10 @@ import Ledger
 import LMProofKv.Bound
 import LMProofKv.Exact
 import LMProofKv.Latent
+import LMProofKv.PagedExact
 import LMProofKv.Rounded
 import LMProofKv.Same
+import LMProofKv.SpeculativeSampling
 
 /-! The claims of this package in the stack's ledger, checked as it builds:
 [`../ledger`](../ledger). -/
@@ -27,6 +29,21 @@ claim "Any two lawful stores, and any distance for fetching ahead, give the same
     LMProofKv.Net.prefill_same LMProofKv.choice_same LMProofKv.exactTop_same
 claim "A pool of any size, with any rule for what to keep, changes no answer and keeps its size" proved
     LMProofKv.pooled_lawful LMProofKv.Net.prefill_pooled LMProofKv.pooled_size
+claim "One pass over many tokens, of one text or several, gives the logits and the caches of one token at a time, bit for bit" proved
+    LMProofKv.Batch.forward_exact
+claim "Speculative decoding, checking all of a round's guesses in one pass, writes the tokens of greedy decoding, whatever makes the guesses" proved
+    LMProofKv.Batch.generate_eq
+claim "After every round of speculative decoding, the large model's cache and the drafting model's are those of one token at a time" proved
+    LMProofKv.Batch.caches_right
+claim "A model that drafts for itself has every guess accepted" proved LMProofKv.Batch.same_model_accepts
+claim "With sampling, every output of speculative decoding is exactly as likely as when the model draws one token at a time, given equally likely draws" proved
+    LMProofKv.Batch.sample_mean
+claim "Whatever is drawn, both caches are right after every round, and a model that drafts for itself has every guess kept" proved
+    LMProofKv.Batch.sample_caches LMProofKv.Batch.sample_accepts
+claim "Attention over blocks that texts share gives the logits of one token at a time, bit for bit" proved
+    LMProofKv.Paged.pass_exact LMProofKv.Paged.model_lawful
+claim "Many requests served from one bounded memory: each gets, token for token, what greedy decoding writes for it alone, whatever it shares and however often it was paused, and all are finished" proved
+    LMProofKv.Paged.engine_exact LMProofKv.Paged.engine_done
 claim "The bound holds and the search is right on `Float`" tested exe "lmproof-kv/lmproof-kv-check"
 claim "The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk" tested
     exe "lmproof-kv/lmproof-kv-check"
@@ -34,7 +51,11 @@ claim "Latent attention on disk: every block, pickers, a pool, reading ahead, an
     exe "lmproof-kv/lmproof-kv-check"
 claim "The checksum, the conversion of numbers, the decoder's inner loops and the index of rounded keys in C equal their Lean definitions" tested
     exe "lmproof-kv/lmproof-kv-check"
-claim "One pass over many tokens, of one text or several and cut anywhere, gives the logits of one token at a time bit for bit" tested
+claim "The compiled code, its C included, does the same for texts cut anywhere, and so does speculative decoding with good, bad and absurd guesses" tested
+    exe "lmproof-kv/lmproof-kv-check"
+claim "The compiled engine, its C included, does the same for every lookup and order, blocks and memories of several sizes, and requests that come meanwhile" tested
+    exe "lmproof-kv/lmproof-kv-check"
+claim "The compiled code of speculative sampling gives the exact probabilities, counted out for tiny models, and its generator's numbers pass a chi-square test" tested
     exe "lmproof-kv/lmproof-kv-check"
 claim "A text whose cache is handed to another process as bytes goes on as if it had never moved, bit for bit" tested
     exe "lmproof-kv/lmproof-kv-check"

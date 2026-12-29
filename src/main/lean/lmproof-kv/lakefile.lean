@@ -68,6 +68,17 @@ with the prompt read whole or in chunks (needs SmolLM2). -/
 lean_exe «lmproof-kv-serve» where
   root := `Serve
 
+/-- SmolLM2-360M writes with guesses from SmolLM2-135M, checked several in a pass
+(needs both). -/
+@[default_target]
+lean_exe «lmproof-kv-speculate» where
+  root := `Speculate
+
+/-- Several requests at once in one bounded memory, with shared beginnings (needs SmolLM2). -/
+@[default_target]
+lean_exe «lmproof-kv-engine» where
+  root := `Engine
+
 /-- This package's claims, each with its proof or its test. The commands come from
 lmproof's `Ledger` library. -/
 @[default_target]

@@ -2,6 +2,7 @@ import Ledger
 import Ele.Abort
 import Ele.Ahead
 import Ele.Async
+import Ele.BatchingLaws
 import Ele.Cache
 import Ele.Chan
 import Ele.Clock
@@ -90,6 +91,13 @@ claim "A value just put in a cache is there, and the one dropped for it was the 
     Ele.Cache.insert_finds Ele.Cache.evict_least Ele.Cache.insert_synced Ele.Cache.find?_synced Ele.Cache.erase_synced
 claim "A hint to fetch ahead changes no result, and no more results are kept than allowed" proved
     Ele.Fetch.run_hint Ele.Ahead.push_size Ele.Ahead.take_size
+claim "Every block that a text's beginning is found in is right for that text, whichever way it is looked up, and no hash is trusted" proved
+    Ele.Prefix.find_spec Ele.Prefix.add_spec
+claim "Many texts written at once in one bounded memory: each gets what it would get alone, whatever the lookup and the order, also after a pause" proved
+    Ele.Batching.Reach.alone
+claim "All of them are finished, once each, within a number of steps known beforehand" proved Ele.Batching.Reach.all_done
+claim "No block in use is free, and a block that a pass writes to is in one text's table only" proved
+    Ele.Batching.Reach.good Ele.Batching.fill_spec
 claim "Threads that work ahead at once get the right values and do no piece of work twice" tested exe "ele-props/ele-props"
 claim "The search for the nearest returns the k best of all, best first, and there is no other right answer" proved
     Ele.Nearest.search_best Ele.Nearest.search_complete Ele.Nearest.best_unique Ele.Keywords.search_best
