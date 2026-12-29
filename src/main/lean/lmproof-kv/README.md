@@ -270,12 +270,68 @@ It also holds when the picker is used for the whole text, not only for the quest
 | boxes: best 8 by middle | 16 | 7 | 13% |
 | boxes: best two by bound and by middle | 8 | 2 | 6% |
 
-What this does not show: one small model, made-up facts, four overlapping stretches of
+What this does not show: one model (larger ones follow), made-up facts, four overlapping stretches of
 the same two essays, and differences of a few facts are within chance. The reworded
 questions are hard for this model even with its full cache. The 4-bit rows are the
 store's own index (`LMProofKv.Rounded`); 1 and 2 bits are simulated with rounded floats
 in `Recall.lean`. It saves reads, not arithmetic, since every query is still compared with
 every rounded key.
+
+### Larger models
+
+`scripts/recall.py` is the same test in PyTorch with 32-bit floats, for models that do not
+fit in memory as Lean's 64-bit ones. It takes its texts and questions from
+`lmproof-kv-recall SEED text=FILE`. It is also a check on the Lean side: for SmolLM2-135M,
+with nine pickers and all four texts, the two find the same number of facts. In every
+other respect the setting is the one above: 32 facts, about 4,000 tokens, the full cache
+for the text and the picker for the question. Each cell has the facts found when asked in
+the same words, those found when asked reworded, and the share of blocks loaded:
+
+| Picker | 135M (9 heads) | 360M (15 heads) | 1.7B (32 heads) |
+|---|---|---|---|
+| the full cache | 32, 11 | 32, 19 | 32, 23 |
+| ends alone | 1, 1 (1%) | 1, 2 (1%) | 2, 0 (1%) |
+| boxes: best two by bound and by middle | 10, 3 (6%) | 14, 4 (7%) | 20, 14 (13%) |
+| boxes: best 8 by middle | 16, 7 (13%) | 26, 11 (16%) | 27, 18 (27%) |
+| boxes: best 16 by middle | 24, 9 (23%) | 31, 12 (29%) | 32, 25 (45%) |
+| exact keys, best 2 | 32, 12 (4%) | 27, 8 (4%) | 32, 17 (7%) |
+| 4-bit keys, best 1 | 28, 9 (2%) | 15, 4 (2%) | 31, 15 (3%) |
+| 4-bit keys, best 2 (`topRow 2`) | 32, 11 (4%) | 27, 9 (5%) | 32, 17 (8%) |
+| 4-bit keys, best 4 | 32, 11 (7%) | 31, 12 (9%) | 32, 21 (15%) |
+| 4-bit keys, best 8 | 32, 11 (13%) | 32, 14 (18%) | 32, 22 (29%) |
+
+**4 bits are still enough.** They find as many facts as exact keys do, within two, on all
+three models.
+
+**Two blocks a head are not always.** The 360M model misses 5 of 32 with them, and needs
+four to eight. The larger models answer more of the reworded questions, so those now show
+a loss too: with two blocks a head, 17 where the full cache has 23.
+
+**Boxes need several times the reading for the same facts**, and catch up once they may
+load a third to a half of the blocks.
+
+**More heads load more.** The heads of a layer choose different blocks, and a block has the
+rows of all heads. So the 1.7B model loads 8% where the small one loads 4%.
+
+**Loading each head's rows apart does not help.** With `+apart` the script stores a block in
+one part per key head, and a head sees only the parts that it, or a query head that shares
+its keys, picked. The share loaded falls, but so do the facts found (4-bit keys):
+
+| Blocks a head | 135M, whole | 135M, apart | 360M, whole | 360M, apart | 1.7B, whole | 1.7B, apart |
+|---|---|---|---|---|---|---|
+| 1 | 28, 9 (2.0%) | 27, 9 (1.6%) | 15, 4 (2.4%) | 12, 3 (1.5%) | 31, 15 (2.7%) | 21, 5 (1.3%) |
+| 2 | 32, 11 (3.9%) | 30, 10 (2.3%) | 27, 9 (4.7%) | 22, 5 (2.2%) | 32, 17 (7.6%) | 24, 9 (1.6%) |
+| 4 | 32, 11 (7.3%) | 32, 11 (3.8%) | 31, 12 (8.7%) | 26, 7 (3.6%) | 32, 21 (15.1%) | 27, 10 (2.4%) |
+| 8 | 32, 11 (13.3%) | 32, 11 (6.7%) | 32, 14 (17.8%) | 29, 10 (6.5%) | 32, 22 (29.1%) | 32, 11 (3.8%) |
+| 16 | | 32, 11 (12.2%) | | 32, 13 (12.3%) | | 32, 15 (6.9%) |
+
+For the same share loaded, whole blocks find about as many facts, and more of the reworded
+ones on the 1.7B model: 15 from 2.7%, where parts need 6.9%. So the blocks that other heads
+picked are of use to a head. Parts would also be many more and smaller reads. The store
+keeps whole blocks.
+
+These are base models of one family. `stream=`, the picker used for the whole text, was
+not run on the two larger ones. Revisions: 360M `f8027fd0eaee`, 1.7B `effd688a1292`.
 
 ## Not done
 
