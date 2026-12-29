@@ -1,3 +1,4 @@
+import LMProofKv.Batch
 import LMProofKv.Bound
 import LMProofKv.Disk
 import LMProofKv.Exact

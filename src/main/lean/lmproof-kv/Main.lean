@@ -22,7 +22,9 @@ import LMProof.HfTokenizer
    against their Lean definitions.
 6. **A pool and reading ahead**, over sizes and rules, give the same logits bit for
    bit, and stay within their bounds. A damaged block that was read ahead fails.
-7. **A trained LastKV model**, with several pickers.
+7. **Many tokens at once** (`LMProofKv.Batch`): three texts, cut into pieces at random and
+   mixed in the same passes, give the logits of one token at a time bit for bit.
+8. **A trained LastKV model**, with several pickers.
 
 `--smol PICKER [tokens] [block] [trace]` runs SmolLM2-135M (`../lmproof/scripts/fetch-smollm2.sh`)
 over a page of text with one picker and prints its loss, what it read, and its most
@@ -346,8 +348,43 @@ def main (args : List String) : IO UInt32 := do
     if !sameArr (Fast.attendRow nh nkv hd len q K V) (LMProof.Decode.attendRow nh nkv hd len q K V) then sameMath := false
     if !sameArr (Fast.appendRow x w) (LMProof.Decode.appendRow x w) then sameMath := false
     if !sameArr (Fast.appendRow (Fast.appendRow .empty q) V) (LMProof.Decode.appendRow q V) then sameMath := false
+    -- The loops over panels, against the same functions.
+    if o * i > 0 && short == 0 then
+      let P := Batch.packRows i 0 o .empty w
+      if !sameArr (Batch.unpack i o P) w then sameMath := false
+      if !sameArr (Batch.matPacked n o i x P) (LMProof.Model.matNT n o i x w) then sameMath := false
+      let (some', rest) := (o / 3, o - o / 3)
+      let P' := Batch.packRows i some' rest (Batch.packRows i 0 some' .empty w) (Batch.cut w (some' * i) (o * i))
+      if !sameArr P' P then sameMath := false
+    if !sameArr (Batch.cut w 2 9) (slice w 2 9) then sameMath := false
   IO.println s!"the decoder's inner loops in C equal lmproof's functions bit for bit: {sameMath}"
   if !sameMath then failures := failures + 1
+  -- Many tokens at once: texts cut at random, and mixed in one pass.
+  for (name, c) in configs ++ [("GQA 6/3 wide", { vocab := 29, dModel := 20, nLayers := 2, nHeads := 6, nKv := 3, headDim := 34, ffn := 50 })] do
+    let mut same := true
+    let mut passes := 0
+    for seed in [0:6] do
+      let ps := params c seed
+      let m := Batch.Weights.of c ps
+      let texts := #[randTokens seed 40 c.vocab (salt := 3), randTokens seed 23 c.vocab (salt := 4), randTokens seed 9 c.vocab (salt := 5)]
+      let want := texts.map fun ids => (LMProof.Decode.prefill c ps ids).1
+      let mut caches := texts.map fun _ => Batch.Cache.empty c
+      while (caches.zip texts).any fun (s, ids) => s.len < ids.size do
+        let mut parts := #[]
+        for t in [0:texts.size] do
+          let (u, r') := r.next; r := r'
+          let (now, left) := (caches[t]!.len, texts[t]!.size - caches[t]!.len)
+          let size := min left (u % 14).toNat
+          if size > 0 then
+            parts := parts.push { text := t, tokens := texts[t]!.extract now (now + size), logits := u / 14 % 4 != 0 }
+        if parts.isEmpty then continue
+        let (ls, cs) := Batch.forward c m caches parts
+        caches := cs; passes := passes + 1
+        for (p, l) in parts.zip ls do
+          let last := caches[p.text]!.len - 1
+          if !(if p.logits then sameArr l want[p.text]![last]! else l.size == 0) then same := false
+    IO.println s!"many tokens at once, {name}: {passes} passes over pieces of three texts equal one token at a time bit for bit: {same}"
+    if !same then failures := failures + 1
   -- The index of rounded keys, as C and as it is defined, and how far off it is.
   let mut sameIndex := true
   let mut off := 0.0

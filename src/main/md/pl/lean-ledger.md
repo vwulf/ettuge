@@ -9,7 +9,7 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 | Mark | It means | Claims |
 |---|---|---|
 | **proved** | a theorem that Lean checks, about the definitions in the code | 54 |
-| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 31 |
+| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 32 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 4 |
 | **open** | not known to hold, or not stated yet | 7 |
 
@@ -189,6 +189,7 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | The bound holds and the search is right on `Float` | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | The checksum, the conversion of numbers, the decoder's inner loops and the index of rounded keys in C equal their Lean definitions | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
+| One pass over many tokens, of one text or several and cut anywhere, gives the logits of one token at a time bit for bit | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | Speed with a GPU, and recall in other models and beyond 4,000 tokens | open | reads were timed with a wait in place of the model, and recall was measured on SmolLM2 of up to 1.7B parameters, with made-up facts |
 
 ## The papers
