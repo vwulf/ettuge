@@ -85,6 +85,17 @@ LEAN_EXPORT lean_obj_res lmproof_kv_cut(b_lean_obj_arg x_, b_lean_obj_arg i_, b_
   return out;
 }
 
+/* The first n numbers, in the same memory if nobody else has it. */
+LEAN_EXPORT lean_obj_res lmproof_kv_shrink(lean_obj_arg x, b_lean_obj_arg n_) {
+  size_t n = lean_usize_of_nat(n_);
+  if (n >= lean_sarray_size(x)) return x;
+  if (lean_is_exclusive(x)) { lean_sarray_set_size(x, n); return x; }
+  lean_object *out = floats(n);
+  memcpy(lean_float_array_cptr(out), lean_float_array_cptr(x), n * sizeof(double));
+  lean_dec_ref(x);
+  return out;
+}
+
 /* R rows of x (each k long) with one panel, and its first `some` sums into y. */
 static inline __attribute__((always_inline)) void mat_block(size_t R, size_t k, const double *a, const double *b,
                                                             double *y, size_t o, size_t some) {

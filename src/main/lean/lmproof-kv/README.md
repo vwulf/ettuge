@@ -93,6 +93,10 @@ Core Lean, no axioms beyond its three.
 * **Where the blocks come from changes no answer** (`Net.prefill_same`): two lawful stores,
   the same `Choice` or `exactTop`, and any two values of `ahead` give the same logits
   and the same state, bit for bit.
+* **One pass over many tokens is one token at a time** (`Batch.forward_exact`), for texts
+  mixed in any way, bit for bit; and speculative decoding on top of it is greedy decoding
+  (`Batch.generate_eq`, [below](#guessing-ahead-speculative-decoding)), or with sampling gives
+  every output the same probability (`Batch.sample_mean`).
 * **A pool over a lawful store is a lawful store** (`pooled_lawful`), whatever its size
   and its rule for what to keep. So all of the above holds with a pool. It never has
   more than `cap` blocks (`pooled_size`).
@@ -110,7 +114,7 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 
 ## What is tested
 
-`lake exe lmproof-kv-check` (13 s; the last row needs `../lmproof/scripts/fetch-tinydeepseek.sh`, 20 MB):
+`lake exe lmproof-kv-check` (27 s; the last row needs `../lmproof/scripts/fetch-tinydeepseek.sh`, 20 MB):
 
 | Check | Result |
 |---|---|
@@ -123,6 +127,9 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 | a damaged block that was read ahead | the read that asks for it fails |
 | the checksum, the conversion of numbers and the decoder's inner loops, which run as C | equal their Lean definitions, bit for bit |
 | three texts cut into pieces at random, several in one pass, on 4 models | the logits of one token at a time, bit for bit |
+| speculative decoding on 4 models, with drafting models good and bad, `lookup` and nonsense, 0 to 9 guesses a round: 640 runs | the tokens of greedy decoding; both caches as one token at a time leaves them, bit for bit |
+| speculative decoding with sampling, all draws of six tiny models counted out: 36 cases | every output has exactly the probability it has when the model draws alone |
+| the same with the real weights and the generator, 2 × 20,000 runs | the counts fit the exact probabilities (chi-square) |
 | a cache handed over as bytes, in pieces of 1, 7 and 64 rows | equal, and so are the logits after it, bit for bit |
 | finding the `n` largest in one pass | the same as sorting, also among equals |
 | rounding the keys and scoring them, which run as C, also with NaNs, infinities and too few bytes | equal their Lean definitions, bit for bit; no entry off by more than half a step |
@@ -474,6 +481,131 @@ What this does not show:
   within that.
 * **The link is a pipe with a speed limit**: no delay of its own, no other traffic, no loss.
 
+## Guessing ahead: speculative decoding
+
+A pass over one token mostly waits for memory, so a pass over five costs much less than five
+passes. Speculative decoding uses that. Something cheap guesses the next few tokens, and the
+large model checks all of them in one pass. It keeps the guesses up to the first that is not
+its own choice, and writes its own choice there.
+
+```lean
+let M := onePass c weights                       -- the large model
+let M' := onePass c' weights'                    -- a small one that guesses
+write M argmax (drafted M' argmax) (Cache.empty c) (M'.add (Cache.empty c')) 4 prompt 64
+write M argmax (lookup 2) (Cache.empty c) (fun _ => ()) 4 prompt 64    -- no second model
+```
+
+The large model, what guesses (`Drafter`) and the number of guesses are arguments.
+`drafted` guesses with a second model. `lookup m` finds the last place where the text's final
+`m` tokens stood before, and copies what came after them. The loop is
+`LMProof.Speculative`, for any model; `LMProofKv.Speculative` runs it on `Batch.forward`.
+
+**Proved**, about the code that runs, for any weights and any drafter:
+
+* The tokens are those of `LMProof.Decode.generate`, greedy, also with stop tokens
+  (`generate_eq`). It rests on `forward_exact`: one pass over many tokens, of one text or
+  several, gives the logits and the caches of one token at a time, bit for bit.
+* After every round both models' caches are the ones that reading the text so far, without its
+  last token, would leave (`caches_right`).
+* A model that drafts for itself has every guess accepted (`same_model_accepts`).
+
+**Why the caches need a theorem of their own.** The author of
+[the post this follows](https://xuewyang.github.io/posts/kv/) first forgot that the
+drafting model never reads its own last guess, so that its cache was one token short whenever
+all guesses were right. The output stayed right, because the large model corrects everything.
+`lmproof-kv-check` makes that mistake on purpose: four small models that draft for themselves
+still write the right tokens, but only 825 of their 1,698 guesses are right, not all of them.
+
+`lmproof-kv-speculate` measures it: SmolLM2-360M writes 64 tokens after each of three prompts,
+on one core of the cloud machine. `story` is the start of a tale, `code` a Python file to go on
+with, and `edit` a list to be repeated. Times are ms a token without reading the prompt, from
+two runs. Each way wrote the same tokens as writing one at a time.
+
+| Text | Guesses from | At most | Passes of the large model | Guesses right | ms a token | Speedup |
+|---|---|---|---|---|---|---|
+| story | nothing | 0 | 64 | | 197, 212 | 1 |
+| | SmolLM2-135M | 2 | 33 | 31 of 66 | 224, 225 | 0.88, 0.94 |
+| | SmolLM2-135M | 4 | 29 | 35 of 114 | 263, 268 | 0.75, 0.79 |
+| | `lookup 2` | 4 | 64 | 0 of 4 | 196, 191 | 1.01, 1.11 |
+| code | nothing | 0 | 64 | | 195, 203 | 1 |
+| | SmolLM2-135M | 2 | 23 | 41 of 44 | 171, 169 | 1.14, 1.20 |
+| | SmolLM2-135M | 4 | 15 | 49 of 58 | 178, 152 | 1.10, 1.34 |
+| | `lookup 2` | 4 | 29 | 35 of 63 | 122, 112 | 1.60, 1.81 |
+| edit | nothing | 0 | 64 | | 204, 187 | 1 |
+| | SmolLM2-135M | 2 | 22 | 42 of 44 | 165, 148 | 1.24, 1.26 |
+| | SmolLM2-135M | 4 | 14 | 50 of 53 | 142, 143 | 1.44, 1.31 |
+| | `lookup 2` | 4 | 14 | 50 of 55 | 67, 66 | 3.05, 2.85 |
+
+Differences of about a tenth are noise: on `story`, `lookup` guessed almost nothing and still
+came out 1 to 11% faster.
+
+* **The second model hardly pays here.** One of its passes costs about 0.4 of the large
+  model's, so nearly every guess has to be right. On code and on the list they were, and it
+  gained up to 1.4 times. On the tale half or fewer were, and writing got slower.
+* **Copying from the text costs nothing**, so it does not lose when it finds nothing, and
+  gains up to 3 times when the text repeats itself.
+* **More guesses are not better.** Six at a time (one run, not in the table) was slower
+  than four wherever there was something to guess, except for one that was level. The C code
+  takes six rows at once, so a seventh token (six guesses and the last token) also makes the
+  pass itself jump, from about 300 to about 430 ms.
+
+What this does not show: one text at a time, three short prompts. When many
+texts share a pass, it is no longer memory that it waits for, and the gain shrinks. A drafting
+model that is a far smaller part of the large one, as is usual, would cost less.
+
+### With sampling
+
+When tokens are drawn at random, a guess cannot be compared with *the* right token. Instead,
+let `p` be the large model's probability of the guessed token and `q` the one it was guessed
+with. The guess is kept with probability `min(1, p/q)`. If it is refused, the token is
+drawn from what the large model gives more of than the guesser did.
+
+```lean
+let w := weights { temperature := 0.7, topP := 0.9 }
+(write M w (drafted M' w) (Cache.empty c) (M'.add (Cache.empty c')) 4 prompt 64).run ⟨seed⟩
+(write M w (certain 4 (lookup 2)) (Cache.empty c) (fun _ => (none, ())) 4 prompt 64).run ⟨seed⟩
+```
+
+**Proved**, about the code that runs, for any weights and any drafter
+(`LMProof.SpeculativeSampling`, `LMProofKv.SpeculativeSampling`):
+
+* **Every output is exactly as likely as when the model draws one token at a time**
+  (`sample_mean`), also with stop tokens. At temperature 0 it is `generate`'s
+  output for certain (`sample_greedy`).
+* Whatever is drawn, both caches are right after every round (`sample_caches`), and a
+  model that drafts for itself has every guess kept (`sample_accepts`).
+
+Three things make "exactly" true of a program, not only of a formula:
+
+* `weights` turns the logits into whole numbers, the largest near 2⁴⁰, and probabilities are
+  their fractions. All rounding happens there, and it is the same with and without guesses.
+* A program that draws is a value (`LMProof.Draws.Rand`): it asks for whole numbers below a
+  bound. `run` answers from a generator, `mean` averages over all answers.
+* A drafter does not draw. It gives its distribution and the loop draws from it, so it
+  cannot claim other odds than it used.
+
+What is assumed is that the generator's numbers are equally likely and independent.
+
+**A mistake that is easy to make** is to draw the replacement from all of the large model's
+distribution. The text still looks fine, but the odds are wrong. The check counts out
+all draws and sees it on two of its six tiny models.
+
+Measured as above, with at most 4 guesses. Every row is two texts of 64 tokens. The text
+differs from row to row, since tokens are drawn, so small differences mean little.
+
+| Text | Temperature | SmolLM2-135M: guesses kept | Speedup | `lookup 2`: guesses kept | Speedup |
+|---|---|---|---|---|---|
+| story | 0.7 | 75 of 197 | 0.80 | 1 of 36 | 0.96 |
+| story | 1 | 79 of 192 | 0.82 | 1 of 8 | 0.98 |
+| code | 0.7 | 93 of 136 | 1.16 | 22 of 110 | 1.08 |
+| code | 1 | 82 of 174 | 0.98 | 8 of 60 | 1.09 |
+| edit | 0.7 | 98 of 119 | 1.24 | 62 of 88 | 1.67 |
+| edit | 1 | 86 of 156 | 0.90 | 58 of 76 | 1.69 |
+
+Chance makes a text harder to guess, so there is less to gain than with greedy decoding,
+and less at a higher temperature. Here the second model needs about 7 of 10 guesses kept to pay.
+
+
 ## Not done
 
 * **Latent attention with a trained model.** Which blocks its queries need, and how well
@@ -488,9 +620,7 @@ What this does not show:
 * **Smaller blocks.** Rows are stored as 64-bit floats, exactly. HorizonKV stores
   8-bit integers.
 * **Many prompts at once**, in one process or two: when splitting pays.
-* **A proof about `forward`**: that many tokens in a pass give the logits of one at a time is
-  tested (also on 300 tokens of SmolLM2, `lmproof-kv-serve --same 300`), not proved. The cache of
-  `LMProofKv.Batch` is in memory, and is not joined to the store.
+* **The batch's cache on the store.** The cache of `LMProofKv.Batch` is in memory.
 * **The file as a lawful store** is tested, not proved, and so are the threads that read
   ahead. The checks pass on Linux and on macOS 15; CI runs Linux only.
 

@@ -1,4 +1,5 @@
 import LMProofKv.Batch
+import LMProofKv.BatchExact
 import LMProofKv.Bound
 import LMProofKv.Disk
 import LMProofKv.Exact
@@ -7,4 +8,6 @@ import LMProofKv.Latent
 import LMProofKv.Pool
 import LMProofKv.Rounded
 import LMProofKv.Same
+import LMProofKv.Speculative
+import LMProofKv.SpeculativeSampling
 import LMProofKv.Examples

@@ -39,4 +39,6 @@ import LMProof.Egnn
 import LMProof.EgnnLower
 import LMProof.Evoformer
 import LMProof.EvoformerLower
+import LMProof.SpeculativeExact
+import LMProof.SpeculativeSampling
 import LMProof.Tamev

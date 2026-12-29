@@ -26,6 +26,11 @@ import LMProof.BackendCheck
 7. **Many tokens at once** (`LMProofKv.Batch`): three texts, cut into pieces at random and
    mixed in the same passes, give the logits of one token at a time bit for bit. So does
    a text whose cache is handed over in pieces, as bytes, and continued from there.
+   Speculative decoding (`LMProofKv.Speculative`) on top of it writes the tokens of greedy
+   decoding, and leaves both caches as one token at a time does (both proved; this tests
+   the C). With sampling (`LMProofKv.SpeculativeSampling`), every output is as likely as
+   when the model draws alone: for tiny models by counting out all draws, for others by
+   20,000 runs with the generator.
 8. **A trained LastKV model**, with several pickers.
 9. **Latent attention** (`LMProofKv.Latent`): random DeepSeek-style models, dense and MoE,
    with compressed rows on disk. Every block loaded gives the absorbed forward pass bit for
@@ -294,6 +299,124 @@ def latent : IO Nat := do
   else IO.println "  yujiepan/deepseek-v3.1-tiny-random: skipped (run ../lmproof/scripts/fetch-tinydeepseek.sh to fetch it)"
   return failures
 
+/-- Add the probability of every result of `r`, times `p`, to a table. -/
+def outcomes {α : Type} (key : α → Array Nat) : Draws.Rand α → Rat → Std.HashMap (Array Nat) Rat → Std.HashMap (Array Nat) Rat
+  | .done a, p, t => t.insert (key a) (t.getD (key a) 0 + p)
+  | .draw n k, p, t => (List.range n).foldl (fun t i => outcomes key (k i) (p / n) t) t
+
+def sameTable (a b : Std.HashMap (Array Nat) Rat) : Bool :=
+  (a.toList ++ b.toList).all fun (ys, _) => a.getD ys 0 == b.getD ys 0
+
+/-- Speculative decoding with sampling: all draws of tiny models counted out, then many runs
+with the generator. -/
+def sampling : IO Nat := do
+  let mut failures := 0
+  let c : Config := { vocab := 3, dModel := 4, nLayers := 1, nHeads := 2, nKv := 1, headDim := 2, ffn := 4 }
+  -- Weights 0 to 2, so that all draws can be counted.
+  let few (l : FloatArray) : Draws.Dist := .of (l.data.map fun x => if x > 0.4 then 2 else if x > -1 then 1 else 0)
+  let mut exact := true
+  let mut wrongRule := 0
+  let mut runs := 0
+  let mut outputs := 0
+  for seed in [0:6] do
+    let small (seed : Nat) := (c.init seed).map fun a => ProofFormer.Flat.map (· * 8) a
+    let ps := small seed
+    let M := Batch.onePass c (Batch.Weights.of c ps)
+    let M' := Batch.onePass c (Batch.Weights.of c (small (seed + 50)))
+    let prompt := randTokens seed 4 c.vocab (salt := 8)
+    let next (t : List Nat) := few ((LMProof.Decode.prefill c ps t.toArray).1.back?.getD .empty)
+    for (n, k, stop) in ([(2, 1, 7), (3, 2, 1)] : List (Nat × Nat × Nat)) do
+      let want := outcomes List.toArray (SpeculativeSampling.plain next (· == stop) n prompt.toList) 1 {}
+      outputs := outputs + want.size
+      let table {δ : Type} (D : SpeculativeSampling.Drafter δ) (d : Array Nat → δ) :=
+        outcomes (·.1) (SpeculativeSampling.write M few D (Batch.Cache.empty c) d k prompt n (· == stop)) 1 {}
+      let D := SpeculativeSampling.drafted M' few
+      let start := M'.add (Batch.Cache.empty c)
+      runs := runs + 3
+      if !sameTable (table D start) want then exact := false
+      if !sameTable (table (SpeculativeSampling.certain k (Speculative.lookup 1)) fun _ => (none, ())) want then exact := false
+      -- The same drafter with other weights: whatever it says, the guesses are drawn from that.
+      let skewed := { D with next := fun d t => let (v, d) := D.next d t; (v.map fun v => .of (v.w.map (· + 1)), d) }
+      if !sameTable (table skewed start) want then exact := false
+      -- The mistake of drawing the replacement from all of the model's distribution.
+      let wrong : Draws.Rand (Array Nat) :=
+        let w := next prompt.toList
+        let v := few ((LMProof.Decode.prefill c (small (seed + 50)) prompt).1.back?.getD .empty)
+        v.pick.bind fun x => .draw (v.get x * w.total) fun u =>
+          if u < w.get x * v.total then .done #[x] else w.pick.bind fun y => .done #[y]
+      if n == 2 && !sameTable (outcomes id wrong 1 {}) (outcomes (#[·]) (next prompt.toList).pick 1 {}) then wrongRule := wrongRule + 1
+  IO.println s!"speculative sampling, every draw counted: {runs} cases give each of their outputs ({outputs} in all) exactly the probability it has when the model draws alone: {exact}; replacing a refused guess from all of the model's distribution is wrong for {wrongRule} of 6 models"
+  if !exact || wrongRule == 0 then failures := failures + 1
+  -- The real weights, the generator, and the caches.
+  let c : Config := { vocab := 6, dModel := 8, nLayers := 2, nHeads := 4, nKv := 2, headDim := 2, ffn := 12 }
+  let mut caches := true
+  let mut always := true
+  let mut greedy := true
+  for (name, s) in ([("temperature 1", { temperature := 1 }), ("temperature 0.7, top-k 4, top-p 0.9", { temperature := 0.7, topK := 4, topP := 0.9 })] :
+      List (String × LMProof.Decode.Sampling)) do
+    let ps := (c.init 3).map fun a => ProofFormer.Flat.map (· * 5) a
+    let ps' := (c.init 1).map fun a => ProofFormer.Flat.map (· * 5) a
+    let w := SpeculativeSampling.weights s
+    let M := Batch.onePass c (Batch.Weights.of c ps)
+    let M' := Batch.onePass c (Batch.Weights.of c ps')
+    let prompt := randTokens 5 6 c.vocab (salt := 8)
+    let next (t : List Nat) := w ((LMProof.Decode.prefill c ps t.toArray).1.back?.getD .empty)
+    let D := SpeculativeSampling.drafted M' w
+    let N := 20000
+    let mut g : Rng := ⟨12345⟩
+    let mut seen : Std.HashMap (Array Nat) Nat := {}
+    let mut kept := (0, 0)
+    for _ in [0:N] do
+      let ((ys, log), g') := (SpeculativeSampling.write M w D (Batch.Cache.empty c) (M'.add (Batch.Cache.empty c)) 2 prompt 2).run g
+      g := g'
+      seen := seen.insert ys (seen.getD ys 0 + 1)
+      kept := log.foldl (fun (a, b) (x, y) => (a + x, b + y)) kept
+    -- Chi-square against the exact probabilities.
+    let mut chi := 0.0
+    let mut kinds := 0
+    let mut total := 0.0
+    let first := next prompt.toList
+    for x in [0:c.vocab] do
+      let second := next (prompt.toList ++ [x])
+      for y in [0:c.vocab] do
+        let p := (first.get x).toFloat / first.total.toFloat * (second.get y).toFloat / second.total.toFloat
+        let o := (seen.getD #[x, y] 0).toFloat
+        if p == 0 then
+          if o != 0 then chi := chi + 1.0e9
+        else
+          kinds := kinds + 1
+          total := total + p
+          let e := p * N.toFloat
+          chi := chi + (o - e) * (o - e) / e
+    -- 5 standard deviations above what chance gives.
+    let df := (kinds - 1).toFloat
+    let fine : Bool := chi < df + 5 * Float.sqrt (2 * df)
+    IO.println s!"  {name}: {N} runs with the generator, {kept.2} of {kept.1} guesses kept: chi-square {chi} for {kinds} outputs, as chance would have it: {fine}"
+    if !fine then failures := failures + 1
+    for seed in [0:20] do
+      for (ps', self) in [(ps', false), (ps, true)] do
+        let M' := Batch.onePass c (Batch.Weights.of c ps')
+        let D := SpeculativeSampling.drafted M' w
+        let mut st := Speculative.start M (Batch.Cache.empty c) (M'.add (Batch.Cache.empty c)) prompt
+        g := ⟨seed.toUInt64⟩
+        for k in [3, 1, 4] do
+          let (((_, tried, good), st'), g') := (SpeculativeSampling.round M w D k st).run g
+          st := st'
+          g := g'
+          if self && (tried != k || good != k) then always := false
+          for (ps, kv) in [(ps, st.model), (ps', st.drafter)] do
+            let plain := (LMProof.Decode.prefill c ps st.text.pop).2
+            if kv.len != plain.len then caches := false
+            for i in [0:c.nLayers] do
+              if !(sameArr (Batch.unpack c.kvDim kv.len kv.keys[i]!) plain.keys[i]! && sameArr kv.values[i]! plain.values[i]!) then
+                caches := false
+      let cold := (SpeculativeSampling.write M (SpeculativeSampling.weights {}) (SpeculativeSampling.drafted M' (SpeculativeSampling.weights {}))
+        (Batch.Cache.empty c) (M'.add (Batch.Cache.empty c)) 3 prompt 12).run ⟨seed.toUInt64⟩
+      if cold.1.1 != LMProof.Decode.generate c ps prompt 12 then greedy := false
+  IO.println s!"  both caches are those of one token at a time after every round, bit for bit: {caches}; a model that drafts for itself is never refused: {always}; at temperature 0 the tokens are greedy decoding's: {greedy}"
+  if !(caches && always && greedy) then failures := failures + 1
+  return failures
+
 def main (args : List String) : IO UInt32 := do
   if let "--smol" :: name :: rest := args then 
     return ← smol name ((rest[0]? >>= String.toNat?).getD 384) ((rest[1]? >>= String.toNat?).getD 16)
@@ -469,6 +592,9 @@ def main (args : List String) : IO UInt32 := do
       let P' := Batch.packRows i some' rest (Batch.packRows i 0 some' .empty w) (Batch.cut w (some' * i) (o * i))
       if !sameArr P' P then sameMath := false
     if !sameArr (Batch.cut w 2 9) (slice w 2 9) then sameMath := false
+    -- In place, and with another owner, who must keep all of it.
+    if !sameArr (Batch.shrink (Fast.appendRow .empty w) 7) (slice w 0 7) then sameMath := false
+    if !(sameArr (Batch.shrink w 7) (slice w 0 7) && w.size == o * i - short) then sameMath := false
   IO.println s!"the decoder's inner loops in C equal lmproof's functions bit for bit: {sameMath}"
   if !sameMath then failures := failures + 1
   -- Many tokens at once: texts cut at random, and mixed in one pass.
@@ -488,13 +614,14 @@ def main (args : List String) : IO UInt32 := do
           let (now, left) := (caches[t]!.len, texts[t]!.size - caches[t]!.len)
           let size := min left (u % 14).toNat
           if size > 0 then
-            parts := parts.push { text := t, tokens := texts[t]!.extract now (now + size), logits := u / 14 % 4 != 0 }
+            parts := parts.push { text := t, tokens := texts[t]!.extract now (now + size), logits := u / 14 % 4 != 0, every := u / 56 % 2 == 0 }
         if parts.isEmpty then continue
         let (ls, cs) := Batch.forward c m caches parts
         caches := cs; passes := passes + 1
         for (p, l) in parts.zip ls do
-          let last := caches[p.text]!.len - 1
-          if !(if p.logits then sameArr l want[p.text]![last]! else l.size == 0) then same := false
+          let after := caches[p.text]!.len
+          let rows := (Array.range p.wanted).map fun i => want[p.text]![after - p.wanted + i]!
+          if !sameArr l (rows.foldl LMProof.Decode.appendRow .empty) then same := false
       -- The first text again, handed over after 11 to 36 tokens.
       let ids := texts[0]!
       let at' := 11 + 5 * seed
@@ -512,6 +639,66 @@ def main (args : List String) : IO UInt32 := do
         if !sameArr ls[0]! want[0]!.back! then same := false
     IO.println s!"many tokens at once, {name}: {passes} passes over pieces of three texts equal one token at a time bit for bit: {same}"
     if !same then failures := failures + 1
+  -- Speculative decoding: against greedy decoding, with drafters good, bad and absurd.
+  for (name, c) in configs ++ [("GQA 6/3 wide", { vocab := 29, dModel := 20, nLayers := 2, nHeads := 6, nKv := 3, headDim := 34, ffn := 50 })] do
+    let mut same := true
+    let mut caches := true
+    let mut always := true
+    let mut guessed := 0
+    let mut right := 0
+    -- The same when the last guess is not read after a round in which all were right.
+    let mut short := (0, 0)
+    let mut runs := 0
+    for seed in [0:4] do
+      let ps := params c seed
+      let M := Batch.onePass c (Batch.Weights.of c ps)
+      -- A smaller model, a model with nearly the same weights, and the model itself.
+      let small := { c with nLayers := 1, ffn := 8 }
+      let near := ps.mapIdx fun i a => if i % 3 == 0 then ProofFormer.Flat.map (fun x => x * (1 + 0.1 * Float.sin (1000 * x))) a else a
+      let drafts := #[(small, params small (seed + 9)), (c, near), (c, ps)]
+      let prompt := randTokens seed 11 c.vocab (salt := 6)
+      let n := 30
+      let want := LMProof.Decode.generate c ps prompt n
+      let stop := [want[17]!]
+      let wantStop := LMProof.Decode.generate c ps prompt n {} 0 stop
+      for k in [0, 1, 4, 9] do
+        for ((c', ps'), j) in drafts.zipIdx do
+          let M' := Batch.onePass c' (Batch.Weights.of c' ps')
+          let D := Speculative.drafted M' Decode.argmax
+          let draft := M'.add (Batch.Cache.empty c')
+          let (got, log) := Speculative.write M Decode.argmax D (Batch.Cache.empty c) draft k prompt n
+          runs := runs + 2
+          if got != want then same := false
+          if (Speculative.write M Decode.argmax D (Batch.Cache.empty c) draft k prompt n stop.contains).1 != wantStop then same := false
+          if j == 1 then
+            for (tried, kept) in log do
+              guessed := guessed + tried
+              right := right + kept
+          if j == 2 && log.any fun (tried, kept) => tried != kept then always := false
+          if j == 2 then
+            let D : Speculative.Drafter Batch.Cache := { D with settle := fun d text _ a => M'.keep d (min d.len (text.size + a)) }
+            let (got, log) := Speculative.write M Decode.argmax D (Batch.Cache.empty c) draft k prompt n
+            runs := runs + 1
+            if got != want then same := false
+            short := log.foldl (fun (g, r) (tried, kept) => (g + tried, r + kept)) short
+          -- Round by round, both caches against one token at a time.
+          let mut s := Speculative.start M (Batch.Cache.empty c) draft prompt
+          for _ in [0:4] do
+            s := (Speculative.round M Decode.argmax D k s).2
+            for (c, ps, kv) in [(c, ps, s.model), (c', ps', s.drafter)] do
+              let plain := (LMProof.Decode.prefill c ps s.text.pop).2
+              if kv.len != plain.len then caches := false
+              for i in [0:c.nLayers] do
+                if !(sameArr (Batch.unpack c.kvDim kv.len kv.keys[i]!) plain.keys[i]! && sameArr kv.values[i]! plain.values[i]!) then
+                  caches := false
+        -- Copying from the text, and nonsense: more guesses than asked for, some not tokens at all.
+        let nonsense : Speculative.Drafter Unit := { guess := fun _ text k => ((List.range (k + 3)).map (· * 7 + text.size), ()), settle := fun _ _ _ _ => () }
+        for D in [Speculative.lookup 1, Speculative.lookup 2, nonsense] do
+          runs := runs + 1
+          if (Speculative.write M Decode.argmax D (Batch.Cache.empty c) (fun _ => ()) k prompt n).1 != want then same := false
+    IO.println s!"speculative decoding, {name}: {runs} runs write the tokens of greedy decoding: {same}; both caches are those of one token at a time after every round, bit for bit: {caches}; a model that drafts for itself is never refused: {always} (if its cache misses the last guess after a full round, {short.2} of {short.1} guesses are right); one with nearly the same weights is right {right} times of {guessed}"
+    if !(same && caches && always) then failures := failures + 1
+  failures := failures + (← sampling)
   -- The index of rounded keys, as C and as it is defined, and how far off it is.
   let mut sameIndex := true
   let mut off := 0.0

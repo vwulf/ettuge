@@ -14,8 +14,8 @@ What a pass costs has two sides. Every weight is read from memory once, however 
 tokens there are, and every token needs its own arithmetic with it.
 
 A token's row meets the same numbers in the same order as in `Cache.step`, so the logits
-should have the same bits however tokens are grouped. `lmproof-kv-check` tests that; it
-is not proved. The loops run as C (`c/kv_batch.c`) over **panels**: the weights, and the
+have the same bits however tokens are grouped: `LMProofKv.BatchExact` proves it
+(`forward_exact`). The loops run as C (`c/kv_batch.c`) over **panels**: the weights, and the
 keys, are kept with eight rows interleaved. Core Lean only.
 -/
 
@@ -36,7 +36,7 @@ row yet are zero. -/
 @[extern "lmproof_kv_pack_rows"]
 def packRows (w len rows : @& Nat) (P : FloatArray) (x : @& FloatArray) : FloatArray := Id.run do
   let mut P := P
-  while P.size < (len + rows + lanes - 1) / lanes * lanes * w do P := P.push 0
+  for _ in [0:(len + rows + lanes - 1) / lanes * lanes * w - P.size] do P := P.push 0
   for r in [0:rows] do
     for l in [0:w] do P := P.set! (slot w (len + r) l) (x[r * w + l]?.getD 0)
   return P
@@ -98,65 +98,96 @@ structure Part where
   /-- Whether the logits after its last token are wanted. In the middle of a prompt they
   are not, and the output head is the largest matrix. -/
   logits : Bool := true
+  /-- Whether they are wanted after each of its tokens, as when guesses are checked. -/
+  every : Bool := false
   deriving Inhabited
 
-/-- One pass of the model. Returns the caches with the parts' tokens added, and for each
-part the logits after its last token (empty if not wanted). -/
-def forward (c : Config) (m : Weights) (caches : Array Cache) (parts : Array Part) :
-    Array FloatArray × Array Cache := Id.run do
-  let d := c.dModel
-  let ids := parts.flatMap (·.tokens)
-  let n := ids.size
-  let W := fun (p : Param) => m.packed[c.index p]!
-  -- Each part's first position in its text, and its first row in the pass.
+/-- How many of its last tokens the logits are wanted after. -/
+def Part.wanted (p : Part) : Nat :=
+  if p.logits then if p.every then p.tokens.size else min 1 p.tokens.size else 0
+
+/-- `m 0 + … + m (j - 1)`. -/
+def total (m : Nat → Nat) : Nat → Nat
+  | 0 => 0
+  | j + 1 => total m j + m j
+
+/-- Where the tokens of a pass stand: one row each, part after part. -/
+structure Layout where
+  parts : Array Part
+  /-- Each part's first position in its text. -/
+  pos : Array Nat
+  /-- Each part's first row in the pass. -/
+  row : Array Nat
+  /-- The rows in all. -/
+  n : Nat
+  ids : Array Nat
+  /-- Every row's angles, `cos` and `sin`. -/
+  cos : FloatArray
+  sin : FloatArray
+
+def Layout.size (P : Layout) (j : Nat) : Nat := P.parts[j]!.tokens.size
+
+def layout (c : Config) (caches : Array Cache) (parts : Array Part) : Layout :=
+  let size := fun j => parts[j]!.tokens.size
   let pos := parts.map fun p => caches[p.text]!.len
-  let row := (parts.foldl (fun (a, k) p => (a.push k, k + p.tokens.size)) (#[], 0)).1
-  let tbl := Id.run do
-    let mut cs := FloatArray.empty
-    let mut sn := FloatArray.empty
-    for (p, at') in parts.zip pos do
-      let t := ropeTablesFrom c.ropeTheta at' p.tokens.size c.headDim
-      cs := Fast.appendRow cs t.1
-      sn := Fast.appendRow sn t.2
-    return (cs, sn)
-  let rope := fun heads x => rotate tbl 1 n n heads c.headDim x
-  let norm := fun p x => (rmsnormRows c.eps n d x (W p)).1
-  let mut caches := caches
-  let mut x := embedRows d ids m.embed
-  for i in [0:c.nLayers] do
-    let proj := fun p o inp x => matPacked n o inp x (W (.proj i p))
+  let angles := fun j => ropeTablesFrom c.ropeTheta pos[j]! (size j) c.headDim
+  let all := List.range parts.size
+  { parts, pos, row := (Array.range parts.size).map (total size), n := total size parts.size
+    ids := all.foldl (fun a j => a ++ parts[j]!.tokens) #[]
+    cos := all.foldl (fun a j => Fast.appendRow a (angles j).1) .empty
+    sin := all.foldl (fun a j => Fast.appendRow a (angles j).2) .empty }
+
+/-- Part `j`'s rows of `k` and `v` go into layer `i` of its text's cache. `modify` takes
+each array out while it grows, so that nothing is copied. -/
+def addRows (c : Config) (P : Layout) (i : Nat) (k v : FloatArray) (caches : Array Cache) (j : Nat) : Array Cache :=
+  let mine := fun y => cut y (P.row[j]! * c.kvDim) ((P.row[j]! + P.size j) * c.kvDim)
+  caches.modify P.parts[j]!.text fun s => { s with
+    keys := s.keys.modify i (packRows c.kvDim P.pos[j]! (P.size j) · (mine k))
+    values := s.values.modify i (Fast.appendRow · (mine v)) }
+
+/-- Attention in layer `i`: each part over its own text. -/
+def attend (c : Config) (P : Layout) (i : Nat) (q k v : FloatArray) (caches : Array Cache) : Array Cache × FloatArray :=
+  (List.range P.parts.size).foldl (fun (caches, a) j =>
+    let caches := addRows c P i k v caches j
+    let a := Fast.appendRow a (attendRows c.nHeads c.nKv c.headDim P.pos[j]! P.row[j]! (P.size j) q
+      caches[P.parts[j]!.text]!.keys[i]! caches[P.parts[j]!.text]!.values[i]!)
+    (caches, a)) (caches, .empty)
+
+/-- Layer `i` for all rows. -/
+def layer (c : Config) (m : Weights) (P : Layout) : Array Cache × FloatArray → Nat → Array Cache × FloatArray
+  | (caches, x), i =>
+    let norm := fun p x => (rmsnormRows c.eps P.n c.dModel x m.packed[c.index p]!).1
+    let proj := fun p o inp x => matPacked P.n o inp x m.packed[c.index (.proj i p)]!
+    let rope := fun heads x => rotate (P.cos, P.sin) 1 P.n P.n heads c.headDim x
     let h := norm (.attnNorm i) x
-    let q := rope c.nHeads (proj .q c.qDim d h)
-    let k := rope c.nKv (proj .k c.kvDim d h)
-    let v := proj .v c.kvDim d h
-    let mut a := FloatArray.empty
-    for j in [0:parts.size] do
-      let (t, r, at', len) := (parts[j]!.text, row[j]!, pos[j]!, parts[j]!.tokens.size)
-      let mine := fun (y : FloatArray) => cut y (r * c.kvDim) ((r + len) * c.kvDim)
-      -- `modify` takes each array out while it grows, so that nothing is copied.
-      caches := caches.modify t fun s => { s with
-        keys := s.keys.modify i (packRows c.kvDim at' len · (mine k))
-        values := s.values.modify i (Fast.appendRow · (mine v)) }
-      a := Fast.appendRow a
-        (attendRows c.nHeads c.nKv c.headDim at' r len q caches[t]!.keys[i]! caches[t]!.values[i]!)
-    x := ProofFormer.AD.addArr x (proj .o d c.qDim a)
+    let q := rope c.nHeads (proj .q c.qDim c.dModel h)
+    let k := rope c.nKv (proj .k c.kvDim c.dModel h)
+    let v := proj .v c.kvDim c.dModel h
+    let (caches, a) := attend c P i q k v caches
+    let x := ProofFormer.AD.addArr x (proj .o c.dModel c.qDim a)
     let h := norm (.mlpNorm i) x
-    let g := swigluArr (proj .gate c.ffn d h) (proj .up c.ffn d h)
-    x := ProofFormer.AD.addArr x (proj .down d c.ffn g)
-  for p in parts do
-    caches := caches.modify p.text fun s => { s with len := s.len + p.tokens.size }
-  -- The last row of each part that wants logits, all through the head together.
-  let want := (parts.zip row).filterMap fun (p, r) => if p.logits then some (r + p.tokens.size - 1) else none
-  let last := want.foldl (fun a r => Fast.appendRow a (cut x (r * d) ((r + 1) * d))) FloatArray.empty
-  let y := (rmsnormRows c.eps want.size d last (W .finalNorm)).1
-  let l := matPacked want.size c.vocab d y (W .head)
-  let mut out := #[]
-  let mut k := 0
-  for p in parts do
-    if p.logits then
-      out := out.push (cut l (k * c.vocab) ((k + 1) * c.vocab))
-      k := k + 1
-    else out := out.push .empty
-  return (out, caches)
+    let g := swigluArr (proj .gate c.ffn c.dModel h) (proj .up c.ffn c.dModel h)
+    (caches, ProofFormer.AD.addArr x (proj .down c.dModel c.ffn g))
+
+/-- The logits that each part wants, from the last layer's rows, all through the head
+together. -/
+def heads (c : Config) (m : Weights) (P : Layout) (x : FloatArray) : Array FloatArray :=
+  let want := fun j => P.parts[j]!.wanted
+  let last := (List.range P.parts.size).foldl (fun a j => Fast.appendRow a
+    (cut x ((P.row[j]! + (P.size j - want j)) * c.dModel) ((P.row[j]! + P.size j) * c.dModel))) .empty
+  let rows := total want P.parts.size
+  let y := (rmsnormRows c.eps rows c.dModel last m.packed[c.index .finalNorm]!).1
+  let l := matPacked rows c.vocab c.dModel y m.packed[c.index .head]!
+  (Array.range P.parts.size).map fun j => cut l (total want j * c.vocab) ((total want j + want j) * c.vocab)
+
+/-- One pass of the model. Returns the caches with the parts' tokens added, and for each
+part the logits that it wants, row after row (empty if none). -/
+def forward (c : Config) (m : Weights) (caches : Array Cache) (parts : Array Part) :
+    Array FloatArray × Array Cache :=
+  let P := layout c caches parts
+  let (caches, x) := (List.range c.nLayers).foldl (layer c m P) (caches, embedRows c.dModel P.ids m.embed)
+  let caches := (List.range parts.size).foldl (fun a j =>
+    a.modify parts[j]!.text fun s => { s with len := s.len + parts[j]!.tokens.size }) caches
+  (heads c m P x, caches)
 
 end LMProofKv.Batch
