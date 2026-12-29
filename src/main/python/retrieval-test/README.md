@@ -99,5 +99,6 @@ them can change the ettuge passages. The 1.7B model takes about 16 minutes for t
 4 cores, and 40 for the last.
 
 `reworded.txt` has 79 of the Wikipedia tuning questions in other words, written by Claude, and
-`reread.py` compares models that judge whether a passage answers a question. The results are in
+`reread.py` compares models that judge whether a passage answers a question. `reword.py` has a
+model reword the question before the search, which did not help. The results are in
 [`lmproof-search`](../../lean/lmproof-search#a-second-reader).

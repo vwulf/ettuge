@@ -256,6 +256,32 @@ And what 1.7B then answers:
 The passages here were scored in PyTorch in 16-bit floats. Lean, run on the 60 reworded
 questions, puts the same passage first for all 60, with scores within 0.06.
 
+### Rewording the question first
+
+A question in other words might find its passage if a model rewords it before the search. 1.7B
+wrote each question in other words, guessed a sentence that answers it, and listed words that
+an answering text may have. Each was searched beside the question, and everything found was
+joined by rank. *Found* is how often the right passage is among those to be read, *first* how
+often the pair then puts it first, *cited* how often it scores 5 or more:
+
+| Searched with | Tuning, reworded (79): found | first | cited | ettuge, reworded (60, held back): found | first | cited |
+|---|---|---|---|---|---|---|
+| the question alone, best 20 | 76% | 54% | 11% | 87% | 67% | 20% |
+| and in other words | 87% | 58% | 13% | 88% | 65% | 20% |
+| and a guessed answer | 90% | 58% | 13% | 85% | 65% | 20% |
+| and likely words | 85% | 56% | 13% | 83% | 63% | 20% |
+| and all three | 89% | 58% | 13% | 88% | 65% | 20% |
+| the question alone, best 40 | 91% | 59% | 13% | 95% | 68% | 20% |
+
+* **It does not help, so it was not built.** On the held-back questions nothing changes that
+  can be told from chance. On the tuning ones more is found, but reading 40 passages instead
+  of 20 finds as much without asking a model.
+* **Nor would 40 help `reply`**, for about 5 s more a question: what it adds scores too low
+  to be cited. The two readers' scores are what holds the reworded questions back, not the
+  search.
+* Asking 1.7B whether the best passage answers the question, and adding that to the score,
+  gives at most a few points on the tuning questions, which could be chance.
+
 ### Against reading everything
 
 λ-RLM ([`EleRlm`](../ele)) splits a document, asks about each piece and joins the answers. To
@@ -292,7 +318,8 @@ In `src/main/python/retrieval-test`, after the steps above:
     python3 in_use.py score 1.7B=out.jsonl
 
 For the second reader, `reread.py` scores passages with any of the models above and compares
-them (`score`, `compare`, `pick`, `held`, `pair`; its first lines say how).
+them (`score`, `compare`, `pick`, `held`, `pair`; its first lines say how). `reword.py` does the
+same for rewording the question.
 
 `signals.py` collects the signals of the first table.
 
@@ -310,8 +337,8 @@ So for a collection of this size a faster index would save nothing that anyone w
 
 ## Not done
 
-* Most reworded questions are still refused. What is left to try: rewording the question
-  before the search, a large re-reader, or hours of training instead of minutes.
+* Most reworded questions are still refused, because the readers score their passages too low.
+  What is left to try is a better reader: hours of training instead of minutes.
 * Answers that need more than one passage, and models that ask for a search themselves.
 * Fine-tuning any of the models on these pages.
 * Other languages: all three models were trained on English.
