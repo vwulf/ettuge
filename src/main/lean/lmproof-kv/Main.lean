@@ -211,7 +211,7 @@ def latent : IO Nat := do
       let ((rows, st), h) ← (N.prefill p Disk.store Choice.all.picker ids).run (← Disk.create path y)
       if !sameArr (rows.foldl LMProof.Decode.appendRow .empty) want then same := false
       -- Four words and a checksum a block, and the compressed rows: no values.
-      if (← h.file.size).toNat != Disk.headerBytes + h.count * 8 * (5 + B * c.cachedPerToken) then sizes := false
+      if (← h.file.size) != Disk.headerBytes + h.count * 8 * (5 + B * c.cachedPerToken) then sizes := false
       if h.count != c.nLayers * p.cuts * (ids.size / C) || st.values.any (·.size != 0) then sizes := false
       runs := runs + 1
   IO.println s!"latent attention, loading every block: {runs} runs on disk equal the absorbed forward pass bit for bit: {same}; the file has compressed rows only: {sizes}"
@@ -237,7 +237,8 @@ def latent : IO Nat := do
         let ((rows, _), P) ← (N.prefill { p with ahead := d } (pooled cap Keep.lru Disk.store) pickP ids).run { inner := h }
         if !sameRows rows want then agree := false
         runs := runs + 1; hits := hits + P.hits
-        ahead := ahead + P.inner.stats.ready + P.inner.stats.waited + P.inner.stats.taken
+        let c ← P.inner.counts
+        ahead := ahead + c.ready + c.waited + c.taken
   IO.println s!"  4 pickers with a pool and reading ahead: {runs} runs on disk ({hits} reads from the pool, {ahead} read ahead) equal the store in memory bit for bit: {agree}; picking by rounded rows does leave blocks out: {fewer}"
   if !(agree && fewer && hits > 0 && ahead > 0) then failures := failures + 1
   -- Resuming.
@@ -286,7 +287,7 @@ def latent : IO Nat := do
     let p := Policy.each c.nLayers 8 4
     let ((rows, _), h) ← (N.prefill p Disk.store Choice.all.picker ids).run (← Disk.create path (Latent.layoutOf c p w))
     let equal := sameArr (rows.foldl LMProof.Decode.appendRow .empty) want
-    let bytes := (← h.file.size).toNat
+    let bytes := (← h.file.size)
     let expanded := Disk.headerBytes + h.count * 8 * (5 + 4 * c.expandedPerToken)
     IO.println s!"  yujiepan/deepseek-v3.1-tiny-random, {ids.size} tokens on disk equal the absorbed forward pass bit for bit: {equal}; {bytes} bytes, where every head's keys and values would take {expanded}"
     if !equal then failures := failures + 1
@@ -565,10 +566,11 @@ def main (args : List String) : IO UInt32 := do
             let h ← Disk.create (dir / s!"pool-{lname}-{pname}.kv") (Disk.layoutOf c p ps) (inflight == 64) inflight
             let ((rows, _), P) ← (prefill c p (pooled cap keep.keep Disk.store) pickP ps ids).run { inner := h }
             if !sameRows rows want then same := false
-            if P.slots.size > cap || P.inner.pending.size > inflight then bounded := false
+            if P.size > cap || (← P.inner.blocks.size) > inflight then bounded := false
             if P.misses != P.inner.stats.reads then bounded := false
             runs := runs + 1; hits := hits + P.hits
-            ahead := ahead + P.inner.stats.ready + P.inner.stats.waited + P.inner.stats.taken
+            let c ← P.inner.counts
+            ahead := ahead + c.ready + c.waited + c.taken
   IO.println s!"a pool and reading ahead: {runs} runs on disk ({hits} reads from the pool, {ahead} read ahead) equal the store in memory bit for bit: {same}; the pool and the reads under way stay within their bounds: {bounded}"
   if !(same && bounded && hits > 0 && ahead > 0) then failures := failures + 1
   -- A damaged block fails the read that asks for it, also when it was read ahead.

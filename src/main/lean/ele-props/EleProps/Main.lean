@@ -1,6 +1,7 @@
 import EleProps.Props
 import EleProps.Handlers
 import EleProps.Web
+import EleProps.Storage
 
 /-!
 # `ele-props`: check the properties
@@ -112,12 +113,17 @@ def checkHandlers (a : Args) (seed : Nat) (web : String) : IO Bool := do
   IO.setRandSeed (seed + 2)
   let results ← [
     explained "the real handlers answer as the model says" a.real Work.gen (·.check realHandlers),
-    explained "the real Http handler answers as the server's model says" a.real Tour.gen (·.check web)].mapM id
+    explained "the real Http handler answers as the server's model says" a.real Tour.gen (·.check web),
+    explained "a real file answers as its model says" a.real FileWork.gen (·.check),
+    explained "the cache holds what a plain list would" a.runs CacheWork.gen (·.check),
+    explained "work done ahead gives the same answers, once each" a.real AheadWork.gen (·.check)].mapM id
   let mut good := results.all id
   for (name, handlers) in brokenHandlers do
     good := (← caught name Work.gen (·.check handlers)) && good
   for (name, handler, transport) in brokenWeb do
     good := (← caught name Tour.gen (·.check web handler transport)) && good
+  for (name, handler) in brokenFiles do
+    good := (← caught name FileWork.gen (·.check handler)) && good
   return good
 
 /-- Check everything once. -/

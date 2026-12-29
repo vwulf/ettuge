@@ -17,6 +17,9 @@ import Ele.Log
 import Ele.Retry
 import Ele.Live
 import Ele.Files
+import Ele.RandomAccess
+import Ele.Cache
+import Ele.Ahead
 import Ele.Config
 import Ele.Meter
 import Ele.Timeout
@@ -42,3 +45,4 @@ import Ele.RuntimeExamples
 import Ele.TimeExamples
 import Ele.FilesExamples
 import Ele.ConfigExamples
+import Ele.StorageExamples
