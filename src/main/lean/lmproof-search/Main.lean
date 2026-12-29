@@ -20,9 +20,10 @@ import LMProofSearch
                                                out. OUT gets the replies, calls and tokens.
                                                With --memory, what nothing fits is answered
                                                from memory; --least is the score needed
-    lmproof-search whole [--text] IN OUT       λ-RLM instead: IN has lines of `id`, `question`
-                                               and `document`, all of which is read. With --text
-                                               it always answers
+    lmproof-search whole [--pieces N] IN OUT   λ-RLM instead: IN has lines of `id`, `question`
+                                               and `document`, all of which is read. With --pieces
+                                               its tree with `reply`'s short prompt, over
+                                               pieces of at most N tokens
     lmproof-search time                        how long the exact search takes
     lmproof-search                             the checks that need no model
 -/
@@ -230,7 +231,10 @@ def main : List String → IO UInt32
       replies (rule (least := n)) input output
       return 0
   | ["whole", input, output] => do wholes whole input output; return 0
-  | ["whole", "--text", input, output] => do wholes wholeText input output; return 0
+  | ["whole", "--pieces", n, input, output] => do
+      let some n := n.toNat? | throw (.userError s!"not a number: {n}")
+      wholes (wholePlain n) input output
+      return 0
   | ["time"] => do for n in [1000, 10000, 50000] do timeSearch n
                    return 0
   | [] => check

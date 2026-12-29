@@ -119,7 +119,8 @@ def score_whole(name, rows):
             if r["id"].endswith("/without") == out:
                 i = items[r["id"].split("/")[0]]
                 rs.append(("nothing" if not r["answer"] else "right" if contains(r["answer"], i["answers"]) else "wrong", r))
-        shares("page" + (", taken out" if out else ""), rs)
+        if rs:
+            shares("page" + (", taken out" if out else ""), rs)
 
 
 if sys.argv[1] == "questions":

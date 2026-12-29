@@ -53,10 +53,19 @@ def whole (question document : String) : Pending Row String :=
       fun f => .pure (EleRlm.findingText f)
   EleRlm.runWithTask root { contextWindow := EleRlm.reservedTokens + 2000 } document .search question
 
-/-- λ-RLM without the flag by which a piece says that it lacks the answer: each piece is
-answered in text, and the last call reads all of those answers. So it always answers. -/
-def wholeText (question document : String) : Pending Row String :=
-  EleRlm.runWithTask (EleRlm.text { maxTokens := some 32 })
-    { contextWindow := EleRlm.reservedTokens + 2000, gen := { maxTokens := some 32 } } document .aggregate question
+/-- λ-RLM's tree with the short question that `reply` asks, in place of λ-RLM's own
+instructions and typed answers, which small models follow badly: the document in pieces of
+at most `tokens` tokens, an answer from each, and one more read from those answers. It
+always answers. -/
+def wholePlain (tokens : Nat) (question document : String) : Pending Row String :=
+  let ask (text : String) : Pending Row String :=
+    EleAi.Lookup.say { maxTokens := some 32 } (EleAi.Lookup.fromText question text)
+  let most := tokens * EleRlm.charsPerToken
+  let tree := EleRlm.build 2 most document.toList
+  (EleRlm.mapTreeWith (m := Pending Row) (fun | .leaf _ _ piece => ask piece | .synth _ parts => .pure parts)
+    (·.mapM id) .merge most false 0 0 tree).bind fun answers =>
+  match tree with
+  | .leaf _ => .pure answers
+  | .node _ => ask answers
 
 end LMProofSearch
