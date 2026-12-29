@@ -2,7 +2,8 @@ name: Ledger — every proof and test it names exists
 
 # Each Lean package has a file of claims, whose proofs its own build checks. This
 # joins them (src/main/lean/ledger): the tests they name are run by a workflow, every
-# result of the papers is listed, and the page is current.
+# result of the papers is listed, and the page can be made. pages.yml makes the page
+# itself; it is not in git, and the run's summary here shows it.
 
 on:
   push:
@@ -10,7 +11,7 @@ on:
     paths: &paths
       - "src/main/lean/**"
       - "src/main/tex/**"
-      - "src/main/md/pl/lean-ledger.md"
+      - "src/main/md/pl/lean-ledger.md"  # so that a commit of it fails below
       - ".github/workflows/**"
   pull_request:
     paths: *paths
@@ -41,3 +42,12 @@ jobs:
         run: |
           lake build
           lake exe ledger check
+          lake exe ledger page
+          cat ../../md/pl/lean-ledger.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The page is not in git
+        run: |
+          if git ls-files --error-unmatch src/main/md/pl/lean-ledger.md 2> /dev/null; then
+            echo "The site's build makes this page. Run: git rm src/main/md/pl/lean-ledger.md"
+            exit 1
+          fi
