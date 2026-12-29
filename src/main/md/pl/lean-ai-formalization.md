@@ -1,6 +1,6 @@
 # Lean, Foundations, and the AI Formalization of Mathematics
 
-*Started Nov 1, 2026 · last updated Dec 24, 2026 · Vishwas*
+*Started Nov 1, 2026 · last updated Dec 27, 2026 · Vishwas*
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -51,6 +51,7 @@
 - [20. November 28 – December 8, 2026: ERH, Ramanujan–Petersson, an exotic 4-sphere, resolution in characteristic p, and abc (updated Dec 16)](#s20)
 - [21. December 11–15, 2026: OpenAI's Schanuel, abc and ERH release, and how it compares with Alpöge's](#s21)
 - [22. December 16–23, 2026: a definitions-first library, BSD, a readable abc, and Rocq 9.3.1](#s22)
+- [23. December 25–27, 2026: OpenAI claims the full BSD conjecture](#s23)
 - [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
@@ -83,6 +84,7 @@ Lean 4 is the de facto platform for AI-assisted formalization of mathematics, an
 - **Dec 15, 2026:** Two independent readings of Alpöge's code (Abhishek Saha's agents; a ULAM.AI paper extracting his shtuka definition) find the same tensor-comparison core as OpenAI's. ERH and abc now look like one route found twice; RH and Dirichlet GRH still have a second, different route in the Nov 20 proof (section 21).
 - **Dec 16, 2026:** Sutherland extracted and checked 62 further theorems from the Alpöge–Anonymous–Claude source, among them asymptotic Fermat, Frey–Mazur, Büchi's problem and Artin GRH; all 480 checks pass, but the statements were chosen by the checkers, not the authors (section 20).
 - **Dec 16–23, 2026:** Anthropic and David Jordan released a 77M-line quantum topology library built around auditing definitions, and reported about 1% serious errors in six other AI-written libraries. OpenAI's weak BSD proof passed outside checks, a readable 559K-line edition of Alpöge's proofs appeared, and Rocq 9.3.1 fixed kernel soundness bugs (section 22).
+- **Dec 25–27, 2026:** OpenAI claimed the full BSD conjecture, exact leading coefficient included, for every abelian variety over a number field. The main theorem has a public Lean proof; we found no outside check yet (section 23).
 
 **Companion page:** the [Math Deep Dives](https://vwulf.github.io/ettuge/Deep-Dives/math) work through the mathematics behind many results here (UGC, quasi-RH, RH and GRH, Navier–Stokes, Yang–Mills, the formalized textbooks). Sections below link the matching entries.
 
@@ -974,7 +976,7 @@ The proofs of the past month are mostly checked; the week's news is about what t
 | Date | Event | Checked | Still open |
 | --- | --- | --- | --- |
 | Dec 23 | [Anthropic and David Jordan: a "golden library" of quantum topology](https://www.anthropic.com/research/tools-for-a-golden-library) | 1,819 results proved, on the three standard axioms, no `native_decide` | Not built in one run as released; no mathematician has refereed the proofs |
-| Dec 19–20 | [OpenAI family 386](https://github.com/openai/math/blob/main/CONTENTS.md#family-386): weak BSD over ℚ, finiteness of Tate–Shafarevich groups, RH for elliptic curves, Tate for divisors in characteristic p | [Sutherland](https://math.mit.edu/~drew/openai-bsd/): 6 challenges × 8 checks, all pass; 19,775 modules, 2.94M lines | The BSD leading coefficient over ℚ in general; RH for symmetric powers is in the paper only |
+| Dec 19–20 | [OpenAI family 386](https://github.com/openai/math/blob/main/CONTENTS.md#family-386): weak BSD over ℚ, finiteness of Tate–Shafarevich groups, RH for elliptic curves, Tate for divisors in characteristic p | [Sutherland](https://math.mit.edu/~drew/openai-bsd/): 6 challenges × 8 checks, all pass; 19,775 modules, 2.94M lines | The BSD leading coefficient over ℚ in general (claimed on Dec 25, section 23); RH for symmetric powers is in the paper only |
 | Dec 18 | [Luke Sernau's readable rewriting](https://github.com/lsernau/abc-lean) of the Alpöge–Anonymous–Claude proofs | About 559K lines, against 14.6M in the original; ships its own Comparator setup | "No person has read the proof in full"; hand-made definitions (Shimura varieties, Faltings height) are not proved to match the textbooks |
 | Dec 15 | [Rocq 9.3.1](https://github.com/rocq-prover/rocq/blob/V9.3.1/doc/sphinx/changes.rst) | Fixes several kernel soundness bugs, at least two of which could prove `False` | Compiled libraries must be rebuilt |
 | Dec 14–15 | [OpenAI family 385](https://github.com/openai/math/blob/main/CONTENTS.md#family-385): Beal's conjecture | [Sutherland](https://math.mit.edu/~drew/beal): all checks pass; 924 modules, 176K lines | The Lean proof differs from the paper's |
@@ -1004,9 +1006,39 @@ The proofs of the past month are mostly checked; the week's news is about what t
 
 [↑ Contents](#contents)
 
+## 23. December 25–27, 2026: OpenAI claims the full BSD conjecture {#s23}
+
+OpenAI now claims the whole Birch and Swinnerton-Dyer conjecture, for every abelian variety over every number field. The Dec 19 papers (section 22) matched the rank with the order of vanishing, and only for elliptic curves over ℚ. The new release adds the exact leading coefficient and the general case. The main theorem has a public Lean proof, but as of Dec 27 we found no outside check of it and no expert assessment.
+
+The [eight papers](https://github.com/openai/math/blob/main/CONTENTS.md#family-387) (family 387) are dated Dec 25 and reached GitHub late on Dec 26, Pacific time. The Lean column follows [OpenAI's scope note](https://github.com/openai/math/blob/main/lean/docs/387.md).
+
+| Result claimed | In a Comparator statement | Not in Lean, or still open |
+| --- | --- | --- |
+| Full BSD formula for abelian varieties over number fields | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/NumberFieldBSD.lean): Ш finite, order = rank, coefficient positive and as predicted | — |
+| Full BSD formula for elliptic curves over ℚ | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/StrongBSD.lean), plus the Formal Conjectures wording | — |
+| Artin twists: order at 1 = multiplicity of the representation in the points | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/EquivariantBSDRank.lean), for the order | The twisted leading coefficient is not in this statement; a general formula for its phase is open |
+| Every finite abelian p-group is the p-part of Ш for some abelian variety over ℚ | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/PrescribedSha.lean) | — |
+| Kato's main conjecture for elliptic curves over ℚ, away from 2 | [Partly](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/KatoMainConjecture.lean), for zeta classes characterized by their periods | Matching them with Kato's original classes uses results outside Lean |
+| Sato–Tate for abelian varieties over number fields | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/SatoTate.lean) | — |
+| Integral equivariant Tamagawa number conjecture | No | Open, as the paper says |
+
+**What we looked at.** We read the abstracts, the introductions, the scope note and the main challenge file. We did not build the Lean or run Comparator.
+
+- **Size.** By our count of source imports, the main theorem rests on 12,858 modules and about 2.56M lines, beyond Lean and mathlib. A text scan of those files found no `sorry`, no added axioms and no `native_decide`. That is weaker than a kernel check.
+- **The statement needs a reader.** The challenge file is 636 lines and builds most of its own vocabulary: abelian varieties, Ш, Euler factors, the height pairing, Néron models, Tamagawa numbers and the period. A kernel cannot say whether those match the textbook objects. This is Buzzard's question 1 again (section 11.1), and it is the best place for an expert to start.
+- **What the statement does well.** It proves that the arithmetic data exist and that every choice of them gives the same positive number, so the formula is not true merely because nothing satisfies its hypotheses.
+
+**One line of argument, not several.** The papers prove the main theorem twice, once from two known elliptic coefficients and once from the residue of the zeta function. Both proofs use the same harmonicity theorem, the finiteness of Ш from Dec 19 and OpenAI's new cohomology theory, so they are not independent evidence. The theory grew out of the arithmetic tensor geometry of section 21.
+
+**A correction to the Dec 19 papers.** The same release [rewords one sentence](https://github.com/openai/math/blob/main/preprints/Finiteness-of-Tate-Shafarevich-groups-of-abelian-varieties-over-number-fields-December-19-2026/README.md#correction-december-25-2026) in the proof of Proposition 18.3 of the Ш paper, about how many generators a construction needs. The theorem is unchanged. Sutherland's checks (section 22) cover the Dec 19 Lean statements only, not this release.
+
+**Deep dive:** [how the leading coefficient is computed twice, and what each of the eight papers does](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch23).
+
+[↑ Contents](#contents)
+
 ## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
 
-Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to draft and revise this page, at the author's direction; the commits record this. The text is not machine-checked; the sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
+Claude Opus 5.5 and 5.6 (Anthropic), used through Claude Code, were used extensively to draft and revise this page, at the author's direction; the commits record this. The text is not machine-checked; the sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
 
 [↑ Contents](#contents)
 
@@ -1146,3 +1178,5 @@ Sections 1–3 (foundations, HoTT, Rocq) draw on general knowledge of the system
 - [Quanta, evidence of intentional obfuscation (Dec 17, 2026)](https://quantamagazine.org/updates/transformation/among-a-new-set-of-huge-ai-generated-proofs-evidence-of-intentional-obfuscation)
 - [Rocq 9.3.1 changelog (Dec 15, 2026)](https://github.com/rocq-prover/rocq/blob/V9.3.1/doc/sphinx/changes.rst)
 - [The CertiRocq verified compiler (Dec 4, 2026)](https://zoep.github.io/blog/2026/12/04/certirocq-verified-compiler/)
+- [OpenAI, family 387: the full Birch and Swinnerton-Dyer conjecture (Dec 25, 2026)](https://github.com/openai/math/blob/main/CONTENTS.md#family-387)
+- [OpenAI, Lean scope for family 387](https://github.com/openai/math/blob/main/lean/docs/387.md)

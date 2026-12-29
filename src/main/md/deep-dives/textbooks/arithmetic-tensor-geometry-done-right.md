@@ -7,7 +7,7 @@ PDF page = printed page. **What this book is.** An unofficial, pseudonymous text
 
 **What changed in version 4.** The book grew from 102 to 125 pages; apart from the prologue, the chapters and sections are the same. New: a prologue, Chapter 0, that previews the whole theory; a goal box, proof-strategy notes and prediction prompts in every chapter, plus reading paths. Several results that were cited are now proved: copying a readable label (Ch. 6), why a shared bit on a triangle costs half the perimeter (Ch. 6), asymptotic restriction from a spectral gap (Ch. 5), the adelic inequality for integer matrices and the placewise choice (Ch. 13). Chapter 10 adds an outline of how the modular spectral plane is built. Page numbers here follow version 4; the earlier version is still in Drive ([earlier version PDF](https://drive.google.com/file/d/1o5iuq50oLe_yiseWr7Ym3aZkacmatbRY/view)).
 
-**New after the book (Dec 19).** Four OpenAI papers (family 386) run this machinery at research strength: [RH for elliptic curves and their symmetric powers](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19), which copies Weil's proof without ever building the surface Spec ℤ ×_𝔽₁ Spec ℤ; the [BSD rank conjecture over ℚ](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20); [finiteness of Tate–Shafarevich groups](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21) of abelian varieties over number fields; and the [Tate conjecture for divisors in characteristic p](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch22), with full BSD over function fields.
+**New after the book (Dec 19).** Four OpenAI papers (family 386) run this machinery at research strength: [RH for elliptic curves and their symmetric powers](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19), which copies Weil's proof without ever building the surface Spec ℤ ×_𝔽₁ Spec ℤ; the [BSD rank conjecture over ℚ](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20); [finiteness of Tate–Shafarevich groups](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21) of abelian varieties over number fields; and the [Tate conjecture for divisors in characteristic p](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch22), with full BSD over function fields. On Dec 25 eight more papers (family 387) claimed the [full BSD conjecture over number fields](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch23), exact leading coefficient included.
 
 **Going further with proofs (Dec 22).** A separate two-volume graduate text covers the same theory with full proofs: [Arithmetic Tensor Geometry I](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-1-multilinear-algebra) and [II, The Modular Plane](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-2-modular-plane).
 
@@ -39,6 +39,7 @@ A prologue first shows the whole plan in miniature: three readers sharing bits p
 20. [Beyond the book: the BSD rank conjecture over ℚ](ch20): OpenAI's Dec 19 proof that rank E(ℚ) equals the order of vanishing of L(E, s) at 1, both inequalities via synthetic intersections of Frobenius graphs.
 21. [Beyond the book: finiteness of Tate–Shafarevich groups](ch21): OpenAI's Dec 19 proof that Ш is finite for every abelian variety over a number field, a metric pigeonhole on a cone of filtrations.
 22. [Beyond the book: the Tate conjecture for divisors in characteristic p](ch22): OpenAI's Dec 19 proof via Brauer classes, rank drops and a communication lower bound from the asymptotic spectrum; full BSD over function fields. Ends with a table of how the four papers fit together.
+23. [Beyond the book: the full BSD conjecture](ch23): OpenAI's eight Dec 25 papers, which turn the synthetic intersections into a cohomology theory and compute one determinant twice, from the Euler product and from periods, heights and Ш.
 
 
 ---
@@ -621,7 +622,7 @@ PDF page = printed page. **Why it is here.** This manuscript is not part of the 
 
 PDF page = printed page. **Why it is here.** This is the headline paper of family 386, the one the X post calls "establishing BSD". It is built on top of the [RH paper](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19) (its prefix "I" in Part II refers to that paper) and borrows the packing and simultaneous-interpolation theorems of the [Tate–Shafarevich paper](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21). Its restriction families "use arithmetic tensor geometry", citing *Arithmetic tensor geometry* (Theorem 5.8) and *Simultaneous adelic comparison* (Theorem 1.3), and ERH for Dedekind zeta functions enters through the RH paper. It says explicitly that neither direction uses finiteness of Sha. **Status.** An OpenAI preprint, not peer-reviewed. OpenAI's Lean guide lists the rank equality as formalized (comparator statement BSD.lean). We have not built the Lean code. Summaries are in our own words.
 
-**The claim.** For every elliptic curve E over ℚ, rank E(ℚ) = ord_{s=1} L(E, s) (Theorem 1.1), the rank conjecture in Wiles's Millennium Prize formulation. It is proved as two separate inequalities: m independent points force a zero of order at least m (Theorem 1.2, r_alg ≤ r_an), and a zero of order r yields r independent points (Theorem 1.3, r_an ≤ r_alg). The leading coefficient (periods, regulator, Tamagawa numbers, #Sha) is *not* determined in general; OpenAI's Oct 7 low-Selmer-corank paper gives the full formula only in coranks 0 and 1. Applications in Chapter 16: Tunnell's congruent-number criterion becomes unconditional in the sufficient direction, and Stein's stopping rule for computing Mordell–Weil groups always terminates.
+**The claim.** For every elliptic curve E over ℚ, rank E(ℚ) = ord_{s=1} L(E, s) (Theorem 1.1), the rank conjecture in Wiles's Millennium Prize formulation. It is proved as two separate inequalities: m independent points force a zero of order at least m (Theorem 1.2, r_alg ≤ r_an), and a zero of order r yields r independent points (Theorem 1.3, r_an ≤ r_alg). The leading coefficient (periods, regulator, Tamagawa numbers, #Sha) is *not* determined in general; OpenAI's Oct 7 low-Selmer-corank paper gives the full formula only in coranks 0 and 1. (The [Dec 25 papers](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch23) claim it in general.) Applications in Chapter 16: Tunnell's congruent-number criterion becomes unconditional in the sufficient direction, and Stein's stopping rule for computing Mordell–Weil groups always terminates.
 
 ### The idea: points and zeros as intersections
 
@@ -727,6 +728,7 @@ PDF page = printed page. **Why it is here.** It says outright: "we use arithmeti
 - **Tensor geometry in the open.** The metric on filtrations, Gaussian flags and "revealing one digit" are the book's language: compare the RH chapter's "revealing extra base-q digits becomes almost free" ([Chapter 16](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch17)) and the abc chapter's hidden marker ([Chapter 15](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch16)).
 - **Pigeonhole with a metric.** Packing (upper bound for one pair) against period (lower bound for every pair) is the book's template again.
 - **Feeds BSD.** The BSD paper uses this paper's packing and interpolation theorems (Theorems 4.4, 17.5, 18.5).
+- **Corrected on Dec 25.** OpenAI [reworded one sentence](https://github.com/openai/math/blob/main/preprints/Finiteness-of-Tate-Shafarevich-groups-of-abelian-varieties-over-number-fields-December-19-2026/README.md#correction-december-25-2026) in the proof of Proposition 18.3 (p. 479), on the number of generators. The theorem is unchanged.
 
 
 ---
@@ -794,4 +796,70 @@ PDF page = printed page. **Why it is here.** The shortest of the four and the mo
 | [Sha finiteness](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21) | number fields | Ш(A/k) finite for every abelian variety | RH paper's tensor product formula, ERH, arithmetic tensor geometry |
 | Tate for divisors (this section) | char p | Tate for divisors; full BSD over function fields | Strassen's asymptotic spectrum, Euclidean-tensor paper |
 
-Over ℚ the full BSD formula (leading coefficient with #Ш) still does not follow in general: Sha is finite and the ranks agree, but the special-value formula is proved only in Selmer corank ≤ 1 (Oct 7 papers) and over function fields (this paper).
+These four papers leave the full BSD formula over ℚ (leading coefficient with #Ш) open in general: Sha is finite and the ranks agree, but the special-value formula is proved only in Selmer corank ≤ 1 (Oct 7 papers) and over function fields (this paper). OpenAI claimed the general formula six days later; see [the next section](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch23).
+
+---
+
+<a id="ch23"></a>
+## Beyond the book: the full BSD conjecture (Dec 25)
+
+> OpenAI · eight papers, December 25, 2026 · 2,478 pages in all · [family 387](https://github.com/openai/math/blob/main/CONTENTS.md#family-387) · [Lean scope](https://github.com/openai/math/blob/main/lean/docs/387.md) · main paper: *The Birch and Swinnerton-Dyer conjecture for abelian varieties over number fields*, 99 pages, [PDF on GitHub](https://github.com/openai/math/blob/main/preprints/The-Birch-and-Swinnerton-Dyer-conjecture-for-abelian-varieties-over-number-fields-December-25-2026/paper.pdf)
+
+PDF page = printed page. **Why it is here.** This release finishes what the [Dec 19 rank paper](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20) left open. It turns that paper's synthetic intersection theory into a cohomology theory, which "grew out of arithmetic tensor geometry and the rank problem for elliptic curves" (paper IV, p. 9). **Status.** OpenAI preprints, not peer-reviewed. OpenAI's Lean guide lists the main theorem as formalized (NumberFieldBSD.lean). We have not built the Lean code, and as of Dec 27 we found no outside check. This section comes from the abstracts, introductions and contents pages, not the full proofs. Summaries are in our own words.
+
+**The claim.** Let A be an abelian variety of rank r over a number field K. Then Ш(A/K) is finite, L(A/K, s) vanishes at s = 1 to order exactly r, and
+
+L⁽ʳ⁾(A/K, 1) / r! = Ω · R · #Ш · ∏ cᵥ / (#A(K)\_tors · #A^∨(K)\_tors)
+
+(Theorem 1.1). Here Ω is the period, R the regulator (a determinant of heights of points), cᵥ the Tamagawa numbers, and A^∨ the dual variety. The rank paper matched only the order of vanishing, and only for elliptic curves over ℚ.
+
+### The idea: compute one determinant twice
+
+*Paper I, pp. 1–5; paper III, pp. 1–6; paper IV, pp. 1–7*
+
+**From intersection numbers to cohomology.** The rank paper recovered intersection numbers on the missing surface Spec ℤ ×_𝔽₁ Spec ℤ from spaces of sections. Serre's formula writes an intersection number as an alternating sum of four Euler characteristics, which suggests a full cohomology theory behind it. Paper I builds one. For pole bounds a, b and vanishing of order p(t) along translates of the diagonal, it proves a Riemann–Roch formula: χ(D) = (a − P(0))(b − P(1)) − ½ Σ_ρ |P(ρ)|², summed over the nontrivial zeros ρ of ζ. On a curve of genus g the correction would be g, half the number of zeros. RH for Artin L-functions goes in as an input here; it is not a by-product.  
+*Terms:* synthetic arithmetic cohomology, twist, pole bound, seam, Serre's intersection formula, synthetic Riemann–Roch (Theorems 1.3 and 2.8)  
+→ Paper I, pp. 1–5
+
+**The analytic reading.** Allow poles at a finite set S of places and ask which local expansions come from one global section. The obstructions form a complex that depends on z = s − 1, where a shift in time by u carries the weight e^{−zu}. Adding a prime p to S changes half the logarithm of its determinant by log |det(1 − p^{−z} Frob_p)|, which is one Euler factor. Restoring the omitted factors gives log |L(A, 1 + z)| (paper IV, Theorem 1.4).  
+*Terms:* section potential, nuclear logarithmic determinant, omitted Euler factor, restored half-potential P_A  
+→ Paper IV, pp. 3–5
+
+**The arithmetic reading.** At z = 0 the same complex sees the points of A. Following Bloch, extend A by r copies of the multiplicative group, one for each generator of the dual's points. Heights then become ordinary periods of the extension, so Ω and R sit in a single period matrix. At each prime, the same loops and paths give classes in a Selmer complex, whose integral lattice supplies #Ш and the torsion orders.  
+*Terms:* Bloch's extension by a split torus, marks, period matrix, strict Selmer complex  
+→ Paper III, pp. 3–5
+
+**Making the two readings meet.** Three gaps remain, and each gets its own argument.
+
+- **Reaching the center.** The arithmetic side gives only a limit "in planar density", which ignores small bad sets. A harmonicity theorem (elliptic paper, Theorem 1.4) shows that the function is harmonic on a punctured disk around the center, so that limit pins down its value there.
+- **Fixing the constant.** Comparing isogenous varieties leaves one unknown number for each type of simple variety. Paper IV realizes the Lie-algebra coordinates at all places by a single isomorphism, and the product formula then makes every such number zero (Theorem 1.3).
+- **Fixing the sign.** Determinants see only the absolute value of L. The main paper bounds smooth sums of Frobenius traces, each divided by its norm, by X^ε for norms near X. The Weil bound alone gives √X. That keeps L(A/K, s) nonzero for Re s > 1 and positive on the real axis, so the coefficient is positive.
+
+*Terms:* planar density, harmonic representative, discrepancy δ, product formula, Frobenius cancellation (Theorem 1.3 of the main paper)  
+→ Paper IV, pp. 2–7; main paper, pp. 1–5
+
+**A worked case: conductor 389.** The curve E: y² + y = x³ + x² − 2x has rank 2, and its twists F₀, F₁ by −2 and −1 have ranks 0 and 1. The surfaces E × F₀ and F₁ × F₁ both have rank 2 and become isomorphic over the algebraic numbers. So in L(E, s)L(F₀, s)/L(F₁, s)² the zeros cancel, and the value at 1 is the predicted ratio of coefficients. The coefficients for F₀ and F₁ are found separately, which gives L″(E, 1)/2. The proof for every elliptic curve over ℚ uses the same trick, with E × T₀^{r−1} against T₁^r for twists T₀, T₁ of ranks 0 and 1.  
+*Terms:* quadratic twist, geometric isogeny, relative central volume  
+→ Elliptic paper, pp. 2–8
+
+### Paper by paper
+
+| Paper | Pages | What it does |
+| --- | --- | --- |
+| [Artin holomorphy and positive interpolation](https://github.com/openai/math/blob/main/preprints/Artin-holomorphy-and-positive-interpolation-December-25-2026/paper.pdf) | 34 | Replaces a test function by a nonnegative one with the same values at every Artin zero. Reproves Artin holomorphy and RH for Artin L-functions, with no claim of priority: it credits Alpöge, an anonymous collaborator and Claude |
+| [Synthetic arithmetic cohomology I](https://github.com/openai/math/blob/main/preprints/Synthetic-arithmetic-cohomology-I-Construction-and-Riemann-Roch-December-25-2026/paper.pdf) | 441 | Builds the theory; Riemann–Roch |
+| [II. Comparison to Galois cohomology](https://github.com/openai/math/blob/main/preprints/Synthetic-arithmetic-cohomology-II-Comparison-to-Galois-cohomology-December-25-2026/paper.pdf) | 546 | Recovers localization maps and Selmer groups from sections; a product formula for local determinants |
+| [III. Periods, heights and regulators](https://github.com/openai/math/blob/main/preprints/Synthetic-arithmetic-cohomology-III-Periods-heights-and-regulators-December-25-2026/paper.pdf) | 641 | Computes the determinant at the center; compares varieties that are isogenous over the algebraic numbers and have equal rank |
+| [Strong BSD for elliptic curves over ℚ](https://github.com/openai/math/blob/main/preprints/The-strong-Birch-and-Swinnerton-Dyer-conjecture-for-elliptic-curves-over-Q-December-25-2026/paper.pdf) | 192 | The harmonicity theorem; the full formula over ℚ; algebraic independence of the values L(E, m), m ≥ 2 |
+| [IV. L-functions of abelian varieties](https://github.com/openai/math/blob/main/preprints/Synthetic-arithmetic-cohomology-IV-L-functions-of-abelian-varieties-December-25-2026/paper.pdf) | 315 | Continues L to s = 1 for every A; order r and the absolute value of the coefficient |
+| [BSD for abelian varieties over number fields](https://github.com/openai/math/blob/main/preprints/The-Birch-and-Swinnerton-Dyer-conjecture-for-abelian-varieties-over-number-fields-December-25-2026/paper.pdf) | 99 | Frobenius cancellation, hence the sign and the full theorem; a second proof from the residue of ζ; Sato–Tate for abelian varieties |
+| [Artin twists and equivariant BSD](https://github.com/openai/math/blob/main/preprints/Artin-twists-and-the-equivariant-Birch-and-Swinnerton-Dyer-conjecture-December-25-2026/paper.pdf) | 210 | Orders of twisted L-functions; every finite abelian p-group as the p-part of some Ш over ℚ; Kato's main conjecture for elliptic curves over ℚ away from 2 |
+
+**Still open, by the papers' own account.** For Artin twists the modulus of the leading coefficient is computed, but there is no general arithmetic formula for its phase. The integral equivariant Tamagawa number conjecture is open. So is the value of χ(D) when the diagonal conditions form a cycle, even a triangle (paper I, p. 10).
+
+### How it relates to the book and the Dec 19 papers
+
+- **Same foundation, one level up.** The book's costs and [adelic comparison](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch14) produced intersection numbers in the [RH paper](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19). Here they produce whole complexes, whose determinants carry the leading coefficient.
+- **It leans on Dec 19.** The main theorem cites the [finiteness of Ш](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21), and the elliptic paper also uses the [rank theorem](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20) and RH for elliptic curves. A gap there would reach here.
+- **Two proofs, one trunk.** The main theorem is proved twice, but both proofs use the same harmonicity theorem and the same cohomology.
+- **Checking.** For what the Lean statement says and what a reader should audit, see [section 23 of the Lean page](https://vwulf.github.io/ettuge/FP/lean-ai-formalization#s23).
