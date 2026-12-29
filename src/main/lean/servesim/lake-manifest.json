@@ -1,0 +1,14 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "ele",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../ele",
+   "copy": false,
+   "configFile": "lakefile.lean"}],
+ "name": "servesim",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}
