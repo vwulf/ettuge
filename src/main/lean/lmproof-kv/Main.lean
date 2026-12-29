@@ -31,8 +31,12 @@ import LMProof.BackendCheck
    the C). With sampling (`LMProofKv.SpeculativeSampling`), every output is as likely as
    when the model draws alone: for tiny models by counting out all draws, for others by
    20,000 runs with the generator.
-8. **A trained LastKV model**, with several pickers.
-9. **Latent attention** (`LMProofKv.Latent`): random DeepSeek-style models, dense and MoE,
+8. **Shared blocks** (`LMProofKv.Paged`): the C against the definitions, and the engine of `Ele.Batching`
+   with every lookup rule and order, blocks and memories of several sizes (some too small for
+   all requests at once), and requests that arrive meanwhile. Every request gets the tokens
+   of greedy decoding (proved: `Paged.engine_exact`; this tests the C). `--paged` runs this alone.
+9. **A trained LastKV model**, with several pickers.
+10. **Latent attention** (`LMProofKv.Latent`): random DeepSeek-style models, dense and MoE,
    with compressed rows on disk. Every block loaded gives the absorbed forward pass bit for
    bit (proved for a lawful store: `Latent.prefill_all_logits`); so do pickers on disk, with
    a pool and with reading ahead, against arrays; cut and damaged files resume as in 4. Then
@@ -417,11 +421,108 @@ def sampling : IO Nat := do
   if !(caches && always && greedy) then failures := failures + 1
   return failures
 
+/-! ## Blocks that texts share -/
+
+/-- The loops of `LMProofKv.Paged` in C, against what their definitions say. -/
+def pagedLoops : IO Bool := do
+  let mut r : Rng := ⟨71⟩
+  let mut same := true
+  for (nh, nkv, hd, B, len, n) in ([(4, 2, 4, 8, 0, 1), (3, 1, 6, 8, 5, 7), (6, 3, 34, 16, 30, 13), (2, 2, 40, 24, 71, 6),
+      (9, 3, 8, 16, 0, 40), (2, 1, 3, 8, 8, 8), (4, 2, 4, 8, 2100, 9), (2, 2, 5, 16, 47, 0)] : List (Nat × Nat × Nat × Nat × Nat × Nat)) do
+    let w := nkv * hd
+    let N := (len + n) / B + 4
+    let (big, r') := drifting 40 64 r; r := r'
+    let take := fun (salt k : Nat) => ProofFormer.Buffer.ofFn (A := FloatArray) k fun j =>
+      big[(j * 7 + salt) % big.size]! * (if j % 5 == 0 then 1e9 else 1) / (1 + (j % 1000).toFloat)
+    -- The blocks in an odd order, with some left over.
+    let (u, r') := r.next; r := r'
+    let step := (List.range N).foldl (fun s _ => if Nat.gcd s N == 1 then s else s + 1) (u % 5 + 1).toNat
+    let table := (Array.range (N - 2)).map fun q => (q * step + 1) % N
+    let (K, V, x) := (take 1 (Paged.keysSize w B N), take 2 (N * B * w), take 3 ((n + 1) * w))
+    -- Writing, with another owner of the array, who must keep it.
+    let mut K' := K
+    let mut V' := V
+    for i in [0:n] do
+      for l in [0:w] do
+        K' := K'.set! (Batch.slot w (Paged.place B table (len + i)) l) x[i * w + l]!
+        V' := V'.set! (Paged.place B table (len + i) * w + l) x[i * w + l]!
+    let (oldK, oldV) := (K.data.map (·.toBits), V.data.map (·.toBits))
+    if !sameArr (Paged.putKeys w B table len n K x) K' then same := false
+    if !sameArr (Paged.putValues w B table len n V x) V' then same := false
+    -- Copying.
+    let (src, dst, some') := (table[0]!, (List.range N).find? (!table.contains ·) |>.getD 0, B - 3)
+    let mut K2 := K
+    let mut V2 := V
+    for i in [0:some'] do
+      for l in [0:w] do
+        K2 := K2.set! (Batch.slot w (dst * B + i) l) K[Batch.slot w (src * B + i) l]!
+        V2 := V2.set! ((dst * B + i) * w + l) V[(src * B + i) * w + l]!
+    if !sameArr (Paged.copyKeys w B src dst some' K) K2 then same := false
+    if !sameArr (Paged.copyValues w B src dst some' V) V2 then same := false
+    if K.data.map (·.toBits) != oldK || V.data.map (·.toBits) != oldV then same := false
+    -- Attention.
+    let Q := ProofFormer.Flat.map (· / 1e8) (take 4 ((n + 2) * (nh * hd)))
+    let (gk, gv) := (Paged.gatherKeys w B table (len + n) K, Paged.gatherValues w B table (len + n) V)
+    let want := (List.range n).foldl (fun out i => LMProof.Decode.appendRow out
+      (LMProof.Decode.attendRow nh nkv hd (len + i + 1) (slice Q ((2 + i) * (nh * hd)) ((3 + i) * (nh * hd))) gk gv)) FloatArray.empty
+    if !sameArr (Paged.attendPaged nh nkv hd B table len 2 n Q K V) want then same := false
+  return same
+
+open Ele.Batching in
+/-- The engine on random models: any lookup, any order, any size of memory, requests that come at
+any time. Every output against `Decode.generate`. -/
+def paged : IO Nat := do
+  let mut failures := 0
+  let loops ← pagedLoops
+  IO.println s!"shared blocks: writing, copying and attention in C equal their definitions bit for bit: {loops}"
+  if !loops then failures := failures + 1
+  for (name, c) in configs ++ [("GQA 6/3 wide", { vocab := 29, dModel := 20, nLayers := 2, nHeads := 6, nKv := 3, headDim := 34, ffn := 50 })] do
+    let mut same := true
+    let mut runs := 0
+    let mut sum : Stats := {}
+    let mut copied := 0
+    let mut evicted := 0
+    for seed in [0:2] do
+      let ps := params c seed
+      let m := Batch.Weights.of c ps
+      let base := randTokens seed 21 c.vocab (salt := 12)
+      let ask := fun (known own limit : Nat) => ({ prompt := base.extract 0 known ++ randTokens (seed + 100 * own + known) own c.vocab (salt := 13), limit } : Paged.Ask)
+      -- Beginnings of different lengths that others have too, one text twice, and one that shares nothing.
+      let asks := #[ask 21 2 9, ask 21 5 4, ask 16 0 12, ask 16 0 12, ask 9 4 6, ask 0 3 8, ask 21 0 10, ask 21 2 9]
+      let first := asks.map fun a => LMProof.Decode.generate c ps a.prompt a.limit
+      -- One stops early.
+      let asks := asks.modify 6 fun a => { a with stop := [first[6]![4]!] }
+      let want := asks.map fun a => LMProof.Decode.generate c ps a.prompt a.limit {} 0 a.stop
+      for rule in [Ele.Prefix.Rule.off, .blocks, .tree] do
+        for (rows, blocks, chunk) in [(8, 4, 5), (8, 5, 64), (8, 7, 3), (8, 40, 16), (16, 2, 7), (16, 3, 30), (16, 12, 1)] do
+          for (order, slots) in [(Order.arrival, 3), (Order.longestKnown, 8)] do
+            let cfg : Config Nat FloatArray := { rows, blocks, slots, chunk, rule, order }
+            let M := Paged.model c m rows
+            let mut st := Paged.start c cfg
+            for (a, i) in asks.toList.zipIdx do
+              match submit cfg st a.request with
+              | .ok st' => st := st'
+              | .error e => throw (IO.userError e)
+              -- The first come at once, the others one by one.
+              if i > 2 then st := step cfg M st
+            st := steps cfg M 1000 st
+            runs := runs + 1
+            if st.done.length != asks.size then same := false
+            for j in st.done do
+              if j.out != want[j.id]! then same := false
+            sum := { sum with paused := sum.paused + st.stats.paused, found := sum.found + st.stats.found, read := sum.read + st.stats.read }
+            copied := copied + st.pool.stats.copied
+            evicted := evicted + st.pool.stats.dropped
+    IO.println s!"paged engine, {name}: {runs} runs of 8 requests write the tokens that each gets alone: {same} ({sum.paused} pauses, {sum.found} tokens found in blocks and {sum.read} read, {copied} blocks copied before writing, {evicted} given up for room)"
+    if !(same && sum.paused > 0 && sum.found > 0 && copied > 0) then failures := failures + 1
+  return failures
+
 def main (args : List String) : IO UInt32 := do
   if let "--smol" :: name :: rest := args then 
     return ← smol name ((rest[0]? >>= String.toNat?).getD 384) ((rest[1]? >>= String.toNat?).getD 16)
       (rest[2]?.map System.FilePath.mk)
   if let "--pick" :: rest := args then pick ((rest[0]? >>= String.toNat?).getD 250); return 0
+  if args == ["--paged"] then return if (← paged) == 0 then 0 else 1
   IO.FS.createDirAll dir
   let mut failures := 0
   -- 1. The bound on Float.
@@ -699,6 +800,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"speculative decoding, {name}: {runs} runs write the tokens of greedy decoding: {same}; both caches are those of one token at a time after every round, bit for bit: {caches}; a model that drafts for itself is never refused: {always} (if its cache misses the last guess after a full round, {short.2} of {short.1} guesses are right); one with nearly the same weights is right {right} times of {guessed}"
     if !(same && caches && always) then failures := failures + 1
   failures := failures + (← sampling)
+  failures := failures + (← paged)
   -- The index of rounded keys, as C and as it is defined, and how far off it is.
   let mut sameIndex := true
   let mut off := 0.0

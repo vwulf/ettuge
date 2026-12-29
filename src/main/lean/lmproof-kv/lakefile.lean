@@ -74,6 +74,11 @@ lean_exe «lmproof-kv-serve» where
 lean_exe «lmproof-kv-speculate» where
   root := `Speculate
 
+/-- Several requests at once in one bounded memory, with shared beginnings (needs SmolLM2). -/
+@[default_target]
+lean_exe «lmproof-kv-engine» where
+  root := `Engine
+
 /-- This package's claims, each with its proof or its test. The commands come from
 lmproof's `Ledger` library. -/
 @[default_target]

@@ -153,8 +153,10 @@ def attend (c : Config) (P : Layout) (i : Nat) (q k v : FloatArray) (caches : Ar
       caches[P.parts[j]!.text]!.keys[i]! caches[P.parts[j]!.text]!.values[i]!)
     (caches, a)) (caches, .empty)
 
-/-- Layer `i` for all rows. -/
-def layer (c : Config) (m : Weights) (P : Layout) : Array Cache × FloatArray → Nat → Array Cache × FloatArray
+/-- Layer `i` for all rows. Attention, and with it where the keys and values are, is an argument: it
+gets the layer, the queries, the keys and the values of the pass. -/
+def layerWith {σ : Type} (c : Config) (m : Weights) (P : Layout)
+    (att : Nat → FloatArray → FloatArray → FloatArray → σ → σ × FloatArray) : σ × FloatArray → Nat → σ × FloatArray
   | (caches, x), i =>
     let norm := fun p x => (rmsnormRows c.eps P.n c.dModel x m.packed[c.index p]!).1
     let proj := fun p o inp x => matPacked P.n o inp x m.packed[c.index (.proj i p)]!
@@ -163,11 +165,15 @@ def layer (c : Config) (m : Weights) (P : Layout) : Array Cache × FloatArray �
     let q := rope c.nHeads (proj .q c.qDim c.dModel h)
     let k := rope c.nKv (proj .k c.kvDim c.dModel h)
     let v := proj .v c.kvDim c.dModel h
-    let (caches, a) := attend c P i q k v caches
+    let (caches, a) := att i q k v caches
     let x := ProofFormer.AD.addArr x (proj .o c.dModel c.qDim a)
     let h := norm (.mlpNorm i) x
     let g := swigluArr (proj .gate c.ffn c.dModel h) (proj .up c.ffn c.dModel h)
     (caches, ProofFormer.AD.addArr x (proj .down c.dModel c.ffn g))
+
+/-- Layer `i`, with a cache for each text. -/
+def layer (c : Config) (m : Weights) (P : Layout) : Array Cache × FloatArray → Nat → Array Cache × FloatArray :=
+  layerWith c m P (attend c P)
 
 /-- The logits that each part wants, from the last layer's rows, all through the head
 together. -/
