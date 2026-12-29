@@ -299,7 +299,7 @@ def resume (path : System.FilePath) (c : Config) (p : Policy) (ps : Params) (ids
           match decode y (← file.pread (y.offset n) y.record.toUSize) with
           | some (s', b) =>
             if s' == s && b.start == st.len + j * p.block && b.rows == min p.block (p.chunk - j * p.block) && b.tag == tag then
-              index := index.modify s (·.push (entryOf c.kvDim b))
+              index := index.modify s (·.push (entryOf p.extra c.kvDim b))
               table := table.modify s (·.push n)
               n := n + 1
             else going := false

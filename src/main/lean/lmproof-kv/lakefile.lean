@@ -24,7 +24,7 @@ target kv_math.o pkg : FilePath := do
   let srcJob ← inputTextFile <| pkg.dir / "c" / "kv_math.c"
   let weakArgs := #["-I", (← getLeanIncludeDir).toString]
   buildO oFile srcJob weakArgs
-    #["-std=gnu11", "-O2", "-ffp-contract=off", "-fPIC", "-U_FORTIFY_SOURCE"] "cc"
+    #["-std=gnu11", "-O3", "-ffp-contract=off", "-fPIC", "-U_FORTIFY_SOURCE"] "cc"
 
 target libkvfile pkg : FilePath := do
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "kvfile") #[← kv_file.o.fetch, ← kv_math.o.fetch]

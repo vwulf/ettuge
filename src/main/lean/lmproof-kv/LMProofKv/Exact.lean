@@ -170,10 +170,10 @@ theorem run_bind {β γ : Type} {x : StateT σ m β} {s s' : σ} {a : β} (h : x
 
 variable {c : Config} {p : Policy} {S : Store FloatArray σ m} {Holds : σ → Contents FloatArray → Prop} {ps : Params}
 
-/-- The index has, for every stream, the box of each block in the store. -/
+/-- The index has, for every stream, the entry of each block in the store. -/
 structure Boxed (c : Config) (p : Policy) (K : Contents FloatArray) (ix : Array (Array (Entry FloatArray))) : Prop where
   size : ix.size = p.streams
-  boxes : ∀ t < p.streams, ix[t]!.toList = (K t).map (entryOf c.kvDim)
+  boxes : ∀ t < p.streams, ix[t]!.toList = (K t).map (entryOf p.extra c.kvDim)
 
 theorem modify_get {α : Type} [Inhabited α] (a : Array α) (i j : Nat) (f : α → α) (hj : j < a.size) :
     (a.modify i f)[j]! = if i = j then f a[j]! else a[j]! := by
@@ -183,7 +183,7 @@ theorem modify_get {α : Type} [Inhabited α] (a : Array α) (i j : Nat) (f : α
 theorem push_spec (hS : Lawful S Holds) (t : Nat) (ht : t < p.streams) :
     ∀ (bs : List (Block FloatArray)) (K : Contents FloatArray) (ix : Array (Array (Entry FloatArray))) (s : σ),
       Boxed c p K ix → Holds s K →
-      Yields (push c S t ix bs) s (fun ix' => Boxed c p (fun t' => if t' = t then K t ++ bs else K t') ix')
+      Yields (push c p S t ix bs) s (fun ix' => Boxed c p (fun t' => if t' = t then K t ++ bs else K t') ix')
         (Holds · fun t' => if t' = t then K t ++ bs else K t')
   | [], K, ix, s, h, hv => by
     have e : (fun t' => if t' = t then K t ++ [] else K t') = K := by
@@ -210,7 +210,7 @@ theorem push_spec (hS : Lawful S Holds) (t : Nat) (ht : t < p.streams) :
 /-- Filing a full chunk: each stream gets its blocks, and the index their boxes. -/
 theorem flush_spec (hS : Lawful S Holds) (new : Nat → List (Block FloatArray)) {K : Contents FloatArray}
     {ix : Array (Array (Entry FloatArray))} {s : σ} (h : Boxed c p K ix) (hv : Holds s K) :
-    ∀ n ≤ p.streams, Yields ((List.range n).foldlM (fun ix t => push c S t ix (new t)) ix) s
+    ∀ n ≤ p.streams, Yields ((List.range n).foldlM (fun ix t => push c p S t ix (new t)) ix) s
       (Boxed c p fun t => if t < n then K t ++ new t else K t)
       (Holds · fun t => if t < n then K t ++ new t else K t) := by
   intro n

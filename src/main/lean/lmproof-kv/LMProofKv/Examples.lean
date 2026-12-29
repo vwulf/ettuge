@@ -22,7 +22,7 @@ def query (r : Rat → Rat) : Query (Num r) := { nh := 1, nkv := 1, hd := 2, q :
 
 /-- Where the blocks that a picker returns start. -/
 def picked {r : Rat → Rat} (pick : Picker (Num r) (StateT (Mem (Num r)) Id)) : List Nat :=
-  let ix := ((blocks r).map (entryOf 2)).toArray
+  let ix := ((blocks r).map (entryOf (fun _ => .empty) 2)).toArray
   ((pick (query r) ix ((memStore Id).reader 0)).run #[(blocks r).toArray]).1.map (·.start)
 
 /-- Rounding down to a multiple of 1/4. -/

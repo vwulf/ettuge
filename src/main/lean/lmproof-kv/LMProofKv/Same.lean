@@ -151,7 +151,7 @@ def Policy.with (p : Policy) (ahead : Nat) : Policy := { p with ahead }
 
 theorem push_same (h₁ : Lawful S₁ H₁) (h₂ : Lawful S₂ H₂) {t : Nat} (ht : t < p.streams) (bs : List (Block FloatArray))
     (ix : Array (Array (Entry FloatArray))) (K : Contents FloatArray) (h : Boxed c p K ix) :
-    Twin H₁ H₂ (push c S₁ t ix bs) (push c S₂ t ix bs) K fun ix' K' => Boxed c p K' ix' :=
+    Twin H₁ H₂ (push c p S₁ t ix bs) (push c p S₂ t ix bs) K fun ix' K' => Boxed c p K' ix' :=
   twin_foldlM bs (R := fun ix K => Boxed c p K ix) (fun b _ ix K h =>
     twin_bind (twin_gives (fun s k => h₁.append s K t b k) (fun s k => h₂.append s K t b k)) fun _ K' e => by
       obtain ⟨_, rfl⟩ := e
