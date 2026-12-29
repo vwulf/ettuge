@@ -600,6 +600,32 @@ working ahead is not reported: `get` tries again, and its own failure is the one
 Only positions are checked, not paths: whoever opens the file decides which one it is,
 and a program that has the effect can reach no other.
 
+## Finding the nearest
+
+For looking things up: which `k` of many are closest to what is asked. It was built for
+[`../lmproof-search`](../lmproof-search), which finds passages for a small language
+model to read, and knows nothing about texts or models.
+
+| Module | What it does |
+|---|---|
+| `Ele.Nearest` | `search k n score`: the `k` best of `n` candidates by a whole-number score, best first, equal scores by number; `fuse` joins the answers of several searches by rank |
+| `Ele.Vectors` | a table of vectors, 16 bits a number, searched by dot product; `encode` and `decode` for its file |
+| `Ele.Keywords` | keyword search (BM25) over documents given as lists of words |
+
+```lean
+let some table := table.push vector | …        -- a row from any encoder, as floats
+let hits := table.nearest 5 question            -- [⟨id, score⟩, …], closest first
+let hits := Nearest.fuse 5 n [table.nearest 100 question, words.search 100 ["cat", "sat"]]
+```
+
+It looks at every row, so nothing is missed, and that is proved about the code that
+runs: `search_best` (the `k` best, in order, and none left out that comes before one of
+them), `best_unique` (no other list is right, so a faster index must return this one),
+`dot_exact` (a dot product is an exact whole number and cannot overflow), `at_pushRow`
+and `decode_encode` (what is stored is what is read). The one rounding is when a vector
+goes in, to 16 bits a number. One question takes about 2 ms for 1,000 rows of 384 and
+120 ms for 50,000, on one core of a cloud machine.
+
 ## Serving many texts from one memory
 
 A language model that writes for many people at once keeps some memory for each text. Three
@@ -1240,6 +1266,8 @@ that the four leaves were in flight at once.
 | Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`: a program uses no more than its row says; `offline`, `no_files`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
 | RandomAccess | `slice_splice`, `runMemory_write_read`: a read after a write gives what was written; `slice_splice_apart`: a write leaves the rest as it was |
 | Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |
+| Nearest | `search_best`: `search` returns the `k` best; `best_unique`: there is one right answer |
+| Vectors | `dot_exact`, `nearest_best`: the rows returned have the largest exact dot products; `at_pushRow`: a new row is read back and the others stay; `decode_encode`: the file gives the table back |
 | Ahead | `push_size`: at most `cap` results are kept; `Fetch.run_hint`: a hint changes nothing |
 | Prefix, Blocks | `find_spec`, `add_spec`: if every block put in is right for its text, so is every block found, and no hash is trusted; `Owns`: a block in use is never free, each is counted as often as it is used, and with nothing in use all can be had (`Owns.idle_le`) |
 | Batching | `Reach.alone`: each request gets what it would get alone; `Reach.all_done`: all are finished, once each; `fill_spec`: a block written to is in one table only |

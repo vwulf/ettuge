@@ -47,6 +47,10 @@ The same questions with what keyword search (BM25) finds, among 2,067 Wikipedia 
   it may help a little (7% to 17% on the reworded questions, 27% to 38% on the plain ones). It
   was not tried for 1.7B.
 
+Phase 2 built that search, in Lean: [`lmproof-search`](../../lean/lmproof-search). On the
+reworded questions it has the right passage first for 57%, and 1.7B with that one passage
+answers 50%. `run.py --found` and `found.py` are the scripts for it.
+
 ## What a model adds over no model
 
 Taking the sentence of the right passage that shares the most words with the question, with no

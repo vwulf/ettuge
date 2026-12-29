@@ -42,3 +42,5 @@ import LMProof.EvoformerLower
 import LMProof.SpeculativeExact
 import LMProof.SpeculativeSampling
 import LMProof.Tamev
+import LMProof.BertText
+import LMProof.MiniLM

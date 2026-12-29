@@ -26,6 +26,9 @@ import Ele.Prefix
 import Ele.Blocks
 import Ele.BatchingLaws
 import Ele.Ahead
+import Ele.Nearest
+import Ele.Vectors
+import Ele.Keywords
 import Ele.Config
 import Ele.Meter
 import Ele.Workers
