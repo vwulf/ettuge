@@ -9,7 +9,8 @@ It is meant for trying ideas, so each decision is an argument of the decoder:
 
 | Part | Choices so far | Where |
 |---|---|---|
-| **Policy**: which layers' rows are kept for finished chunks, and which layer reads them | `perLayer` (the ordinary cache), `lastKV` ([LastKV](https://zefancai.com/en/blog/lastkv/): one layer's rows for all), `shared g` (one per `g` layers) | `LMProofKv.Decode` |
+| **Model** (`Net`): how a token enters a layer and how it leaves | `plain` (SmolLM2 and the like), `Latent.net` (DeepSeek's latent attention) | `LMProofKv.Decode`, `LMProofKv.Latent` |
+| **Policy**: which layers' rows are kept for finished chunks, and which layer reads them | `each` and `perLayer` (the ordinary cache), `lastKV` ([LastKV](https://zefancai.com/en/blog/lastkv/): one layer's rows for all), `shared g` (one per `g` layers) | `LMProofKv.Decode` |
 | **Index**: what stays in memory about each block | its box, always; and with `Policy.rounded`, its keys at 4 bits a number | `LMProofKv.Index`, `LMProofKv.Rounded` |
 | **Picker**: which blocks to load for a query | `all`, `none`, `first n`, `recent n`, `topBox n`, `topMid n`, `topRow n` (by the rounded keys), any of these joined with `or`; and `exactTop k`, which reads before it decides | `LMProofKv.Index`, `LMProofKv.Rounded` |
 | **Store**: where blocks are | `memStore` (arrays), `Disk.store` (a file) | `LMProofKv.Store`, `LMProofKv.Disk` |
@@ -46,6 +47,30 @@ The next layer's query does not exist yet, so what it will need can only be gues
 tells the store all its picks before it reads the first, so those load side by side.
 Both are hints: a store may ignore them, and a wrong one costs a read.
 
+## Latent attention: a smaller row
+
+DeepSeek's multi-head latent attention makes all heads' keys and values from one short row
+per token. `LMProof.MlaDecode` decodes from those rows alone, and `Latent.net` puts them on
+the disk:
+
+```lean
+let N := Latent.net c weights        -- weights by Hugging Face name
+let p := Policy.each c.nLayers 32 16
+let disk ← Disk.create "session.kv" (Latent.layoutOf c p weights)
+let ((logits, state), disk) ← (N.prefill p Disk.store Choice.all.picker tokens).run disk
+```
+
+A stored key row is the token's compressed row, and there are no value rows: values come
+from the latent of the weighted sum, after attention. For DeepSeek-V3's shape that is 576
+numbers per token and layer. Every head's keys and values would be 40,960, 71 times as many,
+so a block of 16 rows is 74 kB here instead of 5.2 MB. Both are counted at 64 bits from the published
+configuration; that model was not run.
+
+The pickers need no change. A picker sees `nHeads` queries, folded through `W_UK`, over one
+key row that all heads share, and the dot product it ranks by is the one attention uses.
+The heads share the index as well: `Latent.rounded` keeps one 4-bit copy of each row. How well
+pickers choose here is **not measured**: the only checkpoint in the tests has random weights.
+
 ## What is proved
 
 Core Lean, no axioms beyond its three.
@@ -54,13 +79,16 @@ Core Lean, no axioms beyond its three.
   `prefill_lastKV`), for any store that returns what was appended, and any weights,
   tokens, chunk and block size. With lmproof's theorems, the logits are then those of
   the whole forward pass (`prefill_perLayer_logits`, `prefill_lastKV_logits`).
+* **The same for any decoder** (`Net.prefill_all`) whose rows are as wide as it says: loading
+  every block is its ordinary cache in memory. For latent attention that gives the whole
+  absorbed forward pass, bit for bit (`Latent.prefill_all_logits`).
 * **A box's bound holds** (`score_le_bound`): no row of the block scores above it.
 * **`exactTop k` never drops a true top match** (`exactTop_sound`): a row in a block
   that was not loaded is matched or beaten by `k` rows that were, for every head.
-* **The index is right** (`prefill_index`): after any prompt, with any policy and any
+* **The index is right** (`Net.prefill_index`): after any prompt, with any policy and any
   picker that only reads, it has the box of every stored block, and its rounded keys if
   the policy keeps them. That `topRow` picks *well* is measured, not proved.
-* **Where the blocks come from changes no answer** (`prefill_same`): two lawful stores,
+* **Where the blocks come from changes no answer** (`Net.prefill_same`): two lawful stores,
   the same `Choice` or `exactTop`, and any two values of `ahead` give the same logits
   and the same state, bit for bit.
 * **A pool over a lawful store is a lawful store** (`pooled_lawful`), whatever its size
@@ -80,7 +108,7 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 
 ## What is tested
 
-`lake exe lmproof-kv-check` (9 s, no download):
+`lake exe lmproof-kv-check` (13 s; the last row needs `../lmproof/scripts/fetch-tinydeepseek.sh`, 20 MB):
 
 | Check | Result |
 |---|---|
@@ -97,6 +125,10 @@ best row: a wide box can outrank it. `LMProofKv.Examples` has a case.
 | finding the `n` largest in one pass | the same as sorting, also among equals |
 | rounding the keys and scoring them, which run as C, also with NaNs, infinities and too few bytes | equal their Lean definitions, bit for bit; no entry off by more than half a step |
 | another prompt; another model | keeps the chunks they share; refused |
+| latent attention, every block loaded, against the absorbed forward pass: 12 random models, dense and MoE, 4 chunk and block sizes, on disk | equal, bit for bit; the file has the compressed rows and nothing else |
+| latent attention with 4 pickers, pools and reading ahead, on disk: 72 runs | equal the store in memory, bit for bit |
+| latent attention resumed from 30 cuts and 30 changed bytes | starts at the last good chunk; same logits, bit for bit |
+| yujiepan/deepseek-v3.1-tiny-random (random weights), 40 tokens on disk | equal the absorbed forward pass, bit for bit; 370 kB, against 820 kB with every head's keys and values |
 
 ## Pickers on a real model
 
@@ -442,6 +474,9 @@ What this does not show:
 
 ## Not done
 
+* **Latent attention with a trained model.** Which blocks its queries need, and how well
+  the pickers find them, needs a small trained checkpoint. `LMProofKv.Batch` and the handoff are the
+  plain decoder's only.
 * **A GPU path**, and timing beyond 1,024 tokens.
 * **An exact search from rounded keys.** `exactTop` still goes by the boxes. A rounded row
   gives a bound too, which may be tighter. That is not worked out here.

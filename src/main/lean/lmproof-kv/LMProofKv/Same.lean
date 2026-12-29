@@ -4,11 +4,11 @@ import LMProofKv.Pool
 /-!
 # Where the blocks come from changes no answer
 
-Two decoders side by side: the same weights, tokens and picker, but two lawful stores,
-and any two settings of `Policy.ahead`. `prefill_same`: they return the same logits
+Two decoders side by side, any `Net`: the same weights, tokens and picker, but two lawful stores,
+and any two settings of `Policy.ahead`. `Net.prefill_same`: they return the same logits
 and the same state, for any `Choice` and for `exactTop`. So a pool of any size, with
 any rule for what to keep, and hints any number of layers ahead, change only how long
-decoding takes (`prefill_pooled`). `LMProofKv.Exact` is about loading *every* block;
+decoding takes (`Net.prefill_pooled`). `LMProofKv.Exact` is about loading *every* block;
 this is about loading any.
 
 No law of `Float` is used: both sides do the same operations in the same order. Core
@@ -143,16 +143,16 @@ theorem exactTop_same (h₁ : Lawful S₁ H₁) (h₂ : Lawful S₂ H₂) (k : N
 
 /-! ## The decoder -/
 
-variable {c : Config} {p : Policy} {ps : Params}
+variable {N : Net} {p : Policy}
   {pick₁ : Picker FloatArray (StateT σ₁ m)} {pick₂ : Picker FloatArray (StateT σ₂ m)}
 
 /-- `p`, with another distance for fetching ahead. -/
 def Policy.with (p : Policy) (ahead : Nat) : Policy := { p with ahead }
 
 theorem push_same (h₁ : Lawful S₁ H₁) (h₂ : Lawful S₂ H₂) {t : Nat} (ht : t < p.streams) (bs : List (Block FloatArray))
-    (ix : Array (Array (Entry FloatArray))) (K : Contents FloatArray) (h : Boxed c p K ix) :
-    Twin H₁ H₂ (push c p S₁ t ix bs) (push c p S₂ t ix bs) K fun ix' K' => Boxed c p K' ix' :=
-  twin_foldlM bs (R := fun ix K => Boxed c p K ix) (fun b _ ix K h =>
+    (ix : Array (Array (Entry FloatArray))) (K : Contents FloatArray) (h : Boxed N p K ix) :
+    Twin H₁ H₂ (N.push p S₁ t ix bs) (N.push p S₂ t ix bs) K fun ix' K' => Boxed N p K' ix' :=
+  twin_foldlM bs (R := fun ix K => Boxed N p K ix) (fun b _ ix K h =>
     twin_bind (twin_gives (fun s k => h₁.append s K t b k) (fun s k => h₂.append s K t b k)) fun _ K' e => by
       obtain ⟨_, rfl⟩ := e
       refine twin_pure ⟨by simp [h.size], fun t' ht' => ?_⟩
@@ -163,14 +163,14 @@ theorem push_same (h₁ : Lawful S₁ H₁) (h₂ : Lawful S₂ H₂) {t : Nat} 
 
 /-- One token. -/
 theorem step_same (h₁ : Lawful S₁ H₁) (h₂ : Lawful S₂ H₂) (hp : SamePicks H₁ H₂ S₁ S₂ pick₁ pick₂)
-    (hr : ∀ i < c.nLayers, p.reads i < p.streams) (d₁ d₂ : Nat) (st : State) (K : Contents FloatArray)
-    (h : Boxed c p K st.index) (t : Nat) :
-    Twin H₁ H₂ (step c (p.with d₁) S₁ pick₁ ps st t) (step c (p.with d₂) S₂ pick₂ ps st t) K
-      fun a K' => Boxed c p K' a.2.index := by
-  unfold step
+    (hr : ∀ i < N.layers, p.reads i < p.streams) (d₁ d₂ : Nat) (st : State) (K : Contents FloatArray)
+    (h : Boxed N p K st.index) (t : Nat) :
+    Twin H₁ H₂ (N.step (p.with d₁) S₁ pick₁ st t) (N.step (p.with d₂) S₂ pick₂ st t) K
+      fun a K' => Boxed N p K' a.2.index := by
+  unfold Net.step
   refine twin_bind (R := fun _ K' => K' = K) (twin_foldlM _ (fun i hi b K' e => ?_) _ _ rfl) fun b K' e => ?_
   · subst e
-    unfold layerStep
+    unfold Net.layerStep
     refine twin_bind (twin_hint h₁ h₂ _ _ _ _ _) fun _ K₂ e => ?_
     subst e
     exact twin_bind (hp _ _ _ _ (h.length (hr i (by simpa using hi)))) fun _ _ e => twin_pure e
@@ -178,7 +178,7 @@ theorem step_same (h₁ : Lawful S₁ H₁) (h₂ : Lawful S₂ H₂) (hp : Same
     dsimp only
     show Twin H₁ H₂ (if (st.len + 1) % p.chunk = 0 then _ else _) (if (st.len + 1) % p.chunk = 0 then _ else _) _ _
     split
-    · refine twin_bind (R := fun ix K => Boxed c p K ix) (twin_foldlM _ (fun t' ht' ix K h => ?_) _ _ h) fun ix K h => ?_
+    · refine twin_bind (R := fun ix K => Boxed N p K ix) (twin_foldlM _ (fun t' ht' ix K h => ?_) _ _ h) fun ix K h => ?_
       · exact push_same h₁ h₂ (List.mem_range.1 ht' : t' < p.streams) _ _ _ h
       · refine twin_bind (twin_gives (fun s k => h₁.commit s K k) (fun s k => h₂.commit s K k)) fun _ K' e => ?_
         obtain ⟨_, rfl⟩ := e
@@ -189,27 +189,27 @@ theorem step_same (h₁ : Lawful S₁ H₁) (h₂ : Lawful S₂ H₂) (hp : Same
 empty, two pickers that pick the same (`choice_same`, `exactTop_same`), and any two
 distances for fetching ahead: after any prompt, the logits after every token and the
 whole state are the same. -/
-theorem prefill_same (h₁ : Lawful S₁ H₁) (h₂ : Lawful S₂ H₂) (hp : SamePicks H₁ H₂ S₁ S₂ pick₁ pick₂)
-    (hr : ∀ i < c.nLayers, p.reads i < p.streams) (d₁ d₂ : Nat) {s₁ : σ₁} {s₂ : σ₂} (k₁ : H₁ s₁ fun _ => [])
+theorem Net.prefill_same (h₁ : Lawful S₁ H₁) (h₂ : Lawful S₂ H₂) (hp : SamePicks H₁ H₂ S₁ S₂ pick₁ pick₂)
+    (hr : ∀ i < N.layers, p.reads i < p.streams) (d₁ d₂ : Nat) {s₁ : σ₁} {s₂ : σ₂} (k₁ : H₁ s₁ fun _ => [])
     (k₂ : H₂ s₂ fun _ => []) (ids : Array Nat) :
-    ∃ a s₁' s₂', prefill c (p.with d₁) S₁ pick₁ ps ids s₁ = pure (a, s₁') ∧
-      prefill c (p.with d₂) S₂ pick₂ ps ids s₂ = pure (a, s₂') := by
+    ∃ a s₁' s₂', N.prefill (p.with d₁) S₁ pick₁ ids s₁ = pure (a, s₁') ∧
+      N.prefill (p.with d₂) S₂ pick₂ ids s₂ = pure (a, s₂') := by
   obtain ⟨a, _, s₁', s₂', e₁, e₂, _⟩ := twin_foldlM (H₁ := H₁) (H₂ := H₂)
     (f₁ := fun (r : Array FloatArray × State) t => do
-      let (l, st) ← step c (p.with d₁) S₁ pick₁ ps r.2 t; return (r.1.push l, st))
+      let (l, st) ← N.step (p.with d₁) S₁ pick₁ r.2 t; return (r.1.push l, st))
     (f₂ := fun (r : Array FloatArray × State) t => do
-      let (l, st) ← step c (p.with d₂) S₂ pick₂ ps r.2 t; return (r.1.push l, st))
-    (R := fun r K => Boxed c p K r.2.index) ids.toList
+      let (l, st) ← N.step (p.with d₂) S₂ pick₂ r.2 t; return (r.1.push l, st))
+    (R := fun r K => Boxed N p K r.2.index) ids.toList
     (fun t _ r K h => twin_bind (step_same h₁ h₂ hp hr d₁ d₂ r.2 K h t) fun _ _ h => twin_pure h)
-    (#[], .empty c p) (fun _ => []) empty_boxed s₁ s₂ k₁ k₂
+    (#[], .start N.layers p) (fun _ => []) empty_boxed s₁ s₂ k₁ k₂
   exact ⟨a, s₁', s₂', e₁, e₂⟩
 
 /-- **With a pool, and fetching ahead, decoding returns what it returned without.** -/
-theorem prefill_pooled (h₁ : Lawful S₁ H₁) (ch : Choice FloatArray) (cap : Nat) (keep : Keep)
-    (hr : ∀ i < c.nLayers, p.reads i < p.streams) (ahead : Nat) {s : σ₁} (k : H₁ s fun _ => []) (ids : Array Nat) :
-    ∃ a s' P, prefill c (p.with 0) S₁ ch.picker ps ids s = pure (a, s') ∧
-      prefill c (p.with ahead) (pooled cap keep S₁) ch.picker ps ids { inner := s } = pure (a, P) :=
-  prefill_same h₁ (pooled_lawful h₁ cap keep) (choice_same h₁ (pooled_lawful h₁ cap keep) ch) hr 0 ahead k
+theorem Net.prefill_pooled (h₁ : Lawful S₁ H₁) (ch : Choice FloatArray) (cap : Nat) (keep : Keep)
+    (hr : ∀ i < N.layers, p.reads i < p.streams) (ahead : Nat) {s : σ₁} (k : H₁ s fun _ => []) (ids : Array Nat) :
+    ∃ a s' P, N.prefill (p.with 0) S₁ ch.picker ids s = pure (a, s') ∧
+      N.prefill (p.with ahead) (pooled cap keep S₁) ch.picker ids { inner := s } = pure (a, P) :=
+  Net.prefill_same h₁ (pooled_lawful h₁ cap keep) (choice_same h₁ (pooled_lawful h₁ cap keep) ch) hr 0 ahead k
     (Pool.holds_new k) ids
 
 end

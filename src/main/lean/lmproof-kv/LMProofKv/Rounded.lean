@@ -20,7 +20,7 @@ so that the order in which it is added up does not matter.
 Rounding can put the wrong block first, so `topRow` promises nothing about which rows it
 finds; `lmproof-kv-recall` measures that. What is proved is what holds for every
 `Choice`, and that every stored block has its rounded keys in the index
-(`LMProofKv.prefill_index`). Core Lean only.
+(`LMProofKv.Net.prefill_index`). Core Lean only.
 -/
 
 namespace LMProofKv.Rounded4
@@ -90,9 +90,13 @@ end LMProofKv.Rounded4
 
 namespace LMProofKv
 
-/-- The same policy, with the rounded keys of every block in the index. -/
-def Policy.rounded (p : Policy) (c : LMProof.Model.Config) : Policy :=
-  { p with extra := fun b => Rounded4.encode c.nKv c.headDim b.rows b.keys }
+/-- The same policy, with the rounded keys of every block in the index: `nkv` key heads,
+`hd` wide. -/
+def Policy.roundedAs (p : Policy) (nkv hd : Nat) : Policy :=
+  { p with extra := fun b => Rounded4.encode nkv hd b.rows b.keys }
+
+/-- `roundedAs` for the plain decoder. -/
+def Policy.rounded (p : Policy) (c : LMProof.Model.Config) : Policy := p.roundedAs c.nKv c.headDim
 
 /-- For each head, the `n` blocks whose best row scores highest by the rounded keys.
 Needs `Policy.rounded`. -/
