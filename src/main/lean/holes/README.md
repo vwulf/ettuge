@@ -44,6 +44,8 @@ side. A problem is tied to its file by a hash of the text: after the file change
 judge refuses its old problems, and `cut` makes new ones.
 
 [`data/problems.jsonl.gz`](data) is the graded set, cut at ettuge commit db271cb.
+Four of its files have changed since, so judge it against that commit: check it out
+beside this one, build the packages there, and pass `--root that-checkout/src/main/lean`.
 
 ## The judge
 
