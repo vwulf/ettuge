@@ -37,6 +37,7 @@ shared experts), dispatched by `Moe.dispatch`.
 namespace LMProof.Mla
 
 open LMProof.Model
+open ProofFormer.Buffer (tabulate rows sumTo)
 
 /-! ## Absorption, proved -/
 
@@ -348,37 +349,34 @@ def Config.scale (c : Config) : Float :=
   | some y => if y.mscaleAllDim != 0 then let m := yarnMscale y.factor y.mscaleAllDim; s * m * m else s
   | none => s
 
-/-- `cos` and `sin` (times the attention factor) by position and pair. -/
-def Config.ropeTables (c : Config) (n : Nat) : FloatArray × FloatArray := Id.run do
+/-- `cos` and `sin` (times the attention factor) by position and pair, for the
+positions `p₀ … p₀ + n - 1`. -/
+def Config.ropeTablesFrom (c : Config) (p₀ n : Nat) : FloatArray × FloatArray :=
   let (inv, att) := c.ropeFreqs
-  let half := c.rope / 2
-  let mut cs := FloatArray.emptyWithCapacity (n * half)
-  let mut sn := FloatArray.emptyWithCapacity (n * half)
-  for p in [0:n] do
-    for i in [0:half] do
-      let a := p.toFloat * inv[i]!
-      cs := cs.push (Float.cos a * att)
-      sn := sn.push (Float.sin a * att)
-  return (cs, sn)
+  let angle := fun p i => (p₀ + p).toFloat * inv[i]!
+  (tabulate n (c.rope / 2) fun p i => Float.cos (angle p i) * att,
+   tabulate n (c.rope / 2) fun p i => Float.sin (angle p i) * att)
+
+/-- The tables for positions `0 … n - 1`. -/
+def Config.ropeTables (c : Config) (n : Nat) : FloatArray × FloatArray := c.ropeTablesFrom 0 n
 
 /-! ## Attention -/
 
-/-- Rotate the `rope`-wide slice at `off` of a row, at position `p`. Interleaved
-(DeepSeek): pairs `(x₂ᵢ, x₂ᵢ₊₁)`, written out as Hugging Face does, all the first
-components then all the second; otherwise Llama's halves. -/
-def rotateSlice (c : Config) (tbl : FloatArray × FloatArray) (p : Nat) (x : FloatArray) (off : Nat) :
-    FloatArray := Id.run do
+/-- Numbers in a token's compressed row: its latent and the shared RoPE key. -/
+def Config.keyDim (c : Config) : Nat := c.kvLora + c.rope
+
+/-- Entry `i` of the `rope`-wide slice of `x` at `off`, rotated by row `p` of the
+tables. Interleaved (DeepSeek): pairs `(x₂ᵢ, x₂ᵢ₊₁)`, written out as Hugging Face does,
+all the first components then all the second; otherwise Llama's halves. -/
+@[inline] def rotAt (c : Config) (tbl : FloatArray × FloatArray) (p : Nat) (x : FloatArray) (off i : Nat) : Float :=
   let half := c.rope / 2
-  let mut out := FloatArray.emptyWithCapacity c.rope
-  let mut snd := FloatArray.emptyWithCapacity half
-  for i in [0:half] do
-    let co := tbl.1[p * half + i]!
-    let si := tbl.2[p * half + i]!
-    let (a, b) := if c.interleave then (x[off + 2 * i]!, x[off + 2 * i + 1]!) else (x[off + i]!, x[off + half + i]!)
-    out := out.push (a * co - b * si)
-    snd := snd.push (b * co + a * si)
-  for v in snd do out := out.push v
-  return out
+  let cos := fun j => tbl.1[p * half + j]!
+  let sin := fun j => tbl.2[p * half + j]!
+  let fst := fun j => if c.interleave then x[off + 2 * j]! else x[off + j]!
+  let snd := fun j => if c.interleave then x[off + (2 * j + 1)]! else x[off + (half + j)]!
+  if i < half then fst i * cos i - snd i * sin i
+  else if i < half + half then snd (i - half) * cos (i - half) + fst (i - half) * sin (i - half)
+  else 0
 
 /-- One layer's attention weights. -/
 structure Attn where
@@ -389,29 +387,26 @@ structure Attn where
   kvb : FloatArray                       -- `kv_b_proj`
   o : FloatArray                         -- `o_proj`
 
-/-- The queries (`rows × heads · (nope + rope)`, RoPE applied), the normed
-latents (`rows × kvLora`) and the rotated shared keys (`rows × rope`). -/
-def project (c : Config) (A : Attn) (n rows : Nat) (h : FloatArray) :
-    FloatArray × FloatArray × FloatArray := Id.run do
-  let d := c.dModel
+/-- The queries, `rows × heads · (nope + rope)`, with RoPE applied; row `r` is at row
+`r % n` of the tables. -/
+def queries (c : Config) (A : Attn) (tbl : FloatArray × FloatArray) (n rows : Nat) (h : FloatArray) : FloatArray :=
   let qw := c.nHeads * c.qkDim
   let q0 := match A.qa, c.qLora with
-    | some (wa, na), some r => matNT rows qw r (rmsnormRows c.eps rows r (matNT rows r d h wa) na).1 A.q
-    | _, _ => matNT rows qw d h A.q
-  let kw := c.kvLora + c.rope
-  let ckv := matNT rows kw d h A.kva
-  let tbl := c.ropeTables n
-  let mut lat := FloatArray.emptyWithCapacity (rows * c.kvLora)
-  let mut kr := FloatArray.emptyWithCapacity (rows * c.rope)
-  let mut q := FloatArray.emptyWithCapacity (rows * qw)
-  for r in [0:rows] do
-    for i in [0:c.kvLora] do lat := lat.push ckv[r * kw + i]!
-    for v in rotateSlice c tbl (r % n) ckv (r * kw + c.kvLora) do kr := kr.push v
-    for hh in [0:c.nHeads] do
-      let base := r * qw + hh * c.qkDim
-      for i in [0:c.nope] do q := q.push q0[base + i]!
-      for v in rotateSlice c tbl (r % n) q0 (base + c.nope) do q := q.push v
-  return (q, (rmsnormRows c.eps rows c.kvLora lat A.kvNorm).1, kr)
+    | some (wa, na), some r => matNT rows qw r (rmsnormRows c.eps rows r (matNT rows r c.dModel h wa) na).1 A.q
+    | _, _ => matNT rows qw c.dModel h A.q
+  tabulate rows qw fun r k =>
+    if k % c.qkDim < c.nope then q0[r * qw + k]!
+    else rotAt c tbl (r % n) q0 (r * qw + (k / c.qkDim * c.qkDim + c.nope)) (k % c.qkDim - c.nope)
+
+/-- Each row compressed, `rows × (kvLora + rope)`: its normed latent and then its
+rotated shared key. This is all that attention needs of a past token. -/
+def compress (c : Config) (A : Attn) (tbl : FloatArray × FloatArray) (n rows : Nat) (h : FloatArray) : FloatArray :=
+  let ckv := matNT rows c.keyDim c.dModel h A.kva
+  let lat := (rmsnormRows c.eps rows c.kvLora
+    (tabulate rows c.kvLora fun r i => ckv[r * c.keyDim + i]!) A.kvNorm).1
+  tabulate rows c.keyDim fun r k =>
+    if k < c.kvLora then lat[r * c.kvLora + k]!
+    else rotAt c tbl (r % n) ckv (r * c.keyDim + c.kvLora) (k - c.kvLora)
 
 /-- Softmax of `len` scores in place, as `Kernels.attendHead` (subtract the max). -/
 def softmaxN (s : FloatArray) : FloatArray := Id.run do
@@ -428,10 +423,12 @@ def softmaxN (s : FloatArray) : FloatArray := Id.run do
   return out
 
 /-- Causal MLA as Hugging Face computes it: decompress every key and value,
-`kᵢ = [W_UK cᵢ, krᵢ]`, `vᵢ = W_UV cᵢ`, then ordinary attention. Returns
-`rows × heads · vDim`. -/
-def attendExpanded (c : Config) (A : Attn) (batch n : Nat) (q lat kr : FloatArray) : FloatArray := Id.run do
+`kᵢ = [W_UK cᵢ, krᵢ]`, `vᵢ = W_UV cᵢ`, then ordinary attention. `K` has the compressed
+rows `[cᵢ, krᵢ]`. Returns `rows × heads · vDim`. -/
+def attendExpanded (c : Config) (A : Attn) (batch n : Nat) (q K : FloatArray) : FloatArray := Id.run do
   let rows := batch * n
+  let kw := c.keyDim
+  let lat := tabulate rows c.kvLora fun r m => K[r * kw + m]!
   let H := c.nHeads
   let bw := c.nope + c.vDim
   let kv := matNT rows (H * bw) c.kvLora lat A.kvb
@@ -445,7 +442,7 @@ def attendExpanded (c : Config) (A : Attn) (batch n : Nat) (q lat kr : FloatArra
           let kj := (b * n + j) * H * bw + hh * bw
           let mut acc := 0.0
           for l in [0:c.nope] do acc := acc + q[qr + l]! * kv[kj + l]!
-          for l in [0:c.rope] do acc := acc + q[qr + c.nope + l]! * kr[(b * n + j) * c.rope + l]!
+          for l in [0:c.rope] do acc := acc + q[qr + c.nope + l]! * K[(b * n + j) * kw + c.kvLora + l]!
           s := s.push (acc * c.scale)
         let p := softmaxN s
         let o := ((b * n + i) * H + hh) * c.vDim
@@ -454,39 +451,36 @@ def attendExpanded (c : Config) (A : Attn) (batch n : Nat) (q lat kr : FloatArra
           for l in [0:c.vDim] do out := out.set! (o + l) (out[o + l]! + p[j]! * kv[vj + l]!)
   return out
 
-/-- The same attention absorbed: per head, the query folded through `W_UK`
-(`q̃ = qᵀ W_UK`, `kvLora` wide), scores against the latents themselves, the
-weighted latent `Σ pⱼ cⱼ`, then `W_UV` once. -/
-def attendAbsorbed (c : Config) (A : Attn) (batch n : Nat) (q lat kr : FloatArray) : FloatArray := Id.run do
-  let H := c.nHeads
-  let L := c.kvLora
+/-- Each head's query on the compressed rows: `[qnₕ W_UKₕ, qrₕ]`, `rows × heads · keyDim`. -/
+def absorbQ (c : Config) (A : Attn) (rows : Nat) (q : FloatArray) : FloatArray :=
+  let kw := c.keyDim
   let bw := c.nope + c.vDim
-  let mut out := zeros (batch * n * H * c.vDim)
-  for b in [0:batch] do
-    for hh in [0:H] do
-      for i in [0:n] do
-        let qr := (b * n + i) * H * c.qkDim + hh * c.qkDim
-        let mut qa := zeros L
-        for l in [0:c.nope] do
-          let w := (hh * bw + l) * L
-          for m in [0:L] do qa := qa.set! m (qa[m]! + q[qr + l]! * A.kvb[w + m]!)
-        let mut s := FloatArray.emptyWithCapacity (i + 1)
-        for j in [0:i + 1] do
-          let mut acc := 0.0
-          for m in [0:L] do acc := acc + qa[m]! * lat[(b * n + j) * L + m]!
-          for l in [0:c.rope] do acc := acc + q[qr + c.nope + l]! * kr[(b * n + j) * c.rope + l]!
-          s := s.push (acc * c.scale)
-        let p := softmaxN s
-        let mut cbar := zeros L
-        for j in [0:i + 1] do
-          for m in [0:L] do cbar := cbar.set! m (cbar[m]! + p[j]! * lat[(b * n + j) * L + m]!)
-        let o := ((b * n + i) * H + hh) * c.vDim
-        for l in [0:c.vDim] do
-          let w := (hh * bw + c.nope + l) * L
-          let mut acc := 0.0
-          for m in [0:L] do acc := acc + A.kvb[w + m]! * cbar[m]!
-          out := out.set! (o + l) acc
-  return out
+  tabulate rows (c.nHeads * kw) fun r k =>
+    let entry := fun l => q[r * (c.nHeads * c.qkDim) + (k / kw * c.qkDim + l)]!
+    if k % kw < c.kvLora then
+      sumTo c.nope fun l => entry l * A.kvb[(k / kw * bw + l) * c.kvLora + k % kw]!
+    else entry (c.nope + (k % kw - c.kvLora))
+
+/-- One head's query `Q[qi …]` over `len` compressed rows of `K` from `row₀`: the weighted
+latent. The scores take the whole row, and the sum only its latent. -/
+def attendLatent (c : Config) (Q : FloatArray) (qi : Nat) (K : FloatArray) (row₀ len : Nat) : FloatArray :=
+  attnMix (attnWeights Q qi K row₀ c.keyDim 0 len len c.keyDim c.scale) 0 K row₀ c.keyDim 0 len c.kvLora
+
+/-- Each head's weighted latent through its `W_UV`: `rows × heads · vDim`. -/
+def expandV (c : Config) (A : Attn) (rows : Nat) (o : FloatArray) : FloatArray :=
+  tabulate rows (c.nHeads * c.vDim) fun r k =>
+    sumTo c.kvLora fun m =>
+      A.kvb[(k / c.vDim * (c.nope + c.vDim) + c.nope + k % c.vDim) * c.kvLora + m]! *
+        o[r * (c.nHeads * c.kvLora) + (k / c.vDim * c.kvLora + m)]!
+
+/-- The same attention absorbed: per head, the query folded through `W_UK`, attention over
+the compressed rows themselves, then `W_UV` once. That is multi-query attention: every
+head reads the same rows. -/
+def attendAbsorbed (c : Config) (A : Attn) (batch n : Nat) (q K : FloatArray) : FloatArray :=
+  let H := c.nHeads
+  let Q := absorbQ c A (batch * n) q
+  expandV c A (batch * n) <| rows (batch * n * H) c.kvLora fun k =>
+    attendLatent c Q (k * c.keyDim) K (k / H / n * n) (k / H % n + 1)
 
 /-! ## DeepSeek's MoE routing -/
 
@@ -520,24 +514,28 @@ def layerPrefix (i : Nat) : String := s!"model.layers.{i}."
 def mlp (rows d f : Nat) (g u dn h : FloatArray) : FloatArray :=
   matNT rows d f (swigluArr (matNT rows f d h g) (matNT rows f d h u)) dn
 
-/-- An MoE layer: the routed experts by `Moe.dispatch` plus the shared experts.
-Returns the output and the router logits. -/
+/-- A weight of expert `j`: `gate`, `up` or `down`. -/
+def expertW (w : String → FloatArray) (p : String) (j : Nat) (name : String) : FloatArray :=
+  w (p ++ s!"mlp.experts.{j}.{name}_proj.weight")
+
+/-- What the routed experts give each row, by `Moe.dispatch`; `logits` are the router's. -/
+def routedRows (c : Config) (w : String → FloatArray) (p : String) (rows : Nat) (h logits : FloatArray) :
+    Array FloatArray :=
+  let x := Moe.rowsOf c.dModel rows h
+  Moe.dispatch Moe.addRow Moe.scaleRow c.experts
+    ((Array.range rows).map (routeDs c (w (p ++ "mlp.gate.e_score_correction_bias")) logits))
+    (fun j rs => Moe.expertRows c.dModel c.moeFfn (expertW w p j "gate") (expertW w p j "up") (expertW w p j "down") x rs)
+    (Array.replicate rows (zeros c.dModel))
+
+/-- An MoE layer: the routed experts plus the shared experts. Returns the output and the
+router logits. -/
 def moe (c : Config) (w : String → FloatArray) (p : String) (rows : Nat) (h : FloatArray) :
     FloatArray × FloatArray :=
-  let d := c.dModel
-  let e := p ++ "mlp."
-  let logits := matNT rows c.experts d h (w (e ++ "gate.weight"))
-  let bias := w (e ++ "gate.e_score_correction_bias")
-  let sel := (Array.range rows).map (routeDs c bias logits)
-  let x := Moe.rowsOf d rows h
-  let ex := fun j nm => w (e ++ s!"experts.{j}.{nm}_proj.weight")
-  let routed := Moe.dispatch Moe.addRow Moe.scaleRow c.experts sel
-    (fun j rs => Moe.expertRows d c.moeFfn (ex j "gate") (ex j "up") (ex j "down") x rs)
-    (Array.replicate rows (zeros d))
-  let sh := c.moeFfn * c.nShared
-  let shared := mlp rows d sh (w (e ++ "shared_experts.gate_proj.weight"))
-    (w (e ++ "shared_experts.up_proj.weight")) (w (e ++ "shared_experts.down_proj.weight")) h
-  (ProofFormer.AD.addArr (Moe.ofRows routed) shared, logits)
+  let logits := matNT rows c.experts c.dModel h (w (p ++ "mlp.gate.weight"))
+  let routed := routedRows c w p rows h logits
+  let shared := mlp rows c.dModel (c.moeFfn * c.nShared) (w (p ++ "mlp.shared_experts.gate_proj.weight"))
+    (w (p ++ "mlp.shared_experts.up_proj.weight")) (w (p ++ "mlp.shared_experts.down_proj.weight")) h
+  (ProofFormer.AD.addArr (ProofFormer.Buffer.rows rows c.dModel fun r => routed[r]!) shared, logits)
 
 def attnOf (c : Config) (w : String → FloatArray) (p : String) : Attn :=
   let a := p ++ "self_attn."
@@ -546,31 +544,45 @@ def attnOf (c : Config) (w : String → FloatArray) (p : String) : Attn :=
     kva := w (a ++ "kv_a_proj_with_mqa.weight"), kvNorm := w (a ++ "kv_a_layernorm.weight")
     kvb := w (a ++ "kv_b_proj.weight"), o := w (a ++ "o_proj.weight") }
 
+/-- What layer `i`'s attention reads: the normed rows. -/
+def attnIn (c : Config) (w : String → FloatArray) (rows i : Nat) (x : FloatArray) : FloatArray :=
+  (rmsnormRows c.eps rows c.dModel x (w (layerPrefix i ++ "input_layernorm.weight"))).1
+
+/-- Layer `i` after its attention, whose heads gave `a`: the rows for the next layer, and
+the router logits if it is an MoE layer. -/
+def finish (c : Config) (w : String → FloatArray) (rows i : Nat) (x a : FloatArray) :
+    FloatArray × Option FloatArray :=
+  let d := c.dModel
+  let p := layerPrefix i
+  let x := ProofFormer.AD.addArr x (matNT rows d (c.nHeads * c.vDim) a (attnOf c w p).o)
+  let h := (rmsnormRows c.eps rows d x (w (p ++ "post_attention_layernorm.weight"))).1
+  if i < c.firstDense then
+    (ProofFormer.AD.addArr x (mlp rows d c.ffn (w (p ++ "mlp.gate_proj.weight"))
+      (w (p ++ "mlp.up_proj.weight")) (w (p ++ "mlp.down_proj.weight")) h), none)
+  else
+    let (m, rl) := moe c w p rows h
+    (ProofFormer.AD.addArr x m, some rl)
+
+def finalLogits (c : Config) (w : String → FloatArray) (rows : Nat) (x : FloatArray) : FloatArray :=
+  matNT rows c.vocab c.dModel (rmsnormRows c.eps rows c.dModel x (w "model.norm.weight")).1 (w "lm_head.weight")
+
 /-- The `(batch · n) × vocab` logits and each MoE layer's router logits;
 `absorbed` picks the attention form. -/
 def logits (c : Config) (w : String → FloatArray) (batch n : Nat) (ids : Array Nat)
     (absorbed := false) : FloatArray × Array FloatArray := Id.run do
   let rows := batch * n
-  let d := c.dModel
-  let mut x := embedRows d ids (w "model.embed_tokens.weight")
+  let tbl := c.ropeTables n
+  let mut x := embedRows c.dModel ids (w "model.embed_tokens.weight")
   let mut routers := #[]
   for i in [0:c.nLayers] do
-    let p := layerPrefix i
-    let h := (rmsnormRows c.eps rows d x (w (p ++ "input_layernorm.weight"))).1
-    let A := attnOf c w p
-    let (q, lat, kr) := project c A n rows h
-    let a := (if absorbed then attendAbsorbed else attendExpanded) c A batch n q lat kr
-    x := ProofFormer.AD.addArr x (matNT rows d (c.nHeads * c.vDim) a A.o)
-    let h := (rmsnormRows c.eps rows d x (w (p ++ "post_attention_layernorm.weight"))).1
-    if i < c.firstDense then
-      x := ProofFormer.AD.addArr x (mlp rows d c.ffn (w (p ++ "mlp.gate_proj.weight"))
-        (w (p ++ "mlp.up_proj.weight")) (w (p ++ "mlp.down_proj.weight")) h)
-    else
-      let (m, rl) := moe c w p rows h
-      routers := routers.push rl
-      x := ProofFormer.AD.addArr x m
-  let y := (rmsnormRows c.eps rows d x (w "model.norm.weight")).1
-  return (matNT rows c.vocab d y (w "lm_head.weight"), routers)
+    let A := attnOf c w (layerPrefix i)
+    let h := attnIn c w rows i x
+    let a := (if absorbed then attendAbsorbed else attendExpanded) c A batch n
+      (queries c A tbl n rows h) (compress c A tbl n rows h)
+    let (y, r) := finish c w rows i x a
+    x := y
+    routers := routers ++ r.toArray
+  return (finalLogits c w rows x, routers)
 
 /-- Every weight by Hugging Face name, with its shape. -/
 def Config.specs (c : Config) : Array (String × List Nat) := Id.run do

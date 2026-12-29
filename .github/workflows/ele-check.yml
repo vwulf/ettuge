@@ -1,6 +1,7 @@
 name: Ele — build and check proofs
 
-# Builds src/main/lean/ele (core Lean, plus c/ele_curl.c, the libcurl binding behind Http). The build fails if any proof or #guard fails, so a
+# Builds src/main/lean/ele (core Lean, plus c/ele_curl.c, the libcurl binding behind Http,
+# and c/ele_file.c, files read at a position). The build fails if any proof or #guard fails, so a
 # green run means every stated effect law holds.
 
 on:

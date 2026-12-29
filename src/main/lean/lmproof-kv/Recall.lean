@@ -23,6 +23,7 @@ ahead would give the same answers.
 | `block` | rows per block | 16 |
 | `stream` | read the text with this picker too, and ask with it alone | the full cache |
 | `pickers` | only these, separated by commas | all of them |
+| `text` | write the text, the questions and the answers to this file, as tokens, and stop (for `scripts/recall.py`) | |
 | `model` | folder of a Llama-shaped model | `../lmproof/.lake/smollm2` |
 
 `lmproof-kv-recall --sum FILE …` adds up the lines that runs printed.
@@ -30,8 +31,9 @@ ahead would give the same answers.
 `row N` and `fact` are not usable pickers. `row N` reads every block and keeps, for each
 head, the `N` with the best row: what a perfect index would pick. `fact` is told where
 the fact is. They show whether a picker fails for want of a better index or because so
-few blocks are not enough. `row N+bitsB` picks the same way from keys rounded to `B` bits
-a number. That could be an index: with one bit it is as large as the boxes.
+few blocks are not enough. `row N+bits4` is the store's own index
+of rounded keys (`Choice.topRow`). `row N+bits1` and `+bits2` pick from coarser keys,
+simulated here with rounded floats: with one bit such an index is as large as the boxes.
 -/
 
 open LMProof LMProof.Model LMProofKv
@@ -167,7 +169,7 @@ def picker (index : Nat → Rows) (fact : List Nat) (name : String) : Option Pic
     | "exact1" => return exactTop 1 ends
     | "fact" => c := c.or (these fact)
     | _ => none
-  return if row == 0 then c.picker else topRow (index bits) bits row c
+  return if row == 0 then c.picker else if bits == 4 then (c.or (.topRow row)).picker else topRow (index bits) bits row c
 
 def names : List String := ["all", "open", "ends", "ends+recent8", "ends+box1", "ends+mid1", "ends+box1+mid1", "ends+box2+mid2",
   "ends+box4", "ends+mid4", "ends+row1", "ends+row2", "ends+fact",
@@ -246,7 +248,15 @@ def main (args : List String) : IO UInt32 := do
     let s := prose[next % prose.size]!
     ids := ids ++ (← enc (if ids.isEmpty then s else " " ++ s))
     next := next + 1
-  let p := Policy.perLayer c 32 block
+  if let some file := opt "text" then
+    let mut asks : Array Lean.Json := #[]
+    for i in [0:facts.size] do
+      for (wording, q) in [("same", facts[i]!.same), ("other", facts[i]!.other)] do
+        asks := asks.push (.mkObj [("wording", .str wording), ("question", Lean.toJson (← enc ("\n\n" ++ q))),
+          ("answer", Lean.toJson (← enc (" " ++ answers[i]!))), ("at", Lean.toJson spans[i]!.2.2)])
+    IO.FS.writeFile file (Lean.Json.mkObj [("text", Lean.toJson ids), ("asks", .arr asks)]).compress
+    return 0
+  let p := (Policy.perLayer c 32 block).rounded c
   let S := memStore (A := FloatArray) IO
   let stream := opt "stream"
   let exact : Rows ← IO.mkRef ∅

@@ -8,10 +8,10 @@ The [Lean stack](../Essays/lean-stack) has proofs about models and tests of the 
 
 | Mark | It means | Claims |
 |---|---|---|
-| **proved** | a theorem that Lean checks, about the definitions in the code | 57 |
-| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 32 |
+| **proved** | a theorem that Lean checks, about the definitions in the code | 65 |
+| **tested** | a program in CI checks it, on examples or random inputs; it can still be false | 41 |
 | **trusted** | assumed: Lean cannot see it, and no test is about it alone | 5 |
-| **open** | not known to hold, or not stated yet | 7 |
+| **open** | not known to hold, or not stated yet | 9 |
 
 Where numbers appear, most proofs are about exact arithmetic, and that `Float` comes close is tested, never proved. A few hold on `Float` bit for bit, because the two programs they compare do the same operations in the same order. Their claims say so.
 
@@ -46,9 +46,15 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | The real `Chan`, `Files`, `Clock`, `Random`, `Var` and `Http` handlers obey them | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
 | A normalized path, and the temporary file beside it, stays inside the jail | proved | [`normalize_safe`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Files.lean), [`beside_dir`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Files.lean) |
 | No link on the disk leads out of the jail | tested | [examples](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/FilesExamples.lean), [Jailed filesystem MCP server survives a traversal suite](https://github.com/vwulf/ettuge/blob/master/.github/workflows/ele-check.yml) |
+| What is written to a file at a position is read back, and the rest of the file stays as it was, in the model | proved | [`slice_splice`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/RandomAccess.lean), [`slice_splice_apart`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/RandomAccess.lean), [`runMemory_write_read`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/RandomAccess.lean) |
+| A real file, read through the system's cache or past it, answers as that model | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
+| A cache of any size, with any rule for what to keep, changes no answer and keeps its size | proved | [`find?_holds`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`insert_holds`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`insert_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`find?_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean) |
+| A value just put in a cache is there, and the one dropped for it was the least worth keeping | proved | [`insert_finds`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`evict_least`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`insert_synced`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`find?_synced`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean), [`erase_synced`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Cache.lean) |
+| A hint to fetch ahead changes no result, and no more results are kept than allowed | proved | [`run_hint`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean), [`push_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean), [`take_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/Ele/Ahead.lean) |
+| Threads that work ahead at once get the right values and do no piece of work twice | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
 | The line decoder in use is the one whose laws are proved | tested | [`ele-props`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele-props) |
 | `Http` over TLS and real networks | open | the checks use plain HTTP to a server on the same machine |
-| libcurl and the C binding to it are correct | trusted | C code; the tests exercise it |
+| libcurl, and the C bindings to it and to the system's file calls, are correct | trusted | C code; the tests exercise it |
 
 ## Ele, containers
 
@@ -160,6 +166,8 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 | LoRA: loss, gradients and merge are PEFT's | tested | [`lmproof-lora`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof) |
 | Mixture of experts: dispatch is the dense mixture | proved | [`dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean), [`net_dispatch_eq_dense`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean) |
 | Latent attention: the absorbed form is the decompressed one | proved | [`headAbsorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean), [`net_absorbed_eq`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Mla.lean) |
+| Latent attention: decoding from latents and shared RoPE keys alone gives the absorbed forward pass bit for bit, MoE layers included | proved | [`prefill_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/MlaExact.lean), [`step_exact`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/MlaExact.lean), [`dispatch_eq_routed`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Moe.lean) |
+| Latent attention: the cache has the rank plus the RoPE width in numbers per token and layer | proved | [`prefill_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/MlaExact.lean) |
 | BERT without positions: permuting the tokens permutes the output | proved | [`equivariant_encoder`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Bert.lean) |
 | ViT: cutting into patches is a bijection | proved | [`unpatchify_patchify`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Vit.lean), [`patchify_unpatchify`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Vit.lean) |
 | CLIP: the loss is symmetric in its two towers | proved | [`clipLoss_swap`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof/LMProof/Clip.lean) |
@@ -191,15 +199,31 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 |---|---|---|
 | With every block loaded, decoding from a lawful store is the ordinary KV cache, bit for bit | proved | [`prefill_perLayer`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`prefill_perLayer_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean) |
 | With every block loaded, it is LastKV, bit for bit | proved | [`prefill_lastKV`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`prefill_lastKV_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean) |
-| The index has the box of every stored block, for any policy and any picker that only reads | proved | [`prefill_index`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`choice_reads`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`exactTop_reads`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean) |
+| The same for any decoder whose rows are as wide as it says | proved | [`prefill_all`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean) |
+| DeepSeek's latent attention on the store keeps only compressed rows, and with every block loaded gives the whole absorbed forward pass, bit for bit | proved | [`prefill_all`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Latent.lean), [`prefill_all_logits`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Latent.lean) |
+| The index has the box of every stored block, and its rounded keys if the policy keeps them, for any policy and any picker that only reads | proved | [`prefill_index`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`choice_reads`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean), [`exactTop_reads`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Exact.lean) |
 | A box's bound is at least the score of every row in it, in any arithmetic that rounds monotonically | proved | [`score_le_bound`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean), [`orderedArith`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean) |
 | The exact search never leaves out one of a head's k best rows | proved | [`exactTop_sound`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean), [`exactTop_top`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Bound.lean) |
 | Any two lawful stores, and any distance for fetching ahead, give the same logits and state | proved | [`prefill_same`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Same.lean), [`choice_same`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Same.lean), [`exactTop_same`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Same.lean) |
 | A pool of any size, with any rule for what to keep, changes no answer and keeps its size | proved | [`pooled_lawful`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Pool.lean), [`prefill_pooled`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Same.lean), [`pooled_size`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv/LMProofKv/Pool.lean) |
 | The bound holds and the search is right on `Float` | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
 | The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
-| The checksum, the conversion of numbers and the decoder's inner loops in C equal their Lean definitions | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
-| Speed with a GPU, and recall in a larger model and beyond 4,000 tokens | open | reads were timed with a wait in place of the model, and recall was measured on SmolLM2-135M with made-up facts |
+| Latent attention on disk: every block, pickers, a pool, reading ahead, and a cut or damaged file, on random models and yujiepan/deepseek-v3.1-tiny-random | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
+| The checksum, the conversion of numbers, the decoder's inner loops and the index of rounded keys in C equal their Lean definitions | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
+| One pass over many tokens, of one text or several and cut anywhere, gives the logits of one token at a time bit for bit | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
+| A text whose cache is handed to another process as bytes goes on as if it had never moved, bit for bit | tested | [`lmproof-kv-check`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/lmproof-kv) |
+| Which stored rows a trained latent-attention model needs, and which pickers find them | open | the checkpoint in the tests has random weights |
+| Speed with a GPU, and recall in other models and beyond 4,000 tokens | open | reads were timed with a wait in place of the model, and recall was measured on SmolLM2 of up to 1.7B parameters, with made-up facts |
+
+## servesim, language model servers under traffic in virtual time
+
+| Claim | Mark | By |
+|---|---|---|
+| Every request gets exactly its tokens, and no server sets aside more memory than it has | tested | [`servesim`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/servesim) |
+| One machine with prompts of one length waits as an M/D/1 queue does, and every start is the one worked out by hand | tested | [`servesim`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/servesim) |
+| With three speeds taken from SmolLM2 on a CPU, the simulator predicts when a long prompt's first token comes and how long streams wait | tested | [`servesim`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/servesim) |
+| For a 70B model on 32 A100s, splitting keeps a tight promise for each token and chunks a tight one for the first, as a published study found | tested | [`servesim`](https://github.com/vwulf/ettuge/blob/master/src/main/lean/servesim) |
+| The rates at which splitting beats chunking on real GPUs | open | the pass times are a roofline model with an assumed overhead for each pass, one length in the published comparison is chosen to fit, and the lengths of prompts and answers are partly assumed |
 
 ## The papers
 

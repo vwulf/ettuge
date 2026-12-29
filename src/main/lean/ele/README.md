@@ -434,6 +434,7 @@ yield, fail, fork, timeout, finalizer), and a failure is shrunk to a small one.
 | one timeout | what is said and when agrees with adding up the sleeps |
 | `collectAll` | results in order, in the time of the slowest, or the first failure |
 | channels, semaphores | every value arrives once and in order for any capacity; never more inside than permits, and no permit is lost to a timeout |
+| `RandomAccess`, `Cache`, `Ahead` | a real file answers as its model; the cache holds what a plain list would; several threads working ahead get the right values, none computed twice |
 | `Retry`, `Gcra` | attempts and waits follow the schedule; the rate holds in every window |
 | `Lines`, `Sse`, `Files.Path` | lines do not depend on how a body is cut; events survive writing and reading; normalized paths are stable |
 | the runtime | the same random programs on real threads do what the model does; with timeouts, the finalizer and silence rules hold |
@@ -565,6 +566,39 @@ another fiber can see it half done.
 `make_dir` over MCP, jailed to `ROOT`. The build runs a traversal suite
 against the real handler in a temporary directory (`FilesExamples.lean`), and
 CI runs it again through the MCP server.
+
+## Files of records, caches and working ahead
+
+Three parts for programs that keep more data than fits in memory. They were built
+for [`../lmproof-kv`](../lmproof-kv), a language model's cache on an SSD, and know
+nothing about it or about each other.
+
+| Module | What it does |
+|---|---|
+| `Ele.RandomAccess` | one open file, read and written at any position by any number of threads, past the system's cache if you ask (`c/ele_file.c`); as an effect with a pure model, and as plain `IO` |
+| `Ele.Cache` | at most `cap` values in memory by key, with a rule for what to keep: `lru`, `lfu`, `fifo` or your own. Plain data, so it fits in a `Var` that fibers share |
+| `Ele.Ahead` | starts slow work on other threads before its result is asked for, a bounded number at a time; as an effect, `Fetch` |
+
+```lean
+let file ← RandomAccess.File.open "records" .read (uncached := true)
+let ahead ← Ahead.new 64 fun n => file.pread (n * 4096) 4096
+ahead.hint [7, 8, 9]       -- returns at once
+let block ← ahead.get 8    -- waits only for what is not there yet
+
+-- In a program: from the cache in its `Var`, or else fetched and kept.
+let block ← Cache.get 256 .lru 8 (Fetch.get 8)
+```
+
+Proved: what is written is read back, and a write leaves the rest of the file alone
+(`Bytes.slice_splice`, `Bytes.slice_splice_apart`, about the model); a cache in front
+of a load changes no answer, never holds more than `cap`, holds what was just put in,
+and drops the value least worth keeping; a hint changes no result (`Fetch.run_hint`)
+and at most `cap` are kept. Tested by `ele-props`: that a real file answers as the model
+does, and that several threads working ahead do no piece of work twice. A failure while
+working ahead is not reported: `get` tries again, and its own failure is the one you see.
+
+Only positions are checked, not paths: whoever opens the file decides which one it is,
+and a program that has the effect can reach no other.
 
 ## Running for real
 
@@ -1166,6 +1200,9 @@ that the four leaves were in flight at once.
 | Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
 | Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes; `Place.beside_dir`, `Place.path_beside`: a temporary file is inside the root; `tmpLabel_inj`: no two share a name |
 | Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`: a program uses no more than its row says; `offline`, `no_files`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
+| RandomAccess | `slice_splice`, `runMemory_write_read`: a read after a write gives what was written; `slice_splice_apart`: a write leaves the rest as it was |
+| Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |
+| Ahead | `push_size`: at most `cap` results are kept; `Fetch.run_hint`: a hint changes nothing |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap

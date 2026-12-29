@@ -20,6 +20,9 @@ import Ele.Perms
 import Ele.Sandbox
 import Ele.Sealed
 import Ele.Files
+import Ele.RandomAccess
+import Ele.Cache
+import Ele.Ahead
 import Ele.Config
 import Ele.Meter
 import Ele.Workers
@@ -48,3 +51,4 @@ import Ele.TimeExamples
 import Ele.FilesExamples
 import Ele.SandboxExamples
 import Ele.ConfigExamples
+import Ele.StorageExamples

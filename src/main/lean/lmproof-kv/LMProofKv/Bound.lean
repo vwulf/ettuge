@@ -64,7 +64,7 @@ theorem orderedArith (hr : ∀ a b : Rat, a ≤ b → r a ≤ r b) : OrderedArit
 end Rounded
 
 section
-variable {A α : Type} [Buffer A α] [LawfulBuffer A] [Add α] [Mul α] [Zero α] [LE α] [DecidableLE α] [OrderedArith α]
+variable {A α : Type} {extra : Block A → ByteArray} [Buffer A α] [LawfulBuffer A] [Add α] [Mul α] [Zero α] [LE α] [DecidableLE α] [OrderedArith α]
 
 omit [DecidableLE α] in
 theorem OrderedArith.refl (a : α) : a ≤ a := (OrderedArith.total a a).elim id id
@@ -109,7 +109,7 @@ bound that the block's entry gives, whatever the rounding. The head reads inside
 key row (`hw`), which holds whenever the query heads divide evenly among the
 key heads (`Query.off_le`). -/
 theorem score_le_bound (y : Query A) (h : Nat) (b : Block A) {r : Nat} (hr : r < b.rows)
-    (hw : y.off h + y.hd ≤ y.width) : score y h b.keys r ≤ bound y h (entryOf y.width b) := by
+    (hw : y.off h + y.hd ≤ y.width) : score y h b.keys r ≤ bound y h (entryOf extra y.width b) := by
   refine sumTo_le _ fun l hl => ?_
   have hc : y.off h + l < y.width := by omega
   have e : r * y.width + y.off h + l = r * y.width + (y.off h + l) := by omega
@@ -204,7 +204,7 @@ theorem search_spec {S : Nat → StateT σ m (Block A)} {Q : σ → Prop} {bs : 
     (hS : ∀ i (hi : i < bs.length) s, Q s → Gives (S i) s bs[i] Q) (y : Query A) (h k : Nat)
     (hw : y.off h + y.hd ≤ y.width) :
     ∀ (todo : List (Nat × α)) (L : Loaded A) (s : σ), Q s → Real bs L →
-      (∀ p ∈ todo, ∃ hi : p.1 < bs.length, p.2 = bound y h (entryOf y.width bs[p.1])) →
+      (∀ p ∈ todo, ∃ hi : p.1 < bs.length, p.2 = bound y h (entryOf extra y.width bs[p.1])) →
       todo.Pairwise (fun a b => b.2 ≤ a.2) →
       (∀ i < bs.length, L.any (·.1 == i) = false → ∃ p ∈ todo, p.1 = i) →
       Yields (search y h k S todo (allScores y h L) L) s
@@ -283,16 +283,16 @@ blocks `out`, all of the stream, such that for every head and every block of the
 stream either the block is in `out`, or each of its rows scores no higher than at
 least `k` rows of `out`. -/
 theorem exactTop_sound {S : Reader A (StateT σ m)} {Q : σ → Prop} {bs : List (Block A)}
-    {ix : Array (Entry A)} (y : Query A) (hd : y.nh % y.nkv = 0) (hix : ix.toList = bs.map (entryOf y.width))
+    {ix : Array (Entry A)} (y : Query A) (hd : y.nh % y.nkv = 0) (hix : ix.toList = bs.map (entryOf extra y.width))
     (hread : ∀ i (hi : i < bs.length) s, Q s → Gives (S.read i) s bs[i] Q)
     (hhint : ∀ is s, Q s → Gives (S.hint is) s () Q) (k : Nat) (also : Choice A) {s : σ} (hs : Q s) :
     Yields (exactTop k also y ix S) s
       (fun out => (∀ b ∈ out, b ∈ bs) ∧ ∀ h < y.nh, ∀ b ∈ bs, b ∈ out ∨ ∀ r < b.rows,
         k ≤ (out.flatMap (scoresOf y h)).countP fun t => decide (score y h b.keys r ≤ t)) Q := by
   have hsz : ix.size = bs.length := by rw [← Array.length_toList, hix, List.length_map]
-  have hget : ∀ i (h : i < ix.size) (h' : i < bs.length), ix[i] = entryOf y.width bs[i] := by
+  have hget : ∀ i (h : i < ix.size) (h' : i < bs.length), ix[i] = entryOf extra y.width bs[i] := by
     intro i h h'
-    have : ix.toList[i]'(by simpa using h) = (bs.map (entryOf y.width))[i]'(by simpa using h') := by simp only [hix]
+    have : ix.toList[i]'(by simpa using h) = (bs.map (entryOf extra y.width))[i]'(by simpa using h') := by simp only [hix]
     simpa using this
   unfold exactTop
   -- What `also` asks for.
@@ -351,7 +351,7 @@ theorem exactTop_sound {S : Reader A (StateT σ m)} {Q : σ → Prop} {bs : List
 
 /-- The case `k = 1`: whatever the best row is, a loaded row scores as high. -/
 theorem exactTop_top {S : Reader A (StateT σ m)} {Q : σ → Prop} {bs : List (Block A)}
-    {ix : Array (Entry A)} (y : Query A) (hd : y.nh % y.nkv = 0) (hix : ix.toList = bs.map (entryOf y.width))
+    {ix : Array (Entry A)} (y : Query A) (hd : y.nh % y.nkv = 0) (hix : ix.toList = bs.map (entryOf extra y.width))
     (hread : ∀ i (hi : i < bs.length) s, Q s → Gives (S.read i) s bs[i] Q)
     (hhint : ∀ is s, Q s → Gives (S.hint is) s () Q) (also : Choice A) {s : σ} (hs : Q s) :
     Yields (exactTop 1 also y ix S) s

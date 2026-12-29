@@ -1,6 +1,8 @@
 import Ledger
 import Ele.Abort
+import Ele.Ahead
 import Ele.Async
+import Ele.Cache
 import Ele.Chan
 import Ele.Clock
 import Ele.Core
@@ -13,6 +15,7 @@ import Ele.Lines
 import Ele.Meter
 import Ele.ChanSched
 import Ele.Progress
+import Ele.RandomAccess
 import Ele.Resource
 import Ele.Sandbox
 import Ele.Sealed
@@ -76,9 +79,19 @@ claim "A normalized path, and the temporary file beside it, stays inside the jai
 claim "No link on the disk leads out of the jail" tested
     guard "ele/Ele/FilesExamples.lean"
     step "ele-check.yml" "Jailed filesystem MCP server survives a traversal suite"
+claim "What is written to a file at a position is read back, and the rest of the file stays as it was, in the model" proved
+    Ele.RandomAccess.Bytes.slice_splice Ele.RandomAccess.Bytes.slice_splice_apart Ele.RandomAccess.runMemory_write_read
+claim "A real file, read through the system's cache or past it, answers as that model" tested exe "ele-props/ele-props"
+claim "A cache of any size, with any rule for what to keep, changes no answer and keeps its size" proved
+    Ele.Cache.find?_holds Ele.Cache.insert_holds Ele.Cache.insert_size Ele.Cache.find?_size
+claim "A value just put in a cache is there, and the one dropped for it was the least worth keeping" proved
+    Ele.Cache.insert_finds Ele.Cache.evict_least Ele.Cache.insert_synced Ele.Cache.find?_synced Ele.Cache.erase_synced
+claim "A hint to fetch ahead changes no result, and no more results are kept than allowed" proved
+    Ele.Fetch.run_hint Ele.Ahead.push_size Ele.Ahead.take_size
+claim "Threads that work ahead at once get the right values and do no piece of work twice" tested exe "ele-props/ele-props"
 claim "The line decoder in use is the one whose laws are proved" tested exe "ele-props/ele-props"
 claim "`Http` over TLS and real networks" open "the checks use plain HTTP to a server on the same machine"
-claim "libcurl and the C binding to it are correct" trusted "C code; the tests exercise it"
+claim "libcurl, and the C bindings to it and to the system's file calls, are correct" trusted "C code; the tests exercise it"
 
 area "Ele, containers"
 
