@@ -9,6 +9,7 @@ import EleAi.SpeechProviders
 import EleAi.SpeechTests
 import EleAi.Mcp
 import EleAi.McpClient
+import EleAi.Lookup
 import EleAi.Meter
 import EleAi.Cassette
 import EleAi.Tests

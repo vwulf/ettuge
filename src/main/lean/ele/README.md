@@ -1131,6 +1131,27 @@ API needs multipart uploads, which `Http` does not send yet), streaming
 audio, and a live run against OpenAI or ElevenLabs (checked so far against a
 local fake server over the native transport, raw PCM bytes intact).
 
+### Looking something up (`EleAi.Lookup`)
+
+`Lookup.answer rule search question` answers from the best passage that a search finds, and
+says where the answer is from, or that nothing fits:
+
+```lean
+match (← Lookup.answer { least := 4000000 } search "Who wrote the commentary?").reply with
+| .cited c => Console.println s!"{c.answer}  “{c.quote}”  ({c.hit.passage.source})"
+| .memory a => Console.println s!"{a}  (no source)"   -- only with `memory := true`
+| .nothing => Console.println "nothing found answers this"
+```
+
+The model only reads. Whether there is something to read is up to the search's score, and
+whether the answer comes from the passage is up to the words they share, because small
+models judge both badly ([`lmproof-search`](../lmproof-search) has the measurements). A
+citation carries its proofs: the passage is one that the search found, it scored `least` or
+more, and the quote stands in it letter for letter. The model is asked once at most, or
+twice with `memory` (`answer_calls`), and not at all when nothing scores high enough and
+`memory` is off (`answer_nothing`). That the passage is true, or that the sentence supports
+the answer, is not proved.
+
 ### MCP
 
 `Mcp.Server.handle info tools` answers one JSON-RPC message, so any list of
@@ -1268,6 +1289,7 @@ that the four leaves were in flight at once.
 | Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |
 | Nearest | `search_best`: `search` returns the `k` best; `best_unique`: there is one right answer |
 | Vectors | `dot_exact`, `nearest_best`: the rows returned have the largest exact dot products; `at_pushRow`: a new row is read back and the others stay; `decode_encode`: the file gives the table back |
+| Lookup | `Cite`: a citation's passage was found, scored enough, shares half of the answer's new words, and holds the quote; `flatten_sentences`; `answer_calls`: at most one model call, two with `memory`; `answer_nothing` |
 | Ahead | `push_size`: at most `cap` results are kept; `Fetch.run_hint`: a hint changes nothing |
 | Prefix, Blocks | `find_spec`, `add_spec`: if every block put in is right for its text, so is every block found, and no hash is trusted; `Owns`: a block in use is never free, each is counted as often as it is used, and with nothing in use all can be had (`Owns.idle_le`) |
 | Batching | `Reach.alone`: each request gets what it would get alone; `Reach.all_done`: all are finished, once each; `fill_spec`: a block written to is in one table only |

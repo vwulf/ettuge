@@ -32,6 +32,7 @@ import Ele.TraceSched
 import Ele.Var
 import Ele.Vectors
 import EleAi.Audio
+import EleAi.Lookup
 import EleRlm.Calls
 import EleRlm.Coverage
 import EleRlm.Plan
@@ -130,6 +131,12 @@ area "EleAi"
 claim "Model loops are bounded, answers are typed, streams are cut or retried as documented" tested
     step "ele-check.yml" "Streams that are cut (ele-ai ask --stream)"
     step "ele-check.yml" "Retries under injected 429s, through two providers"
+claim "Every citation of `Lookup.answer` is a passage that the search found, with a quote that stands in it" proved
+    EleAi.Lookup.Cite.isFound EleAi.Lookup.Cite.enough EleAi.Lookup.Cite.inText
+claim "`Lookup.answer` asks the model at most once, and once more if it may answer from memory" proved
+    EleAi.Lookup.answer_calls EleAi.Lookup.answer_nothing
+claim "The cited sentence supports the answer" open
+    "measured in lmproof-search on questions with known answers"
 claim "`AI.chat` makes at most its number of model calls" open
     "bounded by its fuel; no theorem states it yet"
 
