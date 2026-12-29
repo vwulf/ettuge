@@ -131,5 +131,29 @@ def reRead (s : Store) (reader : Net) (k : Nat) (q : Question) (pool : Nat := 20
   let judged := tasks.map fun (id, t) => (id, t.get)
   (Ele.Nearest.search k judged.size fun i => judged[i]!.2).map fun h => ⟨judged[h.id]!.1, h.score⟩
 
+/-- The two models that read a question and a passage together. -/
+structure Readers where
+  /-- Gives a pair one score: `judge`. -/
+  score : Net
+  /-- Looks for the answer's words: `margin`. -/
+  span : Net
+
+/-- How many of the re-read passages are read a second time, for the answer's words. -/
+def twice : Nat := 5
+
+/-- The best `twice` of `reRead`, read again for the words of an answer and put in order
+by both readings: the re-reader's score and a quarter of the reader's margin, in
+millionths. A question in other words than its passage gets a low score from the
+re-reader, which was trained on what people click, and often a good margin. -/
+def readTwice (s : Store) (readers : Readers) (q : Question) (best : List Hit) : List Hit :=
+  let tasks := (best.take twice).toArray.map fun h =>
+    (h, Task.spawn fun _ => (margin readers.span q.text s.passages[h.id]!.text fast * 250000).round.toInt64.toInt)
+  let read := tasks.map fun (h, t) => (h.id, h.score + t.get)
+  (Ele.Nearest.search twice read.size fun i => read[i]!.2).map fun h => ⟨read[h.id]!.1, h.score⟩
+
+/-- The passages to answer `q` from, best first: `reRead`, then `readTwice`. -/
+def read (s : Store) (readers : Readers) (q : Question) : List Hit :=
+  s.readTwice readers q (s.reRead readers.score twice q)
+
 end Store
 end LMProofSearch

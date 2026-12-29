@@ -7,7 +7,7 @@ import LMProofSearch.Store
 /-!
 # Answering from a store, and from a whole document
 
-`reply` is `EleAi.Lookup.answer` over a store's `reRead`: the re-reader's score decides
+`reply` is `EleAi.Lookup.answer` over a store's `read`: the two readers' score decides
 whether there is a passage to answer from. `whole` answers from one long document by
 λ-RLM, which reads all of it, for comparison.
 -/
@@ -17,10 +17,10 @@ namespace LMProofSearch
 open Ele EleAi
 open EleAi.Lookup (Rule Found Outcome)
 
-/-- The re-reader's score, in millionths, from which a passage is worth answering from.
-On 200 Wikipedia questions, each asked with its passage in the store and without, 4 gives
-the most right passages less wrong ones. -/
-def least : Int := 4000000
+/-- The score of `Store.read`, in millionths, from which a passage is worth answering
+from. On 200 Wikipedia questions and 79 of them asked in other words, it cites no more
+passages when the right one is not in the store than the re-reader alone did from 4. -/
+def least : Int := 5000000
 
 def rule (memory : Bool := false) (least : Int := least) : Rule := { least, memory, words }
 

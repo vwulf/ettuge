@@ -97,3 +97,8 @@ Needs torch, transformers, jinja2 and pyarrow. Model revisions: 135M `12fd25f7`,
 The parquet file used has SHA-256 `8c6646d3…f69f7`. `items.py` reads the site's pages, so editing
 them can change the ettuge passages. The 1.7B model takes about 16 minutes for the first run on
 4 cores, and 40 for the last.
+
+`reworded.txt` has 79 of the Wikipedia tuning questions in other words, written by Claude, and
+`reread.py` compares models that judge whether a passage answers a question. `reword.py` has a
+model reword the question before the search, which did not help. The results are in
+[`lmproof-search`](../../lean/lmproof-search#a-second-reader).
