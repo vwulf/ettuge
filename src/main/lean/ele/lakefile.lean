@@ -81,6 +81,15 @@ lean_lib EleMedia where
 lean_exe «ele-media» where
   root := `EleMedia.Main
 
+-- Code in containers: lake exe ele-sandbox run [--net] [--read DIR | --write DIR] -- cmd args… | selftest | quiet | web URL
+@[default_target]
+lean_lib EleSandbox where
+  globs := #[.submodules `EleSandbox]
+
+@[default_target]
+lean_exe «ele-sandbox» where
+  root := `EleSandbox.Main
+
 /- The commands of the stack's ledger (`../ledger`). A package that requires Ele and
 gets them from elsewhere too leaves these out, with `(∅ : Lean.NameMap String).insert `ledger "off"`
 after `with` in its `require`: Lake refuses a module that two packages build. -/
