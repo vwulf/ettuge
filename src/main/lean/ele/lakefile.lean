@@ -17,17 +17,29 @@ target ele_curl.o pkg : FilePath := do
   let weakArgs := #["-I", (← getLeanIncludeDir).toString]
   buildO oFile srcJob weakArgs #["-std=gnu11", "-O2", "-fPIC", "-U_FORTIFY_SOURCE"] "cc"
 
+/-- Files read and written at a position (`Ele.RandomAccess`), over the system's
+own calls. Built as `ele_curl.o` is. -/
+target ele_file.o pkg : FilePath := do
+  let oFile := pkg.buildDir / "c" / "ele_file.o"
+  let srcJob ← inputTextFile <| pkg.dir / "c" / "ele_file.c"
+  let weakArgs := #["-I", (← getLeanIncludeDir).toString]
+  buildO oFile srcJob weakArgs #["-std=gnu11", "-O2", "-fPIC", "-U_FORTIFY_SOURCE", "-Wall", "-Wextra", "-Wno-unused-parameter"] "cc"
+
+target libelefile pkg : FilePath := do
+  let o ← ele_file.o.fetch
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "elefile") #[o]
+
 target libelecurl pkg : FilePath := do
   let o ← ele_curl.o.fetch
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "elecurl") #[o]
 
 -- A Kyo-inspired effect system, stepped through for understanding:
 -- a total reference model first, performance later. Core Lean, plus the
--- libcurl binding above for real HTTP.
+-- libcurl binding above for real HTTP and the calls for files.
 @[default_target]
 lean_lib Ele where
   globs := #[.andSubmodules `Ele]
-  moreLinkObjs := #[libelecurl]
+  moreLinkObjs := #[libelecurl, libelefile]
 
 -- The Gemini TTS tool, built on Ele.
 @[default_target]
@@ -69,7 +81,10 @@ lean_lib EleMedia where
 lean_exe «ele-media» where
   root := `EleMedia.Main
 
-/-- The commands of the stack's ledger (`../ledger`). -/
+/- The commands of the stack's ledger (`../ledger`). A package that requires Ele and
+gets them from elsewhere too leaves these out, with `(∅ : Lean.NameMap String).insert `ledger "off"`
+after `with` in its `require`: Lake refuses a module that two packages build. -/
+meta if get_config? ledger != some "off" then
 lean_lib Ledger where
   srcDir := ".." / "ledger"
 

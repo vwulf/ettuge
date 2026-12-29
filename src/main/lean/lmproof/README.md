@@ -16,7 +16,7 @@ in Lean and checked, starting on CPU.
 | The decoder over any tensor backend | `LMProof.Lower` | `Ops m T` with the kernels as the reference instance; `Lower.forward` equals the tape's logits bit for bit (`lmproof-model`). On libtorch: [`lmproof-torch`](../lmproof-torch); on XLA: [`lmproof-jax`](../lmproof-jax); as tileproof kernels: [`lmproof-tile`](../lmproof-tile). Shared check helpers: `LMProof.BackendCheck` |
 | Evals: multiple-choice log-likelihoods (`acc`, `acc_norm`) and bits per byte, as lm-evaluation-harness scores them | `LMProof.Eval`, `LMProof.EvalExact` | **proved**: the pick and the accuracy counts (`judge_right`, `runWith_counts`), that sharing the context's cache gives the scores of running each choice in full (`scoreItem_eq`), and that the order of the choices does not matter without a tie (`scoreItem_shuffle`); the scores are tested (`lmproof-eval`): on ARC-Easy, SmolLM2-135M's log-likelihoods match PyTorch float64 to 1e-13, and the same questions are right |
 | Mixture of experts (Roadmap 6, A3): top-k router, dispatch and combine, load-balancing loss, Mixtral checkpoints | `LMProof.Moe` | dispatch equals the dense mixture with zeroed experts **proved** (`dispatch_eq_dense`); tested (`lmproof-moe`): bit for bit on Float, and TinyMixtral-4x248M-MoE's routing, logits and loss match PyTorch float64 to 1e-14 |
-| Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla` | absorbed attention equals the decompressed attention **proved** over any commutative semiring (`headAbsorbed_eq`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
+| Multi-head latent attention (Roadmap 6, A4): DeepSeek-V3's MLA (latent KV, shared RoPE key, YaRN), its MoE routing, DeepSeek checkpoints | `LMProof.Mla`, `LMProof.MlaDecode`, `LMProof.MlaExact` | absorbed attention equals the decompressed attention, **proved** over any commutative semiring (`headAbsorbed_eq`); decoding from the compressed cache equals recomputing bit for bit, **proved** on the code that runs (`prefill_logits`); tested (`lmproof-mla`): the two forms 1.8e-15 apart on Float, and a tiny DeepSeek-V3.1 matches PyTorch float64 to 1e-15 |
 | Composition: a fact about each block is a fact about the stack; affine steps in halves or chunks | `LMProof.Compose` | **proved** once, and used by BERT, EGNN and the Evoformer (symmetries at any depth), MoE, MLA, Mamba and Gated DeltaNet (the fast form of the whole network is the plain one) |
 | BERT (Roadmap 6, A5): bidirectional encoder, masked-LM head, erf GELU, WordPiece | `LMProof.Bert`, `LMProof.BertLower` | permutation equivariance without positions **proved** for a multi-head layer and any stack of them, over any commutative semiring (`attnLayer_reorder`, `equivariant_encoder`); tested (`lmproof-bert`): on Float to 1e-15, and BERT-Tiny's ids, hidden states and MLM logits match PyTorch float64 to 3e-15 |
 | Vision Transformer (Roadmap 6, A6): patch embedding, class token, pre-LN encoder, ImageNet classifier | `LMProof.Vit`, `LMProof.VitLower` | patchify is a bijection onto tokens, **proved** (`unpatchify_patchify`, `patchify_unpatchify`, with the index maps' inverses and ranges); tested (`lmproof-vit`): the convolution's layout, and ViT-Tiny's embeddings, class token and logits match PyTorch float64 to 8e-15 with the same top 5 |
@@ -29,7 +29,7 @@ in Lean and checked, starting on CPU.
 | Evoformer (Roadmap 6, A13), as ESMFold's folding trunk: residue attention with a pair bias, sequence to pair, triangle multiplicative updates (outgoing, incoming), triangle attention (starting, ending node), transitions | `LMProof.Evoformer` | independence of the residues' order **proved** over any commutative ring for any block of pointwise steps and sums over the residues (`sumL_perm`, `run_perm`); tested (`lmproof-evoformer`): ESMFold's first trunk block matches transformers float64 to 4.4e-15, and relabelling the residues reorders the output to 1.2e-15 |
 | TAMEV-Micro: a tiny decision model (pick one of a list of options for a context), MiniLM-L6 with a bilinear pointer head and per-K calibration | `LMProof.Tamev` | option order does not matter, **proved** over any commutative semiring (`decide_reorder`); tested (`lmproof-tamev`): TAMEV-Micro's WordPiece ids, pooled vectors, logits and calibrated probabilities match PyTorch float64 to 3e-15 on 5 decisions with 2 to 6 options, the same choices; reordered options to 2e-16 |
 | LastKV: past chunks read from the last layer's keys and values ([Cai et al. 2026](https://zefancai.com/en/blog/lastkv/)), the variant without the learned blend | `LMProof.LastKV`, `LMProof.LastKVExact` | **proved** on the code that runs, bit for bit: with one chunk it is the A1 decoder (`one_chunk`); decoding from the last layer's cache is the chunked forward pass (`prefill_logits`); after `T` tokens the cache holds `C·⌊T/C⌋ + L·(T mod C)` rows, A1's `L·T` (`rows_prefill`). Tested (`lmproof-lastkv`): gradients through the shared history vs finite differences, and a short training run |
-| A KV cache on an SSD, for the ordinary cache, LastKV and anything between: block store, bounding-box index, swappable pickers | [`lmproof-kv`](../lmproof-kv), a package of its own | **proved**: with every block loaded it is the decoder in memory bit for bit, and the exact picker never leaves out a head's best rows |
+| A KV cache on an SSD, for the ordinary cache, LastKV and anything between: block store, bounding-box index, swappable pickers, memory pool, reading ahead | [`lmproof-kv`](../lmproof-kv), a package of its own | **proved**: with every block loaded it is the decoder in memory bit for bit, the exact picker never leaves out a head's best rows, and a pool or reading ahead changes no answer |
 
 Core Lean only: no Mathlib, and no Python at build or check time. The model
 trains on ProofFormer's tape (`ProofFormer.AD`), whose modules this package
@@ -541,11 +541,28 @@ which Hugging Face keeps in float32, and uses SDPA attention.
 | DeepSeek routing: `k` distinct experts in at most `topk_group` groups, weights summing to the routed scale | true |
 | tiny DeepSeek-V3.1 vs PyTorch float64: router logits, experts, weights | 1.1e-15 relative, the same, 1.7e-16 |
 | logits (323 entries) and log-sum-exp, expanded / absorbed | 7.1e-16 / 8.9e-16 relative, 1.6e-14 |
-| greedy, 12 tokens, absorbed attention | the same (smallest top-two gap 1.3e-6) |
+| compressed cache vs the absorbed forward pass, 12 random models and the checkpoint | equal, bit for bit |
+| greedy from the compressed cache, 12 tokens | the same as PyTorch (smallest top-two gap 1.3e-6) |
 
 A forward pass takes 0.14 s. Mutations of the YaRN scale, the RoPE layout and
 the router bias each make the checkpoint check fail. The random weights are
 small, so the failures show up near 1e-3, not near 1.
+
+**Decoding from the compressed cache** (`LMProof.MlaDecode`). For each past token a layer
+keeps one row, `[cⱼ, krⱼ]`, and nothing else: no head's key or value is formed, for the
+cache or for a step. `prefill_logits` (`LMProof.MlaExact`) proves that this gives the rows
+of the absorbed `logits` on the whole sequence bit for bit, for any configuration, weights
+and tokens. That includes the MoE layers, where the forward pass runs each expert once on
+all the rows routed to it: `Moe.dispatch_eq_routed` shows, with no law of arithmetic, that
+a row's output depends on that row alone. `prefill_size` gives the size:
+
+| Numbers per token and layer | Compressed | Every head's key and value | Ratio |
+| --- | --- | --- | --- |
+| the tiny checkpoint (rank 384, RoPE 192; 4 heads) | 576 | 1,280 | 2.2 |
+| DeepSeek-V3's shape (rank 512, RoPE 64; 128 heads, keys 128 + 64, values 128) | 576 | 40,960 | 71 |
+
+The second row is arithmetic on the published configuration; that model was not run.
+[`lmproof-kv`](../lmproof-kv) can keep these rows on an SSD.
 
 **On the three frameworks.** In its absorbed form, MLA is causal attention with
 a single key/value head over the latents. Keys are `[cⱼ, krⱼ]`, values are
@@ -563,8 +580,8 @@ it is 1.8e-15 from `Mla.logits`.
 | [XLA](../lmproof-jax) | one dense program, every choice a rank from `compare` and `reduce` | 2.9e-15 | 1.8e-15, 1.1e-15; 12 tokens the same |
 | [tile kernels](../lmproof-tile) | host (`routeDs`), experts as launches | 1.5e-15 | 1.3e-15, 5.7e-16; 2 tokens the same (interpreter: 2.6 min) |
 
-Next come latent-cache decoding, which caches `cⱼ` and `krⱼ` only, and MLA
-gradients (XLA panics through `MlaOps` rather than return a wrong gradient).
+Next come MLA gradients (XLA panics through `MlaOps` rather than return a wrong
+gradient). The frameworks still recompute the whole sequence for each token.
 
 ## What the architectures' proofs share
 

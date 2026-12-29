@@ -1,4 +1,4 @@
-import LMProof.Mla
+import LMProof.MlaDecode
 import LMProof.Check
 import LMProof.Safetensors
 import LMProof.MlaLower
@@ -17,12 +17,16 @@ failure.
    MoE layers): the logits of the two attention forms, relative difference.
 3. **Routing.** DeepSeek's router picks `k` distinct experts, all in the kept
    groups, with weights summing to `routed_scaling_factor`.
-4. **yujiepan/deepseek-v3.1-tiny-random**, when `scripts/fetch-tinydeepseek.sh`
+4. **The compressed cache** (`MlaDecode`): on random models, one token at a time gives the
+   rows of the absorbed `logits` bit for bit (proved: `prefill_logits`; this runs the
+   compiled code), and the cache has the proved size.
+5. **yujiepan/deepseek-v3.1-tiny-random**, when `scripts/fetch-tinydeepseek.sh`
    has fetched it, against Hugging Face's `DeepseekV3ForCausalLM` in float64
    as recorded in `test/tinydeepseek.safetensors` by
    `scripts/make-mla-fixtures.py`: the MoE layer's router logits, chosen
    experts and weights; the logits at the recorded vocabulary entries and every
-   position's log-sum-exp, for both attention forms; and 12 greedy tokens.
+   position's log-sum-exp, for both attention forms and from the compressed cache; and 12
+   greedy tokens decoded with the cache.
 -/
 
 open LMProof LMProof.Check LMProof.Mla
@@ -121,7 +125,20 @@ def main : IO UInt32 := do
           (s - c.routedScale).abs < 1e-12) then routeOk := false
   IO.println s!"DeepSeek routing: k distinct experts in at most topk_group groups, weights summing to the routed scale: {routeOk}"
   if !routeOk then IO.println "FAIL: routing"; failures := failures + 1
-  -- 4: the checkpoint.
+  -- 4: the compressed cache.
+  let mut cacheSame := true
+  let mut sizes := true
+  for seed in [0:12] do
+    let c := tinyMla seed
+    let w := randMlaWeights c seed
+    let get := fun nm => w.getD nm .empty
+    let ids := randTokens seed 17 c.vocab
+    let (rows, cache) := prefill c get ids
+    if !sameArr (rows.foldl Decode.appendRow .empty) (logits c get 1 ids.size ids (absorbed := true)).1 then cacheSame := false
+    if cache.rows.any (·.size != ids.size * c.cachedPerToken) then sizes := false
+  IO.println s!"decoding from the compressed cache = the absorbed forward pass, bit for bit, 12 random models of 17 tokens: {cacheSame}; cache sizes as proved: {sizes}"
+  if !(cacheSame && sizes) then IO.println "FAIL: compressed cache"; failures := failures + 1
+  -- 5: the checkpoint.
   let dir := ".lake/tinydeepseek"
   if ← System.FilePath.pathExists s!"{dir}/model.safetensors" then
     let c ← Mla.loadConfig s!"{dir}/config.json"
@@ -165,22 +182,30 @@ def main : IO UInt32 := do
     let (aL, aLse) := check la
     IO.println s!"  logits at {cols.size} entries, log-sum-exp: expanded {sci eL}, {sci eLse}; absorbed {sci aL}, {sci aLse}; {t1 - t0} ms"
     let greedy := (get "greedy").data.map (·.toUInt64.toNat)
+    let (rows, cache) := prefill c w ids
+    let cached := rows.foldl Decode.appendRow .empty
+    let (cL, cLse) := check cached
+    let same := sameArr cached la
+    let full := c.expandedPerToken
+    IO.println s!"  from the compressed cache: {sci cL}, {sci cLse}; equal to the absorbed pass bit for bit: {same}; {c.cachedPerToken} numbers per token and layer, against {full} for every head's keys and values ({fmt (full.toFloat / c.cachedPerToken.toFloat)}x)"
     let mut seq := ids
+    let mut cache := cache
+    let mut l := rows.back?.getD .empty
     let mut minGap := 1e300
+    let t0 ← IO.monoMsNow
     while seq.size < greedy.size do
-      let (l, _) := logits c w 1 seq.size seq (absorbed := true)
-      let r := seq.size - 1
-      let mut best := 0
-      for v in [0:c.vocab] do
-        if l[r * c.vocab + v]! > l[r * c.vocab + best]! then best := v
+      let best := Decode.argmax l
       let mut second := -1e300
       for v in [0:c.vocab] do
-        if v != best then second := max second l[r * c.vocab + v]!
-      minGap := min minGap (l[r * c.vocab + best]! - second)
+        if v != best then second := max second l[v]!
+      minGap := min minGap (l[best]! - second)
       seq := seq.push best
-    IO.println s!"  greedy with absorbed attention, {greedy.size - ids.size} tokens: same as PyTorch: {seq == greedy} (smallest top-two gap {sci minGap})"
-    if !(worstRl < 1e-12 && expertsSame && worstW < 1e-12 && eL < 1e-12 && aL < 1e-12 &&
-        eLse < 1e-11 && aLse < 1e-11 && seq == greedy) then
+      let (l', cache') := cache.step c w best
+      l := l'; cache := cache'
+    let ms := (← IO.monoMsNow) - t0
+    IO.println s!"  greedy from the compressed cache, {greedy.size - ids.size} tokens: same as PyTorch: {seq == greedy} (smallest top-two gap {sci minGap}); {ms / (greedy.size - ids.size)} ms per token"
+    if !(worstRl < 1e-12 && expertsSame && worstW < 1e-12 && eL < 1e-12 && aL < 1e-12 && cL < 1e-12 && same &&
+        eLse < 1e-11 && aLse < 1e-11 && cLse < 1e-11 && seq == greedy) then
       IO.println "FAIL: tiny DeepSeek"; failures := failures + 1
   else
     IO.println "yujiepan/deepseek-v3.1-tiny-random: skipped (run scripts/fetch-tinydeepseek.sh to fetch it)"

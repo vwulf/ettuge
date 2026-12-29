@@ -19,6 +19,7 @@ position. A picker may read before it decides, which `exactTop` needs.
 * `Choice`: a picker that decides from the boxes alone. `all`, `recent`, `first`,
   `topBox`, `topMid`, and `or` to combine them. HorizonKV's rule is
   `(topBox n).or (topMid n)`.
+* `topRow` (`LMProofKv.Rounded`) decides from rounded keys, if the policy keeps them.
 * `exactTop k`: reads blocks in the order of their bounds, and stops when the
   bounds show that no unread row can be among a head's `k` best.
 
@@ -30,14 +31,16 @@ namespace LMProofKv
 
 open ProofFormer ProofFormer.Buffer
 
-/-- One block in the index: where it is in the sequence, and its box. -/
+/-- One block in the index: where it is in the sequence, its box, and whatever else a
+policy keeps about it (`LMProofKv.Rounded`: its keys, rounded). -/
 structure Entry (A : Type) where
   start : Nat
   rows : Nat
   lo : A
   hi : A
+  extra : ByteArray := .empty
 
-instance {A : Type} [Inhabited A] : Inhabited (Entry A) := ⟨⟨0, 0, default, default⟩⟩
+instance {A : Type} [Inhabited A] : Inhabited (Entry A) := ⟨{ start := 0, rows := 0, lo := default, hi := default }⟩
 
 /-- One token's queries at one layer: `nh` heads of `hd` entries in `q`; the keys
 have `nkv` heads. -/
@@ -67,12 +70,13 @@ def mostOf (f : Nat → α) : Nat → α
   | 0 => f 0
   | n + 1 => let m := mostOf f n; let x := f (n + 1); if m ≤ x then x else m
 
-/-- A block's entry: the box around its key rows, each `w` wide. -/
-@[specialize] def entryOf (w : Nat) (b : Block A) : Entry A where
+/-- A block's entry: the box around its key rows, each `w` wide, and `extra`. -/
+@[specialize] def entryOf (extra : Block A → ByteArray) (w : Nat) (b : Block A) : Entry A where
   start := b.start
   rows := b.rows
   lo := ofFn w fun c => leastOf (fun r => at! b.keys (r * w + c)) (b.rows - 1)
   hi := ofFn w fun c => mostOf (fun r => at! b.keys (r * w + c)) (b.rows - 1)
+  extra := extra b
 
 /-- Head `h`'s score of row `r`: the sum that `attnWeights` takes the softmax of,
 before its scale. -/
@@ -92,6 +96,18 @@ before its scale. -/
 /-- Block numbers with `f` of each, largest first. -/
 @[specialize] def ranked (f : Entry A → α) (ix : Array (Entry A)) : List (Nat × α) :=
   (ix.toList.zipIdx.map fun (e, i) => (i, f e)).mergeSort fun a b => decide (b.2 ≤ a.2)
+
+/-- `(i, u)` in its place in a list that falls, after its equals; the first `n` of that. -/
+@[specialize] def insertBest (i : Nat) (u : α) : Nat → List (Nat × α) → List (Nat × α)
+  | 0, _ => []
+  | _ + 1, [] => [(i, u)]
+  | n + 1, p :: l => if u ≤ p.2 then p :: insertBest i u n l else (i, u) :: (p :: l).take n
+
+/-- The `n` of the numbers below `size` with the largest `f`, largest first and the
+smaller number first among equals. One pass, which for a few of many is much faster
+than sorting. -/
+@[specialize] def largest (n size : Nat) (f : (i : Nat) → i < size → α) : List (Nat × α) :=
+  size.fold (fun i hi l => insertBest i (f i hi) n l) []
 
 /-! ## Choosing from the index alone -/
 
@@ -116,7 +132,7 @@ def first (n : Nat) : Choice A := fun _ ix => (Array.range ix.size).map fun i =>
 /-- For each head, the `n` blocks with the largest `f`. -/
 @[specialize] def topBy (f : Query A → Nat → Entry A → α) (n : Nat) : Choice A := fun y ix =>
   (List.range y.nh).foldl (fun out h =>
-    ((ranked (f y h) ix).take n).foldl (fun out p => out.set! p.1 true) out) (Array.replicate ix.size false)
+    (largest n ix.size fun i _ => f y h ix[i]).foldl (fun out p => out.set! p.1 true) out) (Array.replicate ix.size false)
 
 /-- For each head, the `n` blocks with the largest bound. A fixed `n` can miss the
 best row: a block with a wide box can outrank the block that holds it. -/
@@ -132,16 +148,19 @@ end Choice
 
 /-! ## Pickers -/
 
-/-- Chooses and loads: given the queries, the index and a way to read block `i`,
-the blocks that attention will see, in order of position. -/
-abbrev Picker (A : Type) (m : Type → Type) := Query A → Array (Entry A) → (Nat → m (Block A)) → m (List (Block A))
+/-- Chooses and loads: given the queries, the index and a stream to read from, the
+blocks that attention will see, in order of position. -/
+abbrev Picker (A : Type) (m : Type → Type) := Query A → Array (Entry A) → Reader A m → m (List (Block A))
 
 variable {m : Type → Type} [Monad m]
 
-/-- Load what a choice names. -/
-def Choice.picker (c : Choice A) : Picker A m := fun y ix read =>
+/-- Load what a choice names. The store hears of all of it before the first read, so
+it can load the blocks at the same time. -/
+def Choice.picker (c : Choice A) : Picker A m := fun y ix S => do
   let flags := c y ix
-  ((List.range ix.size).filter fun i => flags[i]!).mapM read
+  let chosen := (List.range ix.size).filter fun i => flags[i]!
+  S.hint chosen
+  chosen.mapM S.read
 
 /-- Blocks loaded so far, with their numbers, the last one first. -/
 abbrev Loaded (A : Type) := List (Nat × Block A)
@@ -168,10 +187,12 @@ rows reach: all later bounds are lower, so an unread row is not above those `k`.
 /-- Every block that holds one of a head's `k` best rows, for every head, found
 without reading the others: `LMProofKv.Bound.exactTop_sound`. `also` is loaded
 first and counts towards the `k`. -/
-@[specialize] def exactTop (k : Nat) (also : Choice A := Choice.none) : Picker A m := fun y ix read => do
+@[specialize] def exactTop (k : Nat) (also : Choice A := Choice.none) : Picker A m := fun y ix S => do
   let flags := also y ix
-  let L ← ((List.range ix.size).filter fun i => flags[i]!).foldlM (fun L i => return (i, ← read i) :: L) ([] : Loaded A)
-  let L ← (List.range y.nh).foldlM (fun L h => search y h k read (ranked (bound y h) ix) (allScores y h L) L) L
+  let chosen := (List.range ix.size).filter fun i => flags[i]!
+  S.hint chosen
+  let L ← chosen.foldlM (fun L i => return (i, ← S.read i) :: L) ([] : Loaded A)
+  let L ← (List.range y.nh).foldlM (fun L h => search y h k S.read (ranked (bound y h) ix) (allScores y h L) L) L
   return (L.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
 
 end
