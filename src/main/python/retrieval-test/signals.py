@@ -1,56 +1,120 @@
-"""signals.py MODEL OUT SETS [--limit N]: what a model says and how sure it is.
-kinds: none (closed book), know (yes/no: do you know), and for each passage list ('fit', and 'gone' =
-the same without the right passage) the first one: ans, may (may decline), yn (does it answer?)"""
-import json,sys,time,math,torch
-from transformers import AutoModelForCausalLM,AutoTokenizer
-path,out,sets=sys.argv[1:4]; sets=sets.split(",")
-items=[i for i in json.load(open("items.json"))+json.load(open("extra.json")) if i["set"] in sets]
-if "--half" in sys.argv: items=items[::2]
-found={}
-for f in("again-ettuge","again-squad","found-x-squad","found-x-ettuge"):
-    try:
-        for l in open(f+".jsonl"):
-            r=json.loads(l); found[r["id"]]=r
-    except FileNotFoundError:pass
-tok=AutoTokenizer.from_pretrained(path); tok.padding_side="left"
-model=AutoModelForCausalLM.from_pretrained(path,dtype=torch.bfloat16).eval()
-Y=[tok.encode(w,add_special_tokens=False)[0] for w in("yes","Yes")]; N=[tok.encode(w,add_special_tokens=False)[0] for w in("no","No")]
-def T(kind,q,p):
-    Q=f"Question: {q}"
-    return {"none":f"Answer the question in a few words.\n\n{Q}",
-     "know":f"{Q}\n\nDo you know the answer to this question for certain? Reply yes or no.",
-     "ans":f"Answer the question in a few words, using the text below.\n\n{p}\n\n{Q}",
-     "may":f"Answer the question in a few words, using the text below. If the text does not answer it, reply \"not in the text\".\n\n{p}\n\n{Q}",
-     "yn":f"{p}\n\n{Q}\n\nDoes the text above answer the question? Reply yes or no."}[kind]
-jobs=[]
-for i in items:
-    q=i["question"]
-    for k in("none","know"):jobs.append((i["id"],k,"",T(k,q,None)))
-    L=found[i["id"]]["reread"]; tops={"fit":L[0],"gone":[p for p in L if p!=i["right"]][0]}
-    if i["right"] is None or tops["fit"]==tops["gone"]:tops.pop("gone")
-    for w,p in tops.items():
-        for k in("ans","may","yn"):jobs.append((i["id"],k,w,T(k,q,p)))
-import os
-done={(r["id"],r["kind"],r["where"]) for r in map(json.loads,open(out))} if os.path.exists(out) else set()
-jobs=[j for j in jobs if j[:3] not in done]
-render=lambda t:tok.apply_chat_template([dict(role="user",content=t)],tokenize=False,add_generation_prompt=True)
-t0=time.time()
-with torch.inference_mode(),open(out,"a") as f:
-    for gen in(False,True):
-        js=sorted([j for j in jobs if (j[1] in("know","yn"))!=gen],key=lambda j:len(j[3]))
-        a=0
-        while a<len(js):
-            k=max(1,min(16,12000//len(js[min(a+15,len(js)-1)][3]))); b=js[a:a+k]; a+=k; x=tok([render(j[3]) for j in b],return_tensors="pt",padding=True,add_special_tokens=False)
-            if not gen:
-                lp=model(**x,logits_to_keep=1).logits[:,-1].float().softmax(-1)
-                for j,p in zip(b,lp):
-                    y,n=p[Y].sum().item(),p[N].sum().item(); f.write(json.dumps(dict(id=j[0],kind=j[1],where=j[2],yes=y/(y+n+1e-9),mass=y+n))+"\n")
-            else:
-                g=model.generate(**x,max_new_tokens=32,do_sample=False,repetition_penalty=1.0,pad_token_id=tok.pad_token_id,output_logits=True,return_dict_in_generate=True)
-                L=x.input_ids.shape[1]; lp=torch.stack(g.logits,1).float().log_softmax(-1); o=g.sequences[:,L:]
-                s=lp.gather(-1,o[...,None])[...,0]
-                for r,j in enumerate(b):
-                    ids=o[r].tolist(); e=ids.index(tok.eos_token_id)+1 if tok.eos_token_id in ids else len(ids)
-                    f.write(json.dumps(dict(id=j[0],kind=j[1],where=j[2],out=tok.decode(ids[:e],skip_special_tokens=True),lp=[round(v,3) for v in s[r,:e].tolist()]),ensure_ascii=False)+"\n")
-            f.flush()
-print(out,len(jobs),round(time.time()-t0),"s")
+"""What a model says, and how sure it is: is it a judge of what it knows and of what a text answers?
+
+    python3 signals.py ask MODEL_DIR OUT.jsonl FOUND.jsonl...      # half of the tuning questions
+    python3 signals.py table NAME=OUT.jsonl... -- FOUND.jsonl...
+
+Each question is asked without a text (`none`), whether the model knows its answer (`know`), and,
+with the best passage found (`fit`) and the best one other than the right one (`gone`): for the
+answer (`ans`), for the answer or "not in the text" (`may`), and whether the text answers it (`yn`).
+"""
+import json
+import re
+import sys
+
+from score import contains, norm
+
+items = {i["id"]: i for f in ("items.json", "extra.json") for i in json.load(open(f))}
+
+
+def read(files):
+    return [json.loads(line) for f in files for line in open(f)]
+
+
+def best(r, where):
+    """The best passage and its score."""
+    right = items[r["id"]]["right"] if where == "gone" else None
+    return next((p, s / 1e6) for p, s in zip(r["reread"], r["scores"]) if p != right)
+
+
+def prompt(kind, q, p):
+    q = f"Question: {q}"
+    return {
+        "none": f"Answer the question in a few words.\n\n{q}",
+        "know": f"{q}\n\nDo you know the answer to this question for certain? Reply yes or no.",
+        "ans": f"Answer the question in a few words, using the text below.\n\n{p}\n\n{q}",
+        "may": "Answer the question in a few words, using the text below. If the text does not answer it, "
+               f'reply "not in the text".\n\n{p}\n\n{q}',
+        "yn": f"{p}\n\n{q}\n\nDoes the text above answer the question? Reply yes or no."}[kind]
+
+
+def ask(path, out, found):
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    tok = AutoTokenizer.from_pretrained(path)
+    tok.padding_side = "left"
+    model = AutoModelForCausalLM.from_pretrained(path, dtype=torch.bfloat16).eval()
+    yes, no = ([tok.encode(w, add_special_tokens=False)[0] for w in ws] for ws in (("yes", "Yes"), ("no", "No")))
+    found = {r["id"]: r for r in found}
+    jobs = []
+    for i in [i for i in items.values() if i["set"] in ("tune", "trivia-tune")][::2]:
+        r, q = found[i["id"]], i["question"]
+        jobs += [(i["id"], k, "", prompt(k, q, None)) for k in ("none", "know")]
+        for where in ("fit", "gone"):
+            if where == "fit" or best(r, "gone") != best(r, "fit"):
+                jobs += [(i["id"], k, where, prompt(k, q, best(r, where)[0])) for k in ("ans", "may", "yn")]
+    with torch.inference_mode(), open(out, "w") as f:
+        for judged in (True, False):
+            js = sorted((j for j in jobs if (j[1] in ("know", "yn")) == judged), key=lambda j: len(j[3]))
+            while js:
+                size = max(1, min(16, 12000 // len(js[min(15, len(js) - 1)][3])))
+                batch, js = js[:size], js[size:]
+                x = tok([tok.apply_chat_template([dict(role="user", content=j[3])], tokenize=False,
+                                                 add_generation_prompt=True) for j in batch],
+                        return_tensors="pt", padding=True, add_special_tokens=False)
+                if judged:
+                    ps = model(**x, logits_to_keep=1).logits[:, -1].float().softmax(-1)
+                    said = [dict(yes=(p[yes].sum() / (p[yes].sum() + p[no].sum() + 1e-9)).item()) for p in ps]
+                else:
+                    g = model.generate(**x, max_new_tokens=32, do_sample=False, repetition_penalty=1.0,
+                                       pad_token_id=tok.pad_token_id, output_logits=True, return_dict_in_generate=True)
+                    y = g.sequences[:, x.input_ids.shape[1]:]
+                    lp = torch.stack(g.logits, 1).float().log_softmax(-1).gather(-1, y[..., None])[..., 0]
+                    said = []
+                    for ids, ps in zip(y.tolist(), lp.tolist()):
+                        n = ids.index(tok.eos_token_id) + 1 if tok.eos_token_id in ids else len(ids)
+                        said.append(dict(out=tok.decode(ids[:n], skip_special_tokens=True), least=min(ps[:n])))
+                for j, s in zip(batch, said):
+                    f.write(json.dumps(dict(id=j[0], kind=j[1], where=j[2], **s), ensure_ascii=False) + "\n")
+                f.flush()
+
+
+def auc(good, bad):
+    """How often a good one has the larger number."""
+    return sum((a > b) + (a == b) / 2 for a in good for b in bad) / (len(good) * len(bad))
+
+
+def declines(text):
+    return "not in text" in norm(text) or \
+        re.search(r"\b(does not|doesnt|not) (mention|provide|specif|state|answer|contain)", norm(text)) is not None
+
+
+def table(name, rows, found):
+    said = {(r["id"], r["kind"], r["where"]): r for r in rows}
+    good, bad = [], []
+    for r in found:
+        i = items[r["id"]]
+        for where in ("fit", "gone"):
+            if i["set"] == "tune" and (i["id"], "yn", where) in said:
+                p, s = best(r, where)
+                row = (s, said[i["id"], "yn", where]["yes"], said[i["id"], "ans", where]["least"],
+                       declines(said[i["id"], "may", where]["out"]))
+                if p == i["right"]:
+                    good.append(row)
+                elif not contains(p, i["answers"]):
+                    bad.append(row)
+    print(f"{name}: {len(good)} right passages, {len(bad)} wrong ones.", *[
+        f"{what} {auc([g[k] for g in good], [b[k] for b in bad]):.0%}"
+        for k, what in enumerate(("re-reader's score", "says yes", "least likely word"))], sep="  ")
+    print("   declines:", *[f"{sum(x[3] for x in xs) / len(xs):.0%}" for xs in (good, bad)])
+    known = [(said[i, "know", ""]["yes"] > .5, contains(r["out"], items[i]["answers"]))
+             for (i, kind, _), r in said.items() if kind == "none"]
+    print(f"   says it knows {sum(k for k, _ in known)} of {len(known)}, right on {sum(k and ok for k, ok in known)}")
+
+
+if sys.argv[1] == "ask":
+    ask(sys.argv[2], sys.argv[3], read(sys.argv[4:]))
+else:
+    cut = sys.argv.index("--")
+    for arg in sys.argv[2:cut]:
+        name, path = arg.split("=")
+        table(name, read([path]), read(sys.argv[cut + 1:]))

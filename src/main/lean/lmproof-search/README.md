@@ -19,7 +19,8 @@ nothing about texts.
     ../lmproof/scripts/fetch-minilm.sh      # both models, 182 MB
     lake build
     .lake/build/bin/lmproof-search index STORE page.md …
-    .lake/build/bin/lmproof-search ask STORE "Which historian found …?"
+    .lake/build/bin/lmproof-search ask STORE "Which historian found …?"      # the best passages
+    .lake/build/bin/lmproof-search reply STORE "Which historian found …?"    # an answer and its source
 
 ## What is exact
 
@@ -98,6 +99,98 @@ To repeat it, in `src/main/python/retrieval-test` after its own steps:
     python3 run.py MODEL_DIR out.jsonl reread1,joined1 --found found.jsonl
     python3 run.py MODEL_DIR out.jsonl reread5 --found found.jsonl
 
+## Answering, with a source, or saying that nothing fits
+
+`reply` hands the best passage to a language model and prints the answer with the sentence
+it is from, or that nothing in the store answers the question. The rules around the model
+are Ele's [`EleAi.Lookup`](../ele/EleAi/Lookup.lean):
+
+1. The best passage must score 4 or more with the re-reader. If not, nothing fits, and the
+   model is not asked.
+2. At least half of the words that the answer adds to the question must be in the passage.
+   If not, nothing fits either.
+
+A citation cannot be made without its proofs: the passage is one that the search found, and
+the quote stands in it letter for letter.
+
+### Why the language model does not decide
+
+On 100 Wikipedia questions set aside for tuning, each asked with its passage in the store
+and again with it taken out, and 50 trivia questions that no passage answers. How well each
+signal tells the right passage from the closest wrong one (50% is guessing):
+
+| Signal | 135M | 360M | 1.7B |
+|---|---|---|---|
+| The re-reader's score (the same for all) | 88% | 88% | 88% |
+| Asked "does the text answer the question?", how likely it finds *yes* | 54% | 53% | 77% |
+| How likely it found the least likely word of its answer | 63% | 74% | 77% |
+
+* **The re-reader, with 23 million weights, judges better than any of the three.** Adding the
+  model's own two signals to its score raises 87% to 89% at best, so they are not used.
+* Told that it may reply "not in the text", 1.7B does so for 42% of the wrong passages and
+  also for 22% of the right ones. 360M does so for 16% of both, 135M for hardly any.
+* **Nor does a model know what it knows.** Asked whether it knows an answer for certain, 360M
+  says yes to all 150 questions, and 14 of its answers are right. 1.7B says yes to 32, and is
+  right on 15. So `reply` always looks first. `replies --memory` adds what the model says
+  unaided when nothing fits, marked as having no source.
+
+### What it does on held-back questions
+
+The least score, 4, was chosen on 200 tuning questions from Wikipedia, for the most right
+passages less wrong ones, before the questions below were scored. Each was asked twice,
+with its passage in the store and with it taken out, so that half of them have no answer
+there. *Right* means that the answer holds an accepted one and so does the cited passage.
+
+| Questions | Model | Rule | In the store: right | wrong | nothing | Taken out: answers anyway | Of its answers, right |
+|---|---|---|---|---|---|---|---|
+| Wikipedia (99) | 1.7B | none | 69% | 31% | 0% | 100% | 36% |
+| | | score 4 | 48% | 13% | 38% | 11% | **67%** |
+| ettuge, page's wording (60) | 1.7B | none | 82% | 18% | 0% | 100% | 46% |
+| | | score 4 | 75% | 5% | 20% | 10% | **89%** |
+| ettuge, reworded (60) | 1.7B | none | 52% | 48% | 0% | 100% | 30% |
+| | | score 4 | 8% | 5% | 87% | 2% | 56% (5 of 9) |
+| | | score 0 | 30% | 23% | 47% | 25% | 45% |
+
+* **Where nothing fits it now says so for 89 to 98% of the questions**, against none before,
+  and none of the 100 trivia questions got a citation.
+* **The price is in the reworded questions.** The re-reader gives the right passage a lower
+  score when the words differ, so a score that suits Wikipedia's questions refuses most of
+  them. A lower one (`replies --least`) answers more and is wrong more often. No single score
+  serves both kinds, and this is the next thing to improve.
+* The rule about words catches less: of the 152 questions with a high enough score, it
+  refused 17 answers of 1.7B, 14 of them wrong.
+* Of 1.7B's 101 right answers with a source, the quoted sentence itself holds the answer for 99.
+* Of the 34 answers counted wrong, 33 lack an accepted wording, and read by hand about 8 of
+  those are right ("New York" for "New York City"), so the last column is a little low.
+
+The smaller models, with score 4 (right in the store / answers anyway when taken out / of its
+answers, right):
+
+| Questions | 135M | 360M | 1.7B |
+|---|---|---|---|
+| Wikipedia | 29% / 11% / 44% | 44% / 12% / 60% | 48% / 11% / 67% |
+| ettuge, page's wording | 47% / 8% / 60% | 60% / 10% / 82% | 75% / 10% / 89% |
+| ettuge, reworded | 5% / 2% / 4 of 6 | 8% / 2% / 6 of 9 | 8% / 2% / 5 of 9 |
+| the same three unaided, right | 5%, 3%, 3% | 7%, 7%, 0% | 12%, 7%, 5% |
+
+So the smallest model with the store beats the largest without it on the first two sets. On
+the reworded one, with score 4, no difference can be told.
+
+@@WHOLE@@
+### To repeat it
+
+In `src/main/python/retrieval-test`, after the steps above:
+
+    python3 more_items.py squad.parquet trivia.parquet     # the tuning and trivia questions
+    lmproof-search answer STORE questions-ettuge.json found.jsonl      # and questions-squad.json
+    python3 in_use.py questions found.jsonl …
+    python3 serve.py MODEL_DIR 8080 &
+    export ELE_AI_BASE_URL=http://127.0.0.1:8080/v1
+    lmproof-search replies --least -1000000000 replies-in.jsonl out.jsonl
+    python3 in_use.py score 1.7B=out.jsonl
+
+`signals.py` collects the signals of the first table.
+
 ## Speed
 
 On four cores of a cloud machine:
@@ -112,7 +205,8 @@ So for a collection of this size a faster index would save nothing that anyone w
 
 ## Not done
 
-* Whether to look something up at all, naming the passage used, and saying that nothing
-  fits (phase 4 of the roadmap).
+* One score that suits both plain and reworded questions: a re-reader trained on reworded
+  ones, or a larger one.
+* Answers that need more than one passage, and models that ask for a search themselves.
 * Fine-tuning any of the models on these pages.
 * Other languages: both models were trained on English.
