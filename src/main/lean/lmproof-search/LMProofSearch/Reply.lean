@@ -53,4 +53,10 @@ def whole (question document : String) : Pending Row String :=
       fun f => .pure (EleRlm.findingText f)
   EleRlm.runWithTask root { contextWindow := EleRlm.reservedTokens + 2000 } document .search question
 
+/-- λ-RLM without the flag by which a piece says that it lacks the answer: each piece is
+answered in text, and the last call reads all of those answers. So it always answers. -/
+def wholeText (question document : String) : Pending Row String :=
+  EleRlm.runWithTask (EleRlm.text { maxTokens := some 32 })
+    { contextWindow := EleRlm.reservedTokens + 2000, gen := { maxTokens := some 32 } } document .aggregate question
+
 end LMProofSearch

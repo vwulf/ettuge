@@ -20,8 +20,9 @@ import LMProofSearch
                                                out. OUT gets the replies, calls and tokens.
                                                With --memory, what nothing fits is answered
                                                from memory; --least is the score needed
-    lmproof-search whole IN OUT                λ-RLM instead: IN has lines of `id`, `question`
-                                               and `document`, all of which is read
+    lmproof-search whole [--text] IN OUT       λ-RLM instead: IN has lines of `id`, `question`
+                                               and `document`, all of which is read. With --text
+                                               it always answers
     lmproof-search time                        how long the exact search takes
     lmproof-search                             the checks that need no model
 -/
@@ -148,7 +149,7 @@ def replies (r : Rule) (input output : System.FilePath) : IO Unit :=
       ("score", Lean.toJson (o.found.head?.map (·.score))),
       ("best", Lean.toJson (o.found.head?.map (·.passage.text))), ("read", Lean.toJson o.read)] ++ showOutcome o, spent)
 
-def wholes (input output : System.FilePath) : IO Unit :=
+def wholes (whole : String → String → Ele.Pending Row String) (input output : System.FilePath) : IO Unit :=
   eachLine input output fun (w : Whole) => do
     let (answer, spent) ← live (whole w.question w.document)
     return ([("id", .str w.id), ("answer", .str answer)], spent)
@@ -228,7 +229,8 @@ def main : List String → IO UInt32
       let some n := n.toInt? | throw (.userError s!"not a whole number: {n}")
       replies (rule (least := n)) input output
       return 0
-  | ["whole", input, output] => do wholes input output; return 0
+  | ["whole", input, output] => do wholes whole input output; return 0
+  | ["whole", "--text", input, output] => do wholes wholeText input output; return 0
   | ["time"] => do for n in [1000, 10000, 50000] do timeSearch n
                    return 0
   | [] => check
