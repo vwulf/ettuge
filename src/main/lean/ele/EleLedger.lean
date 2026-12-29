@@ -224,8 +224,7 @@ result "Theorem 17.2" "Caches" proved
 result "Proposition 17.3" "Hints" proved Ele.Fetch.run_hint Ele.Ahead.push_size
 result "Theorem 18.1" "Batching" proved
     Ele.Batching.fill_spec Ele.Batching.Filled.fits Ele.Batching.Reach.alone Ele.Batching.Reach.all_done
-result "Theorem 19.2" "Exact search" open
-    "proved in `Ele.Nearest` at the commit the paper links to, which is not merged yet (#463, #467)"
+result "Theorem 19.2" "Exact search" proved Ele.Nearest.search_best Ele.Nearest.best_unique
 result "Theorem 20.1" "What reaches the engine" proved
     Ele.Pending.uses_le Ele.Sandbox.offline Ele.Sandbox.no_files Ele.Sandbox.read_only
     Ele.Sandbox.Spec.options_known Ele.Sandbox.Spec.argv_split Ele.Sandbox.Bind.fields_render
