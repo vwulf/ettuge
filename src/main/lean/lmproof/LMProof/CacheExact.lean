@@ -670,6 +670,25 @@ theorem Fed.next {ids : Array Nat} (hdvd : c.nHeads % c.nKv = 0) {m : Nat} (hm :
     rw [dite_eq_right (by rw [h.size]; exact e)]
     exact ⟨hs.1, hs.2.1⟩
 
+/-- After the first `m` tokens of `ids`, any `m`, the cache and the rows are right. -/
+theorem fed {ids : Array Nat} (hdvd : c.nHeads % c.nKv = 0) :
+    ∀ m ≤ ids.size, Fed c ps ids m ((ids.toList.take m).foldl (feed c ps) (Cache.empty c, #[])) := by
+  intro m
+  induction m with
+  | zero =>
+    intro _
+    refine ⟨rfl, ⟨by simp [Cache.empty], by simp [Cache.empty], fun i hi => ?_⟩, rfl, fun r hr => by omega⟩
+    simp only [List.take_zero, List.foldl_nil, Cache.empty]
+    rw [getElem!_pos _ _ (by simpa using hi), Array.getElem_replicate]
+    exact ⟨⟨by simp; rfl, fun k hk => by omega⟩, ⟨by simp; rfl, fun k hk => by omega⟩⟩
+  | succ m ih =>
+    intro hm
+    have hm' : m < ids.toList.length := by simpa using (show m < ids.size by omega)
+    have := (ih (by omega)).next hdvd (by omega)
+    rw [getElem!_pos ids m (by omega)] at this
+    rw [List.take_succ_eq_append_getElem hm', List.foldl_append]
+    simpa using this
+
 /-- **Decoding with the cache is the recomputation**, before the tape: the logits
 after token `r` are row `r` of the whole sequence's. -/
 theorem prefill_exact {ids : Array Nat} (hdvd : c.nHeads % c.nKv = 0) :
@@ -680,23 +699,7 @@ theorem prefill_exact {ids : Array Nat} (hdvd : c.nHeads % c.nKv = 0) :
     unfold prefill
     simp only [← Array.forIn_toList]; loops
     rfl
-  have go : ∀ m ≤ ids.size, Fed c ps ids m ((ids.toList.take m).foldl (feed c ps) (Cache.empty c, #[])) := by
-    intro m
-    induction m with
-    | zero =>
-      intro _
-      refine ⟨rfl, ⟨by simp [Cache.empty], by simp [Cache.empty], fun i hi => ?_⟩, rfl, fun r hr => by omega⟩
-      simp only [List.take_zero, List.foldl_nil, Cache.empty]
-      rw [getElem!_pos _ _ (by simpa using hi), Array.getElem_replicate]
-      exact ⟨⟨by simp; rfl, fun k hk => by omega⟩, ⟨by simp; rfl, fun k hk => by omega⟩⟩
-    | succ m ih =>
-      intro hm
-      have hm' : m < ids.toList.length := by simpa using (show m < ids.size by omega)
-      have := (ih (by omega)).next hdvd (by omega)
-      rw [getElem!_pos ids m (by omega)] at this
-      rw [List.take_succ_eq_append_getElem hm', List.foldl_append]
-      simpa using this
-  have h := go ids.size (Nat.le_refl _)
+  have h := fed (c := c) (ps := ps) hdvd ids.size (Nat.le_refl _)
   rw [show ids.toList.take ids.size = ids.toList by simp [← Array.length_toList]] at h
   rw [e]
   exact ⟨h.size, h.rows⟩

@@ -4,6 +4,7 @@ import LMProofKv.Exact
 import LMProofKv.Latent
 import LMProofKv.Rounded
 import LMProofKv.Same
+import LMProofKv.Speculative
 
 /-! The claims of this package in the stack's ledger, checked as it builds:
 [`../ledger`](../ledger). -/
@@ -27,6 +28,13 @@ claim "Any two lawful stores, and any distance for fetching ahead, give the same
     LMProofKv.Net.prefill_same LMProofKv.choice_same LMProofKv.exactTop_same
 claim "A pool of any size, with any rule for what to keep, changes no answer and keeps its size" proved
     LMProofKv.pooled_lawful LMProofKv.Net.prefill_pooled LMProofKv.pooled_size
+claim "One pass over many tokens, of one text or several, gives the logits and the caches of one token at a time, bit for bit" proved
+    LMProofKv.Batch.forward_exact
+claim "Speculative decoding, checking all of a round's guesses in one pass, writes the tokens of greedy decoding, whatever makes the guesses" proved
+    LMProofKv.Batch.generate_eq
+claim "After every round of speculative decoding, the large model's cache and the drafting model's are those of one token at a time" proved
+    LMProofKv.Batch.caches_right
+claim "A model that drafts for itself has every guess accepted" proved LMProofKv.Batch.same_model_accepts
 claim "The bound holds and the search is right on `Float`" tested exe "lmproof-kv/lmproof-kv-check"
 claim "The file behaves as a lawful store, also when blocks are read ahead by other threads, and a cut or damaged file resumes at its last good chunk" tested
     exe "lmproof-kv/lmproof-kv-check"
@@ -34,7 +42,7 @@ claim "Latent attention on disk: every block, pickers, a pool, reading ahead, an
     exe "lmproof-kv/lmproof-kv-check"
 claim "The checksum, the conversion of numbers, the decoder's inner loops and the index of rounded keys in C equal their Lean definitions" tested
     exe "lmproof-kv/lmproof-kv-check"
-claim "One pass over many tokens, of one text or several and cut anywhere, gives the logits of one token at a time bit for bit" tested
+claim "The compiled code, its C included, does the same for texts cut anywhere, and so does speculative decoding with good, bad and absurd guesses" tested
     exe "lmproof-kv/lmproof-kv-check"
 claim "A text whose cache is handed to another process as bytes goes on as if it had never moved, bit for bit" tested
     exe "lmproof-kv/lmproof-kv-check"

@@ -16,6 +16,7 @@ import LMProof.LastKVExact
 import LMProof.Mamba
 import LMProof.MlaExact
 import LMProof.Moe
+import LMProof.SpeculativeExact
 import LMProof.Tamev
 import LMProof.Vit
 import ProofFormer.Tape
@@ -32,6 +33,10 @@ claim "safetensors files are read and written without loss" tested exe "lmproof/
 claim "A resumed training run is the uninterrupted one, bit for bit" tested exe "lmproof/lmproof-train"
 claim "Decoding with the KV cache is the full recomputation, bit for bit" proved
     LMProof.CacheExact.prefill_logits
+claim "Greedy speculative decoding writes the tokens of plain greedy decoding, for any model whose cache can be cut back and any way of guessing" proved
+    LMProof.Speculative.write_eq LMProof.Speculative.generate_eq
+claim "After every round, both models' caches are those of the text so far without its last token" proved
+    LMProof.Speculative.rounds_hold LMProof.Speculative.drafted_lawful
 claim "The compiled decoder does what its definitions say" tested
     exe "lmproof/lmproof-decode" exe "lmproof/lmproof-smol"
 claim "On floats, the training gradients agree with finite differences" tested
