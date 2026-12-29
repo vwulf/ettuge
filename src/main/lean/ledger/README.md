@@ -49,8 +49,17 @@ After a change to a ledger file, in that package's directory:
 
 and then here, also after a change to a paper:
 
-    lake exe ledger page          # write src/main/md/pl/lean-ledger.md
     lake exe ledger check         # what ledger-check.yml runs
+    lake exe ledger page          # to read it: writes src/main/md/pl/lean-ledger.md
+
+Do not commit the page. Git ignores it, and the site's build
+([`pages.yml`](../../../../.github/workflows/pages.yml)) makes it from `exported/`. If a
+merge says that the page was deleted here and changed there, delete it:
+`git rm src/main/md/pl/lean-ledger.md`.
+
+A new package needs its ledger file, its export, and the step in its workflow that
+checks the export. It then comes last on the page; the list in `Main.lean` is only for
+putting it elsewhere.
 
 What this does not do: whether a theorem *says* what the claim says is for a reader to
 judge. The history papers (Piṅgala, Mādhava, Bhāskara) and MiniLean are not in the
