@@ -54,7 +54,20 @@ passages. How often the right passage comes first, and is among the first five:
   (in PyTorch). What the vectors add is a better 20 to choose from: the right passage is
   there for 87% of the reworded questions, against 77%.
 
-Share of questions that a model then answers:
+The 199 Wikipedia questions of the same test (from SQuAD, among 2,067 passages) tell the
+same story. Their writers had the passage in front of them, so keywords already do well:
+
+| Search | First | In five |
+|---|---|---|
+| By words | 77% | 93% |
+| By meaning | 59% | 84% |
+| Joined | 76% | 93% |
+| Re-read | **89%** | **97%** |
+
+Re-reading is again the gain: 12 points more often first than keywords (95% interval 6 to 17).
+No answers were written from these searches.
+
+On the site's 60 questions, the share that a model then answers:
 
 | Questions | Model | One passage, by words | One, re-read | Five, by words | Five, re-read | The right one |
 |---|---|---|---|---|---|---|
