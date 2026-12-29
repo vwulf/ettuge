@@ -24,9 +24,12 @@ inductive Ended where
 /-- Starts `cmd`, writes `input` to it and closes its input, and passes each line
 it prints to `line`. `limit` is asked, while it runs, how many milliseconds it
 may be silent, so a caller can allow more for a slow start than for a job.
-Killing takes the worker's whole process group, so its own children go too. -/
+Killing takes the worker's whole process group, so its own children go too.
+`onKill` is run as well, for a worker that is not in the group: one in a container
+(`Ele.Sandbox`), where `cmd` only passes the lines on. -/
 def run (cmd : String) (args : Array String) (input : String) (limit : IO Nat) (line : String → IO Unit)
-    (env : Array (String × Option String) := #[]) (cwd : Option System.FilePath := none) : IO Ended := do
+    (env : Array (String × Option String) := #[]) (cwd : Option System.FilePath := none)
+    (onKill : IO Unit := pure ()) : IO Ended := do
   let child ← IO.Process.spawn {
     cmd, args, env, cwd, stdin := .piped, stdout := .piped, stderr := .inherit, setsid := true }
   let (stdin, child) ← child.takeStdin
@@ -36,6 +39,7 @@ def run (cmd : String) (args : Array String) (input : String) (limit : IO Nat) (
   -- `Child.kill` should take the whole group, but in Lean 4.36 it takes only the
   -- child itself after `takeStdin`, so the group is also signalled by its number.
   let kill : BaseIO Unit := do
+    let _ ← onKill.toBaseIO
     let _ ← (IO.Process.output { cmd := "sh", args := #["-c", s!"kill -TERM -{child.pid}"] }).toBaseIO
     let _ ← child.kill.toBaseIO
   let watch ← IO.asTask (prio := .dedicated) do

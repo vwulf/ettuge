@@ -1,6 +1,7 @@
 import EleAi.Choose
 import EleAi.McpClient
 import EleAi.SpeechProviders
+import Ele.Sandbox
 
 /-!
 # `ele-ai`: the command-line tool
@@ -8,6 +9,7 @@ import EleAi.SpeechProviders
     lake exe ele-ai ask [--provider P] [--model M] [--stream] [--mcp NAME -- CMD ARGS… ;] PROMPT
     lake exe ele-ai mcp-serve
     lake exe ele-ai mcp-files ROOT
+    lake exe ele-ai mcp-sandbox [--net] [--share DIR] [IMAGE]
     lake exe ele-ai mcp-tools [--call TOOL JSON] -- CMD ARGS…
     lake exe ele-ai mcp-tools [--call TOOL JSON] --url URL
     lake exe ele-ai say [--provider gemini|openai|elevenlabs] [--voice V] [--model M] OUT.wav TEXT
@@ -21,6 +23,10 @@ import EleAi.SpeechProviders
 - **`mcp-files ROOT`** serves files under `ROOT` (read, write, list, make a
   directory) over stdio, jailed: `..`, absolute paths and symbolic links
   cannot reach outside `ROOT` (`Ele.Files`).
+- **`mcp-sandbox`** serves one tool, `run_code`, which runs a shell script in
+  a container (`Ele.Sandbox`): without the network unless `--net` is given, and
+  with no files unless `--share` names a folder, which it may read and not
+  change. The model chooses the script and nothing else.
 - **`mcp-tools`** starts an MCP server (or reaches one over Streamable HTTP
   with `--url`), says which era it speaks, and lists its tools; `--call` also
   calls one.
@@ -133,6 +139,61 @@ def serveFiles (root : String) : IO UInt32 := do
       | some (.error e) => some (Mcp.Rpc.error Json.null (-32603) s!"internal error: {repr e}")
       | none => some (Mcp.Rpc.error Json.null (-32603) "internal error: no result")
   return 0
+
+/-! ## `mcp-sandbox`: running a model's code -/
+
+abbrev BoxRow (p : Perms) := [Async, Sandbox p, Abort AiError]
+
+structure CodeArgs where
+  /-- A shell script. It starts in an empty container each time: nothing is kept between calls, except in /tmp within one. -/
+  script : String
+  /-- What the script reads from standard input. -/
+  stdin : Option String
+  deriving FromJson, JsonSchema
+
+/-- What a run looks like to the model. -/
+def runMessage (o : Sandbox.Outcome) : String :=
+  let ended := match o.ended with
+    | .exited c => s!"exit code {c}"
+    | .timedOut => "stopped: it took too long"
+    | .outOfMemory => "stopped: it used too much memory"
+    | .tooMuchOutput => "stopped: it printed too much"
+  s!"{ended}\n--- stdout\n{o.stdout}\n--- stderr\n{o.stderr}"
+
+/-- The tool. What the code may touch is `p`, in the type; `job` is the rest,
+and a call only fills in the script and its input. -/
+def boxTools (p : Perms) (job : Sandbox.Job) : List (Tool (BoxRow p)) := [
+  Tool.make? "run_code" "Run a shell script in a sealed container and see what it prints." fun (a : CodeArgs) => do
+    let r ← Sandbox.tryRun p { job with cmd := ["sh", "-c", a.script], stdin := a.stdin.getD "" }
+    pure (match r with
+      | .ok o => .ok (runMessage o)
+      | .error e => .error (toString e))]
+
+def serveBox (net : Bool) (share : Option String) (image : String) : IO UInt32 := do
+  let p : Perms := { net, files := if share.isSome then .read else .none }
+  let job : Sandbox.Job := { image, cmd := [], net, mounts := if share.isSome then [{ folder := "" }] else [],
+                             limits := { wallMs := 30000, outputBytes := 50000 } }
+  let host ← ({ images := [image], root := share.map (⟨·⟩) } : Sandbox.Host).fromEnv
+  let about := s!"Runs shell scripts, each in a new {image} container. " ++
+    (if net then "It has the network. " else "It has no network. ") ++
+    (if share.isSome then "A folder to read is at /work." else "It sees no files.")
+  let info : Mcp.Info := { name := "ele-sandbox", version := "0.1.0", instructions := some about }
+  Mcp.Server.serveStdio fun line => do
+    let r ← Runtime.run (Exec.cons (Sandbox.io host) Exec.nil)
+      (Mcp.Server.handleLine info (boxTools p job) line |> Abort.run AiError)
+    pure <| match r with
+      | some (.ok r) => r
+      | some (.error e) => some (Mcp.Rpc.error Json.null (-32603) s!"internal error: {repr e}")
+      | none => some (Mcp.Rpc.error Json.null (-32603) "internal error: no result")
+  return 0
+
+/-- The arguments of `mcp-sandbox`. -/
+def boxArgs (net : Bool) (share : Option String) : List String → IO UInt32
+  | "--net" :: as => boxArgs true share as
+  | "--share" :: d :: as => boxArgs net (some d) as
+  | [] => serveBox net share "debian:stable-slim"
+  | [image] => if image.startsWith "-" then throw (IO.userError s!"unknown option {image}") else serveBox net share image
+  | _ => throw (IO.userError "mcp-sandbox [--net] [--share DIR] [IMAGE]")
 
 /-! ## `ask` -/
 
@@ -357,6 +418,7 @@ def usage : String := "usage:
   ele-ai ask [--provider anthropic|openai|gemini|local] [--model M] [--stream] [--mcp NAME -- CMD ARGS… ;]… PROMPT
   ele-ai mcp-serve
   ele-ai mcp-files ROOT
+  ele-ai mcp-sandbox [--net] [--share DIR] [IMAGE]
   ele-ai mcp-tools [--call TOOL JSON] -- CMD ARGS…
   ele-ai mcp-tools [--call TOOL JSON] --url URL
   ele-ai say [--provider gemini|openai|elevenlabs] [--voice V] [--model M] OUT.wav TEXT
@@ -397,6 +459,7 @@ def main (args : List String) : IO UInt32 := do
     | _ => IO.eprintln usage; return 2
   | ["mcp-serve"] => serve
   | ["mcp-files", root] => serveFiles root
+  | "mcp-sandbox" :: as => boxArgs false none as
   | "mcp-tools" :: "--call" :: tool :: json :: "--" :: cmd :: rest =>
     match Lean.Json.parse json with
     | .ok j => tools (some (tool, j)) cmd rest.toArray
