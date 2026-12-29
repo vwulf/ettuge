@@ -73,9 +73,25 @@ comment, and a lemma forged with the kernel's check turned off.
 Each file is judged in its own process ([`Ele.Workers`](../ele/Ele/Workers.lean)). An
 answer over its time limit, or one that crashes Lean, costs only itself.
 
-**What it is not.** It is not a sandbox. Forbidden syntax stops the plain ways to run
-code while Lean checks a proof, but run a model you don't trust in a container. It also
-trusts the files it cuts from, their macros included.
+**Answers from a model.** Forbidden syntax stops the plain ways to run code while Lean
+checks a proof, but it is a list, and may have gaps. So judge them in containers:
+
+```sh
+docker pull debian:stable-slim
+$holes judge problems.jsonl answers.jsonl --box debian:stable-slim --out verdicts.jsonl
+```
+
+Each worker then runs in one ([`Ele.Sandbox`](../ele/Ele/Sandbox.lean)) that sees Lean and the
+packages, read only, and has no network. On 1,112 answers to problems from `panini` and `tileproof`
+the verdicts were the same as without, in the same time (3 min 22 s against 3 min 26 s).
+`ELE_SANDBOX_RUNTIME=runsc` uses gVisor, which needs a high limit on open files:
+Lean opens thousands, and gVisor holds several for each.
+
+The container protects the machine, not the score. An answer that did run code in its
+worker could print verdicts for itself and for the others in its batch, though for no
+other batch.
+
+The judge also trusts the files it cuts from, their macros included.
 
 ## Checks and a baseline
 

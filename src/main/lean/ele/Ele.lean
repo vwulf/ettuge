@@ -16,6 +16,9 @@ import Ele.Random
 import Ele.Log
 import Ele.Retry
 import Ele.Live
+import Ele.Perms
+import Ele.Sandbox
+import Ele.Sealed
 import Ele.Files
 import Ele.RandomAccess
 import Ele.Cache
@@ -49,6 +52,7 @@ import Ele.RuntimeExamples
 import Ele.WorkersExamples
 import Ele.TimeExamples
 import Ele.FilesExamples
+import Ele.SandboxExamples
 import Ele.ConfigExamples
 import Ele.StorageExamples
 import Ele.BatchingExamples

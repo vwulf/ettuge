@@ -15,7 +15,7 @@ def portfolio : List String :=
   ["rfl", "trivial", "assumption", "simp", "simp_all", "omega", "decide", "grind"]
 
 def usage : String := "holes cut [--root DIR] [--pkg NAME] --out problems.jsonl
-holes judge [--root DIR] [--ms N] [--procs N] problems.jsonl answers.jsonl --out verdicts.jsonl
+holes judge [--root DIR] [--ms N] [--procs N] [--box IMAGE] problems.jsonl answers.jsonl --out verdicts.jsonl
 holes references problems.jsonl --out answers.jsonl     the removed proofs, as answers
 holes probe problems.jsonl --out answers.jsonl          the fixed list of tactics, tried in turn, as one answer
 holes tactics problems.jsonl [probe-verdicts.jsonl] --out answers.jsonl
@@ -23,7 +23,10 @@ holes tactics problems.jsonl [probe-verdicts.jsonl] --out answers.jsonl
 holes grade problems.jsonl verdicts.jsonl… --out graded.jsonl
 holes prompts [--root DIR] [--lemmas] [--chars N] problems.jsonl --out prompts.jsonl
 holes report problems.jsonl verdicts.jsonl              a table by level
-holes selftest [--root DIR]                             the judge against cheats"
+holes selftest [--root DIR] [--box IMAGE]               the judge against cheats
+
+--box judges in containers of that image, which has to be there already
+(debian:stable-slim will do). Use it for answers from a model."
 
 structure Args where
   flags : List (String × String) := []
@@ -40,6 +43,7 @@ partial def parseArgs : List String → Args
   | [] => {}
 
 def Args.nat (a : Args) (k : String) (d : Nat) : Nat := ((a.flags.lookup k).bind String.toNat?).getD d
+def Args.box (a : Args) : IO (Option Box) := (a.flags.lookup "box").mapM (Box.make ((a.flags.lookup "root").getD ".."))
 def Args.root (a : Args) : System.FilePath := (a.flags.lookup "root").getD ".."
 
 /-- A handle to write lines to from several threads. -/
@@ -94,8 +98,9 @@ def judge (a : Args) : IO UInt32 := do
   let ps ← readLines (α := Problem) ps
   let as ← readLines (α := Answer) as
   let count ← Std.Mutex.new (0, 0)
+  let box ← a.box
   withOut a fun put =>
-    judgeAll a.root ps as (a.nat "ms" 10000) (a.nat "procs" 4) (a.nat "chunk" 100) fun v => do
+    judgeAll a.root ps as (a.nat "ms" 10000) (a.nat "procs" 4) (a.nat "chunk" 100) (box := box) fun v => do
       put (toJson v)
       count.atomically <| modify fun (ok, n) => (ok + v.ok.toNat, n + 1)
   let (ok, n) ← count.atomically get
@@ -222,7 +227,7 @@ def selftest (a : Args) : IO UInt32 := do
     cheats.map fun (n, k, x, w) => (n, find k, x, w)
   let bad ← IO.mkRef 0
   let got ← Std.Mutex.new (#[] : Array Verdict)
-  judgeAll a.root ps (want.map fun (n, id, x, _) => { id, by_ := n, answer := x }).toArray 3000 2 1000
+  judgeAll a.root ps (want.map fun (n, id, x, _) => { id, by_ := n, answer := x }).toArray 3000 2 1000 (box := ← a.box)
     fun v => got.atomically <| modify (·.push v)
   let got ← got.atomically get
   for (n, _, _, w) in want do
