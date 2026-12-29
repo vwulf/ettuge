@@ -22,6 +22,7 @@ import Ele.Cache
 import Ele.Ahead
 import Ele.Config
 import Ele.Meter
+import Ele.Workers
 import Ele.Timeout
 import Ele.TraceLaws
 import Ele.TraceSched
@@ -42,6 +43,7 @@ import Ele.Sse
 import Ele.HttpStream
 import Ele.Examples
 import Ele.RuntimeExamples
+import Ele.WorkersExamples
 import Ele.TimeExamples
 import Ele.FilesExamples
 import Ele.ConfigExamples

@@ -453,6 +453,16 @@ change.
 seeds in one process, which must not grow in open files, threads or memory,
 beside `ele-rlm` under injected faults with a new seed each time.
 
+## Worker processes (`Ele.Workers`)
+
+Some work can't be stopped from inside: a proof search that never returns, or
+code that may crash. `Workers.run` starts it as a process, writes its input,
+passes on each line it prints, and kills it with its children if it stays silent
+past a limit. It says whether the worker finished, was killed or crashed.
+`Workers.inParallel` runs a list of such jobs a few at a time. Both are plain
+`IO`, tested in `WorkersExamples.lean` and not modelled. [`holes`](../holes)
+judges proofs with them.
+
 ## Meters, budgets and breakers
 
 `Ele.Meter` has the two limits model APIs impose. A `Semaphore` is a channel
