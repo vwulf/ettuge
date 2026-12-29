@@ -49,6 +49,8 @@ jobs:
           - { name: deepseek-prover-v2-7b, shard: 1/4, repo: unsloth/DeepSeek-Prover-V2-7B-GGUF, rev: 2d08f12ad68128d5000b83d794dd11d5230b9d2d, file: DeepSeek-Prover-V2-7B-Q4_K_M.gguf }
           - { name: deepseek-prover-v2-7b, shard: 2/4, repo: unsloth/DeepSeek-Prover-V2-7B-GGUF, rev: 2d08f12ad68128d5000b83d794dd11d5230b9d2d, file: DeepSeek-Prover-V2-7B-Q4_K_M.gguf }
           - { name: deepseek-prover-v2-7b, shard: 3/4, repo: unsloth/DeepSeek-Prover-V2-7B-GGUF, rev: 2d08f12ad68128d5000b83d794dd11d5230b9d2d, file: DeepSeek-Prover-V2-7B-Q4_K_M.gguf }
+    env:
+      CUT: ${{ github.workspace }}/cut/src/main/lean
     defaults:
       run:
         working-directory: src/main/lean/holes
@@ -56,6 +58,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # The graded problems were cut from this commit, and are refused on later files.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: db271cb1737c2ae448dd3aabefa4f4fed9201bc3
+          path: cut
 
       - name: Set up Lean
         uses: leanprover/lean-action@v1
@@ -71,13 +80,13 @@ jobs:
       - name: Build the judge and the packages the problems come from
         run: |
           lake build
-          (cd ../ele && lake build Ele EleAi EleRlm EleTts EleMedia)
-          (cd ../lmproof && lake build LMProof)
-          (cd ../lmproof-kv && lake build LMProofKv)
-          (cd ../tileproof && lake build TileProof)
-          (cd ../pingala && lake build Pingala)
-          (cd ../no-magic && lake build NoMagic NoMagicCompile)
-          (cd ../panini && lake build Panini)
+          (cd $CUT/ele && lake build Ele EleAi EleRlm EleTts EleMedia)
+          (cd $CUT/lmproof && lake build LMProof)
+          (cd $CUT/lmproof-kv && lake build LMProofKv)
+          (cd $CUT/tileproof && lake build TileProof)
+          (cd $CUT/pingala && lake build Pingala)
+          (cd $CUT/no-magic && lake build NoMagic NoMagicCompile)
+          (cd $CUT/panini && lake build Panini)
 
       - name: Build llama.cpp, from its PyPI source
         run: |
@@ -100,12 +109,12 @@ jobs:
           "$RUNNER_TEMP/llama/build/bin/llama-server" -m "$RUNNER_TEMP/model.gguf" -c 8192 --cache-ram 0 -t 4 -np 1 --port 8080 > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 120); do curl -s http://127.0.0.1:8080/health | grep -q ok && break; sleep 1; done
           gunzip -c data/problems.jsonl.gz > problems.jsonl
-          python3 scripts/complete.py problems.jsonl --name "$NAME" --shard "$SHARD" --per-level 60 --samples 3 --out answers.jsonl
+          python3 scripts/complete.py problems.jsonl --root $CUT --name "$NAME" --shard "$SHARD" --per-level 60 --samples 3 --out answers.jsonl
           kill %1
 
       - name: Judge its answers
         run: |
-          .lake/build/bin/holes judge problems.jsonl answers.jsonl --ms 30000 --chunk 20 --out verdicts.jsonl
+          .lake/build/bin/holes judge --root $CUT problems.jsonl answers.jsonl --ms 30000 --chunk 20 --out verdicts.jsonl
           .lake/build/bin/holes report problems.jsonl verdicts.jsonl
           # Artifacts are not readable from every place the analysis runs; the job log is.
           echo "BEGIN-DATA"; cat answers.jsonl verdicts.jsonl | gzip -9 | base64 -w 0; echo; echo "END-DATA"

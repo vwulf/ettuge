@@ -118,27 +118,25 @@ by any of the four, and in brackets by the first alone.
 | **Qwen3.5 4B** | 39 | 8 | 4 | 7 | **19 (13)** |
 | Qwen2.5-Coder 7B | 36 | 12 | 5 | 6 | 23 (14) |
 | Qwen3.5 9B | 34 | 8 | 7 | 6 | 21 (14) |
-| DeepSeek-Prover-V2 7B, on 180 of the 240 | 34 of 45 | 7 of 45 | 1 of 45 | 7 of 45 | 15 of 135 (7) |
+| DeepSeek-Prover-V2 7B | 42 | 10 | 3 | 8 | 21 (11) |
 
 - **The fixed list is still the better solver overall.** It closes all of level 1 and
   none of the rest, by definition. Weighted to the whole held-out set, that is 46% of
-  the problems. The models alone reach 15% to 40%. The list with a model behind it
+  the problems. The models alone reach 15% to 38%. The list with a model behind it
   reaches 48% to 53%.
 - **The step up is between 2B and 4B.** On levels 2 to 4, Qwen3.5 4B solves nine
-  problems that the 2B misses, and misses none that it solves. The 4B, 7B and 9B can't be told
-  apart: each of the larger two solves some that the 4B misses, and the reverse.
-- **Training on Lean shows mostly on level 1.** On the 180 problems DeepSeek-Prover
-  answered, it solves 34 of 45 there against 29 for Qwen3.5 4B, and 15 of 135 above it
-  against 14.
+  problems that the 2B misses, and misses none that it solves. The 4B, the 7Bs and the
+  9B can't be told apart: each larger one solves some that the 4B misses, and the reverse.
+- **Being trained on Lean shows little here.** DeepSeek-Prover has the best level 1, but
+  42 against 39 for Qwen3.5 4B is within noise, as is 21 against 19 above it.
 - **Small models mostly copy.** For the two smallest, 4 of the 7 problems solved above
   level 1 have an answer that stands word for word in the text just above the hole.
   For the 4B it is 5 of 19, and for the 7B coder 4 of 23.
-- Together the models solve 43 of the 180. The other 137 no model solved.
+- Together the models solve 44 of the 180. The other 136 no model solved.
 
 What this does not show. One sample of 180 gives counts a few problems either way. The
 two provers are used here as plain text completers, not in the chat format with long
-reasoning they were trained for, so they are likely undersold. DeepSeek's last quarter
-is missing because its machine was shut down twice, and we don't know why.
+reasoning they were trained for, so they are likely undersold.
 
 `scripts/complete.py` asks a llama.cpp server, showing the model the last 1,500
 characters of the file before the theorem, the goal, and the proof up to the hole. The
