@@ -8,7 +8,20 @@ import LMProofSearch
     lmproof-search ask STORE QUESTION          the five best passages
     lmproof-search answer STORE IN.json OUT    many questions: IN is [{"id", "question"}, …],
                                                OUT gets a line of JSON for each, with the
-                                               passages each search finds, best first
+                                               passages each search finds, best first, and
+                                               the re-reader's scores in millionths
+    lmproof-search reply STORE QUESTION        an answer and the sentence it is from, or that
+                                               nothing fits, by the model that `ele-ai` would
+                                               use (`ELE_AI_BASE_URL` for a local one)
+    lmproof-search replies [--memory | --least N] IN OUT
+                                               the same for many questions already searched:
+                                               IN has a line for each, as `answer` writes
+                                               them; a passage equal to its `without` is left
+                                               out. OUT gets the replies, calls and tokens.
+                                               With --memory, what nothing fits is answered
+                                               from memory; --least is the score needed
+    lmproof-search whole IN OUT                λ-RLM instead: IN has lines of `id`, `question`
+                                               and `document`, all of which is read
     lmproof-search time                        how long the exact search takes
     lmproof-search                             the checks that need no model
 -/
@@ -69,11 +82,76 @@ def answer (dir : System.FilePath) (input output : System.FilePath) : IO Unit :=
   for i in items do
     let some q := Store.ask encoder i.question | throw (.userError s!"no vector for {i.id}")
     let found (hits : List Hit) := Lean.toJson (hits.map fun h => store.passages[h.id]!.text)
-    out.putStrLn (Lean.Json.mkObj [("id", i.id), ("words", found (store.byWords 20 q)),
+    let reread := store.reRead reader 20 q
+    out.putStrLn (Lean.Json.mkObj [("id", i.id), ("question", i.question), ("words", found (store.byWords 20 q)),
       ("meaning", found (store.byMeaning 20 q)), ("joined", found (store.joined 20 q)),
-      ("reread", found (store.reRead reader 20 q))]).compress
+      ("reread", found reread),
+      ("scores", Lean.toJson (reread.map (·.score)))]).compress
     out.flush
   IO.println s!"{items.size} questions in {((← IO.monoMsNow) - start) / 1000} s"
+
+open EleAi.Lookup (Found Outcome Rule)
+
+def showOutcome {r : Rule} {q : String} (o : Outcome r q) : List (String × Lean.Json) :=
+  match o.reply with
+  | .cited c => [("kind", "cited"), ("answer", c.answer), ("source", c.hit.passage.source),
+      ("passage", c.hit.passage.text), ("quote", c.quote)]
+  | .memory a => [("kind", "memory"), ("answer", a)]
+  | .nothing => [("kind", "nothing"), ("answer", "")]
+
+def replyOne (dir : System.FilePath) (text : String) : IO Unit := do
+  let store ← open_ dir
+  let some q := Store.ask (← loadEncoder) text | throw (.userError "no vector for the question")
+  let hits := store.reRead (← loadReader) 5 q
+  let found := hits.map fun h =>
+    let p := store.passages[h.id]!
+    ({ passage := ⟨p.page, p.text⟩, score := h.score } : Found)
+  let (o, spent) ← live (reply rule text found)
+  match o.reply with
+  | .cited c => IO.println s!"{c.answer}\n\n  “{c.quote}”\n  {c.hit.passage.source}"
+  | .memory a => IO.println s!"{a}\n\n  (from memory, no source)"
+  | .nothing => IO.println "Nothing in the store answers this."
+  IO.println s!"\n{spent.calls} calls, {spent.total} tokens"
+
+structure Searched where
+  id : String
+  question : String
+  reread : List String
+  scores : List Int
+  without : Option String := none
+  deriving Lean.FromJson
+
+structure Whole where
+  id : String
+  question : String
+  document : String
+  deriving Lean.FromJson
+
+/-- Do `one` for each line of a file, with the calls, tokens and time that it took. -/
+def eachLine {α : Type} [Lean.FromJson α] (input output : System.FilePath)
+    (one : α → IO (List (String × Lean.Json) × EleAi.LLM.Spend)) : IO Unit := do
+  let out ← IO.FS.Handle.mk output .write
+  for line in ← IO.FS.lines input do
+    let x : α ← IO.ofExcept (Lean.Json.parse line >>= Lean.fromJson?)
+    let start ← IO.monoMsNow
+    let (fields, spent) ← one x
+    out.putStrLn (Lean.Json.mkObj (fields ++ [("calls", Lean.toJson spent.calls), ("tokensIn", Lean.toJson spent.input),
+      ("tokensOut", Lean.toJson spent.output), ("ms", Lean.toJson ((← IO.monoMsNow) - start))])).compress
+    out.flush
+
+def replies (r : Rule) (input output : System.FilePath) : IO Unit :=
+  eachLine input output fun (s : Searched) => do
+    let found := (s.reread.zip s.scores).filterMap fun (text, score) =>
+      if s.without == some text then none else some ({ passage := ⟨"", text⟩, score } : Found)
+    let (o, spent) ← live (reply r s.question found)
+    return ([("id", .str s.id), ("without", Lean.toJson s.without.isSome),
+      ("score", Lean.toJson (o.found.head?.map (·.score))),
+      ("best", Lean.toJson (o.found.head?.map (·.passage.text))), ("read", Lean.toJson o.read)] ++ showOutcome o, spent)
+
+def wholes (input output : System.FilePath) : IO Unit :=
+  eachLine input output fun (w : Whole) => do
+    let (answer, spent) ← live (whole w.question w.document)
+    return ([("id", .str w.id), ("answer", .str answer)], spent)
 
 def randFloats (seed n : Nat) : FloatArray := Id.run do
   let mut g : Model.Rng := ⟨seed.toUInt64⟩
@@ -143,6 +221,14 @@ def main : List String → IO UInt32
   | "index" :: dir :: files => do index dir files; return 0
   | ["ask", dir, question] => do askOne dir question; return 0
   | ["answer", dir, input, output] => do answer dir input output; return 0
+  | ["reply", dir, question] => do replyOne dir question; return 0
+  | ["replies", input, output] => do replies rule input output; return 0
+  | ["replies", "--memory", input, output] => do replies (rule true) input output; return 0
+  | ["replies", "--least", n, input, output] => do
+      let some n := n.toInt? | throw (.userError s!"not a whole number: {n}")
+      replies (rule (least := n)) input output
+      return 0
+  | ["whole", input, output] => do wholes input output; return 0
   | ["time"] => do for n in [1000, 10000, 50000] do timeSearch n
                    return 0
   | [] => check
