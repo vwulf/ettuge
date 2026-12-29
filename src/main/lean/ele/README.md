@@ -453,6 +453,16 @@ change.
 seeds in one process, which must not grow in open files, threads or memory,
 beside `ele-rlm` under injected faults with a new seed each time.
 
+## Worker processes (`Ele.Workers`)
+
+Some work can't be stopped from inside: a proof search that never returns, or
+code that may crash. `Workers.run` starts it as a process, writes its input,
+passes on each line it prints, and kills it with its children if it stays silent
+past a limit. It says whether the worker finished, was killed or crashed.
+`Workers.inParallel` runs a list of such jobs a few at a time. Both are plain
+`IO`, tested in `WorkersExamples.lean` and not modelled. [`holes`](../holes)
+judges proofs with them.
+
 ## Meters, budgets and breakers
 
 `Ele.Meter` has the two limits model APIs impose. A `Semaphore` is a channel
@@ -472,6 +482,67 @@ state in a `Var` shared by all fibers, updated atomically with the new
 `AiError.circuitOpen`, then let one through). `ele-rlm` takes
 `RLM_MAX_INFLIGHT` and `RLM_RATE`; CI runs it capped at 2 against a fake model
 that refuses a third request in flight, and checks no request was refused.
+
+## Containers (`Ele.Sandbox`, `Ele.Sealed`)
+
+Code that nobody has checked, such as a script a model wrote, runs in a container.
+What it may touch is a `Perms` (the network, and files to read or write), and that is
+in the effect's type:
+
+```lean
+def tryIt (script : String) : Pending [Sandbox {}, Console] Unit := do
+  match ← Sandbox.run {} { image := "debian:stable-slim", cmd := ["sh", "-c", script] } with
+  | .ok o => Console.println o.stdout
+  | .error e => Console.println (toString e)
+```
+
+`Sandbox {}` allows neither, so a job with `net := true` does not compile here. A job
+put together at run time goes through `tryRun`, which refuses one that asks for more.
+
+**From the row to the container.** `Ele.Perms` adds up what the effects of a row need:
+`permsOf [Http, Console]` has the network and `permsOf [Files, Clock]` has files. An effect
+that does not say what it needs is a compile error, `Sys` among them, since it runs any `IO`.
+Proved, for every program and every answer it may get:
+
+- it performs no operation that its row does not allow (`Pending.uses_le`);
+- without the network, the container is started with `--network=none` and no other word
+  on networks (`Sandbox.offline`);
+- without files, it is shown no folder but the handler's own tools, read only
+  (`Sandbox.no_files`, `Sandbox.read_only`);
+- the options are from a short list with nothing in it that opens a container up
+  (`Spec.options_known`), the code's own words never become options (`Spec.argv_split`),
+  and a folder's name cannot add a setting (`Bind.fields_render`).
+
+The proofs end at the engine's command line. That Docker does as it is told is trusted,
+and tried: `ele-sandbox selftest` makes 36 checks, most of them attempts to get out, reach the network,
+gain rights or use the machine up.
+
+```sh
+docker pull debian:stable-slim
+lake exe ele-sandbox run -- sh -c 'id; ls /'
+lake exe ele-sandbox run --read . -- ls /work
+lake exe ele-sandbox selftest
+lake exe ele-ai mcp-sandbox          # a run_code tool for an agent, over MCP
+```
+
+**Our own programs.** `Sealed.main` is for a program's `main`: started, it packs itself
+and its libraries into an image, with no shell in it, and runs there with the permissions
+of its row. `ele-sandbox quiet` has no `Http` in its row but a handler that tries to
+connect anyway. Outside a container it does; in its own it cannot.
+
+**How strong it is.** Docker's containers share the host's Linux kernel, so a hole in the
+kernel is a way out. With `ELE_SANDBOX_RUNTIME=runsc` they run on
+[gVisor](https://gvisor.dev/docs/)'s kernel instead, which is the one to use for code that
+may be hostile. The checks run with both. If there is no engine the job is refused, and never run without one.
+
+**Limits.**
+
+- The network is all or nothing: a job that has it can reach this machine and its neighbours too.
+- A folder given to write to has no limit on its size, and must let `nobody` write.
+- A folder is checked for links before it is shared, so nothing else should be
+  rearranging it at that moment.
+- A sealed program has to be built on Linux, and is given no settings or keys.
+- A program in a container has no engine, so its own `Sandbox` jobs are refused.
 
 ## Files, jailed
 
@@ -528,6 +599,44 @@ working ahead is not reported: `get` tries again, and its own failure is the one
 
 Only positions are checked, not paths: whoever opens the file decides which one it is,
 and a program that has the effect can reach no other.
+
+## Serving many texts from one memory
+
+A language model that writes for many people at once keeps some memory for each text. Three
+modules decide who gets it. They know nothing of models: a model is anything that can read
+the next tokens of several texts in one pass, and copy a block.
+
+| Module | What it does |
+|---|---|
+| `Ele.Prefix` | finds the stored blocks that a text begins with. How is an argument: whole blocks by their hash (`Rule.blocks`), or as far as the tokens agree (`Rule.tree`), or not at all (`Rule.off`) |
+| `Ele.Blocks` | a fixed number of blocks. It counts who uses which, keeps those that a later text may want, and gives up the one unused for longest when it needs room |
+| `Ele.Batching` | who runs. Requests join and leave at every step, long prompts are read in pieces beside the texts being written, a block is copied before it is written to if somebody else has it, and when no block is left the text that joined last is paused, to be read again later |
+
+```lean
+let cfg : Batching.Config τ L := { blocks := 256, slots := 8, chunk := 128, rule := .tree, order := .longestKnown }
+let st ← submit cfg (.start cfg memory) { prompt, limit := 64, pick := fun _ answer => best answer }
+let st := step cfg model st        -- one pass; requests may be submitted between steps
+```
+
+The state is plain data and `step` is a function, so a program can keep it in a `Var`, and the
+proofs are about the code that runs.
+
+**Proved**, for every model that satisfies `Model.Lawful`, every lookup and every order, whatever
+requests come and when (`Ele.BatchingLaws`):
+
+* **Each request gets what it would get alone** (`Reach.alone`), also if it was paused.
+* **Every request is finished** (`Reach.all_done`), after at most as many steps as there
+  are tokens to read, and exactly once.
+* **No block is freed or written to while another text uses it.** This is what the first rests on:
+  no block in use is ever free (`Reach.good`), and a block that a pass writes to is in one
+  table, once, and not in the index (`fill_spec`, `Filled.fits`).
+
+`Ele.BatchingExamples` runs all of it as it compiles, with a model whose memory is the tokens
+themselves. [`lmproof-kv`](../lmproof-kv) runs a real model on it.
+
+Two things to know. With `Order.longestKnown` a request with an unusual beginning can wait
+behind others for as long as those keep coming; it is finished once they stop. And a request that
+could not be finished even alone in the memory is refused when it is submitted.
 
 ## Running for real
 
@@ -1128,9 +1237,12 @@ that the four leaves were in flight at once.
 | Random | `nat_lt`: a seeded draw is below its bound |
 | Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
 | Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes; `Place.beside_dir`, `Place.path_beside`: a temporary file is inside the root; `tmpLabel_inj`: no two share a name |
+| Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`: a program uses no more than its row says; `offline`, `no_files`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
 | RandomAccess | `slice_splice`, `runMemory_write_read`: a read after a write gives what was written; `slice_splice_apart`: a write leaves the rest as it was |
 | Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |
 | Ahead | `push_size`: at most `cap` results are kept; `Fetch.run_hint`: a hint changes nothing |
+| Prefix, Blocks | `find_spec`, `add_spec`: if every block put in is right for its text, so is every block found, and no hash is trusted; `Owns`: a block in use is never free, each is counted as often as it is used, and with nothing in use all can be had (`Owns.idle_le`) |
+| Batching | `Reach.alone`: each request gets what it would get alone; `Reach.all_done`: all are finished, once each; `fill_spec`: a block written to is in one table only |
 | Var | for any row with `Var σ`: `run s (set t *> get >>= k) = run t (k t)`; `run s (set t *> set u *> k ()) = run u (k ())`; `run s (update f *> k ()) = run (f s) (k ())` |
 
 ## Roadmap

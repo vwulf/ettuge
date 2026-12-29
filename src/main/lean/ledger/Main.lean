@@ -4,8 +4,11 @@ import Ledger.Claim
 # The ledger's page, and the checks outside Lean
 
     lake exe ledger page     write src/main/md/pl/lean-ledger.md
-    lake exe ledger check    the page is current, workflows run the tests that the
-                             claims name, and every result of the papers is listed
+    lake exe ledger check    workflows run the tests that the claims name, every result
+                             of the papers is listed, and the page can be made
+
+The page is not in git: the site's build (`pages.yml`) makes it. When each change
+committed its own copy, any two changes to the ledger clashed on it.
 
 Run it in this directory. It reads `exported/`, which each package's workflow compares
 with what the package's own ledger file, compiled, says.
@@ -13,7 +16,8 @@ with what the package's own ledger file, compiled, says.
 
 open Lean System Ledger
 
-/-- The packages that make claims, with their ledger files, in the page's order. -/
+/-- Packages with their ledger files, in the page's order. A new package needs no line
+here: `allPackages` finds it, and puts it after these. -/
 def packages : List (String × String) :=
   [("ele", "EleLedger"), ("proofformer", "ProofFormerLedger"), ("aten-model", "AtenModelLedger"),
    ("aten-model-proofs", "AtenModelProofsLedger"), ("jaxproof", "JaxProofLedger"),
@@ -42,6 +46,19 @@ def page : FilePath := root / "src" / "main" / "md" / "pl" / "lean-ledger.md"
 def github := "https://github.com/vwulf/ettuge/blob/master"
 
 /-! ## Reading the parts -/
+
+/-- The packages above, then every other one with an export, by name. The package of
+`exported/X.json` is the directory that has `X.lean`. -/
+def allPackages : IO (List (String × String)) := do
+  let mut more := #[]
+  for f in ← ("exported" : FilePath).readDir do
+    let some file := f.path.fileStem | continue
+    if f.path.extension != some "json" || packages.any (·.2 == file) then continue
+    let homes ← (← lean.readDir).filterM fun d => (d.path / s!"{file}.lean").pathExists
+    let #[home] := homes
+      | throw (IO.userError s!"exported/{file}.json: {homes.size} packages have a {file}.lean, not one")
+    more := more.push (home.fileName, file)
+  return packages ++ (more.qsort (·.1 < ·.1)).toList
 
 /-- Claims of one sentence in two packages are one claim, with the evidence of both. -/
 def merge (cs : Array Claim) : Array Claim := cs.foldl (init := #[]) fun out c =>
@@ -199,7 +216,7 @@ def problems (cs : Array Claim) : IO (Array String) := do
 the module from. -/
 def fileOf (module : String) : IO String := do
   let path := module.replace "." "/" ++ ".lean"
-  for (p, _) in packages do
+  for (p, _) in ← allPackages do
     if ← exists_ (lean / p / path) then return s!"src/main/lean/{p}/{path}"
   throw (IO.userError s!"no file for the module {module}")
 
@@ -268,15 +285,14 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
 
 def main (args : List String) : IO UInt32 := do
   let mut cs := #[]
-  for (_, file) in packages do cs := cs ++ (← readPart file)
+  for (_, file) in ← allPackages do cs := cs ++ (← readPart file)
   cs := merge cs
   match args with
   | ["page"] => IO.FS.writeFile page (← render cs); return 0
   | ["check"] =>
     let mut bad ← problems cs
-    if (← IO.FS.readFile page) != (← render cs) then
-      bad := bad.push "the page is not current: run `lake exe ledger page`"
+    try discard <| render cs catch e => bad := bad.push s!"the page: {e}"
     for b in bad do IO.eprintln b
-    if bad.isEmpty then IO.println s!"{cs.size} claims: the tests they name are run, the papers' results are all here, the page is current"
+    if bad.isEmpty then IO.println s!"{cs.size} claims: the tests they name are run, the papers' results are all here, the page can be made"
     return if bad.isEmpty then 0 else 1
   | _ => IO.eprintln "lake exe ledger check | page"; return 2

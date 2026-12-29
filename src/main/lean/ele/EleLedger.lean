@@ -2,6 +2,7 @@ import Ledger
 import Ele.Abort
 import Ele.Ahead
 import Ele.Async
+import Ele.BatchingLaws
 import Ele.Cache
 import Ele.Chan
 import Ele.Clock
@@ -17,6 +18,8 @@ import Ele.ChanSched
 import Ele.Progress
 import Ele.RandomAccess
 import Ele.Resource
+import Ele.Sandbox
+import Ele.Sealed
 import Ele.Retry
 import Ele.Row
 import Ele.Scope
@@ -86,10 +89,30 @@ claim "A value just put in a cache is there, and the one dropped for it was the 
     Ele.Cache.insert_finds Ele.Cache.evict_least Ele.Cache.insert_synced Ele.Cache.find?_synced Ele.Cache.erase_synced
 claim "A hint to fetch ahead changes no result, and no more results are kept than allowed" proved
     Ele.Fetch.run_hint Ele.Ahead.push_size Ele.Ahead.take_size
+claim "Every block that a text's beginning is found in is right for that text, whichever way it is looked up, and no hash is trusted" proved
+    Ele.Prefix.find_spec Ele.Prefix.add_spec
+claim "Many texts written at once in one bounded memory: each gets what it would get alone, whatever the lookup and the order, also after a pause" proved
+    Ele.Batching.Reach.alone
+claim "All of them are finished, once each, within a number of steps known beforehand" proved Ele.Batching.Reach.all_done
+claim "No block in use is free, and a block that a pass writes to is in one text's table only" proved
+    Ele.Batching.Reach.good Ele.Batching.fill_spec
 claim "Threads that work ahead at once get the right values and do no piece of work twice" tested exe "ele-props/ele-props"
 claim "The line decoder in use is the one whose laws are proved" tested exe "ele-props/ele-props"
 claim "`Http` over TLS and real networks" open "the checks use plain HTTP to a server on the same machine"
 claim "libcurl, and the C bindings to it and to the system's file calls, are correct" trusted "C code; the tests exercise it"
+
+area "Ele, containers"
+
+claim "A program performs no operation that its effect row does not allow" proved
+    Ele.Pending.uses_le Ele.Pending.uses_offline Ele.Pending.uses_no_files
+claim "Without the network in the row, a container is told to have none; without files, to show none" proved
+    Ele.Sandbox.offline Ele.Sandbox.no_files Ele.Sandbox.read_only Ele.Sealed.offline Ele.Sealed.no_files
+claim "Nothing that a job says becomes an option of the container engine" proved
+    Ele.Sandbox.Spec.options_known Ele.Sandbox.Spec.argv_split Ele.Sandbox.Bind.fields_render
+claim "Code in a container does not get out of it, under Docker's own runtime and gVisor's" tested
+    step "ele-check.yml" "Code that tries to leave its container"
+    step "ele-check.yml" "The same under gVisor"
+claim "Docker and gVisor do what their options say" trusted "the tests try it, on the attempts we thought of"
 
 area "EleAi"
 
