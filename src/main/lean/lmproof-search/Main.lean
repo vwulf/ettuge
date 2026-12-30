@@ -11,6 +11,8 @@ import LMProofSearch
                                                passages each search finds, best first: 20
                                                scored by the re-reader (`judged`) and five
                                                of them read twice (`reread`, `scores`)
+    lmproof-search find STORE IN.json OUT K    the same without the readers: the numbers of the
+                                               best K passages by words, by meaning and joined
     lmproof-search reply STORE QUESTION        an answer and the sentence it is from, or that
                                                nothing fits, by the model that `ele-ai` would
                                                use (`ELE_AI_BASE_URL` for a local one)
@@ -108,6 +110,22 @@ def answer (dir : System.FilePath) (input output : System.FilePath) : IO Unit :=
       ("reread", ← found read), ("scores", Lean.toJson (read.map (·.score)))]).compress
     out.flush
   IO.println s!"{items.size} questions in {((← IO.monoMsNow) - start) / 1000} s"
+
+def find (dir input output : System.FilePath) (k : Nat) : IO Unit := do
+  let store ← open_ dir
+  let items : Array Item ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile input) >>= Lean.fromJson?)
+  let encoder ← loadEncoder
+  let out ← IO.FS.Handle.mk output .write
+  let mut spent := 0
+  for i in items do
+    let some q := Store.ask encoder i.question | throw (.userError s!"no vector for {i.id}")
+    let start ← IO.monoNanosNow
+    let (words, meaning) := (← store.byWords k q, ← store.byMeaning k q)
+    spent := spent + ((← IO.monoNanosNow) - start)
+    let ids (hits : List Hit) := Lean.toJson (hits.map (·.id))
+    out.putStrLn (Lean.Json.mkObj [("id", i.id), ("words", ids words), ("meaning", ids meaning),
+      ("joined", ids (← store.joined k q))]).compress
+  IO.println s!"{items.size} questions among {store.count} passages, both searches {spent / 1000 / max 1 items.size} µs a question"
 
 open EleAi.Lookup (Found Outcome Rule)
 
@@ -365,6 +383,10 @@ def main : List String → IO UInt32
   | "index" :: dir :: files => do index dir files; return 0
   | ["ask", dir, question] => do askOne dir question; return 0
   | ["answer", dir, input, output] => do answer dir input output; return 0
+  | ["find", dir, input, output, k] => do
+      let some k := k.toNat? | throw (.userError s!"not a number: {k}")
+      find dir input output k
+      return 0
   | ["reply", dir, question] => do replyOne dir question; return 0
   | ["replies", input, output] => do replies rule input output; return 0
   | ["replies", "--memory", input, output] => do replies (rule true) input output; return 0

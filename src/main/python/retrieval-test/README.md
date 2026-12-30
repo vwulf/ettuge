@@ -105,3 +105,12 @@ answer; the result is in [`lmproof-search`](../../lean/lmproof-search#larger-col
 `reread.py` compares models that judge whether a passage answers a question. `reword.py` has a
 model reword the question before the search, which did not help. The results are in
 [`lmproof-search`](../../lean/lmproof-search#a-second-reader).
+
+`bigger.py` asks all these questions again among 972,535 passages, most of them Wikipedia's. The
+result is in [`lmproof-search`](../../lean/lmproof-search#among-a-million-passages), and its first
+lines say how to run it. It needs pyarrow, torch and transformers, `items.json` and `extra.json`
+(`more_items.py`), and the first four files of
+[this data set](https://huggingface.co/datasets/maloyan/wikipedia-22-12-en-embeddings-all-MiniLM-L6-v2),
+whose SHA-256 begin with `2747e17b`, `911401e7`, `29ba0843` and `78048e63`. The site's pages have
+changed since the questions were written, so `items.py` and `bigger.py collect` stop on them. Take the
+pages of that day: `git worktree add DIR de0e2648`, with this folder's scripts copied in.
