@@ -376,7 +376,8 @@ copies), with 20 of SQuAD's questions, on the same four cores
   much arithmetic as the exact one.
 * Making the copies takes about 25 s for a million rows, once.
 * How much can be skipped depends on the vectors. Random ones, which are not alike in any
-  way, are the hard case: of a million, 7,366 were read for the best 100.
+  way, are the hard case: of a million, 7,366 were read for the best 100, which took as
+  long as reading them all (0.4 s). For the best 10 it was 0.12 s instead of 0.3 s.
 * For more than a sixteenth of the rows, every row is read. A store made before this has no
   copies, and is searched as before.
 
