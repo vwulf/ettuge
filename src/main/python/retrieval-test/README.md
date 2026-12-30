@@ -99,6 +99,9 @@ them can change the ettuge passages. The 1.7B model takes about 16 minutes for t
 4 cores, and 40 for the last.
 
 `reworded.txt` has 79 of the Wikipedia tuning questions in other words, written by Claude, and
+`skip.py` measures how many rows of a vector table a search could skip and still be sure of its
+answer; the result is in [`lmproof-search`](../../lean/lmproof-search#larger-collections).
+
 `reread.py` compares models that judge whether a passage answers a question. `reword.py` has a
 model reword the question before the search, which did not help. The results are in
 [`lmproof-search`](../../lean/lmproof-search#a-second-reader).

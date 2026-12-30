@@ -11,7 +11,8 @@ A row is made one long and stored as 16-bit integers, `32767` standing for `1`
 (`push`). That is the only rounding. From there on everything is exact: the dot
 product of two rows is a sum of integers that cannot overflow (`dot_exact`), and
 `nearest` returns the `k` rows with the largest ones (`nearest_best`). The proofs are
-about the code that runs. There is no C and no second, faster version.
+about the code that runs. There is no C and no second, faster version. `Ele.OnDisk`
+searches a table in its file, with the same answers, on several cores.
 
 `encode` and `decode` are the file format, and `decode_encode` says that a table comes
 back as it was. Two bytes a number: 768 bytes for a row of 384.
@@ -236,60 +237,67 @@ theorem ofLE_natLE : ∀ (w n : Nat), n < 256 ^ w → ofLE (natLE n w) = n
     have : (n % 256).toUInt8.toNat = n % 256 := by simp
     omega
 
-/-- The magic bytes, `dim` and `count` in 8 bytes each, then the rows. -/
-def encode (v : Vectors) : ByteArray :=
-  magic ++ ⟨(natLE v.dim 8 ++ natLE v.count 8).toArray⟩ ++ v.bytes
+/-- What the file begins with: the magic bytes, then `dim` and `count` in 8 bytes each. -/
+def header (dim count : Nat) : ByteArray := magic ++ (⟨(natLE dim 8).toArray⟩ ++ ⟨(natLE count 8).toArray⟩)
+
+/-- The header, then the rows. -/
+def encode (v : Vectors) : ByteArray := header v.dim v.count ++ v.bytes
+
+/-- `dim` and `count` from the first 24 bytes of a file. -/
+def readHeader (b : ByteArray) : Option (Nat × Nat) :=
+  if b.extract 0 8 = magic then
+    some (ofLE (b.extract 8 16).data.toList, ofLE (b.extract 16 24).data.toList)
+  else none
 
 /-- Read a table back. The size must fit exactly, so a file that was cut short is refused. -/
 def decode (b : ByteArray) : Option Vectors :=
-  if b.extract 0 8 = magic then
-    let dim := ofLE (b.extract 8 16).data.toList
-    let count := ofLE (b.extract 16 24).data.toList
+  match readHeader b with
+  | some (dim, count) =>
     let rows := b.extract 24 b.size
     if h : rows.size = 2 * (count * dim) ∧ dim < 2 ^ 32 then some ⟨dim, count, rows, h.1, h.2⟩ else none
-  else none
+  | none => none
+
+theorem size_header (dim count : Nat) : (header dim count).size = 24 := by
+  have h (n : Nat) : (⟨(natLE n 8).toArray⟩ : ByteArray).size = 8 := length_natLE 8 n
+  rw [header, ByteArray.size_append, ByteArray.size_append, h, h]
+  rfl
+
+theorem size_encode (v : Vectors) : (encode v).size = 24 + 2 * (v.count * v.dim) := by
+  rw [encode, ByteArray.size_append, size_header, v.size_eq]
+
+theorem readHeader_append (dim count : Nat) (x : ByteArray) (hd : dim < 2 ^ 64) (hc : count < 2 ^ 64) :
+    readHeader (header dim count ++ x) = some (dim, count) := by
+  have hm : magic.size = 8 := by decide
+  have o1 : ofLE (natLE dim 8) = dim := ofLE_natLE _ _ (by omega)
+  have o2 : ofLE (natLE count 8) = count := ofLE_natLE _ _ (by omega)
+  have s1 : (⟨(natLE dim 8).toArray⟩ : ByteArray).size = 8 := length_natLE 8 dim
+  have s2 : (⟨(natLE count 8).toArray⟩ : ByteArray).size = 8 := length_natLE 8 count
+  have t1 : (⟨(natLE dim 8).toArray⟩ : ByteArray).data.toList = natLE dim 8 := rfl
+  have t2 : (⟨(natLE count 8).toArray⟩ : ByteArray).data.toList = natLE count 8 := rfl
+  unfold header
+  generalize (⟨(natLE dim 8).toArray⟩ : ByteArray) = a at *
+  generalize (⟨(natLE count 8).toArray⟩ : ByteArray) = b at *
+  have e0 : (magic ++ (a ++ b) ++ x).extract 0 8 = magic := by
+    rw [ByteArray.append_assoc]; exact ByteArray.extract_append_eq_left hm.symm
+  have e1 : (magic ++ (a ++ b) ++ x).extract 8 16 = a := by
+    rw [ByteArray.append_assoc, ByteArray.append_assoc, show 8 = magic.size + 0 by omega,
+      show 16 = magic.size + 8 by omega, ByteArray.extract_append_size_add]
+    exact ByteArray.extract_append_eq_left s1.symm
+  have e2 : (magic ++ (a ++ b) ++ x).extract 16 24 = b := by
+    rw [ByteArray.append_assoc, ByteArray.append_assoc, show 16 = magic.size + 8 by omega,
+      show 24 = magic.size + 16 by omega, ByteArray.extract_append_size_add, show 8 = a.size + 0 by omega,
+      show 16 = a.size + 8 by omega, ByteArray.extract_append_size_add]
+    exact ByteArray.extract_append_eq_left s2.symm
+  rw [readHeader, e0, e1, e2, ite_eq_left rfl, t1, t2, o1, o2]
 
 /-- **A table that is written and read back is the same table.** -/
 theorem decode_encode (v : Vectors) (h : v.count < 2 ^ 64) : decode (encode v) = some v := by
-  obtain ⟨dim, count, bytes, hs, hd⟩ := v
-  simp only at h
-  have hm : magic.size = 8 := by decide
-  have h1 : (natLE dim 8).length = 8 := length_natLE ..
-  have h2 : (natLE count 8).length = 8 := length_natLE ..
-  have hall : (encode ⟨dim, count, bytes, hs, hd⟩).data.toList =
-      magic.data.toList ++ (natLE dim 8 ++ (natLE count 8 ++ bytes.data.toList)) := by
-    simp [encode, ByteArray.data_append]
-  have hml : magic.data.toList.length = 8 := hm
-  generalize he : encode ⟨dim, count, bytes, hs, hd⟩ = e at hall
-  have hsize : e.size = 24 + bytes.size := by
-    have : e.data.toList.length = _ := congrArg List.length hall
-    simp only [List.length_append, hml, h1, h2] at this
-    have h3 : bytes.data.toList.length = bytes.size := rfl
-    have h4 : e.data.toList.length = e.size := rfl
-    omega
-  have ext (a b : ByteArray) (h : a.data.toList = b.data.toList) : a = b :=
-    ByteArray.ext (Array.toList_inj.1 h)
-  have slice (i j : Nat) : (e.extract i j).data.toList = (e.data.toList.drop i).take (j - i) := by
-    simp [ByteArray.data_extract, List.extract_eq_take_drop]
-  have e0 : e.extract 0 8 = magic := ext _ _ (by
-    rw [slice, hall, List.drop_zero, show 8 - 0 = magic.data.toList.length by omega, List.take_left])
-  have d8 : e.data.toList.drop 8 = natLE dim 8 ++ (natLE count 8 ++ bytes.data.toList) := by
-    rw [hall, List.drop_left' hml]
-  have d16 : e.data.toList.drop 16 = natLE count 8 ++ bytes.data.toList := by
-    rw [show 16 = 8 + 8 from rfl, ← List.drop_drop, d8, List.drop_left' h1]
-  have d24 : e.data.toList.drop 24 = bytes.data.toList := by
-    rw [show 24 = 16 + 8 from rfl, ← List.drop_drop, d16, List.drop_left' h2]
-  have e1 : (e.extract 8 16).data.toList = natLE dim 8 := by
-    rw [slice, d8, show 16 - 8 = (natLE dim 8).length by omega, List.take_left]
-  have e2 : (e.extract 16 24).data.toList = natLE count 8 := by
-    rw [slice, d16, show 24 - 16 = (natLE count 8).length by omega, List.take_left]
-  have e3 : e.extract 24 e.size = bytes := ext _ _ (by
-    rw [slice, d24, List.take_of_length_le]
-    show bytes.size ≤ _
-    omega)
-  have o1 : ofLE (natLE dim 8) = dim := ofLE_natLE _ _ (by omega)
-  have o2 : ofLE (natLE count 8) = count := ofLE_natLE _ _ (by omega)
-  simp only [decode, e0, e1, e2, e3, o1, o2, hs, hd, and_self, ↓reduceDIte, ↓reduceIte]
+  have hr : (encode v).extract 24 (encode v).size = v.bytes := by
+    rw [encode]
+    exact ByteArray.extract_append_eq_right (size_header ..).symm (by rw [ByteArray.size_append])
+  have hd := v.dim_lt
+  have e : readHeader (encode v) = some (v.dim, v.count) := readHeader_append _ _ _ (by omega) h
+  simp only [decode, e, hr, v.size_eq, hd, and_self, ↓reduceDIte]
 
 end Vectors
 end Ele
