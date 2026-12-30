@@ -47,7 +47,7 @@ def elsewhere(p, found, mode, shown_from, room):
     return "/- From elsewhere in this project:\n\n" + "\n\n".join(parts).replace("-/", "- /").replace("/-", "/ -") + " -/\n\n" if parts else ""
 
 
-def prompt(p, src, style, chars, found=None, mode="search", place="near", room=8000):
+def prompt(p, src, style, chars, found=None, mode="search", place="top", room=8000):
     raw = src.encode()
     before = raw[: p["cmdStart"]].decode()[-chars:]
     more = elsewhere(p, found, mode, p["cmdStart"] - len(before.encode()), room) if found else ""
@@ -111,7 +111,7 @@ def main():
     a.add_argument("--chars", type=int, default=1500)
     a.add_argument("--found", help="the output of `holes find`: show what it found")
     a.add_argument("--mode", choices=["search", "given"], default="search", help="given: the theorems the removed proof names")
-    a.add_argument("--place", choices=["near", "top"], default="near", help="show it just before the theorem, or before the file's text")
+    a.add_argument("--place", choices=["near", "top"], default="top", help="show it just before the theorem, or before the file's text")
     a.add_argument("--room", type=int, default=8000, help="characters for what was found")
     a.add_argument("--levels", default="1234")
     a.add_argument("--split", default="test")
