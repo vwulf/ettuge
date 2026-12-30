@@ -29,6 +29,8 @@
 \newcommand\elv[2]{\href{\ghv Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\ghn{https://github.com/vwulf/ettuge/blob/de0e2648a974646089452445ddf5fa8b06f9591f/src/main/lean/ele/}
 \newcommand\eln[2]{\href{\ghn Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\ghd{https://github.com/vwulf/ettuge/blob/49bc1930c5eff2802bdaf940c3a12e3687c92894/src/main/lean/ele/}
+\newcommand\eld[2]{\href{\ghd Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\ghp{https://github.com/vwulf/ettuge/blob/aaa5bb3bb3ec9d92194def10eda38fab7341b7a3/src/main/lean/ele/}
 \newcommand\els[2]{\href{\ghp Ele/#1.lean\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
@@ -2717,7 +2719,8 @@ function, so the theorem is about the code that runs. The build runs it on a toy
 Looking things up by meaning takes a table of vectors and a search for those closest to a question's. It is
 usually done with an approximate index, whose misses are hard to tell from the encoder's. Ele starts from the other
 end: the search is exact, it is proved to be, and so a faster one can be held to its
-answers. The links of this section are pinned to commit \texttt{de0e264}.
+answers. The second half of the section is about two faster ones. The links of this section are pinned to commit \texttt{de0e264}, and
+those of \cref{sec:ondisk} to \texttt{49bc193}.
 
 \begin{definition}[The best $k$ \eln{Nearest}{52}]\label{def:best}
 Let candidates $0,\ldots,n-1$ have integer scores. Candidate $a$ comes \emph{before} $b$ if it scores higher, or the same with a lower number.
@@ -2744,9 +2747,81 @@ integers, and is proved to be the sum over $\mathbb{Z}$, since with fewer than $
 \leanref{\nm{decode\_encode} \eln{Vectors}{253}}. $\kw{Keywords}$ \eln{Keywords}{53} is the usual search by words, BM25, with its float score rounded
 once to a whole number, so \cref{thm:nearest} applies to it too. $\kw{fuse}$ \eln{Nearest}{255} joins several lists by their members' places.
 
-On one core the search takes $2$\,ms among $1{,}000$ rows of $384$ and $120$\,ms among $50{,}000$. The first use is a small
-retrieval stack \cite{eleai-paper}, where answering takes seconds and
-the search is not what one waits for.
+The first use is a small retrieval stack \cite{eleai-paper,lookup-paper}, where answering takes seconds and the search is not what one waits for.
+
+\subsection{Larger than memory}\label{sec:ondisk}
+
+A million rows of $384$ numbers are $768$\,MB, and the words of a million texts take several times that. So the tables stay in their files. A search
+reads what it needs through $\kw{RandomAccess}$ and $\kw{Fetch}$ (\cref{sec:storage}), and since there is one right answer, it can be proved to return it.
+
+\paragraph{In parts.} A file is cut into parts of about a megabyte. The best $k$ of each part are found on whichever core is free and merged in order
+\eld{OnDisk}{97}. Nothing is kept but the best so far.
+
+\paragraph{Skipping rows.} Behind the rows, the file holds a \emph{rough copy} \eld{Rough}{27} of each: a step $s$, numbers $c_j$ of $4$ bits, and a whole number $e$. The copy
+stands for the row $s(2c_j-15)$. It \emph{holds} \eld{Rough}{68} if $e$ is at least the length of what it misses,
+$\sum_j\bigl(x_j-s(2c_j-15)\bigr)^2\le e^2$ for the row $x$. The copies are kept in memory, a quarter of the table's size.
+
+\begin{proposition}[Rough copies]\label{prop:rough}
+Let $\ell$ be a whole number that is at least the length of the question $q$.
+\begin{enumerate}
+\item If a copy holds for the row $x$, then $q\cdot x\le s\sum_j q_j(2c_j-15)+\ell e$, and machine integers compute the right side exactly.
+\item The copies that Ele makes hold.
+\end{enumerate}
+\leanref{\nm{upper\_ge} \eld{Rough}{233}, \nm{upper\_eq} \eld{Rough}{178}, \nm{of\_holds} \eld{Rough}{322}}
+\end{proposition}
+\begin{proof}
+(1) Split $x$ into its copy and what the copy misses, $m$. Then $q\cdot m\le|q|\,|m|\le\ell e$, which is the inequality of Cauchy and Schwarz, here over $\mathbb Z$ and without
+roots. With fewer than $2^{24}$ columns no sum overflows. (2) The length of what is missed is computed in whole numbers when the copy is made, and a copy with too small an $e$ is not returned.
+\end{proof}
+
+The search \eld{OnDisk}{306} first reads the $2k$ rows with the largest bounds. Let $w$ be the $k$-th best score among them. Then it reads every other row whose
+bound is at least $w$, and no more.
+
+\paragraph{By words.} The keyword index lists for each word the texts that hold it, how often, and their lengths, in parts of $65{,}536$ texts. A search reads
+only the lists of the question's words. Before, every text's words were in memory and each search looked at all of them.
+
+\begin{theorem}[The same list]\label{thm:ondisk}
+On the file of a table, in the model of files of \cref{sec:storage}, each of these returns exactly the list that the search in memory returns, whatever the size of the parts and
+however many are fetched ahead:
+\begin{enumerate}
+\item the search by vectors that reads every row;
+\item the search that skips rows, with any copy that holds;
+\item the search by words, with scores equal to the last bit, if the index's numbers fit their places in the file.
+\end{enumerate}
+\leanref{\nm{runMemory\_nearest} \eld{OnDisk}{246}, \nm{runMemory\_skipping} \eld{OnDisk}{449}, \nm{runMemory\_search} \eld{KeywordsOnDisk}{705}}
+\end{theorem}
+\begin{proof}
+(1) Merging the best $k$ of the next part into the best $k$ so far is the pass of \cref{thm:nearest}, cut into pieces. (2) At least $k$ rows
+that were read score $w$ or more. A row that was not read scores at most its bound, which is below $w$, so it is not among the best $k$. If the first reading gave fewer than $k$ rows, all the others are read. (3) For each text the same floats are added in the same
+order as in memory, one for each word of the question, so the sums are equal and not only close.
+\end{proof}
+
+A last file keeps the texts, as byte strings that are read by number, and what is read is what was written \leanref{\nm{runMemory\_get} \eld{Records}{158}}. The proofs are about files as the
+model has them. That files written a piece at a time are those files, and that real ones and several threads
+behave, is tested, and so are the two dot products, which run in C.
+
+\Cref{tab:ondisk} has the times on four cores. On the same machine a million rows in memory take one core $0.32$\,s, and took $2.8$\,s before the dot product was in C.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+$324{,}482$ passages of Wikipedia, read from the drive & every row & skipping rows\\
+\midrule
+the best $1$ ($14$ rows read) & $102$\,ms & $15$\,ms\\
+the best $10$ ($173$ rows) & $102$\,ms & $22$\,ms\\
+the best $100$ ($1{,}403$ rows) & $137$\,ms & $99$\,ms\\
+\midrule
+$1{,}000{,}000$ passages, texts and words & in memory & in files\\
+\midrule
+memory, with the program's own $75$\,MB & $4{,}860$\,MB & $334$\,MB\\
+search by words, the best $100$ & $1{,}200$\,ms (one core) & $27$\,ms (four)\\
+\bottomrule
+\end{tabular}
+\caption{The files' searches. The $334$\,MB include the vectors' rough copies, the $4{,}860$\,MB do not. The search by words went through the system's cache. How many rows can be skipped depends on the vectors: of a million random ones, which are not alike in any way, $7{,}366$ were read for the
+best $100$, and nothing was saved.}
+\label{tab:ondisk}
+\end{table}
 
 %=============================================================================
 \section{From the row to a container}\label{sec:sandbox}
@@ -2987,6 +3062,7 @@ Result & Lean & Ax. & Result & Lean & Ax.\\
 \ref{thm:cache}(3--5) & \nm{insert\_finds}, \nm{evict\_least}, \nm{run\_get\_hit} & pcq & \ref{prop:hint} & \nm{run\_hint}, \nm{push\_size} & pq\\
 \ref{thm:batching}(1) & \nm{fill\_spec}, \nm{Filled.fits} & pcq & \ref{thm:batching}(2,3) & \nm{Reach.\{alone,all\_done\}} & pcq\\
 \ref{thm:nearest} & \nm{search\_best}, \nm{best\_unique} & pcq & \S\ref{sec:nearest} & \nm{dot\_exact}, \nm{decode\_encode} & pcq\\
+\ref{prop:rough} & \nm{upper\_ge}, \nm{upper\_eq}, \nm{of\_holds} & pcq & \ref{thm:ondisk} & \nm{runMemory\_\{nearest,skipping,search\}} & pcq\\
 \ref{thm:sandbox}(1,2) & \nm{uses\_le}, \nm{offline}, \nm{no\_files}, \nm{read\_only} & pcq & \ref{thm:sandbox}(3) & \nm{options\_known}, \nm{fields\_render} & pcq\\
 \bottomrule
 \end{tabular}
@@ -3124,6 +3200,11 @@ chunking.
 machine-checked termination and leaf bound, on an effect system.
 \newblock Draft, 2026.
 \newblock \url{https://vwulf.github.io/ettuge/FP/rlm-paper.pdf}.
+
+\bibitem{lookup-paper} V.~Srinivasan.
+\newblock Look it up, or say that nothing fits: retrieval for small language models in Lean.
+\newblock Draft, 2026.
+\newblock \url{https://vwulf.github.io/ettuge/FP/lookup-paper.pdf}
 
 \bibitem{kv-paper} V.~Srinivasan.
 \newblock Serving a small language model from Lean: a cache on disk, chunked prompts, speculative decoding and a

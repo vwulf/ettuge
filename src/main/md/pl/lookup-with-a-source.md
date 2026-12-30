@@ -2,7 +2,7 @@
 
 *Dec 29, 2026 · Vishwas*
 
-> The paper is [Look It Up, or Say That Nothing Fits](lookup-paper.pdf) (PDF, draft), with the theorems, all the tables and what did not help. The code is in [`lmproof-search`](https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/lmproof-search), Ele's [`Nearest`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/Ele/Nearest.lean), and EleAi's [`Lookup`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/EleAi/Lookup.lean). The lookup and the exact search are also sections of the [EleAi](eleai-paper.pdf) and [Ele](ele-paper.pdf) papers (PDFs, draft). The numbers are those of these commits. The rule for when nothing fits was updated on Dec 30, when a second reader was added.
+> The paper is [Look It Up, or Say That Nothing Fits](lookup-paper.pdf) (PDF, draft), with the theorems, all the tables and what did not help. The code is in [`lmproof-search`](https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/lmproof-search), Ele's [`Nearest`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/Ele/Nearest.lean), and EleAi's [`Lookup`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/EleAi/Lookup.lean). The lookup and the exact search are also sections of the [EleAi](eleai-paper.pdf) and [Ele](ele-paper.pdf) papers (PDFs, draft). The numbers are those of these commits. The rule for when nothing fits was updated on Dec 30, when a second reader was added, and section 5, among a million passages, was added the same day.
 
 ## Summary {#summary}
 
@@ -16,7 +16,7 @@ A small model knows few facts, but it can read. Hand it the right passage and it
 
 **The approach.** First a quick test with the right passage handed over, before building anything. Then an exact search by words and by meaning, with two more small models that read what it found and score it. Then an answer type that cannot be built without a proof that its quotation stands in the passage.
 
-**The result.** The right passage helps at every size, most of all the largest. Re-reading finds it far more often than keywords do when a question is reworded, 57% against 35%. With a least score, the program declines 87 to 93% of the questions that have no answer in its store, and most of its answers are right. The price is that it also declines most of the reworded questions that do have one. A second reader helps with that, a little.
+**The result.** The right passage helps at every size, most of all the largest. Re-reading finds it far more often than keywords do when a question is reworded, 57% against 35%. With a least score, the program declines 87 to 93% of the questions that have no answer in its store, and most of its answers are right. The price is that it also declines most of the reworded questions that do have one. A second reader helps with that, a little. Among a million passages instead of a few thousand, the models give nearly as many right answers, but the program finds it harder to say that nothing fits.
 
 ## 1. Does the right passage help? {#s1}
 
@@ -46,7 +46,7 @@ The search runs in Lean. *By words* is BM25, the usual keyword score. *By meanin
 
 Search by meaning alone is no better than keywords. It finds *other* passages, though, so the two together give the re-reader a better twenty to choose from. The re-reading is what makes the difference. With it, the 1.7B model answers 50% of the reworded questions from one passage, up from 32%, and still far from the 77% it reaches with the right one.
 
-**Proved**: both searches return the true best of all passages by their score, about the code that runs, and that list is unique. An approximate index would be faster, but at 1,000 passages the exact search takes 2 ms, and the reading after it 7.5 seconds, so there is nothing to gain yet.
+**Proved**: both searches return the true best of all passages by their score, about the code that runs, and that list is unique. An approximate index would be faster, but among a million passages, kept on the disk, both exact searches take 0.09 seconds together, and the reading after them takes 7.5 seconds. So there is nothing to gain.
 
 ## 3. Checkpoint: an answer that carries its proof {#s3}
 
@@ -101,18 +101,36 @@ The gain is real but small. On Wikipedia the pair cites the right passage 9 poin
 
 Two other ideas did not help. Having the 1.7B model reword the question before the search found no more on the held-back questions. Reading the best forty instead of twenty finds more passages, but the ones it adds score too low to be cited. So what holds the reworded questions back is the readers' scores, not the search. A better reader, trained for hours and not minutes, is what is left to try.
 
-## 5. Why not read everything? {#s5}
+## 5. Among a million passages {#s5}
+
+A store of a thousand passages is easy to search. So the same questions were asked again among 972,535: the passages of both collections, and 969,361 from the most read articles of the English Wikipedia. The 1.7B model, with two readers and a least score of 5:
+
+| Questions | Passages | Right | Own passage taken out: right | Taken out: other answers |
+| --- | --- | --- | --- | --- |
+| Wikipedia (99) | 3,174 | 56% | 1% | 12% |
+| | 972,535 | **52%** | **22%** | 21% |
+| this site (60) | 3,174 | 77% | 7% | 3% |
+| | 972,535 | **73%** | 7% | 13% |
+| this site, reworded (60) | 3,174 | 15% | 3% | 3% |
+| | 972,535 | **15%** | 5% | 7% |
+
+- **Right answers hold up.** With 300 times as many passages, none of the three models loses more than 4 points.
+- **"Nothing fits" gets harder, and is less often true.** When a Wikipedia question's own passage is out, another often answers it. But this site's questions, asked among Wikipedia's passages only, still get a citation 15% of the time, though hardly any has an answer there. Asked which company acquired Modular, the readers pick Berkshire Hathaway and a maker of modular homes.
+- **Vectors pay off for reworded questions.** On 79 reworded Wikipedia questions the passage put first holds an answer for 43% with both searches, against 20% with keywords only. For questions in the text's own words, keywords alone do as well.
+- **It adds general knowledge.** Of 100 trivia questions, the models answer 12, 19 and 34% from memory. If they look first, and use memory only when nothing fits, it is 25, 32 and 48%.
+
+## 6. Why not read everything? {#s6}
 
 [λ-RLM](rlm-paper.pdf) splits a document, asks about each piece and joins the answers. Given a question's own page, which is a head start, that and reading the whole page at once were compared with one passage from the lookup. On the reworded questions, always answering, the 1.7B model gets 52% from 200 tokens of lookup, 50% from the whole page at 2,700 tokens, and 27% from λ-RLM's tree with a short prompt. The smaller models lose much more by reading everything. λ-RLM's own instructions are written for larger models, and these three don't follow them. Questions that need the whole document, such as a count or a summary, are λ-RLM's kind and not a lookup's.
 
-## 6. What is proved and what is checked {#s6}
+## 7. What is proved and what is checked {#s7}
 
 | Property | How it is known |
 | --- | --- |
 | The search returns the best passages by its score | proved |
 | A quotation stands in a passage that was found | proved, and required to build a citation |
 | How often the model is asked | proved |
-| The right passage is found; the answer is right | measured, sections 2 and 4 |
+| The right passage is found; the answer is right | measured, sections 2, 4 and 5 |
 | Rounding the encoder's numbers to 16 bits | measured: the first five changed for 1 question of 120 |
 
 The 120 questions about this site were written by Claude and have not been checked by a person. The encoder and the re-reader were chosen after trying some on these same questions, so expect a little less on new ones. The least score was set on Wikipedia questions kept apart for tuning, but the rule for choosing it was settled after the held-back results had been seen. All the models were trained on English.
@@ -124,6 +142,8 @@ The Lean code, its proofs, the site's questions, the measurements and this page 
 ## References {#references}
 
 - Rajpurkar et al., [SQuAD: 100,000+ Questions for Machine Comprehension of Text](https://arxiv.org/abs/1606.05250): the Wikipedia questions.
+- Joshi et al., [TriviaQA](https://arxiv.org/abs/1705.03551): the trivia questions.
+- [Wikipedia passages with MiniLM vectors](https://huggingface.co/datasets/maloyan/wikipedia-22-12-en-embeddings-all-MiniLM-L6-v2): the large collection.
 - Lewis et al., [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401).
 - Wang et al., [MiniLM](https://arxiv.org/abs/2002.10957): the family of the encoder and the re-reader.
 - [SmolLM2](https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct): the models that answer.

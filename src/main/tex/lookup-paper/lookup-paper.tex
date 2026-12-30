@@ -19,6 +19,7 @@
 % ---------------------------------------------------------------------------
 \newcommand\ghroot{https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/}
 \newcommand\ghtree{https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/}
+\newcommand\ghmillion{https://github.com/vwulf/ettuge/blob/ac177c52ea3034970c6d952699a102695ada0db2/src/main/}
 \newcommand\src[2]{\href{\ghroot lean/#1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
 \newcommand\nm[1]{\textsf{#1}}
@@ -59,7 +60,8 @@ share answered from $5$--$12\%$ to $51$--$77\%$ on Wikipedia, and most for the l
 words of the page and hard when it does not. The language model is a poor judge of whether a passage answers a question; two small
 encoders trained for ranking and for finding answers do better. With them the program declines $87$ to $93\%$ of the questions whose
 passage was taken out of the store. It also declines most questions that are put in other words than their passage, and neither rewording the
-question nor reading more passages changed that.
+question nor reading more passages changed that. Among $972{,}535$ passages instead of a few thousand, the answers right fall by at most $4$ points, but nothing fits less often:
+with its own passage taken out, a Wikipedia question is answered $43\%$ of the time, half of those rightly from another passage.
 \end{abstract}
 
 \paragraph{How to read the links.} The small \src{\nea}{43} tags link to the Lean source on GitHub, pinned to commit \texttt{1ec5cab}.
@@ -100,6 +102,7 @@ connection.
 \item Citations as values that carry their proofs, and a bound on the calls to the model (\cref{sec:cite}).
 \item Measurements at three sizes of what each part adds: the passage, the search, the readers, and a least score
   (\cref{sec:helps,sec:finding,sec:nothing}), including what did not help.
+\item The same questions among up to a million passages (\cref{sec:million}).
 \item A comparison with reading the whole document, at once or by recursion (\cref{sec:whole}).
 \end{itemize}
 
@@ -198,8 +201,8 @@ A table of fewer than $2^{64}$ vectors, written as bytes and read back, is the s
 What the theorems leave out is that the $16$-bit vectors order passages as the encoder's own floats would. That was
 measured: the first five changed for $1$ question of $120$.
 
-\paragraph{Exact is fast enough.} On one core the search by meaning takes $2$\,ms among $1{,}000$ passages and $120$\,ms among $50{,}000$. An answer takes seconds,
-nearly all of it reading. An approximate index \cite{hnsw} would save time that nobody would notice at this size, and cost the theorem.
+\paragraph{Exact is fast enough.} The texts, vectors and words are kept in files, and searching the files is proved to give the same lists \cite{ele-paper}. Among $972{,}535$ passages the two searches
+together take $0.09$\,s on four cores. An answer takes seconds, nearly all of it reading. An approximate index \cite{hnsw} would save time that nobody would notice, and cost the theorem.
 
 %=============================================================================
 \section{Finding the right passage}\label{sec:finding}
@@ -411,6 +414,75 @@ So the readers hold the reworded questions back, not the search.
 \paragraph{A little training.} After $15$ minutes on one machine with $8{,}000$ questions the small re-reader was worse on the reworded questions, not better ($28\%$ first against $41\%$). Hours of training, or learning from a larger re-reader's scores, was not tried.
 
 %=============================================================================
+\section{Among a million passages}\label{sec:million}
+%=============================================================================
+
+A store of two thousand passages is easy to search. We asked the same questions among up to $972{,}535$: the passages of both stores together, and $969{,}361$ from the $20{,}034$ most read articles of the English
+Wikipedia of December 2022 \cite{cohere,maloyan}. The smaller collections are samples of the largest
+(\href{\ghmillion python/retrieval-test/bigger.py}{\texttt{bigger.py}}).
+
+\paragraph{What is right.} In such a collection the question's own passage is not the only one that answers it. Claude read the $40$ Wikipedia questions for which another passage came first and held an accepted answer. In all of them that passage
+answers the question, often from a later version of the same article. So \cref{tab:million} counts both.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}rcccccc@{}}
+\toprule
+& \multicolumn{2}{c}{Wikipedia (199)} & \multicolumn{2}{c}{the site, own words (60)} & \multicolumn{2}{c}{reworded (60)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Passages & its own & any that holds it & its own & any & its own & any\\
+\midrule
+$3{,}174$ & 92\% & 93\% & 92\% & 98\% & 65\% & 75\%\\
+$33{,}174$ & 87\% & 90\% & 92\% & 98\% & 62\% & 73\%\\
+$303{,}174$ & 73\% & 82\% & 90\% & 97\% & 52\% & 62\%\\
+$972{,}535$ & 55\% & 75\% & 83\% & 92\% & 40\% & 52\%\\
+\bottomrule
+\end{tabular}
+\caption{How often the passage that the two readers put first is the question's own, and how often it holds an accepted answer.}
+\label{tab:million}
+\end{table}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+& & \multicolumn{2}{c}{Own passage there: right} & \multicolumn{2}{c}{Taken out: right} & \multicolumn{2}{c}{Taken out: other answers}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
+Questions & Model & $3{,}174$ & $972{,}535$ & $3{,}174$ & $972{,}535$ & $3{,}174$ & $972{,}535$\\
+\midrule
+Wikipedia (99) & 135M & 33\% & 34\% & 0\% & 17\% & 11\% & 23\%\\
+ & 360M & 47\% & 45\% & 1\% & 21\% & 12\% & 22\%\\
+ & 1.7B & 56\% & 52\% & 1\% & 22\% & 12\% & 21\%\\
+the site, own words (60) & 135M & 50\% & 50\% & 2\% & 5\% & 7\% & 17\%\\
+ & 360M & 62\% & 60\% & 8\% & 10\% & 2\% & 12\%\\
+ & 1.7B & 77\% & 73\% & 7\% & 7\% & 3\% & 13\%\\
+the site, reworded (60) & 135M & 5\% & 7\% & 3\% & 5\% & 3\% & 5\%\\
+ & 360M & 8\% & 8\% & 3\% & 5\% & 2\% & 5\%\\
+ & 1.7B & 15\% & 15\% & 3\% & 5\% & 3\% & 7\%\\
+\bottomrule
+\end{tabular}
+\caption{Answers with two readers and a least score of $5$, among $3{,}174$ and among $972{,}535$ passages. The smaller store
+holds both collections together, so its shares differ by up to two points from those of \cref{tab:held}.}
+\label{tab:millionanswers}
+\end{table}
+
+\paragraph{Answers hold up.} With $300$ times as many passages, no model loses more than $4$ points (\cref{tab:millionanswers}). For 1.7B on Wikipedia the change is $-4$, with a $95\%$ interval of $-9$ to $0$. The first
+passage holds an answer less often, but many of the questions that lose it were declined before anyway: $25$ of $37$ on Wikipedia, and $13$ of $14$ of the reworded ones.
+
+\paragraph{``Nothing fits'' does not.} With the question's own passage taken out, 1.7B answers $43\%$ of the Wikipedia questions instead of $13\%$. Half of these answers are right, from another passage. A cleaner test is to ask
+the site's questions among Wikipedia's passages only, which answer hardly any of them. A passage is cited for $15\%$, and for $5\%$ of the reworded ones. Asked which company acquired Modular, the readers choose Berkshire Hathaway and a maker of modular homes.
+With enough passages, one is always about something that sounds alike.
+
+\paragraph{A least score belongs to a collection.} The rule of \cref{sec:nothing}, applied to the tuning questions in the large collection, asks for $8$ and not $5$. With $8$, 1.7B answers $8\%$ instead of $20\%$ of the site's questions when their passage is out, but its right answers fall to
+$40\%$ on Wikipedia and $62\%$ on the site. Unless a wrong answer costs much more than none, that is a poor trade.
+
+\paragraph{Vectors earn their place on reworded questions.} If the readers get the best $20$ by words alone and not of both lists, the first passage holds an answer as often as before for Wikipedia ($74$ against $75\%$) and for the site's own words ($97$ against $92\%$, which could be chance). For the $79$ reworded tuning questions
+it does for $20\%$ against $43\%$, a difference of $23$ points ($11$ to $34$), up from $10$ points among $3{,}174$ passages. For the $60$ reworded questions about the site the difference is $7$ points ($0$ to $15$).
+
+\paragraph{General knowledge.} The large collection can also be asked what the small ones could not: $100$ trivia questions \cite{triviaqa}. From memory the three models answer $12$, $19$ and $34\%$ rightly, and from the store alone $16$, $20$ and $28\%$. If they look first, and
+answer from memory when nothing fits, it is $25$, $32$ and $48\%$. The two know different things, and at each size together they do better than either.
+
+%=============================================================================
 \section{Against reading everything}\label{sec:whole}
 %=============================================================================
 
@@ -450,7 +522,7 @@ A quote stands in a passage that was found and scored enough & proved, needed to
 How often the model is asked & proved (\cref{thm:calls})\\
 The encoders in Lean compute what PyTorch's do & tested, vectors to $5\cdot10^{-16}$, scores to $2\cdot10^{-14}$\\
 Their C loops give Lean's bits & tested\\
-The passage found is the right one; the answer is right & measured (\cref{sec:finding,sec:nothing})\\
+The passage found is the right one; the answer is right & measured (\cref{sec:finding,sec:nothing,sec:million})\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -462,6 +534,8 @@ The passage found is the right one; the answer is right & measured (\cref{sec:fi
 \item SQuAD's questions were written with the passage in view, which favours search by words, and models may have seen the articles.
 \item One family of language models was tested, with one prompt, and all models here are trained on English.
 \item The passages of the comparison of readers were scored in PyTorch in $16$-bit floats. Lean, run on the reworded questions, puts the same passage first for all $60$.
+  Those of \cref{sec:million} were too, and on $46$ of its questions Lean puts the same passage first for all $46$.
+\item In \cref{sec:million} an answer counts by its words. Read by hand, of the $21$ other answers of 1.7B to Wikipedia questions with their passage there, six are right in other words, and three more fit the question as worded.
 \item An answer is read from one passage, and the model cannot ask for a search itself.
 \item A question takes about $7.5$\,s on four cores, nearly all of it the readers' work, and then the language model's time.
 \end{itemize}
@@ -486,7 +560,7 @@ is guaranteed is less, that the quote is there, and it always holds.
 
 \paragraph{Code and checks.} The code is in the ettuge repository under \texttt{src/main/lean/lmproof-search}, \texttt{ele} and \texttt{lmproof}, with Lean~4.36.0 and no Mathlib, and the
 measuring scripts are under \href{\ghtree python/retrieval-test}{\texttt{src/main/python/retrieval-test}}. A theorem that failed would break the build, and continuous integration builds the packages and runs
-their tests. The measurements are those recorded in the \href{\ghtree lean/lmproof-search}{documentation of the packages} at the pinned commit. They were made on a cloud machine with four cores. No GPU was used.
+their tests. The measurements are those recorded in the \href{\ghtree lean/lmproof-search}{documentation of the packages} at the pinned commit. Those of \cref{sec:million} are recorded at a later one, \href{\ghmillion lean/lmproof-search/README.md}{\texttt{ac177c5}}. They were made on a cloud machine with four cores. No GPU was used.
 
 \paragraph{Generative AI.} Claude Opus~5.6 (Anthropic), used through Claude Code, wrote the code, its tests, the questions about the site, the rewordings and this draft. The author chose the direction (that small
 models may still need a store of knowledge, unlike the largest), and reviews each change before it is merged. What Lean checks is checked; the prose is not. The author takes responsibility for the
@@ -515,6 +589,12 @@ listed as an author.
 \bibitem{squad} P.~Rajpurkar, J.~Zhang, K.~Lopyrev and P.~Liang. SQuAD: 100{,}000+ questions for machine comprehension of text.
   EMNLP, 2016. arXiv:1606.05250.
 \bibitem{squad2} P.~Rajpurkar, R.~Jia and P.~Liang. Know what you don't know: unanswerable questions for SQuAD. ACL, 2018. arXiv:1806.03822.
+\bibitem{triviaqa} M.~Joshi, E.~Choi, D.~Weld and L.~Zettlemoyer. TriviaQA: a large scale distantly supervised challenge dataset for reading
+  comprehension. ACL, 2017. arXiv:1705.03551.
+\bibitem{cohere} Cohere. Wikipedia passages of December 2022, English. Data set, 2022.
+  \url{https://huggingface.co/datasets/Cohere/wikipedia-22-12-en-embeddings}
+\bibitem{maloyan} maloyan. The same passages with vectors of all-MiniLM-L6-v2. Data set, 2023.
+  \url{https://huggingface.co/datasets/maloyan/wikipedia-22-12-en-embeddings-all-MiniLM-L6-v2}
 \bibitem{smollm2} L.~B.~Allal et al. SmolLM2: when smol goes big, data-centric training of a small language model. arXiv:2502.02737, 2025.
 \bibitem{hnsw} Y.~A.~Malkov and D.~A.~Yashunin. Efficient and robust approximate nearest neighbor search using hierarchical navigable
   small world graphs. arXiv:1603.09320, 2016.

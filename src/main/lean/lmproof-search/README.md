@@ -258,6 +258,89 @@ And what 1.7B then answers:
 The passages here were scored in PyTorch in 16-bit floats. Lean, run on the 60 reworded
 questions, puts the same passage first for all 60, with scores within 0.06.
 
+### Among a million passages
+
+All of the above is among one or two thousand passages. Here the same questions are asked among
+up to 972,535: the 3,174 passages of both collections, and 969,361 from the 20,034 most read articles of the
+English Wikipedia of December 2022
+([`bigger.py`](../../python/retrieval-test/bigger.py)). Those are hard company for questions that
+were written from Wikipedia articles. The smaller collections are samples of the largest.
+
+**The question's own passage is no longer the only right one**, so the table has two numbers:
+how often that passage comes first, and how often the first passage holds an accepted answer.
+Claude read the 40 Wikipedia questions where another passage came first and held the answer: it
+answers the question in all of them, often from a later version of the same article.
+
+| Passages | Wikipedia (199): its own first | holds an answer | ettuge (60): its own | holds | reworded (60): its own | holds |
+|---|---|---|---|---|---|---|
+| 3,174 | 92% | 93% | 92% | 98% | 65% | 75% |
+| 33,174 | 87% | 90% | 92% | 98% | 62% | 73% |
+| 303,174 | 73% | 82% | 90% | 97% | 52% | 62% |
+| **972,535** | 55% | **75%** | 83% | **92%** | 40% | **52%** |
+
+What a language model then answers, with the two readers and a least score of 5:
+
+| Questions | Model | 3,174 passages: right | other answers | 972,535: right | other | Own passage taken out, 3,174: right | other | 972,535: right | other |
+|---|---|---|---|---|---|---|---|---|---|
+| Wikipedia (99) | 135M | 33% | 28% | 34% | 30% | 0% | 11% | 17% | 23% |
+| | 360M | 47% | 22% | 45% | 26% | 1% | 12% | 21% | 22% |
+| | 1.7B | 56% | 16% | **52%** | 21% | 1% | 12% | **22%** | 21% |
+| ettuge, page's wording (60) | 135M | 50% | 23% | 50% | 27% | 2% | 7% | 5% | 17% |
+| | 360M | 62% | 13% | 60% | 15% | 8% | 2% | 10% | 12% |
+| | 1.7B | 77% | 7% | **73%** | 10% | 7% | 3% | 7% | 13% |
+| ettuge, reworded (60) | 135M | 5% | 12% | 7% | 13% | 3% | 3% | 5% | 5% |
+| | 360M | 8% | 8% | 8% | 12% | 3% | 2% | 5% | 5% |
+| | 1.7B | 15% | 7% | 15% | 10% | 3% | 3% | 5% | 7% |
+
+* **Small models lose little: at most 4 points**, with 300 times as many passages. Many of the
+  questions that lose their passage were refused before anyway: 25 of 37 on Wikipedia, and 13 of 14 of the reworded ones.
+* **"Nothing fits" gets harder to say, and is less often true.** With a question's own passage
+  taken out, 1.7B answers 43% of the Wikipedia questions instead of 13%. Half of
+  those answers are right, from another passage. The rest is the price.
+* The cleanest test of saying nothing: ettuge's questions among Wikipedia's passages only. It has
+  an answer to hardly any, and a passage is cited for 15% of them (5% reworded). Asked which company bought
+  Modular, the readers pick Berkshire Hathaway and a maker of modular homes.
+* **Some of the "other" answers are right.** Of the 21 that 1.7B gives to Wikipedia questions
+  with the passage there, six say the same in other words, and three fit the question as it stands ("What was the
+  name of the legislation passed in 1850?" finds an Australian act).
+
+**The least score.** The rule that chose 5 asks for no more wrong passages, with the right one
+taken out, than there were before. On the tuning questions among 972,535 passages it gives 8.
+With 8, 1.7B gives 40% right and 18% other answers on Wikipedia, and 62% and 5% on ettuge's
+questions, and answers 8% of these instead of 20% when their passage is out. That is a poor trade unless a wrong
+answer costs much more than none, so the default stays at 5. A score
+that was set on a small collection does not carry over to a large one, though.
+
+**Do vectors matter more?** Only for questions in other words. What comes first holds an answer, when the
+readers get the best 20 of:
+
+| Among 972,535 | words only | meaning only | joined | joined less words only (95% interval) |
+|---|---|---|---|---|
+| Wikipedia | 74% | 64% | 75% | +1 (−4 to +5) |
+| ettuge, page's wording | 97% | 72% | 92% | −5 (−13 to +2) |
+| ettuge, reworded | 45% | 48% | 52% | +7 (0 to +15) |
+| Wikipedia tuning questions, reworded (79) | 20% | 37% | 43% | **+23 (+11 to +34)** |
+
+In the last row it was +10 among 3,174 passages. Giving the readers 40 or 100 passages instead of
+20 brings ettuge's 92% to 97 and 98%, and changes the others by at most 5 points, in either direction.
+
+**A new use: general knowledge.** 100 trivia questions (TriviaQA) that nothing in the small collections answers.
+Share right:
+
+| | From memory | Looked up, and nothing else | Looked up, and from memory if nothing fits |
+|---|---|---|---|
+| 135M | 12% | 16% | **25%** |
+| 360M | 19% | 20% | **32%** |
+| 1.7B | 34% | 28% | **48%** |
+
+The lookup alone does no better than the largest model's memory, but they know different things.
+Together they beat either at each size (`replies --memory`), and 360M with the store comes close to 1.7B without.
+
+How it was done: the passages come with vectors of the same encoder, equal to ours. The readers ran in PyTorch in 16-bit
+floats, where another grouping of the same passages moves a score by up to 0.5 and the shares above by up to 2 points.
+Lean's own readers, run on 46 of the questions, put the same passage first for all 46, with scores within 0.07.
+SQuAD and TriviaQA are older than the models, which may have seen both, and the readers' second model learned from SQuAD's training part.
+
 ### Rewording the question first
 
 A question in other words might find its passage if a model rewords it before the search. 1.7B
