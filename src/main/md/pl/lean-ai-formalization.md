@@ -1,6 +1,6 @@
 # Lean, Foundations, and the AI Formalization of Mathematics
 
-*Started Nov 1, 2026 · last updated Dec 27, 2026 · Vishwas*
+*Started Nov 1, 2026 · last updated Dec 29, 2026 · Vishwas*
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -52,6 +52,7 @@
 - [21. December 11–15, 2026: OpenAI's Schanuel, abc and ERH release, and how it compares with Alpöge's](#s21)
 - [22. December 16–23, 2026: a definitions-first library, BSD, a readable abc, and Rocq 9.3.1](#s22)
 - [23. December 25–27, 2026: OpenAI claims the full BSD conjecture](#s23)
+- [24. December 29, 2026: an anonymous library claims Langlands reciprocity for GLₙ (unconfirmed)](#s24)
 - [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
@@ -85,6 +86,7 @@ Lean 4 is the de facto platform for AI-assisted formalization of mathematics, an
 - **Dec 16, 2026:** Sutherland extracted and checked 62 further theorems from the Alpöge–Anonymous–Claude source, among them asymptotic Fermat, Frey–Mazur, Büchi's problem and Artin GRH; all 480 checks pass, but the statements were chosen by the checkers, not the authors (section 20).
 - **Dec 16–23, 2026:** Anthropic and David Jordan released a 77M-line quantum topology library built around auditing definitions, and reported about 1% serious errors in six other AI-written libraries. OpenAI's weak BSD proof passed outside checks, a readable 559K-line edition of Alpöge's proofs appeared, and Rocq 9.3.1 fixed kernel soundness bugs (section 22).
 - **Dec 25–27, 2026:** OpenAI claimed the full BSD conjecture, exact leading coefficient included, for every abelian variety over a number field. The main theorem has a public Lean proof; we found no outside check yet (section 23).
+- **Dec 29, 2026:** An anonymous 18.2M-line Lean library claimed Langlands reciprocity for GLₙ over number fields, with functoriality, Ramanujan and a grand Riemann hypothesis. Unconfirmed: outside proof checks are partly done with no rejection, and we found no expert review of the statements (section 24).
 
 **Companion page:** the [Math Deep Dives](https://vwulf.github.io/ettuge/Deep-Dives/math) work through the mathematics behind many results here (UGC, quasi-RH, RH and GRH, Navier–Stokes, Yang–Mills, the formalized textbooks). Sections below link the matching entries.
 
@@ -1036,6 +1038,42 @@ The [eight papers](https://github.com/openai/math/blob/main/CONTENTS.md#family-3
 
 [↑ Contents](#contents)
 
+## 24. December 29, 2026: an anonymous library claims Langlands reciprocity for GLₙ (unconfirmed) {#s24}
+
+An anonymous Lean library released on Dec 29 claims Langlands reciprocity for GLₙ over every number field, along with a long list of other famous conjectures. **Treat it as unconfirmed.** Several independent checkers have accepted the proofs and none has rejected them. We found no published expert review of whether the statements mean what their names say.
+
+**What reciprocity says.** Two very different kinds of object should match. On one side are n-dimensional representations of the Galois group of a number field, which record how primes behave. On the other are automorphic representations of GLₙ, which come from harmonic analysis. For n = 1 this is class field theory. A case of n = 2 is the modularity theorem behind Fermat's Last Theorem.
+
+The [repository](https://github.com/constantterm/gln) holds about 129,500 Lean files and 18.2M lines, by [Sutherland's count](https://math.mit.edu/~drew/gln/). It comes with a one-paragraph README and no paper. Its 29 headline theorems are stated in [`Challenge.lean`](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/Challenge.lean#L37619), and these are the main ones:
+
+| Claim | Theorem in `Challenge.lean` |
+| --- | --- |
+| Automorphic to Galois, and the two-way matching for GLₙ | `automorphic_to_galois` |
+| Geometric Galois representations are automorphic | `galois_to_automorphic` |
+| Functoriality | `functoriality_all_representations` |
+| Ramanujan and Selberg conjectures for GLₙ | `ramanujan_selberg` |
+| Riemann hypothesis for standard and pair L-functions, with mathlib's own `RiemannHypothesis` as one clause | `riemann_hypothesis_standard_and_pairs` |
+| Hasse–Weil for smooth proper varieties | `hasse_weil_smooth_proper` |
+| Section conjecture (anabelian geometry) | `section_conjecture_theorem` |
+| Grothendieck's p-curvature conjecture | `p_curvature_theorem` |
+
+**Where the checks stand.** [Andrew Sutherland](https://math.mit.edu/~drew/gln/) at MIT is running eight checks. The latest status we found is his Dec 29, 15:31 UTC update, [as reported](https://superpowerdaily.com/posts/ai-assisted-langlands-proof-claim-passes-five-checks-without-settling-what-it-proves): five passed, one was running and two gave no verdict. The copy of his page we could open was older and showed four passed and two running.
+
+- **Still running:** Lean's Comparator, which tests that the proofs match the stated theorems and use only the permitted axioms. A separate statement comparison, by con-leche, has passed.
+- **No verdict:** con-ron, in both its modes, because the 99.7 GB export exceeds its size limit. It accepted the first 69% of the declarations. This is not a rejection.
+- **Not covered:** meaning. Sutherland says the checks do not settle whether the statements say what their names suggest.
+
+**What we looked at.** We read the headline theorems and some of the definitions under them. We did not build the library or run a checker.
+
+- **The statements need a reader.** The challenge file is 37,779 lines and defines most of its own vocabulary on top of mathlib, including automorphic representations and the matching itself. This is Buzzard's question 1 (section 11.1) at a much larger scale.
+- **The "conditional" worry has an answer inside the file.** `galois_to_automorphic` assumes a local Langlands correspondence as input, so [some coverage](https://kingy.ai/blog/langlands-proof/) asks whether it could be true only because nothing satisfies that assumption. Another headline theorem, `words`, states that such a correspondence exists and is unique. If the library checks, the assumption can be met. Whether it is the textbook correspondence is still a question for experts.
+
+**Who wrote it is unknown.** [One AI-assisted analysis](https://github.com/leenathomas01/gln-proof-forensics) found that two folders, `ZilberPink` and `AbcConjecture`, match the Alpöge–Anonymous–Claude release (section 20) at 98.7% and 94.1% of long lines. The other folders it lists match at under 10%. That shows shared code, not authorship, and the analysis is not peer reviewed.
+
+**What would change this entry.** A Comparator pass would settle that the proofs match the stated theorems. Acceptance needs specialists to confirm the definitions, and a proof people can read. John Baez [makes that point](https://johncarlosbaez.wordpress.com/2026/12/25/post-millennium-problem-1/) in the discussion on his blog.
+
+[↑ Contents](#contents)
+
 ## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
 
 Claude Opus 5.5 and 5.6 (Anthropic), used through Claude Code, were used extensively to draft and revise this page, at the author's direction; the commits record this. The text is not machine-checked; the sources are listed below. The author takes responsibility for the content. This statement follows the [Leiden Declaration](https://arxiv.org/abs/2609.35334) and Tao's [Mathematics in the age of AI](https://arxiv.org/abs/2608.16753): say openly which tools were used and for what, and keep credit and responsibility with humans. The AI system is therefore acknowledged here rather than listed as an author.
@@ -1180,3 +1218,9 @@ Sections 1–3 (foundations, HoTT, Rocq) draw on general knowledge of the system
 - [The CertiRocq verified compiler (Dec 4, 2026)](https://zoep.github.io/blog/2026/12/04/certirocq-verified-compiler/)
 - [OpenAI, family 387: the full Birch and Swinnerton-Dyer conjecture (Dec 25, 2026)](https://github.com/openai/math/blob/main/CONTENTS.md#family-387)
 - [OpenAI, Lean scope for family 387](https://github.com/openai/math/blob/main/lean/docs/387.md)
+- [constantterm/gln: anonymous Lean library claiming Langlands reciprocity for GLₙ (Dec 29, 2026)](https://github.com/constantterm/gln)
+- [Andrew Sutherland, verification files for the GLₙ library (Dec 29, 2026)](https://math.mit.edu/~drew/gln/)
+- [Superpower Daily: the claim passes five checks without settling what it proves (Dec 29, 2026)](https://superpowerdaily.com/posts/ai-assisted-langlands-proof-claim-passes-five-checks-without-settling-what-it-proves)
+- [gln-proof-forensics: AI-assisted structural analysis of the library](https://github.com/leenathomas01/gln-proof-forensics)
+- [Kingy: the anonymous Langlands proof shares code with a Claude project](https://kingy.ai/blog/langlands-proof/)
+- [John Baez, Post-Millennium Problem 1, with discussion (Dec 25, 2026)](https://johncarlosbaez.wordpress.com/2026/12/25/post-millennium-problem-1/)
