@@ -2,7 +2,7 @@
 
 *Dec 29, 2026 · Vishwas*
 
-> The code is in [`lmproof-search`](https://github.com/vwulf/ettuge/tree/de0e2648a974646089452445ddf5fa8b06f9591f/src/main/lean/lmproof-search), Ele's [`Nearest`](https://github.com/vwulf/ettuge/blob/de0e2648a974646089452445ddf5fa8b06f9591f/src/main/lean/ele/Ele/Nearest.lean), and EleAi's [`Lookup`](https://github.com/vwulf/ettuge/blob/de0e2648a974646089452445ddf5fa8b06f9591f/src/main/lean/ele/EleAi/Lookup.lean). The lookup and the exact search are also sections of the [EleAi](eleai-paper.pdf) and [Ele](ele-paper.pdf) papers (PDFs, draft). The numbers are those of these commits. This work is still moving, so later versions will differ.
+> The code is in [`lmproof-search`](https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/lmproof-search), Ele's [`Nearest`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/Ele/Nearest.lean), and EleAi's [`Lookup`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/EleAi/Lookup.lean). The lookup and the exact search are also sections of the [EleAi](eleai-paper.pdf) and [Ele](ele-paper.pdf) papers (PDFs, draft). The numbers are those of these commits. The rule for when nothing fits was updated on Dec 30, when a second reader was added.
 
 ## Summary {#summary}
 
@@ -14,9 +14,9 @@ A small model knows few facts, but it can read. Hand it the right passage and it
 - Can the right passage be found, on a CPU and in Lean?
 - Can the program say where an answer is from, and say nothing when nothing fits?
 
-**The approach.** First a quick test with the right passage handed over, before building anything. Then an exact search by words and by meaning, with a second small model that re-reads the best twenty. Then an answer type that cannot be built without a proof that its quotation stands in the passage.
+**The approach.** First a quick test with the right passage handed over, before building anything. Then an exact search by words and by meaning, with two more small models that read what it found and score it. Then an answer type that cannot be built without a proof that its quotation stands in the passage.
 
-**The result.** The right passage helps at every size, most of all the largest. Re-reading finds it far more often than keywords do when a question is reworded, 57% against 35%. With a least score, the program declines 89 to 98% of the questions that have no answer in its store. The price is that it also declines most of the reworded questions that do have one.
+**The result.** The right passage helps at every size, most of all the largest. Re-reading finds it far more often than keywords do when a question is reworded, 57% against 35%. With a least score, the program declines 87 to 93% of the questions that have no answer in its store, and most of its answers are right. The price is that it also declines most of the reworded questions that do have one. A second reader helps with that, a little.
 
 ## 1. Does the right passage help? {#s1}
 
@@ -46,7 +46,7 @@ The search runs in Lean. *By words* is BM25, the usual keyword score. *By meanin
 
 Search by meaning alone is no better than keywords. It finds *other* passages, though, so the two together give the re-reader a better twenty to choose from. The re-reading is what makes the difference. With it, the 1.7B model answers 50% of the reworded questions from one passage, up from 32%, and still far from the 77% it reaches with the right one.
 
-**Proved**: both searches return the true best of all passages by their score, about the code that runs, and that list is unique. An approximate index would be faster, but at 1,000 passages the exact search takes 2 ms of a 5 second answer, so there is nothing to gain yet.
+**Proved**: both searches return the true best of all passages by their score, about the code that runs, and that list is unique. An approximate index would be faster, but at 1,000 passages the exact search takes 2 ms, and the reading after it 7.5 seconds, so there is nothing to gain yet.
 
 ## 3. Checkpoint: an answer that carries its proof {#s3}
 
@@ -79,20 +79,27 @@ Not the language model. On questions set aside for tuning, each signal was asked
 | the model, asked whether the text answers the question | 54% | 53% | 77% |
 | how sure the model was of its answer | 63% | 74% | 77% |
 
-Asked whether it knows an answer for certain, the 360M model says yes to all 150 questions, and is right on 14. So the re-reader decides: below a score of 4, nothing fits.
+Asked whether it knows an answer for certain, the 360M model says yes to all 150 questions, and is right on 14. So the re-reader decides. It has one weakness: when a question uses other words than its passage, it scores the right passage low.
+
+A second reader makes up for some of that. It has 33 million weights and was trained for something else: to point at the words that answer a question, or at nothing. It reads the best five again, and the score is the first reader's plus a quarter of the second's. On tuning questions this pair puts the right passage first for 96% in the first wording and 54% reworded, against 89% and 41% for the re-reader alone. That is about what single models three times the size of the pair do, in a seventh of their time or less. Below a score of 5, nothing fits.
 
 Each held-back question was then asked twice, with its passage in the store and with it taken out. For the 1.7B model:
 
-| Questions | Least score | In the store: right | declined | Taken out: answers anyway | Of its answers, right |
+| Questions | Readers and least score | In the store: right | declined | Taken out: answers anyway | Of its answers, right |
 | --- | --- | --- | --- | --- | --- |
 | Wikipedia (99) | none | 69% | 0% | 100% | 36% |
-| | 4 | 48% | 38% | 11% | 67% |
+| | one reader, 4 | 48% | 38% | 11% | 67% |
+| | two readers, 5 | 55% | 29% | 13% | 66% |
 | this site (60) | none | 82% | 0% | 100% | 46% |
-| | 4 | 75% | 20% | 10% | 89% |
+| | one reader, 4 | 75% | 20% | 10% | 89% |
+| | two readers, 5 | 75% | 18% | 8% | 89% |
 | this site, reworded (60) | none | 52% | 0% | 100% | 30% |
-| | 4 | 8% | 87% | 2% | 5 of 9 |
+| | one reader, 4 | 8% | 87% | 2% | 5 of 9 |
+| | two readers, 5 | 15% | 78% | 7% | 11 of 17 |
 
-The last row is the weak point. The re-reader scores the right passage lower when the words differ, so a score that suits one kind of question refuses the other. No single score serves both, and that is what comes next.
+The gain is real but small. On Wikipedia the pair cites the right passage 9 points more often (95% interval 4 to 14). On the reworded questions the gain in citing, 7 points, is within what chance could do, and most of them are still declined.
+
+Two other ideas did not help. Having the 1.7B model reword the question before the search found no more on the held-back questions. Reading the best forty instead of twenty finds more passages, but the ones it adds score too low to be cited. So what holds the reworded questions back is the readers' scores, not the search. A better reader, trained for hours and not minutes, is what is left to try.
 
 ## 5. Why not read everything? {#s5}
 
@@ -108,7 +115,7 @@ The last row is the weak point. The re-reader scores the right passage lower whe
 | The right passage is found; the answer is right | measured, sections 2 and 4 |
 | Rounding the encoder's numbers to 16 bits | measured: the first five changed for 1 question of 120 |
 
-The 120 questions about this site were written by Claude and have not been checked by a person. The encoder and the re-reader were chosen after trying some on these same questions, so expect a little less on new ones. Both were trained on English.
+The 120 questions about this site were written by Claude and have not been checked by a person. The encoder and the re-reader were chosen after trying some on these same questions, so expect a little less on new ones. The least score was set on Wikipedia questions kept apart for tuning, but the rule for choosing it was settled after the held-back results had been seen. All the models were trained on English.
 
 ## Tool and computational resource disclosure {#tool-and-computational-resource-disclosure}
 

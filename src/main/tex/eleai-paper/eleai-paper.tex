@@ -521,11 +521,17 @@ is measured.
 
 \paragraph{Why the model does not decide.}
 The first use is a search over the pages of a website, all in Lean \cite{ettuge-search}: keywords and vectors (Ele's exact search
-\cite{ele-paper}), then a small encoder that re-reads the best twenty passages beside the question and scores them. Of the signals
-that could tell a passage with the answer from the closest one without, that encoder's score tells the two apart $88\%$ of the time on $100$ questions
+\cite{ele-paper}), then a small encoder, the \emph{re-reader}, that reads the best twenty passages beside the question and scores them. Of the signals
+that could tell a passage with the answer from the closest one without, the re-reader's score tells the two apart $88\%$ of the time on $100$ questions
 from Wikipedia. Asking the language model whether the text has the answer does so $54$, $53$ and $77\%$ of the time for SmolLM2 with 135 million,
 360 million and 1.7 billion parameters, where guessing gives $50\%$. Nor does a model know what it knows: asked whether it is certain of an
 answer, the 360M model says yes to all $150$ questions and gets $14$ of them right.
+
+\paragraph{Two readers.} The re-reader, with 23 million weights, scores the right passage low when a question uses other words than its
+passage. So a second model reads its best five again. It has 33 million weights and was trained on another task: to point at the
+words that answer a question, or at nothing. The score is the first's plus a quarter of the second's margin. On $100$ questions kept for tuning
+the pair puts the right passage first for $96\%$, and for $54\%$ of the $79$ of them that were put in other words, against $89\%$ and $41\%$ for the re-reader alone.
+Single models of 150 and 184 million weights reach $92$ and $90\%$, and $58\%$ each, for $7$ to $13$ times the pair's time.
 
 \begin{table}[ht]
 \centering\small
@@ -533,14 +539,17 @@ answer, the 360M model says yes to all $150$ questions and gets $14$ of them rig
 \toprule
 & & \multicolumn{2}{c}{Passage in the store} & Taken out: & Of its answers,\\
 \cmidrule(lr){3-4}
-Questions & Least score & right & nothing & answers anyway & right \\
+Questions & Readers, least score & right & nothing & answers anyway & right \\
 \midrule
 Wikipedia (99) & none & 69\% & 0\% & 100\% & 36\% \\
- & 4 & 48\% & 38\% & 11\% & 67\% \\
+ & one, 4 & 48\% & 38\% & 11\% & 67\% \\
+ & two, 5 & 55\% & 29\% & 13\% & 66\% \\
 the site, in its own words (60) & none & 82\% & 0\% & 100\% & 46\% \\
- & 4 & 75\% & 20\% & 10\% & 89\% \\
+ & one, 4 & 75\% & 20\% & 10\% & 89\% \\
+ & two, 5 & 75\% & 18\% & 8\% & 89\% \\
 the site, reworded (60) & none & 52\% & 0\% & 100\% & 30\% \\
- & 4 & 8\% & 87\% & 2\% & 5 of 9 \\
+ & one, 4 & 8\% & 87\% & 2\% & 5 of 9 \\
+ & two, 5 & 15\% & 78\% & 7\% & 11 of 17 \\
 \bottomrule
 \end{tabular}
 \caption{Answers of SmolLM2-1.7B with $\kw{Lookup}$. Each question is asked twice, with its passage in the store and with it taken out,
@@ -548,11 +557,14 @@ so half of the questions have no answer there. The least score was chosen on oth
 \label{tab:lookup}
 \end{table}
 
-\Cref{tab:lookup} shows what the rule buys and costs. Where the store has no answer it now says so for $89$ to $98\%$ of the questions, against
-none before, and of $101$ right answers with a source the quoted sentence holds the answer in $99$. The price is in reworded questions, where the encoder gives
-the right passage a low score and the rule refuses most of them. No single least score serves both kinds, and a better re-reader
-is being worked on, so these numbers are those of commit \texttt{de0e264} and not the last word. The site's questions were written by Claude and have not
-been checked by a person.
+\Cref{tab:lookup} shows what the rule buys and costs. Where the store has no answer, the program with two readers says so for $87$ to $93\%$ of the
+questions, against none without a least score. With one reader, the quoted sentence held the answer in $99$ of $101$ right answers with a source. The
+price is in reworded questions, most of which are refused although their passage is there. The second reader helps, but not by much: on Wikipedia the
+right passage is cited $9$ points more often ($95\%$ interval $4$ to $14$, on all $199$ questions), and on the reworded questions $7$ points, which could be chance.
+Letting the language model reword the question before the search did not help, nor would reading forty passages in place of twenty: what
+they add scores too low to be cited. The least score $5$ was set on the tuning questions, but by a rule that was settled after the
+held-back results had been seen. The site's questions were written by Claude and have not been checked by a person. The measurements are those of
+commit \texttt{1ec5cab}.
 
 %=============================================================================
 \section{The programs}\label{sec:programs}
@@ -671,7 +683,7 @@ so that a program can plan its requests to fit \cite{eletts-paper}.
   live model is committed; Anthropic, OpenAI and a local model are next. An
   error that a provider reports inside a stream, rather than by its status, is
   not retried, and limiters and breakers are one per run, not one per provider.
-\item \textbf{Lookup.} One least score does not fit both plain and reworded questions, an answer is read from
+\item \textbf{Lookup.} Most questions in other words than their passage are refused, an answer is read from
   one passage only, and the model cannot ask for a search itself.
 \item \textbf{Speech.} There is no speech to text yet: Gemini and OpenAI
   both transcribe, but OpenAI's transcription takes a multipart upload,
@@ -687,7 +699,7 @@ so that a program can plan its requests to fit \cite{eletts-paper}.
 \paragraph{Code and checks.} The code is in the ettuge repository, under
 \texttt{src/main/lean/ele} (\texttt{EleAi/}), with Lean~4.36.0 and no
 Mathlib. CI builds the package, which runs every \texttt{\#guard}, and runs
-the command-line tools against fake servers. The links of \cref{sec:lookup} point to one commit and all others to another.
+the command-line tools against fake servers. The links of \cref{sec:lookup} point to one commit and all others to another; its measurements are described with \cite{ettuge-search}.
 
 \paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code,
 wrote the code, its tests and this draft, following a plan agreed with the
@@ -715,7 +727,7 @@ chunking.
 
 \bibitem{ettuge-search} lmproof-search.
 \newblock Finding the passage that answers a question. Software, with its measurements, 2026.
-\newblock \href{https://github.com/vwulf/ettuge/tree/de0e2648a974646089452445ddf5fa8b06f9591f/src/main/lean/lmproof-search}{\nolinkurl{github.com/vwulf/ettuge}, \texttt{src/main/lean/lmproof-search}}.
+\newblock \href{https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/lmproof-search}{\nolinkurl{github.com/vwulf/ettuge}, \texttt{src/main/lean/lmproof-search}}.
 
 \bibitem{kyo} F.~Brasil and contributors.
 \newblock Kyo: toolkit for Scala development.

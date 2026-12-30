@@ -2,7 +2,7 @@
 
 *Dec 29, 2026 · Vishwas*
 
-> The code, the problems and every model's answers are in [`holes`](https://github.com/vwulf/ettuge/tree/ff7e26a4d5df9c309d415498c68e30de179436b6/src/main/lean/holes). The numbers on this page are those of that commit.
+> The code, the problems and every model's answers are in [`holes`](https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/holes). The numbers on this page are those of that commit.
 
 ## Summary {#summary}
 
@@ -16,7 +16,7 @@ Lean says for certain whether a proof is right. So problems made from Lean code 
 
 **The approach.** Cut proofs, or parts of proofs, out of this repository's own Lean packages. Judge what a solver puts back by Lean's kernel, from the state just before the theorem. Give the same problems to a fixed list of tactics and to eleven open models.
 
-**The result.** There are 6,571 problems from 1,040 theorems. A list of eight tactics closes 46% of the held-out ones, and no model alone beats it. The models alone reach 15 to 40%, and the list with a model behind it 48 to 53%. On the harder problems the step up is between 2 and 4 billion parameters: Qwen3.5 4B solves 19 of 180, and larger ones do no clearly better.
+**The result.** There are 6,571 problems from 1,040 theorems. A list of eight tactics closes 46% of the held-out ones, and no model alone beats it. The models alone reach 15 to 38%, and the list with a model behind it 48 to 53%. On the harder problems the step up is between 2 and 4 billion parameters: Qwen3.5 4B solves 19 of 180, and larger ones do no clearly better.
 
 ## 1. A problem {#s1}
 
@@ -51,7 +51,7 @@ An answer is accepted only if all of these hold:
 5. The kernel accepts it a second time, whatever the elaborator did.
 6. It adds no axiom. That rules out `sorry` itself.
 
-The third rule is easy to miss: a later lemma is often the theorem in other words. The judge tests itself on cheats of each kind, among them a lemma forged with the kernel's check turned off, and on the proofs that were cut, which it accepts. It is not a sandbox. Answers of a model that isn't trusted belong in a container, which [Ele](ele-paper.pdf) can now start with the permissions read off a program's effects.
+The third rule is easy to miss: a later lemma is often the theorem in other words. The judge tests itself on cheats of each kind, among them a lemma forged with the kernel's check turned off, and on the proofs that were cut, which it accepts. The judge itself is not a sandbox, so it can run each worker in a container without a network (`--box`), which [Ele](ele-paper.pdf) starts. That protects the machine. An answer that did manage to run code could still fake verdicts for its own batch.
 
 ## 3. Eight tactics {#s3}
 
@@ -81,11 +81,12 @@ Each was asked four times about the same 240 held-out problems, 60 a level. The 
 | **Qwen3.5 4B** | 39 | **19 (13)** |
 | Qwen2.5-Coder 7B | 36 | 23 (14) |
 | Qwen3.5 9B | 34 | 21 (14) |
-| DeepSeek-Prover-V2 7B, on 180 of the 240 | 34 of 45 | 15 of 135 (7) |
+| DeepSeek-Prover-V2 7B | 42 | 21 (11) |
 
-- **4B looks like the size to start training from.** It solves nine harder problems that the 2B misses, and can't be told apart from the 7B and the 9B.
+- **4B looks like the size to start training from.** It solves nine harder problems that the 2B misses, and can't be told apart from the 7Bs and the 9B.
+- **Training on Lean shows little here.** DeepSeek-Prover solves the most of level 1, 42 against 39 for the 4B, which is within noise, as is 21 against 19 above it.
 - **The smallest models mostly copy.** For the two smallest, 4 of the 7 harder problems they solve have an answer that stands word for word just above the hole. For the 4B it is 5 of 19.
-- **Most of it is open.** Together the models solve 43 of the 180. Nobody solved the other 137.
+- **Most of it is open.** Together the models solve 44 of the 180. None solved the other 136.
 
 One sample of 180 gives counts that move by a few problems either way. The two provers were used as plain text completers, not in the long-reasoning chat format they were trained for, so they are likely undersold.
 
