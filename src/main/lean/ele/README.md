@@ -434,7 +434,7 @@ yield, fail, fork, timeout, finalizer), and a failure is shrunk to a small one.
 | one timeout | what is said and when agrees with adding up the sleeps |
 | `collectAll` | results in order, in the time of the slowest, or the first failure |
 | channels, semaphores | every value arrives once and in order for any capacity; never more inside than permits, and no permit is lost to a timeout |
-| `RandomAccess`, `Cache`, `Ahead` | a real file answers as its model; the cache holds what a plain list would; several threads working ahead get the right values, none computed twice; vectors searched on the disk give the answers of memory |
+| `RandomAccess`, `Cache`, `Ahead` | a real file answers as its model; the cache holds what a plain list would; several threads working ahead get the right values, none computed twice; vectors searched on the disk give the answers of memory; the dot product in C is the one in Lean |
 | `Retry`, `Gcra` | attempts and waits follow the schedule; the rate holds in every window |
 | `Lines`, `Sse`, `Files.Path` | lines do not depend on how a body is cut; events survive writing and reading; normalized paths are stable |
 | the runtime | the same random programs on real threads do what the model does; with timeouts, the finalizer and silence rules hold |
@@ -678,8 +678,10 @@ runs: `search_best` (the `k` best, in order, and none left out that comes before
 them), `best_unique` (no other list is right, so a faster index must return this one),
 `dot_exact` (a dot product is an exact whole number and cannot overflow), `at_pushRow`
 and `decode_encode` (what is stored is what is read). The one rounding is when a vector
-goes in, to 16 bits a number. One question takes about 2 ms for 1,000 rows of 384 and
-120 ms for 50,000, on one core of a cloud machine.
+goes in, to 16 bits a number. The sum inside a dot product runs in C (`c/ele_dot.c`), several
+numbers at a time. The proofs are about its definition in Lean, and `ele-props` tests that
+the two agree. One question takes about 0.3 ms for 1,000 rows of 384 and 16 ms for 50,000,
+on one core of a cloud machine.
 
 A table need not fit in memory:
 
@@ -695,8 +697,9 @@ answers are merged. `Ahead` starts on the next parts early, so the reading and t
 use all cores, and only the parts in work are in memory. `runMemory_nearest` proves that the
 answer is that of `Vectors.nearest`, for any size of part, on a file that behaves as
 `RandomAccess`'s model does. That real files do, and that `Ahead` gives each part's own answer,
-is tested by `ele-props`. A million rows of 384 (768 MB) take 0.9 s a question on four
-cores of a cloud machine and about 15 MB of memory. In memory, on one core, it is 2.8 s and 768 MB.
+is tested by `ele-props`. A million rows of 384 (768 MB) take about 15 MB of memory
+and as long as the drive needs to read them. From the system's cache it is 0.12 s a question
+on four cores of a cloud machine.
 
 ## Serving many texts from one memory
 

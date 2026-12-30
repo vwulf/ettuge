@@ -25,6 +25,18 @@ target ele_file.o pkg : FilePath := do
   let weakArgs := #["-I", (← getLeanIncludeDir).toString]
   buildO oFile srcJob weakArgs #["-std=gnu11", "-O2", "-fPIC", "-U_FORTIFY_SOURCE", "-Wall", "-Wextra", "-Wno-unused-parameter"] "cc"
 
+/-- The dot product of 16-bit integers (`Ele.Vectors`). At `-O3` the compiler uses vector
+instructions, those that every processor of the kind has. -/
+target ele_dot.o pkg : FilePath := do
+  let oFile := pkg.buildDir / "c" / "ele_dot.o"
+  let srcJob ← inputTextFile <| pkg.dir / "c" / "ele_dot.c"
+  let weakArgs := #["-I", (← getLeanIncludeDir).toString]
+  buildO oFile srcJob weakArgs #["-std=gnu11", "-O3", "-fPIC", "-U_FORTIFY_SOURCE", "-Wall", "-Wextra", "-Wno-unused-parameter"] "cc"
+
+target libeledot pkg : FilePath := do
+  let o ← ele_dot.o.fetch
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "eledot") #[o]
+
 target libelefile pkg : FilePath := do
   let o ← ele_file.o.fetch
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "elefile") #[o]
@@ -35,11 +47,11 @@ target libelecurl pkg : FilePath := do
 
 -- A Kyo-inspired effect system, stepped through for understanding:
 -- a total reference model first, performance later. Core Lean, plus the
--- libcurl binding above for real HTTP and the calls for files.
+-- libcurl binding above for real HTTP, the calls for files and one loop.
 @[default_target]
 lean_lib Ele where
   globs := #[.andSubmodules `Ele]
-  moreLinkObjs := #[libelecurl, libelefile]
+  moreLinkObjs := #[libelecurl, libelefile, libeledot]
 
 -- The Gemini TTS tool, built on Ele.
 @[default_target]
