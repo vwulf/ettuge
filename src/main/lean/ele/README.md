@@ -629,7 +629,7 @@ Two simpler ways did not hold when we tried them on a local cluster:
 | What | What happened |
 |---|---|
 | a NetworkPolicy | it was not enforced, and nothing said so |
-| no filter, and only a route to the service | a program without rights bound its socket to the network card, and Linux sent to any address as if it were next door: it reached the node's API server and kubelet |
+| no filter, and only a route to the service | a program without rights bound its socket to the network card, and Linux sent to any address as if it were next door: it reached the node's API server and kubelet. On GitHub's cluster such packets were sent too, but TCP got no answer |
 
 A program without `Http` in its row also looks for itself, by sending a datagram to an address that nobody has. If that
 leaves, it does not start (`Service.check`).

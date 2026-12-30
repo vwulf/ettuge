@@ -1,5 +1,6 @@
 """Run inside a pod by check-services.sh: every way we know for a program without rights to
-get a packet to an address. Prints one line for each address and way."""
+get a packet to an address. Prints one line for each address and way.
+For TCP, reached means that there was an answer, and otherwise that the kernel sent the packet."""
 import socket, sys, threading
 
 def tcp(at, *options):

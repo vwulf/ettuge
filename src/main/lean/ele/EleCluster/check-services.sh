@@ -89,7 +89,8 @@ has "$o" "REACHED dns udp" "and a name server"
 o=$(probe --reach model | change "
 g=s['initContainers'][0]; g['image']='busybox:1.37'; g['command']=['sh','-c','set -e; g=\$(ip route | sed -n \"s/^default via \\\\([^ ]*\\\\).*/\\\\1/p\"); ip route flush dev eth0; ip route add $llama/32 via \$g dev eth0 onlink']; g['args']=[]" | pod)
 has "$o" "shut node-kubelet plainly" "with one route and no filter the node seems out of reach"
-has "$o" "REACHED node-kubelet by-device" "and is not"
+# Whether the node answers differs: it did for TCP on one cluster, and did not on GitHub's.
+has "$o" "REACHED node-kubelet udp-by-device" "but a socket bound to the network card still sends to it"
 
 # Nobody calls it, either.
 in=$($B show $P --reach model -- python3 -I -m http.server 8000 | k create -f - -o name)
