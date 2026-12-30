@@ -258,3 +258,13 @@ result "Theorem 10.4" "Only the root speaks for the whole" proved
 result "Theorem 11.1" "The walk is `execT`" proved EleRlm.run_mapTreeWith EleRlm.run_mapChildren
 result "Theorem 11.2" "φ's calls match the tree" proved
     EleRlm.leafCalls_execT EleRlm.synthScopes_execT_sublist EleRlm.length_execT EleRlm.phi_walk_calls
+
+paper "lookup-paper"
+
+result "Theorem 3.2" "Exact search" proved Ele.Nearest.search_best Ele.Nearest.best_unique
+result "Theorem 3.3" "What is searched for" proved
+    Ele.Vectors.dot_exact Ele.Vectors.nearest_best Ele.Keywords.search_best
+result "Proposition 3.4" "The stored vectors" proved Ele.Vectors.decode_encode
+result "Proposition 5.2" "Quotes" proved
+    EleAi.Lookup.flatten_sentences EleAi.Lookup.Rule.quote_infix
+result "Theorem 5.3" "Calls" proved EleAi.Lookup.answer_calls EleAi.Lookup.answer_nothing

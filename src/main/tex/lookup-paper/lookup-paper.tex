@@ -1,0 +1,531 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% ---------------------------------------------------------------------------
+% Links into the code, pinned to one commit.
+%   \src{path}{line}        -> src/main/lean/path#Lline
+%   \nm{name}               -> a Lean name, in sans serif
+%   \lean{name}{path}{line} -> the declaration the statement above is about
+% ---------------------------------------------------------------------------
+\newcommand\ghroot{https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/}
+\newcommand\ghtree{https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/}
+\newcommand\src[2]{\href{\ghroot lean/#1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
+\newcommand\nm[1]{\textsf{#1}}
+\newcommand\kw[1]{\mathsf{#1}}
+\newcommand\nea{ele/Ele/Nearest.lean}
+\newcommand\vecs{ele/Ele/Vectors.lean}
+\newcommand\keyw{ele/Ele/Keywords.lean}
+\newcommand\look{ele/EleAi/Lookup.lean}
+\newcommand\sto{lmproof-search/LMProofSearch/Store.lean}
+\newcommand\mini{lmproof/LMProof/MiniLM.lean}
+\emergencystretch=4em
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{proposition}[definition]{Proposition}
+
+\newcommand\Z{\mathbb{Z}}
+
+\title{Look It Up, or Say That Nothing Fits\\[2pt]
+\large Retrieval for Small Language Models in Lean,\\ with an Exact Search and Citations That Carry Their Proof}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{December 2026 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A language model with a few hundred million parameters knows few facts, but it can read. We ask how far that carries: can a
+small model answer questions from a store of documents, say where each answer is from, and say nothing when the store has no answer?
+The program is written in Lean and runs on a CPU. Some of its promises are theorems about the code that runs. The search
+returns the true best passages by its score, and there is only one such answer. A citation is a value that cannot be built
+without proofs that its passage was found, that it scored high enough, and that the quote stands in it letter for letter. Unless it may
+also answer from memory, the model is asked at most once after the search, and not at all when no passage scores high enough. The rest is measured, with SmolLM2 at 135 million, 360
+million and 1.7 billion parameters, on questions from Wikipedia and about a website newer than the models. The right passage raises the
+share answered from $5$--$12\%$ to $51$--$77\%$ on Wikipedia, and most for the largest model. Finding it is easy when a question uses the
+words of the page and hard when it does not. The language model is a poor judge of whether a passage answers a question; two small
+encoders trained for ranking and for finding answers do better. With them the program declines $87$ to $93\%$ of the questions whose
+passage was taken out of the store. It also declines most questions that are put in other words than their passage, and neither rewording the
+question nor reading more passages changed that.
+\end{abstract}
+
+\paragraph{How to read the links.} The small \src{\nea}{43} tags link to the Lean source on GitHub, pinned to commit \texttt{1ec5cab}.
+Names in sans serif are Lean names. The packages are core Lean 4.36, without Mathlib, and every theorem depends on at most Lean's
+three standard axioms. The exact search and the lookup are also described, more briefly and as parts of their libraries, in the papers on
+Ele \cite{ele-paper} and EleAi \cite{eleai-paper}. This paper is about the whole program and what it can and cannot do.
+
+%=============================================================================
+\section{Introduction}\label{sec:intro}
+%=============================================================================
+
+Retrieval-augmented generation \cite{rag} hands a language model passages from a store beside the question. For the largest models this
+competes with what they already know and with contexts long enough to hold whole books. For a model small enough to run on a laptop it may be
+the only way to know much at all: larger models remember more, and for facts that are rarely
+written about, retrieval helps where size does not \cite{mallen}.
+
+A program that answers from a store makes three kinds of claim, and they are usually mixed up. \emph{These are the closest
+passages}: an approximate index makes this false now and then, without saying so. \emph{This is where the answer is from}: when the model writes the citation, it can write any
+citation. \emph{This is the answer}. Only the third depends on what words mean. The first two are about data and can be proved. We prove them and measure the third,
+so that when an answer is wrong one knows which part to blame.
+
+\paragraph{The program.} A question goes through these steps \src{\sto}{155}:
+\begin{enumerate}[nosep]
+\item \emph{By words}: BM25 \cite{bm25} over all passages, the best $100$.
+\item \emph{By meaning}: a small encoder \cite{minilm,sbert} has turned each passage into $384$ numbers; the $100$ closest to the question's.
+\item \emph{Joined}: the best $20$ by their places in the two lists \cite{rrf}.
+\item \emph{Re-read}: a second small encoder reads the question beside each of the $20$ and scores the pair \cite{nogueira}.
+\item \emph{Read twice}: a third, trained to point at answers, reads the best five again, and both scores decide the order.
+\item \emph{Answered}: if the best passage scores high enough, the language model answers from it, and the answer is kept only if
+  it can be cited.
+\end{enumerate}
+All of it runs in Lean, with the inner loops of the encoders in C, except the language model in the measurements, which is served by PyTorch over a local
+connection.
+
+\paragraph{Contributions.}
+\begin{itemize}[nosep]
+\item An exact search with a specification that has one answer, so that a faster index can be held to it (\cref{sec:search}).
+\item Citations as values that carry their proofs, and a bound on the calls to the model (\cref{sec:cite}).
+\item Measurements at three sizes of what each part adds: the passage, the search, the readers, and a least score
+  (\cref{sec:helps,sec:finding,sec:nothing}), including what did not help.
+\item A comparison with reading the whole document, at once or by recursion (\cref{sec:whole}).
+\end{itemize}
+
+%=============================================================================
+\section{Does the right passage help?}\label{sec:helps}
+%=============================================================================
+
+Before building a search, we checked whether small models can use what it would find.
+
+\paragraph{Questions.} $199$ are from SQuAD \cite{squad}, spread evenly over the $48$ articles of its validation set, with answers of at most
+three words. Sixty are about pages of the website \texttt{ettuge}, written later than the models, so that none can have seen
+them. The same sixty are asked again in other words. Those $120$ were written by Claude and have not been checked by a person. The stores have
+$2{,}067$ Wikipedia passages and $1{,}097$ passages of the site, of $45$ to $170$ words.
+
+\paragraph{Scoring.} An answer counts if it holds an accepted answer as whole words, in at most $32$ tokens, decoded greedily, with one
+prompt fixed before the runs. Of $60$ scored answers read by hand, one was right by luck and a few right ones were marked wrong.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Questions & Model & No passage & Closest wrong passage & Right passage\\
+\midrule
+Wikipedia (199) & 135M & 5\% & 4\% & 51\% \\
+ & 360M & 7\% & 6\% & 61\% \\
+ & 1.7B & 12\% & 9\% & 77\% \\
+the site, in its own words (60) & 135M & 3\% & 5\% & 58\% \\
+ & 360M & 7\% & 2\% & 70\% \\
+ & 1.7B & 7\% & 5\% & 87\% \\
+the site, reworded (60) & 135M & 3\% & 0\% & 38\% \\
+ & 360M & 0\% & 2\% & 58\% \\
+ & 1.7B & 5\% & 3\% & 77\% \\
+\bottomrule
+\end{tabular}
+\caption{Share of questions answered by SmolLM2-Instruct \cite{smollm2}.}
+\label{tab:helps}
+\end{table}
+
+The passage helps at every size (\cref{tab:helps}). The smallest gain, $35$ points, has a $95\%$ interval of $22$ to $48$. Larger models gain more.
+
+\paragraph{How much of it is reading?} Take the sentence of the right passage that shares the most words with the question, with no model at all. It holds the
+answer for $81\%$, $82\%$ and $47\%$ of the three sets. So on questions in the page's words the two smaller models do worse
+than that rule, and the largest does about as well. A random stretch of $32$ tokens already holds the answer for $26$ to $35\%$, so part of what the smallest model scores is copying. The largest is well ahead only on the reworded questions, $77\%$ against $47\%$. That is where a
+language model earns its place, and it is also where the search has the most trouble.
+
+%=============================================================================
+\section{An exact search}\label{sec:search}
+%=============================================================================
+
+\begin{definition}[The best $k$ \src{\nea}{52}]\label{def:best}
+Let candidates $0,\ldots,n-1$ have scores $s(i)\in\Z$. Candidate $a$ comes \emph{before} $b$ if $s(a)>s(b)$, or $s(a)=s(b)$ and $a<b$. A
+list is $\kw{Best}\,k\,n\,s$ if it has $\min(k,n)$ entries, each a candidate with its own score, each before the next, and
+every candidate that is not in it comes after all that are.
+\end{definition}
+
+\begin{theorem}[Exact search]\label{thm:search}
+One pass over the candidates that keeps a list of the best so far, $\kw{search}$ \src{\nea}{43}, returns a list that is $\kw{Best}\,k\,n\,s$,
+and any two lists that are $\kw{Best}\,k\,n\,s$ are equal.
+\lean{search\_best}{\nea}{159}
+\lean{best\_unique}{\nea}{240}
+\end{theorem}
+\begin{proof}
+Keep in mind the full sorted list of the first $i$ candidates. The pass holds its first $k$ entries, and inserting candidate $i$ into the
+prefix and cutting at $k$ gives the prefix of the full list with $i$ inserted. At the end nothing outside the first $k$ comes before anything
+inside. For uniqueness, let $a$ and $b$ both be best. If $x$ is in $a$ and not in $b$, every member of $b$ comes before $x$, and
+so each is in $a$, since otherwise it would come after $x$ as well. Then $a$ has more entries than $b$, against their equal
+lengths. So they have the same members, and as ``before'' is a strict order, the same order.
+\end{proof}
+
+The second half is what makes the first useful. It says that there is one right answer, so an index that skips candidates can be
+tested, or proved, against this search, with ties included.
+
+Both kinds of scores are integers. The encoder's vectors are scaled to length one and rounded to $16$ bits a number when they are stored. BM25's sum of floats is
+rounded once, to millionths.
+
+\begin{theorem}[What is searched for]\label{thm:scores}
+\begin{enumerate}[nosep]
+\item For stored vectors $u$ and $v$ with fewer than $2^{32}$ entries, the dot product computed in machine integers is $\sum_j u_jv_j$ over $\Z$.
+\item The search by meaning returns the best $k$ stored vectors by that sum.
+\item The search by words returns the best $k$ passages by the rounded BM25 score.
+\end{enumerate}
+\lean{Vectors.dot\_exact}{\vecs}{197}
+\lean{Vectors.nearest\_best}{\vecs}{209}
+\lean{Keywords.search\_best}{\keyw}{68}
+\end{theorem}
+\begin{proof}
+A product of two $16$-bit integers is at most $2^{30}$ in size, so fewer than $2^{32}$ of them stay below $2^{62}$ and no partial sum
+leaves the $64$ bits. The rest is \cref{thm:search}.
+\end{proof}
+
+\begin{proposition}[The stored vectors]\label{prop:file}
+A table of fewer than $2^{64}$ vectors, written as bytes and read back, is the same table.
+\lean{Vectors.decode\_encode}{\vecs}{253}
+\end{proposition}
+
+What the theorems leave out is that the $16$-bit vectors order passages as the encoder's own floats would. That was
+measured: the first five changed for $1$ question of $120$.
+
+\paragraph{Exact is fast enough.} On one core the search by meaning takes $2$\,ms among $1{,}000$ passages and $120$\,ms among $50{,}000$. An answer takes seconds,
+nearly all of it reading. An approximate index \cite{hnsw} would save time that nobody would notice at this size, and cost the theorem.
+
+%=============================================================================
+\section{Finding the right passage}\label{sec:finding}
+%=============================================================================
+
+That the search returns the best by its score does not make the best passage the right one (\cref{tab:finding}).
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{2}{c}{Wikipedia (199)} & \multicolumn{2}{c}{the site, own words (60)} & \multicolumn{2}{c}{reworded (60)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Search & first & in five & first & in five & first & in five\\
+\midrule
+by words & 77\% & 93\% & 90\% & 100\% & 35\% & 62\%\\
+by meaning & 59\% & 84\% & 55\% & 73\% & 28\% & 63\%\\
+joined & 76\% & 93\% & 75\% & 93\% & 48\% & 73\%\\
+re-read & 89\% & 97\% & 90\% & 97\% & 57\% & 80\%\\
+\bottomrule
+\end{tabular}
+\caption{How often the right passage comes first, and is among the first five.}
+\label{tab:finding}
+\end{table}
+
+\paragraph{Vectors alone are no better than keywords,} even on reworded questions, with this encoder of six layers. They find other passages, so joining the two lists helps
+there. Four other encoders of this kind, some twice as deep, put the right passage first for $28$ to $37\%$ of the reworded questions.
+
+\paragraph{Re-reading makes the difference.} A model that reads the question and a passage \emph{together} puts the right one first $22$ points more often than keywords do on reworded
+questions ($95\%$ interval $10$ to $33$) and $12$ points on Wikipedia ($6$ to $17$). Most of that needs no vectors: re-reading the best $20$ by words alone gives $58\%$. The vectors
+give a better twenty to choose from: the right passage is there for $87\%$ of the reworded questions, against $77\%$.
+
+\paragraph{What the language model makes of it.} With the one passage that was re-read to first place, the reworded questions answered rise from $13$, $22$ and $32\%$ (the first by words) to $20$, $42$ and $50\%$ for the
+three sizes. Handing over five passages instead of one costs the smallest model $25$ points on questions in the page's words, and brings the largest
+no further than one well-chosen passage does, for five times the reading. With the right passage it would reach $77\%$.
+
+These encoders were chosen after trying some on the same questions, so a little less should be expected on new ones.
+
+%=============================================================================
+\section{An answer with its source}\label{sec:cite}
+%=============================================================================
+
+\begin{definition}[Rule and citation \src{\look}{113}]\label{def:cite}
+A \emph{rule} has a least score $\ell$ and says whether the model may answer from memory. The \emph{new words} of an answer are those that are neither in the question nor common words. An
+answer is \emph{backed} by a passage if it has new words and at least half of them are in the passage. A \emph{citation} of an answer, among the
+passages $F$ that a search found \src{\look}{136}, consists of the answer, a passage $h$, a quote $q$, and proofs that
+\begin{enumerate}[nosep]
+\item $h\in F$;
+\item the score of $h$ is at least $\ell$;
+\item the answer is backed by $h$;
+\item $q$ is a contiguous part of the text of $h$, character for character.
+\end{enumerate}
+\end{definition}
+
+The four properties are fields of the type. So there is no function, in this module or elsewhere, that returns a citation without
+them, and a program that prints one need not be read to know that its quote is real. The proofs are erased when the program is compiled and cost
+nothing at run time.
+
+The model does not write the quote. Code cuts the passage into sentences and takes the one with the most of the answer's new words.
+
+\begin{proposition}[Quotes]\label{prop:quote}
+The sentences of a text, put back together, are the text. The quote chosen for any answer is a contiguous part of its passage.
+\lean{flatten\_sentences}{\look}{84}
+\lean{Rule.quote\_infix}{\look}{156}
+\end{proposition}
+
+The program $\kw{answer}$ \src{\look}{209} runs the search. If the best passage reaches the least score, it asks the model to answer
+from that passage in a few words, and makes a citation if it can. In every other case the reply is \emph{nothing}, or,
+if the rule allows it, what the model says unaided, marked as having no source.
+
+\begin{theorem}[Calls]\label{thm:calls}
+\begin{enumerate}[nosep]
+\item If the search asks the model at most $n$ times, $\kw{answer}$ asks it at most $n+1$ times, or $n+2$ if the rule allows memory,
+  whatever the model says.
+\item If the best passage scores below the least score and the rule does not allow memory, the reply is \emph{nothing} and the
+  model is not asked to answer.
+\end{enumerate}
+\lean{answer\_calls}{\look}{265}
+\lean{answer\_nothing}{\look}{281}
+\end{theorem}
+\begin{proof}
+Programs in Ele are trees of operations \cite{ele-paper}. ``Asks at most $n$ times'' is defined by recursion on the tree, for every way in
+which the operations may be answered, and it adds up when programs are run one after another. Each branch of $\kw{answer}$ has at most
+one call to read and one from memory. (2) is a computation.
+\end{proof}
+
+None of this says that the passage is true, or that the quoted sentence supports the answer. In the measurements below, with one re-reader, the quoted sentence itself held
+the answer for $99$ of the $101$ right answers that had a source.
+
+%=============================================================================
+\section{Knowing when nothing fits}\label{sec:nothing}
+%=============================================================================
+
+Without a least score the program answers every question, also when its store has nothing on it. So something must judge
+whether the best passage answers the question.
+
+\subsection{The language model is a poor judge}
+
+On $100$ Wikipedia questions kept for tuning, each asked with its passage in the store and with it taken out, and on $50$ trivia questions
+that no passage answers, we compared signals by how often they tell the right passage from the closest wrong one, where guessing gives $50\%$ (\cref{tab:signals}).
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Signal & 135M & 360M & 1.7B\\
+\midrule
+the re-reader's score (the same for all) & 88\% & 88\% & 88\%\\
+the model, asked whether the text answers the question & 54\% & 53\% & 77\%\\
+the probability of the least likely word of its answer & 63\% & 74\% & 77\%\\
+\bottomrule
+\end{tabular}
+\caption{Telling the right passage from the closest wrong one.}
+\label{tab:signals}
+\end{table}
+
+The re-reader has $23$ million weights and beats a language model of $1.7$ billion at this. Adding the model's two signals to its score
+gives $89\%$ at best. Nor does a small model know what it knows: asked whether it is certain of an answer, the 360M model
+says yes to all $150$ questions and gets $14$ right, and the 1.7B model says yes to $32$ and gets $15$ right. So the program always
+looks first, and the readers decide.
+
+\subsection{Two readers}
+
+The re-reader learned from what people click on after a search \cite{msmarco}, and it scores the right passage low when the question uses other
+words. To look for a better judge without the held-back questions, Claude put $79$ of the tuning questions in other words, so that they share $26\%$ of their words with their passage and
+not $75\%$. \Cref{tab:readers} compares models on the $20$ passages found. \emph{Cites} is how often the right passage would be cited if the least score
+is set so that, when it is taken out, a wrong one is cited for $1$ question in $10$ (in the first wording).
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lrrcccc@{}}
+\toprule
+& & & \multicolumn{2}{c}{Right one first} & \multicolumn{2}{c}{Cites the right one}\\
+\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Model & Weights & Time & first wording & reworded & first wording & reworded\\
+\midrule
+ms-marco-MiniLM-L6, the re-reader & 23M & 1 & 89\% & 41\% & 58\% & 3\%\\
+ms-marco-MiniLM-L12 & 33M & 2 & 95\% & 43\% & 58\% & 5\%\\
+mxbai-rerank-xsmall & 71M & 5 & 89\% & 51\% & 65\% & 10\%\\
+mxbai-rerank-base & 184M & 19 & 90\% & 58\% & 44\% & 15\%\\
+bge-reranker-base & 278M & 5 & 59\% & 38\% & 6\% & 4\%\\
+gte-reranker-modernbert-base & 150M & 10 & 92\% & 58\% & 72\% & 13\%\\
+minilm-uncased-squad2 & 33M & 2 & 81\% & 47\% & 33\% & 3\%\\
+roberta-base-squad2 & 124M & 5 & 87\% & 57\% & 56\% & 14\%\\
+\textbf{the pair} & 56M & 1.5 & 96\% & 54\% & 78\% & 11\%\\
+\bottomrule
+\end{tabular}
+\caption{Readers on $100$ tuning questions and $79$ of them reworded. For the reworded ones the right passage is among the $20$ for $76\%$, so none could do better.}
+\label{tab:readers}
+\end{table}
+
+A larger re-reader helps, for $5$ to $19$ times the time. Two small models trained for different things do nearly as well. The second of the pair, minilm-uncased-squad2,
+learned from SQuAD~2.0 \cite{squad2} to point at the words that answer a question, or at nothing. Its \emph{margin} \src{\mini}{107} is how much it prefers the best words of the passage to
+nothing. The score of a passage \src{\sto}{148} is
+\[ \mathit{score}(q,p) \;=\; \mathit{reread}(q,p) \;+\; \tfrac14\,\mathit{margin}(q,p), \]
+computed for the re-reader's best five only; reading all $20$ twice changes nothing.
+
+\subsection{Held-back questions}
+
+The least score is $5$ for the pair and was $4$ for the re-reader alone. Every question below is asked twice, with its passage in the store and with it taken out,
+so half of them have no answer there (\cref{tab:held}).
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+& & \multicolumn{3}{c}{Passage in the store} & Taken out: & Of its answers,\\
+\cmidrule(lr){3-5}
+Questions & Readers, least score & right & wrong & nothing & answers anyway & right\\
+\midrule
+Wikipedia (99) & none & 69\% & 31\% & 0\% & 100\% & 36\%\\
+ & one, 4 & 48\% & 13\% & 38\% & 11\% & 67\%\\
+ & two, 5 & 55\% & 16\% & 29\% & 13\% & 66\%\\
+the site, own words (60) & none & 82\% & 18\% & 0\% & 100\% & 46\%\\
+ & one, 4 & 75\% & 5\% & 20\% & 10\% & 89\%\\
+ & two, 5 & 75\% & 7\% & 18\% & 8\% & 89\%\\
+the site, reworded (60) & none & 52\% & 48\% & 0\% & 100\% & 30\%\\
+ & one, 4 & 8\% & 5\% & 87\% & 2\% & 5 of 9\\
+ & two, 5 & 15\% & 7\% & 78\% & 7\% & 11 of 17\\
+\bottomrule
+\end{tabular}
+\caption{Answers of SmolLM2-1.7B. \emph{Right} means that the answer holds an accepted one and so does the cited passage.}
+\label{tab:held}
+\end{table}
+
+\paragraph{What it buys.} Where the store has no answer, the program now says so for $87$ to $93\%$ of the questions, and none of $100$ trivia
+questions got a citation. Two thirds to nine tenths of what it does answer is right, against about a third to a half without a least score. That is a little low, since of $34$ answers counted wrong with one reader, about $8$ are
+right in other words.
+
+\paragraph{What it costs.} Most of the reworded questions are declined although their passage is there. The second reader helps, a little. It cites the right passage more often by $9$ points on all $199$ Wikipedia questions ($95\%$ interval $4$ to $14$) and by
+$7$ points on the reworded ones, which could be chance ($-2$ to $15$).
+
+\paragraph{How the least score was set.} By a rule that uses the tuning questions only: with the right passage taken out, cite no more often than one reader did from $4$. But that rule replaced a
+first one, which gave $4.25$, after the held-back results had been seen. With $4.25$ the reworded questions have $17\%$ right
+and $10\%$ answered anyway.
+
+\paragraph{Smaller models.} With one reader and least score $4$, the 135M model answers $29\%$ of the Wikipedia questions and $47\%$ of those in the site's words. The 1.7B model without
+the store answers $12$ and $7\%$. So here a store is worth more than twelve times the parameters. On the reworded
+questions, most of which are declined, no difference can be told.
+
+\subsection{What did not help}
+
+\paragraph{Rewording the question first.} The 1.7B model wrote each question in other words, guessed a sentence that answers it (as HyDE does \cite{hyde}), and listed words that an answering
+text may have. Each was searched beside the question. On the tuning questions more was found, $85$ to $90\%$ against $76\%$. On the held-back ones nothing changed that can be told from chance.
+
+\paragraph{Reading forty passages, not twenty.} The right one is then among them for $95\%$ of the reworded questions, against $87\%$, but no more of them are cited: what is added scores too low.
+So the readers hold the reworded questions back, not the search.
+
+\paragraph{A little training.} After $15$ minutes on one machine with $8{,}000$ questions the small re-reader was worse on the reworded questions, not better ($28\%$ first against $41\%$). Hours of training, or learning from a larger re-reader's scores, was not tried.
+
+%=============================================================================
+\section{Against reading everything}\label{sec:whole}
+%=============================================================================
+
+$\lambda$-RLM \cite{rlm-paper} splits a document, asks about each piece and joins the answers, with a proved bound on the calls. We gave it, and the plain model, all
+passages of the question's own page, $10{,}000$ characters on average. That is a head start, since the lookup must find the page too. All answer always (\cref{tab:whole}).
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lrrccc@{}}
+\toprule
+On the 60 reworded questions & Tokens read & Calls & 135M & 360M & 1.7B\\
+\midrule
+lookup, no least score, one reader & 200 & 1 & 22\% & 40\% & 52\%\\
+the whole page at once & 2{,}700 & 1 & 7\% & 20\% & 50\%\\
+$\lambda$-RLM's tree, the lookup's short prompt & 3{,}100 & 5.1 & 8\% & 13\% & 27\%\\
+$\lambda$-RLM as it is & 6{,}000--7{,}500 & 2--3 & 0\% & 0\% & 5\% (of 21)\\
+\bottomrule
+\end{tabular}
+\caption{Tokens and calls are those of the language model, for each question.}
+\label{tab:whole}
+\end{table}
+
+Reading everything costs more than a dozen times the tokens and does no better at any size. $\lambda$-RLM's own prompts are written for larger models, and these three
+do not follow them. This says nothing against it for questions about a whole document, such as a count or a summary, which no single passage answers.
+
+%=============================================================================
+\section{What is proved, and what is not}\label{sec:limits}
+%=============================================================================
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.52\linewidth}p{0.42\linewidth}@{}}
+\toprule
+Claim & How it is known\\
+\midrule
+The search returns the best passages by its score & proved (\cref{thm:search,thm:scores})\\
+A quote stands in a passage that was found and scored enough & proved, needed to make a citation (\cref{def:cite})\\
+How often the model is asked & proved (\cref{thm:calls})\\
+The encoders in Lean compute what PyTorch's do & tested, vectors to $5\cdot10^{-16}$, scores to $2\cdot10^{-14}$\\
+Their C loops give Lean's bits & tested\\
+The passage found is the right one; the answer is right & measured (\cref{sec:finding,sec:nothing})\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Limits.}
+\begin{itemize}[nosep]
+\item The site's questions, and the rewordings of the tuning questions, are Claude's and unchecked. Sixty questions leave intervals of
+  ten points and more to either side.
+\item SQuAD's questions were written with the passage in view, which favours search by words, and models may have seen the articles.
+\item One family of language models was tested, with one prompt, and all models here are trained on English.
+\item The passages of the comparison of readers were scored in PyTorch in $16$-bit floats. Lean, run on the reworded questions, puts the same passage first for all $60$.
+\item An answer is read from one passage, and the model cannot ask for a search itself.
+\item A question takes about $7.5$\,s on four cores, nearly all of it the readers' work, and then the language model's time.
+\end{itemize}
+
+%=============================================================================
+\section{Related work}\label{sec:related}
+%=============================================================================
+
+\paragraph{Retrieval.} The pipeline is a standard one: BM25 \cite{bm25}, sentence vectors \cite{sbert}, reciprocal rank fusion \cite{rrf} and a cross-encoder \cite{nogueira}. What differs is
+that the search is specified and proved, and that the parts are small enough for a CPU.
+
+\paragraph{Whether to answer.} Kamath, Jia and Liang \cite{kamath} train a separate model to decide when a question-answering system should abstain, since its own confidence misleads on unfamiliar questions; our readers play that part.
+Joren et al.\ \cite{joren} ask whether a context is sufficient for an answer, and find that models often answer wrongly rather than abstain when it is not. SQuAD~2.0 \cite{squad2} made questions without an answer a part of reading comprehension, and our second reader was trained on it.
+Mallen et al.\ \cite{mallen} retrieve only for facts that are rare enough; our small models judge their own knowledge too badly for a choice of that kind, so the program always looks.
+
+\paragraph{Citations.} Gao et al.\ \cite{alce} have language models write text with citations and measure whether the sources support it. Here the model writes no citation. What
+is guaranteed is less, that the quote is there, and it always holds.
+
+%=============================================================================
+\section*{Tool and computational resource disclosure}
+%=============================================================================
+
+\paragraph{Code and checks.} The code is in the ettuge repository under \texttt{src/main/lean/lmproof-search}, \texttt{ele} and \texttt{lmproof}, with Lean~4.36.0 and no Mathlib, and the
+measuring scripts are under \href{\ghtree python/retrieval-test}{\texttt{src/main/python/retrieval-test}}. A theorem that failed would break the build, and continuous integration builds the packages and runs
+their tests. The measurements are those recorded in the \href{\ghtree lean/lmproof-search}{documentation of the packages} at the pinned commit. They were made on a cloud machine with four cores. No GPU was used.
+
+\paragraph{Generative AI.} Claude Opus~5.6 (Anthropic), used through Claude Code, wrote the code, its tests, the questions about the site, the rewordings and this draft. The author chose the direction (that small
+models may still need a store of knowledge, unlike the largest), and reviews each change before it is merged. What Lean checks is checked; the prose is not. The author takes responsibility for the
+paper's content. In line with arXiv's policy \cite{arxivpolicy} and with Tao's view that credit and responsibility belong to humans \cite{tao26}, the AI system is acknowledged here rather than
+listed as an author.
+
+\begin{thebibliography}{99}\small
+\bibitem{ele-paper} V.~Srinivasan. \emph{Ele: Extensible Lean Effects}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/ele-paper.pdf}
+\bibitem{eleai-paper} V.~Srinivasan. \emph{EleAi: Language Models, Tools, MCP and Speech as Effects in Lean}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/eleai-paper.pdf}
+\bibitem{rlm-paper} V.~Srinivasan. \emph{$\lambda$-RLM in Lean}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/rlm-paper.pdf}
+\bibitem{rag} P.~Lewis et al. Retrieval-augmented generation for knowledge-intensive NLP tasks. NeurIPS, 2020. arXiv:2005.11401.
+\bibitem{mallen} A.~Mallen, A.~Asai, V.~Zhong, R.~Das, D.~Khashabi and H.~Hajishirzi. When not to trust language models: investigating
+  effectiveness of parametric and non-parametric memories. ACL, 2023. arXiv:2212.10511.
+\bibitem{bm25} S.~Robertson and H.~Zaragoza. The probabilistic relevance framework: BM25 and beyond. Foundations and Trends in
+  Information Retrieval 3(4), 2009.
+\bibitem{sbert} N.~Reimers and I.~Gurevych. Sentence-BERT: sentence embeddings using Siamese BERT-networks. EMNLP, 2019. arXiv:1908.10084.
+\bibitem{minilm} W.~Wang et al. MiniLM: deep self-attention distillation for task-agnostic compression of pre-trained
+  transformers. NeurIPS, 2020. arXiv:2002.10957.
+\bibitem{rrf} G.~V.~Cormack, C.~L.~A.~Clarke and S.~B\"uttcher. Reciprocal rank fusion outperforms Condorcet and individual rank
+  learning methods. SIGIR, 2009.
+\bibitem{nogueira} R.~Nogueira and K.~Cho. Passage re-ranking with BERT. arXiv:1901.04085, 2019.
+\bibitem{msmarco} T.~Nguyen et al. MS MARCO: a human generated machine reading comprehension dataset. arXiv:1611.09268, 2016.
+\bibitem{squad} P.~Rajpurkar, J.~Zhang, K.~Lopyrev and P.~Liang. SQuAD: 100{,}000+ questions for machine comprehension of text.
+  EMNLP, 2016. arXiv:1606.05250.
+\bibitem{squad2} P.~Rajpurkar, R.~Jia and P.~Liang. Know what you don't know: unanswerable questions for SQuAD. ACL, 2018. arXiv:1806.03822.
+\bibitem{smollm2} L.~B.~Allal et al. SmolLM2: when smol goes big, data-centric training of a small language model. arXiv:2502.02737, 2025.
+\bibitem{hnsw} Y.~A.~Malkov and D.~A.~Yashunin. Efficient and robust approximate nearest neighbor search using hierarchical navigable
+  small world graphs. arXiv:1603.09320, 2016.
+\bibitem{hyde} L.~Gao, X.~Ma, J.~Lin and J.~Callan. Precise zero-shot dense retrieval without relevance labels. ACL, 2023. arXiv:2212.10496.
+\bibitem{kamath} A.~Kamath, R.~Jia and P.~Liang. Selective question answering under domain shift. ACL, 2020. arXiv:2006.09462.
+\bibitem{joren} H.~Joren et al. Sufficient context: a new lens on retrieval augmented generation systems. ICLR, 2025. arXiv:2411.06037.
+\bibitem{alce} T.~Gao, H.~Yen, J.~Yu and D.~Chen. Enabling large language models to generate text with citations. EMNLP, 2023. arXiv:2305.14627.
+\bibitem{arxivpolicy} arXiv. arXiv policy for authors' use of generative AI language tools, 2023.
+  \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+\bibitem{tao26} T.~Tao. Mathematics in the age of AI. Essay based on a public lecture at ICM 2026, 2026.
+  \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
+\end{thebibliography}
+
+\end{document}

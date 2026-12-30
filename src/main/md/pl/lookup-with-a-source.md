@@ -2,7 +2,7 @@
 
 *Dec 29, 2026 · Vishwas*
 
-> The code is in [`lmproof-search`](https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/lmproof-search), Ele's [`Nearest`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/Ele/Nearest.lean), and EleAi's [`Lookup`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/EleAi/Lookup.lean). The lookup and the exact search are also sections of the [EleAi](eleai-paper.pdf) and [Ele](ele-paper.pdf) papers (PDFs, draft). The numbers are those of these commits. The rule for when nothing fits was updated on Dec 30, when a second reader was added.
+> The paper is [Look It Up, or Say That Nothing Fits](lookup-paper.pdf) (PDF, draft), with the theorems, all the tables and what did not help. The code is in [`lmproof-search`](https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/lmproof-search), Ele's [`Nearest`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/Ele/Nearest.lean), and EleAi's [`Lookup`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/EleAi/Lookup.lean). The lookup and the exact search are also sections of the [EleAi](eleai-paper.pdf) and [Ele](ele-paper.pdf) papers (PDFs, draft). The numbers are those of these commits. The rule for when nothing fits was updated on Dec 30, when a second reader was added.
 
 ## Summary {#summary}
 
