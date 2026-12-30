@@ -25,71 +25,16 @@ The larger projects here each have an interactive map. Open a box to go into its
 
 ## Recent
 
-- **2026-12-30** · [Look It Up, or Say That Nothing Fits, the paper](FP/lookup-paper.pdf) (PDF): retrieval for small language models in Lean, with an exact search and citations that carry their proof · *Small Models in Lean*
-- **2026-12-29** · [Lean and AI Formalization: an anonymous library claims Langlands reciprocity for GLₙ (unconfirmed)](FP/lean-ai-formalization#s24) · *CS & AI*
-- **2026-12-29** · [Small Models in Lean](Essays/small-models), a new thread: [serving a small model](FP/serving-from-lean), [looking things up with a source](FP/lookup-with-a-source) and [`sorry` problems from our own proofs](FP/sorry-problems) · *Small Models in Lean*
-- **2026-12-29** · [Serving a Small Language Model from Lean, the paper](FP/lmproof-kv-paper.pdf) (PDF), and new sections in the papers on [Ele](FP/ele-paper.pdf), [EleAi](FP/eleai-paper.pdf) and [lmproof](FP/lmproof-paper.pdf) (PDFs) · *The Lean Stack*
-- **2026-12-29** · [Two routes to Ramanujan for Maass forms, traced through an anonymous Lean library (unconfirmed)](FP/maass-ramanujan-two-routes) · *CS & AI*
-- **2026-12-27** · [The full BSD conjecture: OpenAI's eight Dec 25 papers, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch23), with [what the Lean covers](FP/lean-ai-formalization#s23) · *Deep Dives*
-- **2026-12-25** · [How the Karate project grew: five streams, from study notes to Uchinaaguchi names](karate/#how-it-grew) · *Karate*
-- **2026-12-25** · [How the Ellara Kannada project grew: five streams, from the first Eke page to the podcasts](Deep-Dives/ellara-kannada/ch1#how-it-grew) · *Deep Dives*
-- **2026-12-25** · [How the Math Deep Dives grew: five streams of questions, played back day by day](Deep-Dives/math/ch1#how-it-grew) · *Deep Dives*
-- **2026-12-25** · [How the Lean stack grew: a map you can play back, and open down to the Lean](Essays/lean-stack#how-it-grew) · *The Lean Stack*
-- **2026-12-24** · [Kannada grammar 1: The borrowed mirror](https://open.spotify.com/episode/2fdduaWV2znISx4MZjTJv3) and [2: Then and not yet](https://open.spotify.com/episode/1Nl1cUILchhXUhto3b4C3u), with the Ellara Kannada [ಎರವಲು ಕನ್ನಡಿ](https://open.spotify.com/episode/7ClanZjbcfxeyqCQAM1Obk) and [ಆಗಿದ್ದು, ಇನ್ನೂ ಆಗದ್ದು](https://open.spotify.com/episode/1ZCADg2nBVlivjJuCloCaQ) (Dec 22): a two-part podcast on why Kannada needs its own grammar, from [Tense, Aspect, Mood](kannaDa/grammar/tense-aspect-mood) and Bhat's Book 14 · *Podcasts*
-- **2026-12-24** · [Lean and AI Formalization: a definitions-first library, BSD checked, a readable abc, and Rocq 9.3.1](FP/lean-ai-formalization#s22) · *CS & AI*
-- **2026-12-23** · [The Ledger: what the Lean stack proves, tests and trusts](FP/lean-ledger) · *The Lean Stack*
-- **2026-12-22** · [The Fourier transform of a typing rule: `append`, checked by frequencies, in Lean](FP/fourier-dependent-types) · *CS & AI*
-- **2026-12-22** · Arithmetic Tensor Geometry in two volumes, broken down by chapter and section: [I. Multilinear algebra and Diophantine approximation](Deep-Dives/textbooks/arithmetic-tensor-geometry-1-multilinear-algebra) and [II. The modular plane](Deep-Dives/textbooks/arithmetic-tensor-geometry-2-modular-plane) · *Deep Dives*
-- **2026-12-22** · [lmproof: a small language-model pipeline in Lean, the paper](FP/lmproof-paper.pdf) (PDF), with [its shared core](FP/lmproof-core.pdf) (PDF) · *The Lean Stack*
-- **2026-12-21** · [One transformer block, three ways: torch, JAX and Triton](FP/transformer-torch-jax-triton) · *The Lean Stack*
-- **2026-12-21** · [BSD, finiteness of Sha and the Tate conjecture: OpenAI's other three Dec 19 papers, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20) · *Deep Dives*
-- **2026-12-20** · [jaxproof: the transformer block traced to StableHLO, the paper](FP/jaxproof-paper.pdf) (PDF) · *The Lean Stack*
-- **2026-12-20** · [EleAi](FP/eleai-paper.pdf) and [EleTts](FP/eletts-paper.pdf), two companion papers to Ele (PDFs) · *The Lean Stack*
-- **2026-12-20** · [RH for elliptic curves and their symmetric powers: OpenAI's Dec 19 paper, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19) · *Deep Dives*
-- **2026-12-20** · [ಅರಿವಿನ ಬಿಡುಕು](https://open.spotify.com/episode/6sj7nI2iGqRURYeT6rpkI6) and [The Kannada knowledge gap](https://open.spotify.com/episode/2ZuTZWS9xJFzwvmax5BGZj): a podcast in Ellara Kannada and English that builds up to the [Kannada Knowledge Gap](kannaDa/dnsbhat/kannada-knowledge-gap-analysis) write-up
-- **2026-12-19** · [ಭಾಸ್ಕರನ 0/0: ನೆನಪಿಟ್ಟ ಸೊನ್ನೆ: Bhāskara's 0/0 in Ellara Kannada](https://open.spotify.com/episode/1a9PZ0zREPHHCqbsuZhDBO) (podcast), and the English episode re-voiced from the panel script · *Read the Verse*
-- **2026-12-19** · [Why the Lean Stack: one language across the layers](FP/lean-stack-why) · *The Lean Stack*
-- **2026-12-19** · [Writing GPU kernels with tileproof](FP/tileproof-use-examples), and [the paper](FP/tileproof-paper.pdf) (PDF) · *The Lean Stack*
-- **2026-12-18** · torchproof put to use: [ProofFormer on libtorch](FP/torchproof-use-proofformer) and [Coursework on libtorch](FP/torchproof-use-coursework) · *The Lean Stack*
-- **2026-12-17** · [ಮಾಧವನ ಸುತ್ತುಪಾಲು (π): Mādhava's Pi in Ellara Kannada](https://open.spotify.com/episode/0834vgK7cRtuU4gA5rY6uY) (podcast) · *Read the Verse*
-- **2026-12-17** · [Arithmetic Tensor Geometry Done Right, updated for version 4](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right) · *Deep Dives*
-- **2026-12-16** · [A Lean model of libtorch, step by step](FP/aten-model-step-by-step) · *The Lean Stack*
-- **2026-12-16** · [ಪಿಂಗಳನ ಸೇರಿಕೆಯರಿಮೆ: Piṅgala in Ellara Kannada](https://open.spotify.com/episode/7zE1xyLcmw5Tn44vJ6Cpwx) (podcast) · *Read the Verse*
-- **2026-12-16** · [torchproof: libtorch from Lean, checked against proofs](FP/torchproof-paper.pdf) (PDF) · *The Lean Stack*
-- **2026-12-16** · [torchproof, step by step](FP/torchproof-step-by-step) · *The Lean Stack*
-- **2026-12-16** · [ProofFormer on tensors, compiled](FP/proofformer-literate/) (literate Lean) · *The Lean Stack*
-- **2026-12-16** · [ಲೀನಿನಲ್ಲಿನ ನಂಬಿಕೆ: In Lean we trust, in Ellara Kannada](https://open.spotify.com/episode/5NmM8BqPiTVMAu7A6R27pZ) (podcast) · *No Magic*
-- **2026-12-16** · [ಅಕ್ಷರ: the Akshara seminar in Ellara Kannada](https://open.spotify.com/episode/7wBneVNXgL9xZst8T6C6Tn) (podcast) · *Scripts and Numerals*
-- **2026-12-16** · [ಸೊನ್ನೆಯ ಗುಟ್ಟು: Sonne in Ellara Kannada](https://open.spotify.com/episode/1xBMqelqBqehT1ag7jltac) (podcast) · *Scripts and Numerals*
-- **2026-12-16** · [Podcast Scripts: the words coined for the Ellara Kannada episodes](kannaDa/wordcoining/podcasts) · *ಸೊಲ್ಲು ಕಟ್ಟುವ ಕೂಟ*
-- **2026-12-15** · [ಅಕ್ಷರ (Akshara): where Kannada's letters come from](https://open.spotify.com/episode/6MxL2IN8DnfxqS4AQPEcaI) (podcast) · *Scripts and Numerals*
-- **2026-12-15** · [Sonne: the case of the missing nothing](https://open.spotify.com/episode/0ITwiDF1krrvmOPP1e2Dcr) (podcast) · *Scripts and Numerals*
-- **2026-12-15** · [The Lean Stack: Effects to Tensors](Essays/lean-stack) · *The Lean Stack*
-- **2026-12-15** · [λ-RLM in Lean, the paper](FP/rlm-paper.pdf) (PDF) · *The Lean Stack*
-- **2026-12-14** · [ProofFormer: Funcformer in Lean, the paper](FP/proofformer-paper.pdf) (PDF) · *The Lean Stack*
-- **2026-12-14** · [Zero Speculation, checked against the stones](kannaDa/eke/zero-speculation-rebuttal) · *Scripts and Numerals*
-- **2026-12-14** · [Other roads to zero: Babylon, Greece, China, and India before the digit](kannaDa/eke/zero-other-origins) · *Scripts and Numerals*
-- **2026-12-14** · [Arithmetic Tensor Geometry Done Right](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right) · *Deep Dives*
-- **2026-12-13** · [Schanuel's conjecture (OpenAI, December 2026)](Deep-Dives/textbooks/openai-schanuel-conjecture) · *Deep Dives*
-- **2026-12-13** · [In Lean we trust](https://open.spotify.com/episode/2RK6ealjXxwpuaVa4Mf4gd) (podcast) · *No Magic*
-- **2026-12-12** · [Euclidean tensor geometry and what depends on it](Deep-Dives/math) · *Deep Dives*
-- **2026-12-12** · [Effects, provably: Ele, an application stack in Lean](FP/ele-effects) · *The Lean Stack*
-- **2026-12-12** · [Podcasts on Piṅgala, Mādhava and Bhāskara](Essays/read-the-verse#podcast) · *Read the Verse*
-- **2026-12-07** · [Read the Verse, almost: a surreal take on Bhāskara's 0/0](FP/bhaskara-read-the-verse) · *Read the Verse*
-- **2026-12-07** · [Bhāskara's 0/0, the paper](FP/bhaskara-paper.pdf) (PDF) · *Read the Verse*
-- **2026-12-06** · [Mādhava's series for π, the paper](FP/madhava-paper.pdf) (PDF) · *Read the Verse*
-- **2026-12-06** · [Piṅgala and Virahāṅka, the paper](FP/pingala-paper.pdf) (PDF) · *Read the Verse*
-- **2026-12-04** · [Kaṭapayādi phrases: do the number-words also mean something?](FP/katapayadi-phrases) · *Read the Verse*
-- **2026-12-04** · [Semantics in Pāṇini and in Indian number encodings](FP/panini-semantics-survey) · *Read the Verse*
-- **2026-12-02** · [Mādhava's verses, read from the *Kriyākramakarī*](FP/madhava-read-the-verse#s3) · *Read the Verse*
-- **2026-12-02** · [Mādhava's sine series, by Stillwell's argument](FP/madhava-read-the-verse#s6b) · *Read the Verse*
-- **2026-12-02** · [Powell's π paradox, explained and proved](FP/madhava-read-the-verse#s5c) · *Read the Verse*
-- **2026-12-02** · [Mādhava's series for π, by Mādhava's route, in Lean](FP/madhava-read-the-verse) · *Read the Verse*
-- **2026-12-01** · [Virahāṅka's mātrā-meru, the so-called Fibonacci numbers](FP/virahanka-matra-meru) · *Read the Verse*
-- **2026-12-01** · [Piṅgala's algorithms, from sūtra to Lean proof](FP/pingala-read-the-verse) · *Read the Verse*
-- **2026-12-01** · [Lean's type theory: a reading outline](FP/lean-type-theory-reading) · *No Magic*
-- **2026-11-30** · [A short primer: the words used in No Magic and MiniLean](FP/lean-primer) · *No Magic*
-- **2026-11-29** · [Validating MiniLean](FP/minilean-validation) · *No Magic*
+{% comment %}
+Each entry is a file of its own in docs/_data/recent, so that two pull requests never edit the same lines.
+Its README says how to add one.
+{% endcomment %}
+{%- assign names = "" | split: "" -%}
+{%- for entry in site.data.recent -%}{%- assign names = names | push: entry[0] -%}{%- endfor -%}
+{%- assign names = names | sort | reverse -%}
+{% for name in names %}
+- **{{ name | slice: 0, 10 }}** · {{ site.data.recent[name].text }}
+{%- endfor %}
 
 ---
 
