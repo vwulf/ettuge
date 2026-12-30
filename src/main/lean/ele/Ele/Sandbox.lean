@@ -377,7 +377,7 @@ theorem read_only (h : Host) (hp : p.files ≠ .write) (a : Ask p) (name : Strin
     cases hw : a.job.mounts.any (·.write)
     · rfl
     · have h2 : a.job.perms.files = .write := by simp [Job.perms, hw]
-      have h3 := a.within.2
+      have h3 := a.within.2.1
       rw [h2] at h3
       generalize p.files = q at h3 hp
       cases q

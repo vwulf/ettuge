@@ -1,5 +1,6 @@
 import Ele
 import EleSandbox.Connects
+import EleCluster.Reader
 
 /-!
 # `ele-cluster`
@@ -8,13 +9,17 @@ import EleSandbox.Connects
 
     ele-cluster tick --deploy NAME [--replicas N] [--surge N] [-- WORD]
     ele-cluster poll --deploy NAME [--replicas N] [--surge N] [-- URL]
+    ele-cluster wiki --deploy NAME [--replicas N] -- ROW stay      reads the dataset wiki
+    ele-cluster news --deploy NAME [--replicas N] -- ROW stay      and this one news
+    ele-cluster store DIR SEED ROW   make a small table of vectors for them to search, and say what is nearest
     ele-cluster keeper NAME     look after NAME, from inside the cluster
     ele-cluster keep NAME       the same from here, until stopped
     ele-cluster status NAME
     ele-cluster remove NAME
-    ele-cluster show IMAGE [--net] -- ARGS…    the pod that an image would run in, and nothing else
+    ele-cluster show IMAGE [--net] [--read DATASET]… -- ARGS…    the pod that an image would run in, and nothing else
 
-`tick` has no network in its row and `poll` has. Any program with
+`tick` has no network in its row and `poll` has. `wiki` and `news` each have one dataset; the file
+that `ELE_PLACES` names says where it is (`Ele.Places`). Any program with
 `Sealed.main` can be deployed as they are. Deploying again under the same name
 is an update: another word, another number.
 
@@ -103,6 +108,17 @@ def status (name : String) : IO Unit := do
     IO.println s!"{name}: {w.replicas} wanted, of revision {w.rev}"
     for p in pods do IO.println s!"  {p.id.name}  {p.rev}  {repr p.phase}"
 
+/-- Print the pod of an image with these permissions. -/
+def showPod (image : String) (p : Perms) : List String → IO UInt32
+  | "--net" :: as => showPod image { p with net := true } as
+  | "--read" :: d :: as => showPod image { p with data := p.data ++ [d] } as
+  | "--" :: args => do
+    let places ← Places.load p.data
+    Places.require p.data (places.cluster.map (·.name)) "on the cluster"
+    IO.println (Sealed.app p "show" image places.cluster args 1 1).pod.compress
+    return 0
+  | _ => do IO.eprintln "ele-cluster show IMAGE [--net] [--read DATASET]… -- ARGS…"; return 2
+
 end EleCluster
 
 open EleCluster Ele.Cluster in
@@ -113,7 +129,9 @@ def main (args : List String) : IO UInt32 := do
   | ["keeper", name] => startKeeper name; return 0
   | ["keep", name] => keepHere name; return 0
   | ["status", name] => status name; return 0
-  | "show" :: image :: "--net" :: "--" :: as => IO.println ({ name := "show", image, net := true, args := as } : App).pod.compress; return 0
-  | "show" :: image :: "--" :: as => IO.println ({ name := "show", image, args := as } : App).pod.compress; return 0
+  | "wiki" :: as => runReader "wiki" as
+  | "news" :: as => runReader "news" as
+  | ["store", dir, seed, row] => makeStore dir seed.toNat! row.toNat!; return 0
+  | "show" :: image :: as => showPod image {} as
   | ["remove", name] => (← Site.fromEnv).remove name; return 0
-  | _ => IO.eprintln "ele-cluster tick|poll --deploy NAME … | keeper NAME | keep NAME | status NAME | remove NAME | show IMAGE [--net] -- ARGS…"; return 2
+  | _ => IO.eprintln "ele-cluster tick|poll|wiki|news --deploy NAME … | store DIR SEED ROW | keeper NAME | keep NAME | status NAME | remove NAME | show IMAGE [--net] [--read DATASET]… -- ARGS…"; return 2

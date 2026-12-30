@@ -16,6 +16,8 @@ import Ele.Random
 import Ele.Log
 import Ele.Retry
 import Ele.Live
+import Ele.Dataset
+import Ele.Places
 import Ele.Perms
 import Ele.Sandbox
 import Ele.Sealed

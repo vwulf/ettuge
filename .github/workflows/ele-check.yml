@@ -287,6 +287,12 @@ jobs:
         run: |
           kind create cluster --name ele --wait 120s
           timeout 480 EleCluster/check-cluster.sh
+
+      - name: Datasets on a cluster
+        # On the same cluster. Two programs share a drive and each reads what its row names. Then what
+        # Kubernetes gives without an error: a folder misspelt, a link, a writable drive inside.
+        run: |
+          timeout 300 EleCluster/check-data.sh
           kind delete cluster --name ele
 
       - name: The same under gVisor
