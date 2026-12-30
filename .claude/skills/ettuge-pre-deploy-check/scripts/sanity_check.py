@@ -151,6 +151,25 @@ if os.path.exists(head_custom):
     elif '<script' in hc:
         warn("head_custom.html: <script> without type=module may block rendering")
 
+# ── 10. The home page's Recent list: one file per entry ───────────────────────
+RECENT = os.path.join(REPO, 'docs/_data/recent')
+names = [n for n in sorted(os.listdir(RECENT)) if n != 'README.md'] if os.path.isdir(RECENT) else []
+bad = []
+for n in names:
+    with open(os.path.join(RECENT, n), encoding='utf-8') as f:
+        if not (re.fullmatch(r'\d{4}-\d\d-\d\d-[a-z0-9-]+\.yml', n)
+                and re.fullmatch(r'text: >-\n  \S[^\n]*\n?', f.read())):
+            bad.append(n)
+if bad:
+    fail(f"docs/_data/recent: {', '.join(bad)} is not as its README says")
+elif names:
+    ok(f"docs/_data/recent: {len(names)} entries, each well formed")
+else:
+    fail("docs/_data/recent: no entries, so the home page's Recent list would be empty")
+with open(os.path.join(REPO, 'docs/index.md'), encoding='utf-8') as f:
+    if re.search(r'^- \*\*\d{4}-\d\d-\d\d\*\*', f.read(), re.M):
+        fail("docs/index.md: a Recent entry is written in the page; put it in docs/_data/recent")
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 print(f"\nettuge pre-deploy sanity check")
 print(f"{'='*50}")
