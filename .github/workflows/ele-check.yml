@@ -293,6 +293,12 @@ jobs:
         # Kubernetes gives without an error: a folder misspelt, a link, a writable drive inside.
         run: |
           timeout 300 EleCluster/check-data.sh
+
+      - name: Services on a cluster
+        # Two programs share a model server and may send nowhere else. Then every way out that
+        # we know of, from a pod with the same rights, and from one with a route but no filter.
+        run: |
+          timeout 300 EleCluster/check-services.sh
           kind delete cluster --name ele
 
       - name: The same under gVisor

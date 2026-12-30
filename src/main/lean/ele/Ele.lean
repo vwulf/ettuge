@@ -18,6 +18,8 @@ import Ele.Retry
 import Ele.Live
 import Ele.Dataset
 import Ele.Places
+import Ele.Service
+import Ele.Gate
 import Ele.Perms
 import Ele.Sandbox
 import Ele.Sealed

@@ -4,25 +4,8 @@
 # Needs a cluster: kind create cluster --name ele
 set -euo pipefail
 cd "$(dirname "$0")/.."
-B=.lake/build/bin/ele-cluster
-C=${ELE_CLUSTER:-ele}
-N=$C-control-plane
-D=$(mktemp -d)
-k() { kubectl --context "kind-$C" -n ele "$@"; }
-fail() { echo "FAIL: $1"; k get pods -o wide || true; exit 1; }
-ok() { echo "ok    $1"; }
-has() { grep -qF -- "$2" <<< "$1" || fail "$3: wanted '$2' in: $1"; ok "$3"; }
-hasnt() { if grep -qF -- "$2" <<< "$1"; then fail "$3: '$2' in: $1"; fi; ok "$3"; }
-# The output of a pod that runs to its end, the pod given as JSON.
-pod() {
-  local p; p=$(k create -f - -o name)
-  for _ in $(seq 120); do case $(k get "$p" -o jsonpath='{.status.phase}') in Succeeded | Failed) break ;; esac; sleep 0.25; done
-  k logs "$p" -c main 2>&1 || k describe "$p"
-  k delete "$p" --wait=false > /dev/null
-}
+. EleCluster/common.sh
 places() { echo "{\"datasets\":{$1}}" > "$D/places.json"; }
-at_() { echo "\"$1\":{\"cluster\":{\"claim\":\"$2\",\"folder\":\"$3\"}}"; }
-export ELE_PLACES=$D/places.json
 
 for a in wiki news; do $B remove $a > /dev/null 2>&1 || true; done
 
@@ -34,14 +17,6 @@ docker exec "$N" sh -c 'umount /ele-shared/nest/inner 2> /dev/null; rm -rf /ele-
 docker cp -q "$D/shared" "$N:/ele-shared"
 docker exec "$N" sh -c 'mkdir -m 777 /ele-shared/nest/inner && mount -t tmpfs -o mode=777 tmpfs /ele-shared/nest/inner && cp /ele-shared/wiki/vectors.ele /ele-shared/nest/'
 k create namespace ele > /dev/null 2>&1 || true
-volume() { # NAME PATH
-  k delete persistentvolumeclaim "$1" --ignore-not-found > /dev/null; k delete persistentvolume "ele-$1" --ignore-not-found > /dev/null
-  k apply -f - > /dev/null <<< "{\"apiVersion\":\"v1\",\"kind\":\"PersistentVolume\",\"metadata\":{\"name\":\"ele-$1\"},\"spec\":{\"capacity\":{\"storage\":\"1Gi\"},
-    \"accessModes\":[\"ReadOnlyMany\"],\"storageClassName\":\"\",\"claimRef\":{\"name\":\"$1\",\"namespace\":\"ele\"},\"hostPath\":{\"path\":\"$2\",\"type\":\"Directory\"}}}"
-  k apply -f - > /dev/null <<< "{\"apiVersion\":\"v1\",\"kind\":\"PersistentVolumeClaim\",\"metadata\":{\"name\":\"$1\"},\"spec\":{\"accessModes\":[\"ReadOnlyMany\"],
-    \"storageClassName\":\"\",\"volumeName\":\"ele-$1\",\"resources\":{\"requests\":{\"storage\":\"1Gi\"}}}}"
-  k wait "persistentvolumeclaim/$1" --for=jsonpath='{.status.phase}'=Bound --timeout=30s > /dev/null || fail "the claim $1 is not bound"
-}
 volume shared /ele-shared
 volume nest /ele-shared/nest
 
@@ -57,7 +32,6 @@ $B wiki --deploy wiki --replicas 2 -- 7 stay; $B news --deploy news -- 7 stay
 $B keep wiki 2> /dev/null & here1=$!
 $B keep news 2> /dev/null & here2=$!
 trap 'kill $here1 $here2 2> /dev/null || true; rm -rf "$D"' EXIT
-serve() { for _ in $(seq 120); do [ "$($B status "$1" | grep -c ready)" = "$2" ] && return; sleep 0.5; done; fail "$1 does not run: $(k logs -l ele.app="$1" -c main)"; }
 serve wiki 2; serve news 1
 for p in $(k get pods -l ele.app=wiki -o name); do
   w=$(k logs "$p" -c main)
@@ -82,7 +56,6 @@ docker exec "$N" test -s /ele-shared/wiki/vectors.ele || fail "the dataset was c
 # The program's own look at what is mounted. First what it says when all is well.
 image=$(k get configmap wiki -o jsonpath='{.data.app}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["image"])')
 wiki_at() { places "$(at_ wiki "$1" "$2")"; $B show "$image" --read wiki -- wiki 7; }
-change() { python3 -c "import json,sys; p=json.load(sys.stdin); s=p['spec']; m=s['containers'][0]['volumeMounts']; exec(sys.argv[1]); print(json.dumps(p))" "$1"; }
 has "$(wiki_at shared wiki | pod)" "wiki: $wiki" "the same pod by itself runs"
 o=$(wiki_at shared wikj | pod); has "$o" "the dataset wiki is empty" "a folder with its name misspelt, which Kubernetes makes, stops it"
 o=$(wiki_at shared link | pod); has "$o" "is there a link in its place?" "so does a link to another dataset"
@@ -99,5 +72,5 @@ has "$o" "/data/plans is there, and the program did not ask for it" "or if there
 kill $here1 $here2; wait $here1 $here2 2> /dev/null || true
 $B remove wiki; $B remove news
 docker exec "$N" sh -c 'umount /ele-shared/nest/inner; rm -rf /ele-shared'
-for c in shared nest; do k delete persistentvolumeclaim $c > /dev/null; k delete persistentvolume "ele-$c" > /dev/null; done
+unvolume shared nest
 echo "all held"

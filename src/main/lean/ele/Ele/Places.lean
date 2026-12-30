@@ -10,16 +10,21 @@ next, so a file says it, named by `ELE_PLACES`:
 ```json
 {"datasets": {
   "wiki": {"here": "/srv/wiki", "cluster": {"claim": "shared", "folder": "wiki"}},
-  "news": {"cluster": {"claim": "news"}}}}
+  "news": {"cluster": {"claim": "news"}}},
+ "services": {
+  "model": {"cluster": {"service": "llama", "port": 8080}}}}
 ```
 
 `here` is a folder of this machine, for a program in a container of its own.
 `cluster` is a Kubernetes volume claim, and a folder in it, or all of it if none
 is given. The claim is made by whoever runs the cluster.
 
+For a `Service` it is a Kubernetes Service and one of its ports. That a program can be held to
+one service on this machine, outside a cluster, is not possible yet.
+
 A name that a program needs and the file lacks stops it from starting. A dataset
 that lies inside another is refused: a program that may read the outer one could read both,
-though its row names one.
+though its row names one. So are two names for one service.
 -/
 
 namespace Ele
@@ -42,11 +47,20 @@ structure Shared where
   folder : String := ""
   deriving Repr, BEq, ToJson, FromJson
 
+/-- A service on a cluster. -/
+structure Served where
+  name    : String
+  /-- The Kubernetes Service. -/
+  service : String
+  port    : Nat
+  deriving Repr, BEq
+
 /-- What the file says. -/
 structure Places where
   /-- Each dataset's name and its folder on this machine. -/
   here    : List (String × String) := []
   cluster : List Shared := []
+  services : List Served := []
   deriving Repr, BEq, Inhabited
 
 namespace Places
@@ -79,9 +93,28 @@ private def folder (what : String) (j : Json) : Except String (List String) := d
   let some segs := Files.Path.normalize s | throw s!"{what} climbs out with '..': {repr s}"
   return segs
 
+private def parseServices (j : Json) : Except String (List Served) := do
+  let mut found : List Served := []
+  for (n, j) in (← (j.getObj?).mapError fun _ => "services should be an object").toList do
+    unless nameOk n do throw s!"not a name for a service: {repr n}"
+    let some j := (← only n ["cluster"] j).lookup "cluster" | throw s!"{n} has no place on a cluster"
+    let l ← only s!"{n}: cluster" ["service", "port"] j
+    let some service := l.lookup "service" | throw s!"{n}: cluster has no service"
+    let service ← string s!"{n}: service" service
+    unless nameOk service do throw s!"{n}: not a name for a service: {repr service}"
+    let some port := (l.lookup "port").bind (·.getNat?.toOption) | throw s!"{n}: cluster has no port"
+    unless 0 < port && port < 65536 do throw s!"{n}: not a port: {port}"
+    if let some o := found.find? fun o => o.service == service && o.port == port then
+      throw s!"{o.name} and {n} are the same service, so who may reach one could reach both"
+    found := found ++ [{ name := n, service, port }]
+  return found
+
 def parse (text : String) : Except String Places := do
-  let top ← only "the file" ["datasets"] (← Json.parse text)
-  let some sets := top.lookup "datasets" | return {}
+  let top ← only "the file" ["datasets", "services"] (← Json.parse text)
+  let services ← match top.lookup "services" with
+    | some j => parseServices j
+    | none => pure []
+  let some sets := top.lookup "datasets" | return { services }
   let sets := (← (sets.getObj?).mapError fun _ => "datasets should be an object").toList
   let mut here := []
   let mut cluster := []
@@ -102,22 +135,22 @@ def parse (text : String) : Except String Places := do
         cluster := cluster ++ [(n, claim, segs)]
   for l in [here, cluster.map fun (n, c, segs) => (n, c :: segs)] do
     if let some (a, b) := overlap l then throw s!"the dataset {b} lies inside {a}, so who may read {a} could read both"
-  return { here := here.map fun (n, segs) => (n, "/" ++ Files.Path.render segs)
+  return { services, here := here.map fun (n, segs) => (n, "/" ++ Files.Path.render segs)
            cluster := cluster.map fun (n, claim, segs) => { name := n, claim, folder := Files.Path.render segs } }
 
-/-- The file that `ELE_PLACES` names. `need` are the datasets it is wanted for. -/
+/-- The file that `ELE_PLACES` names. `need` are the datasets and services it is wanted for. -/
 def load (need : List String) : IO Places := do
   if need.isEmpty then return {}
   let some file := (← IO.getEnv envVar).filter (!·.isEmpty)
-    | throw <| IO.userError s!"this program reads {", ".intercalate need}: name the file that says where that is in {envVar}"
+    | throw <| IO.userError s!"this program needs {", ".intercalate need}: name the file that says where that is in {envVar}"
   match parse (← IO.FS.readFile file) with
   | .ok p => return p
   | .error e => throw <| IO.userError s!"{file}: {e}"
 
 /-- Stop if one of `need` is not in `there`. -/
-def require (need there : List String) (whither : String) : IO Unit := do
+def require (need there : List String) (whither : String) (what : String := "dataset") : IO Unit := do
   if let some n := missing need there then
-    throw <| IO.userError s!"the row names the dataset {n}, and {envVar} does not say where it is {whither}"
+    throw <| IO.userError s!"the row names the {what} {n}, and {envVar} does not say where it is {whither}"
 
 section Examples
 private def says (s : String) : Option Places := (parse s).toOption
@@ -128,6 +161,11 @@ private def one (cluster : String) := says ("{\"datasets\":{\"a\":{\"cluster\":{
 -- The same folder, one inside it, and the whole claim that holds it.
 #guard (one "{\"claim\":\"c\",\"folder\":\"x\"}").isNone && (one "{\"claim\":\"c\",\"folder\":\"x/y\"}").isNone && (one "{\"claim\":\"c\"}").isNone
 #guard (one "{\"claim\":\"c\",\"folder\":\"../y\"}").isNone && (one "{\"claim\":\"c\",\"foldr\":\"y\"}").isNone && (one "{\"folder\":\"y\"}").isNone
+private def served (l : String) := says ("{\"services\":{" ++ l ++ "}}")
+private def at_ (n s : String) (port : String := "80") := s!"\"{n}\":\{\"cluster\":\{\"service\":\"{s}\",\"port\":{port}}}"
+#guard served (at_ "model" "llama" "8080") == some { services := [{ name := "model", service := "llama", port := 8080 }] }
+#guard (served (at_ "a" "s" ++ "," ++ at_ "b" "s" "81")).isSome && (served (at_ "a" "s" ++ "," ++ at_ "b" "s")).isNone
+#guard (served (at_ "a" "s" "0")).isNone && (served (at_ "a" "s" "65536")).isNone && (served (at_ "a" "s t")).isNone && (served "\"a\":{}").isNone
 #guard missing ["wiki", "news"] ["wiki"] == some "news"
 end Examples
 

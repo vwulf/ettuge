@@ -15,8 +15,9 @@ open Ele
 def table : String := "vectors.ele"
 
 /-- The four rows nearest to row `row`, from the table where it lies. -/
-def search (d : String) (row : Nat) : Pending [Async, Dataset d, Console] (Except RandomAccess.Error (List Nearest.Hit)) :=
-  let rest := [Abort RandomAccess.Error, Async, Dataset d, Console]
+def search {es a b : List Sig} (d : String) [Remove Async es a] [Remove (Dataset d) es b] (row : Nat) :
+    Pending es (Except RandomAccess.Error (List Nearest.Hit)) :=
+  let rest := Abort RandomAccess.Error :: es
   let find : Pending (RandomAccess :: rest) (List Nearest.Hit) := do
     let l ← Vectors.Layout.read
     if row < l.count then

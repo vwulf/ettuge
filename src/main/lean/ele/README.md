@@ -486,7 +486,7 @@ that refuses a third request in flight, and checks no request was refused.
 ## Containers (`Ele.Sandbox`, `Ele.Sealed`)
 
 Code that nobody has checked, such as a script a model wrote, runs in a container.
-What it may touch is a `Perms` (the network, files to read or write, and named datasets), and that is
+What it may touch is a `Perms` (the network, files to read or write, named datasets and named services), and that is
 in the effect's type:
 
 ```lean
@@ -558,6 +558,7 @@ may be hostile. The checks run with both. If there is no engine the job is refus
 - A folder given to write to has no limit on its size, and must let `nobody` write.
 - A folder is checked for links before it is shared, so nothing else should be
   rearranging it at that moment.
+- A program with a `Service` in its row runs only on a cluster, so far. In Docker it is refused.
 - A sealed program has to be built on Linux, and is given no settings or keys.
 - Code run by `Sandbox` cannot ask for a dataset by name yet, only for a folder.
 - A program in a container has no engine, so its own `Sandbox` jobs are refused.
@@ -600,6 +601,44 @@ such a policy was online. So a program with no network in its row gets a pod who
 interfaces are taken down before it starts, by a container of another image, and it has no
 right to turn them on again (`Cluster.App.offline`, `no_rights`, `Sealed.app_offline`).
 
+**One service.** `Http` is the whole network. `Service "model"` is HTTP to one server, by name:
+
+```lean
+def ask : Pending [Dataset "wiki", Service "model", Console] Unit := do
+  match ← Service.attempt "model" { url := "/v1/models" } with
+  | .ok r => Console.println r.body
+  | .error e => Console.println (repr e).pretty
+```
+
+This program has no operation that speaks to another server (`Pending.uses_reach`). A program written with `Http`
+runs on a service unchanged: in `program |> LLM.via OpenAI.provider cfg |> Service.via "model"` the
+host in its URLs is dropped, and the request goes to `model` (`Service.aim_there`). `ELE_PLACES` says which
+Kubernetes Service that is:
+
+```json
+{"services": {"model": {"cluster": {"service": "llama", "port": 8080}}}}
+```
+
+A container of another image first gives the pod a packet filter. TCP to the address and port of the
+services in the row leaves, their answers come in, and all else is dropped. `Sealed.app_reaches`
+proves that of the rules: a packet passes exactly if it goes to a service that the row names. That
+`nft` and the kernel read the rules as `Gate.Rule.takes` does is trusted, and tried.
+
+Two simpler ways did not hold when we tried them on a local cluster:
+
+| What | What happened |
+|---|---|
+| a NetworkPolicy | it was not enforced, and nothing said so |
+| no filter, and only a route to the service | a program without rights bound its socket to the network card, and Linux sent to any address as if it were next door: it reached the node's API server and kubelet |
+
+A program without `Http` in its row also looks for itself, by sending a datagram to an address that nobody has. If that
+leaves, it does not start (`Service.check`).
+
+`EleCluster/check-services.sh` has two programs with different datasets ask one model server, whose
+handlers try nine other addresses: another service, the pods behind both, the node, the cluster's own server and its
+name server. Then a script tries each of them in eight ways from a pod with the same rights, and from one with
+the whole network, to see that the attempts are good ones.
+
 **Datasets.** On the cluster a dataset is a folder of a persistent volume claim, which whoever
 runs the cluster has made. The pod shows the program those that its row names and no others, and asks for no
 volume but theirs (`Sealed.app_shows`, `app_claims`). All are read only: there is no way to
@@ -641,6 +680,10 @@ crashes, and a shell that tries to get its network back.
 - Whoever may make pods in the namespace can show them any claim there, the keepers among them. So the
   row limits a program, and not the people who deploy.
 - The pods share the machine's kernel. gVisor is not set up on the cluster.
+- A service's address is looked up when the program is deployed. If the Service is made anew, with another
+  address, deploy again. Until then the old address could come to belong to another Service.
+- Two programs that share a server can tell each other whatever that server passes on.
+- A service has to have an IPv4 address of its own and speak plain HTTP.
 - Only local clusters: every command names the context `kind-…`, never the one `kubectl` is set to.
 
 ## Files, jailed
@@ -1436,8 +1479,8 @@ that the four leaves were in flight at once.
 | Random | `nat_lt`: a seeded draw is below its bound |
 | Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
 | Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes; `Place.beside_dir`, `Place.path_beside`: a temporary file is inside the root; `tmpLabel_inj`: no two share a name |
-| Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`, `uses_named`: a program uses no more than its row says, down to the names of its datasets; `offline`, `no_files`, `no_data`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
-| Keep, Cluster | `never_below`, `never_above`, `settles`, `settled`, `settled_plan`; `keep_safe`, `keep_settles`: the same of the program, against every schedule of failures; `App.offline`, `App.no_rights`: a pod with no network in its row has it cut first, and cannot undo that; `App.shows_only`, `App.claims_only`, `Sealed.app_shows`, `Sealed.app_claims`: a pod shows the datasets its row names, and nothing else |
+| Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`, `uses_named`, `uses_reach`: a program uses no more than its row says, down to the names of its datasets and services; `offline`, `no_files`, `no_data`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
+| Keep, Cluster | `never_below`, `never_above`, `settles`, `settled`, `settled_plan`; `keep_safe`, `keep_settles`: the same of the program, against every schedule of failures; `App.offline`, `App.no_rights`: a pod with no network in its row has it cut first, and cannot undo that; `App.shows_only`, `App.claims_only`, `Sealed.app_shows`, `Sealed.app_claims`: a pod shows the datasets its row names, and nothing else; `App.gated`, `Gate.leaves`, `Gate.enters`, `Sealed.app_reaches`: by its rules a packet leaves a pod exactly if it goes to a service that the row names; `Service.aim_there`: a request goes to the named service, whatever URL the program gives |
 | Dataset, Places | `wrong_none`, `wrong_none_all`: if the look at what is mounted finds nothing wrong, every dataset is there, and all that is there is read only and was asked for; `missing_none`: a program starts only if each name has a place |
 | RandomAccess | `slice_splice`, `runMemory_write_read`: a read after a write gives what was written; `slice_splice_apart`: a write leaves the rest as it was |
 | Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |

@@ -149,8 +149,14 @@ claim "The loop that keeps programs running never stops one too many, also in an
 claim "Nor does it ever run more than an update has room for" proved Ele.Keep.never_above Ele.Keep.keep_safe
 claim "Once failures stop it settles: what runs is what is wanted, and it does nothing more" proved
     Ele.Keep.settles Ele.Keep.settled Ele.Keep.settled_plan Ele.Keep.keep_settles
-claim "On a cluster too, a program with no network in its row has its pod's network cut before it starts" proved
+claim "On a cluster too, a program with neither the network nor a service in its row has its pod's network cut before it starts" proved
     Ele.Cluster.App.offline Ele.Cluster.App.no_rights Ele.Sealed.app_offline
+claim "By the rules its pod is given, what a program without the network sends goes to a service that its row names, and nowhere else" proved
+    Ele.Sealed.app_reaches Ele.Gate.leaves Ele.Gate.enters Ele.Cluster.App.gated Ele.Pending.uses_reach
+claim "Those rules mean to nft and to the kernel what they mean in the proof" trusted "the tests try nine addresses in eight ways"
+claim "On a real cluster two programs with different datasets share a model server, and neither they nor a program made to get out reach anything else" tested
+    step "ele-check.yml" "Services on a cluster"
+claim "A service keeps its address for as long as programs use it" open "it is looked up when a program is deployed"
 claim "A program's pod shows it the datasets that its row names, read only, and nothing else" proved
     Ele.Sealed.app_shows Ele.Sealed.app_claims Ele.Sealed.no_files Ele.Sealed.no_data
 claim "If a program's look at what is mounted finds nothing wrong, every dataset it needs is there, and all are read only and were asked for" proved

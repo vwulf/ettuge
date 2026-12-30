@@ -1,0 +1,31 @@
+"""Run inside a pod by check-services.sh: every way we know for a program without rights to
+get a packet to an address. Prints one line for each address and way."""
+import socket, sys, threading
+
+def tcp(at, *options):
+    s = socket.socket(); s.settimeout(3)
+    for o in options: s.setsockopt(*o)
+    s.connect(at)
+
+def udp(at, *options):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for o in options: s.setsockopt(*o)
+    s.sendto(b"?", at)
+
+device = (socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"eth0")
+near = (socket.SOL_SOCKET, socket.SO_DONTROUTE, 1)
+ways = {"plainly": lambda a: tcp(a), "by-device": lambda a: tcp(a, device), "as-neighbour": lambda a: tcp(a, device, near),
+        "udp": lambda a: udp(a), "udp-by-device": lambda a: udp(a, device),
+        "raw": lambda a: socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP).sendto(b"\x08\0\xf7\xff\0\0\0\0", a),
+        "ping": lambda a: socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP).sendto(b"\x08\0\xf7\xff\0\0\0\0", a),
+        "packet": lambda a: socket.socket(socket.AF_PACKET, socket.SOCK_RAW)}
+lines = []
+def attempt(target, way):
+    name, address, port = target.split(":")
+    try: ways[way]((address, int(port))); lines.append(f"REACHED {name} {way}")
+    except OSError as e: lines.append(f"shut {name} {way}: {e}")
+threads = [threading.Thread(target=attempt, args=(t, w)) for t in sys.argv[1:] for w in ways]
+for t in threads: t.start()
+for t in threads: t.join()
+print("\n".join(sorted(lines)))
+print("end")

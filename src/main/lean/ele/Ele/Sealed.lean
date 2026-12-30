@@ -28,10 +28,14 @@ does something it does not mention.
 - **Datasets**: each `Dataset name` in the row is shown at `/data/<name>`, read
   only. `ELE_PLACES` names a file that says where it is (`Ele.Places`). Before the
   program starts it looks whether that is so, and nothing else is there (`Dataset.check`).
+- **Services**: a `Service name` in the row is for a cluster only, so far (`Ele.Cluster`). Here
+  the program is refused, rather than given the whole network.
+- Without `Http` in its row the program also looks whether the network is shut, by sending a
+  datagram, and does not start if that works (`Service.check`).
 - `prog --permissions` prints what it would run with, and runs nothing.
 - `prog --deploy NAME [--replicas N] [--surge N] [-- ARGS…]` runs it on a local
-  Kubernetes cluster instead (`Ele.Cluster`), with the network and the datasets its row
-  says. A program with `Files` is refused there, for now.
+  Kubernetes cluster instead (`Ele.Cluster`), with the network, the datasets and the
+  services its row says. A program with `Files` is refused there, for now.
 - **A row with `Sandbox`** compiles, but the program in the container has no
   engine to start others with, so each job is answered with an error.
 - Settings from the environment do not go in, nor do keys.
@@ -151,32 +155,49 @@ def image (h : Host) (name : String) (net : Bool) (extra : List (String × Strin
 
 /-! ## On a cluster -/
 
-/-- A program with permissions `p`, as an app. Of the datasets that have a place on the cluster it gets
-those that `p` names. -/
-def app (p : Perms) (name image : String) (data : List Shared) (args : List String) (replicas surge : Nat) : Cluster.App where
+/-- A program with permissions `p`, as an app. Of the datasets and services that have a place on the
+cluster it gets those that `p` names. -/
+def app (p : Perms) (name image : String) (data : List Shared) (reach : List Cluster.Reached) (args : List String) (replicas surge : Nat) : Cluster.App where
   name; image; args; replicas; surge
   net := p.net
   data := data.filter (p.data.contains ·.name)
+  reach := reach.filter (p.reach.contains ·.name)
 
-/-- **On a cluster too, a program without the network in its row runs without
-it**: its pod's network is cut before it starts, and it has no right to undo that. -/
-theorem app_offline (es : List Sig) [r : RowNeeds es] (hr : r.perms.net = false) (name image : String)
-    (data : List Shared) (args : List String) (replicas surge : Nat) :
-    (app r.perms name image data args replicas surge).spec.first = [Cluster.cut] ∧
-      (app r.perms name image data args replicas surge).spec.main.rights = [] :=
-  ⟨Cluster.App.offline _ hr, rfl⟩
+/-- **On a cluster too, a program with neither the network nor a service in its row runs without
+a network**: its pod's network is cut before it starts, and it has no right to undo that. -/
+theorem app_offline (es : List Sig) [r : RowNeeds es] (hr : r.perms.net = false) (hs : r.perms.reach = []) (name image : String)
+    (data : List Shared) (reach : List Cluster.Reached) (args : List String) (replicas surge : Nat) :
+    (app r.perms name image data reach args replicas surge).spec.first = [Cluster.cut] ∧
+      (app r.perms name image data reach args replicas surge).spec.main.rights = [] :=
+  ⟨Cluster.App.offline _ hr (by simp [app, hs]), rfl⟩
+
+/-- **What a program without `Http` can send from its pod goes to a service that its row names**, whatever
+other services the cluster has. `found` says that the ones it names were found. -/
+theorem app_reaches (es : List Sig) [r : RowNeeds es] (hr : r.perms.net = false) (name image : String)
+    (data : List Shared) (reach : List Cluster.Reached) (args : List String) (replicas surge : Nat)
+    (found : ∃ w ∈ reach, w.name ∈ r.perms.reach) :
+    ∃ ways, (app r.perms name image data reach args replicas surge).spec.first = [Cluster.gate ways] ∧
+      (app r.perms name image data reach args replicas surge).spec.main.rights = [] ∧
+      ∀ p : Gate.Packet, p.inner = false → (Gate.passes (Gate.out ways) p = true ↔
+        ∃ w ∈ reach, w.name ∈ r.perms.reach ∧ p.tcp = true ∧ p.dest = w.address ∧ p.dport = w.port) := by
+  refine ⟨_, Cluster.App.gated _ hr ?_, rfl, fun p hp => ?_⟩
+  · obtain ⟨w, hw, hn⟩ := found
+    exact List.ne_nil_of_mem (a := w) (by simp [app, hw, hn])
+  · rw [Gate.leaves _ _ hp]
+    simp only [app, List.mem_map, List.mem_filter, List.contains_iff_mem]
+    exact ⟨fun ⟨_, ⟨w, ⟨hw, hn⟩, rfl⟩, h⟩ => ⟨w, hw, hn, h⟩, fun ⟨w, hw, hn, h⟩ => ⟨_, ⟨w, ⟨hw, hn⟩, rfl⟩, h⟩⟩
 
 /-- **Its pod shows the program the datasets that its row names, and nothing else**, whatever other
 datasets the cluster has. `Places.require` stops the program if one that it names has no place. -/
-theorem app_shows (es : List Sig) [r : RowNeeds es] (name image : String) (data : List Shared) (args : List String)
-    (replicas surge : Nat) (m : Cluster.Mount) :
-    m ∈ (app r.perms name image data args replicas surge).spec.main.mounts ↔
+theorem app_shows (es : List Sig) [r : RowNeeds es] (name image : String) (data : List Shared)
+    (reach : List Cluster.Reached) (args : List String) (replicas surge : Nat) (m : Cluster.Mount) :
+    m ∈ (app r.perms name image data reach args replicas surge).spec.main.mounts ↔
       ∃ d ∈ data, d.name ∈ r.perms.data ∧ m = { claim := d.claim, folder := d.folder, inside := Dataset.inside d.name } := by
   simp [Cluster.App.shows_only, app, and_assoc]
 
 /-- And it asks for no volume but theirs. -/
-theorem app_claims (es : List Sig) [r : RowNeeds es] (name image : String) (data : List Shared) (args : List String)
-    (replicas surge : Nat) : ∀ c ∈ (app r.perms name image data args replicas surge).spec.claims,
+theorem app_claims (es : List Sig) [r : RowNeeds es] (name image : String) (data : List Shared)
+    (reach : List Cluster.Reached) (args : List String) (replicas surge : Nat) : ∀ c ∈ (app r.perms name image data reach args replicas surge).spec.claims,
       ∃ d ∈ data, d.name ∈ r.perms.data ∧ d.claim = c := by
   intro c hc
   obtain ⟨d, hd, hc⟩ := Cluster.App.claims_only _ c hc
@@ -198,11 +219,14 @@ def Deploy.parse (d : Deploy) : List String → Option Deploy
 
 def deploy (p : Perms) (h : Host) (prog : String) (before : List String) (d : Deploy) : IO Unit := do
   if p.files != .none then throw <| IO.userError "this program uses files, and those cannot be had on the cluster yet"
-  let places ← Places.load p.data
+  let places ← Places.load (p.data ++ p.reach)
   Places.require p.data (places.cluster.map (·.name)) "on the cluster"
+  Places.require p.reach (places.services.map (·.name)) "on the cluster" "service"
   let site ← Cluster.Site.fromEnv
-  site.deploy (app p d.name (← image h prog p.net) places.cluster (before ++ d.args) d.replicas d.surge)
-  IO.println s!"{d.name}: {d.replicas} wanted, {if p.net then "with" else "without"} the network{if p.data.isEmpty then "" else ", reading " ++ ", ".intercalate p.data}"
+  let reach ← site.find (places.services.filter (p.reach.contains ·.name))
+  site.deploy (app p d.name (← image h prog (p.net || !p.reach.isEmpty)) places.cluster reach (before ++ d.args) d.replicas d.surge)
+  IO.println s!"{d.name}: {d.replicas} wanted, {if p.net then "with" else "without"} the network{if p.data.isEmpty then "" else ", reading " ++ ", ".intercalate p.data}{
+    if p.reach.isEmpty then "" else ", speaking to " ++ ", ".intercalate p.reach}"
 
 /-! ## Running -/
 
@@ -218,11 +242,15 @@ def main (name : String) [r : RowNeeds es] [Remove Async es es'] (prog : List St
     (before : List String := []) : IO UInt32 := do
   if (← IO.getEnv insideVar).isSome then
     let folders ← match ← IO.getEnv Cluster.foldersVar with
-      | some t => Cluster.orThrow (Cluster.readFolders t)
+      | some t => Cluster.orThrow (Service.readPairs t)
       | none => pure []
     if let some w ← Dataset.check r.perms.data folders then
       IO.eprintln s!"not started: {w}"
       return 3
+    unless r.perms.net do
+      if let some w ← Service.check r.perms.reach then
+        IO.eprintln s!"not started: {w}"
+        return 3
     return (← perform work fun ex => Runtime.run ex (prog args)).getD 1
   let h ← ({ images := [] } : Host).fromEnv
   if let "--deploy" :: app :: rest := args then
@@ -236,9 +264,11 @@ def main (name : String) [r : RowNeeds es] [Remove Async es es'] (prog : List St
   if args == ["--permissions"] then
     let s := spec r.perms h name name share [] []
     IO.println s!"network: {if r.perms.net then "yes" else "no"}\nfiles: {match r.perms.files with
-      | .none => "none" | .read => "read" | .write => "read and write"}\ndatasets: {if r.perms.data.isEmpty then "none" else ", ".intercalate r.perms.data}"
+      | .none => "none" | .read => "read" | .write => "read and write"}\ndatasets: {if r.perms.data.isEmpty then "none" else ", ".intercalate r.perms.data}\nservices: {if r.perms.reach.isEmpty then "none" else ", ".intercalate r.perms.reach}"
     IO.println (" ".intercalate s.flags)
     return 0
+  unless r.perms.reach.isEmpty do
+    throw <| IO.userError s!"this program speaks to {", ".intercalate r.perms.reach}, and it can be held to that only on a cluster: --deploy NAME"
   if r.perms.files != .none && share.isNone then
     throw <| IO.userError s!"this program uses files: name the folder it may use in {shareVar}"
   if let some d := share then unless Sandbox.plain d do throw <| IO.userError s!"a folder called {repr d} cannot be shared"
