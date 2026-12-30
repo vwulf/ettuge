@@ -34,6 +34,7 @@ def papers : List (String × String) :=
    ("lmproof-core", "The Shared Core of lmproof"),
    ("lmproof-paper", "The Models of lmproof"),
    ("lmproof-kv-paper", "Serving a Small Language Model from Lean"),
+   ("lookup-paper", "Look It Up, or Say That Nothing Fits"),
    ("proofformer-paper", "ProofFormer"),
    ("torchproof-paper", "torchproof"),
    ("torchproof-proofs", "torchproof, the proofs"),

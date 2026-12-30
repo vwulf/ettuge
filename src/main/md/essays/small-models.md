@@ -11,16 +11,15 @@ One habit runs through all three pieces. Each claim is sorted into *proved* or *
 ## Read in this order
 
 1. [**Serving a Small Model from Lean**](../FP/serving-from-lean): a cache on disk, long prompts read in pieces, guessing ahead, and one memory shared by many requests. Each is proved to change no token, then timed. The paper is [Serving a Small Language Model from Lean](../FP/lmproof-kv-paper.pdf) (PDF, draft).
-2. [**Look It Up, or Say Nothing Fits**](../FP/lookup-with-a-source): handed the right passage, a 1.7B model goes from answering 5 to 12% of questions to 77 to 87%. How to find that passage, and how to answer with a source or not at all.
+2. [**Look It Up, or Say Nothing Fits**](../FP/lookup-with-a-source): handed the right passage, a 1.7B model goes from answering 5 to 12% of questions to 77 to 87%. How to find that passage, and how to answer with a source or not at all. The paper is [Look It Up, or Say That Nothing Fits](../FP/lookup-paper.pdf) (PDF, draft).
 3. [**Holes: `sorry` Problems from Our Own Proofs**](../FP/sorry-problems): 6,571 problems cut from the stack's own theorems, a judge that a wrong proof cannot pass, and how eleven open models score before any training.
 
 ## Papers
 
 - [Serving a Small Language Model from Lean](../FP/lmproof-kv-paper.pdf) (PDF, draft): the serving work in full, each theorem linked to its line of Lean.
+- [Look It Up, or Say That Nothing Fits](../FP/lookup-paper.pdf) (PDF, draft): the lookup in full, with what is proved about it, every table, and what did not help.
 - [The Models of lmproof](../FP/lmproof-paper.pdf) (PDF, draft): the decoder underneath, and the eleven other architectures. Sections on LastKV, which keeps one layer's cache for the past, and on decoding from the compressed cache of latent attention are new.
 - [Ele](../FP/ele-paper.pdf) and [EleAi](../FP/eleai-paper.pdf) (PDFs, draft): what this work needed from the effect system, such as files read at a position, the batching loop, exact search and containers, and the lookup that cannot cite without a proof.
-
-Retrieval has no paper of its own yet, since that work is still moving.
 
 ## What is next
 

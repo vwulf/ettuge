@@ -249,6 +249,7 @@ jobs:
           cp src/main/md/pl/lmproof-paper.pdf docs/FP/
           cp src/main/md/pl/lmproof-core.pdf docs/FP/
           cp src/main/md/pl/lmproof-kv-paper.pdf docs/FP/
+          cp src/main/md/pl/lookup-paper.pdf docs/FP/
           cp src/main/md/pl/serving-from-lean.md docs/FP/
           cp src/main/md/pl/chunked-prefill.svg src/main/md/pl/split-or-chunks.svg docs/FP/
           cp src/main/md/pl/lookup-with-a-source.md docs/FP/
