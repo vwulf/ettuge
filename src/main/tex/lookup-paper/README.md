@@ -14,4 +14,4 @@ cp lookup-paper.pdf ../../md/pl/lookup-paper.pdf
 
 ## Links
 
-`\ghroot` pins the Lean links to commit `1ec5cab`. After the Lean changes, repin and recheck the line numbers. The numbered results are listed in [`EleLedger.lean`](../../lean/ele/EleLedger.lean), so renumbering them means changing them there.
+`\ghroot` pins the Lean links to commit `1ec5cab`, and `\ghmillion` the section on a million passages to a later one. After the Lean changes, repin and recheck the line numbers. The numbered results are listed in [`EleLedger.lean`](../../lean/ele/EleLedger.lean), so renumbering them means changing them there.

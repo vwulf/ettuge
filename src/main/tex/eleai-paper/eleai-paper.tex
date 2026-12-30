@@ -566,6 +566,10 @@ they add scores too low to be cited. The least score $5$ was set on the tuning q
 held-back results had been seen. The site's questions were written by Claude and have not been checked by a person. The measurements are those of
 commit \texttt{1ec5cab}.
 
+\paragraph{Among a million passages.} The same questions were asked again among $972{,}535$ passages, nearly all of Wikipedia. Against both collections in one store, the 1.7B model's right answers go from $56$ to $52\%$ on Wikipedia and from $77$ to $73\%$ on the site,
+and stay at $15\%$ on the reworded questions. Saying nothing gets harder: with their own passage taken out, $43\%$ of the Wikipedia questions are answered and not $13\%$, half of them rightly, from another passage. The least score of $5$ was kept,
+though the rule that chose it asks for $8$ in the large collection (recorded at commit \texttt{ac177c5}).
+
 %=============================================================================
 \section{The programs}\label{sec:programs}
 %=============================================================================

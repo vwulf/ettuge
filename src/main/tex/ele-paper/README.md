@@ -17,4 +17,4 @@ Needs a TeX Live with `mathpartir`, `stmaryrd`, `cleveref` and `hyperref`. CI do
 
 ## Links
 
-The source links (`\ele{Module}{line}`, `\med{Module}{line}`, `\cfile{line}`) are pinned to one commit, in the `\gh` macro. The sections on storage and batching (`\elv`), exact search (`\eln`) and containers (`\els`) are pinned to later commits, each in its own macro. After the Lean changes, update the commit and check the line numbers. Ele has no literate (Verso) pages yet, so there are no `\lean` links.
+The source links (`\ele{Module}{line}`, `\med{Module}{line}`, `\cfile{line}`) are pinned to one commit, in the `\gh` macro. The sections on storage and batching (`\elv`), exact search (`\eln`, and `\eld` for the searches on the disk) and containers (`\els`) are pinned to later commits, each in its own macro. After the Lean changes, update the commit and check the line numbers. Ele has no literate (Verso) pages yet, so there are no `\lean` links.
