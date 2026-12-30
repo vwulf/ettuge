@@ -29,6 +29,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 .road{color:#111;text-align:left;display:grid;grid-template-columns:200px minmax(0,1fr) 150px;gap:14px;align-items:center;min-height:62px;padding:8px 16px;background:#fff;border:0;border-left:6px solid transparent}.road:hover{background:#f6f4f0}.road[aria-pressed=true]{border-left-color:#2f4a9e;background:#dfe5f5}.road strong{display:block;font-size:19px;line-height:1.2}.road small{font-size:15px;color:#5d5850}.track{position:relative;height:16px;background:#d8d3cb}.track span{position:absolute;top:0;bottom:0}
 .map{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 44px}.map svg{position:absolute;inset:0;width:100%;height:100%}.map .box{transition:opacity .3s;gap:3px}.map .box .tag{margin-top:auto}.map .box[data-in=no]{opacity:0;visibility:hidden}.map .box strong{font-size:18px}
 .blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0;flex:1;align-content:stretch}.blocks span{display:flex;align-items:center;min-height:30px;box-sizing:border-box;padding:2px 9px;border:1.5px solid #857f75;border-radius:4px;background:#fff;font-size:14px;line-height:1.2;font-weight:600;transition:opacity .3s}.blocks span[data-in=no]{opacity:0;visibility:hidden}
+.inside{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px;margin-bottom:12px}.inside .box .tag{margin-top:auto;padding-top:4px}
 .box[data-s=proved]{border:3px solid #1d5b57;background:#e0ecea}.box[data-s=proved]:hover{background:#d3e4e1}
 .share{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 30px}.share li{position:relative;margin-right:0;border:1.5px solid #111;border-radius:6px;padding:8px 12px;font-weight:600}.share li:not(:last-child)::after{content:"→";position:absolute;right:-25px;font-weight:400}
 .part{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 12px;background:#f1eee8;border-radius:3px}
@@ -79,7 +80,7 @@ body{color:#111;font:16px/1.5 'Schibsted Grotesk',system-ui,sans-serif;box-sizin
 <main style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
 <section style="background: #fff; border: 3px solid {{ bx.ink }}; border-radius: 6px; padding: 14px 18px"><h2 style="margin: 0 0 4px; font-size: 19px">What it promises</h2><p style="margin: 0 0 8px; color: #5d5850; text-wrap: pretty">This is all the boxes around it need to know.</p>
 <sc-for list="{{ bx.p }}" as="f"><div style="border-top: 1px solid #cfcac2; padding: 9px 0; display: flex; gap: 14px; align-items: baseline; justify-content: space-between"><span style="min-width: 0; text-wrap: pretty">{{ f.t }}</span><strong style="color: {{ f.ink }}; white-space: nowrap">{{ f.s }}</strong></div></sc-for><sc-if value="{{ isStack }}"><p style="margin: 6px 0 0; font-size: 15px"><a href="../FP/lean-ledger" target="_top">The proof or test behind each claim</a></p></sc-if></section>
-<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0 0 10px; font-size: 19px">What is inside</h2><sc-for list="{{ bx.parts }}" as="k"><div style="border-top: 1px solid #cfcac2; padding: 8px 0; display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 2px 12px"><strong>{{ k.n }}</strong><span style="text-wrap: pretty">{{ k.t }}</span></div></sc-for><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ bx.i }}" as="k"><sc-if value="{{ k.go }}"><button class="btn" onClick="{{ k.go }}" style="border-color: #2f4a9e; color: #2f4a9e">{{ k.n }} →</button></sc-if><sc-if value="{{ k.flat }}"><span class="part">{{ k.n }}</span></sc-if></sc-for></div><sc-if value="{{ bx.more }}"><p style="margin: 12px 0 0"><a href="{{ bx.more }}" target="_top">Read about it</a></p></sc-if></section>
+<section style="order: {{ bx.order }}; background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0 0 10px; font-size: 19px">What is inside</h2><sc-if value="{{ bx.big }}"><div class="inside"><sc-for list="{{ bx.parts }}" as="k"><button class="box" data-s="{{ k.skin }}" onClick="{{ k.go }}"><strong>{{ k.n }}</strong><small>{{ k.t }}</small><span class="tag" style="color: {{ k.ink }}">{{ k.stage }} →</span></button></sc-for></div></sc-if><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ bx.i }}" as="k"><sc-if value="{{ k.go }}"><button class="btn" onClick="{{ k.go }}" style="border-color: #2f4a9e; color: #2f4a9e">{{ k.n }} →</button></sc-if><sc-if value="{{ k.flat }}"><span class="part">{{ k.n }}</span></sc-if></sc-for></div><sc-if value="{{ bx.more }}"><p style="margin: 12px 0 0"><a href="{{ bx.more }}" target="_top">Read about it</a></p></sc-if></section>
 </main>
 <section style="flex: 1 1 340px; min-width: 0; background: #fff; border-top: 3px solid #2f4a9e; padding: 14px 18px; box-sizing: border-box"><h2 style="margin: 0 0 8px; font-size: 19px">How it got here</h2>
 <sc-for list="{{ bx.c }}" as="c"><div style="border-top: 1px solid #cfcac2; padding: 10px 0; display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 2px 8px"><span style="color: #5d5850">{{ c.d }}</span><sc-if value="{{ c.q }}"><span class="hand" style="grid-column: 2; font-size: 22px; color: #2f4a9e">“{{ c.q }}”</span></sc-if><sc-if value="{{ c.k }}"><span style="grid-column: 2; text-wrap: pretty">{{ c.k }}</span></sc-if></div></sc-for></section>
@@ -88,6 +89,18 @@ body{color:#111;font:16px/1.5 'Schibsted Grotesk',system-ui,sans-serif;box-sizin
 <div class="holes"><sc-for list="{{ holes }}" as="h"><div class="box" data-s="{{ h.skin }}"><strong>{{ h.n }}</strong><code>{{ h.t }}</code><small>{{ h.why }}</small><sc-if value="{{ h.go }}"><button class="btn" aria-pressed="{{ h.on }}" onClick="{{ h.go }}" style="margin-top: auto">Suppose it's proved</button></sc-if></div></sc-for></div>
 <div aria-live="polite" class="box" data-s="{{ whole.skin }}"><strong>{{ whole.head }}</strong><small>{{ whole.text }}</small></div>
 <pre class="lean" tabindex="0">{{ pipeCode }}</pre><p style="margin: 0; font-size: 15px; color: #5d5850; text-wrap: pretty">This sketch compiles in Lean 4.36 as it stands. It isn't part of the packages yet.</p></section></sc-if>
+</sc-if>
+
+<sc-if value="{{ l15 }}">
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+<main style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section style="background: #fff; border: 3px solid {{ part.ink }}; border-radius: 6px; padding: 14px 18px"><h2 style="margin: 0 0 8px; font-size: 19px">What it promises</h2>
+<sc-for list="{{ part.p }}" as="f"><div style="border-top: 1px solid #cfcac2; padding: 9px 0; display: flex; gap: 14px; align-items: baseline; justify-content: space-between"><span style="min-width: 0; text-wrap: pretty">{{ f.t }}</span><strong style="color: {{ f.ink }}; white-space: nowrap">{{ f.s }}</strong></div></sc-for><p style="margin: 6px 0 0; font-size: 15px"><a href="../FP/lean-ledger" target="_top">The proof or test behind each claim</a></p></section>
+<section style="background: #fff; border-top: 3px solid #111; padding: 14px 18px"><h2 style="margin: 0 0 10px; font-size: 19px">Works with</h2><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ part.see }}" as="k"><button class="btn" onClick="{{ k.go }}" style="border-color: #2f4a9e; color: #2f4a9e">{{ k.n }} →</button></sc-for></div></section>
+</main>
+<section style="flex: 1 1 420px; min-width: 0; background: #fff; border-top: 3px solid #2f4a9e; padding: 14px 18px; box-sizing: border-box"><h2 style="margin: 0 0 10px; font-size: 19px">How it looks in a program</h2><pre class="lean" tabindex="0" style="white-space: pre; overflow-x: auto; font-size: 13px">{{ part.code }}</pre>
+<h2 style="margin: 18px 0 4px; font-size: 19px">Where it lives</h2><sc-for list="{{ part.src }}" as="k"><p style="margin: 0"><a href="{{ k.url }}" target="_top" style="display: inline-flex; align-items: center; min-height: 40px; overflow-wrap: anywhere">{{ k.n }}</a></p></sc-for></section>
+</div>
 </sc-if>
 
 <sc-if value="{{ l13 }}">
@@ -180,12 +193,14 @@ const PAGES = {
   10: ['Why the cutting stops', 'Exact: every line is checked by Lean.'],
   11: ['How the project grew', 'Loosest: three streams of work, and the boxes that came out of them. Open a box to go in.'],
   12: ['', 'A box: what it promises on the outside, and how it got here.'],
-  13: ['Layers as lenses', 'Precise: change the input and watch both directions.']
+  13: ['Layers as lenses', 'Precise: change the input and watch both directions.'],
+  15: ['', '']
 };
 const NOTES = {
   tile: 'The kernel, the Triton IR, the theorem and the goals come from tileproof, run in Lean 4.36. The test results are the ones in the tileproof paper.',
   rlm: 'The code, the theorem and the goals come from ele-λ, run in Lean 4.36. Some types are shortened.',
   map: 'The quotes are from the conversations with Claude in which this was built. Claude sorted that history into boxes, and the dates are the days a box first reached each stage, Pacific time.',
+  part: 'Most of this code comes from the examples and tests in the repo. All of it was compiled in Lean 4.36.',
   lens: 'The Lens code is from ProofFormer. The three small layers are an example made for this page.'
 };
 
@@ -385,6 +400,85 @@ const BX = {
     p: [['Every theorem links to its proof in Lean.', 'Written'], ['Submitted to arXiv.', 'Open']], i: [['Piṅgala'], ['Mādhava'], ['Bhāskara']],
     c: [[1206, 'Can we extract all the proofs in Pingala, Madhava separately from Lean and have 2 separate papers written with references', 'Two draft papers'], [1207, 'Can we get a math like paper writeup along the lines of Madhava or Minilean?', 'The third']] }
 };
+// The pages behind the blocks of Ele and EleAi. The code was compiled with the repo's own packages; most of it is from their examples.
+const INSIDE = {
+  ele: {
+    "Fibers": { p: [["Every program on the pure scheduler comes to a stop, and no fiber is left waiting its turn for ever.", "Proved"], ["Tasks collected together give their answers in order, or the first failure.", "Proved"], ["Stopping a fiber still runs its clean-up, once.", "Proved"], ["Programs on real threads do what the model allows.", "Tested"]],
+      src: ["Ele/Async.lean", "Ele/Collect.lean", "Ele/Runtime.lean"], see: ["Channels", "Resources", "rlm", "tts"],
+      code: "def twoWorkers : Pending [Async, Emit String] Unit := do\n  Async.fork (worker \"a\" 2)\n  Async.fork (worker \"b\" 2)\n  Async.awaitAll\n  Emit.emit \"main done\"\n\n-- log: a1, b1, a2, b2, main done" },
+    "Channels": { p: [["When a run is stuck, no two of its fibers could have served each other.", "Proved"], ["A full channel makes its sender wait.", "Proved"], ["Every value arrives once and in order, on real threads too.", "Tested"]],
+      src: ["Ele/Chan.lean", "Ele/ChanSched.lean"], see: ["Fibers", "Rate limits"],
+      code: "def pingPong : Pending [Async, Chan Nat] (List Nat) := do\n  let ping ← Chan.make\n  let pong ← Chan.make\n  Async.fork do\n    for _ in [1, 2, 3] do\n      Chan.send pong (2 * (← Chan.recv ping))\n  let mut out := []\n  for i in [1, 2, 3] do\n    Chan.send ping i\n    out := out ++ [← Chan.recv pong]\n  pure out                      -- [2, 4, 6]" },
+    "Typed failures": { p: [["After a failure, nothing that follows it runs.", "Proved"], ["A handled failure goes to its handler, and leaves the type.", "Proved"]],
+      src: ["Ele/Abort.lean"], see: ["Resources", "Retries, timeouts"],
+      code: "def lenient (s : String) :\n    Pending [Env Nat, Abort RangeError] Nat :=\n  Abort.recover (fun (_ : ParseError) => pure 0)\n    (checked (es := Both) s)\n\n-- ParseError is handled, so it has left the type.\n-- RangeError is still there." },
+    "Resources": { p: [["What was opened is closed after success and after a failure.", "Proved"], ["Several are closed once each, the newest first.", "Proved"], ["An abandoned stream leaves nothing open.", "Tested"]],
+      src: ["Ele/Resource.lean", "Ele/Scope.lean"], see: ["Typed failures", "Streaming", "Fibers"],
+      code: "def guarded : Pending [Emit String, Abort String] Unit :=\n  Resource.acquireRelease String\n    (Emit.emit \"open\")\n    (fun _ => Emit.emit \"close\")\n    (fun _ => do Emit.emit \"use\"; Abort.fail \"boom\")\n\n-- log: open, use, close; then the failure \"boom\"" },
+    "HTTP": { p: [["The stand-in server used in tests keeps to the rules of the model.", "Proved"], ["Answers from a real local server that refuses, stalls and breaks off are ones the model allows.", "Tested"], ["It works over TLS on real networks.", "Open"]],
+      src: ["Ele/Http.lean", "Ele/Curl.lean", "c/ele_curl.c"], see: ["Streaming", "Retries, timeouts", "Injected faults", "media", "ai"], built: true,
+      code: "def fetch (url : String) :\n    Pending [Http, Abort HttpError] String := do\n  let r ← Http.request { url, timeoutMs := some 5000 }\n  pure r.body" },
+    "Streaming": { p: [["However the network cuts a reply up, the same lines come out.", "Proved"], ["No byte of the reply is lost.", "Proved"], ["The decoder in use is the one in the proof.", "Tested"]],
+      src: ["Ele/HttpStream.lean", "Ele/Lines.lean", "Ele/Sse.lean"], see: ["HTTP", "Resources", "media", "ai"],
+      code: "def countLines (url : String) :\n    Pending [Http] (Except HttpError Nat) :=\n  Http.foldLines { url } 0 fun n _ =>\n    pure (.yield (n + 1))       -- or .done, to stop early" },
+    "Files": { p: [["A path stays inside the folder the program was given.", "Proved"], ["What is written at a position is read back, and the rest of the file stays as it was.", "Proved"], ["No link on the disk leads out of the folder.", "Tested"], ["A real file answers as the model does.", "Tested"]],
+      src: ["Ele/Files.lean", "Ele/RandomAccess.lean"], see: ["Caches", "Containers", "kv"],
+      code: "def notes : Pending [Files, Abort FilesError] String := do\n  Files.mkdirs \"notes\"\n  Files.write \"notes/a.txt\" \"first\"\n  Files.read \"notes/sub/../a.txt\"     -- \"first\"\n\ndef escape : Pending [Files, Abort FilesError] Unit :=\n  Files.write \"../secret\" \"x\"         -- refused" },
+    "Time and logs": { p: [["A sleep lasts at least as long as asked.", "Proved"], ["The real clock and random numbers keep to the rules of the model.", "Tested"]],
+      src: ["Ele/Clock.lean", "Ele/Random.lean", "Ele/Log.lean"], see: ["Retries, timeouts", "Rate limits"],
+      code: "def nap : Pending [Clock, Log] Nat := do\n  let start ← Clock.now\n  Clock.sleep 60000\n  Log.info \"awake\"\n  pure ((← Clock.now) - start)\n\n-- A test gives it a clock of its own: 60000, at once." },
+    "Retries, timeouts": { p: [["Work under a timeout ends by its deadline, if its clean-up neither sleeps nor fails.", "Proved"], ["The number of tries is never more than the schedule allows.", "Proved"], ["A timeout stops a request whose server never answers.", "Tested"]],
+      src: ["Ele/Retry.lean", "Ele/Timeout.lean", "Ele/Deadline.lean"], see: ["Time and logs", "HTTP", "Fibers", "ai", "tts"],
+      code: "-- Wait 1 s, then 2, then 4, never over 30 s, give or take 20%.\ndef patient : Schedule :=\n  (Schedule.exponential 1000 4 |>.capped 30000).jittered 20\n\n-- Two naps of 30 ms, cut off after 50.\ndef cut : Pending [Clock] (Option Nat) :=\n  Clock.timeout 50 twoNaps      -- none, at 50 ms" },
+    "Rate limits": { p: [["Requests are spaced as the rate asks, with the bursts it allows.", "Proved"], ["At most as many run at once as there are permits, and none is lost when a task is stopped.", "Proved"]],
+      src: ["Ele/Meter.lean", "Ele/Permits.lean"], see: ["Channels", "Time and logs", "Budgets"],
+      code: "def burst : Pending [Async, Clock, RateLimiter, Emit Nat] Unit := do\n  for _ in [0:5] do\n    Async.fork (RateLimiter.limited do Emit.emit (← Clock.now))\n  Async.awaitAll\n\n-- 10 a second, 2 at once: they start at 0, 0, 100, 200, 300 ms" },
+    "Config": { p: [["If a service can't be set up, the program that needs it never starts.", "Proved"], ["Missing and malformed settings give clear errors.", "Tested"]],
+      src: ["Ele/Config.lean", "Ele/Env.lean"], see: ["Typed failures", "Models"],
+      code: "def endpoint : Layer [Config, Abort ConfigError] Endpoint :=\n  ⟨do\n    let url ← Config.require \"API_URL\"\n    let retries ← Config.parse \"API_RETRIES\" Config.nat\n    pure { url, retries := retries.getD 3 }⟩\n\n-- With no API_URL: \"API_URL is not set\", before anything runs." },
+    "Injected faults": { p: [["With 30% of requests failing and five retries, all 50 test runs still answer.", "Tested"], ["When a stream breaks off, no text is shown twice.", "Tested"]],
+      src: ["Ele/Faults.lean"], see: ["HTTP", "Retries, timeouts"],
+      code: "-- 50 runs, each with 30% of its requests failing on purpose.\n-- With five retries, no run is left without an answer:\n#guard Faults.sweep (List.range 50) (fun seed =>\n  (askUnder { failPct := 30 } 5 seed).2\n    matches .ok (some \"hi\")) == []" },
+    "Caches": { p: [["A cache of any size changes no answer.", "Proved"], ["It never holds more than it may, and drops what is least worth keeping.", "Proved"], ["A hint to fetch ahead changes no result.", "Proved"], ["Threads that work ahead do no piece of work twice.", "Tested"]],
+      src: ["Ele/Cache.lean", "Ele/Ahead.lean"], see: ["Files", "Batching", "kv"],
+      code: "def scan : List Nat →\n    Pending [Fetch Nat String, Var (Cache Nat String)] (List String)\n  | [] => pure []\n  | n :: rest => do\n    Fetch.hint String (rest.take 1)          -- start on the next one\n    let r ← Cache.get 256 .lru n (Fetch.get n)\n    pure (r :: (← scan rest))" },
+    "Batching": { p: [["Each request gets what it would get alone, even if it was paused.", "Proved"], ["Every request is finished, once, within a number of steps known beforehand.", "Proved"], ["Memory in use is never handed to another request.", "Proved"]],
+      src: ["Ele/Batching.lean", "Ele/Blocks.lean", "Ele/Prefix.lean", "Ele/BatchingLaws.lean"], see: ["Caches", "kv"],
+      code: "def cfg : Config Nat Nat :=\n  { rows := 4, blocks := 10, slots := 3, chunk := 4,\n    rule := .tree, order := .arrival }\n\ndef go : Except String (State Nat Nat (Array Nat)) := do\n  let st ← submit cfg (.start cfg (.replicate 40 0)) (ask [1, 2, 3] 5)\n  let st ← submit cfg st (ask [1, 2, 9] 5)\n  pure (steps cfg toy 20 st)      -- both are done" },
+    "Search": { p: [["It returns the best matches, best first, and there is no other right answer.", "Proved"], ["Vectors are compared exactly, and nothing overflows.", "Proved"], ["A saved table reads back the same.", "Proved"], ["Rounding the vectors to 16 bits a number leaves their order as it was.", "Open"]],
+      src: ["Ele/Nearest.lean", "Ele/Vectors.lean", "Ele/Keywords.lean"], see: ["search", "Cited lookup"],
+      code: "def three : Keywords :=\n  [\"the cat sat\", \"the dog sat on the cat\", \"a bird\"].foldl\n    (fun k s => k.push (s.splitOn \" \")) {}\n\n#guard (three.search 1 [\"the\", \"dog\"]).map (·.id) == [1]" },
+    "Containers": { p: [["A program does nothing that its type does not allow.", "Proved"], ["Without network and files in the type, the container is told to give none.", "Proved"], ["Code that tries to get out stays in, under Docker and gVisor.", "Tested"]],
+      src: ["Ele/Sandbox.lean", "Ele/Perms.lean", "Ele/Sealed.lean"], see: ["Files", "MCP", "box"],
+      code: "def tryIt (script : String) : Pending [Sandbox {}, Console] Unit := do\n  match ← Sandbox.run {} { image := \"debian:stable-slim\",\n                           cmd := [\"sh\", \"-c\", script] } with\n  | .ok o => Console.println o.stdout\n  | .error e => Console.println (toString e)\n\n-- Sandbox {} means no network and no files." }
+  },
+  ai: {
+    "Models": { p: [["Requests and replies are read right in the format of each service.", "Tested"], ["A busy server is asked again, after the wait it names.", "Tested"]],
+      src: ["EleAi/LLM.lean", "EleAi/Provider.lean", "EleAi/Providers.lean"], see: ["HTTP", "Retries, timeouts", "Budgets"],
+      code: "def hello : Pending [LLM, Conversation, Abort AiError, Clock, Random, Log] String :=\n  AI.ask \"Hello?\"\n\n-- The same program, sent to a model on this machine …\ndef here : Pending [Http, Conversation, Abort AiError, Clock, Random, Log] String :=\n  LLM.via OpenAI.provider (OpenAI.localServer \"lfm2\") (x := hello)\n\n-- … or to Anthropic.\ndef there (key : String) : Pending [Http, Conversation, Abort AiError, Clock, Random, Log] String :=\n  LLM.via Anthropic.provider (Anthropic.config key \"claude\") (x := hello)" },
+    "Typed answers": { p: [["An answer of the wrong shape goes back to the model, which may try again.", "Tested"], ["A model that never answers ends in an error, not in a hang.", "Tested"]],
+      src: ["EleAi/AI.lean", "EleAi/Schema.lean"], see: ["Tools", "rlm"],
+      code: "structure Finding where\n  /-- Whether this text contains the answer. -/\n  found  : Bool\n  answer : String\n  deriving ToJson, FromJson, JsonSchema\n\ndef find : Pending [LLM, Conversation, Abort AiError] Finding :=\n  AI.genFor Finding \"Is 7319-ALPHA in this log?\"" },
+    "Tools": { p: [["A call with arguments that don't fit goes back to the model as an error.", "Tested"], ["The loop of calls stops after a set number of rounds.", "Tested"], ["That limit on rounds also bounds the calls to the model.", "Open"]],
+      src: ["EleAi/AI.lean", "EleAi/Schema.lean"], see: ["Typed answers", "MCP"],
+      code: "def add : Tool Row := Tool.make \"add\" \"Add two integers.\"\n  fun (x : AddArgs) => pure (x.a + x.b)\n\ndef sum : Pending Row Int :=\n  AI.genFor Int \"What is 2 + 3? Use the tool.\" [add]" },
+    "MCP": { p: [["Its client can use its server.", "Tested"], ["It speaks both the older and the 2026 version.", "Tested"]],
+      src: ["EleAi/Mcp.lean", "EleAi/McpClient.lean"], see: ["Tools", "Containers", "Files"],
+      code: "-- Any list of tools is a server.\ndef answer (msg : Json) :\n    Pending [Abort AiError] (Option Json) :=\n  Mcp.Server.handle { name := \"sums\" } tools msg" },
+    "Recorded runs": { p: [["A recorded run plays back with no network.", "Tested"]],
+      src: ["EleAi/Cassette.lean"], see: ["Models", "rlm"],
+      code: "-- The model is played by one saved answer, so no network is used.\n#guard runRow [reply \"It is 42.\"] (AI.ask \"What is 40 + 2?\")\n  matches .ok ([_], \"It is 42.\")" },
+    "Budgets": { p: [["With a cap of two calls at once, a server that refuses a third refused none.", "Tested"]],
+      src: ["EleAi/Meter.lean"], see: ["Rate limits", "Models"],
+      code: "def careful {α : Type}\n    (x : Pending [LLM, Var LLM.Spend, Clock, RateLimiter] α) :\n    Pending [LLM, Var LLM.Spend, Clock, RateLimiter] α :=\n  LLM.budgeted 20000 (LLM.rateLimited x)" },
+    "Speech": { p: [["Requests for Gemini, OpenAI and ElevenLabs have the right shape.", "Tested"], ["Audio comes through the network code unchanged.", "Tested"], ["It works with the real OpenAI and ElevenLabs voices.", "Open"]],
+      src: ["EleAi/Speech.lean", "EleAi/SpeechProviders.lean"], see: ["tts", "HTTP"],
+      code: "def greet : Pending [Speech, Abort SpeechError] Speech.Audio :=\n  Speech.speak\n    { turns := [⟨\"Host\", \"Welcome to Read the Verse.\"⟩]\n      voices := [(\"Host\", \"Kore\")] }" },
+    "Cited lookup": { p: [["A passage it cites was found by the search, and the quote stands in it word for word.", "Proved"], ["The model is asked once at most, or twice if it may answer from memory.", "Proved"], ["The quote supports the answer.", "Open"]],
+      src: ["EleAi/Lookup.lean"], see: ["Search", "search", "Models"],
+      code: "def ask' (search : String → Pending [LLM, Console, Abort AiError] (List Found))\n    (question : String) :\n    Pending [LLM, Console, Abort AiError] Unit := do\n  match (← Lookup.answer { least := 5 } search question).reply with\n  | .cited c => Console.println s!\"{c.answer} “{c.quote}”\"\n  | .memory a => Console.println s!\"{a} (no source)\"\n  | .nothing => Console.println \"nothing found answers this\"" }
+  }
+};
 const STAGE = ['', 'Talk', 'Planned', 'Built', 'Core proved'], SKIN = ['', 'open', 'ready', 'built', 'proved'], TONE = { Proved: '#1d5b57', Tested: '#8a5700', Open: '#b3301a', Written: '#5d5850' };
 const HOLES = [['tokenizer', '∀ s, decode (encode s) = s', 'Proved in the repo.', true], ['weights', '∀ w, load (save w) = w', 'Only tested so far.'], ['engine', '∀ w t, backend w t = model w t', 'Only tested, and floats agree closely, not exactly. This one needs an error limit first.']];
 const PIPE = `structure Parts (Text Tok Weights File Out : Type) where
@@ -416,13 +510,14 @@ const MORE = {'ele': 'ele-effects', 'box': 'https://github.com/vwulf/ettuge/tree
 
 class Page {
   constructor() {
-    this.state = { level: 11, road: 2, day: 99, playing: false, at: 'pipe', holes: {}, lx: 3, res: false, group: 0, step: 0, span: 1, N: 13, b: 8, row: 9, line: 0, claim: 0, chars: 97, win: 20, k: 2, sumup: false };
+    this.state = { level: 11, road: 2, day: 99, playing: false, at: 'pipe', part: '', holes: {}, lx: 3, res: false, group: 0, step: 0, span: 1, N: 13, b: 8, row: 9, line: 0, claim: 0, chars: 97, win: 20, k: 2, sumup: false };
   }
   setState(v) { Object.assign(this.state, typeof v === 'function' ? v(this.state) : v); if (!this.due) { this.due = true; queueMicrotask(() => { this.due = false; draw(); }); } }
   streams(s, set, level) {
     const L = s.level, road = ROADS[s.road], ids = Object.keys(BX).filter(k => BX[k].s === road.id), B = BX[s.at];
     const days = ids.flatMap(k => [...BX[k].t.map(t => DAY(t[0])), ...BX[k].c.map(c => DAY(c[0]))]), lo = Math.min(...days), hi = Math.max(...days), day = Math.max(lo, Math.min(hi, s.day));
     const stage = (b, d) => b.t.reduce((a, t) => DAY(t[0]) <= d ? Math.max(a, t[1]) : a, 0), open = id => () => { set({ at: id, holes: {} }); level(12)(); };
+    const IN = L === 15 ? INSIDE[s.at][s.part] : null, into = (at, part) => () => { set({ at, part }); level(15)(); }, look = q => !q.built && q.p.some(x => x[1] === 'Proved') ? { skin: 'proved', stage: 'Core proved', ink: TONE.Proved } : { skin: 'built', stage: 'Built', ink: '#5d5850' };
     const list = w => w.length < 2 ? w.join('') : w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1];
     const moved = g => ids.filter(k => stage(BX[k], day) === g && stage(BX[k], day - 1) < g).map(k => BX[k].n), said = [], seen = {};
     ids.forEach(k => BX[k].c.forEach(c => { if (DAY(c[0]) === day && c[1] && !seen[c[1]]) { seen[c[1]] = 1; said.push({ t: c[1] }); } }));
@@ -436,12 +531,14 @@ class Page {
     const x = s.lx, a = (s.res ? 3 : 2) * x, b = Math.max(0, a), c = b * b, gb = 2 * b, ga = a > 0 ? gb : 0, gx = (s.res ? 3 : 2) * ga, first = s.res ? 'x + 2x' : '× 2', n0 = v => String(v).replace('-', '−');
     const W = (f, g) => ({ wire: true, f: n0(f), b: n0(g) }), Y = (n, note, grow, j) => ({ n, note, grow, j: j ? 'yes' : 'no' });
     return {
-      l11: L === 11, l12: L === 12, l13: L === 13, road, isStack: L === 12 && B.s === 'stack' && s.at !== 'media',
+      l11: L === 11, l12: L === 12, l13: L === 13, l15: L === 15, road, isStack: L === 12 && B.s === 'stack' && s.at !== 'media',
       roads: ROADS.map((r, i) => { const d = Object.keys(BX).filter(k => BX[k].s === r.id).map(k => DAY(BX[k].t[0][0])), z = Math.min(...d), e = DAY(r.end); return { name: r.name, sub: r.sub, on: i === s.road, ink: i === s.road ? '#2f4a9e' : '#857f75', x: 100 * z / DAYS + '%', w: 100 * (e - z + 1) / DAYS + '%', when: DATE(z) + (r.id === 'stack' ? ' to now' : ' to ' + DATE(e)), go: () => { clearTimeout(this.film); set({ road: i, day: 99, playing: false }); } }; }),
       day, dayMin: lo, dayMax: hi, dayText: DATE(day), setDay: ev => { clearTimeout(this.film); set({ day: +ev.target.value, playing: false }); }, play, playText: s.playing ? 'Pause' : day >= hi ? 'Play it back' : 'Play',
       said, news: news.join(' ') || [...new Set(ids.flatMap(k => BX[k].c.filter(c => DAY(c[0]) === day && c[2]).map(c => c[2])))].map(w => w + '.').join(' ') || (said.length ? '' : 'Nothing new in this stream that day.'), wires, mapRows: 'repeat(' + rows + ', minmax(100px, 1fr))',
       mapBoxes: ids.slice().sort((p, q) => DAY(BX[p].t[0][0]) - DAY(BX[q].t[0][0])).map(k => { const z = BX[k], g = stage(z, day); return { name: z.n, sub: z.sub, x: z.x, y: z.h ? z.y + ' / span ' + z.h : z.y, big: !!z.parts, parts: (z.parts || []).map(q => ({ n: q[0], born: DAY(q[1]) <= day ? 'yes' : 'no' })), skin: SKIN[g], stage: STAGE[g], ink: g === 4 ? '#1d5b57' : g === 2 ? '#2f4a9e' : '#5d5850', born: g ? 'yes' : 'no', off: !g, go: open(k) }; }),
-      bx: { ink: { proved: '#1d5b57', ready: '#2f4a9e', built: '#111', open: '#857f75' }[SKIN[stage(B, 99)]], p: B.p.map(p => ({ t: p[0], s: p[1], ink: TONE[p[1]] })), parts: (B.parts || []).map(q => ({ n: q[0], t: q[2] })), i: (B.i || []).map(i => ({ n: i[0], flat: i[1] === undefined, go: i[1] === undefined ? null : typeof i[1] === 'string' ? open(i[1]) : () => { set({ step: i[1] === 4 ? 2 : 0, span: 1, claim: 0, line: 0 }); level(i[1])(); } })), more: MORE[s.at] ? (/^https:/.test(MORE[s.at]) ? '' : '../FP/') + MORE[s.at] : null, c: B.c.map(c => ({ d: DATE(DAY(c[0])), q: c[1], k: c[2] })) },
+      bx: { ink: { proved: '#1d5b57', ready: '#2f4a9e', built: '#111', open: '#857f75' }[SKIN[stage(B, 99)]], p: B.p.map(p => ({ t: p[0], s: p[1], ink: TONE[p[1]] })), big: !!B.parts, order: B.parts ? -1 : 0, parts: (B.parts || []).map(q => ({ n: q[0], t: q[2], ...look(INSIDE[s.at][q[0]]), go: into(s.at, q[0]) })), i: (B.i || []).map(i => ({ n: i[0], flat: i[1] === undefined, go: i[1] === undefined ? null : typeof i[1] === 'string' ? open(i[1]) : () => { set({ step: i[1] === 4 ? 2 : 0, span: 1, claim: 0, line: 0 }); level(i[1])(); } })), more: MORE[s.at] ? (/^https:/.test(MORE[s.at]) ? '' : '../FP/') + MORE[s.at] : null, c: B.c.map(c => ({ d: DATE(DAY(c[0])), q: c[1], k: c[2] })) },
+      part: L === 15 ? { ink: look(IN).ink, code: IN.code, p: IN.p.map(p => ({ t: p[0], s: p[1], ink: TONE[p[1]] })), src: IN.src.map(n => ({ n, url: 'https://github.com/vwulf/ettuge/blob/master/src/main/lean/ele/' + n })),
+        see: IN.see.map(n => BX[n] ? { n: BX[n].n, go: open(n) } : ['ele', 'ai'].filter(k => INSIDE[k][n]).map(k => ({ n, go: into(k, n) }))[0]).filter(Boolean) } : null,
       isPipe: s.at === 'pipe', pipeCode: PIPE, holes: HOLES.map((h, i) => ({ n: h[0], t: h[1], why: h[2], skin: full[i] ? 'proved' : 'open', on: !!s.holes[i], go: h[3] ? null : () => set({ holes: { ...s.holes, [i]: !s.holes[i] } }) })),
       whole: left ? { skin: 'open', head: left === 1 ? '1 hole left' : left + ' holes left', text: 'Until they are filled, the box is only as sure as its tests.' } : { skin: 'proved', head: 'The whole box would be proved', text: 'Anything above it could then use it as one Lean fact, without looking inside.' },
       lx: x, setLx: ev => set({ lx: +ev.target.value }), res: s.res, setRes: () => set({ res: !s.res }), groups: ['Three layers', 'Join the first two', 'Join the last two'].map((n, i) => ({ n, on: s.group === i, go: () => set({ group: i }) })),
@@ -498,13 +595,13 @@ class Page {
     };
   }  crumbs(s, set, level) {
     const box = id => [BX[id].n, s.level === 12, () => { set({ at: id }); level(12)(); }], at = (n, name) => [name, s.level === n, level(n)], L = s.level;
-    const path = L === 11 ? [] : L === 12 ? [box(s.at)] : L === 13 ? [box('former'), at(13, 'Lenses')] : L < 7 ? [box('triton'), at(3, 'Tile DSL'), at(4, 'Steps'), at(5, 'Kernel'), at(6, 'Lean')] : [box('rlm'), at(7, 'Parts'), at(8, 'Steps'), at(9, 'Calls'), at(10, 'Lean')];
+    const path = L === 11 ? [] : L === 12 ? [box(s.at)] : L === 15 ? [box(s.at), at(15, s.part)] : L === 13 ? [box('former'), at(13, 'Lenses')] : L < 7 ? [box('triton'), at(3, 'Tile DSL'), at(4, 'Steps'), at(5, 'Kernel'), at(6, 'Lean')] : [box('rlm'), at(7, 'Parts'), at(8, 'Steps'), at(9, 'Calls'), at(10, 'Lean')];
     return path.length ? [at(11, 'Streams'), ...path].map(([name, on, go]) => ({ name, on, go })) : [];
   }
   values() {
     const s = this.state, set = v => this.setState(v), L = s.level;
     const level = n => () => { set({ level: n, playing: false }); toTop(); };
-    return { title: PAGES[L][0] || BX[s.at].n, strict: PAGES[L][1], foot: NOTES[L < 7 ? 'tile' : L < 11 ? 'rlm' : L < 13 ? 'map' : 'lens'], crumbs: this.crumbs(s, set, level), ...this.deeper(s, set, level) };
+    return { title: L === 15 ? s.part : PAGES[L][0] || BX[s.at].n, strict: L === 15 ? BX[s.at].parts.find(q => q[0] === s.part)[2] : PAGES[L][1], foot: NOTES[L < 7 ? 'tile' : L < 11 ? 'rlm' : L < 13 ? 'map' : L === 15 ? 'part' : 'lens'], crumbs: this.crumbs(s, set, level), ...this.deeper(s, set, level) };
   }
 }
 
