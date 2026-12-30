@@ -1,4 +1,5 @@
 import Ele.Sandbox
+import Ele.Cluster
 
 /-!
 # Sealed: an Ele program that runs in a container of its own
@@ -25,6 +26,9 @@ does something it does not mention.
 - **Files**: with `Files` in the row, the folder in `ELE_SHARE` is shown at
   `/work`, and is what the handlers get. Without `Files` there is none.
 - `prog --permissions` prints what it would run with, and runs nothing.
+- `prog --deploy NAME [--replicas N] [--surge N] [-- ARGS…]` runs it on a local
+  Kubernetes cluster instead (`Ele.Cluster`), with the network its row says. A
+  program with files is refused there, for now.
 - **A row with `Sandbox`** compiles, but the program in the container has no
   engine to start others with, so each job is answered with an error.
 - Settings from the environment do not go in, nor do keys.
@@ -38,7 +42,7 @@ open Sandbox (Host Spec)
 
 /-- Set inside the container. It only says that this is the inside: a program
 started with it by hand runs without a container, as any program does. -/
-def insideVar : String := "ELE_SEALED"
+def insideVar : String := Cluster.insideVar
 
 def shareVar : String := "ELE_SHARE"
 
@@ -101,14 +105,15 @@ def forNetwork : IO (List String) := do
   return curl :: (← libraries curl) ++ certs
 
 /-- Packs this program into an image, unless that was done before, and gives
-the image's name. The name has a hash of all that is in it. -/
-def image (h : Host) (name : String) (net : Bool) : IO String := do
+the image's name. The name has a hash of all that is in it. `extra` are more
+files to put in, as (here, inside). -/
+def image (h : Host) (name : String) (net : Bool) (extra : List (String × String) := []) : IO String := do
   if System.Platform.isOSX || System.Platform.isWindows then
     throw <| IO.userError "only a program built on Linux can be packed into an image"
   let exe := (← IO.appPath).toString
   let more ← if net then forNetwork else pure []
   let files := ((← libraries exe) ++ more).eraseDups
-  let sums ← output "sha256sum" (exe :: files).toArray
+  let sums ← output "sha256sum" (exe :: files ++ extra.map (·.1)).toArray
   let whole ← IO.Process.output { cmd := "sha256sum" } (some sums)
   let tag := s!"ele-sealed/{name}:{whole.stdout.take 16}"
   if (← h.call ["image", "inspect", tag]).exitCode == 0 then return tag
@@ -120,12 +125,47 @@ def image (h : Host) (name : String) (net : Bool) : IO String := do
       discard <| output "cp" #["--dereference", src, to.toString]
     put exe "/prog"
     for f in files do put f f
+    for (src, dst) in extra do put src dst
     IO.FS.createDirAll (dir / "tmp")
     discard <| output "chmod" #["-R", "a+rX", dir.toString]
     let r ← IO.Process.output { cmd := "sh", args := #["-c",
       "tar -C \"$1\" -cf - . | \"$2\" import --change 'ENTRYPOINT [\"/prog\"]' - \"$3\"", "sh", dir.toString, h.engine, tag] }
     if r.exitCode != 0 then throw <| IO.userError s!"packing the image: {r.stderr.trimAscii}"
   return tag
+
+/-! ## On a cluster -/
+
+/-- A program with permissions `p`, as an app. -/
+def app (p : Perms) (name image : String) (args : List String) (replicas surge : Nat) : Cluster.App where
+  name; image; args; replicas; surge
+  net := p.net
+
+/-- **On a cluster too, a program without the network in its row runs without
+it**: its pod's network is cut before it starts, and it has no right to undo that. -/
+theorem app_offline (es : List Sig) [r : RowNeeds es] (hr : r.perms.net = false) (name image : String)
+    (args : List String) (replicas surge : Nat) :
+    (app r.perms name image args replicas surge).spec.first = [Cluster.cut] ∧
+      (app r.perms name image args replicas surge).spec.main.rights = [] :=
+  ⟨Cluster.App.offline _ hr, rfl⟩
+
+structure Deploy where
+  name     : String
+  replicas : Nat := 1
+  surge    : Nat := 1
+  args     : List String := []
+
+def Deploy.parse (d : Deploy) : List String → Option Deploy
+  | [] => some d
+  | "--replicas" :: n :: as => do parse { d with replicas := ← n.toNat? } as
+  | "--surge" :: n :: as => do parse { d with surge := ← n.toNat? } as
+  | "--" :: as => some { d with args := as }
+  | _ => none
+
+def deploy (p : Perms) (h : Host) (prog : String) (before : List String) (d : Deploy) : IO Unit := do
+  if p.files != .none then throw <| IO.userError "this program uses files, and those cannot be had on the cluster yet"
+  let site ← Cluster.Site.fromEnv
+  site.deploy (app p d.name (← image h prog p.net) (before ++ d.args) d.replicas d.surge)
+  IO.println s!"{d.name}: {d.replicas} wanted, {if p.net then "with" else "without"} the network"
 
 /-! ## Running -/
 
@@ -142,6 +182,11 @@ def main (name : String) [r : RowNeeds es] [Remove Async es es'] (prog : List St
   if (← IO.getEnv insideVar).isSome then
     return (← perform work fun ex => Runtime.run ex (prog args)).getD 1
   let h ← ({ images := [] } : Host).fromEnv
+  if let "--deploy" :: app :: rest := args then
+    let some d := Deploy.parse { name := app } rest
+      | throw <| IO.userError "--deploy NAME [--replicas N] [--surge N] [-- ARGS…]"
+    deploy r.perms h name before d
+    return 0
   let share ← match (← IO.getEnv shareVar).filter (!·.isEmpty) with
     | some d => if r.perms.files = .none then pure none else do pure (some (← IO.FS.realPath d).toString)
     | none => pure none

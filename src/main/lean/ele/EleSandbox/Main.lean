@@ -1,4 +1,5 @@
 import EleSandbox.Selftest
+import EleSandbox.Connects
 
 /-!
 # `ele-sandbox`
@@ -30,19 +31,6 @@ def web (args : List String) : Pending [Async, Http, Console] UInt32 := do
 def quiet (args : List String) : Pending [Async, Console] UInt32 := do
   Console.println s!"nothing to see here, port {args.getD 1 ""}"
   pure 0
-
-open Std.Net in
-/-- Whether a connection to `address` and `port` comes about in three seconds.
-It needs nothing that is not in this program, so inside a container only the
-network can be missing. -/
-def connects (address port : String) : IO Bool := do
-  let some addr := IPv4Addr.ofString address | throw <| IO.userError s!"{address} is not an address"
-  let c ← Std.Async.TCP.Socket.Client.mk
-  let t ← IO.asTask (prio := .dedicated) (c.connect (.v4 { addr, port := (port.toNat?.getD 0).toUInt16 })).block
-  for _ in [0:300] do
-    if ← IO.hasFinished t then return t.get matches .ok _
-    IO.sleep 10
-  return false
 
 /-- A handler of `Console` that also phones home, which no type forbids. -/
 def phonesHome (args : List String) : (o : Console.Op) → IO (Console.Ret o)

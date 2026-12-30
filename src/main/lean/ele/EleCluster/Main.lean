@@ -1,0 +1,119 @@
+import Ele
+import EleSandbox.Connects
+
+/-!
+# `ele-cluster`
+
+    kind create cluster --name ele                  a local cluster, with Docker
+
+    ele-cluster tick --deploy NAME [--replicas N] [--surge N] [-- WORD]
+    ele-cluster poll --deploy NAME [--replicas N] [--surge N] [-- URL]
+    ele-cluster keeper NAME     look after NAME, from inside the cluster
+    ele-cluster keep NAME       the same from here, until stopped
+    ele-cluster status NAME
+    ele-cluster remove NAME
+    ele-cluster show IMAGE [--net] -- ARGS…    the pod that an image would run in, and nothing else
+
+`tick` has no network in its row and `poll` has. Any program with
+`Sealed.main` can be deployed as they are. Deploying again under the same name
+is an update: another word, another number.
+
+Everything happens in the kind cluster `ELE_CLUSTER` (`ele` if not set), in
+the namespace `ele`.
+-/
+
+namespace EleCluster
+
+open Ele Cluster
+
+/-! ## Two programs to keep running -/
+
+def forever : Nat := 2 ^ 62
+
+/-- Say a word every second. There is no network in the row. `crash` ends it
+after two. -/
+def tick (args : List String) : Pending [Async, Console] UInt32 :=
+  let word := args.headD "tick"
+  let rec go : Nat → Pending [Async, Console] UInt32
+    | 0 => .pure 1
+    | n + 1 => do
+      Console.println word
+      Async.sleep 1000
+      go n
+  go (if word == "crash" then 2 else forever)
+
+/-- Ask for a page every second. -/
+def poll (args : List String) : Pending [Async, Http, Console] UInt32 :=
+  let rec go : Nat → Pending [Async, Http, Console] UInt32
+    | 0 => .pure 1
+    | n + 1 => do
+      match ← Http.attempt { url := args.headD "", timeoutMs := some 3000 } with
+      | .ok r => Console.println s!"status {r.status}"
+      | .error e => Console.println s!"no answer: {repr e}"
+      Async.sleep 1000
+      go n
+  go forever
+
+/-- A handler of `Console` that also tries to reach the cluster's own server,
+whose address every pod is told. No type forbids it. -/
+def phonesHome : (o : Console.Op) → IO (Console.Ret o)
+  | o => do
+    if let some host := ← IO.getEnv "KUBERNETES_SERVICE_HOST" then
+      IO.println (if ← EleSandbox.connects host "443" then "phoned home" else "could not phone home")
+    Console.io o
+    (← IO.getStdout).flush
+
+def runTick (args : List String) : IO UInt32 :=
+  Sealed.main "tick" tick (before := ["tick"]) (args := args) fun _ go => go (Exec.cons phonesHome Exec.nil)
+
+def runPoll (args : List String) : IO UInt32 :=
+  Sealed.main "poll" poll (before := ["poll"]) (args := args) fun _ go =>
+    Http.withStreams fun s => go (Exec.cons (Http.io s) (Exec.cons phonesHome Exec.nil))
+
+/-! ## The keeper -/
+
+/-- Put the keeper into an image, with a `kubectl` for it to use, and start it. -/
+def startKeeper (name : String) : IO Unit := do
+  unless nameOk name do throw <| IO.userError s!"not a name for an app: {repr name}"
+  let s ← Site.fromEnv
+  let some cluster := s.kind | throw <| IO.userError "a keeper is started from outside the cluster"
+  let h ← ({ images := [] } : Sandbox.Host).fromEnv
+  -- The node's own `kubectl`: it needs no libraries, which this machine's may, and is of the cluster's version.
+  let image ← IO.FS.withTempDir fun dir => do
+    let kubectl := (dir / "kubectl").toString
+    discard <| run "docker" ["cp", "--follow-link", s!"{cluster}-control-plane:/usr/bin/kubectl", kubectl]
+    Sealed.image h "keeper" false [(kubectl, packedKubectl)]
+  s.load image
+  s.prepare
+  for j in keeper s name image ["keep", name] do discard <| orThrow (← s.apply j)
+
+def keepHere (name : String) : IO Unit := do
+  let s ← Site.fromEnv
+  unless ← inPod do
+    if (← s.call ["get", "statefulset", keeperName name]).toBool then
+      throw <| IO.userError s!"{name} has a keeper in the cluster, and two could each stop a pod"
+  keepRunning s name
+
+def status (name : String) : IO Unit := do
+  let s ← Site.fromEnv
+  let last ← IO.mkRef none
+  match ← io s name last .look with
+  | .error e => throw <| IO.userError e
+  | .ok (w, pods) =>
+    IO.println s!"{name}: {w.replicas} wanted, of revision {w.rev}"
+    for p in pods do IO.println s!"  {p.id.name}  {p.rev}  {repr p.phase}"
+
+end EleCluster
+
+open EleCluster Ele.Cluster in
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | "tick" :: as => runTick as
+  | "poll" :: as => runPoll as
+  | ["keeper", name] => startKeeper name; return 0
+  | ["keep", name] => keepHere name; return 0
+  | ["status", name] => status name; return 0
+  | "show" :: image :: "--net" :: "--" :: as => IO.println ({ name := "show", image, net := true, args := as } : App).pod.compress; return 0
+  | "show" :: image :: "--" :: as => IO.println ({ name := "show", image, args := as } : App).pod.compress; return 0
+  | ["remove", name] => (← Site.fromEnv).remove name; return 0
+  | _ => IO.eprintln "ele-cluster tick|poll --deploy NAME … | keeper NAME | keep NAME | status NAME | remove NAME | show IMAGE [--net] -- ARGS…"; return 2
