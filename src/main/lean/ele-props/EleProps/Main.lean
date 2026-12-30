@@ -117,7 +117,8 @@ def checkHandlers (a : Args) (seed : Nat) (web : String) : IO Bool := do
     explained "a real file answers as its model says" a.real FileWork.gen (·.check),
     explained "the cache holds what a plain list would" a.runs CacheWork.gen (·.check),
     explained "work done ahead gives the same answers, once each" a.real AheadWork.gen (·.check),
-    explained "vectors searched on the disk give the answers of memory" a.real DiskWork.gen (·.check)].mapM id
+    explained "vectors searched on the disk give the answers of memory" a.real DiskWork.gen (·.check),
+    explained "the dot product in C is the one that is proved about" a.runs DotWork.gen (·.check), longDots].mapM id
   let mut good := results.all id
   for (name, handlers) in brokenHandlers do
     good := (← caught name Work.gen (·.check handlers)) && good
@@ -127,6 +128,8 @@ def checkHandlers (a : Args) (seed : Nat) (web : String) : IO Bool := do
     good := (← caught name FileWork.gen (·.check handler)) && good
   for (name, search) in brokenDisk do
     good := (← caught name DiskWork.gen (·.check search)) && good
+  for (name, dot) in brokenDots do
+    good := (← caught name DotWork.gen (·.check dot)) && good
   return good
 
 /-- Check everything once. -/

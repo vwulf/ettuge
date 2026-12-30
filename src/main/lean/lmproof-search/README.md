@@ -332,27 +332,28 @@ On four cores of a cloud machine:
 |---|---|
 | Turning a passage into a vector | 0.2 s each, 4 minutes for the site's 1,097. Once: indexing again reads only new ones |
 | Answering a question | 7.5 s, nearly all of it reading: 20 passages once (5 s), five of them twice |
-| The exact search in it | 3 ms for 1,000 passages |
+| The exact search in it | 1 ms for 1,000 passages |
 
 So for a collection of this size a faster index would save nothing that anyone would notice.
 
 ### Larger collections
 
 The vectors are not loaded. Each search reads them from the disk, a megabyte at a time on
-all cores, and keeps nothing. On a million random rows (768 MB) on the same machine's drive,
-past the system's cache (`lmproof-search time DIR 1000000`):
+all cores, and keeps nothing. On a million random rows (768 MB) on the same machine
+(`lmproof-search time DIR 1000000`):
 
-| | A question | Memory beside the program's own 77 MB |
+| | A question | Memory beside the program's own 75 MB |
 |---|---|---|
-| In memory, one core | 2.8 s | the table, 768 MB (twice that while it loads) |
-| On the disk, one part at a time | 3.5 s | 1 MB |
-| 2 parts ahead | 1.9 s | 8 MB |
-| 4 parts ahead | 1.0 s | 15 MB |
-| **8 parts ahead** (as `Store` does) | **0.9 s** | 15 MB |
-| 16 parts ahead | 0.9 s | 15 MB |
+| In memory, one core | 0.32 s | the table, 768 MB (twice that while it loads) |
+| On the disk, through the system's cache | 0.12 s | 15 MB |
+| On the disk, past the cache | 1.1 s | 15 MB |
 
-Reading the file alone takes 0.33 s, so the time goes into the arithmetic, which is plain Lean.
-The passages' text and the keyword index are still held in memory. They now set the limit.
+Past the cache the search is as fast as the drive: reading the file and doing nothing with it
+also took 1.1 s. This cloud drive gave 0.7 GB/s that day and 2.3 GB/s a few hours before.
+
+The sum in each dot product runs in C (`ele_dot.c` in Ele). In plain Lean the search in memory
+took 2.8 s. The passages' text and the keyword index are still held in memory. They now set
+the limit.
 
 ### Could it skip rows, and still be sure?
 
@@ -378,9 +379,7 @@ be read, for 200 of SQuAD's questions among 100,000 passages of Wikipedia:
 * With 1 bit, certainty is worth nothing. RaBitQ's bound skips as much as 4 bits do, and lost
   0.6 to 1% of the right answers here.
 * Among 10,000 passages less can be skipped: 4 bits then leave 8% for the best 100.
-* It would not be faster yet. Comparing a question with a 4-bit row takes as many
-  multiplications as with the full one, and those are what takes the time now. Quicker
-  arithmetic comes first.
+* What it would save is reading: on a drive, that is now nearly all of the time.
 
 The bounds were computed in 32-bit floats and are not proved in Lean.
 

@@ -106,6 +106,7 @@ claim "No block in use is free, and a block that a pass writes to is in one text
 claim "Threads that work ahead at once get the right values and do no piece of work twice" tested exe "ele-props/ele-props"
 claim "The search for the nearest returns the k best of all, best first, and there is no other right answer" proved
     Ele.Nearest.search_best Ele.Nearest.search_complete Ele.Nearest.best_unique Ele.Keywords.search_best
+claim "The dot product in C gives the sum that its definition gives, on any bytes" tested exe "ele-props/ele-props"
 claim "Vectors are compared by their exact dot product, which cannot overflow, and none that is closer is left out" proved
     Ele.Vectors.dot_exact Ele.Vectors.nearest_best
 claim "A row added to a table of vectors is read back, the others stay as they were, and the table survives its file" proved

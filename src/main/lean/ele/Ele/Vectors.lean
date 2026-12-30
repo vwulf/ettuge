@@ -11,8 +11,9 @@ A row is made one long and stored as 16-bit integers, `32767` standing for `1`
 (`push`). That is the only rounding. From there on everything is exact: the dot
 product of two rows is a sum of integers that cannot overflow (`dot_exact`), and
 `nearest` returns the `k` rows with the largest ones (`nearest_best`). The proofs are
-about the code that runs. There is no C and no second, faster version. `Ele.OnDisk`
-searches a table in its file, with the same answers, on several cores.
+about the code that runs, but for one loop, the sum in `dotFrom`: compiled code does it
+in C. Because the sum is exact there is only one right result, which a test can compare.
+`Ele.OnDisk` searches a table in its file, with the same answers, on several cores.
 
 `encode` and `decode` are the file format, and `decode_encode` says that a table comes
 back as it was. Two bytes a number: 768 bytes for a row of 384.
@@ -157,10 +158,16 @@ def dotLoop (a b : ByteArray) : (n p q : Nat) → Int64 → Int64
   | 0, _, _, acc => acc
   | n + 1, p, q, acc => dotLoop a b n (p + 1) (q + 1) (acc + (entry a p).toInt64 * (entry b q).toInt64)
 
+/-- `dotLoop` from zero. Compiled code calls `c/ele_dot.c` instead, which adds up the same
+whole numbers several at a time, some twenty times as fast. That it gives the same sum is
+tested (`ele-props`), not proved. -/
+@[extern "ele_dot"]
+def dotFrom (a b : @& ByteArray) (n p q : @& Nat) : Int64 := dotLoop a b n p q 0
+
 /-- Row `i` of `a` times row `j` of `b`. Two rows that point the same way give about
 `32767²`, and rows at a right angle about `0`. -/
 def dot (a : Vectors) (i : Nat) (b : Vectors) (j : Nat) : Int :=
-  (dotLoop a.bytes b.bytes a.dim (i * a.dim) (j * b.dim) 0).toInt
+  (dotFrom a.bytes b.bytes a.dim (i * a.dim) (j * b.dim)).toInt
 
 theorem entry_bound (b c : ByteArray) (p q : Nat) :
     -(2 ^ 30) ≤ (entry b p).toInt * (entry c q).toInt ∧ (entry b p).toInt * (entry c q).toInt ≤ 2 ^ 30 := by
@@ -197,7 +204,7 @@ theorem dotLoop_exact (a b : ByteArray) : ∀ (n p q : Nat) (acc : Int64),
 /-- **The dot product is exact**: no rounding and no overflow, whatever the rows hold. -/
 theorem dot_exact (a : Vectors) (i : Nat) (b : Vectors) (j : Nat) : a.dot i b j = a.dotSpec i b j := by
   have := a.dim_lt
-  rw [dot, dotLoop_exact _ _ _ _ _ _ (by simp; omega) (by simp; omega)]
+  rw [dot, dotFrom, dotLoop_exact _ _ _ _ _ _ (by simp; omega) (by simp; omega)]
   simp [dotSpec, at_]
 
 /-! ## The search -/

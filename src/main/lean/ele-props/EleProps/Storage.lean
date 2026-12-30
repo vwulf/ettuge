@@ -11,6 +11,7 @@ import EleProps.Handlers
   piece of work may be done twice.
 * `DiskWork`: tables of vectors made in pieces and searched on the disk by several
   threads at once, against the same rows in memory. One that was cut short must not open.
+* `DotWork`: the dot product in C against its definition, on any bytes.
 -/
 
 namespace EleProps
@@ -270,5 +271,55 @@ def brokenDisk : List (String × DiskSearch) := [
     ({ t with layout := { t.layout with count := (t.count - 1) / per * per } } : Vectors.OnDisk).nearest k q 0 ahead per),
   ("a search on the disk that numbers the rows by part", fun t k q ahead per => do
     return (← t.nearest k q 0 ahead per).map fun h => { h with id := h.id % per })]
+
+/-! ## The dot product in C -/
+
+/-- Two tables as plain bytes, a length and two places. -/
+structure DotWork where
+  a : List UInt8
+  b : List UInt8
+  n : Nat
+  p : Nat
+  q : Nat
+  deriving Repr, Inhabited
+
+def DotWork.gen (fibers acts : Nat) : IO DotWork := do
+  let least := (← IO.rand 0 5) = 0
+  let bytes : IO (List UInt8) := do
+    let mut out := []
+    for i in [0:← IO.rand 0 (30 * fibers * acts)] do
+      -- At times the largest products there are, which are most likely to overflow.
+      let byte ← IO.rand 0 255
+      out := (if least then (if i % 2 = 0 then 0x80 else 0) else byte.toUInt8) :: out
+    return out
+  -- Mostly inside both tables, and at times past the end of one.
+  let (a, b) := (← bytes, ← bytes)
+  let place (l : List UInt8) : IO Nat := do if (← IO.rand 0 9) = 0 then pure (2 ^ 70) else IO.rand 0 (l.length / 4)
+  let (p, q) := (← place a, ← place b)
+  let inside := min (a.length / 2 - p) (b.length / 2 - q)
+  return { a, b, p, q, n := ← if (← IO.rand 0 2) = 0 then IO.rand 0 (2 * inside + 5) else pure inside }
+
+abbrev Dot := ByteArray → ByteArray → (n p q : Nat) → Int64
+
+def DotWork.check (w : DotWork) (dot : Dot := fun a b n p q => Vectors.dotFrom a b n p q) : IO Outcome := do
+  let (a, b) : ByteArray × ByteArray := (⟨w.a.toArray⟩, ⟨w.b.toArray⟩)
+  let (got, want) := (dot a b w.n w.p w.q, Vectors.dotLoop a b w.n w.p w.q 0)
+  return if got == want then .good else .bad s!"{got}, not {want}"
+
+/-- Rows long enough that sums in 32 bits would overflow, with the largest products. -/
+def longDots : IO Bool := do
+  let mut good := true
+  for n in [16383, 16384, 16385, 100000] do
+    let fill (hi lo : UInt8) : ByteArray := ⟨Array.ofFn (n := 2 * n) fun i => if i.1 % 2 = 0 then lo else hi⟩
+    let tables := [fill 0x80 0, fill 0x7f 0xff, fill 0xff 0xff]
+    for a in tables do
+      for b in tables do
+        if Vectors.dotFrom a b n 0 0 != Vectors.dotLoop a b n 0 0 0 then good := false
+  IO.println s!"{if good then "ok    " else "FAILED"} the dot product in C does not overflow in long rows"
+  return good
+
+def brokenDots : List (String × Dot) := [
+  ("a dot product that drops what is left over after eights", fun a b n p q => Vectors.dotFrom a b (n / 8 * 8) p q),
+  ("a dot product in 32 bits", fun a b n p q => (Vectors.dotFrom a b n p q).toInt32.toInt64)]
 
 end EleProps
