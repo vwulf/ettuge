@@ -7,7 +7,7 @@ A small language model knows few facts, but it can read. Handed the right passag
 | Step | What it does | Where |
 |---|---|---|
 | Pages to passages | plain paragraphs of 45 to 170 words | `LMProofSearch.Pages` |
-| By words | BM25, the best 100 | `Ele.Keywords` |
+| By words | BM25, the best 100 | `Ele.Keywords.OnDisk` |
 | By meaning | an encoder turns each passage into 384 numbers once; the 100 closest to the question's | `LMProof.MiniLM.embed`, `Ele.Vectors`, `Ele.OnDisk` |
 | Joined | the best 20 by their places in both lists | `Ele.Nearest.fuse` |
 | Re-read | a second small model reads the question beside each of the 20 and puts them in order | `LMProof.MiniLM.judge` |
@@ -27,8 +27,9 @@ nothing about texts.
 
 `Store.byWords` and `Store.byMeaning` compare the question with every passage and return
 the true best, which is proved about the code that runs (`Ele.Vectors.nearest_best`,
-`Ele.Keywords.search_best`). The vectors stay on the disk, and searching them there is proved
-to give the same list (`Ele.Vectors.Layout.runMemory_nearest`). There is one right answer (`Ele.Nearest.best_unique`), so a
+`Ele.Keywords.search_best`). Vectors and words stay on the disk, and searching them there is
+proved to give the same lists (`Ele.Vectors.Layout.runMemory_skipping`,
+`Ele.Keywords.runMemory_search`). There is one right answer (`Ele.Nearest.best_unique`), so a
 faster index can be held to the same list.
 
 The best by the encoder's numbers is not always the passage a person would pick. That
@@ -352,8 +353,31 @@ Past the cache the search is as fast as the drive: reading the file and doing no
 also took 1.1 s. This cloud drive gave 0.7 GB/s that day and 2.3 GB/s a few hours before.
 
 The sum in each dot product runs in C (`ele_dot.c` in Ele). In plain Lean the search in memory
-took 2.8 s. The passages' text and the keyword index are still held in memory. They now set
-the limit.
+took 2.8 s.
+
+### Texts and words
+
+The passages' texts and the keyword index are on the disk too. The index has, for each word,
+the passages that hold it, and a search reads those of the question's words. Before, every
+passage's words were in memory and each search looked at all of them. With 100 of SQuAD's
+questions, for the best 100 (`lmproof-search time-store STORE QUESTIONS.json memory`):
+
+| | 224,482 passages | 1,000,000 passages |
+|---|---|---|
+| Memory with texts and words in memory, as before | 2,268 MB | 4,860 MB |
+| **Memory with both on the disk** | 200 MB | **334 MB** |
+| Keyword search before, one core | 500 ms | 1,200 ms |
+| **Keyword search now, four cores** | 8 ms | **27 ms** |
+| the same past the system's cache | 15 ms | 33 ms |
+| Reading the best 20 texts | 0.1 ms | 0.1 ms |
+
+* Memory is the highest that the program reached, with its own 75 MB. What still grows with the
+  collection is the vectors' rough copy, 198 bytes a passage.
+* The passages are Simple English Wikipedia's: the 224,482 that come with vectors in a public
+  collection, and then more of its paragraphs, half as long, up to a million.
+* Writing the texts and words of a million passages took 90 s and 495 MB of memory. The encoder,
+  at 0.2 s a passage, takes far longer than that.
+* A store that was made before has to be indexed again, vectors included.
 
 ### Skipping rows
 

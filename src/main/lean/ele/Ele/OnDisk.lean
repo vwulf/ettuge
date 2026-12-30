@@ -1,8 +1,5 @@
-import Ele.Ahead
-import Ele.RandomAccess
+import Ele.Parts
 import Ele.Rough
-import Ele.Runtime
-import Ele.Vectors
 
 /-!
 # OnDisk: a table of vectors searched where it lies
@@ -67,8 +64,6 @@ def megabyte (l : Layout) : Nat := max 1 (2 ^ 19 / max 1 l.dim)
 section
 variable {es : List Sig} [Member RandomAccess es] [Member (Abort RandomAccess.Error) es]
 
-private def broken {α : Type} (why : String) : Pending es α := Abort.fail (RandomAccess.Error.mk why)
-
 /-- Read the file's layout, and check that the file has the size that it says. -/
 def read : Pending es Layout :=
   (RandomAccess.read 0 24).bind fun b => match readHeader b with
@@ -77,25 +72,26 @@ def read : Pending es Layout :=
         RandomAccess.size.bind fun n =>
           let l := Layout.mk dim count h
           if n = l.size ∨ n = l.size + l.roughSize then .pure ⟨dim, count, h⟩
-          else broken "the table of vectors is not as long as it says: was it cut short?"
-      else broken "not a table of vectors"
-    | none => broken "not a table of vectors"
+          else RandomAccess.fail "the table of vectors is not as long as it says: was it cut short?"
+      else RandomAccess.fail "not a table of vectors"
+    | none => RandomAccess.fail "not a table of vectors"
 
 /-- The rough copy behind the rows, if there is one. -/
 def readRough (l : Layout) : Pending es (Option Rough) :=
   RandomAccess.size.bind fun n =>
     if h : n = l.size + l.roughSize ∧ l.dim < 2 ^ 24 then
-      (RandomAccess.read l.size l.roughSize).bind fun b =>
-        if b.extract 0 8 = Rough.magic ∧ b.size = l.roughSize then
-          .pure (some ⟨l.dim, l.count, b.extract 8 b.size, h.2⟩)
-        else broken "not a table of vectors: what follows the rows is no rough copy"
+      (RandomAccess.read l.size 8).bind fun m =>
+        -- Read by itself, so that it is in memory once.
+        (RandomAccess.read (l.size + 8) (l.roughSize - 8)).bind fun b =>
+          if m = Rough.magic ∧ b.size = l.roughSize - 8 then .pure (some ⟨l.dim, l.count, b, h.2⟩)
+          else RandomAccess.fail "not a table of vectors: what follows the rows is no rough copy"
     else .pure none
 
 /-- Rows `lo … lo + n - 1`, as a table of their own. -/
 def rows (l : Layout) (lo n : Nat) : Pending es Vectors :=
   (RandomAccess.read (l.at_ lo) (2 * (n * l.dim))).bind fun b =>
     if h : b.size = 2 * (n * l.dim) then .pure ⟨l.dim, n, b, h, l.dim_lt⟩
-    else broken "the table of vectors became shorter while it was read"
+    else RandomAccess.fail "the table of vectors became shorter while it was read"
 
 /-- The best `k` of part `b`, by their numbers in the whole table. -/
 def part (l : Layout) (k : Nat) (q : Vectors) (i per b : Nat) : Pending es (List Nearest.Hit) :=
@@ -108,22 +104,7 @@ def picked (l : Layout) (k : Nat) (q : Vectors) (i : Nat) : List Nat → List Ne
   | j :: ids, best => (l.rows j 1).bind fun p => picked l k q i ids (Nearest.insertTop k ⟨j, q.dot i p 0⟩ best)
 end
 
-/-- Merge the answers of `left` parts from `b` on, asking for `ahead` of them early. -/
-def gather {es : List Sig} [Member (Fetch Nat (List Nearest.Hit)) es] (k ahead : Nat) :
-    (left b : Nat) → List Nearest.Hit → Pending es (List Nearest.Hit)
-  | 0, _, best => .pure best
-  | left + 1, b, best =>
-    (Fetch.hint (List Nearest.Hit) (List.range' b (min ahead (left + 1)))).bind fun _ =>
-      (Fetch.get b).bind fun hits => gather k ahead left (b + 1) (Nearest.merge k best hits)
-
 /-! ## The proof -/
-
-theorem scan_congr (k : Nat) {f g : Nat → Int} : ∀ (left i : Nat) (acc : List Nearest.Hit),
-    (∀ j, i ≤ j → j < i + left → f j = g j) → Nearest.scan k f left i acc = Nearest.scan k g left i acc
-  | 0, _, _, _ => rfl
-  | left + 1, i, acc, h => by
-    rw [Nearest.scan, Nearest.scan, h i (Nat.le_refl _) (by omega)]
-    exact scan_congr k left (i + 1) _ fun j h1 h2 => h j (by omega) (by omega)
 
 /-- Rows `lo … lo + n - 1` of a table in memory. -/
 def cut (v : Vectors) (lo n : Nat) (h : lo + n ≤ v.count) : Vectors where
@@ -176,19 +157,6 @@ theorem slice_rows (v : Vectors) (rest : ByteArray) (i n : Nat) (h : i + n ≤ 2
   apply ByteArray.ext
   simp [ByteArray.data_extract]
 
-theorem runMemory_read [Remove RandomAccess es es'] [Member (Abort RandomAccess.Error) es] (d : ByteArray)
-    (off len : Nat) (f : ByteArray → Pending es α) :
-    RandomAccess.runMemory d ((RandomAccess.read off len).bind f) =
-      RandomAccess.runMemory d (f (RandomAccess.Bytes.slice d off len)) := by
-  rw [RandomAccess.read, Pending.bind_assoc]
-  exact Pending.handleS_send_bind (e := RandomAccess) d (.read off len) _ _ _
-
-theorem runMemory_size [Remove RandomAccess es es'] [Member (Abort RandomAccess.Error) es] (d : ByteArray)
-    (f : Nat → Pending es α) :
-    RandomAccess.runMemory d (RandomAccess.size.bind f) = RandomAccess.runMemory d (f d.size) := by
-  rw [RandomAccess.size, Pending.bind_assoc]
-  exact Pending.handleS_send_bind (e := RandomAccess) d .size _ _ _
-
 /-- **The layout of a written table is the table's own.** -/
 theorem runMemory_layout [Remove RandomAccess es es'] [Member (Abort RandomAccess.Error) es] (v : Vectors)
     (h : v.count < 2 ^ 64) (hr : rest.size = 0 ∨ rest.size = v.layout.roughSize) (f : Layout → Pending es α) :
@@ -199,9 +167,9 @@ theorem runMemory_layout [Remove RandomAccess es es'] [Member (Abort RandomAcces
     rw [ByteArray.append_empty] at this
     rw [RandomAccess.Bytes.slice, encode, Nat.zero_add, ByteArray.append_assoc,
       ByteArray.extract_append_eq_left (size_header ..).symm, this]
-  rw [read, Pending.bind_assoc, runMemory_read]
+  rw [read, Pending.bind_assoc, RandomAccess.runMemory_read]
   simp only [e, hd, ↓reduceDIte]
-  rw [Pending.bind_assoc, runMemory_size]
+  rw [Pending.bind_assoc, RandomAccess.runMemory_size]
   have hs : (encode v ++ rest).size = v.layout.size ∨
       (encode v ++ rest).size = v.layout.size + v.layout.roughSize := by
     rw [ByteArray.size_append, size_encode]
@@ -223,17 +191,20 @@ theorem runMemory_rough [Remove RandomAccess es es'] [Member (Abort RandomAccess
   have hd : v.layout.dim < 2 ^ 24 := by have := r.dim_lt; rw [h.dim] at this; exact this
   have hs : (encode v ++ r.encode).size = v.layout.size + v.layout.roughSize := by
     rw [ByteArray.size_append, hre, hv]
-  have e : RandomAccess.Bytes.slice (encode v ++ r.encode) v.layout.size v.layout.roughSize = r.encode := by
-    rw [RandomAccess.Bytes.slice, hv]
-    exact ByteArray.extract_append_eq_right rfl (by rw [hre])
-  rw [readRough, Pending.bind_assoc, runMemory_size]
+  have e0 : RandomAccess.Bytes.slice (encode v ++ r.encode) v.layout.size 8 = Rough.magic := by
+    have := ByteArray.extract_append_size_add (a := encode v) (b := Rough.magic ++ r.bytes) (i := 0) (j := 8)
+    rw [Nat.add_zero] at this
+    rw [RandomAccess.Bytes.slice, hv, Rough.encode, this, ByteArray.extract_append_eq_left hm.symm]
+  have hb : v.layout.roughSize - 8 = r.bytes.size := by
+    rw [← hre, Rough.encode, ByteArray.size_append, hm, Nat.add_sub_cancel_left]
+  have e1 : RandomAccess.Bytes.slice (encode v ++ r.encode) (v.layout.size + 8) r.bytes.size = r.bytes := by
+    rw [RandomAccess.Bytes.slice, hv, Rough.encode, ← ByteArray.append_assoc]
+    exact ByteArray.extract_append_eq_right (by rw [ByteArray.size_append, hm])
+      (by rw [ByteArray.size_append, hm])
+  rw [readRough, Pending.bind_assoc, RandomAccess.runMemory_size]
   simp only [hs, hd, and_self, ↓reduceDIte]
-  rw [Pending.bind_assoc, runMemory_read, e]
-  have e0 : r.encode.extract 0 8 = Rough.magic := ByteArray.extract_append_eq_left hm.symm
-  have e1 : r.encode.extract 8 r.encode.size = r.bytes :=
-    ByteArray.extract_append_eq_right hm.symm (by rw [Rough.encode, ByteArray.size_append])
-  rw [hre] at e1
-  simp only [e0, e1, hre, and_self, ↓reduceIte]
+  rw [Pending.bind_assoc, RandomAccess.runMemory_read, e0, Pending.bind_assoc, RandomAccess.runMemory_read, hb, e1]
+  simp only [and_self, ↓reduceIte]
   rw [Pending.pure_bind]
   congr 3
   obtain ⟨dim, count, bytes, hdl⟩ := r
@@ -251,7 +222,7 @@ theorem runMemory_rows [Remove RandomAccess es es'] [Member (Abort RandomAccess.
     have h' : (lo + n) * v.dim ≤ v.count * v.dim := Nat.mul_le_mul_right _ h
     rw [Nat.add_mul] at h'
     exact slice_rows v rest (2 * (lo * v.dim)) (2 * (n * v.dim)) (by omega)
-  rw [rows, Pending.bind_assoc, runMemory_read, e]
+  rw [rows, Pending.bind_assoc, RandomAccess.runMemory_read, e]
   have hs : (cut v lo n h).bytes.size = 2 * (n * v.layout.dim) := (cut v lo n h).size_eq
   simp only [hs, ↓reduceDIte]
   rfl
@@ -266,45 +237,19 @@ theorem runMemory_part [Remove RandomAccess es es'] [Member (Abort RandomAccess.
   refine (runMemory_rows v (b * per) (min per (v.count - b * per)) (by omega) _).trans ?_
   rw [Pending.pure_bind, ← Nearest.scan_eq_fast]
   congr 2
-  refine scan_congr k _ _ _ fun j h1 h2 => ?_
+  refine Nearest.scan_congr k _ _ _ fun j h1 h2 => ?_
   have h3 : j < b * per + min per (v.count - b * per) := h2
   rw [dot_cut q v i _ _ _ hq _ (by omega), show b * per + (j - b * per) = j by omega]
-
-theorem gather_from [Remove (Fetch Nat (List Nearest.Hit)) es es'] [Remove RandomAccess es' es'']
-    [Member (Abort RandomAccess.Error) es'] (v q : Vectors) (k i per ahead : Nat) (hq : q.dim = v.dim) :
-    ∀ left b : Nat, (∀ c, c < left → (b + c) * per < v.count) → v.count ≤ (b + left) * per →
-      RandomAccess.runMemory (encode v ++ rest) (Fetch.run (es := es) (v.layout.part k q i per)
-        (gather k ahead left b (Nearest.search k (min v.count (b * per)) fun j => q.dot i v j))) =
-      .pure (encode v ++ rest, v.nearest k q i)
-  | 0, b, _, h => by
-    rw [Nat.min_eq_left (by simpa using h)]
-    rfl
-  | left + 1, b, h1, h2 => by
-    have hb : b * per < v.count := h1 0 (by omega)
-    rw [gather, Fetch.run_hint, Fetch.run_get, runMemory_part v q k i per b hq (by omega),
-      Nat.min_eq_right (by omega : b * per ≤ v.count), Nearest.merge_scan]
-    have := gather_from v q k i per ahead hq left (b + 1)
-      (fun c hc => by have := h1 (c + 1) (by omega); rwa [show b + 1 + c = b + (c + 1) by omega])
-      (by rwa [show b + 1 + left = b + (left + 1) by omega])
-    rwa [show min v.count ((b + 1) * per) = b * per + min per (v.count - b * per) by
-      rw [Nat.add_mul, Nat.one_mul]; omega] at this
 
 /-- **The search on the file is the search in memory**: the best `k` of all rows, by
 their exact dot products, however large the parts are and however many are read ahead. -/
 theorem runMemory_nearest [Remove (Fetch Nat (List Nearest.Hit)) es es'] [Remove RandomAccess es' es'']
     [Member (Abort RandomAccess.Error) es'] (v q : Vectors) (k i per ahead : Nat) (hq : q.dim = v.dim) (hp : 0 < per) :
     RandomAccess.runMemory (encode v ++ rest) (Fetch.run (es := es) (v.layout.part k q i per)
-      (gather k ahead (v.layout.parts per) 0 [])) = .pure (encode v ++ rest, v.nearest k q i) := by
-  have := gather_from (rest := rest) (es := es) (es' := es') (es'' := es'') v q k i per ahead hq (v.layout.parts per) 0
-    (fun c hc => by
-      have h : (c + 1) * per ≤ v.count + per - 1 := (Nat.le_div_iff_mul_le hp).1 hc
-      rw [Nat.add_mul, Nat.one_mul] at h
-      rw [Nat.zero_add]; omega)
-    (by
-      have h := Nat.lt_div_mul_add (a := v.count + per - 1) hp
-      show v.count ≤ (0 + (v.count + per - 1) / per) * per
-      rw [Nat.zero_add]; omega)
-  simpa [Nearest.search, Nearest.scan] using this
+      (Nearest.gather k ahead (v.layout.parts per) 0 [])) = .pure (encode v ++ rest, v.nearest k q i) := by
+  have := Nearest.runMemory_gather (es := es) (es' := es') (es'' := es'') (encode v ++ rest) k ahead v.count hp
+    (fun j => q.dot i v j) (v.layout.part k q i per) fun b hb f => runMemory_part v q k i per b hq (Nat.le_of_lt hb) f
+  exact this
 
 /-! ## Skipping rows
 
@@ -539,18 +484,13 @@ structure OnDisk where
 
 namespace OnDisk
 
-/-- Perform a program on an open file; its failure is an `IO` error. -/
-def perform {α : Type} (f : RandomAccess.File) : Pending [RandomAccess, Abort RandomAccess.Error] α → IO α :=
-  (Exec.cons f.io (.cons (e := Abort RandomAccess.Error) (fun (o : AbortOp RandomAccess.Error) => match o with
-    | .fail e => throw (.userError e.message)) .nil)).run
-
 /-- Open a table that `Writer` or `encode` made. With `uncached`, each search reads the
 drive and leaves the system's memory to others. With `rough`, the file's rough copy, a
 quarter of its size, is kept in memory, and searches read few rows. -/
 def «open» (path : System.FilePath) (uncached := false) (rough := true) : IO OnDisk := do
   let file ← RandomAccess.File.open path .read uncached
-  let layout ← perform file Layout.read
-  return { file, layout, rough := ← if rough then perform file layout.readRough else pure none }
+  let layout ← file.perform Layout.read
+  return { file, layout, rough := ← if rough then file.perform layout.readRough else pure none }
 
 def count (t : OnDisk) : Nat := t.layout.count
 def dim (t : OnDisk) : Nat := t.layout.dim
@@ -558,7 +498,7 @@ def dim (t : OnDisk) : Nat := t.layout.dim
 /-- Rows `lo … lo + n - 1`, into memory. -/
 def rows (t : OnDisk) (lo n : Nat) : IO Vectors := do
   unless lo + n ≤ t.count do throw (.userError s!"rows {lo} to {lo + n} of a table of {t.count}")
-  perform t.file (t.layout.rows lo n)
+  t.file.perform (t.layout.rows lo n)
 
 private def fits (t : OnDisk) (q : Vectors) (i : Nat) : IO Unit := do
   unless q.dim = t.dim do throw (.userError s!"a question of {q.dim} numbers, for rows of {t.dim}")
@@ -570,14 +510,14 @@ def nearestOfAll (t : OnDisk) (k : Nat) (q : Vectors) (i : Nat := 0) (ahead : Na
     (per : Nat := t.layout.megabyte) : IO (List Nearest.Hit) := do
   t.fits q i
   let per := max 1 per
-  let parts ← Ahead.new ahead fun b => perform t.file (t.layout.part k q i per b)
-  (Exec.cons parts.io .nil).run (Layout.gather k ahead (t.layout.parts per) 0 [])
+  let parts ← Ahead.new ahead fun b => t.file.perform (t.layout.part k q i per b)
+  (Exec.cons parts.io .nil).run (Nearest.gather k ahead (t.layout.parts per) 0 [])
 
 /-- The same answer, from reading only the rows that by the copy `r` could be in it. -/
 def nearestBy {q : Vectors} {i : Nat} (t : OnDisk) (r : Rough) (a : Rough.Asked q i) (k : Nat) (ahead : Nat := 8)
     (first : Nat := 2 * k) : IO (List Nearest.Hit) := do
   t.fits q i
-  let pieces ← Ahead.new ahead fun ids => perform t.file (t.layout.picked k q i ids [])
+  let pieces ← Ahead.new ahead fun ids => t.file.perform (t.layout.picked k q i ids [])
   (Exec.cons pieces.io .nil).run (Layout.skipping t.count (r.upper q i a) k first ahead)
 
 /-- The `k` rows closest to row `i` of `q`, closest first. With a rough copy only the rows

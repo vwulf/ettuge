@@ -697,12 +697,43 @@ def places (hits : List Hit) (i : Nat) : Int :=
   | some p => (1000000000 / (61 + p) : Nat)
   | none => 0
 
-/-- The `k` best of `0 … n - 1` by the sum of what their places earn. The scores of
-different searches are never compared, only their orders. -/
-def fuse (k n : Nat) (answers : List (List Hit)) : List Hit :=
-  (search k n fun i => (answers.map (places · i)).sum).filter (0 < ·.score)
+/-- `l` without what is there a second time. -/
+def once : List Nat → List Nat
+  | [] => []
+  | i :: l => let l := once l; if l.contains i then l else i :: l
 
-#guard (fuse 3 9 [[⟨4, 10⟩, ⟨7, 5⟩], [⟨7, 1⟩, ⟨2, 0⟩]]).map (·.id) == [7, 4, 2]
+theorem mem_once {i : Nat} : ∀ {l : List Nat}, i ∈ once l ↔ i ∈ l
+  | [] => Iff.rfl
+  | j :: l => by
+    rw [once]
+    split
+    · next h => 
+      rw [List.contains_iff_mem] at h
+      rw [mem_once, List.mem_cons]
+      exact ⟨.inr, fun h' => h'.elim (fun e => e ▸ mem_once.1 h) id⟩
+    · rw [List.mem_cons, List.mem_cons, mem_once]
+
+theorem nodup_once : ∀ l : List Nat, (once l).Nodup
+  | [] => .nil
+  | j :: l => by
+    rw [once]
+    split
+    · exact nodup_once l
+    · next h => exact List.nodup_cons.2 ⟨by simpa [List.contains_iff_mem] using h, nodup_once l⟩
+
+/-- What the places of candidate `i` earn. -/
+def earned (answers : List (List Hit)) (i : Nat) : Int := (answers.map (places · i)).sum
+
+/-- The `k` best of all candidates in `answers`, by the sum of what their places earn. The
+scores of different searches are never compared, only their orders. -/
+def fuse (k : Nat) (answers : List (List Hit)) : List Hit :=
+  pick k (earned answers) (once (answers.flatten.map (·.id)))
+
+theorem fuse_best (k : Nat) (answers : List (List Hit)) :
+    BestOf k (once (answers.flatten.map (·.id))) (earned answers) (fuse k answers) :=
+  pick_best k _ (nodup_once _)
+
+#guard (fuse 3 [[⟨4, 10⟩, ⟨7, 5⟩], [⟨7, 1⟩, ⟨2, 0⟩]]).map (·.id) == [7, 4, 2]
 
 end Nearest
 end Ele

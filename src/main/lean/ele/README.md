@@ -667,11 +667,13 @@ model to read, and knows nothing about texts or models.
 | `Ele.OnDisk` | the same table searched in its file, part by part on several cores, and a `Writer` that makes such a file from a few rows at a time |
 | `Ele.Rough` | a copy of a table at 4 bits a number, and the most that each row can score by it. `Ele.OnDisk` skips rows with it |
 | `Ele.Keywords` | keyword search (BM25) over documents given as lists of words |
+| `Ele.Keywords.OnDisk` | the same search in a file: for each word, the documents that hold it. A search reads those of the question's words only |
+| `Ele.Records` | a file of byte strings read by number, such as the texts of a collection |
 
 ```lean
 let some table := table.push vector | …        -- a row from any encoder, as floats
 let hits := table.nearest 5 question            -- [⟨id, score⟩, …], closest first
-let hits := Nearest.fuse 5 n [table.nearest 100 question, words.search 100 ["cat", "sat"]]
+let hits := Nearest.fuse 5 [table.nearest 100 question, words.search 100 ["cat", "sat"]]
 ```
 
 It looks at every row, so nothing is missed, and that is proved about the code that
@@ -712,6 +714,24 @@ that the answer is the one of `Vectors.nearest`. How the copy is made needs no p
 `Rough.of` checks each piece against its rows before the piece is used. The file is trusted
 to hold what was written. Of 324,482 real passages this reads 14 rows for the best one, 173
 for the best ten and 1,403 for the best hundred ([measurements](../lmproof-search/README.md#skipping-rows)).
+
+Words and texts can stay on the disk too:
+
+```lean
+let w ← Keywords.OnDisk.Writer.new "words.ele"
+let w ← w.add ["the", "cat", "sat"]             -- once for each document
+let index ← w.finish
+let hits ← index.search 100 ["cat"]             -- the list that `Keywords.search` would give
+let text ← records.get hits.head!.id            -- `records : Records`, a file of byte strings
+```
+
+Documents are cut into parts of 65,536, each with its own table of words, and a part's scores
+are added up in one array. So a search needs memory for a few parts, whatever the size of the
+collection. BM25 adds floats, whose sum depends on the order. Both searches add in the same
+order, so `runMemory_search` can prove that the lists are equal, not just close. The file
+format uses Lean's own hash of strings. An index that a Lean with another hash made is refused,
+and has to be made again. While an index is being written, memory holds the table of one part
+and the number of documents for each word.
 
 ## Serving many texts from one memory
 
@@ -1378,6 +1398,8 @@ that the four leaves were in flight at once.
 | Nearest | `search_best`: `search` returns the `k` best; `best_unique`: there is one right answer |
 | OnDisk | `runMemory_nearest`: searching the file in parts gives the answer of `nearest`; `Nearest.merge_scan`: searching in two parts and merging is searching once; `runMemory_skipping`: so does the search that skips rows by a rough copy |
 | Rough | `upper_ge`: no row scores more than its copy says; `of_holds`: a copy that `of` made may be trusted |
+| Records | `runMemory_get`: what is read is what was written |
+| Keywords | `search_best`; `runMemory_search`: the search in the file gives the list of the search in memory |
 | Vectors | `dot_exact`, `nearest_best`: the rows returned have the largest exact dot products; `at_pushRow`: a new row is read back and the others stay; `decode_encode`: the file gives the table back |
 | Lookup | `Cite`: a citation's passage was found, scored enough, shares half of the answer's new words, and holds the quote; `flatten_sentences`; `answer_calls`: at most one model call, two with `memory`; `answer_nothing` |
 | Ahead | `push_size`: at most `cap` results are kept; `Fetch.run_hint`: a hint changes nothing |

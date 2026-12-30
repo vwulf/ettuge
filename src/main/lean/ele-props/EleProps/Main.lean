@@ -119,6 +119,8 @@ def checkHandlers (a : Args) (seed : Nat) (web : String) : IO Bool := do
     explained "work done ahead gives the same answers, once each" a.real AheadWork.gen (·.check),
     explained "vectors searched on the disk give the answers of memory" a.real DiskWork.gen (·.check),
     explained "and so do they if rows are skipped" a.real DiskWork.gen (·.check skipSearch),
+    explained "records on the disk are read as they were written" a.real RecordWork.gen (·.check),
+    explained "words searched on the disk give the answers of memory" a.real WordWork.gen (·.check),
     explained "the dot product in C is the one that is proved about" a.runs DotWork.gen (·.check), longDots,
     explained "and so is the rough product" a.runs DotWork.gen (·.checkRough), longRough].mapM id
   let mut good := results.all id
@@ -130,6 +132,10 @@ def checkHandlers (a : Args) (seed : Nat) (web : String) : IO Bool := do
     good := (← caught name FileWork.gen (·.check handler)) && good
   for (name, search) in brokenDisk do
     good := (← caught name DiskWork.gen (·.check search)) && good
+  for (name, get) in brokenRecords do
+    good := (← caught name RecordWork.gen (·.check get)) && good
+  for (name, search) in brokenWords do
+    good := (← caught name WordWork.gen (·.check search)) && good
   for (name, dot) in brokenDots do
     good := (← caught name DotWork.gen (·.check dot)) && good
   for (name, dot) in brokenRough do

@@ -30,6 +30,9 @@ import Ele.Nearest
 import Ele.Rough
 import Ele.Vectors
 import Ele.OnDisk
+import Ele.Parts
+import Ele.Records
+import Ele.KeywordsOnDisk
 import Ele.Keywords
 import Ele.Config
 import Ele.Meter

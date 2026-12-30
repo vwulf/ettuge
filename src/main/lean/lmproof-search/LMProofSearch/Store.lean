@@ -1,4 +1,4 @@
-import Ele.Keywords
+import Ele.KeywordsOnDisk
 import Ele.OnDisk
 import LMProof.MiniLM
 import LMProofKv.Batch
@@ -14,10 +14,11 @@ import LMProofSearch.Pages
 * `reRead`: the best `pool` of `joined`, put in order by a model that reads the question
   beside each passage.
 
-Vectors are made once, by `index`, and kept in the store's directory: `passages.json`
-and `vectors.ele`. Indexing again reads only passages that are new. The vectors stay on
-the disk, and each search reads through them (`Ele.Vectors.OnDisk`). The passages and
-the keyword index are in memory.
+A store is a directory of four files: `passages.ele`, the texts (`Ele.Records`); `words.ele`,
+the keyword index (`Ele.Keywords.OnDisk`); `vectors.ele` (`Ele.Vectors.OnDisk`); and
+`store.json`, which names the encoder. All of it stays on the disk. In memory is a rough copy
+of the vectors, 198 bytes a passage. Vectors are made once, by `index`: indexing again reads
+only passages that are new.
 -/
 
 namespace LMProofSearch
@@ -48,58 +49,121 @@ def words (text : String) : List String :=
   (Pages.split plain).filter fun w => w != "a" && w != "an" && w != "the"
 
 structure Store where
-  passages : Array Passage
+  passages : Ele.Records
   vectors : Ele.Vectors.OnDisk
-  keywords : Ele.Keywords
+  keywords : Ele.Keywords.OnDisk
 
 /-- Which encoder made the vectors. Those of another one mean nothing beside them. -/
 def encoderName : String := "all-MiniLM-L6-v2 1110a24, 256 tokens"
 
-private structure Listing where
+private structure Info where
   encoder : String
-  passages : Array Passage
   deriving Lean.ToJson, Lean.FromJson
 
-def Store.of (passages : Array Passage) (vectors : Ele.Vectors.OnDisk) : Store :=
-  { passages, vectors, keywords := passages.foldl (fun k p => k.push (words p.text)) {} }
+/-- A passage as a record: how long the page's name is, the name and the text. -/
+def record (p : Passage) : ByteArray := Ele.le8 p.page.utf8ByteSize ++ p.page.toUTF8 ++ p.text.toUTF8
+
+def passageOf (b : ByteArray) : Except String Passage := do
+  let n := 8 + Ele.u64 b 0
+  let some page := String.fromUTF8? (b.extract 8 n) | throw "a page's name is not UTF-8"
+  let some text := String.fromUTF8? (b.extract n b.size) | throw "a passage is not UTF-8"
+  return { page, text }
 
 namespace Store
 
-/-- Read a store; `none` if there is none, or one of another encoder. -/
-def load (dir : System.FilePath) : IO (Option Store) := do
-  unless (← (dir / "passages.json").pathExists) && (← (dir / "vectors.ele").pathExists) do return none
-  let listing : Listing ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile (dir / "passages.json")) >>= Lean.fromJson?)
-  if listing.encoder != encoderName then return none
-  let vectors ← Ele.Vectors.OnDisk.open (dir / "vectors.ele")
-  if vectors.count != listing.passages.size then throw (.userError s!"{dir}: vectors for other passages")
-  return some (.of listing.passages vectors)
+def count (s : Store) : Nat := s.vectors.count
 
-/-- Make a store of these passages in `dir`. A vector that `old` has for the same text is
-used again. `old` may be the store that is in `dir` now: its file stays readable until it
-is closed. -/
-def build (dir : System.FilePath) (encoder : Net) (passages : Array Passage) (old : Option Store := none)
-    (progress : Nat → IO Unit := fun _ => pure ()) : IO Store := do
+def passage (s : Store) (i : Nat) : IO Passage := do IO.ofExcept (passageOf (← s.passages.get i))
+
+/-- Name the encoder of the vectors in `dir`. -/
+def sign (dir : System.FilePath) : IO Unit :=
+  IO.FS.writeFile (dir / "store.json") (Lean.toJson ({ encoder := encoderName } : Info)).compress
+
+/-- Open a store; `none` if there is none, or one of another encoder. -/
+def load (dir : System.FilePath) (uncached := false) : IO (Option Store) := do
+  unless (← (dir / "store.json").pathExists) && (← (dir / "vectors.ele").pathExists) do return none
+  let info : Info ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile (dir / "store.json")) >>= Lean.fromJson?)
+  if info.encoder != encoderName then return none
+  let s : Store := {
+    passages := ← Ele.Records.open (dir / "passages.ele") uncached
+    vectors := ← Ele.Vectors.OnDisk.open (dir / "vectors.ele") uncached
+    keywords := ← Ele.Keywords.OnDisk.open (dir / "words.ele") uncached }
+  if s.passages.count != s.count || s.keywords.count != s.count then
+    throw (.userError s!"{dir}: its files are of different collections")
+  return some s
+
+/-! ## Making one -/
+
+/-- A store being made, some passages at a time. Only what `Ele`'s writers keep is in
+memory, and 16 bytes or so for each passage, to know those that come again. -/
+structure Builder where
+  dir : System.FilePath
+  encoder : Net
+  /-- The store whose vectors are used again. -/
+  old : Option Store
+  /-- By a text's hash, its number in `old` and here. A text counts as known only after it
+  was read back and compared. -/
+  known : Std.HashMap UInt64 Nat := {}
+  seen : Std.HashMap UInt64 Nat := {}
+  passages : Ele.Records.Writer
+  words : Ele.Keywords.OnDisk.Writer
+  vectors : Ele.Vectors.Writer
+
+namespace Builder
+
+private def textOf (b : ByteArray) : IO String := return (← IO.ofExcept (passageOf b)).text
+
+/-- `old` may be the store that is in `dir` now: its files stay readable until it is closed. -/
+def new (dir : System.FilePath) (encoder : Net) (old : Option Store := none) : IO Builder := do
   IO.FS.createDirAll dir
-  let known : Std.HashMap String Nat := match old with
-    | some s => s.passages.zipIdx.foldl (fun m (p, i) => m.insert p.text i) {}
-    | none => {}
-  let mut out ← Ele.Vectors.Writer.new (dir / "vectors.ele") 384
-  -- A few hundred at a time, so that only their vectors are in memory.
-  for lo in [0:passages.size:256] do
-    let tasks := (passages.extract lo (lo + 256)).map fun p => (known[p.text]?, Task.spawn fun _ =>
-      if known.contains p.text then .empty else embed encoder p.text fast)
-    for ((at?, task), i) in tasks.zipIdx lo do
-      let row ← match at?, old with
-        | some j, some s => s.vectors.rows j 1
-        | _, _ =>
-          let some v := (Ele.Vectors.empty 384).push task.get | throw (.userError s!"no vector for passage {i}")
-          pure v
-      out ← out.add row
-      if (i + 1) % 100 == 0 then progress (i + 1)
-  -- The vectors get their name last, so a store that was cut short does not load.
-  if ← (dir / "vectors.ele").pathExists then IO.FS.removeFile (dir / "vectors.ele")
-  IO.FS.writeFile (dir / "passages.json") (Lean.toJson ({ encoder := encoderName, passages } : Listing)).compress
-  return .of passages (← out.finish)
+  let mut known := {}
+  if let some s := old then
+    for i in [0:s.count] do known := known.insert (hash (← s.passage i).text) i
+  return { dir, encoder, old, known
+           passages := ← Ele.Records.Writer.new (dir / "passages.ele")
+           words := ← Ele.Keywords.OnDisk.Writer.new (dir / "words.ele")
+           vectors := ← Ele.Vectors.Writer.new (dir / "vectors.ele") 384 }
+
+def count (b : Builder) : Nat := b.passages.count
+
+/-- Add those of `ps` whose text is not there yet. A few hundred at a time are read by the
+encoder at once. Use only the `Builder` it returns. -/
+def add (b : Builder) (ps : Array Passage) : IO Builder := do
+  let mut { dir, encoder, old, known, seen, passages, words, vectors } := b
+  let mut fresh : Array (Passage × Option Nat) := #[]
+  let lo := passages.count
+  for p in ps do
+    let h := hash p.text
+    if let some i := seen[h]? then
+      let there ← if i < lo then textOf (← passages.get i) else pure fresh[i - lo]!.1.text
+      if there == p.text then continue
+    seen := seen.insert h (lo + fresh.size)
+    let mut before := none
+    if let (some i, some s) := (known[h]?, old) then
+      if (← s.passage i).text == p.text then before := some i
+    fresh := fresh.push (p, before)
+  let tasks : Array (Passage × Option Nat × Task FloatArray) := fresh.map fun (p, before) =>
+    (p, before, if before.isSome then Task.pure .empty else Task.spawn fun _ => embed encoder p.text fast)
+  passages ← passages.add (fresh.map fun (p, _) => record p)
+  for (p, before, task) in tasks do
+    let row : Ele.Vectors ← match before, old with
+      | some i, some s => s.vectors.rows i 1
+      | _, _ =>
+        let some v := (Ele.Vectors.empty 384).push task.get | throw (.userError s!"no vector for a passage of {p.page}")
+        pure v
+    vectors ← vectors.add row
+    words ← words.add (LMProofSearch.words p.text)
+  return { dir, encoder, old, known, seen, passages, words, vectors }
+
+/-- Give the files their names, the vectors' last, so a store that was cut short does not load. -/
+def finish (b : Builder) : IO Store := do
+  if ← (b.dir / "vectors.ele").pathExists then IO.FS.removeFile (b.dir / "vectors.ele")
+  let passages ← b.passages.finish
+  let keywords ← b.words.finish
+  sign b.dir
+  return { passages, keywords, vectors := ← b.vectors.finish }
+
+end Builder
 
 /-! ## Searching -/
 
@@ -111,21 +175,20 @@ structure Question where
 def ask (encoder : Net) (text : String) : Option Question :=
   (Ele.Vectors.empty 384).push (embed encoder text fast) |>.map ({ text, vector := · })
 
-def count (s : Store) : Nat := s.vectors.count
-
-def byWords (s : Store) (k : Nat) (q : Question) : List Hit := s.keywords.search k (words q.text)
+def byWords (s : Store) (k : Nat) (q : Question) : IO (List Hit) := s.keywords.search k (words q.text)
 
 def byMeaning (s : Store) (k : Nat) (q : Question) : IO (List Hit) := s.vectors.nearest k q.vector
 
 /-- The best `k` by the ranks in the first 100 of each search. -/
 def joined (s : Store) (k : Nat) (q : Question) : IO (List Hit) :=
-  return Ele.Nearest.fuse k s.count [s.byWords 100 q, ← s.byMeaning 100 q]
+  return Ele.Nearest.fuse k [← s.byWords 100 q, ← s.byMeaning 100 q]
 
 /-- The best `pool` of `joined`, in the order that the re-reader gives them. Scores are
 its own, in millionths. -/
 def reRead (s : Store) (reader : Net) (k : Nat) (q : Question) (pool : Nat := 20) : IO (List Hit) := do
-  let tasks := (← s.joined pool q).toArray.map fun h =>
-    (h.id, Task.spawn fun _ => (judge reader q.text s.passages[h.id]!.text fast * 1000000).round.toInt64.toInt)
+  let tasks ← (← s.joined pool q).toArray.mapM fun h => do
+    let text := (← s.passage h.id).text
+    return (h.id, Task.spawn fun _ => (judge reader q.text text fast * 1000000).round.toInt64.toInt)
   let judged := tasks.map fun (id, t) => (id, t.get)
   return (Ele.Nearest.search k judged.size fun i => judged[i]!.2).map fun h => ⟨judged[h.id]!.1, h.score⟩
 
@@ -143,15 +206,16 @@ def twice : Nat := 5
 by both readings: the re-reader's score and a quarter of the reader's margin, in
 millionths. A question in other words than its passage gets a low score from the
 re-reader, which was trained on what people click, and often a good margin. -/
-def readTwice (s : Store) (readers : Readers) (q : Question) (best : List Hit) : List Hit :=
-  let tasks := (best.take twice).toArray.map fun h =>
-    (h, Task.spawn fun _ => (margin readers.span q.text s.passages[h.id]!.text fast * 250000).round.toInt64.toInt)
+def readTwice (s : Store) (readers : Readers) (q : Question) (best : List Hit) : IO (List Hit) := do
+  let tasks ← (best.take twice).toArray.mapM fun h => do
+    let text := (← s.passage h.id).text
+    return (h, Task.spawn fun _ => (margin readers.span q.text text fast * 250000).round.toInt64.toInt)
   let read := tasks.map fun (h, t) => (h.id, h.score + t.get)
-  (Ele.Nearest.search twice read.size fun i => read[i]!.2).map fun h => ⟨read[h.id]!.1, h.score⟩
+  return (Ele.Nearest.search twice read.size fun i => read[i]!.2).map fun h => ⟨read[h.id]!.1, h.score⟩
 
 /-- The passages to answer `q` from, best first: `reRead`, then `readTwice`. -/
-def read (s : Store) (readers : Readers) (q : Question) : IO (List Hit) :=
-  return s.readTwice readers q (← s.reRead readers.score twice q)
+def read (s : Store) (readers : Readers) (q : Question) : IO (List Hit) := do
+  s.readTwice readers q (← s.reRead readers.score twice q)
 
 end Store
 end LMProofSearch
