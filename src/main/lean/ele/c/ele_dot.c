@@ -1,5 +1,6 @@
 /*
- * ele_dot.c: the dot product of two rows of 16-bit integers, for Ele.Vectors.
+ * ele_dot.c: the dot product of two rows of 16-bit integers, for Ele.Vectors, and of
+ * such a row with one of 4-bit numbers, for Ele.Rough (at the end).
  *
  * Its definition is `Ele.Vectors.dotLoop`, and the proofs are about that. The sum is of
  * whole numbers modulo 2^64, so the order of adding does not matter, and this must give
@@ -57,5 +58,41 @@ LEAN_EXPORT uint64_t ele_dot(b_lean_obj_arg a_, b_lean_obj_arg b_, b_lean_obj_ar
   uint64_t sum = 0;
   for (size_t i = 0; i < n && i <= in_a && i <= in_b; i++)
     sum += (uint64_t)(ele_dot_entry(a, as, p + i) * ele_dot_entry(b, bs, q + i));
+  return sum;
+}
+
+/* A row of 16-bit integers times one of 4-bit numbers from 0 to 15, two in a byte, the
+ * first in the low half. The definition is `Ele.Vectors.roughFrom`. */
+#define ELE_BYTES 64
+
+LEAN_EXPORT uint64_t ele_rough(b_lean_obj_arg q_, b_lean_obj_arg c_, b_lean_obj_arg n_, b_lean_obj_arg p_,
+                               b_lean_obj_arg at_) {
+  if (!lean_is_scalar(p_) || !lean_is_scalar(at_)) return 0;
+  size_t p = lean_unbox(p_), at = lean_unbox(at_), n = lean_is_scalar(n_) ? lean_unbox(n_) : SIZE_MAX;
+  const uint8_t *q8 = lean_sarray_cptr(q_), *c = lean_sarray_cptr(c_);
+  size_t qs = lean_sarray_size(q_), cs = lean_sarray_size(c_);
+  size_t in_q = p < qs / 2 ? qs / 2 - p : 0, in_c = at < cs ? 2 * (cs - at) : 0;
+  uint64_t sum = 0;
+  size_t i = 0;
+  if (n <= in_q && n <= in_c) {
+    const ele_i16 *q = (const ele_i16 *)(q8 + 2 * p);
+    const uint8_t *r = c + at;
+    while (i + 2 <= n) {
+      size_t m = (n - i) / 2 < ELE_BYTES ? (n - i) / 2 : ELE_BYTES;
+      int16_t u[2 * ELE_BYTES];
+      int32_t s = 0; /* 128 products of 19 bits */
+      for (size_t j = 0; j < m; j++) {
+        u[2 * j] = r[j] & 15;
+        u[2 * j + 1] = r[j] >> 4;
+      }
+      for (size_t j = 0; j < 2 * m; j++) s += (int32_t)q[j] * u[j];
+      sum += (uint64_t)(int64_t)s;
+      q += 2 * m; r += m; i += 2 * m;
+    }
+  }
+  for (; i < n && i <= in_q && i < in_c; i++) {
+    uint8_t b = c[at + i / 2];
+    sum += (uint64_t)(ele_dot_entry(q8, qs, p + i) * (i % 2 ? b >> 4 : b & 15));
+  }
   return sum;
 }

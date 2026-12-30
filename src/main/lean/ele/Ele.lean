@@ -27,6 +27,7 @@ import Ele.Blocks
 import Ele.BatchingLaws
 import Ele.Ahead
 import Ele.Nearest
+import Ele.Rough
 import Ele.Vectors
 import Ele.OnDisk
 import Ele.Keywords

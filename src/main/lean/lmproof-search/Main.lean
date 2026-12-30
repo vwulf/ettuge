@@ -29,6 +29,10 @@ import LMProofSearch
     lmproof-search time DIR ROWS [cached]      the same on a table of random rows on the disk, made
                                                in DIR if it is not there. Reads go to the drive,
                                                or with `cached` through the system's memory
+    lmproof-search table RAW OUT               make a table from a file of rows of 384 numbers of
+                                               16 bits, and nothing else
+    lmproof-search time-table T Q [cached]     search table T for the rows of table Q, with every
+                                               row read and with rows skipped
     lmproof-search                             the checks that need no model
 -/
 
@@ -193,6 +197,49 @@ def peak : IO String := do
   let kB := line.bind fun l => ((l.splitOn " ").filterMap String.toNat?).head?
   return match kB with | some n => s!"{n / 1000} MB" | none => "unknown"
 
+/-- Rows of 384 numbers of 16 bits and nothing else, made into a table with its rough copy. -/
+def makeTable (raw path : System.FilePath) : IO Unit := do
+  let file ← Ele.RandomAccess.File.open raw .read
+  let n := (← file.size) / 768
+  let start ← IO.monoMsNow
+  let mut w ← Ele.Vectors.Writer.new path 384
+  for lo in [0:n:4096] do
+    let m := min 4096 (n - lo)
+    let bytes ← file.pread (768 * lo) (768 * m)
+    if h : bytes.size = 2 * (m * 384) then w ← w.add ⟨384, m, bytes, h, by decide⟩
+  let _ ← w.finish
+  IO.println s!"{n} rows in {(← IO.monoMsNow) - start} ms"
+
+/-- The questions `q`, with every row read and with rows skipped. The answers must agree. -/
+def timeTable (path : System.FilePath) (q : Ele.Vectors) (uncached : Bool) : IO Unit := do
+  let start ← IO.monoMsNow
+  let table ← Ele.Vectors.OnDisk.open path uncached
+  IO.println s!"{table.count} rows on the disk, opened in {(← IO.monoMsNow) - start} ms, {q.count} questions"
+  -- Reading every row is slow, so only some questions are asked that way.
+  let few := min 10 q.count
+  for ahead in [0, 8] do
+    for k in [1, 10, 100] do
+      let start ← IO.monoNanosNow
+      let all ← (List.range few).mapM (table.nearestOfAll k q · ahead)
+      let stop ← IO.monoNanosNow
+      IO.println s!"best {k}, {ahead} ahead, every row: {(stop - start) / few / 1000} µs a question"
+      let some rough := table.rough | continue
+      let read ← IO.mkRef 0
+      let start ← IO.monoNanosNow
+      let skipped ← (List.range q.count).mapM fun i => do
+        let some a := Ele.Vectors.Rough.ask q i | throw (.userError s!"question {i} is too long")
+        table.nearestBy rough a k ahead
+      let stop ← IO.monoNanosNow
+      for i in [0:q.count] do
+        let some a := Ele.Vectors.Rough.ask q i | continue
+        let pieces ← Ele.Ahead.new 0 fun ids => do
+          read.modify (· + ids.length)
+          Ele.Vectors.OnDisk.perform table.file (table.layout.picked k q i ids [])
+        let _ ← (Ele.Exec.cons pieces.io .nil).run (Ele.Vectors.Layout.skipping table.count (rough.upper q i a) k 0)
+      if skipped.take few != all then throw (.userError "the two searches disagree")
+      IO.println s!"best {k}, {ahead} ahead, skipping: {(stop - start) / q.count / 1000} µs a question, {(← read.get) / q.count} rows read"
+  IO.println s!"memory at most {← peak}"
+
 def timeDisk (dir : System.FilePath) (n : Nat) (uncached : Bool) : IO Unit := do
   let path := dir / s!"random-{n}.ele"
   unless ← path.pathExists do
@@ -202,18 +249,13 @@ def timeDisk (dir : System.FilePath) (n : Nat) (uncached : Bool) : IO Unit := do
     for i in [0:blocks.length:4] do
       for t in ((blocks.drop i).take 4).map make do w ← w.add t.get
     let _ ← w.finish
-  let table ← Ele.Vectors.OnDisk.open path uncached
-  let q := randVectors 1000000 5 384 (by decide)
-  for ahead in [0, 1, 2, 4, 8, 16] do
-    let start ← IO.monoNanosNow
-    let mut sum := 0
-    for i in [0:5] do sum := sum + ((← table.nearest 20 q i ahead).map (·.id)).sum
-    let stop ← IO.monoNanosNow
-    IO.println s!"{n} passages on the disk, {ahead} parts ahead: {(stop - start) / 5000000} ms a question, memory at most {← peak} (checksum {sum})"
+  timeTable path (randVectors 1000000 5 384 (by decide)) uncached
+  let table ← Ele.Vectors.OnDisk.open path uncached false
   let all ← table.rows 0 n
+  let q := randVectors 1000000 5 384 (by decide)
   let start ← IO.monoNanosNow
   let mut sum := 0
-  for i in [0:5] do sum := sum + ((all.nearest 20 q i).map (·.id)).sum
+  for i in [0:5] do sum := sum + ((all.nearest 10 q i).map (·.id)).sum
   let stop ← IO.monoNanosNow
   IO.println s!"the same rows in memory, on one core: {(stop - start) / 5000000} ms a question, memory at most {← peak} (checksum {sum})"
 
@@ -276,6 +318,11 @@ def main : List String → IO UInt32
   | "time" :: dir :: n :: rest => do
       let some n := n.toNat? | throw (.userError s!"not a number: {n}")
       timeDisk dir n (rest != ["cached"])
+      return 0
+  | ["table", raw, out] => do makeTable raw out; return 0
+  | "time-table" :: table :: questions :: rest => do
+      let q ← Ele.Vectors.OnDisk.open questions
+      timeTable table (← q.rows 0 (min 200 q.count)) (rest != ["cached"])
       return 0
   | [] => check
   | _ => do IO.eprintln "see the head of Main.lean for how to use this"; return 2
