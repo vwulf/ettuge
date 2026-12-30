@@ -28,6 +28,7 @@ The larger projects here each have an interactive map. Open a box to go into its
 - **2026-12-29** · [Lean and AI Formalization: an anonymous library claims Langlands reciprocity for GLₙ (unconfirmed)](FP/lean-ai-formalization#s24) · *CS & AI*
 - **2026-12-29** · [Small Models in Lean](Essays/small-models), a new thread: [serving a small model](FP/serving-from-lean), [looking things up with a source](FP/lookup-with-a-source) and [`sorry` problems from our own proofs](FP/sorry-problems) · *Small Models in Lean*
 - **2026-12-29** · [Serving a Small Language Model from Lean, the paper](FP/lmproof-kv-paper.pdf) (PDF), and new sections in the papers on [Ele](FP/ele-paper.pdf), [EleAi](FP/eleai-paper.pdf) and [lmproof](FP/lmproof-paper.pdf) (PDFs) · *The Lean Stack*
+- **2026-12-29** · [Two routes to Ramanujan for Maass forms, traced through an anonymous Lean library (unconfirmed)](FP/maass-ramanujan-two-routes) · *CS & AI*
 - **2026-12-27** · [The full BSD conjecture: OpenAI's eight Dec 25 papers, added to the tensor geometry deep dive](Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch23), with [what the Lean covers](FP/lean-ai-formalization#s23) · *Deep Dives*
 - **2026-12-25** · [How the Karate project grew: five streams, from study notes to Uchinaaguchi names](karate/#how-it-grew) · *Karate*
 - **2026-12-25** · [How the Ellara Kannada project grew: five streams, from the first Eke page to the podcasts](Deep-Dives/ellara-kannada/ch1#how-it-grew) · *Deep Dives*
