@@ -90,6 +90,15 @@ lean_lib EleSandbox where
 lean_exe «ele-sandbox» where
   root := `EleSandbox.Main
 
+-- Programs kept running on a local Kubernetes cluster: lake exe ele-cluster keep NAME | keeper NAME | status NAME | …
+@[default_target]
+lean_lib EleCluster where
+  globs := #[.submodules `EleCluster]
+
+@[default_target]
+lean_exe «ele-cluster» where
+  root := `EleCluster.Main
+
 /- The commands of the stack's ledger (`../ledger`). A package that requires Ele and
 gets them from elsewhere too leaves these out, with `(∅ : Lean.NameMap String).insert `ledger "off"`
 after `with` in its `require`: Lake refuses a module that two packages build. -/

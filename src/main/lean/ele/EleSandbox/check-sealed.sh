@@ -30,5 +30,5 @@ has "$(call "$try" --net)" "online" "with --net it has the network"
 has "$(call "$try")" "offline" "without, it does not"
 has "$(call '{"script":"cat /work/note.txt; echo x > /work/note.txt"}' --share "$D/share")" "Read-only file system" "and changes nothing in a shared folder"
 has "$(cat "$D/share/note.txt")" "hi there" "which is as it was"
-test -z "$(docker ps -aq --filter name=ele-)" || { echo "FAIL: containers left"; exit 1; }
+test -z "$(docker ps -aq --filter 'name=^/?ele-[0-9]')" || { echo "FAIL: containers left"; exit 1; }
 echo "all held${ELE_SANDBOX_RUNTIME:+, with $ELE_SANDBOX_RUNTIME}"

@@ -544,6 +544,60 @@ may be hostile. The checks run with both. If there is no engine the job is refus
 - A sealed program has to be built on Linux, and is given no settings or keys.
 - A program in a container has no engine, so its own `Sandbox` jobs are refused.
 
+## On a cluster (`Ele.Keep`, `Ele.Cluster`)
+
+A sealed program can run on Kubernetes, in as many copies as asked for, and a loop
+written in Ele keeps them going: when a copy dies it starts another, and an update
+replaces them one by one. The cluster is a local one, made by
+[kind](https://kind.sigs.k8s.io) out of Docker containers.
+
+```sh
+kind create cluster --name ele
+lake exe ele-cluster tick --deploy web --replicas 3 -- hello   # any Sealed.main program has --deploy
+lake exe ele-cluster keeper web                                # the loop, in the cluster
+lake exe ele-cluster status web
+lake exe ele-cluster tick --deploy web --replicas 3 -- bye     # an update
+lake exe ele-cluster remove web
+```
+
+**The loop.** `Keep.keep` has the row `[Fleet, Clock, Log]`. Each round it looks at what is
+wanted and what runs, and `plan` says what to delete and how many to create. It remembers
+nothing, so killing it does no harm. Proved on a model of a cluster in which, between any two of
+the loop's steps, pods may start, crash or vanish, an action may be lost, and the
+loop may be told of an error where there was none:
+
+- it never stops one too many: if `p` copies served and `p` were always wanted, then at every
+  moment `p` serve, less those the cluster itself lost, also during updates (`never_below`);
+- there are never more than `replicas + surge` (`never_above`);
+- once failures stop it settles: `distance` counts the pods that are too many or too few, and
+  after as many looks at a cluster whose pods have all started, what runs is what is wanted
+  (`settles`, `settled`), and the loop does nothing more (`settled_plan`).
+
+`keep_safe` and `keep_settles` say this of `keep`, the program that runs, not only of `plan`.
+
+**The network.** Kubernetes gives every pod a network. Its way to forbid one, a
+NetworkPolicy, is left to an add-on, and one that cannot enforce it says nothing: on the first
+cluster we tried, a kind cluster whose add-on kept failing to set its rules, every pod with
+such a policy was online. So a program with no network in its row gets a pod whose
+interfaces are taken down before it starts, by a container of another image, and it has no
+right to turn them on again (`Cluster.App.offline`, `no_rights`, `Sealed.app_offline`).
+
+`EleCluster/check-cluster.sh` tries all this on a real cluster: copies deleted, killed from inside
+and all at once with their keeper, an update during which the keeper is killed three times
+(every change is watched: never fewer than 3 served, never more than 4 were there), an update to a program that
+crashes, and a shell that tries to get its network back.
+
+**Limits.**
+
+- One loop per app. A StatefulSet sees to that inside the cluster, and `keep` refuses to run
+  outside while there is one there; two run by hand could each stop a pod.
+- That the cluster does an action at once or never is assumed. So is that pods start, for settling.
+- "Serving" means running for five seconds. There is no check that a server answers, and no
+  address in front of the copies.
+- Programs with files are refused, and no keys or settings are passed in.
+- The pods share the machine's kernel. gVisor is not set up on the cluster.
+- Only local clusters: every command names the context `kind-…`, never the one `kubectl` is set to.
+
 ## Files, jailed
 
 `Ele.Files` is the filesystem as an effect (`read`, `write`, `list`, `stat`,
@@ -1285,6 +1339,7 @@ that the four leaves were in flight at once.
 | Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
 | Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes; `Place.beside_dir`, `Place.path_beside`: a temporary file is inside the root; `tmpLabel_inj`: no two share a name |
 | Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`: a program uses no more than its row says; `offline`, `no_files`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
+| Keep, Cluster | `never_below`, `never_above`, `settles`, `settled`, `settled_plan`; `keep_safe`, `keep_settles`: the same of the program, against every schedule of failures; `App.offline`, `App.no_rights`: a pod with no network in its row has it cut first, and cannot undo that |
 | RandomAccess | `slice_splice`, `runMemory_write_read`: a read after a write gives what was written; `slice_splice_apart`: a write leaves the rest as it was |
 | Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |
 | Nearest | `search_best`: `search` returns the `k` best; `best_unique`: there is one right answer |

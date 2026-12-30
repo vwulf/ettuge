@@ -22,6 +22,8 @@ import Ele.RandomAccess
 import Ele.Resource
 import Ele.Sandbox
 import Ele.Sealed
+import Ele.Keep
+import Ele.Cluster
 import Ele.Retry
 import Ele.Row
 import Ele.Scope
@@ -125,6 +127,20 @@ claim "Code in a container does not get out of it, under Docker's own runtime an
     step "ele-check.yml" "Code that tries to leave its container"
     step "ele-check.yml" "The same under gVisor"
 claim "Docker and gVisor do what their options say" trusted "the tests try it, on the attempts we thought of"
+
+area "Ele, on a cluster"
+
+claim "The loop that keeps programs running never stops one too many, also in an update, whatever fails and whenever it is killed" proved
+    Ele.Keep.never_below Ele.Keep.keep_safe
+claim "Nor does it ever run more than an update has room for" proved Ele.Keep.never_above Ele.Keep.keep_safe
+claim "Once failures stop it settles: what runs is what is wanted, and it does nothing more" proved
+    Ele.Keep.settles Ele.Keep.settled Ele.Keep.settled_plan Ele.Keep.keep_settles
+claim "On a cluster too, a program with no network in its row has its pod's network cut before it starts" proved
+    Ele.Cluster.App.offline Ele.Cluster.App.no_rights Ele.Sealed.app_offline
+claim "On a real cluster, killed programs come back, an update keeps the promised number serving, and a pod without the network reaches nothing" tested
+    step "ele-check.yml" "Programs kept running on a cluster"
+claim "Kubernetes does an action at once or never, and there is one loop per app" trusted "a request that arrives late, after the loop gave up on it, is not in the model"
+claim "A copy that serves also answers requests" open "a copy counts as serving once it has run for five seconds"
 
 area "EleAi"
 

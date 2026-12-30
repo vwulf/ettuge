@@ -1,0 +1,428 @@
+import Ele.Keep
+import Ele.Live
+import Ele.Sandbox
+
+/-!
+# Cluster: Ele programs on Kubernetes
+
+`Ele.Keep` decides what to start and stop. This does it, on a real Kubernetes
+cluster, through the `kubectl` command.
+
+- An `App` is a sealed program (`Ele.Sealed`) and how many copies should run.
+  It is kept in the cluster, as a ConfigMap, so that changing it there is all
+  an update takes.
+- `io` performs the `Fleet` effect for one app: it reads the app and its pods,
+  deletes a pod, creates one.
+- `keeper` puts the loop itself in the cluster. A StatefulSet of one restarts
+  it there, and never has two at a time.
+
+## A program without the network
+
+Docker can start a container with no network. Kubernetes gives every pod one,
+and its own way to forbid its use, a NetworkPolicy, is left to the cluster's
+network add-on. One that does not know of policies ignores them without a
+word: the pod runs, online.
+
+So nothing is asked of the add-on here. A pod without the network runs `cut`
+first: a separate container, from an image that is not the program's, which
+takes down every network interface of the pod but the inner one, and fails if
+one is left. The program starts only if that succeeded, and has no rights with
+which to undo it.
+
+`offline` proves that such a pod has `cut`, `no_rights` that the program is
+given none. That the kernel and Kubernetes do as they are told is trusted, and
+tried by `EleCluster/check-cluster.sh`.
+
+## Which cluster
+
+Outside the cluster every command names the context `kind-<name>`, `<name>`
+being `ELE_CLUSTER` or `ele`. So it speaks to a local cluster made by
+[kind](https://kind.sigs.k8s.io), and never to whichever one `kubectl` happens
+to be set to.
+-/
+
+namespace Ele.Cluster
+
+open Lean (Json ToJson FromJson toJson)
+open Keep (Want Pod Phase Fleet FleetOp)
+
+/-! ## Apps -/
+
+/-- A sealed program that should be running. -/
+structure App where
+  name     : String
+  image    : String
+  args     : List String := []
+  /-- Whether its row has the network. -/
+  net      : Bool := false
+  replicas : Nat := 1
+  surge    : Nat := 1
+  /-- For how many seconds a pod has to have been up before it counts as
+  serving. A program that ends right after its start then does not push out
+  the revision before it. -/
+  steady   : Nat := 5
+  deriving Repr, BEq, Inhabited, ToJson, FromJson
+
+/-- The FNV-1a hash, which is easy to keep the same for good. -/
+def fnv (s : String) : UInt64 :=
+  s.toUTF8.foldl (fun h b => (h ^^^ b.toUInt64) * 1099511628211) 14695981039346656037
+
+def hex (n : UInt64) : String := String.ofList ((List.range 16).reverse.map fun i => Nat.digitChar ((n.toNat >>> (4 * i)) % 16))
+
+/-- Two apps with the same revision run the same thing. How many run is not
+part of it, so a change of that starts nothing anew. -/
+def App.rev (a : App) : String :=
+  hex (fnv (Json.arr #[.str a.image, toJson a.args, .bool a.net]).compress)
+
+def App.want (a : App) : Want := { rev := a.rev, replicas := a.replicas, surge := a.surge }
+
+/-- What Kubernetes takes as a name, and short enough to add to. -/
+def nameOk (s : String) : Bool :=
+  !s.isEmpty && s.length ≤ 40 && s.toList.all (fun c => c.isDigit || c == '-' || ('a' ≤ c && c ≤ 'z')) &&
+    !s.startsWith "-" && !s.endsWith "-"
+
+#guard nameOk "my-app2"
+#guard !nameOk "My app" && !nameOk "-x" && !nameOk ""
+#guard fnv "a" == 0xaf63dc4c8601ec8c
+
+/-! ## The pod of an app -/
+
+/-- What decides how a container starts. All else is the same for every one,
+and in `Container.json`. -/
+structure Container where
+  name     : String
+  image    : String
+  /-- Replaces the image's own command. -/
+  command  : List String := []
+  args     : List String := []
+  env      : List (String × String) := []
+  /-- Who it runs as. The default is `nobody`. -/
+  user     : Nat := 65534
+  /-- Rights beyond an ordinary user's. -/
+  rights   : List String := []
+  memoryMb : Nat := 2048
+  deriving Repr, BEq
+
+/-- Set inside, as when `Ele.Sealed` starts a container itself. -/
+def insideVar : String := "ELE_SEALED"
+
+/-- The image that `cut` runs from. -/
+def cutImage : String := "busybox:1.37"
+
+/-- Take down every interface but the inner one, and look whether it is so. -/
+def cutScript : String :=
+  "set -e; for i in $(ls /sys/class/net); do [ $i = lo ] || ip link set $i down; done; " ++
+  "up=$(ip -o link show up); [ $(echo \"$up\" | grep -vc ': lo:') = 0 ]"
+
+/-- Takes the network of its pod away. It is root, but with no right except to
+change the network. -/
+def cut : Container where
+  name := "cut"
+  image := cutImage
+  command := ["sh", "-c", cutScript]
+  user := 0
+  rights := ["NET_ADMIN"]
+  memoryMb := 32
+
+/-- The containers of a pod: `first` run to their end, one after the other, and
+`main` starts only if they all succeeded. -/
+structure Spec where
+  first : List Container := []
+  main  : Container
+
+def App.spec (a : App) : Spec where
+  first := if a.net then [] else [cut]
+  main := { name := "main", image := a.image, args := a.args, env := [(insideVar, "1")] }
+
+/-- **Without the network in the row, the pod's is cut** before the program starts. -/
+theorem App.offline (a : App) (h : a.net = false) : a.spec.first = [cut] := by simp [App.spec, h]
+
+/-- **The program is an ordinary user with no rights**, so it cannot undo that. -/
+theorem App.no_rights (a : App) : a.spec.main.rights = [] ∧ a.spec.main.user = 65534 := ⟨rfl, rfl⟩
+
+/-- Nor does it get to say what comes first. -/
+theorem App.first_eq (a : App) (args : List String) : ({ a with args } : App).spec.first = a.spec.first := rfl
+
+def Container.json (c : Container) : Json := Json.mkObj <|
+  [("name", .str c.name), ("image", .str c.image),
+   -- The images are put there beforehand. The cluster fetches none.
+   ("imagePullPolicy", .str "Never"),
+   ("args", toJson c.args),
+   ("env", .arr (c.env.map fun (k, v) => Json.mkObj [("name", .str k), ("value", .str v)]).toArray),
+   ("securityContext", Json.mkObj [
+     ("runAsUser", toJson c.user), ("runAsGroup", toJson c.user), ("runAsNonRoot", .bool (c.user != 0)),
+     ("privileged", .bool false),
+     ("allowPrivilegeEscalation", .bool false),
+     ("readOnlyRootFilesystem", .bool true),
+     ("capabilities", Json.mkObj [("drop", toJson ["ALL"]), ("add", toJson c.rights)]),
+     ("seccompProfile", Json.mkObj [("type", .str "RuntimeDefault")])]),
+   ("resources", Json.mkObj [
+     ("requests", Json.mkObj [("cpu", .str "10m"), ("memory", .str "16Mi")]),
+     ("limits", Json.mkObj [("cpu", .str "2"), ("memory", .str s!"{c.memoryMb}Mi")])]),
+   ("volumeMounts", .arr #[Json.mkObj [("name", .str "tmp"), ("mountPath", .str "/tmp")]])]
+  ++ if c.command.isEmpty then [] else [("command", toJson c.command)]
+
+/-- The rest of a pod. Only the keeper has an `account`, with which to speak to
+the cluster. -/
+def Spec.json (s : Spec) (restart : String := "Never") (account : Option String := none) : Json := Json.mkObj <|
+  [("initContainers", .arr (s.first.map Container.json).toArray),
+   ("containers", .arr #[s.main.json]),
+   -- A pod that ended is replaced by the keeper.
+   ("restartPolicy", .str restart),
+   ("automountServiceAccountToken", .bool account.isSome),
+   ("enableServiceLinks", .bool false),
+   ("hostNetwork", .bool false), ("hostPID", .bool false), ("hostIPC", .bool false),
+   -- With this the program is not process 1, which would not hear that it should stop.
+   ("shareProcessNamespace", .bool true),
+   ("terminationGracePeriodSeconds", toJson 5),
+   ("volumes", .arr #[Json.mkObj [("name", .str "tmp"),
+     ("emptyDir", Json.mkObj [("medium", .str "Memory"), ("sizeLimit", .str "64Mi")])]])]
+  ++ account.toList.map (("serviceAccountName", .str ·))
+
+def appLabel : String := "ele.app"
+def revLabel : String := "ele.rev"
+
+def object (api kind : String) (name : String × String) (labels : List (String × String)) (rest : List (String × Json)) : Json :=
+  Json.mkObj <| [("apiVersion", .str api), ("kind", .str kind),
+    ("metadata", Json.mkObj [(name.1, .str name.2), ("labels", Json.mkObj (labels.map fun (k, v) => (k, .str v)))])] ++ rest
+
+def App.pod (a : App) : Json :=
+  object "v1" "Pod" ("generateName", a.name ++ "-") [(appLabel, a.name), (revLabel, a.rev)] [("spec", a.spec.json)]
+
+/-- The app itself, as the cluster keeps it. -/
+def App.record (a : App) : Json :=
+  object "v1" "ConfigMap" ("name", a.name) [(appLabel, a.name)] [("data", Json.mkObj [("app", .str (toJson a).compress)])]
+
+/-! ## Reading the cluster -/
+
+/-- A pod's name, for asking, and its uid, which no other pod ever has. -/
+structure Ref where
+  name : String
+  uid  : String
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def path (j : Json) : List String → Except String Json
+  | [] => .ok j
+  | k :: ks => do path (← j.getObjVal? k) ks
+
+def str? (j : Json) (p : List String) : Option String := ((path j p).bind Json.getStr?).toOption
+
+/-- `2026-12-30T02:14:30Z` in seconds since 1970. -/
+def seconds? (s : String) : Option Int :=
+  (Std.Time.PlainDateTime.parse (s.dropEnd 1).toString).toOption.map fun t => t.toWallTime.toSeconds.toInt
+
+/-- `now` is in seconds since 1970, by this machine's clock. A pod serves once
+it has been ready for `steady` seconds. -/
+def phaseOf (now : Int) (steady : Nat) (j : Json) : Phase :=
+  let conditions := (((path j ["status", "conditions"]).bind Json.getArr?).toOption.getD #[]).toList
+  match str? j ["status", "phase"] with
+  | some "Succeeded" | some "Failed" => .over
+  | _ =>
+    if conditions.any fun c => str? c ["type"] == some "Ready" && str? c ["status"] == some "True" &&
+        ((str? c ["lastTransitionTime"]).bind seconds?).any (· + steady ≤ now) then .ready else .starting
+
+/-- A pod, unless it has been told to stop: then it no longer counts. -/
+def readPod (now : Int) (steady : Nat) (j : Json) : Except String (Option (Pod Ref)) := do
+  if (path j ["metadata", "deletionTimestamp"]).toOption.isSome then return none
+  let some name := str? j ["metadata", "name"] | throw "a pod with no name"
+  let some uid := str? j ["metadata", "uid"] | throw "a pod with no uid"
+  return some { id := { name, uid }, rev := (str? j ["metadata", "labels", revLabel]).getD "", phase := phaseOf now steady j }
+
+/-- The app called `name` and its pods, from the list that `kubectl` prints. -/
+def readList (now : Int) (name : String) (j : Json) : Except String (App × List (Pod Ref)) := do
+  let items := (← (← j.getObjVal? "items").getArr?).toList
+  let ofKind k := items.filter fun i => str? i ["kind"] == some k
+  let some record := (ofKind "ConfigMap").find? fun c => str? c ["metadata", "name"] == some name
+    | throw s!"no app called {name}"
+  let some text := str? record ["data", "app"] | throw s!"the record of {name} has no app"
+  let app : App ← Lean.fromJson? (← Json.parse text)
+  unless app.name == name do throw s!"the record of {name} is of {app.name}"
+  return (app, (← (ofKind "Pod").mapM (readPod now app.steady)).filterMap id)
+
+section Examples
+private def pod (uid status more : String) : String :=
+  "{\"kind\":\"Pod\",\"metadata\":{\"name\":\"p" ++ uid ++ "\",\"uid\":\"" ++ uid ++ "\",\"labels\":{\"ele.rev\":\"r\"}" ++ more ++
+    "},\"status\":" ++ status ++ "}"
+private def ready (since : String) : String :=
+  "{\"phase\":\"Running\",\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"lastTransitionTime\":\"" ++ since ++ "\"}]}"
+private def seen (items : List String) : Except String (List (String × Phase)) := do
+  let app : App := { name := "a", image := "i", replicas := 2 }
+  let (a, pods) ← readList 100 "a" (← Json.parse ("{\"items\":[" ++ ",".intercalate ((app.record.setObjVal! "kind" (.str "ConfigMap")).compress :: items) ++ "]}"))
+  unless a == app do throw "another app"
+  return pods.map fun p => (p.id.uid, p.phase)
+
+#guard seconds? "2026-12-30T02:14:30Z" == some 1798596870
+-- It is second 100.
+#guard (seen [pod "1" (ready "1970-01-01T00:01:35Z") "", pod "0" (ready "1970-01-01T00:01:36Z") "", pod "2" "{\"phase\":\"Pending\"}" "", pod "3" "{\"phase\":\"Failed\"}" "",
+  pod "4" (ready "1970-01-01T00:00:01Z") ",\"deletionTimestamp\":\"2026-12-30T00:00:00Z\""]).toOption == some [("1", .ready), ("0", .starting), ("2", .starting), ("3", .over)]
+#guard !(readList 100 "b" (Json.mkObj [("items", .arr #[])])).toBool
+end Examples
+
+/-! ## Speaking to it -/
+
+/-- Where the cluster is. -/
+structure Site where
+  kubectl   : String := "kubectl"
+  /-- The kind cluster's name, or `none` inside of it. -/
+  kind      : Option String := some "ele"
+  /-- All that is made here is in this namespace. -/
+  namespace_ : String := "ele"
+
+def inPod : IO Bool := return (← IO.getEnv "KUBERNETES_SERVICE_HOST").isSome
+
+/-- The keeper's own `kubectl`, in its image. -/
+def packedKubectl : String := "/kubectl"
+
+/-- Where a pod's own settings for `kubectl` are written: only `/tmp` can be. -/
+def podConfig : String := "/tmp/kubeconfig"
+
+/-- How a pod with an account speaks to its cluster. The token is read from
+its file each time, since the cluster changes it now and then. -/
+def writePodConfig : IO Unit := do
+  let get (k : String) : IO String := do
+    let some v := ← IO.getEnv k | throw <| IO.userError s!"{k} is not set"
+    return v
+  let there := "/var/run/secrets/kubernetes.io/serviceaccount/"
+  let named (name kind : String) (j : Json) := (kind ++ "s", Json.arr #[Json.mkObj [("name", .str name), (kind, j)]])
+  let host ← get "KUBERNETES_SERVICE_HOST"
+  let host := if host.contains ':' then s!"[{host}]" else host
+  IO.FS.writeFile podConfig <| Json.compress <| Json.mkObj [("apiVersion", .str "v1"), ("kind", .str "Config"),
+    named "here" "cluster" (Json.mkObj [("server", .str s!"https://{host}:{← get "KUBERNETES_SERVICE_PORT"}"),
+      ("certificate-authority", .str (there ++ "ca.crt"))]),
+    named "me" "user" (Json.mkObj [("tokenFile", .str (there ++ "token"))]),
+    named "here" "context" (Json.mkObj [("cluster", .str "here"), ("user", .str "me")]),
+    ("current-context", .str "here")]
+
+def Site.fromEnv : IO Site := do
+  if ← inPod then
+    writePodConfig
+    return { kubectl := packedKubectl, kind := none }
+  return { kubectl := (← IO.getEnv "ELE_KUBECTL").getD "kubectl", kind := some ((← IO.getEnv "ELE_CLUSTER").getD "ele") }
+
+def Site.args (s : Site) (args : List String) : List String :=
+  (s.kind.toList.map fun k => "--context=kind-" ++ k) ++
+    ["--namespace=" ++ s.namespace_, "--request-timeout=5s"] ++
+    (if s.kind.isNone then ["--kubeconfig=" ++ podConfig, "--cache-dir=/tmp/kubectl"] else []) ++ args
+
+/-- Outside a pod, every command names the local cluster. -/
+theorem Site.args_local (s : Site) (k : String) (h : s.kind = some k) (args : List String) :
+    (s.args args).head? = some ("--context=kind-" ++ k) := by simp [Site.args, h]
+
+def Site.call (s : Site) (args : List String) (input : Option String := none) : IO (Except String String) := do
+  try
+    let r ← IO.Process.output { cmd := s.kubectl, args := (s.args args).toArray } input
+    if r.exitCode == 0 then return .ok r.stdout
+    let err := r.stderr.trimAscii.toString
+    return .error (if err.isEmpty then s!"kubectl: exit code {r.exitCode}" else ((err.splitOn "\n").getLast!.take 300).toString)
+  catch e => return .error (toString e)
+
+def Site.apply (s : Site) (j : Json) : IO (Except String String) := s.call ["apply", "-f", "-"] (some j.compress)
+
+def has (s part : String) : Bool := (s.splitOn part).length > 1
+
+/-- Delete this very pod: if the name has passed to another, that one stays.
+A pod that is gone already is as good as deleted. -/
+def Site.deletePod (s : Site) (r : Ref) : IO (Except String Unit) := do
+  let how := Json.mkObj [("apiVersion", .str "v1"), ("kind", .str "DeleteOptions"),
+    ("preconditions", Json.mkObj [("uid", .str r.uid)])]
+  match ← s.call ["delete", "--raw", s!"/api/v1/namespaces/{s.namespace_}/pods/{r.name}", "-f", "-"] (some how.compress) with
+  | .ok _ => return .ok ()
+  | .error e => return if has e "NotFound" || has e "not found" || has e "Conflict" then .ok () else .error e
+
+/-- Perform `Fleet` for the app called `name`. `last` is the app as it was at
+the last look, and is what `create` starts. -/
+def io (s : Site) (name : String) (last : IO.Ref (Option App)) : (o : (Fleet Ref).Op) → IO ((Fleet Ref).Ret o)
+  | .look => do
+    let text ← s.call ["get", "configmaps,pods", "-l", s!"{appLabel}={name}", "-o", "json"]
+    match text.bind Json.parse |>.bind (readList (← Sandbox.nowSeconds) name) with
+    | .error e => return .error e
+    | .ok (app, pods) => last.set (some app); return .ok (app.want, pods)
+  | .delete r => s.deletePod r
+  | .create rev => do
+    let some app := ← last.get | return .error "nothing was looked at yet"
+    unless app.rev == rev do return .error s!"revision {rev} is not the one last seen"
+    return (← s.call ["create", "-f", "-"] (some app.pod.compress)).map fun _ => ()
+
+/-- Look after the app called `name`, for as long as this runs. -/
+def keepRunning (s : Site) (name : String) (beat : Nat := 1000) : IO Unit := do
+  let ex := Exec.cons (io s name (← IO.mkRef none)) (Exec.cons Clock.io (Exec.cons Log.io Exec.nil))
+  -- `keep` counts its rounds down, as a total function has to: these last for ever.
+  discard <| Runtime.run (es := [Async, Fleet Ref, Clock, Log]) ex (Keep.keep beat (2 ^ 62)).lift
+
+/-! ## Putting things there -/
+
+def run (cmd : String) (args : List String) : IO String := do
+  let r ← IO.Process.output { cmd, args := args.toArray }
+  if r.exitCode != 0 then throw <| IO.userError s!"{cmd} {args.headD ""}: {(r.stderr.trimAscii.take 500).toString}"
+  return r.stdout
+
+def orThrow {α : Type} (r : Except String α) : IO α := match r with
+  | .ok a => pure a
+  | .error e => throw <| IO.userError e
+
+/-- Copy an image from this machine's Docker to the cluster's nodes, unless
+they have it. -/
+def Site.load (s : Site) (image : String) : IO Unit := do
+  let some cluster := s.kind | throw <| IO.userError "images are loaded from outside the cluster"
+  let nodes := ((← run "kind" ["get", "nodes", "--name", cluster]).splitOn "\n").filter (!·.isEmpty)
+  if nodes.isEmpty then throw <| IO.userError s!"there is no kind cluster called {cluster}: kind create cluster --name {cluster}"
+  let there ← nodes.allM fun n =>
+    return (← IO.Process.output { cmd := "docker", args := #["exec", n, "crictl", "inspecti", "-q", image] }).exitCode == 0
+  if there then return
+  IO.FS.withTempDir fun dir => do
+    let file := (dir / "image.tar").toString
+    -- Of an image for several kinds of machine only this one's is here, and `kind` would miss the others.
+    let platform := (← run "docker" ["version", "--format", "{{.Server.Os}}/{{.Server.Arch}}"]).trimAscii.toString
+    let one ← IO.Process.output { cmd := "docker", args := #["save", "--platform", platform, "-o", file, image] }
+    if one.exitCode != 0 then discard <| run "docker" ["save", "-o", file, image]
+    discard <| run "kind" ["load", "image-archive", file, "--name", cluster]
+
+def Site.prepare (s : Site) : IO Unit := do
+  discard <| orThrow (← s.apply (object "v1" "Namespace" ("name", s.namespace_) [] []))
+
+/-- Ask for `app`. Its image is on this machine. If nothing keeps it yet, that
+is still to be started. -/
+def Site.deploy (s : Site) (app : App) : IO Unit := do
+  unless nameOk app.name do throw <| IO.userError s!"not a name for an app: {repr app.name}"
+  s.load app.image
+  unless app.net do
+    if (← IO.Process.output { cmd := "docker", args := #["image", "inspect", cutImage] }).exitCode != 0 then
+      discard <| run "docker" ["pull", "--quiet", cutImage]
+    s.load cutImage
+  s.prepare
+  discard <| orThrow (← s.apply app.record)
+
+def keeperName (name : String) : String := "keep-" ++ name
+
+/-- The keeper of one app, in the cluster: a StatefulSet of one, with an
+account that may read this app's record, and read, make and delete pods in
+this namespace. -/
+def keeper (s : Site) (name image : String) (args : List String) : List Json :=
+  let me := keeperName name
+  let labels := [("ele.keeper", name)]
+  let rule (what : String) (verbs : List String) (names : List String) := Json.mkObj <|
+    [("apiGroups", toJson [""]), ("resources", toJson [what]), ("verbs", toJson verbs)] ++
+      if names.isEmpty then [] else [("resourceNames", toJson names)]
+  let spec : Spec := { main := { name := "keeper", image, args, env := [(insideVar, "1")], memoryMb := 512 } }
+  [object "v1" "ServiceAccount" ("name", me) labels [],
+   object "rbac.authorization.k8s.io/v1" "Role" ("name", me) labels
+    [("rules", .arr #[rule "pods" ["get", "list", "create", "delete"] [], rule "configmaps" ["list"] []])],
+   object "rbac.authorization.k8s.io/v1" "RoleBinding" ("name", me) labels
+    [("roleRef", Json.mkObj [("apiGroup", .str "rbac.authorization.k8s.io"), ("kind", .str "Role"), ("name", .str me)]),
+     ("subjects", .arr #[Json.mkObj [("kind", .str "ServiceAccount"), ("name", .str me), ("namespace", .str s.namespace_)]])],
+   object "apps/v1" "StatefulSet" ("name", me) labels
+    [("spec", Json.mkObj [
+      ("replicas", toJson 1), ("serviceName", .str me),
+      ("selector", Json.mkObj [("matchLabels", Json.mkObj (labels.map fun (k, v) => (k, .str v)))]),
+      ("template", Json.mkObj [
+        ("metadata", Json.mkObj [("labels", Json.mkObj (labels.map fun (k, v) => (k, .str v)))]),
+        ("spec", spec.json (restart := "Always") (account := some me))])])]]
+
+/-- Take an app away, its keeper first so that it does not bring the pods back. -/
+def Site.remove (s : Site) (name : String) : IO Unit := do
+  unless nameOk name do throw <| IO.userError s!"not a name for an app: {repr name}"
+  discard <| orThrow (← s.call ["delete", "statefulsets,pods", "-l", s!"ele.keeper={name}", "--wait=true", "--timeout=30s"])
+  discard <| orThrow (← s.call ["delete", "rolebindings,roles,serviceaccounts", "-l", s!"ele.keeper={name}"])
+  discard <| orThrow (← s.call ["delete", "configmaps,pods", "-l", s!"{appLabel}={name}", "--wait=false"])
+
+end Ele.Cluster
