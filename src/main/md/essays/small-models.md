@@ -24,7 +24,7 @@ Retrieval has no paper of its own yet, since that work is still moving.
 
 ## What is next
 
-- One least score that suits questions in a page's own words and reworded ones alike. That is the weak point of the lookup today.
+- A better reader. When a question is put in other words than its passage, the lookup still declines most of the time, even with two readers.
 - Training a small model on the `sorry` problems, and seeing whether it beats a fixed list of tactics with a larger model behind it.
 - A GPU. All the times in this thread are from CPUs.
 
