@@ -312,8 +312,10 @@ def Site.call (s : Site) (args : List String) (input : Option String := none) : 
   try
     let r ← IO.Process.output { cmd := s.kubectl, args := (s.args args).toArray } input
     if r.exitCode == 0 then return .ok r.stdout
-    let err := r.stderr.trimAscii.toString
-    return .error (if err.isEmpty then s!"kubectl: exit code {r.exitCode}" else ((err.splitOn "\n").getLast!.take 300).toString)
+    -- The last line says what went wrong, unless `kubectl` itself broke down.
+    let lines := r.stderr.trimAscii.toString.splitOn "\n"
+    let line := (lines.find? (·.startsWith "panic:")).getD lines.getLast!
+    return .error (if line.isEmpty then s!"kubectl: exit code {r.exitCode}" else (line.take 300).toString)
   catch e => return .error (toString e)
 
 def Site.apply (s : Site) (j : Json) : IO (Except String String) := s.call ["apply", "-f", "-"] (some j.compress)

@@ -76,9 +76,13 @@ def runPoll (args : List String) : IO UInt32 :=
 def startKeeper (name : String) : IO Unit := do
   unless nameOk name do throw <| IO.userError s!"not a name for an app: {repr name}"
   let s ← Site.fromEnv
-  let kubectl := (← run "which" [s.kubectl]).trimAscii.toString
+  let some cluster := s.kind | throw <| IO.userError "a keeper is started from outside the cluster"
   let h ← ({ images := [] } : Sandbox.Host).fromEnv
-  let image ← Sealed.image h "keeper" false [(← IO.FS.realPath kubectl |>.map toString, packedKubectl)]
+  -- The node's own `kubectl`: it needs no libraries, which this machine's may, and is of the cluster's version.
+  let image ← IO.FS.withTempDir fun dir => do
+    let kubectl := (dir / "kubectl").toString
+    discard <| run "docker" ["cp", "--follow-link", s!"{cluster}-control-plane:/usr/bin/kubectl", kubectl]
+    Sealed.image h "keeper" false [(kubectl, packedKubectl)]
   s.load image
   s.prepare
   for j in keeper s name image ["keep", name] do discard <| orThrow (← s.apply j)
