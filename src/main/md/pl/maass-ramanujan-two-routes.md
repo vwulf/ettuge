@@ -1,6 +1,6 @@
 # Two Routes to Ramanujan for Maass Forms
 
-*Started Dec 29, 2026 · Vishwas*
+*Started Dec 29, 2026 · updated Dec 30, 2026 · Vishwas*
 
 > **Status: a reading note on an unconfirmed proof.** The source is an anonymous Lean library, [`constantterm/gln`](https://github.com/constantterm/gln), released in late December 2026 with no paper. We read the main statements and the top-level arguments at one fixed commit, which every code link here points to. We did not compile the library, and we did not check the long geometric and automorphic lemmas underneath. What is known about outside checks is in [§7](#s7).
 
@@ -18,6 +18,8 @@
 - [4. Route 2: functoriality](#s4)
 - [5. The converse theorem](#s5)
 - [6. Are the two routes independent?](#s6)
+  - [6.1 The headline theorem uses both routes](#s6-1)
+  - [6.2 Ramanujan comes before the Riemann hypothesis](#s6-2)
 - [7. How far to trust this](#s7)
 - [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
@@ -34,7 +36,7 @@ The library proves the bound twice.
 - **Route 1, geometric.** Build a curve-like object for the integers, show that the `a_p` must correlate with the traces of a representation attached to it, get the Riemann hypothesis for the form's L-function from geometry, and read off Ramanujan.
 - **Route 2, functoriality.** Show that every tensor power of the form is again automorphic. A crude bound on all the powers at once forces the sharp bound on the form. The Riemann hypothesis is never used.
 
-The two proofs have no file of the library in common. An error in one would leave the other standing.
+The two proofs have no file of the library in common. An error in one would leave the other standing. That holds for Maass forms. The library's headline Ramanujan theorem, for GLₙ over every number field, [uses both routes](#s6-1).
 
 [↑ Contents](#contents)
 
@@ -61,7 +63,7 @@ The two final theorems are not the same:
 2. **The Riemann hypothesis for covers.** Finite-dimensional unitary representations `ρ` of these groups have L-functions that satisfy it. As we read it, the argument follows Weil's proof for curves, with positivity on the curve times itself.
 3. **The form becomes geometry.** A Maass form is a function on lattices in the plane, and the Hecke operator at `p` averages over the `p + 1` neighbouring lattices. On a suitable surface, `a_p/2` becomes an [inner product of two classes](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/RankTwo/Arithmetic/FieldProperties.lean#L68).
 4. **Correlation.** The `a_p` cannot be uncorrelated with every Frobenius trace of dimension at most 2. This is the heart of the route, and [§3](#s3) works it out.
-5. **From correlation to equality.** [Rankin–Selberg theory](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/RankTwo/Automorphic/Primes/Correlation.lean) shows that a correlated `a_p` is either a trace, or close on average to minus a trace, up to a twist `p^(iτ)`. A [separate geometric argument](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/RankTwo/SignComparison/NoOppositeForm.lean) rules out the minus sign. So `a_p = tr ρ(Frob_p)` for almost all `p`, with `ρ` unitary of dimension 2.
+5. **From correlation to equality.** [Rankin–Selberg theory](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/RankTwo/Automorphic/Primes/Correlation.lean) shows that a correlated `a_p` is either a trace, or close on average to minus a trace, up to a twist `p^(iτ)`. A [separate geometric argument](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/RankTwo/SignComparison/NoOppositeForm.lean) rules out the minus sign. [Saha's survey](https://drive.google.com/file/d/1nDNHbssd7UH2sUpFBiCtylaklH9fvTDu/view) (§3.4) explains why only these cases are left: the possible correlations are whole numbers, and their squares add up to at most 1, so exactly one is nonzero. So `a_p = tr ρ(Frob_p)` for almost all `p`, with `ρ` unitary of dimension 2.
 6. **Finish.** `L(s, f)` agrees with `L(s, ρ)` up to finitely many factors, so its zeros with positive real part are on the line 1/2. Suppose `‖α‖ > 1` at some `p`. [Removing the factor at `p`](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/RankTwo/Automorphic/Primes/RiemannRamanujan.lean) creates a zero with real part `log_p ‖α‖`, which must then be 1/2. That means `‖α‖ = √p`, and the known bounds exclude it.
 
 This reaches forms with no Galois representation because `ρ` is a representation of the new group, not of a Galois group. Nothing asks the `a_p` to be algebraic.
@@ -139,7 +141,7 @@ These are separate developments in the library, [assembled here](https://github.
 
 ## 4. Route 2: functoriality {#s4}
 
-This route follows the outline Abhishek Saha posted on X on Dec 29, with the caveat that AI tools helped write it. We compared the outline with the code, and it matches.
+This route follows the outline Abhishek Saha posted on X on Dec 29, with the caveat that AI tools helped write it. We compared the outline with the code, and it matches. His [survey of the library](https://drive.google.com/file/d/1nDNHbssd7UH2sUpFBiCtylaklH9fvTDu/view) (§2.2 and §3.1) gives a longer account.
 
 Write `π` for the Maass form and `⊠` for the tensor product, the operation that multiplies the parameters `α` together. Asking that `π ⊠ σ` be *automorphic* means asking that the products come from an actual form on a larger group.
 
@@ -189,20 +191,45 @@ These counts are for the library's own files. Both routes also use Mathlib, Lean
 
 **Not entirely, as mathematics.** Both use Rankin–Selberg theory, and both start from a bound of the kind in §1. Each route develops these in its own files.
 
-**The independence is for this theorem only.** Elsewhere the library combines the two. The [Ramanujan bound for GLₙ](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/Ramanujan/Main.lean) builds on Route 1, and a [file next to Route 1's own](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/RankTwo/ClozelConjugation.lean) draws, through other files, on Route 2's folder. We have not traced how the headline theorem [`ramanujan_selberg`](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/Challenge.lean#L37630) depends on each.
+**The independence is for this theorem only.** The next two subsections look at GLₙ, where the library combines the routes.
 
 Independence is useful but limited. An error in one route's files would not affect the other. It does not show that either is right, and one author's misunderstanding could appear in both.
+
+### 6.1 The headline theorem uses both routes {#s6-1}
+
+The headline theorem [`ramanujan_selberg`](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/Results/Main.lean#L127) has six parts. We traced the first, which is Ramanujan for GLₙ: every unitary cuspidal form over every number field is *tempered* at every place, and its parameters at the good primes lie on the unit circle. The proof has three layers.
+
+1. **Good primes, by geometry.** [One theorem](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/Ramanujan/Main.lean#L11) gives `‖α‖ = 1` at every good prime, for every `n`. For `n = 2` it takes the result from Route 1. For `n ≥ 3` it has [its own geometric argument](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/Ramanujan/GramIntersectionMatrix/Main.lean#L172), with intersection numbers on a variety attached to one prime and a sign rule for them. That argument needs a residue field with more than `p` elements. The general case follows by [passing to a quadratic extension](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/Ramanujan/Automorphic/Main.lean#L21) where the prime stays prime, which replaces `α` by `α²`.
+2. **A global group, by both.** The library builds a group whose unitary representations match the automorphic forms of every rank. The [construction](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/AutomorphicForms/GeneralLinear/NumberFields/GaloisRepresentations/LanglandsGroupLocalParameters/Main.lean#L11) takes functoriality as its input. It also uses the covers from Route 1, and showing that a form gives a representation of the group [uses layer 1](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/AutomorphicForms/GeneralLinear/NumberFields/AutomorphicForms/PotentialAutomorphy/EigenformParameters.lean#L105).
+3. **Every place, from the group.** The form's representation is unitary, and that [forces temperedness](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/Reciprocity/LocalLanglands/Consequences/GlobalCorrespondence.lean#L125) at every place, including the bad primes and infinity.
+
+The file counts agree with this:
+
+| | Files it depends on | From `GaussianModel` (geometry) | From `Functoriality` |
+| --- | --- | --- | --- |
+| Good primes only (layer 1) | 6,563 | 6,563 | 0 |
+| The headline statement | 67,868 | 22,089 | 6,318 |
+
+The second row counts the [file that proves the first part](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/Results/Clauses/NumberFields/ReciprocityModels/RamanujanGrandRiemann.lean#L25), which also proves the Riemann hypothesis. Its count is therefore an upper bound for Ramanujan, so we read the proof terms as well. They go through all three layers.
+
+So an error in either route would break the headline proof. An error in functoriality alone would leave layer 1 standing, which is already Ramanujan for GLₙ at the good primes.
+
+### 6.2 Ramanujan comes before the Riemann hypothesis {#s6-2}
+
+For a single Maass form, Route 1 proves the Riemann hypothesis first and reads off Ramanujan. For GLₙ the order is reversed. The proof of the general Riemann hypothesis [needs Ramanujan at the good primes](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/AllRanks/CuspForms/Tempered.lean#L11), and takes it from layer 1, not from functoriality.
+
+That proof then uses a number-field version of the intersection theory of [shtukas](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/GaussianModel/AllRanks/Defs/Shtukas.lean#L28), which Drinfeld and the Lafforgues developed over function fields. Saha's survey (§3.3) calls the existence of this intersection pairing "a major input". We have not read its construction.
 
 [↑ Contents](#contents)
 
 ## 7. How far to trust this {#s7}
 
-- **Outside checks are partly done.** On Dec 29, [Andrew Sutherland's page](https://math.mit.edu/~drew/gln/) listed eight checks of the library. [Five were reported passed](https://mlq.ai/news/anonymous-lean-upload-claims-langlands-proof-as-mit-checks-pass-5-of-8/) and none had rejected it. Lean's Comparator was still running. [Lean and AI Formalization](lean-ai-formalization.md) covers AI-written Lean proofs more widely.
+- **Outside checks are partly done.** On [Andrew Sutherland's page](https://math.mit.edu/~drew/gln/), last updated Dec 29 at 15:31 UTC in the copy we read, five of eight checks had passed, two gave no verdict because of size limits, and Lean's Comparator was still running. None had rejected the library. [Lean and AI Formalization](lean-ai-formalization.md) covers AI-written Lean proofs more widely.
 - **A checked proof still needs its statement read.** The checks show that a proof matches its formal statement, not that the statement means what its name says. Here that risk is lower than elsewhere in the library, because the [Maass form statements](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/Functoriality/SmallRank/Statements/MaassForms/Classical.lean#L31) are short and close to a textbook.
 - **Our own checks were light.** A text search found no `sorry` (Lean's placeholder for a missing proof) and no added axioms in the `GaussianModel` and `Functoriality` folders. We compiled nothing.
-- **We found no expert review** of either argument as of Dec 29.
+- **We found no expert review** of either argument as of Dec 30. [Saha's survey](https://drive.google.com/file/d/1nDNHbssd7UH2sUpFBiCtylaklH9fvTDu/view) is a guide to the statements, not a check of the proofs. It was written by an AI system (Astra 6.3) to Saha's specifications and lightly edited by Saha. It says that it compared statements with definitions and selected proof files, but did not rebuild the Lean or audit every dependency.
 
-Where a specialist's time would help most: the construction of the far vector in §3, the exclusion of the minus sign in §2, and the restricted converse theorem in §5.
+Where a specialist's time would help most: the construction of the far vector in §3, the exclusion of the minus sign in §2, the restricted converse theorem in §5, and the intersection arguments in §6.
 
 [↑ Contents](#contents)
 
@@ -214,6 +241,7 @@ Claude Opus 5.6 (Anthropic), used through Claude Code, was used extensively to r
 
 ## References {#references}
 
-- [constantterm/gln](https://github.com/constantterm/gln/tree/9924a353b78b2920c20fdf585ae0e302d6206451), anonymous Lean 4 library, late December 2026, read at commit `9924a35`. Route 1 is in `GaussianModel/RankTwo`, Route 2 in `Functoriality/SmallRank`.
+- [constantterm/gln](https://github.com/constantterm/gln/tree/9924a353b78b2920c20fdf585ae0e302d6206451), anonymous Lean 4 library, late December 2026, read at commit `9924a35`. Route 1 is in `GaussianModel/RankTwo`, Route 2 in `Functoriality/SmallRank`, and Ramanujan for GLₙ at good primes in `GaussianModel/Ramanujan`.
 - Abhishek Saha, thread on X about Ramanujan and the Riemann hypothesis for Maass forms, Dec 29, 2026: the question behind §2 and the outline compared in §4 and §5.
+- Abhishek Saha with Astra 6.3, [Reciprocity, functoriality and the zeros of L-functions: selected theorems from constantterm/gln](https://drive.google.com/file/d/1nDNHbssd7UH2sUpFBiCtylaklH9fvTDu/view), Dec 30, 2026. §3 covers Ramanujan and both routes for Maass forms.
 - Andrew Sutherland, [verification files for the GLₙ library](https://math.mit.edu/~drew/gln/), Dec 29, 2026.
