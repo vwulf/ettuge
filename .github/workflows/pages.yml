@@ -249,6 +249,11 @@ jobs:
           cp src/main/md/pl/tileproof-proofs.pdf docs/FP/
           cp src/main/md/pl/lmproof-paper.pdf docs/FP/
           cp src/main/md/pl/lmproof-core.pdf docs/FP/
+          cp src/main/md/pl/lmproof-kv-paper.pdf docs/FP/
+          cp src/main/md/pl/serving-from-lean.md docs/FP/
+          cp src/main/md/pl/chunked-prefill.svg src/main/md/pl/split-or-chunks.svg docs/FP/
+          cp src/main/md/pl/lookup-with-a-source.md docs/FP/
+          cp src/main/md/pl/sorry-problems.md docs/FP/
           cp src/main/md/pl/jaxproof-paper.pdf docs/FP/
           cp src/main/md/pl/rlm-paper.pdf docs/FP/
           cp src/main/md/pl/lean-primer.md docs/FP/
@@ -1140,6 +1145,11 @@ jobs:
                   ('docs/FP/tileproof-use-examples.md',     'Use Case: GPU Kernels with tileproof', 7),
                   ('docs/FP/transformer-torch-jax-triton.md', 'One Block, Three Ways: torch, JAX, Triton', 8),
                   ('docs/FP/lean-ledger.md',              'The Ledger: Proved, Tested, Trusted', 9),
+              ]),
+              ('small-models.md', 'Small Models in Lean', 5, [], [
+                  ('docs/FP/serving-from-lean.md',        'Serving a Small Model from Lean', 1),
+                  ('docs/FP/lookup-with-a-source.md',     'Look It Up, or Say Nothing Fits', 2),
+                  ('docs/FP/sorry-problems.md',           'Holes: sorry Problems from Our Own Proofs', 3),
               ]),
           ]
 

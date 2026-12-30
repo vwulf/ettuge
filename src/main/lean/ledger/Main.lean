@@ -33,6 +33,7 @@ def papers : List (String × String) :=
    ("rlm-paper", "λ-RLM"),
    ("lmproof-core", "The Shared Core of lmproof"),
    ("lmproof-paper", "The Models of lmproof"),
+   ("lmproof-kv-paper", "Serving a Small Language Model from Lean"),
    ("proofformer-paper", "ProofFormer"),
    ("torchproof-paper", "torchproof"),
    ("torchproof-proofs", "torchproof, the proofs"),
@@ -271,16 +272,16 @@ Where numbers appear, most proofs are about exact arithmetic, and that `Float` c
     out := out ++ s!"\n## {a}\n\n| Claim | Mark | By |\n|---|---|---|\n"
     for c in ours do
       if c.place == a then out := out ++ s!"| {c.text} | {c.mark.show} | {← by_ c} |\n"
-  out := out ++ s!"\n## The papers\n\nEvery theorem, proposition, lemma and corollary of the stack's papers: {results.size}, of which {proved results} are proved in Lean. The others are argued on paper only:\n\n"
+  out := out ++ s!"\n## The papers\n\nEvery theorem, proposition, lemma and corollary of the stack's papers: {results.size}, of which {proved results} are proved in this repository's Lean. The others are argued on paper, or their proof is not in it yet:\n\n"
   for c in results do
     if c.mark != .proved then
-      out := out ++ s!"- [{(papers.lookup c.place).getD c.place}]({c.place}.pdf), {c.number.getD ""}: {c.text}. {c.note}\n"
+      out := out ++ s!"- [{(papers.lookup c.place).getD c.place}]({c.place}.pdf), {c.number.getD ""}: {c.text}: {c.note}\n"
   for (paper, title) in papers do
     let tex := stated (← IO.FS.readFile (root / "src" / "main" / "tex" / paper / s!"{paper}.tex"))
     let mine := tex.flatMap fun s => results.filter fun c => c.place == paper && c.number == some s.number
     out := out ++ s!"\n### {title}\n\n[PDF]({paper}.pdf) · {proved mine} of {mine.size} proved in Lean\n\n| | Claim | Proved by |\n|---|---|---|\n"
     for c in mine do
-      let evidence ← if c.mark == .proved then by_ c else pure "on paper only"
+      let evidence ← if c.mark == .proved then by_ c else pure (if c.mark == .open then "not here yet, see above" else "on paper only")
       out := out ++ s!"| {c.number.getD ""} | {c.text} | {evidence} |\n"
   return out
 

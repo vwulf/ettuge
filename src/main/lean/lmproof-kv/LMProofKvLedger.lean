@@ -63,3 +63,19 @@ claim "Which stored rows a trained latent-attention model needs, and which picke
     "the checkpoint in the tests has random weights"
 claim "Speed with a GPU, and recall in other models and beyond 4,000 tokens" open
     "reads were timed with a wait in place of the model, and recall was measured on SmolLM2 of up to 1.7B parameters, with made-up facts"
+
+paper "lmproof-kv-paper"
+
+result "Theorem 2.2" "All blocks" proved LMProofKv.Net.prefill_all
+result "Theorem 2.3" "Pools and hints" proved
+    LMProofKv.pooled_lawful LMProofKv.pooled_size LMProofKv.Net.prefill_same
+result "Theorem 3.2" "The bound holds, rounded or not" proved LMProofKv.score_le_bound
+result "Theorem 3.3" "An exact search" proved LMProofKv.exactTop_sound LMProofKv.exactTop_top
+result "Theorem 4.1" "One pass is one token at a time" proved LMProofKv.Batch.forward_exact
+result "Theorem 5.2" "Speculative decoding is greedy decoding" proved
+    LMProofKv.Batch.generate_eq LMProofKv.Batch.caches_right LMProofKv.Batch.same_model_accepts
+result "Lemma 5.4" "Replacing a guess" proved LMProof.Draws.replace_mean
+result "Theorem 5.5" "Sampling keeps its probabilities" proved
+    LMProofKv.Batch.sample_mean LMProofKv.Batch.sample_greedy LMProofKv.Batch.sample_caches
+    LMProofKv.Batch.sample_accepts
+result "Theorem 6.1" "The engine" proved LMProofKv.Paged.engine_exact LMProofKv.Paged.engine_done

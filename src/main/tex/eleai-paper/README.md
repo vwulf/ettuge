@@ -16,4 +16,4 @@ Needs a TeX Live with `mathpartir`, `stmaryrd`, `cleveref` and `hyperref`. CI do
 
 ## Links
 
-The source links (`\ele`, `\tts`, `\eai`) are pinned to one commit, in the `\gh` macro, as in the [Ele paper](../ele-paper). After the Lean changes, update the commit and check the line numbers.
+The source links (`\ele`, `\tts`, `\eai`) are pinned to one commit, in the `\gh` macro, as in the [Ele paper](../ele-paper). Those of the lookup section (`\look`) are pinned to a later one, in `\ghk`. After the Lean changes, update the commit and check the line numbers.

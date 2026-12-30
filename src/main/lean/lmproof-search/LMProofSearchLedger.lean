@@ -9,3 +9,5 @@ claim "The compiled search, dot products and file format do what their definitio
     exe "lmproof-search/lmproof-search"
 claim "The search finds the right passage more often than keyword search" open
     "measured on 60 questions about this site in two wordings, which Claude wrote and nobody has checked"
+claim "A reply names the passage that it is from, or says that nothing fits" open
+    "the citation is proved in Ele (`Lookup.Cite`); whether the answer is right is measured, at 135M, 360M and 1.7B"
