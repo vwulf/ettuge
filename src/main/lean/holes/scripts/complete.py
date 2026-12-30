@@ -3,7 +3,8 @@
 
 Reads problems.jsonl and talks to a llama.cpp server (`llama-server -m model.gguf`).
 The model sees the last CHARS characters of the file before the theorem, then the
-theorem up to the hole. It writes from there, and the answer ends where the layout
+theorem up to the hole. With `--found`, it also sees definitions and theorems from the
+rest of the code, as `holes find` chose them. It writes from there, and the answer ends where the layout
 says the hole ends. Nothing here runs a proof: that is `holes judge`'s work.
 
   complete.py problems.jsonl --name smol135 --out answers.jsonl [--style goal]
@@ -29,9 +30,27 @@ def sample(problems, split, per_level, seed):
     return out
 
 
-def prompt(p, src, style, chars):
+def elsewhere(p, found, mode, shown_from, room):
+    """Definitions and theorems from the rest of the code, as a comment of at most
+    `room` characters. What the file's own text already shows is left out."""
+    theorems = {"search": found["theorems"], "given": found["used"]}[mode]
+    parts, left = [], room
+    # Definitions may take half the room, so that they never crowd out the theorems.
+    for items, most in ((found["definitions"], room // 2), (theorems, room)):
+        for x in items:
+            if x["start"] is not None and x["start"] >= shown_from:
+                continue
+            if len(x["text"]) + 2 > min(left, most):
+                continue
+            parts.append(x["text"])
+            left, most = left - len(x["text"]) - 2, most - len(x["text"]) - 2
+    return "/- From elsewhere in this project:\n\n" + "\n\n".join(parts).replace("-/", "- /").replace("/-", "/ -") + " -/\n\n" if parts else ""
+
+
+def prompt(p, src, style, chars, found=None, mode="search", place="near", room=8000):
     raw = src.encode()
     before = raw[: p["cmdStart"]].decode()[-chars:]
+    more = elsewhere(p, found, mode, p["cmdStart"] - len(before.encode()), room) if found else ""
     head = raw[p["cmdStart"] : p["start"]].decode() + p["before"]
     note = ""
     if p["cut"] == "whole" and p["lemmas"]:
@@ -41,6 +60,7 @@ def prompt(p, src, style, chars):
     # Models split words better when they write the space before a word themselves,
     # so one space is left to them. The rest of the indentation keeps a model in the
     # proof: without it, small ones start the next theorem instead.
+    before = before + more if place == "near" else more + before
     text = (before + note + head).rstrip(" ")
     return text + " " * (p["indent"] - 1) if text.endswith("\n") else text
 
@@ -89,6 +109,11 @@ def main():
     a.add_argument("--url", default="http://127.0.0.1:8080")
     a.add_argument("--style", choices=["plain", "goal"], default="goal")
     a.add_argument("--chars", type=int, default=1500)
+    a.add_argument("--found", help="the output of `holes find`: show what it found")
+    a.add_argument("--mode", choices=["search", "given"], default="search", help="given: the theorems the removed proof names")
+    a.add_argument("--place", choices=["near", "top"], default="near", help="show it just before the theorem, or before the file's text")
+    a.add_argument("--room", type=int, default=8000, help="characters for what was found")
+    a.add_argument("--levels", default="1234")
     a.add_argument("--split", default="test")
     a.add_argument("--per-level", type=int, default=40)
     a.add_argument("--seed", type=int, default=0)
@@ -96,13 +121,15 @@ def main():
     a.add_argument("--shard", default="0/1", help="i/n: every n-th problem, from the i-th")
     a = a.parse_args()
     ps = sample([json.loads(l) for l in open(a.problems)], a.split, a.per_level, a.seed)
+    ps = [p for p in ps if str(p["level"]) in a.levels]
+    found = {f["id"]: f for f in map(json.loads, open(a.found))} if a.found else {}
     i, n = map(int, a.shard.split("/"))
     ps, started = ps[i::n], time.time()
 
     def ask(p):
         src = (pathlib.Path(a.root) / p["pkg"] / p["file"]).read_text()
         out = []
-        ask_ = prompt(p, src, a.style, a.chars)
+        ask_ = prompt(p, src, a.style, a.chars, found[p["id"]] if a.found else None, a.mode, a.place, a.room)
         for k in range(a.samples + 1):
             body = {"prompt": ask_, "n_predict": 64 if p["cut"] == "step" else 192, "stream": True,
                     "temperature": 0.7 if k else 0.0, "seed": k, "cache_prompt": True}
