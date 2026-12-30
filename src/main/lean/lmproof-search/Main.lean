@@ -33,6 +33,13 @@ import LMProofSearch
                                                16 bits, and nothing else
     lmproof-search time-table T Q [cached]     search table T for the rows of table Q, with every
                                                row read and with rows skipped
+    lmproof-search import STORE TEXTS RAW      a store from vectors that were made elsewhere: TEXTS
+                                               has a line {"page", "text"} for each row of RAW
+    lmproof-search time-store STORE Q.json [memory] [drive]
+                                               search STORE for the words of a JSON array of
+                                               questions, and read the best 20 texts; with `memory`
+                                               also with all of it in memory, to compare. With
+                                               `drive`, reads go past the system's memory
     lmproof-search                             the checks that need no model
 -/
 
@@ -53,17 +60,18 @@ def read (path : System.FilePath) : IO (List Pages.Passage) := do
   return Pages.passages path.toString text
 
 def index (dir : System.FilePath) (files : List String) : IO Unit := do
-  let mut seen : Std.HashSet String := {}
-  let mut passages := #[]
-  for f in files do
-    for p in ← read f do
-      if !seen.contains p.text then
-        seen := seen.insert p.text
-        passages := passages.push p
   let start ← IO.monoMsNow
-  let store ← Store.build dir (← loadEncoder) passages (← Store.load dir) fun i => do
-    IO.println s!"{i} of {passages.size} passages, {((← IO.monoMsNow) - start) / 1000} s"
-    (← IO.getStdout).flush
+  let mut b ← Store.Builder.new dir (← loadEncoder) (← Store.load dir)
+  let mut told := 0
+  for f in files do
+    let ps := (← read f).toArray
+    for lo in [0:ps.size:256] do
+      b ← b.add (ps.extract lo (lo + 256))
+      if b.count ≥ told + 100 then
+        told := b.count
+        IO.println s!"{b.count} passages, {((← IO.monoMsNow) - start) / 1000} s"
+        (← IO.getStdout).flush
+  let store ← b.finish
   IO.println s!"{store.count} passages from {files.length} files in {((← IO.monoMsNow) - start) / 1000} s"
 
 def open_ (dir : System.FilePath) : IO Store := do
@@ -74,7 +82,7 @@ def askOne (dir : System.FilePath) (text : String) : IO Unit := do
   let store ← open_ dir
   let some q := Store.ask (← loadEncoder) text | throw (.userError "no vector for the question")
   for h in ← store.read (← loadReaders) q do
-    let p := store.passages[h.id]!
+    let p ← store.passage h.id
     IO.println s!"{(Float.ofInt h.score / 1000000)}  {p.page}\n{p.text}\n"
 
 structure Item where
@@ -91,13 +99,13 @@ def answer (dir : System.FilePath) (input output : System.FilePath) : IO Unit :=
   let start ← IO.monoMsNow
   for i in items do
     let some q := Store.ask encoder i.question | throw (.userError s!"no vector for {i.id}")
-    let found (hits : List Hit) := Lean.toJson (hits.map fun h => store.passages[h.id]!.text)
+    let found (hits : List Hit) : IO Lean.Json := return Lean.toJson (← hits.mapM fun h => return (← store.passage h.id).text)
     let judged ← store.reRead readers.score 20 q
-    let read := store.readTwice readers q judged
-    out.putStrLn (Lean.Json.mkObj [("id", i.id), ("question", i.question), ("words", found (store.byWords 20 q)),
-      ("meaning", found (← store.byMeaning 20 q)), ("joined", found (← store.joined 20 q)),
-      ("judged", found judged), ("judgedScores", Lean.toJson (judged.map (·.score))),
-      ("reread", found read), ("scores", Lean.toJson (read.map (·.score)))]).compress
+    let read ← store.readTwice readers q judged
+    out.putStrLn (Lean.Json.mkObj [("id", i.id), ("question", i.question), ("words", ← found (← store.byWords 20 q)),
+      ("meaning", ← found (← store.byMeaning 20 q)), ("joined", ← found (← store.joined 20 q)),
+      ("judged", ← found judged), ("judgedScores", Lean.toJson (judged.map (·.score))),
+      ("reread", ← found read), ("scores", Lean.toJson (read.map (·.score)))]).compress
     out.flush
   IO.println s!"{items.size} questions in {((← IO.monoMsNow) - start) / 1000} s"
 
@@ -114,9 +122,9 @@ def replyOne (dir : System.FilePath) (text : String) : IO Unit := do
   let store ← open_ dir
   let some q := Store.ask (← loadEncoder) text | throw (.userError "no vector for the question")
   let hits ← store.read (← loadReaders) q
-  let found := hits.map fun h =>
-    let p := store.passages[h.id]!
-    ({ passage := ⟨p.page, p.text⟩, score := h.score } : Found)
+  let found ← hits.mapM fun h => do
+    let p ← store.passage h.id
+    return ({ passage := ⟨p.page, p.text⟩, score := h.score } : Found)
   let (o, spent) ← live (reply rule text found)
   match o.reply with
   | .cited c => IO.println s!"{c.answer}\n\n  “{c.quote}”\n  {c.hit.passage.source}"
@@ -210,6 +218,62 @@ def makeTable (raw path : System.FilePath) : IO Unit := do
   let _ ← w.finish
   IO.println s!"{n} rows in {(← IO.monoMsNow) - start} ms"
 
+/-- A store from vectors that were made elsewhere. -/
+def importStore (dir texts raw : System.FilePath) : IO Unit := do
+  IO.FS.createDirAll dir
+  let start ← IO.monoMsNow
+  let mut passages ← Ele.Records.Writer.new (dir / "passages.ele")
+  let mut words ← Ele.Keywords.OnDisk.Writer.new (dir / "words.ele")
+  let lines ← IO.FS.Handle.mk texts .read
+  let mut line ← lines.getLine
+  while !line.isEmpty do
+    let mut ps : Array Pages.Passage := #[]
+    while !line.isEmpty && ps.size < 1024 do
+      ps := ps.push (← IO.ofExcept (Lean.Json.parse line >>= Lean.fromJson?))
+      line ← lines.getLine
+    passages ← passages.add (ps.map record)
+    let all := (Ele.Vectors.Layout.chunks 64 ps.toList).map fun c => Task.spawn fun _ => c.map (LMProofSearch.words ·.text)
+    for t in all do for d in t.get do words ← words.add d
+  let _ ← passages.finish
+  let _ ← words.finish
+  IO.println s!"texts and words in {(← IO.monoMsNow) - start} ms, memory at most {← peak}"
+  Store.sign dir
+  makeTable raw (dir / "vectors.ele")
+  let some s ← Store.load dir | throw (.userError "the store does not open")
+  IO.println s!"{s.count} passages"
+
+def timeStore (dir questions : System.FilePath) (memory drive : Bool) : IO Unit := do
+  let qs : Array String ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile questions) >>= Lean.fromJson?)
+  let asked := qs.map LMProofSearch.words
+  let start ← IO.monoMsNow
+  let some store ← Store.load dir drive | throw (.userError s!"no store in {dir}")
+  IO.println s!"{store.count} passages, opened in {(← IO.monoMsNow) - start} ms, memory {← peak}"
+  let mut found := #[]
+  for ahead in [0, 3] do
+    found := #[]
+    let start ← IO.monoNanosNow
+    for q in asked do found := found.push (← store.keywords.search 100 q ahead)
+    IO.println s!"words on the disk, {ahead} parts ahead: {((← IO.monoNanosNow) - start) / 1000 / qs.size} µs a question, memory at most {← peak}"
+  let start ← IO.monoNanosNow
+  let mut size := 0
+  for hits in found do for h in hits.take 20 do size := size + (← store.passage h.id).text.length
+  IO.println s!"20 texts: {((← IO.monoNanosNow) - start) / 1000 / qs.size} µs a question ({size} characters)"
+  if memory then
+    let mut k : Ele.Keywords := {}
+    let mut texts := #[]
+    for i in [0:store.count] do
+      let p ← store.passage i
+      k := k.push (LMProofSearch.words p.text)
+      texts := texts.push p
+    IO.println s!"{texts.size} texts and their words in memory: {← peak}"
+    let few := min 10 asked.size
+    let start ← IO.monoNanosNow
+    let mut again := #[]
+    for q in asked.extract 0 few do again := again.push (k.search 100 q)
+    IO.println s!"words in memory, one core: {((← IO.monoNanosNow) - start) / 1000 / few} µs a question"
+    if again != found.extract 0 few then throw (.userError "the two keyword searches disagree")
+    IO.println "both give the same lists"
+
 /-- The questions `q`, with every row read and with rows skipped. The answers must agree. -/
 def timeTable (path : System.FilePath) (q : Ele.Vectors) (uncached : Bool) : IO Unit := do
   let start ← IO.monoMsNow
@@ -234,7 +298,7 @@ def timeTable (path : System.FilePath) (q : Ele.Vectors) (uncached : Bool) : IO 
         let some a := Ele.Vectors.Rough.ask q i | continue
         let pieces ← Ele.Ahead.new 0 fun ids => do
           read.modify (· + ids.length)
-          Ele.Vectors.OnDisk.perform table.file (table.layout.picked k q i ids [])
+          table.file.perform (table.layout.picked k q i ids [])
         let _ ← (Ele.Exec.cons pieces.io .nil).run (Ele.Vectors.Layout.skipping table.count (rough.upper q i a) k (2 * k) 0)
       if skipped.take few != all then throw (.userError "the two searches disagree")
       IO.println s!"best {k}, {ahead} ahead, skipping: {(stop - start) / q.count / 1000} µs a question, {(← read.get) / q.count} rows read"
@@ -319,6 +383,8 @@ def main : List String → IO UInt32
       let some n := n.toNat? | throw (.userError s!"not a number: {n}")
       timeDisk dir n (rest != ["cached"])
       return 0
+  | ["import", dir, texts, raw] => do importStore dir texts raw; return 0
+  | "time-store" :: dir :: questions :: rest => do timeStore dir questions (rest.contains "memory") (rest.contains "drive"); return 0
   | ["table", raw, out] => do makeTable raw out; return 0
   | "time-table" :: table :: questions :: rest => do
       let q ← Ele.Vectors.OnDisk.open questions

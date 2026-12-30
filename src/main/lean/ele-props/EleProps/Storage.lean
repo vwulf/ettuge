@@ -12,6 +12,9 @@ import EleProps.Handlers
 * `DiskWork`: tables of vectors made in pieces and searched on the disk by several
   threads at once, against the same rows in memory. One that was cut short must not open.
   The search that skips rows by the rough copy is checked too, with any number wanted.
+* `RecordWork`: files of byte strings, written in pieces and read by number.
+* `WordWork`: keyword indexes written a document at a time and searched by several threads,
+  against the same documents in memory. One that was cut short must not open.
 * `DotWork`: the dot product in C against its definition, on any bytes, and the rough one.
 -/
 
@@ -289,6 +292,99 @@ def brokenDisk : List (String × DiskSearch) := [
     let r := t.rough.map fun r => { r with
       bytes := (List.range r.count).foldl (fun b i => ByteArray.copySlice ⟨#[0, 0, 0, 0]⟩ 0 b (i * Vectors.roughWidth r.dim + 2) 4) r.bytes }
     skipSearch { t with rough := r } k q ahead per)]
+
+/-! ## Records -/
+
+structure RecordWork where
+  pieces : List (List (List UInt8))
+  uncached : Bool
+  deriving Repr, Inhabited
+
+def RecordWork.gen (fibers acts : Nat) : IO RecordWork := do
+  let some_ {β : Type} (n : Nat) (x : IO β) : IO (List β) := do (List.range (← IO.rand 0 n)).mapM fun _ => x
+  return { pieces := ← some_ fibers (some_ acts (some_ 40 (return (← IO.rand 0 255).toUInt8))), uncached := (← IO.rand 0 1) = 1 }
+
+abbrev ReadRecord := Records → Nat → IO ByteArray
+
+def RecordWork.check (w : RecordWork) (get : ReadRecord := fun r i => r.get i) : IO Outcome := do
+  let base ← IO.FS.createTempDir
+  try
+    let path := base / "records"
+    let all : List ByteArray := w.pieces.flatten.map fun r => ⟨r.toArray⟩
+    let mut out ← Records.Writer.new path
+    for p in w.pieces do
+      out ← out.add (p.map fun r => ⟨r.toArray⟩).toArray
+      if out.count > 0 then
+        if (← out.get (out.count - 1)) != all[out.count - 1]! then return .bad "a record that was just written is another"
+    let r ← out.finish w.uncached
+    let bytes ← IO.FS.readBinFile path
+    if bytes != Records.encode all then return .bad "the file is not the records'"
+    if r.count != all.length then return .bad s!"{r.count} records of {all.length}"
+    for (a, i) in all.zipIdx do
+      if (← get r i) != a then return .bad s!"record {i} is another"
+    if ← try let _ ← get r all.length; pure true catch _ => pure false then return .bad "a record past the end was read"
+    IO.FS.writeBinFile path (bytes.extract 0 (bytes.size - 1))
+    if ← try let _ ← Records.open path; pure true catch _ => pure false then return .bad "a file that was cut short opened"
+    return .good
+  finally IO.FS.removeDirAll base
+
+def brokenRecords : List (String × ReadRecord) := [
+  ("records that are read to the file's end", fun r i => do
+    let a := Ele.u64 (← r.file.pread (r.layout.table + 8 * i) 8) 0
+    if i < r.count then r.file.pread a (← r.file.size) else r.get i)]
+
+/-! ## Words on the disk -/
+
+structure WordWork where
+  docs : List (List String)
+  per : Nat
+  uncached : Bool
+  /-- For each thread: the question, how many are wanted, parts ahead. -/
+  threads : List (List String × Nat × Nat)
+  deriving Repr, Inhabited
+
+def WordWork.gen (fibers acts : Nat) : IO WordWork := do
+  -- Few words, so that they meet; some of several bytes, one empty.
+  let word : IO String := do
+    let all := #["a", "b", "ab", "ba", "", "é", "ಕನ್ನಡ", "日本", "a b", "cat", "cats", "x\u0000", "dog"]
+    return all[(← IO.rand 0 (all.size - 1))]!
+  let text : IO (List String) := do (List.range (← IO.rand 0 12)).mapM fun _ => word
+  return { docs := ← (List.range (← IO.rand 0 (6 * acts))).mapM fun _ => text
+           per := ← IO.rand 1 12, uncached := (← IO.rand 0 1) = 1
+           threads := ← (List.range fibers).mapM fun _ => return (← text, ← IO.rand 0 12, ← IO.rand 0 5) }
+
+abbrev WordSearch := Keywords.OnDisk → Nat → List String → (ahead : Nat) → IO (List Nearest.Hit)
+
+def WordWork.check (w : WordWork) (search : WordSearch := fun t n q ahead => t.search n q ahead) : IO Outcome := do
+  let base ← IO.FS.createTempDir
+  try
+    let path := base / "words"
+    let mut out ← Keywords.OnDisk.Writer.new path w.per
+    for d in w.docs do out ← out.add d
+    let index ← out.finish w.uncached
+    let all := w.docs.foldl Keywords.push {}
+    if (← IO.FS.readBinFile path) != Records.encode (Keywords.encode all w.per) then return .bad "the file is not the index's"
+    let answers ← w.threads.mapM fun (q, n, ahead) => IO.asTask (prio := .dedicated) do
+      return (← search index n q ahead) == all.search n q
+    for a in answers do
+      if !(← IO.ofExcept (← IO.wait a)) then return .bad "the keyword search on the disk gave another answer"
+    let bytes ← IO.FS.readBinFile path
+    IO.FS.writeBinFile path (bytes.extract 0 (bytes.size - 1))
+    if ← try let _ ← Keywords.OnDisk.open path; pure true catch _ => pure false then return .bad "an index that was cut short opened"
+    return .good
+  finally IO.FS.removeDirAll base
+
+def brokenWords : List (String × WordSearch) := [
+  ("a keyword search on the disk that forgets the last part", fun t n q ahead =>
+    ({ t with directory := { t.directory with
+        count := (t.directory.parts - 1) * t.directory.per
+        starts := t.directory.starts.extract 0 (2 * t.directory.parts - 2) ++ t.directory.starts.extract (2 * t.directory.parts) } }
+      : Keywords.OnDisk).search n q ahead),
+  ("a keyword search in which every word is worth the same", fun t n q ahead => do
+    let d := t.directory
+    let ask := (Std.HashSet.ofList q).toList.map ((·, 1.0))
+    let parts ← Ahead.new ahead fun s => t.records.file.perform (d.part t.records.layout n ask s)
+    (Exec.cons parts.io .nil).run (Nearest.gather n ahead d.parts 0 []))]
 
 /-! ## The dot product in C -/
 

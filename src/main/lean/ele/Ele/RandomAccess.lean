@@ -226,5 +226,21 @@ theorem runMemory_write_read [Remove RandomAccess es es'] (d : ByteArray) (off :
   simp only [step, Bytes.slice_splice]
   rfl
 
+/-- Give up, and say why. -/
+def fail [Member (Abort Error) es] (why : String) : Pending es α := Abort.fail (Error.mk why)
+
+theorem runMemory_read [Remove RandomAccess es es'] [Member (Abort Error) es] (d : ByteArray)
+    (off len : Nat) (f : ByteArray → Pending es α) :
+    runMemory d ((read off len).bind f) =
+      runMemory d (f (Bytes.slice d off len)) := by
+  rw [read, Pending.bind_assoc]
+  exact Pending.handleS_send_bind (e := RandomAccess) d (.read off len) _ _ _
+
+theorem runMemory_size [Remove RandomAccess es es'] [Member (Abort Error) es] (d : ByteArray)
+    (f : Nat → Pending es α) :
+    runMemory d (size.bind f) = runMemory d (f d.size) := by
+  rw [size, Pending.bind_assoc]
+  exact Pending.handleS_send_bind (e := RandomAccess) d .size _ _ _
+
 end RandomAccess
 end Ele

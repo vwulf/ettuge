@@ -12,7 +12,7 @@ import Ele.Env
 import Ele.Examples
 import Ele.Files
 import Ele.Linearize
-import Ele.Keywords
+import Ele.KeywordsOnDisk
 import Ele.Lines
 import Ele.Meter
 import Ele.ChanSched
@@ -117,6 +117,11 @@ claim "A copy of the table at 4 bits a number says a score that no row exceeds, 
     Ele.Vectors.Rough.upper_ge Ele.Vectors.Rough.of_holds Ele.Vectors.Layout.runMemory_rough Ele.Vectors.Layout.runMemory_skipping
 claim "The pieces of that copy, written one after another, are the copy of the whole table" tested exe "ele-props/ele-props"
 claim "It does so on real files too, with several threads at once, and a table that was cut short is refused" tested
+    exe "ele-props/ele-props"
+claim "A file of records gives back the records that were written" proved Ele.Records.runMemory_get Ele.Records.runMemory_layout
+claim "The keyword search in a file gives the same list as the one in memory, to the last bit of every score" proved
+    Ele.Keywords.runMemory_search Ele.Keywords.runMemory_ask Ele.Keywords.runMemory_directory
+claim "Records and word indexes written a piece at a time are the files that the proofs are about, and several threads may search them" tested
     exe "ele-props/ele-props"
 claim "Rounding a vector to 16 bits a number leaves the order of the passages as it was" open
     "the order is exact for the rounded vectors; what rounding does to close scores is not bounded by a proof"

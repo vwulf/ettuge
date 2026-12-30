@@ -14,6 +14,7 @@ the best 20 (and 40 of the question alone), what `reply` would cite from a score
 import json
 import math
 import random
+import struct
 import sys
 import unicodedata
 from collections import Counter
@@ -28,9 +29,12 @@ WAYS = {
 
 
 def passages(store):
-    d = json.load(open(f"{store}/passages.json"))
-    d = d["passages"] if isinstance(d, dict) else d
-    return [p["text"] if isinstance(p, dict) else p for p in d]
+    # Ele.Records: magic, count, where the places are; the records; the places. A record is a
+    # passage: how long its page's name is, the name, the text.
+    b = open(f"{store}/passages.ele", "rb").read()
+    count, table = struct.unpack_from("<QQ", b, 8)
+    at = struct.unpack_from(f"<{count + 1}Q", b, table)
+    return [b[a + 8 + struct.unpack_from("<Q", b, a)[0]:e].decode() for a, e in zip(at, at[1:])]
 
 
 def ask(model, questions, out):
