@@ -11,7 +11,8 @@ import EleProps.Handlers
   piece of work may be done twice.
 * `DiskWork`: tables of vectors made in pieces and searched on the disk by several
   threads at once, against the same rows in memory. One that was cut short must not open.
-* `DotWork`: the dot product in C against its definition, on any bytes.
+  The search that skips rows by the rough copy is checked too, with any number wanted.
+* `DotWork`: the dot product in C against its definition, on any bytes, and the rough one.
 -/
 
 namespace EleProps
@@ -225,7 +226,7 @@ structure DiskWork where
 def DiskWork.gen (fibers acts : Nat) : IO DiskWork := do
   -- Now and then rows long enough for a part to go over a page.
   return { dim := ← if (← IO.rand 0 3) = 0 then IO.rand 300 900 else IO.rand 0 5
-           pieces := ← (List.range acts).mapM fun _ => IO.rand 0 9
+           pieces := ← (List.range acts).mapM fun _ => do IO.rand 0 (if (← IO.rand 0 4) = 0 then 90 else 9)
            seed := ← IO.rand 0 1000000, uncached := (← IO.rand 0 1) = 1
            threads := ← (List.range fibers).mapM fun _ => return (← IO.rand 0 12, ← IO.rand 1 9, ← IO.rand 0 6) }
 
@@ -239,9 +240,19 @@ def DiskWork.rows (w : DiskWork) (from_ n : Nat) (h : w.dim < 2 ^ 32) : Vectors 
     v := (v.pushRow row).getD (.empty w.dim h)
   return v
 
+/-- The file that the writer should have made. -/
+def tableFile (v : Vectors) : ByteArray :=
+  if v.dim = 0 then v.encode else v.encode ++ ((Vectors.Rough.of v).map (·.encode)).getD .empty
+
 abbrev DiskSearch := Vectors.OnDisk → Nat → Vectors → (ahead per : Nat) → IO (List Nearest.Hit)
 
-def DiskWork.check (w : DiskWork) (search : DiskSearch := fun t k q ahead per => t.nearest k q 0 ahead per) : IO Outcome := do
+/-- The search with the copy, however many are wanted. -/
+def skipSearch : DiskSearch := fun t k q ahead _ => do
+  let some r := t.rough | t.nearest k q 0 ahead
+  let some a := Vectors.Rough.ask q 0 | throw (.userError "a question of no length")
+  t.nearestBy r a k ahead
+
+def DiskWork.check (w : DiskWork) (search : DiskSearch := fun t k q ahead per => t.nearestOfAll k q 0 ahead per) : IO Outcome := do
   if h : w.dim < 2 ^ 32 then
     let base ← IO.FS.createTempDir
     try
@@ -250,7 +261,7 @@ def DiskWork.check (w : DiskWork) (search : DiskSearch := fun t k q ahead per =>
       for n in w.pieces do out ← out.add (w.rows out.layout.count n h)
       let table ← out.finish w.uncached
       let all := w.rows 0 w.pieces.sum h
-      if (← IO.FS.readBinFile path) != all.encode then return .bad "the file is not the table's"
+      if (← IO.FS.readBinFile path) != tableFile all then return .bad "the file is not the table's"
       let q := w.rows 5000 1 h
       let answers ← w.threads.mapM fun (k, per, ahead) => IO.asTask (prio := .dedicated) do
         return (← search table k q ahead per) == all.nearest k q
@@ -258,19 +269,26 @@ def DiskWork.check (w : DiskWork) (search : DiskSearch := fun t k q ahead per =>
         if !(← IO.ofExcept (← IO.wait a)) then return .bad "the search on the disk gave another answer"
       if all.bytes.size > 0 then
         let file ← RandomAccess.File.open path .update
+        file.truncate ((tableFile all).size - 1)
+        if ← try let _ ← Vectors.OnDisk.open path; pure true catch _ => pure false then return .bad "a table with half a copy opened"
         file.truncate (all.encode.size - 1)
         if ← try let _ ← Vectors.OnDisk.open path; pure true catch _ => pure false then return .bad "a table that was cut short opened"
         -- And one that is cut short while it is open.
-        if ← try let _ ← table.nearest 1 q; pure true catch _ => pure false then return .bad "rows that are gone were searched"
+        if ← try let _ ← table.nearestOfAll 1 q; pure true catch _ => pure false then return .bad "rows that are gone were searched"
       return .good
     finally IO.FS.removeDirAll base
   else return .unknown
 
 def brokenDisk : List (String × DiskSearch) := [
   ("a search on the disk that forgets the last part", fun t k q ahead per =>
-    ({ t with layout := { t.layout with count := (t.count - 1) / per * per } } : Vectors.OnDisk).nearest k q 0 ahead per),
+    ({ t with layout := { t.layout with count := (t.count - 1) / per * per } } : Vectors.OnDisk).nearestOfAll k q 0 ahead per),
   ("a search on the disk that numbers the rows by part", fun t k q ahead per => do
-    return (← t.nearest k q 0 ahead per).map fun h => { h with id := h.id % per })]
+    return (← t.nearestOfAll k q 0 ahead per).map fun h => { h with id := h.id % per }),
+  ("a search that skips rows as if the copy were exact", fun t k q ahead per =>
+    -- The copy's errors, four bytes from the third of each row on, are made zero.
+    let r := t.rough.map fun r => { r with
+      bytes := (List.range r.count).foldl (fun b i => ByteArray.copySlice ⟨#[0, 0, 0, 0]⟩ 0 b (i * Vectors.roughWidth r.dim + 2) 4) r.bytes }
+    skipSearch { t with rough := r } k q ahead per)]
 
 /-! ## The dot product in C -/
 
@@ -317,6 +335,28 @@ def longDots : IO Bool := do
         if Vectors.dotFrom a b n 0 0 != Vectors.dotLoop a b n 0 0 0 then good := false
   IO.println s!"{if good then "ok    " else "FAILED"} the dot product in C does not overflow in long rows"
   return good
+
+/-- The rough product in C, with the second table as the copy. -/
+def DotWork.checkRough (w : DotWork) (dot : Dot := fun a b n p q => Vectors.roughFrom a b n p q) : IO Outcome := do
+  let (a, b) : ByteArray × ByteArray := (⟨w.a.toArray⟩, ⟨w.b.toArray⟩)
+  let want := (List.range w.n).foldl (fun s j => s + (Vectors.entry a (w.p + j)).toInt * Vectors.nibble b w.q j) 0
+  let got := dot a b w.n w.p w.q
+  return if got.toInt == want then .good else .bad s!"{got}, not {want}"
+
+def longRough : IO Bool := do
+  let mut good := true
+  for n in [16383, 16384, 16385, 100000] do
+    for (hi, lo) in [((0x80 : UInt8), (0 : UInt8)), (0x7f, 0xff)] do
+      let a : ByteArray := ⟨Array.ofFn (n := 2 * n) fun i => if i.1 % 2 = 0 then lo else hi⟩
+      let b : ByteArray := ⟨Array.replicate ((n + 1) / 2) 0xff⟩
+      if (Vectors.roughFrom a b n 0 0).toInt != n * 15 * (Vectors.entry a 0).toInt then good := false
+  IO.println s!"{if good then "ok    " else "FAILED"} the rough product in C does not overflow in long rows"
+  return good
+
+def brokenRough : List (String × Dot) := [
+  ("a rough product that drops the last of an odd number", fun a b n p q => Vectors.roughFrom a b (n / 2 * 2) p q),
+  ("a rough product with the halves of a byte exchanged", fun a b n p q =>
+    Vectors.roughFrom a (b.data.foldl (fun out (x : UInt8) => out.push ((x <<< 4) ||| (x >>> 4))) .empty) n p q)]
 
 def brokenDots : List (String × Dot) := [
   ("a dot product that drops what is left over after eights", fun a b n p q => Vectors.dotFrom a b (n / 8 * 8) p q),
