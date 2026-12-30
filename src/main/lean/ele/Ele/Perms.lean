@@ -1,5 +1,6 @@
 import Ele.Files
 import Ele.RandomAccess
+import Ele.Dataset
 import Ele.Http
 import Ele.Env
 import Ele.Var
@@ -13,8 +14,8 @@ import Ele.Live
 # Perms: what a program may touch, read off its effect row
 
 A row such as `[Http, Files, Clock]` already says what a program can ask for.
-`Perms` is that, cut down to what a container can enforce: the network, and
-files.
+`Perms` is that, cut down to what a container can enforce: the network, the
+program's own files, and the datasets it reads, each by its name.
 
 - `Needs e` says what an effect needs outside the program: for the effect as
   a whole (`perms`), for each operation (`opPerms`), and that the first
@@ -56,42 +57,53 @@ end Access
 structure Perms where
   net   : Bool := false
   files : Access := .none
+  /-- The datasets it may read (`Ele.Dataset`). -/
+  data  : List String := []
   deriving DecidableEq, Repr, Inhabited
 
 namespace Perms
 
 /-- `p ≤ q`: `q` allows all that `p` does. -/
-instance : LE Perms := ⟨fun p q => (p.net = true → q.net = true) ∧ p.files ≤ q.files⟩
+instance : LE Perms := ⟨fun p q => (p.net = true → q.net = true) ∧ p.files ≤ q.files ∧ ∀ d ∈ p.data, d ∈ q.data⟩
 instance (p q : Perms) : Decidable (p ≤ q) :=
-  inferInstanceAs (Decidable ((p.net = true → q.net = true) ∧ p.files ≤ q.files))
+  inferInstanceAs (Decidable ((p.net = true → q.net = true) ∧ p.files ≤ q.files ∧ ∀ d ∈ p.data, d ∈ q.data))
 
 /-- Both together. -/
-def both (p q : Perms) : Perms := { net := p.net || q.net, files := p.files.max q.files }
+def both (p q : Perms) : Perms where
+  net := p.net || q.net
+  files := p.files.max q.files
+  data := p.data ++ q.data.filter fun d => !p.data.contains d
 
-theorem le_refl (p : Perms) : p ≤ p := ⟨id, Nat.le_refl _⟩
+theorem mem_both (p q : Perms) (d : String) : d ∈ (p.both q).data ↔ d ∈ p.data ∨ d ∈ q.data := by
+  simp only [both, List.mem_append, List.mem_filter, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not]
+  by_cases h : d ∈ p.data <;> simp [h]
+
+theorem le_refl (p : Perms) : p ≤ p := ⟨id, Nat.le_refl _, fun _ => id⟩
 
 theorem le_trans {p q r : Perms} (h : p ≤ q) (h' : q ≤ r) : p ≤ r :=
-  ⟨h'.1 ∘ h.1, Nat.le_trans h.2 h'.2⟩
+  ⟨h'.1 ∘ h.1, Nat.le_trans h.2.1 h'.2.1, fun d hd => h'.2.2 d (h.2.2 d hd)⟩
 
-theorem none_le (p : Perms) : ({} : Perms) ≤ p := ⟨nofun, Nat.zero_le _⟩
+theorem none_le (p : Perms) : ({} : Perms) ≤ p := ⟨nofun, Nat.zero_le _, nofun⟩
 
 theorem le_both_left (p q : Perms) : p ≤ p.both q := by
-  obtain ⟨n, a⟩ := p; obtain ⟨n', b⟩ := q
-  cases n <;> cases a <;> cases n' <;> cases b <;> decide
+  refine ⟨fun h => by simp [both, h], ?_, fun d hd => (mem_both p q d).2 (.inl hd)⟩
+  show p.files ≤ p.files.max q.files
+  cases p.files <;> cases q.files <;> decide
 
 theorem le_both_right (p q : Perms) : q ≤ p.both q := by
-  obtain ⟨n, a⟩ := p; obtain ⟨n', b⟩ := q
-  cases n <;> cases a <;> cases n' <;> cases b <;> decide
+  refine ⟨fun h => by simp [both, h], ?_, fun d hd => (mem_both p q d).2 (.inr hd)⟩
+  show q.files ≤ p.files.max q.files
+  cases p.files <;> cases q.files <;> decide
 
 /-- `both` allows no more than it must. -/
 theorem both_le {p q r : Perms} (h : p ≤ r) (h' : q ≤ r) : p.both q ≤ r := by
-  refine ⟨fun hn => ?_, ?_⟩
+  refine ⟨fun hn => ?_, ?_, fun d hd => ((mem_both p q d).1 hd).elim (h.2.2 d) (h'.2.2 d)⟩
   · simp only [both, Bool.or_eq_true] at hn
     exact hn.elim h.1 h'.1
   · simp only [both, Access.max]
     split
-    · exact h'.2
-    · exact h.2
+    · exact h'.2.1
+    · exact h.2.1
 
 theorem read_le_write : ({ files := .read } : Perms) ≤ { files := .write } := by decide
 
@@ -103,7 +115,7 @@ theorem net_false {p q : Perms} (h : p ≤ q) (hq : q.net = false) : p.net = fal
 
 /-- Allowed no files, a thing uses none. -/
 theorem files_none {p q : Perms} (h : p ≤ q) (hq : q.files = .none) : p.files = .none := by
-  have h := h.2
+  have h := h.2.1
   rw [hq] at h
   generalize p.files = a at h ⊢
   cases a
@@ -176,6 +188,10 @@ instance : Needs RandomAccess where
     | .write .. | .truncate _ | .sync => { files := .write }
   within o := by cases o <;> first | exact Perms.le_refl _ | exact Perms.read_le_write
 
+/-- Reading a dataset needs that one, by name. There is no way to need all of them. -/
+instance {name : String} : Needs (Dataset name) :=
+  ⟨{ data := [name] }, fun _ => { data := [name] }, fun _ => Perms.le_refl _⟩
+
 /-- A scope's finalizers are programs in a row of their own. -/
 instance {fs : List Sig} [r : RowNeeds fs] : Needs (Scope fs) :=
   ⟨r.perms, fun _ => r.perms, fun _ => Perms.le_refl _⟩
@@ -210,6 +226,13 @@ theorem Pending.uses_no_files {es : List Sig} [r : RowNeeds es] {α : Type} (x :
   | pure a => exact .pure
   | suspend u k ih => exact .suspend (Perms.files_none (r.within u) h) ih
 
+/-- **A program reads no dataset that its row does not name.** -/
+theorem Pending.uses_named {es : List Sig} [r : RowNeeds es] {α : Type} (x : Pending es α) (d : String)
+    (h : d ∉ r.perms.data) : x.Uses fun u => d ∉ (r.opPerms u).data := by
+  induction x with
+  | pure a => exact .pure
+  | suspend u k ih => exact .suspend (fun hd => h ((r.within u).2.2 d hd)) ih
+
 /-- What a row needs, as a function of the row. -/
 abbrev permsOf (es : List Sig) [r : RowNeeds es] : Perms := r.perms
 
@@ -218,5 +241,6 @@ abbrev permsOf (es : List Sig) [r : RowNeeds es] : Perms := r.perms
 #guard permsOf [Files, Abort FilesError] == { files := .write }
 #guard permsOf [RandomAccess, Clock] == { files := .write }
 #guard permsOf [Scope [Http], Files] == { net := true, files := .write }
+#guard permsOf [Dataset "wiki", Clock, Dataset "news", Dataset "wiki"] == { data := ["wiki", "news"] }
 
 end Ele

@@ -25,10 +25,13 @@ does something it does not mention.
   libcurl, which Ele loads by name, and the certificates.
 - **Files**: with `Files` in the row, the folder in `ELE_SHARE` is shown at
   `/work`, and is what the handlers get. Without `Files` there is none.
+- **Datasets**: each `Dataset name` in the row is shown at `/data/<name>`, read
+  only. `ELE_PLACES` names a file that says where it is (`Ele.Places`). Before the
+  program starts it looks whether that is so, and nothing else is there (`Dataset.check`).
 - `prog --permissions` prints what it would run with, and runs nothing.
 - `prog --deploy NAME [--replicas N] [--surge N] [-- ARGS…]` runs it on a local
-  Kubernetes cluster instead (`Ele.Cluster`), with the network its row says. A
-  program with files is refused there, for now.
+  Kubernetes cluster instead (`Ele.Cluster`), with the network and the datasets its row
+  says. A program with `Files` is refused there, for now.
 - **A row with `Sandbox`** compiles, but the program in the container has no
   engine to start others with, so each job is answered with an error.
 - Settings from the environment do not go in, nor do keys.
@@ -50,14 +53,16 @@ def shareVar : String := "ELE_SHARE"
 def work : String := "/work"
 
 /-- The container of a program with permissions `p`. `share` is shown only if
-`p` has files. -/
-def spec (p : Perms) (h : Host) (name image : String) (share : Option String) (args : List String) : Spec where
+`p` has files, and of the datasets in `here` only those that `p` names. -/
+def spec (p : Perms) (h : Host) (name image : String) (share : Option String) (here : List (String × String))
+    (args : List String) : Spec where
   name
   image
   cmd := args
   env := [(insideVar, "1")]
-  binds := if p.files = .none then [] else
-    share.toList.map fun host => { host, inside := work, write := p.files = .write }
+  binds := (if p.files = .none then [] else
+    share.toList.map fun host => { host, inside := work, write := p.files = .write }) ++
+    (here.filter (p.data.contains ·.1)).map fun (n, host) => { host, inside := Dataset.inside n }
   net := p.net
   -- It is a program and not a job, so it has no clock to beat.
   limits := { cpuSeconds := none, memoryMb := 2048, processes := 512, cpus := 2 }
@@ -66,19 +71,30 @@ def spec (p : Perms) (h : Host) (name image : String) (share : Option String) (a
 
 /-- **A program without the network in its row runs without it.** -/
 theorem offline (es : List Sig) [r : RowNeeds es] (hr : r.perms.net = false) (h : Host) (name image : String)
-    (share : Option String) (args : List String) :
-    ("network", "none") ∈ (spec r.perms h name image share args).options ∧
-      ∀ v, ("network", v) ∈ (spec r.perms h name image share args).options → v = "none" :=
+    (share : Option String) (here : List (String × String)) (args : List String) :
+    ("network", "none") ∈ (spec r.perms h name image share here args).options ∧
+      ∀ v, ("network", v) ∈ (spec r.perms h name image share here args).options → v = "none" :=
   Spec.offline _ hr
 
-/-- **A program without files in its row is shown none**, whatever is asked to
-be shared. -/
+/-- **A program without files in its row is shown only its datasets**, and those read only,
+whatever is asked to be shared and whatever else has a place on this machine. -/
 theorem no_files (es : List Sig) [r : RowNeeds es] (hr : r.perms.files = .none) (h : Host) (name image : String)
-    (share : Option String) (args : List String) :
-    ∀ v, ("mount", v) ∉ (spec r.perms h name image share args).options := by
+    (share : Option String) (here : List (String × String)) (args : List String) :
+    ∀ v, ("mount", v) ∈ (spec r.perms h name image share here args).options →
+      ∃ d ∈ here, d.1 ∈ r.perms.data ∧ v = ({ host := d.2, inside := Dataset.inside d.1 } : Sandbox.Bind).render := by
   intro v hv
-  obtain ⟨b, hb, _⟩ := (Spec.mounts _ v).1 hv
-  simp [spec, hr] at hb
+  obtain ⟨b, hb, rfl⟩ := (Spec.mounts _ v).1 hv
+  simp only [spec, hr, ite_true, List.nil_append, List.mem_map, List.mem_filter, List.contains_iff_mem] at hb
+  obtain ⟨d, ⟨hd, hn⟩, rfl⟩ := hb
+  exact ⟨d, hd, hn, rfl⟩
+
+/-- **One with neither is shown nothing.** -/
+theorem no_data (es : List Sig) [r : RowNeeds es] (hr : r.perms.files = .none) (hd : r.perms.data = []) (h : Host)
+    (name image : String) (share : Option String) (here : List (String × String)) (args : List String) :
+    ∀ v, ("mount", v) ∉ (spec r.perms h name image share here args).options := by
+  intro v hv
+  obtain ⟨d, _, hn, _⟩ := no_files es hr h name image share here args v hv
+  rw [hd] at hn; cases hn
 
 /-! ## The image -/
 
@@ -135,18 +151,37 @@ def image (h : Host) (name : String) (net : Bool) (extra : List (String × Strin
 
 /-! ## On a cluster -/
 
-/-- A program with permissions `p`, as an app. -/
-def app (p : Perms) (name image : String) (args : List String) (replicas surge : Nat) : Cluster.App where
+/-- A program with permissions `p`, as an app. Of the datasets that have a place on the cluster it gets
+those that `p` names. -/
+def app (p : Perms) (name image : String) (data : List Shared) (args : List String) (replicas surge : Nat) : Cluster.App where
   name; image; args; replicas; surge
   net := p.net
+  data := data.filter (p.data.contains ·.name)
 
 /-- **On a cluster too, a program without the network in its row runs without
 it**: its pod's network is cut before it starts, and it has no right to undo that. -/
 theorem app_offline (es : List Sig) [r : RowNeeds es] (hr : r.perms.net = false) (name image : String)
-    (args : List String) (replicas surge : Nat) :
-    (app r.perms name image args replicas surge).spec.first = [Cluster.cut] ∧
-      (app r.perms name image args replicas surge).spec.main.rights = [] :=
+    (data : List Shared) (args : List String) (replicas surge : Nat) :
+    (app r.perms name image data args replicas surge).spec.first = [Cluster.cut] ∧
+      (app r.perms name image data args replicas surge).spec.main.rights = [] :=
   ⟨Cluster.App.offline _ hr, rfl⟩
+
+/-- **Its pod shows the program the datasets that its row names, and nothing else**, whatever other
+datasets the cluster has. `Places.require` stops the program if one that it names has no place. -/
+theorem app_shows (es : List Sig) [r : RowNeeds es] (name image : String) (data : List Shared) (args : List String)
+    (replicas surge : Nat) (m : Cluster.Mount) :
+    m ∈ (app r.perms name image data args replicas surge).spec.main.mounts ↔
+      ∃ d ∈ data, d.name ∈ r.perms.data ∧ m = { claim := d.claim, folder := d.folder, inside := Dataset.inside d.name } := by
+  simp [Cluster.App.shows_only, app, and_assoc]
+
+/-- And it asks for no volume but theirs. -/
+theorem app_claims (es : List Sig) [r : RowNeeds es] (name image : String) (data : List Shared) (args : List String)
+    (replicas surge : Nat) : ∀ c ∈ (app r.perms name image data args replicas surge).spec.claims,
+      ∃ d ∈ data, d.name ∈ r.perms.data ∧ d.claim = c := by
+  intro c hc
+  obtain ⟨d, hd, hc⟩ := Cluster.App.claims_only _ c hc
+  simp only [app, List.mem_filter, List.contains_iff_mem] at hd
+  exact ⟨d, hd.1, hd.2, hc⟩
 
 structure Deploy where
   name     : String
@@ -163,9 +198,11 @@ def Deploy.parse (d : Deploy) : List String → Option Deploy
 
 def deploy (p : Perms) (h : Host) (prog : String) (before : List String) (d : Deploy) : IO Unit := do
   if p.files != .none then throw <| IO.userError "this program uses files, and those cannot be had on the cluster yet"
+  let places ← Places.load p.data
+  Places.require p.data (places.cluster.map (·.name)) "on the cluster"
   let site ← Cluster.Site.fromEnv
-  site.deploy (app p d.name (← image h prog p.net) (before ++ d.args) d.replicas d.surge)
-  IO.println s!"{d.name}: {d.replicas} wanted, {if p.net then "with" else "without"} the network"
+  site.deploy (app p d.name (← image h prog p.net) places.cluster (before ++ d.args) d.replicas d.surge)
+  IO.println s!"{d.name}: {d.replicas} wanted, {if p.net then "with" else "without"} the network{if p.data.isEmpty then "" else ", reading " ++ ", ".intercalate p.data}"
 
 /-! ## Running -/
 
@@ -180,6 +217,12 @@ def main (name : String) [r : RowNeeds es] [Remove Async es es'] (prog : List St
     (perform : System.FilePath → (Exec es' → IO (Option UInt32)) → IO (Option UInt32)) (args : List String)
     (before : List String := []) : IO UInt32 := do
   if (← IO.getEnv insideVar).isSome then
+    let folders ← match ← IO.getEnv Cluster.foldersVar with
+      | some t => Cluster.orThrow (Cluster.readFolders t)
+      | none => pure []
+    if let some w ← Dataset.check r.perms.data folders then
+      IO.eprintln s!"not started: {w}"
+      return 3
     return (← perform work fun ex => Runtime.run ex (prog args)).getD 1
   let h ← ({ images := [] } : Host).fromEnv
   if let "--deploy" :: app :: rest := args then
@@ -191,15 +234,22 @@ def main (name : String) [r : RowNeeds es] [Remove Async es es'] (prog : List St
     | some d => if r.perms.files = .none then pure none else do pure (some (← IO.FS.realPath d).toString)
     | none => pure none
   if args == ["--permissions"] then
-    let s := spec r.perms h name name share []
+    let s := spec r.perms h name name share [] []
     IO.println s!"network: {if r.perms.net then "yes" else "no"}\nfiles: {match r.perms.files with
-      | .none => "none" | .read => "read" | .write => "read and write"}"
+      | .none => "none" | .read => "read" | .write => "read and write"}\ndatasets: {if r.perms.data.isEmpty then "none" else ", ".intercalate r.perms.data}"
     IO.println (" ".intercalate s.flags)
     return 0
   if r.perms.files != .none && share.isNone then
     throw <| IO.userError s!"this program uses files: name the folder it may use in {shareVar}"
   if let some d := share then unless Sandbox.plain d do throw <| IO.userError s!"a folder called {repr d} cannot be shared"
-  let s := spec r.perms h (← Sandbox.freshName) (← image h name r.perms.net) share (before ++ args)
+  let places ← Places.load r.perms.data
+  Places.require r.perms.data (places.here.map (·.1)) "on this machine"
+  let here ← (places.here.filter (r.perms.data.contains ·.1)).mapM fun (n, d) => do
+    let real ← try IO.FS.realPath d catch e => throw <| IO.userError s!"the dataset {n}: {e}"
+    unless ← real.isDir do throw <| IO.userError s!"the dataset {n} is not a folder: {d}"
+    unless Sandbox.plain real.toString do throw <| IO.userError s!"a folder called {repr real.toString} cannot be shown"
+    return (n, real.toString)
+  let s := spec r.perms h (← Sandbox.freshName) (← image h name r.perms.net) share here (before ++ args)
   let child ← IO.Process.spawn { cmd := h.engine, args := ("run" :: "--rm=true" :: s.argv).toArray }
   try child.wait
   finally h.remove s.name

@@ -132,7 +132,7 @@ claim "libcurl, and the C bindings to it and to the system's file calls, are cor
 area "Ele, containers"
 
 claim "A program performs no operation that its effect row does not allow" proved
-    Ele.Pending.uses_le Ele.Pending.uses_offline Ele.Pending.uses_no_files
+    Ele.Pending.uses_le Ele.Pending.uses_offline Ele.Pending.uses_no_files Ele.Pending.uses_named
 claim "Without the network in the row, a container is told to have none; without files, to show none" proved
     Ele.Sandbox.offline Ele.Sandbox.no_files Ele.Sandbox.read_only Ele.Sealed.offline Ele.Sealed.no_files
 claim "Nothing that a job says becomes an option of the container engine" proved
@@ -151,6 +151,13 @@ claim "Once failures stop it settles: what runs is what is wanted, and it does n
     Ele.Keep.settles Ele.Keep.settled Ele.Keep.settled_plan Ele.Keep.keep_settles
 claim "On a cluster too, a program with no network in its row has its pod's network cut before it starts" proved
     Ele.Cluster.App.offline Ele.Cluster.App.no_rights Ele.Sealed.app_offline
+claim "A program's pod shows it the datasets that its row names, read only, and nothing else" proved
+    Ele.Sealed.app_shows Ele.Sealed.app_claims Ele.Sealed.no_files Ele.Sealed.no_data
+claim "If a program's look at what is mounted finds nothing wrong, every dataset it needs is there, and all are read only and were asked for" proved
+    Ele.Dataset.wrong_none Ele.Dataset.wrong_none_all
+claim "On a real cluster two programs share a drive and each reads only its own dataset, and a wrong, linked or writable folder stops a program" tested
+    step "ele-check.yml" "Datasets on a cluster"
+claim "Datasets on a network drive such as NFS" open "the checks use a folder of the cluster's own machine"
 claim "On a real cluster, killed programs come back, an update keeps the promised number serving, and a pod without the network reaches nothing" tested
     step "ele-check.yml" "Programs kept running on a cluster"
 claim "Kubernetes does an action at once or never, and there is one loop per app" trusted "a request that arrives late, after the loop gave up on it, is not in the model"

@@ -486,7 +486,7 @@ that refuses a third request in flight, and checks no request was refused.
 ## Containers (`Ele.Sandbox`, `Ele.Sealed`)
 
 Code that nobody has checked, such as a script a model wrote, runs in a container.
-What it may touch is a `Perms` (the network, and files to read or write), and that is
+What it may touch is a `Perms` (the network, files to read or write, and named datasets), and that is
 in the effect's type:
 
 ```lean
@@ -500,7 +500,8 @@ def tryIt (script : String) : Pending [Sandbox {}, Console] Unit := do
 put together at run time goes through `tryRun`, which refuses one that asks for more.
 
 **From the row to the container.** `Ele.Perms` adds up what the effects of a row need:
-`permsOf [Http, Console]` has the network and `permsOf [Files, Clock]` has files. An effect
+`permsOf [Http, Console]` has the network, `permsOf [Files, Clock]` has files, and
+`permsOf [Dataset "wiki", Clock]` has the dataset `wiki` and no other. An effect
 that does not say what it needs is a compile error, `Sys` among them, since it runs any `IO`.
 Proved, for every program and every answer it may get:
 
@@ -530,6 +531,22 @@ and its libraries into an image, with no shell in it, and runs there with the pe
 of its row. `ele-sandbox quiet` has no `Http` in its row but a handler that tries to
 connect anyway. Outside a container it does; in its own it cannot.
 
+**Datasets.** `Dataset "wiki"` in a row lets a program read the folder of that name: whole
+texts, or any part of a file, which is what the search in a table of vectors on the disk needs
+(`Dataset.file`). The name is in the type, so a program with `wiki` in its row has no operation that reads
+`news` (`Pending.uses_named`), and none that writes to either. `ELE_PLACES` names a file that says where each one is:
+
+```json
+{"datasets": {
+  "wiki": {"here": "/srv/wiki", "cluster": {"claim": "shared", "folder": "wiki"}},
+  "news": {"cluster": {"claim": "news"}}}}
+```
+
+The container shows the program's datasets at `/data/<name>`, read only, and no others, whatever the
+file has (`Sealed.no_files`, `no_data`). As it starts, a program also reads the kernel's list of what is
+mounted, and goes no further if a dataset is missing, empty or can be written to, or if there is one too many
+(`Dataset.check`, `wrong_none`).
+
 **How strong it is.** Docker's containers share the host's Linux kernel, so a hole in the
 kernel is a way out. With `ELE_SANDBOX_RUNTIME=runsc` they run on
 [gVisor](https://gvisor.dev/docs/)'s kernel instead, which is the one to use for code that
@@ -542,6 +559,7 @@ may be hostile. The checks run with both. If there is no engine the job is refus
 - A folder is checked for links before it is shared, so nothing else should be
   rearranging it at that moment.
 - A sealed program has to be built on Linux, and is given no settings or keys.
+- Code run by `Sandbox` cannot ask for a dataset by name yet, only for a folder.
 - A program in a container has no engine, so its own `Sandbox` jobs are refused.
 
 ## On a cluster (`Ele.Keep`, `Ele.Cluster`)
@@ -582,6 +600,29 @@ such a policy was online. So a program with no network in its row gets a pod who
 interfaces are taken down before it starts, by a container of another image, and it has no
 right to turn them on again (`Cluster.App.offline`, `no_rights`, `Sealed.app_offline`).
 
+**Datasets.** On the cluster a dataset is a folder of a persistent volume claim, which whoever
+runs the cluster has made. The pod shows the program those that its row names and no others, and asks for no
+volume but theirs (`Sealed.app_shows`, `app_claims`). All are read only: there is no way to
+say otherwise.
+
+```sh
+export ELE_PLACES=places.json
+lake exe ele-cluster wiki --deploy wiki -- 7 stay    # reads the dataset wiki
+lake exe ele-cluster news --deploy news -- 7 stay    # reads news, from the same drive
+```
+
+What we saw Kubernetes 1.34 do on a local cluster, without an error in any of the cases:
+
+| What | What a pod gets | What we do |
+|---|---|---|
+| `readOnly`, and another drive is mounted inside the folder | that inner drive, writable | ask for `recursiveReadOnly`, with which a pod does not start where it cannot be had |
+| a folder with its name misspelt, on a claim marked read only | a new, empty folder, made on the drive | the program stops: the dataset is empty |
+| a link where the folder should be | what the link leads to, such as another dataset | the program stops: it is not the folder it was told |
+
+`EleCluster/check-data.sh` tries these, and two programs with different datasets on one drive, whose
+handlers look for others and try to write. Both search a table of vectors where it lies, and find what the search in memory
+finds.
+
 `EleCluster/check-cluster.sh` tries all this on a real cluster: copies deleted, killed from inside
 and all at once with their keeper, an update during which the keeper is killed three times
 (every change is watched: never fewer than 3 served, never more than 4 were there), an update to a program that
@@ -594,7 +635,11 @@ crashes, and a shell that tries to get its network back.
 - That the cluster does an action at once or never is assumed. So is that pods start, for settling.
 - "Serving" means running for five seconds. There is no check that a server answers, and no
   address in front of the copies.
-- Programs with files are refused, and no keys or settings are passed in.
+- Programs with `Files` are refused, and no keys or settings are passed in. A dataset cannot be written to.
+- Datasets were tried on a folder of the cluster's own machine, not on a network drive such as NFS.
+- The files have to be readable by `nobody`, whom the program runs as.
+- Whoever may make pods in the namespace can show them any claim there, the keepers among them. So the
+  row limits a program, and not the people who deploy.
 - The pods share the machine's kernel. gVisor is not set up on the cluster.
 - Only local clusters: every command names the context `kind-…`, never the one `kubectl` is set to.
 
@@ -1391,8 +1436,9 @@ that the four leaves were in flight at once.
 | Random | `nat_lt`: a seeded draw is below its bound |
 | Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
 | Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes; `Place.beside_dir`, `Place.path_beside`: a temporary file is inside the root; `tmpLabel_inj`: no two share a name |
-| Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`: a program uses no more than its row says; `offline`, `no_files`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
-| Keep, Cluster | `never_below`, `never_above`, `settles`, `settled`, `settled_plan`; `keep_safe`, `keep_settles`: the same of the program, against every schedule of failures; `App.offline`, `App.no_rights`: a pod with no network in its row has it cut first, and cannot undo that |
+| Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`, `uses_named`: a program uses no more than its row says, down to the names of its datasets; `offline`, `no_files`, `no_data`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
+| Keep, Cluster | `never_below`, `never_above`, `settles`, `settled`, `settled_plan`; `keep_safe`, `keep_settles`: the same of the program, against every schedule of failures; `App.offline`, `App.no_rights`: a pod with no network in its row has it cut first, and cannot undo that; `App.shows_only`, `App.claims_only`, `Sealed.app_shows`, `Sealed.app_claims`: a pod shows the datasets its row names, and nothing else |
+| Dataset, Places | `wrong_none`, `wrong_none_all`: if the look at what is mounted finds nothing wrong, every dataset is there, and all that is there is read only and was asked for; `missing_none`: a program starts only if each name has a place |
 | RandomAccess | `slice_splice`, `runMemory_write_read`: a read after a write gives what was written; `slice_splice_apart`: a write leaves the rest as it was |
 | Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |
 | Nearest | `search_best`: `search` returns the `k` best; `best_unique`: there is one right answer |

@@ -1,5 +1,6 @@
 import Ele.Keep
 import Ele.Live
+import Ele.Places
 import Ele.Sandbox
 
 /-!
@@ -33,6 +34,24 @@ which to undo it.
 given none. That the kernel and Kubernetes do as they are told is trusted, and
 tried by `EleCluster/check-cluster.sh`.
 
+## Datasets
+
+A `Dataset` in the row is a folder of a volume that the cluster has already, a
+persistent volume claim. The pod shows that folder to the program at
+`/data/<name>`, and read only. `shows_only` proves that nothing else is shown.
+
+Kubernetes makes this less simple than it sounds. What we saw on a local cluster:
+
+- A read-only mount leaves a drive that is mounted inside the folder writable.
+  So `recursiveReadOnly` is asked for, with which a pod does not start where
+  that cannot be had.
+- A folder that is not there is made, also in a volume that is read only, and the
+  program finds it empty.
+- A folder that is a link to another one shows that other one.
+
+None of the three is an error to Kubernetes. The program looks for all of them as it starts, and goes
+no further (`Dataset.check`).
+
 ## Which cluster
 
 Outside the cluster every command names the context `kind-<name>`, `<name>`
@@ -55,6 +74,8 @@ structure App where
   args     : List String := []
   /-- Whether its row has the network. -/
   net      : Bool := false
+  /-- The datasets of its row, and where they are. -/
+  data     : List Shared := []
   replicas : Nat := 1
   surge    : Nat := 1
   /-- For how many seconds a pod has to have been up before it counts as
@@ -72,17 +93,10 @@ def hex (n : UInt64) : String := String.ofList ((List.range 16).reverse.map fun 
 /-- Two apps with the same revision run the same thing. How many run is not
 part of it, so a change of that starts nothing anew. -/
 def App.rev (a : App) : String :=
-  hex (fnv (Json.arr #[.str a.image, toJson a.args, .bool a.net]).compress)
+  hex (fnv (Json.arr (#[.str a.image, toJson a.args, .bool a.net] ++ if a.data.isEmpty then #[] else #[toJson a.data])).compress)
 
 def App.want (a : App) : Want := { rev := a.rev, replicas := a.replicas, surge := a.surge }
 
-/-- What Kubernetes takes as a name, and short enough to add to. -/
-def nameOk (s : String) : Bool :=
-  !s.isEmpty && s.length ≤ 40 && s.toList.all (fun c => c.isDigit || c == '-' || ('a' ≤ c && c ≤ 'z')) &&
-    !s.startsWith "-" && !s.endsWith "-"
-
-#guard nameOk "my-app2"
-#guard !nameOk "My app" && !nameOk "-x" && !nameOk ""
 #guard fnv "a" == 0xaf63dc4c8601ec8c
 
 /-! ## The pod of an app -/
@@ -101,10 +115,23 @@ structure Container where
   /-- Rights beyond an ordinary user's. -/
   rights   : List String := []
   memoryMb : Nat := 2048
+  /-- The datasets it is shown. There is no way to say that one can be written to. -/
+  data     : List Shared := []
   deriving Repr, BEq
 
 /-- Set inside, as when `Ele.Sealed` starts a container itself. -/
 def insideVar : String := "ELE_SEALED"
+
+/-- Tells a program which folder each of its datasets should be, for `Dataset.check`. -/
+def foldersVar : String := "ELE_FOLDERS"
+
+def foldersJson (data : List Shared) : String := (toJson (data.map fun d => [d.name, d.folder])).compress
+
+def readFolders (text : String) : Except String (List (String × String)) := do
+  let l : List (List String) ← Lean.fromJson? (← Json.parse text)
+  l.mapM fun | [n, f] => .ok (n, f) | _ => .error "not a name and a folder"
+
+#guard (readFolders (foldersJson [{ name := "a", claim := "c", folder := "x y" }, { name := "b", claim := "c" }])).toOption == some [("a", "x y"), ("b", "")]
 
 /-- The image that `cut` runs from. -/
 def cutImage : String := "busybox:1.37"
@@ -132,7 +159,8 @@ structure Spec where
 
 def App.spec (a : App) : Spec where
   first := if a.net then [] else [cut]
-  main := { name := "main", image := a.image, args := a.args, env := [(insideVar, "1")] }
+  main := { name := "main", image := a.image, args := a.args, data := a.data
+            env := (insideVar, "1") :: if a.data.isEmpty then [] else [(foldersVar, foldersJson a.data)] }
 
 /-- **Without the network in the row, the pod's is cut** before the program starts. -/
 theorem App.offline (a : App) (h : a.net = false) : a.spec.first = [cut] := by simp [App.spec, h]
@@ -142,6 +170,49 @@ theorem App.no_rights (a : App) : a.spec.main.rights = [] ∧ a.spec.main.user =
 
 /-- Nor does it get to say what comes first. -/
 theorem App.first_eq (a : App) (args : List String) : ({ a with args } : App).spec.first = a.spec.first := rfl
+
+/-- A folder that a container is shown, besides its own `/tmp`. -/
+structure Mount where
+  claim  : String
+  folder : String
+  inside : String
+  deriving Repr, BEq
+
+def Container.mounts (c : Container) : List Mount :=
+  c.data.map fun d => { claim := d.claim, folder := d.folder, inside := Dataset.inside d.name }
+
+/-- The claims that a pod's containers use, each once. -/
+def Spec.claims (s : Spec) : List String := ((s.first ++ [s.main]).flatMap fun c => c.mounts.map (·.claim)).eraseDups
+
+/-- **The program is shown the app's datasets and nothing else**, each in the place that is its name's. -/
+theorem App.shows_only (a : App) (m : Mount) :
+    m ∈ a.spec.main.mounts ↔ ∃ d ∈ a.data, m = { claim := d.claim, folder := d.folder, inside := Dataset.inside d.name } := by
+  show m ∈ a.data.map _ ↔ _
+  rw [List.mem_map]
+  exact ⟨fun ⟨d, hd, e⟩ => ⟨d, hd, e.symm⟩, fun ⟨d, hd, e⟩ => ⟨d, hd, e.symm⟩⟩
+
+/-- What runs before it is shown none. -/
+theorem App.first_shows_none (a : App) : ∀ c ∈ a.spec.first, c.mounts = [] := by
+  intro c hc
+  cases h : a.net <;> simp [App.spec, h] at hc
+  simp [hc, cut, Container.mounts]
+
+/-- **The pod asks for no volume but those its datasets are in.** -/
+theorem App.claims_only (a : App) : ∀ c ∈ a.spec.claims, ∃ d ∈ a.data, d.claim = c := by
+  intro c hc
+  simp only [Spec.claims, List.mem_eraseDups, List.mem_flatMap, List.mem_append, List.mem_singleton, List.mem_map] at hc
+  obtain ⟨k, hk | rfl, m, hm, rfl⟩ := hc
+  · rw [a.first_shows_none k hk] at hm; cases hm
+  · obtain ⟨d, hd, rfl⟩ := (a.shows_only m).1 hm
+    exact ⟨d, hd, rfl⟩
+
+def volumeOf (claim : String) : String := "claim-" ++ claim
+
+/-- Read only, whatever it is of. -/
+def Mount.json (m : Mount) : Json := Json.mkObj <|
+  [("name", .str (volumeOf m.claim)), ("mountPath", .str m.inside),
+   ("readOnly", .bool true), ("recursiveReadOnly", .str "Enabled")]
+  ++ if m.folder.isEmpty then [] else [("subPath", .str m.folder)]
 
 def Container.json (c : Container) : Json := Json.mkObj <|
   [("name", .str c.name), ("image", .str c.image),
@@ -159,7 +230,7 @@ def Container.json (c : Container) : Json := Json.mkObj <|
    ("resources", Json.mkObj [
      ("requests", Json.mkObj [("cpu", .str "10m"), ("memory", .str "16Mi")]),
      ("limits", Json.mkObj [("cpu", .str "2"), ("memory", .str s!"{c.memoryMb}Mi")])]),
-   ("volumeMounts", .arr #[Json.mkObj [("name", .str "tmp"), ("mountPath", .str "/tmp")]])]
+   ("volumeMounts", .arr (Json.mkObj [("name", .str "tmp"), ("mountPath", .str "/tmp")] :: c.mounts.map Mount.json).toArray)]
   ++ if c.command.isEmpty then [] else [("command", toJson c.command)]
 
 /-- The rest of a pod. Only the keeper has an `account`, with which to speak to
@@ -175,8 +246,10 @@ def Spec.json (s : Spec) (restart : String := "Never") (account : Option String 
    -- With this the program is not process 1, which would not hear that it should stop.
    ("shareProcessNamespace", .bool true),
    ("terminationGracePeriodSeconds", toJson 5),
-   ("volumes", .arr #[Json.mkObj [("name", .str "tmp"),
-     ("emptyDir", Json.mkObj [("medium", .str "Memory"), ("sizeLimit", .str "64Mi")])]])]
+   ("volumes", .arr (Json.mkObj [("name", .str "tmp"),
+     ("emptyDir", Json.mkObj [("medium", .str "Memory"), ("sizeLimit", .str "64Mi")])] ::
+     s.claims.map fun c => Json.mkObj [("name", .str (volumeOf c)),
+       ("persistentVolumeClaim", Json.mkObj [("claimName", .str c), ("readOnly", .bool true)])]).toArray)]
   ++ account.toList.map (("serviceAccountName", .str ·))
 
 def appLabel : String := "ele.app"
@@ -392,6 +465,9 @@ def Site.deploy (s : Site) (app : App) : IO Unit := do
       discard <| run "docker" ["pull", "--quiet", cutImage]
     s.load cutImage
   s.prepare
+  for c in app.spec.claims do
+    if let .error e ← s.call ["get", "persistentvolumeclaim", c] then
+      throw <| IO.userError s!"the claim {c}, in the namespace {s.namespace_}: {e}"
   discard <| orThrow (← s.apply app.record)
 
 def keeperName (name : String) : String := "keep-" ++ name
