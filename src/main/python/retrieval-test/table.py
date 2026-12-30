@@ -10,7 +10,7 @@ import sys
 from score import contains
 
 items = {i["id"]: i for i in json.load(open("items.json"))}
-CONDS = ["none", "right", "wrong", "top1", "top5", "rev5", "five"]
+CONDS = ["none", "right", "wrong", "top1", "top5", "rev5", "five", "joined1", "reread1", "reread5"]
 R = random.Random(1)
 
 
@@ -33,7 +33,8 @@ for arg in sys.argv[1:]:
         ids = [i for i in ids if all((i, c) in ok for c in CONDS if any(k[1] == c for k in ok))]
         have = [c for c in CONDS if ids and (ids[0], c) in ok]
         print(f"{name:6}{s:16}{len(ids):4}", *[f"{c} {sum(ok[i, c] for i in ids) / len(ids):.0%}" for c in have], sep="  ")
-        pairs = [("none", "right"), ("right", "top1"), ("top1", "top5"), ("top5", "rev5")]
+        pairs = [("none", "right"), ("right", "top1"), ("top1", "top5"), ("top5", "rev5"),
+                 ("top1", "reread1"), ("top5", "reread5")]
         print(" " * 28, *[f"{a}→{b} {interval([ok[i, b] - ok[i, a] for i in ids])}" for a, b in pairs
                           if a in have and b in have], sep="  ")
         if "five" in have:

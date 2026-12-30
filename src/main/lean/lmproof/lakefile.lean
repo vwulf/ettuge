@@ -108,6 +108,12 @@ PyTorch, and reordered options on Float, when fetched. -/
 lean_exe «lmproof-tamev» where
   root := `TamevMain
 
+/-- MiniLM for search, the encoder and the re-reader: token ids in several scripts,
+vectors and scores against PyTorch when fetched. -/
+@[default_target]
+lean_exe «lmproof-minilm» where
+  root := `MiniLMMain
+
 /-- The Vision Transformer (A6): patchify against the convolution's layout and
 both round trips, then ViT-Tiny's embeddings, class token and logits against
 PyTorch when fetched. -/

@@ -12,9 +12,11 @@ import Ele.Env
 import Ele.Examples
 import Ele.Files
 import Ele.Linearize
+import Ele.Keywords
 import Ele.Lines
 import Ele.Meter
 import Ele.ChanSched
+import Ele.Nearest
 import Ele.Progress
 import Ele.RandomAccess
 import Ele.Resource
@@ -28,7 +30,9 @@ import Ele.TraceLaws
 import Ele.TracePure
 import Ele.TraceSched
 import Ele.Var
+import Ele.Vectors
 import EleAi.Audio
+import EleAi.Lookup
 import EleRlm.Calls
 import EleRlm.Coverage
 import EleRlm.Plan
@@ -97,6 +101,14 @@ claim "All of them are finished, once each, within a number of steps known befor
 claim "No block in use is free, and a block that a pass writes to is in one text's table only" proved
     Ele.Batching.Reach.good Ele.Batching.fill_spec
 claim "Threads that work ahead at once get the right values and do no piece of work twice" tested exe "ele-props/ele-props"
+claim "The search for the nearest returns the k best of all, best first, and there is no other right answer" proved
+    Ele.Nearest.search_best Ele.Nearest.search_complete Ele.Nearest.best_unique Ele.Keywords.search_best
+claim "Vectors are compared by their exact dot product, which cannot overflow, and none that is closer is left out" proved
+    Ele.Vectors.dot_exact Ele.Vectors.nearest_best
+claim "A row added to a table of vectors is read back, the others stay as they were, and the table survives its file" proved
+    Ele.Vectors.at_pushRow Ele.Vectors.decode_encode
+claim "Rounding a vector to 16 bits a number leaves the order of the passages as it was" open
+    "the order is exact for the rounded vectors; what rounding does to close scores is not bounded by a proof"
 claim "The line decoder in use is the one whose laws are proved" tested exe "ele-props/ele-props"
 claim "`Http` over TLS and real networks" open "the checks use plain HTTP to a server on the same machine"
 claim "libcurl, and the C bindings to it and to the system's file calls, are correct" trusted "C code; the tests exercise it"
@@ -119,6 +131,12 @@ area "EleAi"
 claim "Model loops are bounded, answers are typed, streams are cut or retried as documented" tested
     step "ele-check.yml" "Streams that are cut (ele-ai ask --stream)"
     step "ele-check.yml" "Retries under injected 429s, through two providers"
+claim "Every citation of `Lookup.answer` is a passage that the search found, with a quote that stands in it" proved
+    EleAi.Lookup.Cite.isFound EleAi.Lookup.Cite.enough EleAi.Lookup.Cite.inText
+claim "`Lookup.answer` asks the model at most once, and once more if it may answer from memory" proved
+    EleAi.Lookup.answer_calls EleAi.Lookup.answer_nothing
+claim "The cited sentence supports the answer" open
+    "measured in lmproof-search on questions with known answers"
 claim "`AI.chat` makes at most its number of model calls" open
     "bounded by its fuel; no theorem states it yet"
 
@@ -198,6 +216,19 @@ result "Proposition 12.2" "Comments" proved Ele.Sse.feed_comment
 result "Theorem 14.2" "Normalizing never leaves the jail" proved Ele.Files.Path.normalize_safe
 result "Proposition 14.3" "Temporary files" proved
     Ele.Files.Place.beside_dir Ele.Files.Place.path_beside Ele.Files.tmpLabel_inj
+result "Proposition 17.1" "Files of records" proved
+    Ele.RandomAccess.Bytes.slice_splice Ele.RandomAccess.Bytes.slice_splice_apart Ele.RandomAccess.runMemory_write_read
+result "Theorem 17.2" "Caches" proved
+    Ele.Cache.find?_holds Ele.Cache.insert_holds Ele.Cache.insert_size Ele.Cache.insert_finds
+    Ele.Cache.evict_least Ele.Cache.run_get_hit
+result "Proposition 17.3" "Hints" proved Ele.Fetch.run_hint Ele.Ahead.push_size
+result "Theorem 18.1" "Batching" proved
+    Ele.Batching.fill_spec Ele.Batching.Filled.fits Ele.Batching.Reach.alone Ele.Batching.Reach.all_done
+result "Theorem 19.2" "Exact search" open
+    "proved in `Ele.Nearest` at the commit the paper links to, which is not merged yet (#463, #467)"
+result "Theorem 20.1" "What reaches the engine" proved
+    Ele.Pending.uses_le Ele.Sandbox.offline Ele.Sandbox.no_files Ele.Sandbox.read_only
+    Ele.Sandbox.Spec.options_known Ele.Sandbox.Spec.argv_split Ele.Sandbox.Bind.fields_render
 
 paper "eletts-paper"
 

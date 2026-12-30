@@ -1,0 +1,16 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"url": "https://github.com/alok/LeanPlot",
+   "type": "git",
+   "subDir": null,
+   "scope": "",
+   "rev": "bdacc90fe0479ed75216d5b18cecdaa2c81d52d8",
+   "name": "LeanPlot",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "bdacc90fe0479ed75216d5b18cecdaa2c81d52d8",
+   "inherited": false,
+   "configFile": "lakefile.toml"}],
+ "name": "figures",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

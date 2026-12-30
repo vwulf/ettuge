@@ -16,6 +16,7 @@ Original writing, grouped into threads that cross each other: the scripts carry 
 - **[Read the Verse: Indian mathematics](https://vwulf.github.io/ettuge/Essays/read-the-verse)**: Piṅgala, Virahāṅka and Mādhava read from the verse, turned into algorithms, and proved correct in Lean
 - **[Scripts and Numerals](https://vwulf.github.io/ettuge/Essays/scripts-and-numerals)**: from older scripts to Brāhmī to ಕ, and the Dravidian case for zero
 - **[The Lean Stack: Effects to Tensors](https://vwulf.github.io/ettuge/Essays/lean-stack)**: Lean as the language for whole applications, from the Ele effect system and the EleTts podcast tool to the ProofFormer transformer, its backends on libtorch (torchproof), XLA (jaxproof) and GPU kernels (tileproof), and lmproof, a small language-model pipeline checked against PyTorch
+- **[Small Models in Lean](https://vwulf.github.io/ettuge/Essays/small-models)**: what models of 135M to 4B parameters can do with Lean around them: a server whose tricks are proved to change no token, answers that carry a proof of their source, and `sorry` problems with a judge that can't be talked round
 
 ## [Deep Dives](https://vwulf.github.io/ettuge/Deep-Dives/)
 

@@ -47,6 +47,12 @@ The same questions with what keyword search (BM25) finds, among 2,067 Wikipedia 
   it may help a little (7% to 17% on the reworded questions, 27% to 38% on the plain ones). It
   was not tried for 1.7B.
 
+Phase 2 built that search, in Lean: [`lmproof-search`](../../lean/lmproof-search). On the
+reworded questions it has the right passage first for 57%, and 1.7B with that one passage
+answers 50%. `run.py --found` and `found.py` are the scripts for it. Phase 4, also there, has the
+program say that nothing fits; its scripts are `more_items.py`, `signals.py`, `in_use.py` and
+`serve.py`.
+
 ## What a model adds over no model
 
 Taking the sentence of the right passage that shares the most words with the question, with no
@@ -91,3 +97,8 @@ Needs torch, transformers, jinja2 and pyarrow. Model revisions: 135M `12fd25f7`,
 The parquet file used has SHA-256 `8c6646d3…f69f7`. `items.py` reads the site's pages, so editing
 them can change the ettuge passages. The 1.7B model takes about 16 minutes for the first run on
 4 cores, and 40 for the last.
+
+`reworded.txt` has 79 of the Wikipedia tuning questions in other words, written by Claude, and
+`reread.py` compares models that judge whether a passage answers a question. `reword.py` has a
+model reword the question before the search, which did not help. The results are in
+[`lmproof-search`](../../lean/lmproof-search#a-second-reader).
