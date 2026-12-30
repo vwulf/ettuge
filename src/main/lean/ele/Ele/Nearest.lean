@@ -46,6 +46,13 @@ def search (k n : Nat) (score : Nat → Int) : List Hit := scan k score n 0 []
 #guard (search 9 3 fun _ => 0).map (·.id) == [0, 1, 2]
 #guard search 0 3 (fun _ => 0) == []
 
+/-- Two answers about different candidates, made one: the `k` best of both. -/
+def merge (k : Nat) (a b : List Hit) : List Hit := b.foldl (fun acc h => insertTop k h acc) a
+
+#guard merge 2 [⟨0, 5⟩, ⟨1, 3⟩] [⟨7, 9⟩, ⟨5, 3⟩] == [⟨7, 9⟩, ⟨0, 5⟩]
+#guard merge 2 (scan 2 (#[3, 9, 1, 9, 4][·]!) 2 0 []) (scan 2 (#[3, 9, 1, 9, 4][·]!) 3 2 []) ==
+  search 2 5 (#[3, 9, 1, 9, 4][·]!)
+
 /-! ## What "the best `k`" means -/
 
 /-- `out` is the right answer to "the `k` best of `0 … n - 1`". -/
@@ -124,31 +131,32 @@ theorem sorted_insertAll {h : Hit} : ∀ {l : List Hit}, l.Pairwise Hit.Before �
       · exact hx
       · exact hs.1 a ha
 
-/-- The candidates below `i`, all of them, best first. -/
-structure Ranked (i : Nat) (score : Nat → Int) (l : List Hit) : Prop where
-  length : l.length = i
-  mem : ∀ h, h ∈ l ↔ h.id < i ∧ h.score = score h.id
+/-- The candidates from `lo` to below `i`, all of them, best first. -/
+structure Ranked (lo i : Nat) (score : Nat → Int) (l : List Hit) : Prop where
+  length : lo + l.length = i
+  mem : ∀ h, h ∈ l ↔ lo ≤ h.id ∧ h.id < i ∧ h.score = score h.id
   sorted : l.Pairwise Hit.Before
 
-theorem Ranked.next {i : Nat} {score : Nat → Int} {l : List Hit} (h : Ranked i score l) :
-    Ranked (i + 1) score (insertAll ⟨i, score i⟩ l) where
-  length := by rw [length_insertAll, h.length]
+theorem Ranked.next {lo i : Nat} {score : Nat → Int} {l : List Hit} (h : Ranked lo i score l) :
+    Ranked lo (i + 1) score (insertAll ⟨i, score i⟩ l) where
+  length := by have := h.length; rw [length_insertAll]; omega
   mem := by
     rintro ⟨j, s⟩
     rw [mem_insertAll, h.mem]
     simp only [Hit.mk.injEq]
     constructor
-    · rintro (⟨rfl, rfl⟩ | ⟨h1, h2⟩)
-      · exact ⟨Nat.lt_succ_self _, rfl⟩
-      · exact ⟨by omega, h2⟩
-    · rintro ⟨h1, h2⟩
+    · have := h.length
+      rintro (⟨rfl, rfl⟩ | ⟨h0, h1, h2⟩)
+      · exact ⟨by omega, Nat.lt_succ_self _, rfl⟩
+      · exact ⟨h0, by omega, h2⟩
+    · rintro ⟨h0, h1, h2⟩
       by_cases hj : j = i
       · subst hj; exact .inl ⟨rfl, h2⟩
-      · exact .inr ⟨by omega, h2⟩
-  sorted := sorted_insertAll h.sorted fun x hx => by have := ((h.mem x).1 hx).1; simp; omega
+      · exact .inr ⟨h0, by omega, h2⟩
+  sorted := sorted_insertAll h.sorted fun x hx => by have := ((h.mem x).1 hx).2.1; simp; omega
 
-theorem scan_ranked (k : Nat) (score : Nat → Int) : ∀ (left i : Nat) (l : List Hit), Ranked i score l →
-    ∃ l', Ranked (i + left) score l' ∧ scan k score left i (l.take k) = l'.take k
+theorem scan_ranked (k : Nat) (score : Nat → Int) {lo : Nat} : ∀ (left i : Nat) (l : List Hit), Ranked lo i score l →
+    ∃ l', Ranked lo (i + left) score l' ∧ scan k score left i (l.take k) = l'.take k
   | 0, _, l, h => ⟨l, h, rfl⟩
   | left + 1, i, l, h => by
     obtain ⟨l', h', e⟩ := scan_ranked k score left (i + 1) _ h.next
@@ -157,15 +165,16 @@ theorem scan_ranked (k : Nat) (score : Nat → Int) : ∀ (left i : Nat) (l : Li
 
 /-- **`search` returns the best `k`.** -/
 theorem search_best (k n : Nat) (score : Nat → Int) : Best k n score (search k n score) := by
-  obtain ⟨l, h, e⟩ := scan_ranked k score n 0 [] ⟨rfl, by simp, .nil⟩
+  obtain ⟨l, h, e⟩ := scan_ranked k score (lo := 0) n 0 [] ⟨rfl, by simp, .nil⟩
   rw [List.take_nil] at e
   rw [Nat.zero_add] at h
   unfold search
   rw [e]
   have hsplit := h.sorted
   rw [← List.take_append_drop k l, List.pairwise_append] at hsplit
-  refine ⟨by simp [h.length], fun x hx => (h.mem x).1 (List.mem_of_mem_take hx), hsplit.1, fun i hi hout x hx => ?_⟩
-  have hmem := (h.mem ⟨i, score i⟩).2 ⟨hi, rfl⟩
+  have hlen := h.length
+  refine ⟨by rw [List.length_take]; omega, fun x hx => ((h.mem x).1 (List.mem_of_mem_take hx)).2, hsplit.1, fun i hi hout x hx => ?_⟩
+  have hmem := (h.mem ⟨i, score i⟩).2 ⟨Nat.zero_le _, hi, rfl⟩
   rw [← List.take_append_drop k l, List.mem_append] at hmem
   rcases hmem with hmem | hmem
   · exact absurd rfl (hout _ hmem)
@@ -241,6 +250,105 @@ theorem best_unique {k n : Nat} {score : Nat → Int} {a b : List Hit} (ha : Bes
     (hb : Best k n score b) : a = b :=
   sorted_ext ha.sorted hb.sorted fun x => ⟨ha.subset hb x, hb.subset ha x⟩
 
+/-! ## A search in parts -/
+
+theorem merge_take (k : Nat) : ∀ b l : List Hit,
+    merge k (l.take k) b = (b.foldl (fun acc h => insertAll h acc) l).take k
+  | [], _ => rfl
+  | h :: b, l => by
+    have := merge_take k b (insertAll h l)
+    simp only [merge, List.foldl_cons, insertTop_take] at this ⊢
+    exact this
+
+theorem mem_foldl_insertAll {a : Hit} : ∀ {b l : List Hit},
+    a ∈ b.foldl (fun acc h => insertAll h acc) l ↔ a ∈ b ∨ a ∈ l
+  | [], _ => by simp
+  | h :: b, l => by
+    rw [List.foldl_cons, mem_foldl_insertAll, mem_insertAll, List.mem_cons, or_assoc, or_left_comm]
+
+theorem length_foldl_insertAll : ∀ b l : List Hit,
+    (b.foldl (fun acc h => insertAll h acc) l).length = b.length + l.length
+  | [], _ => by simp
+  | h :: b, l => by rw [List.foldl_cons, length_foldl_insertAll, length_insertAll, List.length_cons]; omega
+
+theorem sorted_foldl_insertAll : ∀ {b l : List Hit}, l.Pairwise Hit.Before → (b.map (·.id)).Nodup →
+    (∀ x ∈ l, ∀ y ∈ b, x.id ≠ y.id) → (b.foldl (fun acc h => insertAll h acc) l).Pairwise Hit.Before
+  | [], _, hl, _, _ => hl
+  | h :: b, l, hl, hb, hne => by
+    rw [List.map_cons, List.nodup_cons] at hb
+    refine sorted_foldl_insertAll (l := insertAll h l)
+      (sorted_insertAll hl fun x hx => hne x hx h List.mem_cons_self) hb.2 ?_
+    intro x hx y hy
+    rcases mem_insertAll.1 hx with rfl | hx
+    · exact fun e => hb.1 (e ▸ List.mem_map_of_mem hy)
+    · exact hne x hx y (List.mem_cons_of_mem _ hy)
+
+theorem nodup_of_sorted {l : List Hit} (hl : l.Pairwise Hit.Before) : l.Nodup :=
+  hl.imp (S := (· ≠ ·)) fun {p q} h e => Before.irrefl q (by rw [e] at h; exact h)
+
+/-- **Searching in two parts and merging is searching once.** The second part's own best
+`k` are enough: whatever it left out has `k` better ones before it. -/
+theorem merge_scan (k m n : Nat) (score : Nat → Int) :
+    merge k (search k m score) (scan k score n m []) = search k (m + n) score := by
+  obtain ⟨l, hl, e⟩ := scan_ranked k score (lo := 0) m 0 [] ⟨rfl, by simp, .nil⟩
+  obtain ⟨r, hr, e'⟩ := scan_ranked k score (lo := m) n m [] ⟨rfl, by simp; omega, .nil⟩
+  rw [List.take_nil] at e e'
+  rw [Nat.zero_add] at hl
+  have hll := hl.length
+  have hrl := hr.length
+  refine best_unique ?_ (search_best k (m + n) score)
+  rw [search, e, e', merge_take]
+  have hrs := hr.sorted
+  rw [← List.take_append_drop k r, List.pairwise_append] at hrs
+  have memr (h : Hit) (hh : h ∈ r.take k) := (hr.mem h).1 (List.mem_of_mem_take hh)
+  have sorted : ((r.take k).foldl (fun acc h => insertAll h acc) l).Pairwise Hit.Before := by
+    refine sorted_foldl_insertAll hl.sorted ?_ fun x hx y hy => ?_
+    · refine List.pairwise_map.2 (List.Pairwise.imp_of_mem ?_ (nodup_of_sorted hrs.1))
+      intro a b ha hb hab he
+      have h1 := (memr a ha).2.2
+      have h2 := (memr b hb).2.2
+      cases a; cases b; simp_all
+    · have h1 := ((hl.mem x).1 hx).2.1
+      have h2 := (memr y hy).1
+      omega
+  have hlen := length_foldl_insertAll (r.take k) l
+  have hmem (a : Hit) := mem_foldl_insertAll (a := a) (b := r.take k) (l := l)
+  generalize (r.take k).foldl (fun acc h => insertAll h acc) l = all at *
+  have hs := sorted
+  rw [← List.take_append_drop k all, List.pairwise_append] at hs
+  refine ⟨by simp only [List.length_take] at hlen ⊢; omega, fun x hx => ?_, hs.1, fun i hi hout x hx => ?_⟩
+  · rcases (hmem x).1 (List.mem_of_mem_take hx) with h | h
+    · have := memr x h; exact ⟨by omega, this.2.2⟩
+    · have := (hl.mem x).1 h; exact ⟨by omega, this.2.2⟩
+  · -- a hit that is in `all` but was not kept comes after what was kept
+    have late (y : Hit) (hy : y ∈ all) (hn : y ∉ all.take k) : x.Before y := by
+      rw [← List.take_append_drop k all, List.mem_append] at hy
+      exact hs.2.2 x hx y (hy.resolve_left hn)
+    have hn : (⟨i, score i⟩ : Hit) ∉ all.take k := fun h => hout _ h rfl
+    by_cases hin : (⟨i, score i⟩ : Hit) ∈ all
+    · exact late _ hin hn
+    -- `i` is in the second part, which had `k` better ones
+    have him : m ≤ i := Nat.le_of_not_lt fun h => hin ((hmem _).2 (.inr ((hl.mem _).2 ⟨Nat.zero_le _, h, rfl⟩)))
+    have hir : (⟨i, score i⟩ : Hit) ∈ r := (hr.mem _).2 ⟨him, hi, rfl⟩
+    have hdrop : (⟨i, score i⟩ : Hit) ∈ r.drop k := by
+      rw [← List.take_append_drop k r, List.mem_append] at hir
+      exact hir.resolve_left fun h => hin ((hmem _).2 (.inl h))
+    have hk : (r.take k).length = k := by
+      have := List.length_pos_of_mem hdrop
+      rw [List.length_drop] at this
+      rw [List.length_take]; omega
+    by_cases hxr : x ∈ r.take k
+    · exact hrs.2.2 x hxr _ hdrop
+    -- so one of those `k` was not kept either, as `x` took a place
+    apply Classical.byContradiction
+    intro hbad
+    have hsub : ∀ y ∈ r.take k, y ∈ all.take k := fun y hy => Classical.byContradiction fun h =>
+      hbad (Before.trans (late y ((hmem y).2 (.inl hy)) h) (hrs.2.2 y hy _ hdrop))
+    have hle := List.Nodup.length_le_of_subset (List.nodup_cons.2 ⟨hxr, nodup_of_sorted hrs.1⟩)
+      (fun y hy => (List.mem_cons.1 hy).elim (fun e => by rw [e]; exact hx) (hsub y))
+    rw [List.length_cons, hk, List.length_take] at hle
+    omega
+
 /-! ## Joining searches -/
 
 /-- A candidate's place in an answer earns it `10⁹ / (60 + place)`, places counted
@@ -262,3 +370,6 @@ end Ele
 
 /-- info: 'Ele.Nearest.best_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Ele.Nearest.best_unique
+
+/-- info: 'Ele.Nearest.merge_scan' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Ele.Nearest.merge_scan

@@ -17,6 +17,7 @@ import Ele.Lines
 import Ele.Meter
 import Ele.ChanSched
 import Ele.Nearest
+import Ele.OnDisk
 import Ele.Progress
 import Ele.RandomAccess
 import Ele.Resource
@@ -109,6 +110,10 @@ claim "Vectors are compared by their exact dot product, which cannot overflow, a
     Ele.Vectors.dot_exact Ele.Vectors.nearest_best
 claim "A row added to a table of vectors is read back, the others stay as they were, and the table survives its file" proved
     Ele.Vectors.at_pushRow Ele.Vectors.decode_encode
+claim "Searching a table of vectors in its file, part by part, gives the same answer as searching it in memory" proved
+    Ele.Vectors.Layout.runMemory_nearest Ele.Vectors.Layout.runMemory_layout Ele.Nearest.merge_scan
+claim "It does so on real files too, with several threads at once, and a table that was cut short is refused" tested
+    exe "ele-props/ele-props"
 claim "Rounding a vector to 16 bits a number leaves the order of the passages as it was" open
     "the order is exact for the rounded vectors; what rounding does to close scores is not bounded by a proof"
 claim "The line decoder in use is the one whose laws are proved" tested exe "ele-props/ele-props"

@@ -9,6 +9,8 @@ import EleProps.Handlers
 * `AheadWork`: several threads hint and get at once, and some work fails. Every
   answer must be the work's own, no more may be kept than was allowed, and no
   piece of work may be done twice.
+* `DiskWork`: tables of vectors made in pieces and searched on the disk by several
+  threads at once, against the same rows in memory. One that was cut short must not open.
 -/
 
 namespace EleProps
@@ -206,5 +208,67 @@ def AheadWork.check (w : AheadWork) : IO Outcome := do
   let done := (← tries.get).toList.sum
   if done > c.started + (c.gets - c.ready - c.waited - c.taken) + failed then return .bad s!"{done} pieces of work done: {repr c}"
   return .good
+
+/-! ## Vectors on the disk -/
+
+structure DiskWork where
+  dim : Nat
+  /-- How many rows are written at a time. -/
+  pieces : List Nat
+  seed : Nat
+  uncached : Bool
+  /-- For each thread: how many are wanted, rows in a part, parts ahead. -/
+  threads : List (Nat × Nat × Nat)
+  deriving Repr, Inhabited
+
+def DiskWork.gen (fibers acts : Nat) : IO DiskWork := do
+  -- Now and then rows long enough for a part to go over a page.
+  return { dim := ← if (← IO.rand 0 3) = 0 then IO.rand 300 900 else IO.rand 0 5
+           pieces := ← (List.range acts).mapM fun _ => IO.rand 0 9
+           seed := ← IO.rand 0 1000000, uncached := (← IO.rand 0 1) = 1
+           threads := ← (List.range fibers).mapM fun _ => return (← IO.rand 0 12, ← IO.rand 1 9, ← IO.rand 0 6) }
+
+/-- `n` rows of small numbers, so that many scores are equal, and a large one at times. -/
+def DiskWork.rows (w : DiskWork) (from_ n : Nat) (h : w.dim < 2 ^ 32) : Vectors := Id.run do
+  let mut v := Vectors.empty w.dim h
+  for i in [from_:from_ + n] do
+    let row := (List.range w.dim).map fun j =>
+      let x := (w.seed + 7919 * i + 104729 * j + i * j) % 1009
+      if x = 0 then (-32768 : Int16) else Int16.ofNat (x % 5) - 2
+    v := (v.pushRow row).getD (.empty w.dim h)
+  return v
+
+abbrev DiskSearch := Vectors.OnDisk → Nat → Vectors → (ahead per : Nat) → IO (List Nearest.Hit)
+
+def DiskWork.check (w : DiskWork) (search : DiskSearch := fun t k q ahead per => t.nearest k q 0 ahead per) : IO Outcome := do
+  if h : w.dim < 2 ^ 32 then
+    let base ← IO.FS.createTempDir
+    try
+      let path := base / "table"
+      let mut out ← Vectors.Writer.new path w.dim h
+      for n in w.pieces do out ← out.add (w.rows out.layout.count n h)
+      let table ← out.finish w.uncached
+      let all := w.rows 0 w.pieces.sum h
+      if (← IO.FS.readBinFile path) != all.encode then return .bad "the file is not the table's"
+      let q := w.rows 5000 1 h
+      let answers ← w.threads.mapM fun (k, per, ahead) => IO.asTask (prio := .dedicated) do
+        return (← search table k q ahead per) == all.nearest k q
+      for a in answers do
+        if !(← IO.ofExcept (← IO.wait a)) then return .bad "the search on the disk gave another answer"
+      if all.bytes.size > 0 then
+        let file ← RandomAccess.File.open path .update
+        file.truncate (all.encode.size - 1)
+        if ← try let _ ← Vectors.OnDisk.open path; pure true catch _ => pure false then return .bad "a table that was cut short opened"
+        -- And one that is cut short while it is open.
+        if ← try let _ ← table.nearest 1 q; pure true catch _ => pure false then return .bad "rows that are gone were searched"
+      return .good
+    finally IO.FS.removeDirAll base
+  else return .unknown
+
+def brokenDisk : List (String × DiskSearch) := [
+  ("a search on the disk that forgets the last part", fun t k q ahead per =>
+    ({ t with layout := { t.layout with count := (t.count - 1) / per * per } } : Vectors.OnDisk).nearest k q 0 ahead per),
+  ("a search on the disk that numbers the rows by part", fun t k q ahead per => do
+    return (← t.nearest k q 0 ahead per).map fun h => { h with id := h.id % per })]
 
 end EleProps

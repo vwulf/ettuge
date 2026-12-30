@@ -116,7 +116,8 @@ def checkHandlers (a : Args) (seed : Nat) (web : String) : IO Bool := do
     explained "the real Http handler answers as the server's model says" a.real Tour.gen (·.check web),
     explained "a real file answers as its model says" a.real FileWork.gen (·.check),
     explained "the cache holds what a plain list would" a.runs CacheWork.gen (·.check),
-    explained "work done ahead gives the same answers, once each" a.real AheadWork.gen (·.check)].mapM id
+    explained "work done ahead gives the same answers, once each" a.real AheadWork.gen (·.check),
+    explained "vectors searched on the disk give the answers of memory" a.real DiskWork.gen (·.check)].mapM id
   let mut good := results.all id
   for (name, handlers) in brokenHandlers do
     good := (← caught name Work.gen (·.check handlers)) && good
@@ -124,6 +125,8 @@ def checkHandlers (a : Args) (seed : Nat) (web : String) : IO Bool := do
     good := (← caught name Tour.gen (·.check web handler transport)) && good
   for (name, handler) in brokenFiles do
     good := (← caught name FileWork.gen (·.check handler)) && good
+  for (name, search) in brokenDisk do
+    good := (← caught name DiskWork.gen (·.check search)) && good
   return good
 
 /-- Check everything once. -/

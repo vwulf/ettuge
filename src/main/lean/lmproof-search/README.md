@@ -8,7 +8,7 @@ A small language model knows few facts, but it can read. Handed the right passag
 |---|---|---|
 | Pages to passages | plain paragraphs of 45 to 170 words | `LMProofSearch.Pages` |
 | By words | BM25, the best 100 | `Ele.Keywords` |
-| By meaning | an encoder turns each passage into 384 numbers once; the 100 closest to the question's | `LMProof.MiniLM.embed`, `Ele.Vectors` |
+| By meaning | an encoder turns each passage into 384 numbers once; the 100 closest to the question's | `LMProof.MiniLM.embed`, `Ele.Vectors`, `Ele.OnDisk` |
 | Joined | the best 20 by their places in both lists | `Ele.Nearest.fuse` |
 | Re-read | a second small model reads the question beside each of the 20 and puts them in order | `LMProof.MiniLM.judge` |
 | Read twice | a third, trained to find answers, reads the best five again; both scores decide | `LMProof.MiniLM.margin`, `Store.readTwice` |
@@ -27,7 +27,8 @@ nothing about texts.
 
 `Store.byWords` and `Store.byMeaning` compare the question with every passage and return
 the true best, which is proved about the code that runs (`Ele.Vectors.nearest_best`,
-`Ele.Keywords.search_best`). There is one right answer (`Ele.Nearest.best_unique`), so a
+`Ele.Keywords.search_best`). The vectors stay on the disk, and searching them there is proved
+to give the same list (`Ele.Vectors.Layout.runMemory_nearest`). There is one right answer (`Ele.Nearest.best_unique`), so a
 faster index can be held to the same list.
 
 The best by the encoder's numbers is not always the passage a person would pick. That
@@ -331,9 +332,57 @@ On four cores of a cloud machine:
 |---|---|
 | Turning a passage into a vector | 0.2 s each, 4 minutes for the site's 1,097. Once: indexing again reads only new ones |
 | Answering a question | 7.5 s, nearly all of it reading: 20 passages once (5 s), five of them twice |
-| The exact search in it | 2 ms for 1,000 passages, 120 ms for 50,000 (one core, `lmproof-search time`) |
+| The exact search in it | 3 ms for 1,000 passages |
 
 So for a collection of this size a faster index would save nothing that anyone would notice.
+
+### Larger collections
+
+The vectors are not loaded. Each search reads them from the disk, a megabyte at a time on
+all cores, and keeps nothing. On a million random rows (768 MB) on the same machine's drive,
+past the system's cache (`lmproof-search time DIR 1000000`):
+
+| | A question | Memory beside the program's own 77 MB |
+|---|---|---|
+| In memory, one core | 2.8 s | the table, 768 MB (twice that while it loads) |
+| On the disk, one part at a time | 3.5 s | 1 MB |
+| 2 parts ahead | 1.9 s | 8 MB |
+| 4 parts ahead | 1.0 s | 15 MB |
+| **8 parts ahead** (as `Store` does) | **0.9 s** | 15 MB |
+| 16 parts ahead | 0.9 s | 15 MB |
+
+Reading the file alone takes 0.33 s, so the time goes into the arithmetic, which is plain Lean.
+The passages' text and the keyword index are still held in memory. They now set the limit.
+
+### Could it skip rows, and still be sure?
+
+Published vector stores keep a small copy of each row in memory and read only the promising
+rows in full. Most accept that a right answer is missed now and then. To stay exact, a copy has
+to say how large a row's score could be at most. This is measured, not built
+([`skip.py`](../../python/retrieval-test/skip.py)): the share of rows that would still have to
+be read, for 200 of SQuAD's questions among 100,000 passages of Wikipedia:
+
+| Small copy of a row | Memory for a million | For the best 1 | 10 | 100 |
+|---|---|---|---|---|
+| 1 bit a number | 56 MB | 45% | 97% | 100% |
+| 2 bits | 104 MB | 1.1% | 13% | 54% |
+| 3 bits | 152 MB | 0.04% | 0.7% | 5.5% |
+| **4 bits** | 200 MB | 0.01% | 0.1% | **0.9%** |
+| 8 bits | 392 MB | under 0.01% | 0.01% | 0.1% |
+| the 128 directions in which the rows differ most | 258 MB | 0.2% | 2.3% | 15% |
+| groups of rows, and each row's angle to its group's centre | 4 MB | 98% | 100% | 100% |
+| 1 bit, RaBitQ's bound, which holds with high probability | 56 MB | 0.01% | 0.1% | 0.7% |
+
+* **With 4 bits a number, 99% of the rows can be skipped with certainty**, also for the best
+  100, which `joined` asks for. The copy takes a quarter of the table's memory.
+* With 1 bit, certainty is worth nothing. RaBitQ's bound skips as much as 4 bits do, and lost
+  0.6 to 1% of the right answers here.
+* Among 10,000 passages less can be skipped: 4 bits then leave 8% for the best 100.
+* It would not be faster yet. Comparing a question with a 4-bit row takes as many
+  multiplications as with the full one, and those are what takes the time now. Quicker
+  arithmetic comes first.
+
+The bounds were computed in 32-bit floats and are not proved in Lean.
 
 ## Not done
 

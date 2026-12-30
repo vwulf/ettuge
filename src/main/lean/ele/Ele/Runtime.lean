@@ -117,6 +117,12 @@ def cons {e : Sig} {es : List Sig} (h : (o : e.Op) → IO (e.Ret o)) (t : Exec e
   | .inl o => h o
   | .inr u => t u
 
+/-- Perform a program's operations one after another. For programs without fibers;
+`Runtime.run` is for those with them. -/
+def run {es : List Sig} {α : Type} (ex : Exec es) : Pending es α → IO α
+  | .pure a => pure a
+  | .suspend u k => do ex.run (k (← ex u))
+
 end Exec
 
 /-! ## Running -/

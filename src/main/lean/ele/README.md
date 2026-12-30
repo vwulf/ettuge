@@ -434,7 +434,7 @@ yield, fail, fork, timeout, finalizer), and a failure is shrunk to a small one.
 | one timeout | what is said and when agrees with adding up the sleeps |
 | `collectAll` | results in order, in the time of the slowest, or the first failure |
 | channels, semaphores | every value arrives once and in order for any capacity; never more inside than permits, and no permit is lost to a timeout |
-| `RandomAccess`, `Cache`, `Ahead` | a real file answers as its model; the cache holds what a plain list would; several threads working ahead get the right values, none computed twice |
+| `RandomAccess`, `Cache`, `Ahead` | a real file answers as its model; the cache holds what a plain list would; several threads working ahead get the right values, none computed twice; vectors searched on the disk give the answers of memory |
 | `Retry`, `Gcra` | attempts and waits follow the schedule; the rate holds in every window |
 | `Lines`, `Sse`, `Files.Path` | lines do not depend on how a body is cut; events survive writing and reading; normalized paths are stable |
 | the runtime | the same random programs on real threads do what the model does; with timeouts, the finalizer and silence rules hold |
@@ -664,6 +664,7 @@ model to read, and knows nothing about texts or models.
 |---|---|
 | `Ele.Nearest` | `search k n score`: the `k` best of `n` candidates by a whole-number score, best first, equal scores by number; `fuse` joins the answers of several searches by rank |
 | `Ele.Vectors` | a table of vectors, 16 bits a number, searched by dot product; `encode` and `decode` for its file |
+| `Ele.OnDisk` | the same table searched in its file, part by part on several cores, and a `Writer` that makes such a file from a few rows at a time |
 | `Ele.Keywords` | keyword search (BM25) over documents given as lists of words |
 
 ```lean
@@ -679,6 +680,23 @@ them), `best_unique` (no other list is right, so a faster index must return this
 and `decode_encode` (what is stored is what is read). The one rounding is when a vector
 goes in, to 16 bits a number. One question takes about 2 ms for 1,000 rows of 384 and
 120 ms for 50,000, on one core of a cloud machine.
+
+A table need not fit in memory:
+
+```lean
+let w ← Vectors.Writer.new "table.ele" 384
+let w ← w.add someRows                          -- as often as you like
+let table ← w.finish
+let hits ← table.nearest 5 question             -- the list that memory would give
+```
+
+The file is read in parts of a megabyte. Each part is searched for its own best `k`, and the
+answers are merged. `Ahead` starts on the next parts early, so the reading and the arithmetic
+use all cores, and only the parts in work are in memory. `runMemory_nearest` proves that the
+answer is that of `Vectors.nearest`, for any size of part, on a file that behaves as
+`RandomAccess`'s model does. That real files do, and that `Ahead` gives each part's own answer,
+is tested by `ele-props`. A million rows of 384 (768 MB) take 0.9 s a question on four
+cores of a cloud machine and about 15 MB of memory. In memory, on one core, it is 2.8 s and 768 MB.
 
 ## Serving many texts from one memory
 
@@ -1343,6 +1361,7 @@ that the four leaves were in flight at once.
 | RandomAccess | `slice_splice`, `runMemory_write_read`: a read after a write gives what was written; `slice_splice_apart`: a write leaves the rest as it was |
 | Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |
 | Nearest | `search_best`: `search` returns the `k` best; `best_unique`: there is one right answer |
+| OnDisk | `runMemory_nearest`: searching the file in parts gives the answer of `nearest`; `Nearest.merge_scan`: searching in two parts and merging is searching once |
 | Vectors | `dot_exact`, `nearest_best`: the rows returned have the largest exact dot products; `at_pushRow`: a new row is read back and the others stay; `decode_encode`: the file gives the table back |
 | Lookup | `Cite`: a citation's passage was found, scored enough, shares half of the answer's new words, and holds the quote; `flatten_sentences`; `answer_calls`: at most one model call, two with `memory`; `answer_nothing` |
 | Ahead | `push_size`: at most `cap` results are kept; `Fetch.run_hint`: a hint changes nothing |

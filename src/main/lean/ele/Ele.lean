@@ -28,6 +28,7 @@ import Ele.BatchingLaws
 import Ele.Ahead
 import Ele.Nearest
 import Ele.Vectors
+import Ele.OnDisk
 import Ele.Keywords
 import Ele.Config
 import Ele.Meter

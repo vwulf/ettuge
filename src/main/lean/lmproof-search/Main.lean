@@ -26,6 +26,9 @@ import LMProofSearch
                                                its tree with `reply`'s short prompt, over
                                                pieces of at most N tokens
     lmproof-search time                        how long the exact search takes
+    lmproof-search time DIR ROWS [cached]      the same on a table of random rows on the disk, made
+                                               in DIR if it is not there. Reads go to the drive,
+                                               or with `cached` through the system's memory
     lmproof-search                             the checks that need no model
 -/
 
@@ -54,10 +57,9 @@ def index (dir : System.FilePath) (files : List String) : IO Unit := do
         seen := seen.insert p.text
         passages := passages.push p
   let start ← IO.monoMsNow
-  let store ← Store.build (← loadEncoder) passages (← Store.load dir) fun i => do
+  let store ← Store.build dir (← loadEncoder) passages (← Store.load dir) fun i => do
     IO.println s!"{i} of {passages.size} passages, {((← IO.monoMsNow) - start) / 1000} s"
     (← IO.getStdout).flush
-  store.save dir
   IO.println s!"{store.count} passages from {files.length} files in {((← IO.monoMsNow) - start) / 1000} s"
 
 def open_ (dir : System.FilePath) : IO Store := do
@@ -67,7 +69,7 @@ def open_ (dir : System.FilePath) : IO Store := do
 def askOne (dir : System.FilePath) (text : String) : IO Unit := do
   let store ← open_ dir
   let some q := Store.ask (← loadEncoder) text | throw (.userError "no vector for the question")
-  for h in store.read (← loadReaders) q do
+  for h in ← store.read (← loadReaders) q do
     let p := store.passages[h.id]!
     IO.println s!"{(Float.ofInt h.score / 1000000)}  {p.page}\n{p.text}\n"
 
@@ -86,10 +88,10 @@ def answer (dir : System.FilePath) (input output : System.FilePath) : IO Unit :=
   for i in items do
     let some q := Store.ask encoder i.question | throw (.userError s!"no vector for {i.id}")
     let found (hits : List Hit) := Lean.toJson (hits.map fun h => store.passages[h.id]!.text)
-    let judged := store.reRead readers.score 20 q
+    let judged ← store.reRead readers.score 20 q
     let read := store.readTwice readers q judged
     out.putStrLn (Lean.Json.mkObj [("id", i.id), ("question", i.question), ("words", found (store.byWords 20 q)),
-      ("meaning", found (store.byMeaning 20 q)), ("joined", found (store.joined 20 q)),
+      ("meaning", found (← store.byMeaning 20 q)), ("joined", found (← store.joined 20 q)),
       ("judged", found judged), ("judgedScores", Lean.toJson (judged.map (·.score))),
       ("reread", found read), ("scores", Lean.toJson (read.map (·.score)))]).compress
     out.flush
@@ -107,7 +109,7 @@ def showOutcome {r : Rule} {q : String} (o : Outcome r q) : List (String × Lean
 def replyOne (dir : System.FilePath) (text : String) : IO Unit := do
   let store ← open_ dir
   let some q := Store.ask (← loadEncoder) text | throw (.userError "no vector for the question")
-  let hits := store.read (← loadReaders) q
+  let hits ← store.read (← loadReaders) q
   let found := hits.map fun h =>
     let p := store.passages[h.id]!
     ({ passage := ⟨p.page, p.text⟩, score := h.score } : Found)
@@ -184,6 +186,37 @@ def timeSearch (n : Nat) : IO Unit := do
   let stop ← IO.monoNanosNow
   IO.println s!"{n} passages of 384 numbers: {(stop - start) / 20000} µs a question (one core; checksum {sum})"
 
+/-- The process's largest size so far, in MB (Linux). -/
+def peak : IO String := do
+  let status ← try IO.FS.readFile "/proc/self/status" catch _ => pure ""
+  let line := (status.splitOn "\n").find? (·.startsWith "VmHWM:")
+  let kB := line.bind fun l => ((l.splitOn " ").filterMap String.toNat?).head?
+  return match kB with | some n => s!"{n / 1000} MB" | none => "unknown"
+
+def timeDisk (dir : System.FilePath) (n : Nat) (uncached : Bool) : IO Unit := do
+  let path := dir / s!"random-{n}.ele"
+  unless ← path.pathExists do
+    let mut w ← Ele.Vectors.Writer.new path 384
+    let blocks := (List.range ((n + 9999) / 10000)).map fun b => (b * 10000, min 10000 (n - b * 10000))
+    let make := fun ((lo, m) : Nat × Nat) => Task.spawn fun _ => randVectors (2000000 + lo) m 384 (by decide)
+    for i in [0:blocks.length:4] do
+      for t in ((blocks.drop i).take 4).map make do w ← w.add t.get
+    let _ ← w.finish
+  let table ← Ele.Vectors.OnDisk.open path uncached
+  let q := randVectors 1000000 5 384 (by decide)
+  for ahead in [0, 1, 2, 4, 8, 16] do
+    let start ← IO.monoNanosNow
+    let mut sum := 0
+    for i in [0:5] do sum := sum + ((← table.nearest 20 q i ahead).map (·.id)).sum
+    let stop ← IO.monoNanosNow
+    IO.println s!"{n} passages on the disk, {ahead} parts ahead: {(stop - start) / 5000000} ms a question, memory at most {← peak} (checksum {sum})"
+  let all ← table.rows 0 n
+  let start ← IO.monoNanosNow
+  let mut sum := 0
+  for i in [0:5] do sum := sum + ((all.nearest 20 q i).map (·.id)).sum
+  let stop ← IO.monoNanosNow
+  IO.println s!"the same rows in memory, on one core: {(stop - start) / 5000000} ms a question, memory at most {← peak} (checksum {sum})"
+
 /-- The checks that need no model. The search is proved right, so what is left is that
 compiled code does what its definitions say, and that C gives Lean's bits. -/
 def check : IO UInt32 := do
@@ -240,5 +273,9 @@ def main : List String → IO UInt32
       return 0
   | ["time"] => do for n in [1000, 10000, 50000] do timeSearch n
                    return 0
+  | "time" :: dir :: n :: rest => do
+      let some n := n.toNat? | throw (.userError s!"not a number: {n}")
+      timeDisk dir n (rest != ["cached"])
+      return 0
   | [] => check
   | _ => do IO.eprintln "see the head of Main.lean for how to use this"; return 2
