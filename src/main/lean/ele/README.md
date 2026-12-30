@@ -665,6 +665,7 @@ model to read, and knows nothing about texts or models.
 | `Ele.Nearest` | `search k n score`: the `k` best of `n` candidates by a whole-number score, best first, equal scores by number; `fuse` joins the answers of several searches by rank |
 | `Ele.Vectors` | a table of vectors, 16 bits a number, searched by dot product; `encode` and `decode` for its file |
 | `Ele.OnDisk` | the same table searched in its file, part by part on several cores, and a `Writer` that makes such a file from a few rows at a time |
+| `Ele.Rough` | a copy of a table at 4 bits a number, and the most that each row can score by it. `Ele.OnDisk` skips rows with it |
 | `Ele.Keywords` | keyword search (BM25) over documents given as lists of words |
 
 ```lean
@@ -698,8 +699,19 @@ use all cores, and only the parts in work are in memory. `runMemory_nearest` pro
 answer is that of `Vectors.nearest`, for any size of part, on a file that behaves as
 `RandomAccess`'s model does. That real files do, and that `Ahead` gives each part's own answer,
 is tested by `ele-props`. A million rows of 384 (768 MB) take about 15 MB of memory
-and as long as the drive needs to read them. From the system's cache it is 0.12 s a question
+and as long as the drive needs to read them. From the system's cache it is 0.06 s a question
 on four cores of a cloud machine.
+
+Most rows need not be read. The `Writer` puts a rough copy behind the rows, a quarter of their
+size, and `open` loads it (`rough := false` leaves it on the disk, and then every row is read).
+The copy of a row is `step · c` with 4 bits for each number of `c`, and beside it stands how
+much it misses at most. That gives a score that the row cannot exceed: `Rough.upper_ge`, by
+Cauchy and Schwarz's inequality, in whole numbers. The search reads the rows that could score
+the most, and then only those that could still beat what it has. `runMemory_skipping` proves
+that the answer is the one of `Vectors.nearest`. How the copy is made needs no proof, as
+`Rough.of` checks each piece against its rows before the piece is used. The file is trusted
+to hold what was written. Of 324,482 real passages this reads 14 rows for the best one, 173
+for the best ten and 1,403 for the best hundred ([measurements](../lmproof-search/README.md#skipping-rows)).
 
 ## Serving many texts from one memory
 
@@ -1364,7 +1376,8 @@ that the four leaves were in flight at once.
 | RandomAccess | `slice_splice`, `runMemory_write_read`: a read after a write gives what was written; `slice_splice_apart`: a write leaves the rest as it was |
 | Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |
 | Nearest | `search_best`: `search` returns the `k` best; `best_unique`: there is one right answer |
-| OnDisk | `runMemory_nearest`: searching the file in parts gives the answer of `nearest`; `Nearest.merge_scan`: searching in two parts and merging is searching once |
+| OnDisk | `runMemory_nearest`: searching the file in parts gives the answer of `nearest`; `Nearest.merge_scan`: searching in two parts and merging is searching once; `runMemory_skipping`: so does the search that skips rows by a rough copy |
+| Rough | `upper_ge`: no row scores more than its copy says; `of_holds`: a copy that `of` made may be trusted |
 | Vectors | `dot_exact`, `nearest_best`: the rows returned have the largest exact dot products; `at_pushRow`: a new row is read back and the others stay; `decode_encode`: the file gives the table back |
 | Lookup | `Cite`: a citation's passage was found, scored enough, shares half of the answer's new words, and holds the quote; `flatten_sentences`; `answer_calls`: at most one model call, two with `memory`; `answer_nothing` |
 | Ahead | `push_size`: at most `cap` results are kept; `Fetch.run_hint`: a hint changes nothing |

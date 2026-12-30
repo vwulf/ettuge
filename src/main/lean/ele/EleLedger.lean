@@ -106,13 +106,16 @@ claim "No block in use is free, and a block that a pass writes to is in one text
 claim "Threads that work ahead at once get the right values and do no piece of work twice" tested exe "ele-props/ele-props"
 claim "The search for the nearest returns the k best of all, best first, and there is no other right answer" proved
     Ele.Nearest.search_best Ele.Nearest.search_complete Ele.Nearest.best_unique Ele.Keywords.search_best
-claim "The dot product in C gives the sum that its definition gives, on any bytes" tested exe "ele-props/ele-props"
+claim "The dot products in C, exact and rough, give the sums that their definitions give, on any bytes" tested exe "ele-props/ele-props"
 claim "Vectors are compared by their exact dot product, which cannot overflow, and none that is closer is left out" proved
     Ele.Vectors.dot_exact Ele.Vectors.nearest_best
 claim "A row added to a table of vectors is read back, the others stay as they were, and the table survives its file" proved
     Ele.Vectors.at_pushRow Ele.Vectors.decode_encode
 claim "Searching a table of vectors in its file, part by part, gives the same answer as searching it in memory" proved
     Ele.Vectors.Layout.runMemory_nearest Ele.Vectors.Layout.runMemory_layout Ele.Nearest.merge_scan
+claim "A copy of the table at 4 bits a number says a score that no row exceeds, and the search that skips rows by it gives the same answer" proved
+    Ele.Vectors.Rough.upper_ge Ele.Vectors.Rough.of_holds Ele.Vectors.Layout.runMemory_rough Ele.Vectors.Layout.runMemory_skipping
+claim "The pieces of that copy, written one after another, are the copy of the whole table" tested exe "ele-props/ele-props"
 claim "It does so on real files too, with several threads at once, and a table that was cut short is refused" tested
     exe "ele-props/ele-props"
 claim "Rounding a vector to 16 bits a number leaves the order of the passages as it was" open

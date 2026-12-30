@@ -474,12 +474,16 @@ theorem merge_scan (k m n : Nat) (score : Nat → Int) :
 /-! ## A quick no
 
 Most candidates are worse than all that are kept. `scan` finds that out at the end of the
-list. Compiled code asks the last one first (`scan_eq_fast`, proved). -/
+list. Compiled code asks the last one first (`scan_eq_fast`, proved).
+
+These loops are compiled anew for each score (`specialize`). Otherwise each candidate would
+be a call of a closure that several threads share, and they would wait for each other to
+count its uses: 1.5 µs a row on four cores, where the arithmetic takes 0.05. -/
 
 /-- `last` is the worst of `k` that are kept, or nothing while there are fewer. -/
 def worst (k : Nat) (l : List Hit) : Option Hit := if l.length = k then l.getLast? else none
 
-def scanFast (k : Nat) (score : Nat → Int) : (left i : Nat) → (last : Option Hit) → List Hit → List Hit
+@[specialize] def scanFast (k : Nat) (score : Nat → Int) : (left i : Nat) → (last : Option Hit) → List Hit → List Hit
   | 0, _, _, acc => acc
   | left + 1, i, last, acc =>
     let h : Hit := ⟨i, score i⟩
@@ -545,28 +549,112 @@ theorem scanFast_eq (k : Nat) (score : Nat → Int) : ∀ (left i : Nat) (acc : 
     · exact next
 
 /-- `scan` from nothing, the quick way. -/
-def scanNew (k : Nat) (score : Nat → Int) (left i : Nat) : List Hit := scanFast k score left i (worst k []) []
+@[specialize] def scanNew (k : Nat) (score : Nat → Int) (left i : Nat) : List Hit := scanFast k score left i (worst k []) []
 
 theorem scan_eq_fast (k : Nat) (score : Nat → Int) (left i : Nat) :
     scan k score left i [] = scanNew k score left i :=
   (scanFast_eq k score left i [] (Nat.zero_le _) .nil (by simp)).symm
 
-def searchFast (k n : Nat) (score : Nat → Int) : List Hit := scanNew k score n 0
+@[specialize] def searchFast (k n : Nat) (score : Nat → Int) : List Hit := scanNew k score n 0
 
 @[csimp] theorem search_eq_fast : @search = @searchFast := by
   funext k n score; exact scan_eq_fast k score n 0
+
+/-! ## Merging in one pass
+
+`merge` puts each hit in its place from the top of the list. Compiled code walks down both
+lists once (`merge_eq_fast`, proved). -/
+
+def zip : Nat → List Hit → List Hit → List Hit
+  | 0, _, _ => []
+  | k + 1, [], b => b.take (k + 1)
+  | k + 1, a, [] => a.take (k + 1)
+  | k + 1, x :: a, y :: b => if y.Before x then y :: zip k (x :: a) b else x :: zip k a (y :: b)
+
+def inOrder : List Hit → Bool
+  | x :: y :: l => x.Before y && inOrder (y :: l)
+  | _ => true
+
+theorem inOrder_pairwise : ∀ {l : List Hit}, inOrder l = true → l.Pairwise Hit.Before
+  | [], _ => .nil
+  | [_], _ => by simp
+  | x :: y :: l, h => by
+    rw [inOrder, Bool.and_eq_true, decide_eq_true_eq] at h
+    have hl := inOrder_pairwise h.2
+    refine List.pairwise_cons.2 ⟨fun z hz => ?_, hl⟩
+    rcases List.mem_cons.1 hz with rfl | hz
+    · exact h.1
+    · exact Before.trans h.1 ((List.pairwise_cons.1 hl).1 z hz)
+
+theorem foldl_insertAll_cons (x : Hit) : ∀ (b a : List Hit), (∀ y ∈ b, ¬ y.Before x) →
+    b.foldl (fun acc h => insertAll h acc) (x :: a) = x :: b.foldl (fun acc h => insertAll h acc) a
+  | [], _, _ => rfl
+  | y :: b, a, h => by
+    rw [List.foldl_cons, List.foldl_cons, insertAll, ite_eq_right (h y List.mem_cons_self),
+      foldl_insertAll_cons x b _ fun z hz => h z (List.mem_cons_of_mem _ hz)]
+
+theorem foldl_insertAll_nil : ∀ {b : List Hit}, b.Pairwise Hit.Before → b.foldl (fun acc h => insertAll h acc) [] = b
+  | [], _ => rfl
+  | y :: b, h => by
+    rw [List.pairwise_cons] at h
+    rw [List.foldl_cons, insertAll, foldl_insertAll_cons y b [] fun z hz => Before.asymm (h.1 z hz),
+      foldl_insertAll_nil h.2]
+
+theorem zip_eq : ∀ (k : Nat) (a b : List Hit), b.Pairwise Hit.Before →
+    zip k a b = (b.foldl (fun acc h => insertAll h acc) a).take k
+  | 0, _, _, _ => by simp [zip]
+  | k + 1, [], b, h => by rw [foldl_insertAll_nil h]; cases b <;> rfl
+  | k + 1, x :: a, [], _ => rfl
+  | k + 1, x :: a, y :: b, h => by
+    have h' := List.pairwise_cons.1 h
+    rw [zip]
+    split
+    · next hb =>
+      rw [zip_eq k (x :: a) b h'.2, List.foldl_cons, insertAll, ite_eq_left hb,
+        foldl_insertAll_cons y b _ fun z hz => Before.asymm (h'.1 z hz), List.take_succ_cons]
+    · next hb =>
+      rw [zip_eq k a (y :: b) h, foldl_insertAll_cons x (y :: b) a fun z hz hz' => ?_, List.take_succ_cons]
+      rcases List.mem_cons.1 hz with rfl | hz
+      · exact hb hz'
+      · exact hb (Before.trans (h'.1 z hz) hz')
+
+theorem insertTop_take' (h : Hit) (k : Nat) (l : List Hit) : insertTop k h (l.take k) = insertTop k h l := by
+  induction k generalizing l with
+  | zero => rfl
+  | succ k ih => cases l with
+    | nil => rfl
+    | cons x xs =>
+      rw [List.take_succ_cons, insertTop, insertTop, ih,
+        show (x :: xs.take k).take k = (x :: xs).take k by cases k <;> simp [List.take_take]]
+
+def mergeFast (k : Nat) (a b : List Hit) : List Hit :=
+  if b.isEmpty then a else if inOrder b then zip k a b else b.foldl (fun acc h => insertTop k h acc) a
+
+@[csimp] theorem merge_eq_fast : @merge = @mergeFast := by
+  funext k a b
+  rw [mergeFast]
+  split
+  · next h => rw [List.isEmpty_iff.1 h]; rfl
+  · next h =>
+    split
+    · next ho =>
+      rw [zip_eq k a b (inOrder_pairwise ho), ← merge_take]
+      cases b with
+      | nil => exact absurd rfl h
+      | cons y b => rw [merge, merge, List.foldl_cons, List.foldl_cons, insertTop_take']
+    · rfl
 
 /-! ## On several cores -/
 
 theorem get_spawn {α : Type} (f : Unit → α) : (Task.spawn f).get = f () := rfl
 
 /-- The answers of `left` parts of `per` candidates from `lo` on, each its own task. -/
-def partTasks (k : Nat) (score : Nat → Int) (n per : Nat) : (left lo : Nat) → List (Task (List Hit))
+@[specialize] def partTasks (k : Nat) (score : Nat → Int) (n per : Nat) : (left lo : Nat) → List (Task (List Hit))
   | 0, _ => []
   | left + 1, lo => Task.spawn (fun _ => scanNew k score (min per (n - lo)) lo) :: partTasks k score n per left (lo + per)
 
 /-- `search`, with a task for every `per` candidates. -/
-def searchTasks (per k n : Nat) (score : Nat → Int) : List Hit :=
+@[specialize] def searchTasks (per k n : Nat) (score : Nat → Int) : List Hit :=
   (partTasks k score n per ((n + per) / max 1 per) 0).foldl (fun best t => merge k best t.get) []
 
 theorem foldl_partTasks (k : Nat) (score : Nat → Int) (n per : Nat) : ∀ left lo : Nat, lo ≤ n →

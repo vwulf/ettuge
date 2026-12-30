@@ -216,7 +216,7 @@ def timeTable (path : System.FilePath) (q : Ele.Vectors) (uncached : Bool) : IO 
   let table ← Ele.Vectors.OnDisk.open path uncached
   IO.println s!"{table.count} rows on the disk, opened in {(← IO.monoMsNow) - start} ms, {q.count} questions"
   -- Reading every row is slow, so only some questions are asked that way.
-  let few := min 10 q.count
+  let few := min 5 q.count
   for ahead in [0, 8] do
     for k in [1, 10, 100] do
       let start ← IO.monoNanosNow
@@ -235,7 +235,7 @@ def timeTable (path : System.FilePath) (q : Ele.Vectors) (uncached : Bool) : IO 
         let pieces ← Ele.Ahead.new 0 fun ids => do
           read.modify (· + ids.length)
           Ele.Vectors.OnDisk.perform table.file (table.layout.picked k q i ids [])
-        let _ ← (Ele.Exec.cons pieces.io .nil).run (Ele.Vectors.Layout.skipping table.count (rough.upper q i a) k 0)
+        let _ ← (Ele.Exec.cons pieces.io .nil).run (Ele.Vectors.Layout.skipping table.count (rough.upper q i a) k (2 * k) 0)
       if skipped.take few != all then throw (.userError "the two searches disagree")
       IO.println s!"best {k}, {ahead} ahead, skipping: {(stop - start) / q.count / 1000} µs a question, {(← read.get) / q.count} rows read"
   IO.println s!"memory at most {← peak}"
@@ -322,7 +322,7 @@ def main : List String → IO UInt32
   | ["table", raw, out] => do makeTable raw out; return 0
   | "time-table" :: table :: questions :: rest => do
       let q ← Ele.Vectors.OnDisk.open questions
-      timeTable table (← q.rows 0 (min 200 q.count)) (rest != ["cached"])
+      timeTable table (← q.rows 0 (min 20 q.count)) (rest != ["cached"])
       return 0
   | [] => check
   | _ => do IO.eprintln "see the head of Main.lean for how to use this"; return 2

@@ -345,7 +345,7 @@ all cores, and keeps nothing. On a million random rows (768 MB) on the same mach
 | | A question | Memory beside the program's own 75 MB |
 |---|---|---|
 | In memory, one core | 0.32 s | the table, 768 MB (twice that while it loads) |
-| On the disk, through the system's cache | 0.12 s | 15 MB |
+| On the disk, through the system's cache | 0.06 s | 15 MB |
 | On the disk, past the cache | 1.1 s | 15 MB |
 
 Past the cache the search is as fast as the drive: reading the file and doing nothing with it
@@ -355,11 +355,37 @@ The sum in each dot product runs in C (`ele_dot.c` in Ele). In plain Lean the se
 took 2.8 s. The passages' text and the keyword index are still held in memory. They now set
 the limit.
 
-### Could it skip rows, and still be sure?
+### Skipping rows
+
+The file holds a second, rough copy of each row, at 4 bits a number. It is loaded, 198 bytes a
+row, and says how much the row can score at most. Rows that cannot be among the best are not
+read (`Ele.Rough`). The answer is the same list, and that is proved
+(`Layout.runMemory_skipping`). On 324,482 real passages of Wikipedia (249 MB, and 64 MB for the
+copies), with 20 of SQuAD's questions, on the same four cores
+(`lmproof-search time-table TABLE QUESTIONS`):
+
+| | Rows read | Past the cache: every row | skipping | Through the cache: every row | skipping |
+|---|---|---|---|---|---|
+| The best 1 | 14 | 102 ms | **15 ms** | 18 ms | 12 ms |
+| The best 10 | 173 | 102 ms | **22 ms** | 19 ms | 16 ms |
+| The best 100 | 1,403 | 137 ms | **99 ms** | 56 ms | 39 ms |
+
+* The drive gave 2.4 GB/s in this test, which favours reading everything. It also allows only
+  about 17,000 separate reads a second, and that is most of the time for the best 100.
+* With the table in the system's cache there is little to save: the rough score costs nearly as
+  much arithmetic as the exact one.
+* Making the copies takes about 25 s for a million rows, once.
+* How much can be skipped depends on the vectors. Random ones, which are not alike in any
+  way, are the hard case: of a million, 7,366 were read for the best 100.
+* For more than a sixteenth of the rows, every row is read. A store made before this has no
+  copies, and is searched as before.
+
+### Why 4 bits
+
 
 Published vector stores keep a small copy of each row in memory and read only the promising
 rows in full. Most accept that a right answer is missed now and then. To stay exact, a copy has
-to say how large a row's score could be at most. This is measured, not built
+to say how large a row's score could be at most. This was measured first
 ([`skip.py`](../../python/retrieval-test/skip.py)): the share of rows that would still have to
 be read, for 200 of SQuAD's questions among 100,000 passages of Wikipedia:
 
@@ -379,9 +405,9 @@ be read, for 200 of SQuAD's questions among 100,000 passages of Wikipedia:
 * With 1 bit, certainty is worth nothing. RaBitQ's bound skips as much as 4 bits do, and lost
   0.6 to 1% of the right answers here.
 * Among 10,000 passages less can be skipped: 4 bits then leave 8% for the best 100.
-* What it would save is reading: on a drive, that is now nearly all of the time.
 
-The bounds were computed in 32-bit floats and are not proved in Lean.
+These bounds were computed in 32-bit floats, and the share counts only the rows that a search
+which knew the answer's lowest score would read. The search above has to find that score first.
 
 ## Not done
 

@@ -17,9 +17,9 @@ Each part is searched by itself for its best `k`, and the parts' answers are mer
 the reading and the arithmetic are both spread over the cores. There is nothing to
 gain from keeping parts between questions: every question reads all of them.
 
-`skipping` is the search with the copy. The copy says the most that each row can score. The
-`k` rows for which that is highest are read, and then those that could still beat the worst
-of these.
+`skipping` is the search with the copy. The copy says the most that each row can score. A
+few rows for which that is highest are read, and then those that could still beat the worst
+of the best `k` of these.
 
 What is proved is about the program that runs. `runMemory_nearest`: on a file that holds
 `encode v` it returns `v.nearest`, for any size of part and any number of them ahead.
@@ -308,8 +308,8 @@ theorem runMemory_nearest [Remove (Fetch Nat (List Nearest.Hit)) es es'] [Remove
 
 /-! ## Skipping rows
 
-With a rough copy in memory, few rows have to be read. First the `k` that could score the
-most: they are read, and the worst of them scores `w`. Then every other row that could
+With a rough copy in memory, few rows have to be read. First some that could score the
+most: they are read, and the worst of their best `k` scores `w`. Then every other row that could
 score `w` or more. No other row can be among the best `k`. -/
 
 /-- `l` in pieces of `n`. -/
@@ -321,17 +321,17 @@ def chunks {α : Type} (n : Nat) : List α → (piece : List α := []) → (room
 
 #guard chunks 2 [1, 2, 3, 4, 5] == [[1, 2], [3, 4], [5]]
 
-/-- The numbers from `i` on, `left` of them, that `p` is true of. -/
-def among (p : Nat → Bool) : (left i : Nat) → List Nat
-  | 0, _ => []
-  | left + 1, i => if p i then i :: among p left (i + 1) else among p left (i + 1)
+/-- The numbers from `i` on, `n` of them, that `p` is true of, before those of `acc`. -/
+@[specialize] def among (p : Nat → Bool) (i : Nat) : (n : Nat) → (acc : List Nat) → List Nat
+  | 0, acc => acc
+  | n + 1, acc => among p i n (if p (i + n) then (i + n) :: acc else acc)
 
-def amongTasks (p : Nat → Bool) (n per : Nat) : (left lo : Nat) → List (Task (List Nat))
+@[specialize] def amongTasks (p : Nat → Bool) (n per : Nat) : (left lo : Nat) → List (Task (List Nat))
   | 0, _ => []
-  | left + 1, lo => Task.spawn (fun _ => among p (min per (n - lo)) lo) :: amongTasks p n per left (lo + per)
+  | left + 1, lo => Task.spawn (fun _ => among p lo (min per (n - lo)) []) :: amongTasks p n per left (lo + per)
 
 /-- The numbers below `n` that `p` is true of, with a task for every `per`. -/
-def select (per n : Nat) (p : Nat → Bool) : List Nat :=
+@[specialize] def select (per n : Nat) (p : Nat → Bool) : List Nat :=
   ((amongTasks p n per ((n + per) / max 1 per) 0).map Task.get).flatten
 
 /-- The best `k` of the rows in all of `pieces` and of `best`. Each piece is one fetch. -/
@@ -342,23 +342,27 @@ def collect {es : List Sig} [Member (Fetch (List Nat) (List Nearest.Hit)) es] (k
     (Fetch.hint (List Nearest.Hit) ((c :: cs).take (ahead + 1))).bind fun _ =>
       (Fetch.get c).bind fun hits => collect k ahead cs (Nearest.merge k best hits)
 
-/-- How many rows are bounded by one task, and how many are read by one fetch. -/
-def perTask : Nat := 16384
+/-- How many of `n` rows are bounded by one task. Each task keeps a list of its best, so few
+large ones do less than many small ones. -/
+def perTask (n : Nat) : Nat := max 16384 (n / 16)
+
+/-- How many rows are read by one fetch. -/
 def perFetch : Nat := 16
 
 /-- Whether row `j` has to be read too: it is not in `first`, and could be as good as the
-worst of the `k` in `best`. -/
-def mayMatter (up : Nat → Int) (k : Nat) (first : List Nat) (best : List Nearest.Hit) : Nat → Bool :=
-  match Nearest.worst k best with
-  | some w => fun j => w.score ≤ up j && !first.contains j
-  | none => fun j => !first.contains j
+worst of the `k` that are kept, if there are `k`. -/
+@[inline] def mayMatter (up : Nat → Int) (first : List Nat) (worst : Option Nearest.Hit) (j : Nat) : Bool :=
+  (match worst with
+  | some w => w.score ≤ up j
+  | none => true) && !first.contains j
 
-/-- The best `k` of `n` rows, if row `j` scores at most `up j`. -/
-def skipping {es : List Sig} [Member (Fetch (List Nat) (List Nearest.Hit)) es] (n : Nat) (up : Nat → Int)
-    (k ahead : Nat) : Pending es (List Nearest.Hit) :=
-  let first := (Nearest.searchTasks perTask k n up).map (·.id)
+/-- The best `k` of `n` rows, if row `j` scores at most `up j`. The `m` rows that could score
+the most are read first. -/
+@[specialize] def skipping {es : List Sig} [Member (Fetch (List Nat) (List Nearest.Hit)) es] (n : Nat) (up : Nat → Int)
+    (k m ahead : Nat) : Pending es (List Nearest.Hit) :=
+  let first := (Nearest.searchTasks (perTask n) m n up).map (·.id)
   (collect k ahead (chunks perFetch first) []).bind fun best =>
-    collect k ahead (chunks perFetch (select perTask n (mayMatter up k first best))) best
+    collect k ahead (chunks perFetch (select (perTask n) n (mayMatter up first (Nearest.worst k best)))) best
 
 theorem chunks_flatten {α : Type} (n : Nat) : ∀ (l piece : List α) (room : Nat),
     (chunks n l piece room).flatten = piece.reverse ++ l
@@ -368,15 +372,20 @@ theorem chunks_flatten {α : Type} (n : Nat) : ∀ (l piece : List α) (room : N
   | x :: xs, piece, 1 => by simp [chunks, chunks_flatten n xs]
   | x :: xs, piece, room + 2 => by simp [chunks, chunks_flatten n xs]
 
-theorem among_eq (p : Nat → Bool) : ∀ left i : Nat, among p left i = (List.range' i left).filter p
+theorem among_eq (p : Nat → Bool) (i : Nat) : ∀ (n : Nat) (acc : List Nat),
+    among p i n acc = (List.range' i n).filter p ++ acc
   | 0, _ => rfl
-  | left + 1, i => by rw [among, List.range'_succ, List.filter_cons, among_eq p left]
+  | n + 1, acc => by
+    rw [among, among_eq p i n, List.range'_1_concat, List.filter_append, List.append_assoc]
+    congr 1
+    rw [List.filter_cons, List.filter_nil]
+    split <;> rfl
 
 theorem amongTasks_eq (p : Nat → Bool) (n per : Nat) : ∀ left lo : Nat,
     ((amongTasks p n per left lo).map Task.get).flatten = (List.range' lo (min (left * per) (n - lo))).filter p
   | 0, _ => by simp [amongTasks]
   | left + 1, lo => by
-    rw [amongTasks, List.map_cons, List.flatten_cons, Nearest.get_spawn, amongTasks_eq p n per left, among_eq,
+    rw [amongTasks, List.map_cons, List.flatten_cons, Nearest.get_spawn, amongTasks_eq p n per left, among_eq, List.append_nil,
       ← List.filter_append, Nat.add_mul, Nat.one_mul]
     by_cases h : per ≤ n - lo
     · rw [Nat.min_eq_left h, List.range'_append_1]
@@ -403,22 +412,22 @@ theorem collected_best {k : Nat} {score : Nat → Int} : ∀ {pieces : List (Lis
     exact collected_best (h.merge (Nearest.pick_best k score h1.2.1) fun i hi hi' => h1.2.2 i hi i hi' rfl) hn
 
 theorem mayMatter_iff {up : Nat → Int} {k : Nat} {first : List Nat} {best : List Nearest.Hit} {j : Nat} :
-    mayMatter up k first best j = true ↔ j ∉ first ∧ ∀ w, Nearest.worst k best = some w → w.score ≤ up j := by
+    mayMatter up first (Nearest.worst k best) j = true ↔ j ∉ first ∧ ∀ w, Nearest.worst k best = some w → w.score ≤ up j := by
   unfold mayMatter
   cases Nearest.worst k best <;> simp [and_comm]
 
-theorem perTask_pos : 0 < perTask := Nat.zero_lt_succ 16383
+theorem perTask_pos (n : Nat) : 0 < perTask n := Nat.lt_of_lt_of_le (Nat.zero_lt_succ 16383) (Nat.le_max_left _ _)
 
 /-- **Only what could matter was read, and nothing is missing.** -/
-theorem skipping_right {per few n k : Nat} (hp : 0 < per) {up score : Nat → Int} (h : ∀ j < n, score j ≤ up j) :
-    let first := (Nearest.searchTasks per k n up).map (·.id)
+theorem skipping_right {per few n k m : Nat} (hp : 0 < per) {up score : Nat → Int} (h : ∀ j < n, score j ≤ up j) :
+    let first := (Nearest.searchTasks per m n up).map (·.id)
     let best := collected k score (chunks few first) []
-    collected k score (chunks few (select per n (mayMatter up k first best))) best =
+    collected k score (chunks few (select per n (mayMatter up first (Nearest.worst k best)))) best =
       Nearest.search k n score := by
   intro first best
-  have hf := Nearest.search_best k n up
-  have e : first = (Nearest.search k n up).map (·.id) :=
-    congrArg (List.map (·.id)) (Nearest.searchTasks_eq hp k n up)
+  have hf := Nearest.search_best m n up
+  have e : first = (Nearest.search m n up).map (·.id) :=
+    congrArg (List.map (·.id)) (Nearest.searchTasks_eq hp m n up)
   have hfn : first.Nodup := e ▸ Nearest.nodup_ids hf.sorted fun x hx => (hf.real x hx).2
   have hfl : ∀ j ∈ first, j < n := fun j hj => by
     rw [e] at hj
@@ -428,13 +437,13 @@ theorem skipping_right {per few n k : Nat} (hp : 0 < per) {up score : Nat → In
     have := collected_best (k := k) (score := score) (pieces := chunks few first) (a := []) (best := [])
       ⟨by simp, by simp, .nil, by simp⟩ (by simpa [chunks_flatten] using hfn)
     simpa [chunks_flatten] using this
-  have hr : select per n (mayMatter up k first best) = (List.range n).filter (mayMatter up k first best) :=
+  have hr : select per n (mayMatter up first (Nearest.worst k best)) = (List.range n).filter (mayMatter up first (Nearest.worst k best)) :=
     select_eq hp _ _
   rw [hr]
-  have hn : (first ++ (List.range n).filter (mayMatter up k first best)).Nodup := by
+  have hn : (first ++ (List.range n).filter (mayMatter up first (Nearest.worst k best))).Nodup := by
     refine List.nodup_append.2 ⟨hfn, List.nodup_range.sublist List.filter_sublist, fun a ha b hb e => ?_⟩
     exact (mayMatter_iff.1 (List.mem_filter.1 hb).2).1 (e ▸ ha)
-  have hall := collected_best (pieces := chunks few ((List.range n).filter (mayMatter up k first best))) hb
+  have hall := collected_best (pieces := chunks few ((List.range n).filter (mayMatter up first (Nearest.worst k best)))) hb
     (by simpa [chunks_flatten] using hn)
   rw [chunks_flatten, List.reverse_nil, List.nil_append] at hall
   refine hall.skip hn (fun i hi => ?_) fun i hi hout => ?_
@@ -493,26 +502,26 @@ theorem runMemory_collect [Remove (Fetch (List Nat) (List Nearest.Hit)) es es'] 
 /-- **Skipping rows changes nothing**: with any copy that `Holds`, the search that reads only
 the rows that could matter returns what the search in memory returns. -/
 theorem runMemory_skipping [Remove (Fetch (List Nat) (List Nearest.Hit)) es es'] [Remove RandomAccess es' es'']
-    [Member (Abort RandomAccess.Error) es'] {v : Vectors} {r : Rough} (h : r.Holds v) (q : Vectors) (k i ahead : Nat)
+    [Member (Abort RandomAccess.Error) es'] {v : Vectors} {r : Rough} (h : r.Holds v) (q : Vectors) (k m i ahead : Nat)
     (a : Rough.Asked q i) (hq : q.dim = v.dim) :
     RandomAccess.runMemory (encode v ++ rest) (Fetch.run (es := es) (fun ids => v.layout.picked k q i ids [])
-      (skipping v.layout.count (r.upper q i a) k ahead)) = .pure (encode v ++ rest, v.nearest k q i) := by
-  have hl : ∀ j ∈ (chunks perFetch ((Nearest.searchTasks perTask k v.count (r.upper q i a)).map (·.id))).flatten,
+      (skipping v.layout.count (r.upper q i a) k m ahead)) = .pure (encode v ++ rest, v.nearest k q i) := by
+  have hl : ∀ j ∈ (chunks perFetch ((Nearest.searchTasks (perTask v.count) m v.count (r.upper q i a)).map (·.id))).flatten,
       j < v.count := fun j hj => by
-    rw [chunks_flatten, List.reverse_nil, List.nil_append, Nearest.searchTasks_eq perTask_pos] at hj
+    rw [chunks_flatten, List.reverse_nil, List.nil_append, Nearest.searchTasks_eq (perTask_pos _)] at hj
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hj
     exact ((Nearest.search_best _ _ _).real x hx).1
   rw [show v.layout.count = v.count from rfl, skipping, runMemory_collect v q k i ahead hq _ _ _ hl]
   generalize hb : collected k (fun j => q.dot i v j) _ [] = best
   have := runMemory_collect (rest := rest) (es := es) (es' := es') (es'' := es'') v q k i ahead hq .pure
-    (chunks perFetch (select perTask v.count (mayMatter (r.upper q i a) k
-      ((Nearest.searchTasks perTask k v.count (r.upper q i a)).map (·.id)) best))) best fun j hj => by
-    rw [chunks_flatten, List.reverse_nil, List.nil_append, select_eq perTask_pos] at hj
+    (chunks perFetch (select (perTask v.count) v.count (mayMatter (r.upper q i a)
+      ((Nearest.searchTasks (perTask v.count) m v.count (r.upper q i a)).map (·.id)) (Nearest.worst k best)))) best fun j hj => by
+    rw [chunks_flatten, List.reverse_nil, List.nil_append, select_eq (perTask_pos _)] at hj
     exact List.mem_range.1 (List.mem_filter.1 hj).1
   rw [Pending.bind_pure] at this
   refine this.trans ?_
   subst hb
-  have := skipping_right (few := perFetch) (k := k) perTask_pos fun j hj => Rough.upper_ge h q i a hq j hj
+  have := skipping_right (few := perFetch) (k := k) (m := m) (perTask_pos v.count) fun j hj => Rough.upper_ge h q i a hq j hj
   simp only at this
   rw [this]
   rfl
@@ -565,10 +574,11 @@ def nearestOfAll (t : OnDisk) (k : Nat) (q : Vectors) (i : Nat := 0) (ahead : Na
   (Exec.cons parts.io .nil).run (Layout.gather k ahead (t.layout.parts per) 0 [])
 
 /-- The same answer, from reading only the rows that by the copy `r` could be in it. -/
-def nearestBy {q : Vectors} {i : Nat} (t : OnDisk) (r : Rough) (a : Rough.Asked q i) (k : Nat) (ahead : Nat := 8) : IO (List Nearest.Hit) := do
+def nearestBy {q : Vectors} {i : Nat} (t : OnDisk) (r : Rough) (a : Rough.Asked q i) (k : Nat) (ahead : Nat := 8)
+    (first : Nat := 2 * k) : IO (List Nearest.Hit) := do
   t.fits q i
   let pieces ← Ahead.new ahead fun ids => perform t.file (t.layout.picked k q i ids [])
-  (Exec.cons pieces.io .nil).run (Layout.skipping t.count (r.upper q i a) k ahead)
+  (Exec.cons pieces.io .nil).run (Layout.skipping t.count (r.upper q i a) k first ahead)
 
 /-- The `k` rows closest to row `i` of `q`, closest first. With a rough copy only the rows
 that could be among them are read; the answer is the same. If `k` is a large share of the
