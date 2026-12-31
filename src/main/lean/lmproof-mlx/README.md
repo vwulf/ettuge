@@ -30,20 +30,21 @@ With `--olmoe` it compares MLX's published 4-bit OLMoE with PyTorch in float64, 
 | Mac's GPU, float32 | 2.0e-6 | 64 of 64 |
 | Mac's GPU, float16 | 8.3e-2 | 63 of 64 |
 
-MLX runs that file in float16, since its scales are float16, and this is what float16 costs.
+MLX runs that file in float16, since its scales are float16, and this is what float16 costs: MLX from Python is just as far off.
 
 ## Speed
 
-OLMoE at 4 bits in float16, all experts in memory, 100 tokens after a prompt of 128, on two of GitHub's virtual Macs (M1, 7.5 GB), whose times
-vary two- to threefold:
+OLMoE at 4 bits in float16, all experts in memory, 100 tokens after a prompt of 128, on two of GitHub's virtual Macs (M1, 7.5 GB). The
+programs took turns, nine or ten runs each. These Macs are shared and noisy, so the range is wide:
 
-| | Tokens a second |
-|---|---|
-| The next token's graph is sent ahead | 28 to 44 |
-| Waiting for each token | 32 to 45 |
-| Waiting for the GPU in each layer, as a program must that chooses which experts to keep in memory | 22 to 24 |
+| Tokens a second | Median | Slowest to fastest |
+|---|---|---|
+| This package | 36 | 19 to 51 |
+| MLX from Python | 28 | 10 to 50 |
+| This package, waiting in each layer | 14 | 2 to 26 |
 
-In float32 the model does not always fit such a Mac.
+At their best Lean and Python are as fast as each other, as they should be, since the work is MLX's. The last row shows what a program loses
+that asks the GPU in each layer which experts to fetch next: more than half. In float32 the model does not always fit a Mac with 7.5 GB.
 
 ```sh
 ../mlxproof/scripts/build-shim.sh                        # once

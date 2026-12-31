@@ -9,7 +9,7 @@ import LMProof.BackendCheck
   (whose loop is proved to be lmproof's model), and the text that they write.
 * `--olmoe [f32|f16]`: MLX's published 4-bit OLMoE (`../lmproof-experts/scripts/fetch-olmoe-mlx4.sh`) against
   PyTorch in float64, from `../lmproof-experts/test/olmoe-mlx4.safetensors`.
-* `--run f32|f16 PROMPT COUNT [wait|layers]`: the same model, timed as `../lmproof-experts/scripts/time-mlx.py` times MLX from
+* `--run f32|f16 PROMPT COUNT [wait|layers]`: the same model, timed as one times MLX from
   Python. With `wait`, each token is waited for before the next one's graph is built, as there. With `layers`, the CPU also
   waits in each layer before the experts run, as a program must that chooses which experts to keep in memory.
 -/
