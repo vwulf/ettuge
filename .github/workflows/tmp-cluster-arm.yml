@@ -7,6 +7,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - run: src/main/lean/ele/EleCluster/check-on-mac.sh
+      - run: src/main/lean/ele/EleCluster/check-on-mac.sh cluster
       - if: always()
-        run: docker ps -a; docker images
+        run: docker ps -a; docker images; docker volume ls; docker network ls

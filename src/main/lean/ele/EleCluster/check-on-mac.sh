@@ -26,14 +26,16 @@ for c in "$@"; do [ -f "ele/EleCluster/check-$c.sh" ] && [ "$c" != on-mac ] || {
 arch=$(docker version --format '{{.Server.Arch}}')
 case $arch in arm64) sum=$KIND_arm64 ;; amd64) sum=$KIND_amd64 ;; *) echo "no kind for $arch"; exit 2 ;; esac
 echo "here: $(uname -sm); Docker's Linux: $(docker info --format '{{.KernelVersion}} {{.Architecture}}, {{.NCPU}} CPUs, {{.MemTotal}} bytes of memory')"
-if docker container inspect $BOX $C-control-plane > /dev/null 2>&1 || docker container inspect $C-control-plane > /dev/null 2>&1; then
+if docker container inspect $BOX > /dev/null 2>&1 || docker container inspect $C-control-plane > /dev/null 2>&1; then
   echo "another run is going on, or was cut off: docker rm -f $BOX $C-control-plane"; exit 2
 fi
 
 ours() { docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^(ele-sealed/.*|ele-gate:1)$' | sort || true; }
 before=$(ours)
+net=$(docker network ls -q --filter name='^kind$')
 tidy() {
-  docker rm -f $BOX $C-control-plane > /dev/null 2>&1 || true
+  docker rm -fv $BOX $C-control-plane > /dev/null 2>&1 || true
+  [ -n "$net" ] || docker network rm kind > /dev/null 2>&1 || true
   # Only what was not there before.
   comm -13 <(echo "$before") <(ours) | while read -r i; do [ -z "$i" ] || docker image rm "$i" > /dev/null 2>&1 || true; done
 }

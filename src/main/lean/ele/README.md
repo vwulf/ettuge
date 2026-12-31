@@ -698,6 +698,10 @@ and all at once with their keeper, an update during which the keeper is killed t
 (every change is watched: never fewer than 3 served, never more than 4 were there), an update to a program that
 crashes, and a shell that tries to get its network back.
 
+**On a Mac.** A sealed program has to be built on Linux, so on a Mac `lake build` alone does not do. `EleCluster/check-on-mac.sh`
+needs only Docker: it builds Ele in a Linux container, makes a cluster next to it, runs the four checks from there,
+and takes the cluster away again. Name one, such as `cluster`, to run only that; `--clean` removes the build that it keeps.
+
 **Limits.**
 
 - One loop per app. A StatefulSet sees to that inside the cluster, and `keep` refuses to run
