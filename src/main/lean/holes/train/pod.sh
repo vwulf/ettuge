@@ -13,6 +13,8 @@ RUN=${RUN:?a name for the run}
 HOURS=${HOURS:-5}            # The machine is given up after this long, finished or not.
 ARMS=${ARMS:-own removed}    # own: proofs it found itself. removed: also the cut proofs of problems it missed.
 TRIES=${TRIES:-4}            # practice tries for each problem and view
+SCORED_TRIES=${SCORED_TRIES:-4}
+FROM=${FROM:-}               # Where to go on from: RUN/ARM of the earlier rounds, in order, such as "first/own".
 PER_THEOREM=${PER_THEOREM:-3}
 MODEL=${MODEL:-Qwen/Qwen3.5-4B-Base}
 REV=${REV:-1001bb4d826a52d1f399e183466143f4da7b741b}
@@ -79,12 +81,21 @@ setup() {
 step setup "$FAST/ready" setup
 export PATH=$FAST/venv/bin:$PATH TRITON_CACHE_AUTOTUNING=1
 
+# A later round starts from the model of the earlier ones, made again from their adapters.
+start=$FAST/base name=base round=0 earlier=() adapters=()
+for f in $FROM; do
+  adapters+=("/workspace/holes-train/${f%/*}/${f#*/}.adapter")
+  earlier=(--earlier "/workspace/holes-train/${f%/*}/${f#*/}.examples.jsonl.gz" "${earlier[@]}")   # the latest first
+  name=${f/\//-} round=$((round + 1))
+done
+[ -z "$FROM" ] || { start=$FAST/$name; step merge "$start/config.json" python "$here/merge.py" --model "$FAST/base" --out "$start" "${adapters[@]}"; }
+
 common=(--problems "$here/../data/problems.jsonl.gz" --found "$here/../data/found.jsonl.gz"
-        --root "$FAST/cut/src/main/lean" --per-theorem "$PER_THEOREM")
+        --root "$FAST/cut/src/main/lean" --per-theorem "$PER_THEOREM" --round "$round")
 
 # 1. The model as it is: the held-out problems, for the score before, and practice.
-step ask-before "$OUT/outbox/before.jsonl.gz" python "$here/ask.py" --model "$FAST/base" --name base "${common[@]}" \
-  --batch scored:file:4 --batch scored:both:4 --batch "practice:file:$TRIES" --batch "practice:both:$TRIES" \
+step ask-before "$OUT/outbox/before.jsonl.gz" python "$here/ask.py" --model "$start" --name "$name" "${common[@]}" \
+  --batch "scored:file:$SCORED_TRIES" --batch "scored:both:$SCORED_TRIES" --batch "practice:file:$TRIES" --batch "practice:both:$TRIES" \
   --out "$OUT/outbox/before.jsonl.gz"
 
 # 2. The other machine says which proofs are right.
@@ -95,12 +106,12 @@ step judged "$OUT/inbox/before.jsonl.gz" wait_for "$OUT/inbox/before.jsonl.gz"
 # and goes on the volume. The merged model is large and can be made again, so it does not.
 for arm in $ARMS; do
   extra=(); [ "$arm" = removed ] && extra=(--removed)
-  step "pick-$arm" "$OUT/$arm.examples.jsonl.gz" python "$here/pick.py" "${common[@]}" "${extra[@]}" \
+  step "pick-$arm" "$OUT/$arm.examples.jsonl.gz" python "$here/pick.py" "${common[@]}" "${extra[@]}" "${earlier[@]}" \
     --answers "$OUT/outbox/before.jsonl.gz" --verdicts "$OUT/inbox/before.jsonl.gz" --out "$OUT/$arm.examples.jsonl.gz"
   [ -e "$OUT/outbox/after-$arm.jsonl.gz" ] && continue
-  step "learn-$arm" "$FAST/$RUN-$arm/config.json" python "$here/learn.py" --model "$FAST/base" \
+  step "learn-$arm" "$FAST/$RUN-$arm/config.json" python "$here/learn.py" --model "$start" \
     --examples "$OUT/$arm.examples.jsonl.gz" --adapter "$OUT/$arm.adapter" --merged "$FAST/$RUN-$arm"
-  step "ask-after-$arm" "$OUT/outbox/after-$arm.jsonl.gz" python "$here/ask.py" --model "$FAST/$RUN-$arm" --name "$arm" \
-    "${common[@]}" --batch scored:file:4 --batch scored:both:4 --out "$OUT/outbox/after-$arm.jsonl.gz"
+  step "ask-after-$arm" "$OUT/outbox/after-$arm.jsonl.gz" python "$here/ask.py" --model "$FAST/$RUN-$arm" --name "${FROM:+$RUN-}$arm" \
+    "${common[@]}" --batch "scored:file:$SCORED_TRIES" --batch "scored:both:$SCORED_TRIES" --out "$OUT/outbox/after-$arm.jsonl.gz"
 done
 echo "all done"

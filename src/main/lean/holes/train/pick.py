@@ -5,6 +5,7 @@ text its model saw when it wrote it.
   pick.py --answers a.jsonl.gz --verdicts v.jsonl.gz ... --out examples.jsonl.gz [--removed]
 
 `--removed` adds the proof that was cut out, for practice problems the model did not solve.
+`--earlier` adds the examples of an earlier round, for problems that have none in this one.
 """
 import argparse, collections, json, random
 from plan import Shower, practice, read, write, written
@@ -23,6 +24,7 @@ def main():
     a.add_argument("--per-problem", type=int, default=2, help="the most different proofs of one problem")
     a.add_argument("--longest-proof", type=int, default=600, help="in characters, for a removed proof")
     a.add_argument("--removed", action="store_true")
+    a.add_argument("--earlier", action="append", default=[], metavar="EXAMPLES")
     a.add_argument("--only", type=int, default=10**9)
     a.add_argument("--out", required=True)
     a = a.parse_args()
@@ -55,13 +57,19 @@ def main():
                 continue
             own += source == "own"
             rows.append({"id": i, "view": view, "source": source, "prompt": shown, "completion": text})
+    kept = 0
+    for f in a.earlier:
+        have = {r["id"] for r in rows}
+        old = [r for r in read(f) if r["id"] not in have]
+        rows += old
+        kept += len(old)
     rng.shuffle(rows)
     if not rows:
         raise SystemExit("nothing to learn from: no practice answer was accepted")
     assert {r["id"] for r in rows}.isdisjoint(p["id"] for p in problems if p["split"] == "test")
     write(a.out, rows)
     print(json.dumps({"step": "pick", "asked": len(asked), "solved": sum(1 for i in asked if proofs[i]), "examples": len(rows),
-                      "own": own, "removed": len(rows) - own, "lost_in_layout": lost}))
+                      "own": own, "removed": len(rows) - own - kept, "earlier": kept, "lost_in_layout": lost}))
 
 
 if __name__ == "__main__":

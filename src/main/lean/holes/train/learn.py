@@ -6,8 +6,9 @@
 Only the proof counts in the loss, not the file shown before it. The layers and the learning
 rate follow BertilBraun/LLM-Search-Lean-Proofs (arXiv 2612.08936), which trained this model on Lean.
 """
-import argparse, json, math, pathlib, random, shutil, time
+import argparse, json, math, random, time
 import peft, torch, transformers
+from merge import merge
 from plan import read
 
 LAYERS = "q_proj k_proj v_proj o_proj in_proj_qkv in_proj_z in_proj_a in_proj_b out_proj gate_proj up_proj down_proj".split()
@@ -75,17 +76,7 @@ def main():
     del model, opt
     if device == "cuda":
         torch.cuda.empty_cache()
-    # Merged in fp32 and rounded once, to fp16.
-    base = transformers.AutoModelForImageTextToText.from_pretrained(a.model, dtype=torch.float32)
-    merged = peft.PeftModel.from_pretrained(base, a.adapter, torch_device="cpu").merge_and_unload().to(torch.float16)
-    merged.config.dtype = torch.float16
-    # Under another name until it is whole: half a model must not look like one.
-    part = pathlib.Path(a.merged + ".part")
-    merged.save_pretrained(part)
-    for f in pathlib.Path(a.model).iterdir():
-        if f.is_file() and ".safetensors" not in f.name and not (part / f.name).exists():
-            shutil.copyfile(f, part / f.name)
-    part.rename(a.merged)
+    merge(a.model, [a.adapter], a.merged)
     k = max(1, min(5, len(losses) // 2))
     print(json.dumps({"step": "learn", "examples": len(rows), "steps": step, "tokens": tokens, "train_s": round(trained - started, 1),
                       "merge_s": round(time.time() - trained, 1), "loss_first": round(sum(losses[:k]) / k, 4),

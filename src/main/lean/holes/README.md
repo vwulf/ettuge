@@ -288,6 +288,16 @@ copy a line from the file above was not counted.
 14,000 answers, 8 min waiting for the judge, 16 min and 60 min to train the two models, 11 min each to ask them
 again. Training `own` alone would take about 70 min. The verdicts are in [`data/trained.jsonl.gz`](data), without the answers.
 
+**A second round** goes on from the first one's model, which `merge.py` makes again from the adapter on the volume:
+
+```sh
+RUN=second FROM=first/own ARMS=own PER_THEOREM=1000 SCORED_TRIES=8 pod.sh
+```
+
+It practises on all 2,483 allowed training problems rather than three a theorem, and learns from what it now solves, plus the first round's
+examples for problems it misses. Both models answer the held-out problems with eight tries, so the first
+round's result is measured a second time too. It has not been run.
+
 The layers, learning rate and versions follow [BertilBraun/LLM-Search-Lean-Proofs](https://github.com/BertilBraun/LLM-Search-Lean-Proofs)
 ([paper](https://arxiv.org/abs/2612.08936)), which trained the same model on Mathlib proofs.
 
