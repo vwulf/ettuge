@@ -462,8 +462,9 @@ static int call_lean(mlx_vector_array *res, const mlx_vector_array in, void *f) 
   return rc;
 }
 
-/* f(xs), a scalar, and its gradient by each of xs; or one error. */
-LEAN_EXPORT lean_obj_res mlxp_value_and_grad(b_lean_obj_arg f, b_lean_obj_arg xs) {
+/* f(xs), a scalar, and its gradient by each of xs; or one error. MLX starts the backward pass on its default device,
+   which on a Mac is the GPU: a gradient on the CPU has to say otherwise, or float64 is refused. */
+LEAN_EXPORT lean_obj_res mlxp_value_and_grad(uint8_t dev, b_lean_obj_arg f, b_lean_obj_arg xs) {
   size_t n = lean_array_size(xs);
   lean_object *out = lean_alloc_array(0, n + 1);
   mlx_vector_array in = mlx_vector_array_new(), val = mlx_vector_array_new(), grads = mlx_vector_array_new();
@@ -478,7 +479,13 @@ LEAN_EXPORT lean_obj_res mlxp_value_and_grad(b_lean_obj_arg f, b_lean_obj_arg xs
     mlx_closure fun = mlx_closure_new_func_payload(call_lean, (void *)f, NULL);
     mlx_closure_value_and_grad both = mlx_closure_value_and_grad_new();
     rc = mlx_value_and_grad(&both, fun, which, n);
-    if (!rc) rc = mlx_closure_value_and_grad_apply(&val, &grads, both, in);
+    mlx_device was = mlx_device_new(), here = mlx_device_new_type(dev ? MLX_GPU : MLX_CPU, 0);
+    if (!rc) rc = mlx_get_default_device(&was) || mlx_set_default_device(here);
+    if (!rc) {
+      rc = mlx_closure_value_and_grad_apply(&val, &grads, both, in);
+      mlx_set_default_device(was);
+    }
+    mlx_device_free(was); mlx_device_free(here);
     mlx_closure_value_and_grad_free(both);
     mlx_closure_free(fun);
   }

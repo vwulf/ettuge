@@ -255,7 +255,7 @@ private def missing : Raw := .ofNats #[] [1]
 /-- `f xs` and its gradient by each of `xs`, from MLX. -/
 def valueAndGrad {D : Dev} {t : DType} {ss : List (List Nat)} (f : Arrs D t ss → Arr D t []) (xs : Arrs D t ss) :
     Arr D t [] × Arrs D t ss :=
-  let out := (Raw.valueAndGrad (fun l => (f (Arrs.ofRaws missing ss l.toList)).raw) xs.raws.toArray).toList
+  let out := (Raw.valueAndGrad D (fun l => (f (Arrs.ofRaws missing ss l.toList)).raw) xs.raws.toArray).toList
   let error := out.headD missing
   (⟨error.check t []⟩, Arrs.ofRaws error ss out.tail)
 

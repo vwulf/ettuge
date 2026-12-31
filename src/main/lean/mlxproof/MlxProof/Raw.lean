@@ -90,7 +90,7 @@ opaque rope (D : Dev) (x : @& Raw) (dims : @& Nat) (base : Float) (offset : @& N
 opaque attention (D : Dev) (q k v : @& Raw) (scale : Float) (causal : Bool) (t : DType) (s : @& List Nat) : Raw
 
 /-- `f xs`, one number, and its gradient by each of `xs`. If something is wrong, only the error. -/
-@[extern "mlxp_value_and_grad"] opaque valueAndGrad (f : @& (Array Raw → Raw)) (xs : @& Array Raw) : Array Raw
+@[extern "mlxp_value_and_grad"] opaque valueAndGrad (D : Dev) (f : @& (Array Raw → Raw)) (xs : @& Array Raw) : Array Raw
 
 end Raw
 
