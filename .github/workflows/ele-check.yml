@@ -299,6 +299,12 @@ jobs:
         # we know of, from a pod with the same rights, and from one with a route but no filter.
         run: |
           timeout 300 EleCluster/check-services.sh
+
+      - name: Secrets on a cluster
+        # A program shows a model server the key that its row names. Then every place is searched
+        # where that key could have ended up. The keys are made up on the spot.
+        run: |
+          timeout 300 EleCluster/check-secrets.sh
           kind delete cluster --name ele
 
       - name: The same under gVisor

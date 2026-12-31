@@ -156,6 +156,13 @@ claim "By the rules its pod is given, what a program without the network sends g
 claim "Those rules mean to nft and to the kernel what they mean in the proof" trusted "the tests try nine addresses in eight ways"
 claim "On a real cluster two programs with different datasets share a model server, and neither they nor a program made to get out reach anything else" tested
     step "ele-check.yml" "Services on a cluster"
+claim "A program's pod asks for the secrets that its row names, and no others" proved
+    Ele.Sealed.app_holds Ele.Cluster.App.holds_only Ele.Pending.uses_secrets
+claim "If a program's look at its secrets finds nothing wrong, those that are there are the ones it asked for" proved
+    Ele.Secret.wrong_none
+claim "On a real cluster a key reaches the program that names it, and is not in its log, its image, its record or its pod's description" tested
+    step "ele-check.yml" "Secrets on a cluster"
+claim "A program does not give away a key that it was given" open "a key prints as hidden, which prevents accidents only"
 claim "A service keeps its address for as long as programs use it" open "it is looked up when a program is deployed"
 claim "A program's pod shows it the datasets that its row names, read only, and nothing else" proved
     Ele.Sealed.app_shows Ele.Sealed.app_claims Ele.Sealed.no_files Ele.Sealed.no_data

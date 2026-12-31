@@ -12,7 +12,9 @@ next, so a file says it, named by `ELE_PLACES`:
   "wiki": {"here": "/srv/wiki", "cluster": {"claim": "shared", "folder": "wiki"}},
   "news": {"cluster": {"claim": "news"}}},
  "services": {
-  "model": {"cluster": {"service": "llama", "port": 8080}}}}
+  "model": {"cluster": {"service": "llama", "port": 8080}}},
+ "secrets": {
+  "model-key": {"cluster": {"secret": "llama", "key": "token"}}}}
 ```
 
 `here` is a folder of this machine, for a program in a container of its own.
@@ -22,9 +24,12 @@ is given. The claim is made by whoever runs the cluster.
 For a `Service` it is a Kubernetes Service and one of its ports. That a program can be held to
 one service on this machine, outside a cluster, is not possible yet.
 
+For a `Secret` it is a Kubernetes Secret and one of the keys in it, and on a cluster only, too. The
+file says where a secret is, and never what it is.
+
 A name that a program needs and the file lacks stops it from starting. A dataset
 that lies inside another is refused: a program that may read the outer one could read both,
-though its row names one. So are two names for one service.
+though its row names one. So are two names for one service or one secret.
 -/
 
 namespace Ele
@@ -55,12 +60,28 @@ structure Served where
   port    : Nat
   deriving Repr, BEq
 
+/-- A secret on a cluster: where it is, and not what it is. -/
+structure Held where
+  name   : String
+  /-- The Kubernetes Secret. -/
+  secret : String
+  /-- Which of the texts in it. -/
+  key    : String
+  deriving Repr, BEq, ToJson, FromJson
+
+/-- What Kubernetes takes as a key in a Secret, and is a file's name. -/
+def keyOk (s : String) : Bool :=
+  !s.isEmpty && s.length ≤ 100 && s.toList.all (fun c => c.isAlphanum || c == '-' || c == '_' || c == '.') && !s.startsWith ".."
+
+#guard keyOk "tls.key" && keyOk ".env" && !keyOk ".." && !keyOk "a/b" && !keyOk "" && !keyOk "é"
+
 /-- What the file says. -/
 structure Places where
   /-- Each dataset's name and its folder on this machine. -/
   here    : List (String × String) := []
   cluster : List Shared := []
   services : List Served := []
+  secrets : List Held := []
   deriving Repr, BEq, Inhabited
 
 namespace Places
@@ -109,12 +130,32 @@ private def parseServices (j : Json) : Except String (List Served) := do
     found := found ++ [{ name := n, service, port }]
   return found
 
+private def parseSecrets (j : Json) : Except String (List Held) := do
+  let mut found : List Held := []
+  for (n, j) in (← (j.getObj?).mapError fun _ => "secrets should be an object").toList do
+    unless nameOk n do throw s!"not a name for a secret: {repr n}"
+    -- What stands here may be a key that somebody put in by mistake, so no message repeats it.
+    let some j := (← (only n ["cluster"] j).mapError fun _ => s!"{n} should have a cluster, and nothing else").lookup "cluster"
+      | throw s!"{n} has no place on a cluster"
+    let l ← (only n ["secret", "key"] j).mapError fun _ => s!"{n}: cluster should have a secret and a key, and nothing else"
+    let some secret := (l.lookup "secret").bind (·.getStr?.toOption) | throw s!"{n}: cluster has no secret"
+    let some key := (l.lookup "key").bind (·.getStr?.toOption) | throw s!"{n}: cluster has no key"
+    unless nameOk secret do throw s!"{n}: secret should be the name of a Kubernetes Secret"
+    unless keyOk key do throw s!"{n}: key should be the name of a key in it"
+    if let some o := found.find? fun o => o.secret == secret && o.key == key then
+      throw s!"{o.name} and {n} are the same secret, so who is given one is given both"
+    found := found ++ [{ name := n, secret, key }]
+  return found
+
 def parse (text : String) : Except String Places := do
-  let top ← only "the file" ["datasets", "services"] (← Json.parse text)
+  let top ← only "the file" ["datasets", "services", "secrets"] (← Json.parse text)
   let services ← match top.lookup "services" with
     | some j => parseServices j
     | none => pure []
-  let some sets := top.lookup "datasets" | return { services }
+  let secrets ← match top.lookup "secrets" with
+    | some j => parseSecrets j
+    | none => pure []
+  let some sets := top.lookup "datasets" | return { services, secrets }
   let sets := (← (sets.getObj?).mapError fun _ => "datasets should be an object").toList
   let mut here := []
   let mut cluster := []
@@ -135,10 +176,10 @@ def parse (text : String) : Except String Places := do
         cluster := cluster ++ [(n, claim, segs)]
   for l in [here, cluster.map fun (n, c, segs) => (n, c :: segs)] do
     if let some (a, b) := overlap l then throw s!"the dataset {b} lies inside {a}, so who may read {a} could read both"
-  return { services, here := here.map fun (n, segs) => (n, "/" ++ Files.Path.render segs)
+  return { services, secrets, here := here.map fun (n, segs) => (n, "/" ++ Files.Path.render segs)
            cluster := cluster.map fun (n, claim, segs) => { name := n, claim, folder := Files.Path.render segs } }
 
-/-- The file that `ELE_PLACES` names. `need` are the datasets and services it is wanted for. -/
+/-- The file that `ELE_PLACES` names. `need` are the datasets, services and secrets it is wanted for. -/
 def load (need : List String) : IO Places := do
   if need.isEmpty then return {}
   let some file := (← IO.getEnv envVar).filter (!·.isEmpty)
@@ -166,6 +207,14 @@ private def at_ (n s : String) (port : String := "80") := s!"\"{n}\":\{\"cluster
 #guard served (at_ "model" "llama" "8080") == some { services := [{ name := "model", service := "llama", port := 8080 }] }
 #guard (served (at_ "a" "s" ++ "," ++ at_ "b" "s" "81")).isSome && (served (at_ "a" "s" ++ "," ++ at_ "b" "s")).isNone
 #guard (served (at_ "a" "s" "0")).isNone && (served (at_ "a" "s" "65536")).isNone && (served (at_ "a" "s t")).isNone && (served "\"a\":{}").isNone
+private def held (l : String) := parse ("{\"secrets\":{" ++ l ++ "}}")
+private def in_ (n s k : String) := s!"\"{n}\":\{\"cluster\":\{\"secret\":\"{s}\",\"key\":\"{k}\"}}"
+#guard (held (in_ "a" "s" "k")).toOption == some { secrets := [{ name := "a", secret := "s", key := "k" }] }
+#guard (held (in_ "a" "s" "k" ++ "," ++ in_ "b" "s" "l")).toBool && !(held (in_ "a" "s" "k" ++ "," ++ in_ "b" "s" "k")).toBool
+#guard !(held (in_ "a" "s" "../k")).toBool
+-- A key put into the file by mistake is not repeated.
+#guard [in_ "a" "Sk 123" "k", in_ "a" "s" "Sk 123", "\"a\":\"Sk 123\"", "\"a\":{\"Sk 123\":1}", "\"a\":{\"cluster\":{\"Sk 123\":1}}"].all fun t =>
+  match held t with | .ok _ => false | .error e => (e.splitOn "123").length == 1
 #guard missing ["wiki", "news"] ["wiki"] == some "news"
 end Examples
 

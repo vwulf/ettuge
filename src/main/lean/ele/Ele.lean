@@ -19,6 +19,7 @@ import Ele.Live
 import Ele.Dataset
 import Ele.Places
 import Ele.Service
+import Ele.Secret
 import Ele.Gate
 import Ele.Perms
 import Ele.Sandbox
