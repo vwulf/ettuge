@@ -128,6 +128,6 @@ Over 500 seeds, the block's output agrees with ProofFormer's `Flat` backend to 6
 | The printed Triton | checked, 384 cases, CPU interpreter |
 | The printed Triton IR, compiled from Lean | 384 cases replayed on the optimised IR; cubins byte-identical to Triton's own driver |
 | The printed Metal | checked on an Apple M1 GPU, 500 seeds of every suite, Float32, worst 1.3e-6 |
-| Speed on NVIDIA | not measured: needs an NVIDIA GPU |
+| Speed on NVIDIA | level with Triton written by hand on an A100: 0.84 to 1.07 times its time over seven kernels ([results](https://github.com/vwulf/ettuge/tree/master/src/main/lean/tileproof#results-on-an-a100)) |
 
 The same IR now also prints Triton IR, which a Lean driver compiles to cubins with no Python, and Metal, which runs on a Mac's GPU from Lean; the [paper](tileproof-paper.pdf) has both (sections 6 and 7). Since this page was written, tileproof has gained 29 kernels for the layers of [lmproof](lmproof-paper.pdf)'s models, checked on random shapes and on public checkpoints; the paper covers those too. Next on the path: timing the kernels on an NVIDIA GPU, and faster Metal kernels. The [roadmap](../Essays/lean-stack) has the rest.

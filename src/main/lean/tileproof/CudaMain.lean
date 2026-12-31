@@ -334,7 +334,7 @@ def Style.load (s : Style) (dir : System.FilePath) (c : Config) (ty : Ty) : IO C
 def bench (dir : System.FilePath) (t : Timing) (small : Bool) : IO UInt32 := do
   let mut failed := 0
   let mut tooBig := 0
-  let mut all : Array String := #["problem\ttype\tstyle\tblocks\twarps\tseconds\terror"]
+  let mut all : Array String := #["problem\ttype\tstyle\tblocks\twarps\tnanoseconds\terror"]
   let mut best : List ((String × Ty) × List (Option Float)) := []
   IO.println s!"The time of one launch by the GPU's events: {t.warmup} launches to warm up, then the best of {t.rounds} rounds of {t.reps}."
   IO.println s!"Each cell is the fastest of the block sizes and warps tried; every output is checked."
@@ -359,7 +359,7 @@ def bench (dir : System.FilePath) (t : Timing) (small : Bool) : IO UInt32 := do
             let k ← style.load dir c ty
             let (after, secs) ← TileProofCuda.runLaunch k mem (one c.kernel p.scalars) t
             let e := relDiff (p.view (get after "out")) ref
-            all := all.push s!"{p.name}\t{ty.word}\t{style.label}\t{blocks}\t{c.warps}\t{secs}\t{e}"
+            all := all.push s!"{p.name}\t{ty.word}\t{style.label}\t{blocks}\t{c.warps}\t{(Float.round (secs * 1e9)).toUInt64}\t{e}"
             if e > ty.tol || e.isNaN then
               IO.eprintln s!"{p.name} {blocks} {c.warps} warps ({ty.word}, {style.label}): off by {e}"
               failed := failed + 1
