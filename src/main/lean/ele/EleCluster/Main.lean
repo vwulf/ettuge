@@ -1,6 +1,7 @@
 import Ele
 import EleSandbox.Connects
 import EleCluster.Asker
+import EleCluster.Keyed
 import EleCluster.Reader
 
 /-!
@@ -14,12 +15,13 @@ import EleCluster.Reader
     ele-cluster news --deploy NAME [--replicas N] -- ROW stay      and this one news
     ele-cluster ask-wiki --deploy NAME -- ROW stay      reads wiki and asks the service model about it
     ele-cluster ask-news --deploy NAME -- ROW stay      reads news and asks the same one
+    ele-cluster ask-key --deploy NAME -- WORD stay      asks the service model with the secret model-key
     ele-cluster store DIR SEED ROW   make a small table of vectors for them to search, and say what is nearest
     ele-cluster keeper NAME     look after NAME, from inside the cluster
     ele-cluster keep NAME       the same from here, until stopped
     ele-cluster status NAME
     ele-cluster remove NAME
-    ele-cluster show IMAGE [--net] [--read DATASET]… [--reach SERVICE]… -- ARGS…    the pod that an image would run in, and nothing else
+    ele-cluster show IMAGE [--net] [--read DATASET]… [--reach SERVICE]… [--secret NAME]… -- ARGS…    the pod that an image would run in, and nothing else
 
 `tick` has no network in its row and `poll` has. `wiki` and `news` each have one dataset, and
 `ask-wiki` and `ask-news` one service besides; the file that `ELE_PLACES` names says where those
@@ -117,14 +119,16 @@ def showPod (image : String) (p : Perms) : List String → IO UInt32
   | "--net" :: as => showPod image { p with net := true } as
   | "--read" :: d :: as => showPod image { p with data := p.data ++ [d] } as
   | "--reach" :: s :: as => showPod image { p with reach := p.reach ++ [s] } as
+  | "--secret" :: s :: as => showPod image { p with secrets := p.secrets ++ [s] } as
   | "--" :: args => do
-    let places ← Places.load (p.data ++ p.reach)
+    let places ← Places.load (p.data ++ p.reach ++ p.secrets)
+    Places.require p.secrets (places.secrets.map (·.name)) "on the cluster" "secret"
     Places.require p.data (places.cluster.map (·.name)) "on the cluster"
     Places.require p.reach (places.services.map (·.name)) "on the cluster" "service"
     let reach ← (← Site.fromEnv).find (places.services.filter (p.reach.contains ·.name))
-    IO.println (Sealed.app p "show" image places.cluster reach args 1 1).pod.compress
+    IO.println (Sealed.app p "show" image places.cluster reach places.secrets args 1 1).pod.compress
     return 0
-  | _ => do IO.eprintln "ele-cluster show IMAGE [--net] [--read DATASET]… [--reach SERVICE]… -- ARGS…"; return 2
+  | _ => do IO.eprintln "ele-cluster show IMAGE [--net] [--read DATASET]… [--reach SERVICE]… [--secret NAME]… -- ARGS…"; return 2
 
 end EleCluster
 
@@ -139,8 +143,9 @@ def main (args : List String) : IO UInt32 := do
   | "wiki" :: as => runReader "wiki" as
   | "news" :: as => runReader "news" as
   | "ask-wiki" :: as => runAsker "wiki" as
+  | "ask-key" :: as => runKeyed as
   | "ask-news" :: as => runAsker "news" as
   | ["store", dir, seed, row] => makeStore dir seed.toNat! row.toNat!; return 0
   | "show" :: image :: as => showPod image {} as
   | ["remove", name] => (← Site.fromEnv).remove name; return 0
-  | _ => IO.eprintln "ele-cluster tick|poll|wiki|news|ask-wiki|ask-news --deploy NAME … | store DIR SEED ROW | keeper NAME | keep NAME | status NAME | remove NAME | show IMAGE [--net] [--read DATASET]… [--reach SERVICE]… -- ARGS…"; return 2
+  | _ => IO.eprintln "ele-cluster tick|poll|wiki|news|ask-wiki|ask-news|ask-key --deploy NAME … | store DIR SEED ROW | keeper NAME | keep NAME | status NAME | remove NAME | show IMAGE [--net] [--read DATASET]… [--reach SERVICE]… [--secret NAME]… -- ARGS…"; return 2

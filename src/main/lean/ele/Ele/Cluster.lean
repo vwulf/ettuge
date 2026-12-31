@@ -69,6 +69,18 @@ with the ways of its services and no others.
   A kernel that does not take them stops the pod.
 - A Service stands for whatever pods it selects. Two of them may lead to the same one.
 
+## Secrets
+
+A `Secret` in the row is one text in a Kubernetes Secret that the cluster has already. The pod
+shows it to the program as a file, `/secrets/<name>`, held in memory. It is not in the environment, which
+is easily printed and handed on. `holds_only` proves that a pod asks for the secrets of its app and no others.
+
+- The app's record and its pods have a secret's place in them, and never the secret. The
+  one who deploys looks only whether it is there: `kubectl` is told to print the names of the keys in it.
+- To Kubernetes a missing Secret is no error. The pod waits, for ever if need be. So it is looked for before.
+- Kubernetes gives every pod a key to the cluster itself, unless told not to. It is told not to, and the
+  program does not start if there is one (`Secret.check`).
+
 ## Which cluster
 
 Outside the cluster every command names the context `kind-<name>`, `<name>`
@@ -104,6 +116,8 @@ structure App where
   data     : List Shared := []
   /-- The services of its row, and where they are. -/
   reach    : List Reached := []
+  /-- The secrets of its row, and where they are. -/
+  secrets  : List Held := []
   replicas : Nat := 1
   surge    : Nat := 1
   /-- For how many seconds a pod has to have been up before it counts as
@@ -122,7 +136,8 @@ def hex (n : UInt64) : String := String.ofList ((List.range 16).reverse.map fun 
 part of it, so a change of that starts nothing anew. -/
 def App.rev (a : App) : String :=
   hex (fnv (Json.arr (#[.str a.image, toJson a.args, .bool a.net] ++ (if a.data.isEmpty then #[] else #[toJson a.data]) ++
-    if a.reach.isEmpty then #[] else #[.str "reach", toJson a.reach])).compress)
+    if a.reach.isEmpty then #[] else #[.str "reach", toJson a.reach] ++
+    if a.secrets.isEmpty then #[] else #[.str "secrets", toJson a.secrets])).compress)
 
 def App.want (a : App) : Want := { rev := a.rev, replicas := a.replicas, surge := a.surge }
 
@@ -146,6 +161,8 @@ structure Container where
   memoryMb : Nat := 2048
   /-- The datasets it is shown. There is no way to say that one can be written to. -/
   data     : List Shared := []
+  /-- The secrets it is given. -/
+  secrets  : List Held := []
   deriving Repr, BEq
 
 /-- Set inside, as when `Ele.Sealed` starts a container itself. -/
@@ -195,7 +212,7 @@ structure Spec where
 
 def App.spec (a : App) : Spec where
   first := if a.net then [] else if a.reach.isEmpty then [cut] else [gate (a.reach.map Reached.way)]
-  main := { name := "main", image := a.image, args := a.args, data := a.data
+  main := { name := "main", image := a.image, args := a.args, data := a.data, secrets := a.secrets
             env := (insideVar, "1") :: ((if a.data.isEmpty then [] else [(foldersVar, foldersJson a.data)]) ++
               if a.reach.isEmpty then [] else [(Service.envVar, servicesJson a.reach)]) }
 
@@ -249,6 +266,32 @@ theorem App.claims_only (a : App) : ∀ c ∈ a.spec.claims, ∃ d ∈ a.data, d
   · obtain ⟨d, hd, rfl⟩ := (a.shows_only m).1 hm
     exact ⟨d, hd, rfl⟩
 
+/-- The secrets that a pod asks for. -/
+def Spec.secrets (s : Spec) : List Held := (s.first ++ [s.main]).flatMap (·.secrets)
+
+/-- What runs before the program is given none. -/
+theorem App.first_holds_none (a : App) : ∀ c ∈ a.spec.first, c.secrets = [] := by
+  intro c hc
+  simp only [App.spec] at hc
+  split at hc
+  · cases hc
+  · split at hc <;> simp only [List.mem_singleton] at hc <;> subst hc <;> rfl
+
+/-- **The pod asks for the app's secrets and no others**, and its program is given them. -/
+theorem App.holds_only (a : App) : a.spec.secrets = a.secrets ∧ a.spec.main.secrets = a.secrets := by
+  refine ⟨?_, rfl⟩
+  rw [Spec.secrets, List.flatMap_append, List.flatMap_eq_nil_iff.2 a.first_holds_none]
+  simp [App.spec]
+
+def secretsVolume : String := "secrets"
+
+/-- All of them in one volume, each under its name. One that is not there keeps the pod from starting. -/
+def secretsJson (l : List Held) : Json := Json.mkObj [("name", .str secretsVolume), ("projected", Json.mkObj [
+  -- Only this pod's program sees the files, and it is neither their owner nor of their group.
+  ("defaultMode", toJson 0o444),
+  ("sources", .arr (l.map fun h => Json.mkObj [("secret", Json.mkObj [("name", .str h.secret), ("optional", .bool false),
+    ("items", .arr #[Json.mkObj [("key", .str h.key), ("path", .str h.name)]])])]).toArray)])]
+
 def volumeOf (claim : String) : String := "claim-" ++ claim
 
 /-- Read only, whatever it is of. -/
@@ -273,7 +316,8 @@ def Container.json (c : Container) : Json := Json.mkObj <|
    ("resources", Json.mkObj [
      ("requests", Json.mkObj [("cpu", .str "10m"), ("memory", .str "16Mi")]),
      ("limits", Json.mkObj [("cpu", .str "2"), ("memory", .str s!"{c.memoryMb}Mi")])]),
-   ("volumeMounts", .arr (Json.mkObj [("name", .str "tmp"), ("mountPath", .str "/tmp")] :: c.mounts.map Mount.json).toArray)]
+   ("volumeMounts", .arr (Json.mkObj [("name", .str "tmp"), ("mountPath", .str "/tmp")] :: (c.mounts.map Mount.json ++
+     if c.secrets.isEmpty then [] else [Json.mkObj [("name", .str secretsVolume), ("mountPath", .str Secret.root), ("readOnly", .bool true)]])).toArray)]
   ++ if c.command.isEmpty then [] else [("command", toJson c.command)]
 
 /-- The rest of a pod. Only the keeper has an `account`, with which to speak to
@@ -291,7 +335,7 @@ def Spec.json (s : Spec) (restart : String := "Never") (account : Option String 
    ("terminationGracePeriodSeconds", toJson 5),
    ("volumes", .arr (Json.mkObj [("name", .str "tmp"),
      ("emptyDir", Json.mkObj [("medium", .str "Memory"), ("sizeLimit", .str "64Mi")])] ::
-     s.claims.map fun c => Json.mkObj [("name", .str (volumeOf c)),
+     (if s.secrets.isEmpty then [] else [secretsJson s.secrets]) ++ s.claims.map fun c => Json.mkObj [("name", .str (volumeOf c)),
        ("persistentVolumeClaim", Json.mkObj [("claimName", .str c), ("readOnly", .bool true)])]).toArray)]
   ++ account.toList.map (("serviceAccountName", .str ·))
 
@@ -517,6 +561,14 @@ def Site.find (s : Site) (services : List Served) : IO (List Reached) := service
       (str? p ["protocol"]).getD "TCP" == "TCP" do not s!"has no TCP port {w.port}"
   return { name := w.name, address, port := w.port }
 
+/-- Stop if one of these is not there. The secrets themselves are not printed, so this program does not have them. -/
+def Site.lookFor (s : Site) (secrets : List Held) : IO Unit := do
+  for h in secrets do
+    let not {α : Type} (why : String) : IO α := throw <| IO.userError s!"the Secret {h.secret}, in the namespace {s.namespace_}: {why}"
+    match ← s.call ["get", "secret", h.secret, "-o", "go-template={{range $k, $v := .data}}{{if $v}}{{$k}}{{\"\\n\"}}{{end}}{{end}}"] with
+    | .ok keys => unless (keys.splitOn "\n").contains h.key do not s!"has no key {h.key}, or nothing under it"
+    | .error e => not e
+
 def Site.prepare (s : Site) : IO Unit := do
   discard <| orThrow (← s.apply (object "v1" "Namespace" ("name", s.namespace_) [] []))
 
@@ -536,6 +588,7 @@ def Site.deploy (s : Site) (app : App) : IO Unit := do
   for c in app.spec.claims do
     if let .error e ← s.call ["get", "persistentvolumeclaim", c] then
       throw <| IO.userError s!"the claim {c}, in the namespace {s.namespace_}: {e}"
+  s.lookFor app.secrets
   discard <| orThrow (← s.apply app.record)
 
 def keeperName (name : String) : String := "keep-" ++ name

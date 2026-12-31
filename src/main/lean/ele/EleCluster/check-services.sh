@@ -5,30 +5,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . EleCluster/common.sh
-P=python:3.13-alpine
 places() { echo "{\"datasets\":{$(at_ wiki shared wiki),$(at_ news shared news)},\"services\":{$1}}" > "$D/places.json"; }
 to() { echo "\"$1\":{\"cluster\":{\"service\":\"$2\",\"port\":$3}}"; }
 address() { k get service "$1" -o jsonpath='{.spec.clusterIP}'; }
 
 for a in ask-wiki ask-news; do $B remove $a > /dev/null 2>&1 || true; done
-docker image inspect $P > /dev/null 2>&1 || docker pull -q $P > /dev/null
-docker save --platform "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" -o "$D/p.tar" $P
-kind load image-archive "$D/p.tar" --name "$C" > /dev/null 2>&1; rm "$D/p.tar"
+python_there
 k create namespace ele > /dev/null 2>&1 || true
 
 # Two servers of one kind, and a Service in front of each. Only one is `model`.
-for s in llama other; do
-  python3 - $s EleCluster/fake-model.py $P <<'X' | k apply -f - > /dev/null
-import json, sys
-name, source, image = sys.argv[1:]
-print(json.dumps({"apiVersion": "v1", "kind": "List", "items": [
-  {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "ele-" + name, "labels": {"serves": name}}, "spec": {
-    "terminationGracePeriodSeconds": 0,
-    "containers": [{"name": "main", "image": image, "imagePullPolicy": "Never", "args": ["python3", "-I", "-c", open(source).read(), name],
-      "readinessProbe": {"httpGet": {"path": "/", "port": 8080}, "periodSeconds": 1}}]}},
-  {"apiVersion": "v1", "kind": "Service", "metadata": {"name": name}, "spec": {"selector": {"serves": name}, "ports": [{"port": 80, "targetPort": 8080}]}}]}))
-X
-done
+model_server llama; model_server other
 k apply -f - > /dev/null <<< '{"apiVersion":"v1","kind":"Service","metadata":{"name":"headless"},"spec":{"clusterIP":"None","selector":{"serves":"llama"},"ports":[{"port":80}]}}'
 wiki=$($B store "$D/shared/wiki" 1 7); news=$($B store "$D/shared/news" 2 7); chmod -R a+rX "$D/shared"
 docker exec "$N" rm -rf /ele-shared; docker cp -q "$D/shared" "$N:/ele-shared"

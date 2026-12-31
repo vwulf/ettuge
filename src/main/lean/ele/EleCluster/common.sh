@@ -31,3 +31,25 @@ volume() { # NAME PATH
 unvolume() { for c in "$@"; do k delete persistentvolumeclaim "$c" > /dev/null; k delete persistentvolume "ele-$c" > /dev/null; done; }
 # Wait until so many copies of an app serve.
 serve() { for _ in $(seq 120); do [ "$($B status "$1" | grep -c ready)" = "$2" ] && return; sleep 0.5; done; fail "$1 does not run: $(k logs -l ele.app="$1" -c main)"; }
+# Python on the nodes, for the servers and the attempts to get out.
+P=python:3.13-alpine
+python_there() {
+  docker image inspect $P > /dev/null 2>&1 || docker pull -q $P > /dev/null
+  docker save --platform "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" -o "$D/p.tar" $P
+  kind load image-archive "$D/p.tar" --name "$C" > /dev/null 2>&1; rm "$D/p.tar"
+}
+# A stand-in for a model server, and a Service in front of it. With a Secret, it wants the key `token` in that.
+model_server() { # NAME [SECRET]
+  python3 - EleCluster/fake-model.py $P "$@" <<'X' | k apply -f - > /dev/null
+import json, sys
+source, image, name, *secret = sys.argv[1:]
+print(json.dumps({"apiVersion": "v1", "kind": "List", "items": [
+  {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "ele-" + name, "labels": {"serves": name}}, "spec": {
+    "terminationGracePeriodSeconds": 0,
+    "volumes": [{"name": "key", "secret": {"secretName": s}} for s in secret],
+    "containers": [{"name": "main", "image": image, "imagePullPolicy": "Never", "args": ["python3", "-I", "-c", open(source).read(), name],
+      "volumeMounts": [{"name": "key", "mountPath": "/key"} for s in secret],
+      "readinessProbe": {"httpGet": {"path": "/", "port": 8080}, "periodSeconds": 1}}]}},
+  {"apiVersion": "v1", "kind": "Service", "metadata": {"name": name}, "spec": {"selector": {"serves": name}, "ports": [{"port": 80, "targetPort": 8080}]}}]}))
+X
+}

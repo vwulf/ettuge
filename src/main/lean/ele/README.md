@@ -486,7 +486,7 @@ that refuses a third request in flight, and checks no request was refused.
 ## Containers (`Ele.Sandbox`, `Ele.Sealed`)
 
 Code that nobody has checked, such as a script a model wrote, runs in a container.
-What it may touch is a `Perms` (the network, files to read or write, named datasets and named services), and that is
+What it may touch is a `Perms` (the network, files to read or write, and datasets, services and secrets by name), and that is
 in the effect's type:
 
 ```lean
@@ -558,7 +558,7 @@ may be hostile. The checks run with both. If there is no engine the job is refus
 - A folder given to write to has no limit on its size, and must let `nobody` write.
 - A folder is checked for links before it is shared, so nothing else should be
   rearranging it at that moment.
-- A program with a `Service` in its row runs only on a cluster, so far. In Docker it is refused.
+- A program with a `Service` or a `Secret` in its row runs only on a cluster, so far. In Docker it is refused.
 - A sealed program has to be built on Linux, and is given no settings or keys.
 - Code run by `Sandbox` cannot ask for a dataset by name yet, only for a folder.
 - A program in a container has no engine, so its own `Sandbox` jobs are refused.
@@ -662,6 +662,37 @@ What we saw Kubernetes 1.34 do on a local cluster, without an error in any of th
 handlers look for others and try to write. Both search a table of vectors where it lies, and find what the search in memory
 finds.
 
+**Secrets.** `Secret "model-key"` in a row lets a program ask for that key, and it has no operation that asks for
+another (`Pending.uses_secrets`):
+
+```lean
+def ask : Pending [Secret "model-key", Service "model", Console] Unit := do
+  match ← Secret.get "model-key" with
+  | .error e => Console.println e
+  | .ok key =>
+    let r ← Service.attempt "model" { url := "/v1/models", headers := [("authorization", "Bearer " ++ key.reveal)] }
+    Console.println (if r.toBool then "it answered" else "it did not")
+```
+
+With `Service "model"` and no `Http`, the pod can send that key to one server only. The places file names a
+Kubernetes Secret and a key in it, and has no secret in it itself:
+
+```json
+{"secrets": {"model-key": {"cluster": {"secret": "llama", "key": "token"}}}}
+```
+
+- The pod asks for the secrets that the row names and no others (`Sealed.app_holds`). The program gets each as a file
+  under `/secrets`, and reads it anew each time, so a changed key is noticed without a new start.
+- A key is a `Hidden`: printed it is `‹hidden›`, and `reveal` gives its text. That prevents accidents, not intent.
+- It is not in the image, the environment, the app's record or the pod's description. The one who deploys looks only
+  whether it is there.
+- Kubernetes leaves a pod whose Secret is missing waiting, for ever if need be, so that is looked for before. And it gives
+  every pod a key to the cluster itself unless told not to. A program with that key, a secret too many, or an
+  empty one does not start (`Secret.check`).
+
+`EleCluster/check-secrets.sh` tries this with made-up keys and a model server that wants one, and looks for the
+key in all those places.
+
 `EleCluster/check-cluster.sh` tries all this on a real cluster: copies deleted, killed from inside
 and all at once with their keeper, an update during which the keeper is killed three times
 (every change is watched: never fewer than 3 served, never more than 4 were there), an update to a program that
@@ -674,15 +705,16 @@ crashes, and a shell that tries to get its network back.
 - That the cluster does an action at once or never is assumed. So is that pods start, for settling.
 - "Serving" means running for five seconds. There is no check that a server answers, and no
   address in front of the copies.
-- Programs with `Files` are refused, and no keys or settings are passed in. A dataset cannot be written to.
+- Programs with `Files` are refused, and no settings are passed in. A dataset cannot be written to.
 - Datasets were tried on a folder of the cluster's own machine, not on a network drive such as NFS.
 - The files have to be readable by `nobody`, whom the program runs as.
-- Whoever may make pods in the namespace can show them any claim there, the keepers among them. So the
+- Whoever may make pods in the namespace can show them any claim and any Secret there, the keepers among them. So the
   row limits a program, and not the people who deploy.
 - The pods share the machine's kernel. gVisor is not set up on the cluster.
 - A service's address is looked up when the program is deployed. If the Service is made anew, with another
   address, deploy again. Until then the old address could come to belong to another Service.
 - Two programs that share a server can tell each other whatever that server passes on.
+- Kubernetes keeps Secrets in its own database, and not encrypted unless that is set up.
 - A service has to have an IPv4 address of its own and speak plain HTTP.
 - Only local clusters: every command names the context `kind-…`, never the one `kubectl` is set to.
 
@@ -1479,8 +1511,8 @@ that the four leaves were in flight at once.
 | Random | `nat_lt`: a seeded draw is below its bound |
 | Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
 | Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes; `Place.beside_dir`, `Place.path_beside`: a temporary file is inside the root; `tmpLabel_inj`: no two share a name |
-| Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`, `uses_named`, `uses_reach`: a program uses no more than its row says, down to the names of its datasets and services; `offline`, `no_files`, `no_data`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
-| Keep, Cluster | `never_below`, `never_above`, `settles`, `settled`, `settled_plan`; `keep_safe`, `keep_settles`: the same of the program, against every schedule of failures; `App.offline`, `App.no_rights`: a pod with no network in its row has it cut first, and cannot undo that; `App.shows_only`, `App.claims_only`, `Sealed.app_shows`, `Sealed.app_claims`: a pod shows the datasets its row names, and nothing else; `App.gated`, `Gate.leaves`, `Gate.enters`, `Sealed.app_reaches`: by its rules a packet leaves a pod exactly if it goes to a service that the row names; `Service.aim_there`: a request goes to the named service, whatever URL the program gives |
+| Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`, `uses_named`, `uses_reach`, `uses_secrets`: a program uses no more than its row says, down to the names of its datasets, services and secrets; `offline`, `no_files`, `no_data`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
+| Keep, Cluster | `never_below`, `never_above`, `settles`, `settled`, `settled_plan`; `keep_safe`, `keep_settles`: the same of the program, against every schedule of failures; `App.offline`, `App.no_rights`: a pod with no network in its row has it cut first, and cannot undo that; `App.shows_only`, `App.claims_only`, `Sealed.app_shows`, `Sealed.app_claims`: a pod shows the datasets its row names, and nothing else; `App.gated`, `Gate.leaves`, `Gate.enters`, `Sealed.app_reaches`: by its rules a packet leaves a pod exactly if it goes to a service that the row names; `Service.aim_there`: a request goes to the named service, whatever URL the program gives; `App.holds_only`, `Sealed.app_holds`: a pod asks for the secrets its row names, and no others; `Secret.wrong_none`: if the look at what is there finds nothing wrong, they are the ones asked for |
 | Dataset, Places | `wrong_none`, `wrong_none_all`: if the look at what is mounted finds nothing wrong, every dataset is there, and all that is there is read only and was asked for; `missing_none`: a program starts only if each name has a place |
 | RandomAccess | `slice_splice`, `runMemory_write_read`: a read after a write gives what was written; `slice_splice_apart`: a write leaves the rest as it was |
 | Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |
