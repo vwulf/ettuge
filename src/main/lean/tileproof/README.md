@@ -650,5 +650,5 @@ accumulator in registers); nothing in CI compiles or runs the MSL.
   and shape as Triton's does, is next. Half-precision tiles
   (`simdgroup_half8x8`) and keeping tiles other than accumulators in registers
   would go further.
-- **Metal in CI.** GitHub's macOS runners have no GPU to run on, so
-  `tileproof-metal` runs only on a Mac; CI checks that every kernel prints.
+- **Metal in CI.** `tileproof-metal` runs only by hand, on a Mac; CI checks that
+  every kernel prints.

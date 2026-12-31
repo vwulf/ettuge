@@ -18,7 +18,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean or C name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/0eeae7b2e33f1db31a1c4a778b4a9c25e05ee10b/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/3fe8cdb4de33318863945adfe9a3d7fe880e29cc/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
@@ -54,7 +54,8 @@ exactly, on the nested-vector backend. The later steps are checks on random
 inputs. A flat array backend agrees with it bit for bit. The libtorch backend
 agrees to $4.4\times10^{-16}$ over 200 seeds. torch's autograd agrees with a
 Lean reverse-mode tape to a relative $7.7\times10^{-16}$ over 50 seeds, and the
-tape agrees with finite differences. The same method then extends from one
+tape's gradient is proved elsewhere to be the derivative of the loss over
+$\mathbb{R}$. The same method then extends from one
 block to libtorch's own operations: \emph{aten-model} writes 306 Core ATen
 operations in Lean as index rules, with the formulas ATen's CPU kernels use,
 and checks every one against libtorch on random inputs; all agree, 174 of
@@ -233,11 +234,11 @@ backend of the next section.
 
 ProofFormer's tensor layer is a class of seven operations over tensors indexed
 by their shape, \nm{Backend}~\texttt{T}~$\alpha$ with
-\texttt{T : List Nat → Type} (\src{proofformer/ProofFormer/Tensor.lean}{61}):
+\texttt{T : List Nat → Type} (\src{proofformer/ProofFormer/Tensor.lean}{62}):
 \nm{linear} ($xW^\top$), \nm{scores} ($qk^\top$), \nm{mix} ($av$),
 \nm{softmaxRows}, \nm{add}, \nm{addBias} and \nm{relu}, plus loading from and
 reading back to the reference representation. The block is written once over
-it (\nm{BlockT.run}, \src{proofformer/ProofFormer/Tensor.lean}{104}).
+it (\nm{BlockT.run}, \src{proofformer/ProofFormer/Tensor.lean}{105}).
 
 The libtorch instance (\src{proofformer-torch/ProofFormerTorch/Backend.lean}{90})
 takes \texttt{TorchOn p s} to be a libtorch tensor that has shape
@@ -290,6 +291,8 @@ modules are built and Mathlib is never fetched.
 \draw[ck] (torch.north) to[bend right=18] node[above]{\footnotesize $4.4\mathrm{e}{-16}$ (200 seeds)} (dense.north);
 \draw[ck] (auto) -- node[above]{\footnotesize $7.7\mathrm{e}{-16}$} (tape);
 \draw[ck] (tape) -- node[above]{\footnotesize $1.8\mathrm{e}{-7}$} (fd);
+\node[box,below=8mm of tape] (deriv) {derivative of the loss, over $\mathbb{R}$};
+\draw[pr] (tape) -- node[right]{\footnotesize \nm{lossAndGrad\_hasFDerivAt} \cite{proofformer}} (deriv);
 \end{tikzpicture}
 \caption{Solid arrows are theorems; dashed arrows are differential checks on
 random inputs, labelled with the largest difference seen.}
@@ -304,7 +307,7 @@ permutation of its tokens (\nm{Block.run\_perm},
 \src{proofformer/ProofFormer/Proofs/Vec.lean}{132}). The tensor block on the
 nested-vector backend \emph{is} that definition, for every scalar type:
 
-\begin{theorem}[\nm{BlockT.run\_dense}, \src{proofformer/ProofFormer/Tensor.lean}{176}]
+\begin{theorem}[\nm{BlockT.run\_dense}, \src{proofformer/ProofFormer/Tensor.lean}{177}]
 For every block $b$, scale $s$ and input $x$,
 $\nm{BlockT.run}_{\nm{Dense}}(b, s, x) = \nm{Block.run}(\nm{softmax}\,s,\nm{relu}, x)$.
 \end{theorem}
@@ -327,8 +330,12 @@ block and input are run on two sides and the outputs compared entrywise.
   equivariance within $4.4\times10^{-16}$. The differences are libtorch's
   summation order.
 \item Gradients. ProofFormer's tape (\nm{lossAndGrad},
-  \src{proofformer/ProofFormer/Autodiff.lean}{177}) agrees with central
-  finite differences to a relative $1.8\times10^{-7}$. For the mean squared
+  \src{proofformer/ProofFormer/Autodiff.lean}{189}) agrees with central
+  finite differences to a relative $1.8\times10^{-7}$. The same code, run on real
+  numbers, is proved to return the derivative of the loss wherever no entry the
+  ReLU reads is zero (\nm{lossAndGrad\_hasFDerivAt},
+  \src{proofformer/ProofFormer/Proofs/Autodiff.lean}{484}; the proof is in
+  ProofFormer's paper \cite{proofformer}). On \texttt{Float} it is checked. For the mean squared
   error of one block, torch's autograd and the tape agree on the loss, the
   output and all seven parameter gradients within a relative
   $7.7\times10^{-16}$ over 50 seeds
@@ -806,7 +813,9 @@ re-derivation of it.
 \item \nm{run} hides \texttt{IO} behind a pure interface. That is sound only
   because the operations it wraps allocate a fresh result and mutate nothing.
 \item The MPS checks run only on a Mac, by hand; CI covers \texttt{Float64}
-  and \texttt{Float32} on the CPU. CUDA is untested, for want of a GPU.
+  and \texttt{Float32} on the CPU. CUDA is
+  untested through libtorch. The one session on an NVIDIA GPU so far ran
+  tileproof's and jaxproof's programs, not torch's.
 \item The shim's C++ API is unstable; \texttt{tch} and libtorch are pinned
   together and must be bumped together.
 \end{itemize}
@@ -817,13 +826,16 @@ addresses and masks derived from the matrices' shapes, prints them as Triton
 and as Triton IR, checks them against the same reference in Triton's CPU
 interpreter, compiles them to cubins from Lean, and prints them as Metal,
 which runs on an Apple GPU from Lean within Float32 rounding of the same
-reference. Coursework from two
+reference. On an NVIDIA A100, launched from Lean, the cubins agree with it to
+$3.2\times10^{-15}$ in \texttt{Float64} and take about as long as Triton written by
+hand. Coursework from two
 Coursera courses (linear algebra, calculus, regression, a two-layer network,
 sentiment analysis and word embeddings) is redone on torchproof as literate
 pages, each graded function checked against the grader's expected values
 while Lean elaborates the page. A third, jaxproof \cite{jaxproof}, traces
 the block to StableHLO, proves the traced program means the proved block, and
-runs it on XLA through PJRT with no Python.
+runs it on XLA through PJRT with no Python, on a CPU, an Apple GPU and an NVIDIA
+GPU.
 
 %=============================================================================
 \section{Related work}
@@ -853,7 +865,7 @@ and \texttt{tch} commit \texttt{b02073c}. CI builds all four and runs every
 check named above. The numbers in this paper are from those runs. Links point
 to one commit.
 
-\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude
 Code, wrote the binding, the generator, the backend, the model of Core ATen,
 the checks and this draft, following a plan agreed with the author. The author chose the
 direction (a tch-style binding rather than a verified one, the names
@@ -881,7 +893,7 @@ listed as an author.
 \bibitem{proofformer} V.~Srinivasan. \emph{ProofFormer: Funcformer in Lean}.
   Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/proofformer-paper.pdf}
 \bibitem{tileproof} V.~Srinivasan. \emph{tileproof: a Tile Language in Lean,
-  Printed as Triton}. Draft, 2026.
+  Printed as Triton and Metal}. Draft, 2026.
   \url{https://vwulf.github.io/ettuge/FP/tileproof-paper.pdf}
 \bibitem{tch} L.~Mazare. \emph{tch-rs: Rust bindings for the C++ API of
   PyTorch}. \url{https://github.com/LaurentMazare/tch-rs}

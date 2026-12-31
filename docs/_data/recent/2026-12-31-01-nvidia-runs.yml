@@ -1,0 +1,2 @@
+text: >-
+  [tileproof](FP/tileproof-paper.pdf) and [jaxproof](FP/jaxproof-paper.pdf) (PDFs): both have now run on an NVIDIA GPU from Lean, where tileproof's kernels take about as long as Triton written by hand · *The Lean Stack*

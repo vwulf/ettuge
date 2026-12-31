@@ -1071,7 +1071,11 @@ SmolLM2 runs 10 tokens on libtorch and XLA and 5 in tileproof's interpreter,
 which is a model of the kernels, not a fast way to run them. XLA's time is
 mostly copying the 1\,GB of float64 weights into the client on every call.
 Under Triton~3.9's CPU interpreter the printed decoder kernels agree with
-tileproof's interpreter to $6.7\cdot10^{-16}$ on the farm's cases. The tile
+tileproof's interpreter to $6.7\cdot10^{-16}$ on the farm's cases. Compiled and
+launched from Lean on an NVIDIA A100, the kernels of the decoder and of the
+architectures below agree with it on the farm's cases to $3.2\cdot10^{-15}$ in
+float64 and $1.7\cdot10^{-6}$ in float32 \cite{tileproof}; no whole model has run
+there. The tile
 kernels are forward only: backward kernels would be new tile programs.
 
 %=============================================================================

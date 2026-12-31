@@ -17,20 +17,8 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/2fce08a13bbd4e6174d36740ef783d40d4c7d1dc/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/3fe8cdb4de33318863945adfe9a3d7fe880e29cc/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
-% Links for the whole-kernel proofs (\cref{sec:exact}), pinned to the commit that added them.
-\newcommand\ghx{https://github.com/vwulf/ettuge/blob/210f74d0c222844a395964a97d4a3c511ba5a362/src/main/lean/}
-\newcommand\srx[2]{\href{\ghx #1\#L#2}{\texttt{\scriptsize #1:#2}}}
-% Links for the attention proof (\cref{sec:exactatt}).
-\newcommand\ghy{https://github.com/vwulf/ettuge/blob/d78f8b575cdee948e00f7aa70d6d08736562a2ca/src/main/lean/}
-\newcommand\sry[2]{\href{\ghy #1\#L#2}{\texttt{\scriptsize #1:#2}}}
-% Links for the whole-block proof (\cref{sec:exactblock}).
-\newcommand\ghz{https://github.com/vwulf/ettuge/blob/47486f6f9041cb91b2276cdfcf2b5770371e2204/src/main/lean/}
-\newcommand\srz[2]{\href{\ghz #1\#L#2}{\texttt{\scriptsize #1:#2}}}
-% Section~\ref{sec:models}, the kernels for lmproof's models, is pinned to a later commit.
-\newcommand\ght{https://github.com/vwulf/ettuge/blob/93893386d425a74c9c3a69d6c3fd6012519eea9e/src/main/lean/}
-\newcommand\srct[2]{\href{\ght #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
 
@@ -88,7 +76,11 @@ agree as closely as under the interpreter. Triton has no Apple backend, so a
 third printer turns the same IR into Metal Shading Language, which a small
 shim compiles and launches from Lean on an Apple GPU: every case of the block
 and the farm, 500 seeds each, agrees in Float32 with the interpreter and the
-references to $1.3\times10^{-6}$ or better. The one
+references to $1.7\times10^{-6}$ or better. On an NVIDIA A100 the compiled
+kernels are launched from Lean through NVIDIA's driver: all 45 suites agree
+with the interpreter, to $3.2\times10^{-15}$ in Float64 and
+$1.7\times10^{-6}$ in Float32, and the seven kernels timed there take between
+$0.84$ and $1.07$ times as long as the same kernels written by hand in Triton. The one
 algorithmic idea in the kernels that is not a loop over indices, the online
 softmax of fused attention, is proved over $\mathbb{R}$ with Mathlib: whatever
 shifts the blocks use, the result is the softmax average, and with the running
@@ -152,6 +144,9 @@ The paper's contributions:
   kernels, fused attention included, compute the StableHLO programs jaxproof
   runs on XLA (\cref{sec:exact,sec:exactatt}), and the six launches of
   the block compute ProofFormer's \nm{Block.run} (\cref{sec:exactblock}).
+\item A launcher in Lean for the compiled kernels on an NVIDIA GPU, with their
+  values checked and their time compared with hand-written Triton on an A100
+  (\cref{sec:nvidia}).
 \end{enumerate}
 The proofs were written after the code, by reading what each kernel relies
 on: that masked lanes are harmless, that programs never write the same place,
@@ -236,7 +231,7 @@ definition of $p=\lfloor r/b\rfloor$ (\nm{owner\_unique}).
 The same argument covers loops: \texttt{for j in range(lo, hi, step)} takes
 $j=lo+k\cdot step$ for $k<\lceil(hi-lo)/step\rceil$, and every column $c$ with
 $lo\le c<hi$ falls in exactly one step
-(\src{tileproof/TileProof/Semantics.lean}{186}, from
+(\src{tileproof/TileProof/Semantics.lean}{176}, from
 \nm{covered\_once} at $c-lo$). Finally the lanes that fail the mask are
 exactly the padding: every row a grid program owns is below
 $\lceil R/b\rceil b$ (\src{tileproof/TileProof/Bounds.lean}{86}).
@@ -245,30 +240,32 @@ $\lceil R/b\rceil b$ (\src{tileproof/TileProof/Bounds.lean}{86}).
 \section{What loads and stores mean}\label{sec:semantics}
 %=============================================================================
 
-The interpreter's matrix (\src{tileproof/TileProof/Interp.lean}{27}) carries
-its shape and a proof that its buffer holds $RC$ floats. Its read and write
+The interpreter's matrix (\src{tileproof/TileProof/Interp.lean}{63}) carries
+its shape and a proof that its array holds $RC$ scalars. The scalar type is a
+parameter: the checks use \texttt{Float}, and \cref{sec:exact} uses any type
+with exact arithmetic. Its read and write
 are the only functions that touch a buffer, and they index it with
 \nm{offset\_lt}:
 \[
-\mathrm{read}(M,r,c)=\begin{cases}M.\mathrm{data}[rC+c] & r<R\wedge c<C\\ 0&\text{otherwise,}\end{cases}
+\mathrm{read}(M,r,c)=\begin{cases}M.\mathrm{vals}[rC+c] & r<R\wedge c<C\\ 0&\text{otherwise,}\end{cases}
 \qquad
 \mathrm{write}(M,r,c,v)=\begin{cases}M[rC+c\mapsto v] & r<R\wedge c<C\\ M&\text{otherwise.}\end{cases}
 \]
-The array access is Lean's checked \verb|data[i]'h|, where \verb|h| is the
+The array access is Lean's checked \verb|vals[i]'h|, where \verb|h| is the
 bounds proof, so there is no run-time bounds check and no possibility of
 one failing. A load builds a $b_r\times b_c$ tile by reading each lane
-(\src{tileproof/TileProof/Interp.lean}{183}). A store is a fold
+(\src{tileproof/TileProof/Interp.lean}{229}). A store is a fold
 of writes over the lanes in row-major order
-(\src{tileproof/TileProof/Interp.lean}{191}). The following are
+(\src{tileproof/TileProof/Interp.lean}{237}). The following are
 proved in core Lean (\texttt{TileProof/Semantics.lean}).
 
-\begin{lemma}[\src{tileproof/TileProof/Semantics.lean}{43}]
+\begin{lemma}[\src{tileproof/TileProof/Semantics.lean}{47}]
 For $i<b_r$, $j<b_c$, lane $(i,j)$ of the loaded tile is
 $\mathrm{read}(M,r_0+i,c_0+j)$: the entry inside the matrix, $0$ outside it.
 \end{lemma}
 
-\begin{lemma}[\src{tileproof/TileProof/Semantics.lean}{61},
-\src{tileproof/TileProof/Semantics.lean}{70}]
+\begin{lemma}[\src{tileproof/TileProof/Semantics.lean}{54},
+\src{tileproof/TileProof/Semantics.lean}{59}]
 Inside the matrix, $\mathrm{read}(\mathrm{write}(M,r,c,v),r,c)=v$; and for
 $(r,c)\ne(r',c')$, $\mathrm{read}(\mathrm{write}(M,r,c,v),r',c')=\mathrm{read}(M,r',c')$.
 \end{lemma}
@@ -279,7 +276,7 @@ are inside the matrix their positions differ by \nm{offset\_inj}, and
 unchanged matrix or both read $0$.
 \end{proof}
 
-\begin{lemma}[sequences of writes, \src{tileproof/TileProof/Semantics.lean}{89}]
+\begin{lemma}[sequences of writes, \src{tileproof/TileProof/Semantics.lean}{78}]
 Let $L$ be a list of writes $((r,c),w)$ and $p$ an entry inside $M$ such that
 every write to $p$ in $L$ carries the same value $v$. After performing $L$ in
 order, $p$ holds $v$ if $L$ writes $p$, and its old value otherwise.
@@ -289,8 +286,8 @@ Induction on $L$, using the previous lemma for the head write and the fact
 that writes keep the shape (\nm{foldl\_writes\_shape}).
 \end{proof}
 
-\begin{theorem}[stores, \src{tileproof/TileProof/Semantics.lean}{143},
-\src{tileproof/TileProof/Semantics.lean}{161}]
+\begin{theorem}[stores, \src{tileproof/TileProof/Semantics.lean}{133},
+\src{tileproof/TileProof/Semantics.lean}{151}]
 Storing a $b_r\times b_c$ tile $t$ at $(r_0,c_0)$:
 \begin{enumerate}[nosep]
 \item for $i<b_r$, $j<b_c$ with $(r_0+i,c_0+j)$ inside $M$, the entry
@@ -324,11 +321,11 @@ which is the evidence that the proved function is the one that was tested.
 %=============================================================================
 
 \paragraph{The interpreter.} \nm{Kernel.run}
-(\src{tileproof/TileProof/Interp.lean}{262}) checks the arguments
+(\src{tileproof/TileProof/Interp.lean}{320}) checks the arguments
 against the parameters and each matrix against its declared shape, then runs
 every program of the grid in order on the same memory. Tile operations
 broadcast a dimension of size one, as numpy and Triton do, and products and
-reductions are plain loops in \texttt{Float}.
+reductions are plain loops over the scalars, \texttt{Float} in every check.
 
 \paragraph{The emitter.} Each kernel prints as one \verb|@triton.jit| function
 (\src{tileproof/TileProof/Triton.lean}{79}). Block sizes are literals in
@@ -368,7 +365,7 @@ from Python source and lowered to Triton IR (TTIR) by Triton. tileproof can
 skip that step.
 
 \paragraph{The TTIR printer.} \nm{Kernel.ttir}
-(\src{tileproof/TileProof/TTIR.lean}{343}), pinned to Triton~3.9.0, prints a
+(\src{tileproof/TileProof/TTIR.lean}{344}), pinned to Triton~3.9.0, prints a
 kernel as an MLIR module with one \verb|tt.func|: tiles are
 \verb|tensor<R×C×f64>|, sizes \verb|i32| and matrices \verb|!tt.ptr<f64>|. A
 block access is the same address and mask as in \cref{sec:run}, spelled
@@ -398,7 +395,7 @@ TTIR through TritonGPU IR to LLVM's dialect, then LLVM's O3 pipeline and
 NVPTX code generation, then \texttt{ptxas}. Its Python driver decides which
 passes run, in what order, with which options, and calls the C++ through
 bindings. \texttt{TileProof/Compile.lean} is that driver in Lean, for
-3.9.0 and sm\_8x (\src{tileproof/TileProof/Compile.lean}{232}). The three
+3.9.0 and sm\_8x (\src{tileproof/TileProof/Compile.lean}{233}). The three
 pass pipelines are written out as textual MLIR pipelines, exactly as
 Triton's pass managers print them
 (\src{tileproof/TileProof/Compile.lean}{75}, \src{tileproof/TileProof/Compile.lean}{85},
@@ -415,6 +412,14 @@ cubin and metadata are identical. Compiling all 53 takes about 7\,s. Python
 remains only at Triton's configure time and to fetch \texttt{ptxas} and
 \texttt{libdevice}; building the tools takes about 35 minutes on a CI runner
 with Triton's prebuilt LLVM, and is cached.
+
+\paragraph{Variants for launching.} To run on a GPU in more than one type,
+\nm{Kernel.ttirAs} prints the same
+kernel in \verb|f32|, with every type and constant narrowed; with \verb|f32|
+products on TF32 inputs; or with the promise that pointers are 16-byte aligned
+and sizes are multiples of 16. The 1{,}080 cases replayed on the \verb|f32| IR
+agree within $10^{-5}$, and CI compares a sample of these variants, at 4 and 8
+warps, with Triton's driver byte for byte (\src{tileproof/TileProof/TTIR.lean}{411}). \Cref{sec:nvidia} launches them.
 
 The IR is Triton's internal format, so the printer and the pipelines are
 pinned to 3.9.0, and an upgrade may need both changed; the checks will show
@@ -470,7 +475,7 @@ floats, so the matrices go to the GPU rounded to \verb|float| and come back
 widened, and the comparison is $|g-x|/\max(1,|x|)\le10^{-5}$, against both
 the interpreter and the plain-Lean reference.
 
-\paragraph{Launching from Lean.} A 170-line Objective-C shim
+\paragraph{Launching from Lean.} A 227-line Objective-C shim
 (\texttt{native/tileproof-metal.m}) compiles the printed source with Metal's
 runtime compiler, so only the Command Line Tools are needed, not Xcode, and
 runs a launch over Lean's FFI: matrices as \verb|FloatArray|s, sizes and
@@ -480,46 +485,75 @@ interpreter and Triton get.
 
 \begin{table}[ht]
 \centering\footnotesize
-\begin{tabular}{@{}lr@{}}
+\begin{tabular}{@{}lrr@{}}
 \toprule
-Suite (500 seeds each) & worst scaled difference\\
+Suite (500 seeds each) & plain printer & fast printer\\
 \midrule
-ProofFormer block & $1.3\times10^{-6}$\\
-\nm{vadd}, \nm{axpy}, \nm{relu2d}, \nm{clamp}, \nm{outer}, \nm{transpose}, \nm{diff} & $\le1.4\times10^{-7}$\\
-\nm{matmul} & $1.2\times10^{-6}$\\
-\nm{linearBiasRelu} & $1.1\times10^{-6}$\\
-\nm{layerNorm} & $7.0\times10^{-7}$\\
-\nm{sqErr} & $2.7\times10^{-7}$\\
-\nm{rowStats} & $2.1\times10^{-7}$\\
-\nm{attentionRes} & $1.5\times10^{-7}$\\
-\nm{rowSoftmax}, \nm{softmaxLoop} & $\le7.2\times10^{-8}$\\
+ProofFormer block & $1.3\times10^{-6}$ & $1.5\times10^{-6}$\\
+\nm{vadd}, \nm{axpy}, \nm{relu2d}, \nm{clamp}, \nm{outer}, \nm{transpose}, \nm{diff} & $\le1.4\times10^{-7}$ & $\le1.1\times10^{-7}$\\
+\nm{matmul} & $1.2\times10^{-6}$ & $1.7\times10^{-6}$\\
+\nm{linearBiasRelu} & $1.1\times10^{-6}$ & $1.7\times10^{-6}$\\
+\nm{layerNorm} & $7.0\times10^{-7}$ & $7.1\times10^{-7}$\\
+\nm{sqErr} & $2.7\times10^{-7}$ & $2.2\times10^{-7}$\\
+\nm{rowStats} & $2.1\times10^{-7}$ & $1.8\times10^{-7}$\\
+\nm{attentionRes} & $1.5\times10^{-7}$ & $1.5\times10^{-7}$\\
+\nm{rowSoftmax}, \nm{softmaxLoop} & $\le7.2\times10^{-8}$ & $\le7.2\times10^{-8}$\\
 \bottomrule
 \end{tabular}
 \caption{The printed Metal on an M1 GPU, 256 threads per threadgroup, against
-the Lean interpreter; the differences against the references are the same.
-The same results hold with 1 and 32 threads.}\label{tab:metal}
+the Lean interpreter: the worst scaled difference. The differences against the
+references are the same. Every comparison also stays within $10^{-5}$ with 1
+and 32 threads (plain) and with 32 to 1024 threads (fast, 100
+seeds).}\label{tab:metal}
 \end{table}
 
 The differences in \cref{tab:metal} are Float32 rounding ($2^{-24}\approx
 6\times10^{-8}$ a step), largest where a sum is long. The checks find
 mistakes: letting the printed key mask through 16 more columns fails 155
 comparisons over 24 seeds, by up to $1.9$, and printing no threadgroup
-barriers, a race, failed 296 in one run, some by $\infty$.
+barriers, a race, failed 296 in one run, some by $\infty$. The same two
+mutations of the fast printer, and three of its own, are caught too.
 
-\paragraph{Timing.} As a sanity check that the kernels use the GPU, four
-kernels were timed against the same computation as plain Lean loops over
-\verb|FloatArray| on one CPU core in Float64: \nm{vadd} at $N=2^{20}$
-(4.3\,ms on the CPU, 0.27\,ms one GPU dispatch), \nm{matmul} at $512^3$
-(480 vs 2.3\,ms), \nm{softmaxLoop} at $512\times2048$ (26 vs 0.85\,ms) and
-\nm{attentionRes} at $N=M=1024$, $K=D=32$ (240 vs 2.7\,ms). With rounding,
-buffers and the copy back included, the GPU times are 5.4, 7.0, 3.4 and
-8.5\,ms. One 64-bit core is not a fair baseline, and the printer is not yet
-tuned (\cref{sec:limits}), so these are not a benchmark.
+\paragraph{A fast printer.} The printer above is written to be read against
+the interpreter: every operation is its own pass over threadgroup memory. A
+second one (\src{tileproof/TileProof/MetalFast.lean}{439}) reads the same IR
+and keeps the same block masks, but does less work. It fuses elementwise
+chains into one loop; it runs products on the GPU's $8\times8$ matrix hardware
+(\src{tileproof/TileProof/MetalFast.lean}{140}); it keeps a tile that a loop
+only adds products to in registers
+(\src{tileproof/TileProof/MetalFast.lean}{347}); and it reads a block that lies
+wholly inside its matrix straight from device memory. Its sums run in another
+order from the interpreter's, so it is held to the same tolerance and to no
+stronger claim.
+
+\paragraph{Timing.} \Cref{tab:metaltime} has one dispatch on the GPU, the best
+of five runs of 20. The fast \nm{matmul} reaches about 1.2~TFLOP/s, level with
+Apple's own \texttt{MPSMatrixMultiplication}, which takes 0.22 to 0.28\,ms on
+the same buffers. One 64-bit CPU core is not a fair baseline and is given for
+scale only. Rounding the matrices to \verb|float| and copying them back adds 2
+to 5\,ms a launch.
+
+\begin{table}[ht]
+\centering\footnotesize
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Kernel & Shape & Lean loops, one core & plain printer & fast printer\\
+\midrule
+\nm{vadd} & $N=2^{20}$ & 4.2 & 0.27 & 0.20\\
+\nm{matmul}, $32^3$ blocks & $512^3$ & 510 & 1.8 & 0.23\\
+\nm{softmaxLoop}, $4\times128$ blocks & $512\times2048$ & 41 & 0.80 & 0.29\\
+\nm{attentionRes}, 16-row blocks & $N=M=1024$, $K=D=32$ & 260 & 2.5 & 0.91\\
+\nm{attentionRes}, 32-row blocks & $N=M=1024$, $K=D=32$ & 270 & --- & 0.57\\
+\bottomrule
+\end{tabular}
+\caption{Milliseconds a dispatch on an M1 (8-core GPU). The last kernel's plain
+form needs more than 32\,KiB of threadgroup memory.}\label{tab:metaltime}
+\end{table}
 
 What runs where: \texttt{tileproof-metal} needs a Mac. In CI, on Linux,
-\texttt{tileproof-check} prints every kernel as Metal within the
-threadgroup limit, and a build-time \verb|#guard| prints two; nothing in CI
-compiles or runs the MSL.
+\texttt{tileproof-check} prints every kernel as Metal, with both printers,
+within the threadgroup limit, and build-time \verb|#guard|s print two; nothing
+in CI compiles or runs the MSL.
 
 %=============================================================================
 \section{A checked kernel syntax}\label{sec:dsl}
@@ -560,7 +594,7 @@ error: x is a matrix; load a block of it, x[r +: br, c +: bc]
 \end{lstlisting}
 
 Launches bind a kernel's matrices and floats by name, and the sizes are read
-off the matrices' shapes (\src{tileproof/TileProof/Block.lean}{56}).
+off the matrices' shapes (\src{tileproof/TileProof/Block.lean}{62}).
 This was a fix found by the checks: moving the kernels to \nm{tile\_kernel}
 changed their size arguments to the order of first appearance, the
 hand-written launches still passed the old order, and the interpreter's shape
@@ -601,7 +635,7 @@ blocks of \verb|BN|, so the $N\times M$ score matrix is never stored. Keys past
 $M$ are masked to $-\infty$ so that they contribute $\exp(-\infty)=0$.
 
 ProofFormer's tensor block (\nm{BlockT.run}) runs as six launches
-(\src{tileproof/TileProof/Block.lean}{95}): three \nm{linear}s for
+(\src{tileproof/TileProof/Block.lean}{115}): three \nm{linear}s for
 the queries, keys and values, \nm{attentionRes}, \nm{linearBiasRelu} and
 \nm{linearBiasRes}. The check compares three stages (the queries, the
 attention output with its residual, and the block's output) with
@@ -680,28 +714,28 @@ missing, the kernel is built from what is there.
 
 \begin{itemize}[nosep]
 \item \emph{No \texttt{erf}, \texttt{log} or select.} BERT's GELU
-  (\srct{tileproof/TileProof/Encoder.lean}{38}) runs both a power series
+  (\src{tileproof/TileProof/Encoder.lean}{38}) runs both a power series
   (small $|x|$) and a continued fraction (large) and blends them with $0/1$
   masks made of \nm{relu} and \nm{min}; Mamba's softplus
-  (\srct{tileproof/TileProof/Ssm.lean}{54}) writes $\log(1+e^{-|x|})$ as an
+  (\src{tileproof/TileProof/Ssm.lean}{54}) writes $\log(1+e^{-|x|})$ as an
   $\operatorname{artanh}$ series. Float literals are natural numbers only, so
   constants come in as scalar arguments.
 \item \emph{Scans in chunks.} Mamba's selective scan and the gated delta rule
   are recurrences along the sequence. Each runs as three launches
-  (\srct{tileproof/TileProof/Ssm.lean}{88}, \srct{tileproof/TileProof/Delta.lean}{61}):
+  (\src{tileproof/TileProof/Ssm.lean}{88}, \src{tileproof/TileProof/Delta.lean}{61}):
   every program scans its chunk from the neutral state and stores the
   chunk's total, one sequential pass combines the totals, and a fix-up applies
   each chunk's prefixes to the state before it. lmproof proves the regrouping
   (\nm{scanDC\_states}, \nm{chunked\_eq}); the farm checks the three
   launches against the step-by-step recurrence.
 \item \emph{Masks as data.} Causal attention
-  (\srct{tileproof/TileProof/Decoder.lean}{59}) is \nm{attentionRes} with a
+  (\src{tileproof/TileProof/Decoder.lean}{59}) is \nm{attentionRes} with a
   $0/{-\infty}$ matrix added to the scores, so BERT passes zeros, and the
   Evoformer passes its pair bias in the same place.
 \item \emph{Rotary positions} load one row twice, at the head's two halves
-  (\srct{tileproof/TileProof/Decoder.lean}{45}); a graph LayerNorm
+  (\src{tileproof/TileProof/Decoder.lean}{45}); a graph LayerNorm
   takes the statistics of a whole edge-feature matrix in passes before its
-  store loop (\srct{tileproof/TileProof/Egnn.lean}{27}).
+  store loop (\src{tileproof/TileProof/Egnn.lean}{27}).
 \end{itemize}
 
 \begin{table}[ht]
@@ -738,7 +772,8 @@ ESMFold's first trunk block); the per-model numbers are in lmproof's paper. The
 interpreter is slow, from seconds to 40 minutes a model, so CI runs the
 smaller ones. These kernels have no whole-kernel theorems:
 \cref{sec:exact} covers the block's four only. Their Metal prints and fits
-in threadgroup memory in CI but has not yet been run on a Mac.
+in threadgroup memory in CI but has not yet been run on a Mac. Compiled for an
+NVIDIA GPU, all 29 suites have run on an A100 (\cref{sec:nvidia}).
 
 %=============================================================================
 \section{Online softmax is softmax}\label{sec:softmax}
@@ -842,27 +877,27 @@ plain sum. Both changes were made without changing what the checks run.
 
 \paragraph{A total, generic interpreter.} The interpreter now runs over any
 scalar type with the operations the IR names
-(\nm{Scalar}, \srx{tileproof/TileProof/Interp.lean}{39}: $+,-,\times,/$, a
+(\nm{Scalar}, \src{tileproof/TileProof/Interp.lean}{39}: $+,-,\times,/$, a
 comparison, $\exp$, $\sqrt{\cdot}$, zero and the reading of a float
 literal). \texttt{Float} is one instance, and the names every caller used
 (\nm{Mat}, \nm{Tile}, \nm{Env}, \nm{Arg}) are its abbreviations. A loop
 \texttt{for j in range(lo, hi, step)} is a fold over
 $t<\lceil(hi-lo)/step\rceil$ with $j=lo+t\cdot step$, which is what the
 \texttt{while} loop it replaces did, and statements recurse structurally
-(\srx{tileproof/TileProof/Interp.lean}{269}), so \nm{Kernel.run} is total.
+(\src{tileproof/TileProof/Interp.lean}{269}), so \nm{Kernel.run} is total.
 As with the store rewrite of \cref{sec:semantics}, the evidence that the
 proved function is the tested one is that nothing changed: the 500-seed
 checks, the gallery and all 384 printed cases came out bit for bit as before.
 
 \paragraph{Exact arithmetic.} \nm{Exact}
-(\srx{tileproof/TileProof/Exact.lean}{25}) asks that $+$ be associative and
+(\src{tileproof/TileProof/Exact.lean}{25}) asks that $+$ be associative and
 commutative with unit $0$, that $\times$ be commutative with $0$ absorbing,
 and that the literal \texttt{0.0} read as $0$. The integers and the
 rationals obey these; \texttt{Float} does not.
 
-\begin{theorem}[the linear kernels, \srx{tileproof/TileProof/KernelsExact.lean}{310},
-\srx{tileproof/TileProof/KernelsExact.lean}{384},
-\srx{tileproof/TileProof/KernelsExact.lean}{400}]
+\begin{theorem}[the linear kernels, \src{tileproof/TileProof/KernelsExact.lean}{354},
+\src{tileproof/TileProof/KernelsExact.lean}{428},
+\src{tileproof/TileProof/KernelsExact.lean}{444}]
 Let the scalars be \nm{Exact}, $BM,BN,BK>0$, and $x$, $w$, $b$, $res$ be
 matrices of shapes $N\times I$, $O\times I$, $1\times O$ and $N\times O$.
 Then \nm{linear}, \nm{linearBiasRelu} and \nm{linearBiasRes}, run with block
@@ -873,7 +908,8 @@ holds
 \mathrm{relu}\bigl(\sum_{l<I} x_{rl}\,w_{cl}+b_{0c}\bigr),\qquad
 \bigl(\sum_{l<I} x_{rl}\,w_{cl}+b_{0c}\bigr)+res_{rc}
 \]
-respectively, the sum running from $l=0$ upwards.
+respectively, the sum running from $l=0$ upwards, and the output still has
+shape $N\times O$.
 \end{theorem}
 \begin{proof}
 Four steps, each a lemma. (1) The inner loop leaves in the accumulator, at
@@ -890,7 +926,7 @@ terms with $l\ge I$ are $0\cdot w=0$ because $x$'s masked reads give $0$
 output, a tile that holds the specification at its entries
 (\nm{linear\_program}). (4) A grid of such programs leaves the
 specification everywhere (\nm{runGrid\_tiled},
-\srx{tileproof/TileProof/KernelsExact.lean}{266}): the whole grid is one
+\src{tileproof/TileProof/KernelsExact.lean}{307}): the whole grid is one
 sequence of writes, entry $(r,c)$ is written by program
 $(\lfloor r/BM\rfloor,\lfloor c/BN\rfloor)$ (\nm{covered\_once}), and every
 write to it carries the same value, so \nm{foldl\_writes\_read} applies.
@@ -905,9 +941,9 @@ it on XLA; its backend writes \nm{linear} $w\,x$ as
 \verb|transpose (dotNT w x)|, \nm{addBias} as \verb|add x (bcastRow b)| and
 \nm{relu} as \verb|max a (splat 0)|. tileproof now compiles jaxproof's
 \texttt{Hlo.lean} and states the theorem against those programs, over the
-same scalars (\srx{tileproof/TileProof/AgainstHlo.lean}{82},
-\srx{tileproof/TileProof/AgainstHlo.lean}{96},
-\srx{tileproof/TileProof/AgainstHlo.lean}{116}): the kernels' outputs, as
+same scalars (\src{tileproof/TileProof/AgainstHlo.lean}{82},
+\src{tileproof/TileProof/AgainstHlo.lean}{96},
+\src{tileproof/TileProof/AgainstHlo.lean}{116}): the kernels' outputs, as
 dense tensors, are
 \[
 \nm{Hlo.eval}\bigl(\nm{linear}\ w\ x\bigr),\quad
@@ -931,7 +967,7 @@ jaxproof's checks measure.
 
 \nm{attentionRes} needs more than \nm{Exact}: its online softmax divides,
 exponentiates and starts from $-\infty$. \nm{ExactSoftmax}
-(\sry{tileproof/TileProof/SoftmaxExact.lean}{28}) extends \nm{Exact} with a
+(\src{tileproof/TileProof/SoftmaxExact.lean}{28}) extends \nm{Exact} with a
 predicate $\mathrm{fin}$ for the ordinary numbers, closed under the five
 operations and not holding of $-\infty$ (the literal \texttt{-inf}); with
 $-\infty<a$ for ordinary $a$; with $e^{-\infty-a}=0$,
@@ -941,7 +977,7 @@ $+$, $(a+b)/c=a/c+b/c$, $0/c=0$, $ab/c=(a/c)b$, $ca/(cb)=a/b$ for $c\neq0$, and
 $a-0=a$). $\mathbb{R}\cup\{-\infty\}$ is the intended model, but building it
 needs Mathlib. To show the laws are consistent, so that the theorem below is
 not vacuous, the four-element field $\mathbb{F}_4=\{0,1,\omega,\omega^2\}$ is
-made an instance (\sry{tileproof/TileProof/SoftmaxModel.lean}{68}), with
+made an instance (\src{tileproof/TileProof/SoftmaxModel.lean}{68}), with
 $\{0,1\}$ ordinary, $\omega$ as $-\infty$, $e^x=1$ on $\{0,1\}$ and $0$
 elsewhere, and $x/0=0$. Its laws are checked by cases; the two facts about
 \texttt{Float} literals ($0.0\mapsto0$, $-\infty\mapsto\omega$) need
@@ -950,7 +986,7 @@ comparisons in a proof, and no theorem uses that file.
 
 The proof has two halves. First, the kernel's run is a recurrence over the
 key block $t$, one row at a time
-(\sry{tileproof/TileProof/AttentionExact.lean}{151}): block $t$'s scores
+(\src{tileproof/TileProof/AttentionExact.lean}{151}): block $t$'s scores
 $s_{tj}=\sum_{l<BK}q_{il}k_{t\cdot BN+j,l}/\mathit{scale}$ for
 $t\cdot BN+j<M$ and $-\infty$ beyond, its maximum folded from $-\infty$, the
 running maximum $m_{t+1}=\max(m_t,\max_j s_{tj})$, and
@@ -959,18 +995,18 @@ l_{t+1}=l_t\,e^{m_t-m_{t+1}}+\sum_{j<BN}e^{s_{tj}-m_{t+1}},\qquad
 \mathit{acc}_{t+1,d}=\mathit{acc}_{t,d}\,e^{m_t-m_{t+1}}+\sum_{j<BN}e^{s_{tj}-m_{t+1}}\,v_{t\cdot BN+j,d}.
 \]
 A loop invariant (\nm{LoopInv},
-\sry{tileproof/TileProof/AttentionExact.lean}{208}) says that after $t$
+\src{tileproof/TileProof/AttentionExact.lean}{208}) says that after $t$
 iterations the tiles \verb|m_i|, \verb|l_i| and \verb|acc| hold rows
 $p_0BM+i$ of $m_t$, $l_t$ and $\mathit{acc}_t$, and with the grid lemmas of
 the linear kernels
-\begin{theorem}[\nm{attentionRes\_run}, \sry{tileproof/TileProof/AttentionExact.lean}{354}]
+\begin{theorem}[\nm{attentionRes\_run}, \src{tileproof/TileProof/AttentionExact.lean}{354}]
 For all $BM,BN>0$, $0<D\le BD$ and matching shapes, \nm{attentionRes} runs to
 completion and entry $(r,d)$ of its output is
-$\mathit{acc}_{T,d}/l_T+\mathit{res}_{rd}$ for row $r$, with
-$T=\lceil M/BN\rceil$.
+$\mathit{acc}_{T,d}/l_T+\mathit{res}_{rd}$ for row $r<N$ and $d<D$, with
+$T=\lceil M/BN\rceil$. The output has shape $N\times D$.
 \end{theorem}
 Second, the recurrence is softmax
-(\nm{row\_inv}, \sry{tileproof/TileProof/SoftmaxExact.lean}{155}): if every
+(\nm{row\_inv}, \src{tileproof/TileProof/SoftmaxExact.lean}{155}): if every
 score of row $r$ is ordinary and $M>0$, then after $t+1$ blocks $m_{t+1}$ is
 ordinary, $l_{t+1}=\sum_{j<(t+1)BN}e^{\sigma_j-m_{t+1}}$ and
 $\mathit{acc}_{t+1,d}=\sum_{j<(t+1)BN}e^{\sigma_j-m_{t+1}}v_{jd}$, where
@@ -980,12 +1016,12 @@ The first block lifts $m$ off $-\infty$, because its first key exists; after
 that each step rescales by $e^{m_t-m_{t+1}}$ with both ends ordinary, and a
 masked key's term is $e^{-\infty-m}=0$. Cancelling $e^{-m_T}$ from
 $\mathit{acc}/l$ gives (\nm{attOut\_eq},
-\sry{tileproof/TileProof/SoftmaxExact.lean}{192})
+\src{tileproof/TileProof/SoftmaxExact.lean}{192})
 $\sum_{j<M}\bigl(e^{\sigma_j}/\sum_{j'<M}e^{\sigma_{j'}}\bigr)v_{jd}+\mathit{res}_{rd}$,
 with no shift and no mask, which is how jaxproof's \nm{softmaxRowsHlo} writes
 it.
 
-\begin{theorem}[\nm{attentionRes\_eq\_hlo}, \sry{tileproof/TileProof/AttentionHlo.lean}{45}]
+\begin{theorem}[\nm{attentionRes\_eq\_hlo}, \src{tileproof/TileProof/AttentionHlo.lean}{45}]
 Over any \nm{ExactSoftmax} scalars, for all $BM,BN>0$, $K\le BK$,
 $0<D\le BD$, $M>0$ and matching shapes, if $\mathit{scale}$ and every entry
 of $q$ and $k$ are ordinary, then the output of \nm{attentionRes} as a
@@ -1006,33 +1042,33 @@ program for its step.
 
 The block runs as a program of launches (\cref{sec:kernels}): each launch
 names the program's matrices it reads and writes, \nm{runProgram}
-(\srz{tileproof/TileProof/Block.lean}{86}) resolves the kernel's arguments by
+(\src{tileproof/TileProof/Block.lean}{86}) resolves the kernel's arguments by
 name, reads the sizes off the matrices' shapes, runs the kernel and writes its
 matrices back. To prove a statement about that program, three changes were
 needed, none of which changes what runs. The launch program is generic in its
 scalars like the interpreter (\nm{LaunchOf}, with \nm{Launch} the
 \texttt{Float} abbreviation), so that the attention launch can carry an exact
-\nm{scale}. The four kernel theorems also give the shape of their output,
+\nm{scale}. The four kernel theorems were extended to give the shape of their output,
 because the next launch reads its sizes off it. And \nm{blockFor}, which picks
 the attention kernel's head-width blocks, was a \texttt{while} loop, which
 Lean cannot see through; it is now a loop bounded by $n$ doublings, with the
 same values and the lemma $n\le\nm{blockFor}\,n$
-(\srz{tileproof/TileProof/Kernels.lean}{94}). The printed kernels, the 384
+(\src{tileproof/TileProof/Kernels.lean}{94}). The printed kernels, the 384
 cases and the gallery came out byte for byte as before.
 
 {\sloppy The proof then follows \nm{runProgram}: one lemma per kind of launch
-(\nm{step\_linear}, \srz{tileproof/TileProof/BlockExact.lean}{46}, and the
+(\nm{step\_linear}, \src{tileproof/TileProof/BlockExact.lean}{46}, and the
 same for the other three) says that, when the named matrices are in memory with
 the right shapes and the kernel's run is known, the launch writes the kernel's
 output back under its name. Chaining the six with the kernel theorems gives the
 matrix the program leaves under \texttt{out}
-(\nm{block\_eq\_hlo}, \srz{tileproof/TileProof/BlockExact.lean}{171}) as
+(\nm{block\_eq\_hlo}, \src{tileproof/TileProof/BlockExact.lean}{171}) as
 \nm{Hlo.eval} of jaxproof's trace of \nm{BlockT.run}: once each kernel's
 output is rewritten by its theorem the two sides are equal by \verb|rfl|,
 since \nm{Hlo.eval} of a literal is the literal. jaxproof's own
 \nm{eval\_run\_block} \cite{jaxproof} closes the chain.\par}
 
-\begin{theorem}[\nm{blockProgram\_eq\_spec}, \srz{tileproof/TileProof/BlockExact.lean}{264}]
+\begin{theorem}[\nm{blockProgram\_eq\_spec}, \src{tileproof/TileProof/BlockExact.lean}{264}]
 Over any \nm{ExactSoftmax} scalars, for every number of tokens $n>0$ and
 widths $d>0$, $k$, $h$, with weights, input and intermediate matrices of those shapes, ordinary
 entries in $x$, $w_q$, $w_k$ and an ordinary $\mathit{scale}$, running
@@ -1047,6 +1083,105 @@ exact arithmetic; on \texttt{Float} the agreement is what
 \cref{sec:kernels} measures.
 
 %=============================================================================
+\section{On an NVIDIA GPU}\label{sec:nvidia}
+%=============================================================================
+
+The cubins of \cref{sec:ttir} are launched from Lean too. \texttt{tileproof-cuda}
+hands a compiled kernel and its matrices to a 321-line C shim over NVIDIA's
+driver (\src{tileproof/TileProofCuda/Run.lean}{71},
+\texttt{native/tileproof-cuda.c}). The shim opens the driver library when it
+runs, so it builds on any machine and needs no CUDA toolkit, and no Python is
+involved in a launch. It passes the two hidden scratch pointers Triton adds
+after a kernel's own arguments, refuses a kernel that would use the first of
+them, and refuses sizes that break the alignment promise of a variant compiled
+with one.
+
+The results here come from one session on 31 December 2026, on a rented
+A100-SXM4-80GB (driver 595.112, CUDA 13.2). The kernels were printed by Lean
+and compiled there by Triton~3.9.0's own driver. In CI, which has no GPU, a
+stand-in for the driver tests the launcher and the arguments but runs no cubin.
+
+\paragraph{Values.} All 45 suites of \cref{tab:farm,tab:models} ran, 24 seeds
+each, in \verb|f64| and in \verb|f32|: 2{,}160 cases, against the interpreter
+and the references, with a tolerance of $10^{-11}$ and $10^{-5}$. All agree. The
+worst difference is $3.2\times10^{-15}$ in \verb|f64| and $1.7\times10^{-6}$ in
+\verb|f32|; for the ProofFormer block it is $2.1\times10^{-15}$ and
+$1.0\times10^{-6}$. Preparing the \verb|f32| run on the CPU found one mistake:
+\nm{gelu} and \nm{softplus} build their $0/1$ masks with a scalar of $10^{300}$,
+which is infinite in \verb|f32| and gave NaN. The launcher now keeps a finite
+scalar finite.
+
+\paragraph{Against Triton written by hand.} Seven kernels were also written in
+Python as one would write them in Triton, with edge masks. Both sides go through
+the same compiler and the same launcher, try the same block sizes and 4 or 8
+warps, and are reported at their fastest (\cref{tab:nvidia}). The time is the
+GPU's own, from events around the launches, and every timed output is checked.
+The kernels printed by tileproof take between $0.84$ and $1.07$ times as long.
+At equal blocks and warps, over the 100 pairs that take at least 100\,\textmu s,
+the median ratio is $0.99$ in both runs and the worst is $1.23$.
+
+\begin{table}[ht]
+\centering\footnotesize
+\begin{tabular}{@{}lllrrl@{}}
+\toprule
+Kernel & Shape & Type & tileproof & by hand & ratio, two runs\\
+\midrule
+\nm{vadd} & $N=2^{24}$ & f64 & 226 & 226 & 1.00, 1.00\\
+ & & f32 & 116 & 116 & 1.00, 1.00\\
+\nm{matmul} & $2048^3$ & f64 & 947 & 966 & 0.98, 0.98\\
+ & & f32 & 992 & 994 & 1.00, 1.00\\
+ & & TF32 & 208 & 214 & 0.97, 0.84\\
+\nm{softmaxLoop} & $4096\times4096$ & f64 & 303 & 307 & 0.99, 0.99\\
+ & & f32 & 134 & 134 & 1.00, 1.00\\
+\nm{linear} & $4096\times64\to64$ & f64 & 9.3 & 9.5 & 0.98, 0.98\\
+ & & f32 & 15 & 15 & 0.98, 0.99\\
+ & & TF32 & 5.9 & 5.9 & 1.00, 1.02\\
+\nm{attentionRes} & 4096 tokens, $d=64$ & f64 & 650 & 720 & 0.90, 0.91\\
+ & & f32 & 1063 & 1077 & 0.99, 0.99\\
+ & & TF32 & 114 & 123 & 0.93, 0.93\\
+\nm{linearBiasRelu} & $4096\times64\to256$ & f64 & 18 & 18 & 0.96, 0.96\\
+ & & f32 & 28 & 26 & 1.07, 1.07\\
+ & & TF32 & 10 & 11 & 0.97, 0.97\\
+\nm{linearBiasRes} & $4096\times256\to64$ & f64 & 16 & 17 & 0.97, 0.98\\
+ & & f32 & 37 & 38 & 0.98, 0.98\\
+ & & TF32 & 10 & 9.7 & 1.06, 1.06\\
+\midrule
+One block, six launches & 4096 tokens, $d=64$ & f64 & 711 & 782 & 0.91, 0.92\\
+ & & f32 & 1173 & 1186 & 0.99, 0.99\\
+ & & TF32 & 152 & 162 & 0.95, 0.95\\
+\bottomrule
+\end{tabular}
+\caption{Microseconds a launch on an A100, each side at its fastest block sizes
+and warps, from the first of two runs; the ratio is tileproof's time over the
+hand-written kernel's. Rows marked f32 use exact products, TF32 rounds a
+product's inputs to 10 bits of mantissa.}\label{tab:nvidia}
+\end{table}
+
+Reaching this took two changes to the printed IR, both things Triton's Python
+front end does without saying so. Its launcher notices that pointers and sizes
+are multiples of 16 and compiles a version with wide loads. Without the same
+promise the printed kernels take 1.26 to 1.29 times as long in the median, and
+\nm{matmul} in TF32 1.8 times as long at its fastest. And \verb|tl.dot| on
+\verb|f32| rounds its inputs to TF32 by default. The A100's matrix hardware
+takes \verb|f64| and TF32 but not full \verb|f32|, which is why the exact
+\verb|f32| version of every kernel with a product is its slowest.
+
+\paragraph{Against XLA.} The same block, traced by jaxproof \cite{jaxproof} and
+compiled by XLA as one program, took 822\,\textmu s in \verb|f64|, 680 in exact
+\verb|f32| and 355 in TF32, on the same GPU and against the same reference. The six
+launches take 711, 1{,}173 and 152. The two are not timed alike: the launches'
+time is the GPU's own, added up with no gaps, and XLA's is one run seen from the
+CPU. XLA is clearly faster at exact \verb|f32|. Nearly all of the launches' time there
+is the attention kernel's.
+
+\paragraph{What a missing mask does.} The hand-written kernels were also timed
+without masks, as is usual when a size is a multiple of its block. The first
+timing run stopped halfway. One such kernel had been given a block wider than its
+output, wrote past the end, and took the GPU's context down with it. The
+masked accesses cannot do that, by \nm{offset\_lt}. The timings
+now skip such blocks for the unmasked kernels.
+
+%=============================================================================
 \section{What is proved and what is tested}\label{sec:proved}
 %=============================================================================
 
@@ -1056,7 +1191,7 @@ exact arithmetic; on \texttt{Float} the agreement is what
 \toprule
 Property & Status & Where\\
 \midrule
-Every access in bounds, every kernel, every shape & proved, and type checked & \nm{offset\_lt}, \nm{Mat.read}\\
+Every access in bounds, any kernel and shape & proved, and type checked & \nm{offset\_lt}, \nm{Mat.read}\\
 Distinct lanes write distinct entries & proved & \nm{offset\_inj}\\
 Grid and loops cover each index once & proved & \nm{covered\_once}, \nm{range\_covers}\\
 Loads read the entry or 0; stores only their block & proved & \texttt{Semantics.lean}\\
@@ -1069,9 +1204,10 @@ The printed Triton does what the interpreter does & tested, 1{,}080 cases, CPU &
 The optimised TTIR does too & tested, 1{,}080 cases & \cref{sec:ttir}\\
 Lean driver's cubins equal Triton's & byte-identical, 53 kernels & \cref{sec:ttir}\\
 The printed Metal on an Apple GPU & tested, Float32, Mac; not \S\ref{sec:models} & \cref{sec:metal}\\
+The compiled kernels on an NVIDIA A100 & tested, 2{,}160 cases, one session & \cref{sec:nvidia}\\
 lmproof's checkpoints on the kernels & tested against PyTorch float64 & \cref{sec:models}\\
 The block vs ProofFormer's \nm{Flat} backend & tested, 500 seeds & \cref{sec:kernels}\\
-Speed on NVIDIA & not measured & \cref{sec:limits}\\
+Speed on an A100 & measured, level with hand-written Triton & \cref{tab:nvidia}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1079,8 +1215,8 @@ Speed on NVIDIA & not measured & \cref{sec:limits}\\
 The emitters are not verified. The argument that \nm{offset\_lt} covers a
 printed kernel is that each emitter prints the address and the mask from the
 same block and shape that \nm{Mat.read} uses, which is a reading of code
-(178 lines for Triton, one function, \nm{blockLane}, for Metal), backed by
-the Triton and Metal runs. The interpreter is total, and the four block
+(178 lines for Triton, one function, \nm{blockLane}, for the plain Metal), backed by
+the Triton, Metal and NVIDIA runs. The interpreter is total, and the four block
 kernels and the block they make have whole-output theorems over exact
 arithmetic (\cref{sec:exact,sec:exactatt,sec:exactblock}); the rest of the
 farm has theorems only about its pieces.
@@ -1090,10 +1226,10 @@ farm has theorems only about its pieces.
 %=============================================================================
 
 \begin{description}[nosep,font=\normalfont\itshape]
-\item[Speed.] Compiling the kernels ahead of time, calling them as a torch
-  custom op and coming within a stated factor of hand-written Triton needs an
-  NVIDIA GPU. \verb|tl.dot| on \verb|float64| needs sm80 or newer; a
-  \verb|float32| path would also need the TF32 setting pinned.
+\item[Speed.] The timings are of seven kernels on one model of GPU, in one
+  session. Exact \verb|f32| attention is slower than XLA's, and the 29 kernels of
+  \cref{sec:models} have been checked on the A100 but not timed. Calling the
+  kernels as a torch custom op is not started.
 \item[Index width.] Addresses are computed in Triton's default \verb|int32|,
   so matrices are limited to $2^{31}$ entries ($2^{32}$ in the Metal printer,
   which uses \verb|uint|). The bounds theorem is over $\mathbb{N}$ and does
@@ -1106,20 +1242,17 @@ farm has theorems only about its pieces.
 \item[The emitters.] A proof would relate the printed program's semantics to
   the interpreter's, which needs a model of Triton's own semantics; for the
   TTIR printer that model would be of MLIR dialects rather than Python.
-\item[Launching.] The cubins are compiled but not run: a CUDA driver shim
-  (\texttt{cuModuleLoadData}, \texttt{cuLaunchKernel}) to launch them from
-  Lean needs an NVIDIA GPU to test. Each entry point takes two hidden scratch
-  pointers after the kernel's own arguments, which a launcher must pass.
-\item[Fast Metal kernels.] The Metal printer is written to be plainly right,
-  not fast: every tile lives in threadgroup memory, every operation is its own
-  pass with a barrier, and \nm{dot} is a scalar loop rather than
-  \verb|simdgroup_matrix|. Fusing elementwise chains, keeping tiles in
-  registers and using the $8\times8$ SIMD-group matrices come next; each
-  changes the order of a float sum, so the tolerance argument of
-  \cref{sec:metal} would have to be restated.
-\item[Metal in CI.] GitHub's macOS runners expose no GPU to compute on, so
-  the Metal runs are made on a Mac by hand; CI only checks that every kernel
-  prints and fits in threadgroup memory.
+\item[GPUs in CI.] The NVIDIA run was made by hand on a rented machine, and the
+  Metal runs are made by hand on a Mac. CI compiles and prints every kernel and
+  runs the printed Triton and TTIR on the CPU, so a change that is wrong only on a
+  GPU would not be caught until the next such run.
+\item[Launching.] The launcher copies matrices to the GPU and back around each
+  launch, and refuses kernels that need Triton's global scratch memory. The cubins
+  are for \texttt{sm\_80}, which the A100 and other \texttt{sm\_8x} GPUs run; an
+  H100 (\texttt{sm\_90}) needs its own.
+\item[Faster Metal.] The fast printer's block sizes and thread counts were tuned
+  by hand. Choosing them per kernel and shape, and half-precision tiles, are not
+  done.
 \end{description}
 
 %=============================================================================
@@ -1151,16 +1284,19 @@ with Lean~4.36.0, Mathlib at commit \texttt{285667a} and Triton 3.9.0. CI
 builds both, runs every check named above and the Triton harness, and checks
 the gallery is current. The numbers in this paper are from those runs,
 except those of \cref{sec:metal}, which are from \texttt{tileproof-metal} on
-an M1 (8-core GPU). Links point to one commit.
+an M1 (8-core GPU), and those of \cref{sec:nvidia}, which are from
+\texttt{tileproof-cuda} on a rented A100 on 31 December 2026; their raw timings
+are in \texttt{tileproof/results/a100-2026-12-31}, and
+\texttt{scripts/gpu-session.sh} repeats the session. Links point to one commit.
 
-\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude
 Code, wrote the IR, the interpreter, the emitter, \nm{tile\_kernel}, the
 kernels, the example farm, the proofs and this draft, following a plan agreed
 with the author. The author chose the direction (a tile language toward
 Triton after torchproof, a MiniLean-like syntax to take the guesswork out of
 strings, a farm of examples, a paper with proofs reverse-engineered from
-the code, compiling the IR without Python, Metal for his Mac, and running
-lmproof's models on the kernels) and reviewed and merged each change. The proofs cited are checked
+the code, compiling the IR without Python, Metal for his Mac, running
+lmproof's models on the kernels, and the session on an NVIDIA GPU) and reviewed and merged each change. The proofs cited are checked
 by Lean; the prose is not.
 The author takes responsibility for the paper's content. In line with arXiv's
 policy \cite{arxivpolicy} and with Tao's view that credit and responsibility

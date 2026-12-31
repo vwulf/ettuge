@@ -192,9 +192,9 @@ a time, take 1.6 s against 0.2 s on `Flat`.
 
 - **Other PJRT plugins.** The same shim and printer should drive a TPU's
   (`libtpu`). The CPU plugin, Apple's Metal plugin and JAX's CUDA plugin have run.
-- **Proved gradients.** The tape itself is checked against finite
-  differences, not proved, and so are these programs; a proof that
-  `lossAndGrad`'s gradients are the derivative would need Mathlib.
+- **Proved gradients.** ProofFormer's tape is proved to give the derivative of the
+  loss over ℝ (`lossAndGrad_hasFDerivAt`). These programs are a second reverse
+  pass, written by hand, and are only tested against that tape.
 - **tileproof kernels.** Printing tileproof's tile IR as StableHLO (a loop over
   programs with dynamic slices) is possible but is not how XLA wants to see a
   computation; the whole-array trace here is.

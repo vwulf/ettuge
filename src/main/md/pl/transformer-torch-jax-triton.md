@@ -206,9 +206,20 @@ Every address and mask is computed explicitly. In torch and JAX, addresses never
 | **Trusted** | libtorch's kernels and the tch C shim | the printer (one line per constructor) and XLA | the Triton printer and Triton's compiler |
 | **Tested** | 200 seeds against `Dense`: 4.4 × 10⁻¹⁶ | 500 blocks at random widths: 6.5 × 10⁻¹⁶; a printer with ReLU printed as `minimum` fails 24 of 24 seeds | 500 seeds in the interpreter against `Flat`: 6.2 × 10⁻¹⁵; the printed Triton under `TRITON_INTERPRET=1` and the optimised TTIR, 2.7 × 10⁻¹⁵ |
 | **Gradients** | torch autograd, against the tape: 6.7 × 10⁻¹⁶ | written as programs (`Grad.lean`), against the tape: 7.8 × 10⁻¹⁶ | none yet |
-| **Float32 / Apple GPU** | MPS: block vs Float32 CPU 1.5 × 10⁻⁷ | Apple's Metal PJRT plugin: 2.4 × 10⁻⁷ | Metal Shading Language printed from the same IR |
+| **Float32 / Apple GPU** | MPS: block vs Float32 CPU 1.5 × 10⁻⁷ | Apple's Metal PJRT plugin: 2.4 × 10⁻⁷ | Metal Shading Language printed from the same IR: 1.5 × 10⁻⁶ |
+| **NVIDIA A100** (31 December 2026) | not run | JAX's CUDA plugin: 5.6 × 10⁻¹⁶ in Float64, 2.6 × 10⁻⁷ in Float32 | compiled by Triton, launched from Lean: 2.1 × 10⁻¹⁵ in Float64, 1.0 × 10⁻⁶ in Float32 |
 
 The numbers are the worst differences seen in the last master runs of `proofformer-torch-check`, `jaxproof-check` and `tileproof-check`. They are all Float64 on the CPU unless the row says otherwise. None of them is zero, and none should be, because each backend adds in its own order and floating-point addition isn't associative. That is also why every theorem above is stated over an arbitrary or exact scalar type and not over `Float`.
+
+The A100 also gives a first comparison of speed. For one block of 4096 tokens (d = k = 64, h = 256), in microseconds:
+
+| | jaxproof, one XLA program | tileproof, six launches |
+| --- | --- | --- |
+| Float64 | 822 | 711 |
+| Float32, exact products | 680 | 1173 |
+| Float32, inputs rounded to TF32 | 355 | 152 |
+
+The two are not timed alike. tileproof's figure adds up the GPU's own time for each launch, and XLA's is one run seen from the CPU. The [tileproof paper](tileproof-paper.pdf) (section 14) also sets the kernels beside Triton written by hand, where they take between 0.84 and 1.07 times as long.
 
 The proofs chain in one direction. `Block.run` is the specification. `run_dense` says the tensor block on `Dense` is that specification. `eval_run_block` says jaxproof's program means the same thing. tileproof's kernel theorems say each kernel computes jaxproof's program for its operation. So jaxproof is the hub: it is both a backend that runs and the specification the kernels are proved against. `blockProgram_eq_spec` closes the chain for tileproof: it follows the six launches through the shared buffers (arguments resolved by name, sizes read off shapes, outputs written back) and ends at `Block.run` through `eval_run_block`.
 
