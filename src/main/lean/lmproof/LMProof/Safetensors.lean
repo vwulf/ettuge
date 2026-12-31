@@ -155,21 +155,24 @@ private def natOf (j : Json) : Except String Nat := do
   | .ok n => pure n
   | .error _ => throw s!"expected a natural number, got {j.compress}"
 
-/-- The file's tensors; with `keep`, only those it names are decoded and kept
-(the layout of every tensor is still checked). -/
-def parse (bs : ByteArray) (keep : String → Bool := fun _ => true) : Except String File := do
-  if bs.size < 8 then throw "file shorter than its 8-byte header length"
-  let n := (readLE bs 0 8).toNat
-  if n > 100000000 then throw s!"header length {n} is over 100 MB"
-  if 8 + n > bs.size then throw s!"header length {n} runs past the end of the file"
-  let headerBytes := bs.extract 8 (8 + n)
+/-- Where a tensor is in a file: the bytes `[start, stop)` of the data, which begins
+after the header. -/
+structure Entry where
+  name : String
+  dtype : DType
+  shape : List Nat
+  start : Nat
+  stop : Nat
+  deriving Repr, Inhabited
+
+/-- What a header says of the `dataLen` bytes that follow it: the tensors in the order
+of their data, and the metadata. -/
+def entries (headerBytes : ByteArray) (dataLen : Nat) : Except String (Array Entry × List (String × String)) := do
   let some header := String.fromUTF8? headerBytes | throw "header is not UTF-8"
   let json ← Json.parse header
   let .ok fields := json.getObj? | throw "header is not a JSON object"
-  let dataStart := 8 + n
-  let dataLen := bs.size - dataStart
   let mut metadata := []
-  let mut ranges : Array (Nat × Nat × String × DType × List Nat) := #[]
+  let mut found : Array Entry := #[]
   for ⟨key, v⟩ in fields.toArray do
     if key == "__metadata__" then
       let .ok m := v.getObj? | throw "__metadata__ is not an object"
@@ -188,19 +191,36 @@ def parse (bs : ByteArray) (keep : String → Bool := fun _ => true) : Except St
     if e < b || e > dataLen then throw s!"{key}: data_offsets [{b}, {e}] out of range"
     if e - b != numel shape * dt.bytes then
       throw s!"{key}: {e - b} bytes for shape {shape} in {dn}"
-    ranges := ranges.push (b, e, key, dt, shape)
-  let sorted := ranges.qsort (fun x y => x.1 < y.1 || (x.1 == y.1 && x.2.1 < y.2.1))
+    found := found.push { name := key, dtype := dt, shape, start := b, stop := e }
+  let sorted := found.qsort (fun x y => x.start < y.start || (x.start == y.start && x.stop < y.stop))
   let mut pos := 0
-  let mut tensors := #[]
-  for (b, e, key, dt, shape) in sorted do
-    if b != pos then throw s!"{key}: data starts at {b}, expected {pos} (gap or overlap)"
-    pos := e
-    if !keep key then continue
-    let mut data := FloatArray.emptyWithCapacity (numel shape)
-    for i in [0:numel shape] do
-      data := data.push (decodeValue bs (dataStart + b + i * dt.bytes) dt)
-    tensors := tensors.push (key, ⟨dt, shape, data⟩)
+  for t in sorted do
+    if t.start != pos then throw s!"{t.name}: data starts at {t.start}, expected {pos} (gap or overlap)"
+    pos := t.stop
   if pos != dataLen then throw s!"{dataLen - pos} bytes of data belong to no tensor"
+  return (sorted, metadata)
+
+/-- The header's length, from the file's first 8 bytes. -/
+def headerLength (bs : ByteArray) : Except String Nat := do
+  if bs.size < 8 then throw "file shorter than its 8-byte header length"
+  let n := (readLE bs 0 8).toNat
+  if n > 100000000 then throw s!"header length {n} is over 100 MB"
+  return n
+
+/-- The file's tensors; with `keep`, only those it names are decoded and kept
+(the layout of every tensor is still checked). -/
+def parse (bs : ByteArray) (keep : String → Bool := fun _ => true) : Except String File := do
+  let n ← headerLength bs
+  if 8 + n > bs.size then throw s!"header length {n} runs past the end of the file"
+  let dataStart := 8 + n
+  let (found, metadata) ← entries (bs.extract 8 dataStart) (bs.size - dataStart)
+  let mut tensors := #[]
+  for t in found do
+    if !keep t.name then continue
+    let mut data := FloatArray.emptyWithCapacity (numel t.shape)
+    for i in [0:numel t.shape] do
+      data := data.push (decodeValue bs (dataStart + t.start + i * t.dtype.bytes) t.dtype)
+    tensors := tensors.push (t.name, ⟨t.dtype, t.shape, data⟩)
   return { tensors, metadata }
 
 def load (path : System.FilePath) (keep : String → Bool := fun _ => true) : IO File := do

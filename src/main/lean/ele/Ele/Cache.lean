@@ -15,6 +15,8 @@ loaded last, and any other function of a `Slot` will do, the value included.
 The cache is plain data with pure operations, so it fits in any state:
 
 * in an Ele program, in a `Var` that its fibers share: `Cache.get cap keep k load`;
+* in any other monad: `Cache.through cap keep load`, which is `load` with a cache in
+  front of it;
 * elsewhere, `find?`, and `insert` after a miss.
 
 Proved, for any `cap` and `keep`:
@@ -24,8 +26,9 @@ Proved, for any `cap` and `keep`:
 * `insert_size`: there are never more than `cap` values.
 * `insert_finds`: a value just put in is there, if `cap` is not 0.
 * `evict_least`: the one that goes is one with the smallest `keep`.
+* `through_eq`: a load with a cache in front gives what the load gives.
 
-The last two need the cache to be `Synced` (its two tables tell the same story).
+`insert_finds` and `evict_least` need the cache to be `Synced` (its two tables tell the same story).
 Every cache that these operations make is: `synced_empty` and the lemmas after it.
 -/
 
@@ -130,6 +133,17 @@ def get {es : List Sig} [Member (Var (Cache κ α)) es] (cap : Nat) (keep : Keep
     | some v => .pure v
     | none => load.bind fun v => (Var.update fun c : Cache κ α => c.insert cap keep k v).bind fun _ => .pure v
 
+/-! ## In any monad -/
+
+/-- `load`, with up to `cap` of its values kept. -/
+def through {m : Type → Type} [Monad m] (cap : Nat) (keep : Keep α) (load : κ → m α) (k : κ) :
+    StateT (Cache κ α) m α := fun c =>
+  match c.find? keep k with
+  | (some v, c) => pure (v, c)
+  | (none, c) => do
+    let v ← load k
+    pure (v, c.insert cap keep k v)
+
 /-! ## What is found is right -/
 
 section Laws
@@ -231,6 +245,30 @@ theorem insert_size {c : Cache κ α} {cap : Nat} (h : c.slots.size ≤ cap) (ke
   split
   · next hr => exact Nat.le_trans Std.HashMap.size_insert_le hr
   · exact h1
+
+/-- What `through` leaves behind: only values that `load` gives, and at most `cap`. -/
+def Right (cap : Nat) (W : κ → α) (c : Cache κ α) : Prop := c.Holds (fun k v => v = W k) ∧ c.size ≤ cap
+
+theorem right_empty (cap : Nat) (W : κ → α) : Right cap W ({} : Cache κ α) :=
+  ⟨holds_empty _, by simp [size]⟩
+
+/-- **A cache in front of a load changes no answer**, whatever its size and whatever it
+keeps, and it never has more than `cap` values. -/
+theorem through_eq {m : Type → Type} [Monad m] [LawfulMonad m] {cap : Nat} {W : κ → α} {load : κ → m α}
+    {k : κ} (hk : load k = pure (W k)) (keep : Keep α) {c : Cache κ α} (h : Right cap W c) :
+    ∃ c', through cap keep load k c = pure (W k, c') ∧ Right cap W c' := by
+  obtain ⟨hv, hh⟩ := find?_holds h.1 keep k
+  have hs : (c.find? keep k).2.slots.size ≤ cap := by rw [find?_size]; exact h.2
+  unfold through
+  cases hf : c.find? keep k with
+  | mk found c' =>
+    rw [hf] at hv hh hs
+    cases found with
+    | some v =>
+      have := hv v rfl
+      subst this
+      exact ⟨c', rfl, hh, hs⟩
+    | none => exact ⟨c'.insert cap keep k (W k), by simp [hk], insert_holds hh cap keep rfl, insert_size hs keep k _⟩
 
 /-! ## The right one goes -/
 

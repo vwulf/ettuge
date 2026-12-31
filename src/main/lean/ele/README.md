@@ -750,7 +750,7 @@ nothing about it or about each other.
 | Module | What it does |
 |---|---|
 | `Ele.RandomAccess` | one open file, read and written at any position by any number of threads, past the system's cache if you ask (`c/ele_file.c`); as an effect with a pure model, and as plain `IO` |
-| `Ele.Cache` | at most `cap` values in memory by key, with a rule for what to keep: `lru`, `lfu`, `fifo` or your own. Plain data, so it fits in a `Var` that fibers share |
+| `Ele.Cache` | at most `cap` values in memory by key, with a rule for what to keep: `lru`, `lfu`, `fifo` or your own. Plain data, so it fits in a `Var` that fibers share; `Cache.through` puts it in front of a load in any monad, which is proved to change no answer |
 | `Ele.Ahead` | starts slow work on other threads before its result is asked for, a bounded number at a time; as an effect, `Fetch` |
 
 ```lean
