@@ -91,7 +91,7 @@ claim "What is written to a file at a position is read back, and the rest of the
     Ele.RandomAccess.Bytes.slice_splice Ele.RandomAccess.Bytes.slice_splice_apart Ele.RandomAccess.runMemory_write_read
 claim "A real file, read through the system's cache or past it, answers as that model" tested exe "ele-props/ele-props"
 claim "A cache of any size, with any rule for what to keep, changes no answer and keeps its size" proved
-    Ele.Cache.find?_holds Ele.Cache.insert_holds Ele.Cache.insert_size Ele.Cache.find?_size
+    Ele.Cache.find?_holds Ele.Cache.insert_holds Ele.Cache.insert_size Ele.Cache.find?_size Ele.Cache.through_eq
 claim "A value just put in a cache is there, and the one dropped for it was the least worth keeping" proved
     Ele.Cache.insert_finds Ele.Cache.evict_least Ele.Cache.insert_synced Ele.Cache.find?_synced Ele.Cache.erase_synced
 claim "A hint to fetch ahead changes no result, and no more results are kept than allowed" proved

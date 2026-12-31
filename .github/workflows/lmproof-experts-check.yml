@@ -1,0 +1,74 @@
+name: lmproof-experts — a mixture of experts read from the SSD
+
+# Builds src/main/lean/lmproof-experts (its proofs run as it compiles) and runs
+# lmproof-experts-check on small random models: the C against its definitions, the model
+# against lmproof's, many memories against each other, and damaged files. OLMoE (13.8 GB)
+# is compared with PyTorch by hand: see the README. Core Lean and a little C.
+
+on:
+  push:
+    branches: ["master"]
+    paths:
+      - "src/main/lean/lmproof-experts/**"
+      - "src/main/lean/lmproof-kv/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/lmproof/lakefile.lean"
+      - "src/main/lean/ele/Ele/**"
+      - "src/main/lean/ele/c/**"
+      - "src/main/lean/ele/lakefile.lean"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/ledger/**"
+      - ".github/workflows/lmproof-experts-check.yml"
+  pull_request:
+    paths:
+      - "src/main/lean/lmproof-experts/**"
+      - "src/main/lean/lmproof-kv/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/lmproof/lakefile.lean"
+      - "src/main/lean/ele/Ele/**"
+      - "src/main/lean/ele/c/**"
+      - "src/main/lean/ele/lakefile.lean"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/ledger/**"
+      - ".github/workflows/lmproof-experts-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/main/lean/lmproof-experts
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/lmproof-experts
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Build (proofs, #guard checks)
+        run: lake build
+
+      # The build above checked the claims in LMProofExpertsLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean LMProofExpertsLedger > ../ledger/exported/LMProofExpertsLedger.json
+          git diff --exit-code ../ledger/exported/LMProofExpertsLedger.json
+
+      - name: The model, the memories and damaged files, on small models
+        run: .lake/build/bin/lmproof-experts-check

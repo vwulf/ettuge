@@ -1,0 +1,272 @@
+import LMProofExperts
+import LMProof.Check
+import LMProof.BackendCheck
+
+/-!
+`lmproof-experts-check`: the experts in the model's files, on small random models. No download.
+
+1. **C**: widening and the two products against their Lean definitions, for the three kinds of
+   numbers.
+2. **The model**: a random Mixtral in two files. With every expert in memory its logits are
+   `Moe.logits`' bit for bit, fed whole, in pieces or token by token.
+3. **The memory**: pools of 0 to all experts, three rules for what to keep, several plans, from
+   the files. The text and the logits are the same bit for bit (proved for a right source:
+   `generate_same`; here the files are tested as one), and the pool stays within its size.
+   The same for a random OLMoE.
+4. **Damage**: a file that was cut short, or lacks a tensor, or has one of another shape, is
+   refused.
+
+`--olmoe` compares OLMoE-1B-7B (`scripts/fetch-olmoe.sh`) with PyTorch in float64, as recorded
+by `scripts/make-olmoe-fixtures.py`.
+
+`--run CAP KEEP WINDOW GUESS PROMPT COUNT` runs it with a pool of `CAP` experts (`KEEP`: lru,
+lfu or fifo) on the first `PROMPT` recorded tokens, in pieces of 128, writes `COUNT` more, and
+says what was read. The drive is read past the system's cache.
+-/
+
+open LMProof LMProof.Check LMProofExperts
+open LMProof.Model (sci Rng matNT embedRows)
+open Ele (Cache)
+
+def keeps : List (String × Cache.Keep Expert) := [("lru", .lru), ("lfu", .lfu), ("fifo", .fifo)]
+
+/-- Random bytes that are numbers of a kind, none of them infinite. -/
+def randBytes (kind : Kind) (n seed : Nat) : ByteArray := Id.run do
+  let mut g : Rng := ⟨seed.toUInt64 * 6364136223846793005 + 11⟩
+  let mut out := ByteArray.empty
+  for _ in [0:n] do
+    let (u, g') := g.uniform
+    g := g'
+    out := Safetensors.encodeValue out kind.dtype (3 * (2 * u - 1))
+  return out
+
+def randFloats (n seed : Nat) : FloatArray := widen .f64 (randBytes .f64 n seed) 0 n
+
+def checkC : IO Bool := do
+  let mut ok := true
+  for kind in [Kind.f64, .f32, .bf16] do
+    for (n, o, i, off) in [(1, 1, 1, 0), (3, 8, 5, 16), (2, 19, 300, 8), (5, 7, 513, 0), (1, 24, 256, 24)] do
+      let bs := randBytes kind (o * i + 40) (n + o)
+      let k := kind.dtype.bytes
+      let w : FloatArray := ProofFormer.Buffer.ofFn (A := FloatArray) (o * i) fun j =>
+        Safetensors.decodeValue bs (off + j * k) kind.dtype
+      let x := randFloats (n * i) (7 * i)
+      let P : Packed := { bytes := bs, off, kind }
+      let ids := #[0, o - 1, o / 2, o + 3]
+      ok := ok && sameArr (P.floats (o * i)) w && sameArr (matPacked n o i x P) (matNT n o i x w)
+        && sameArr (embedPacked o i ids P) (embedRows i ids w)
+  return ok
+
+/-- Write tensors into two files, every third one in the second. -/
+def writeModel (dir : System.FilePath) (kind : Kind) (config : String) (specs : Array (String × List Nat))
+    (w : String → FloatArray) : IO Unit := do
+  if ← dir.pathExists then IO.FS.removeDirAll dir
+  IO.FS.createDirAll dir
+  IO.FS.writeFile (dir / "config.json") config
+  let ts := specs.toList.map fun (name, shape) => (name, ({ dtype := kind.dtype, shape, data := w name } : Safetensors.Tensor))
+  let parts := ts.zipIdx.partition fun (_, i) => i % 3 != 0
+  Safetensors.save (dir / "a.safetensors") (parts.1.map (·.1))
+  Safetensors.save (dir / "b.safetensors") (parts.2.map (·.1))
+
+def configJson (olmoe : Bool) (c : Moe.Config) : String :=
+  let b := c.base
+  let arch := if olmoe then "OlmoeForCausalLM" else "MixtralForCausalLM"
+  let experts := if olmoe then "num_experts" else "num_local_experts"
+  s!"\{\"architectures\": [\"{arch}\"], \"vocab_size\": {b.vocab}, \"hidden_size\": {b.dModel}, \"num_hidden_layers\": {b.nLayers}, \"num_attention_heads\": {b.nHeads}, \"num_key_value_heads\": {b.nKv}, \"head_dim\": {b.headDim}, \"intermediate_size\": {b.ffn}, \"rope_theta\": {b.ropeTheta}, \"rms_norm_eps\": {b.eps}, \"{experts}\": {c.experts}, \"num_experts_per_tok\": {c.topK}}"
+
+/-- The names of an OLMoE for a Mixtral's tensors, and the norms that it has besides. -/
+def olmoeName (s : String) : String :=
+  [("block_sparse_moe.", "mlp."), (".w1.", ".gate_proj."), (".w3.", ".up_proj."), (".w2.", ".down_proj.")].foldl
+    (fun s (a, b) => s.replace a b) s
+
+def pieces (n : Nat) (ids : Array Nat) : List (Array Nat) :=
+  (List.range ((ids.size + n - 1) / n)).map fun j => ids.extract (j * n) ((j + 1) * n)
+
+/-- All rows' logits, the prompt fed in pieces of `n`. -/
+def allLogits (c : Config) (w : Weights) (W : Nat → Nat → Expert) (n : Nat) (ids : Array Nat) : FloatArray := Id.run do
+  let mut p := Past.empty c
+  let mut out := FloatArray.empty
+  for part in pieces n ids do
+    let (x, p') := forward c w W p part
+    p := p'
+    for r in [0:part.size] do out := Decode.appendRow out (logits c w x r)
+  return out
+
+def logitsM (S : Source IO) (cap : Nat) (keep : Cache.Keep Expert) (plan : Plan) (c : Config) (w : Weights) (n : Nat)
+    (ids : Array Nat) : StateT Pool IO FloatArray := do
+  let mut p := Past.empty c
+  let mut out := FloatArray.empty
+  for part in pieces n ids do
+    let (x, p') ← forwardM S cap keep plan c w p part
+    p := p'
+    for r in [0:part.size] do out := Decode.appendRow out (logits c w x r)
+  return out
+
+def plans : List Plan := [{}, { window := 1 }, { window := 3 }, { window := 2, guess := 2 }, { guess := 4 }]
+
+/-- One model from its files with many memories: how many runs, and whether all were right. -/
+def checkMemory (dir : System.FilePath) (ids : Array Nat) : IO (Nat × Bool × Config × Weights × (Nat → Nat → Expert)) := do
+  let M ← Model.open dir (uncached := true)
+  let W ← M.load
+  let c := M.config
+  let all := c.base.nLayers * c.experts
+  let want := allLogits c M.weights W 5 ids
+  let text := generate c M.weights W (pieces 5 ids) 8
+  let mut ok := text.length == 8
+  let mut runs := 0
+  for cap in [0, 1, 3, all / 2, all] do
+    for (_, keep) in keeps do
+      for plan in plans do
+        let (S, reads) ← M.source plan.inflight
+        let (l, P) ← logitsM S cap keep plan c M.weights 5 ids {}
+        let (t, P') ← generateM S cap keep plan c M.weights (pieces 7 ids) 8 P
+        ok := ok && sameArr l want && t == text && P.size ≤ cap && P'.size ≤ cap
+        -- With room for all of them and no guesses, each is read at most once.
+        if cap == all && plan.guess == 0 then ok := ok && (← reads.get).experts ≤ all
+        runs := runs + 1
+  return (runs, ok, c, M.weights, W)
+
+def refused (act : IO α) : IO Bool := do
+  try discard act; return false catch _ => return true
+
+def small : IO UInt32 := do
+  let mut failures := 0
+  let say := fun (what : String) (ok : Bool) => do
+    IO.println s!"{what}: {ok}"
+    return if ok then 0 else 1
+  failures := failures + (← say "C against the definitions, float64, float32 and bfloat16" (← checkC))
+  let root : System.FilePath := ".lake" / "small"
+  for (nKv, E, k, seed, kind) in [(4, 4, 2, 0, Kind.f64), (2, 8, 3, 1, .f32), (1, 6, 2, 2, .bf16)] do
+    let (mc, w) := BackendCheck.tinyMoe nKv E k seed
+    let ids := randTokens seed 17 mc.base.vocab
+    let dir := root / s!"mixtral-{seed}"
+    writeModel dir kind (configJson false mc) mc.specs (w.getD · .empty)
+    let (runs, ok, c, ws, W) ← checkMemory dir ids
+    let rounded := fun name => ((w.getD name .empty).data.map (Safetensors.roundTo kind.dtype ·) : Array Float)
+    let (l, _) := Moe.logits mc (fun name => ⟨rounded name⟩) 1 ids.size ids
+    let same := [1, 4, 17].all fun n => sameArr (allLogits c ws W n ids) l
+    failures := failures + (← say s!"Mixtral, {E} experts, top {k}, {kind.dtype.name}: whole, in pieces and token by token = Moe.logits, bit for bit" same)
+    failures := failures + (← say s!"  {runs} memories, the same logits and text, bit for bit, and no pool too large" ok)
+    -- As an OLMoE: other names, two more norms, weights that do not sum to 1.
+    let b := mc.base
+    let extra := (Array.range b.nLayers).flatMap fun i =>
+      #[(s!"model.layers.{i}.self_attn.q_norm.weight", [b.qDim]), (s!"model.layers.{i}.self_attn.k_norm.weight", [b.kvDim])]
+    let back : Std.HashMap String FloatArray := mc.specs.foldl (fun m (s, _) => m.insert (olmoeName s) (w.getD s .empty)) ∅
+    let dir' := root / s!"olmoe-{seed}"
+    writeModel dir' kind (configJson true mc) (mc.specs.map (fun (s, sh) => (olmoeName s, sh)) ++ extra) fun s =>
+      back.getD s (randFloats (((extra.find? (·.1 == s)).map (·.2.foldl (· * ·) 1)).getD 0) s.length)
+    let (runs, ok, _) ← checkMemory dir' ids
+    failures := failures + (← say s!"OLMoE of the same size: {runs} memories, the same logits and text, bit for bit" ok)
+  -- Damage.
+  let dir := root / "mixtral-0"
+  let a := dir / "a.safetensors"
+  let bytes ← IO.FS.readBinFile a
+  let (mc, w) := BackendCheck.tinyMoe 4 4 2 0
+  IO.FS.writeBinFile a (bytes.extract 0 (bytes.size - 8))
+  let cutEarly ← refused (Model.open dir)
+  IO.FS.writeBinFile a bytes
+  let M ← Model.open dir
+  let whole ← refused M.load
+  -- Cut after it was opened: the read has to notice.
+  let f ← Ele.RandomAccess.File.open a .update
+  f.truncate (bytes.size / 2)
+  let cutLate ← refused M.load
+  let lacking := mc.specs.filter (·.1 != "model.layers.1.block_sparse_moe.experts.2.w2.weight")
+  writeModel dir .f64 (configJson false mc) lacking (w.getD · .empty)
+  let missing ← refused (Model.open dir)
+  writeModel dir .f64 (configJson false { mc with experts := 3 }) mc.specs (w.getD · .empty)
+  let shape ← refused (Model.open dir)
+  failures := failures + (← say "a file cut before or after it was opened, a missing tensor and a wrong shape are refused, and the whole one is not"
+    (cutEarly && !whole && cutLate && missing && shape))
+  if failures == 0 then IO.println "all checks pass" else IO.println s!"{failures} failures"
+  return if failures == 0 then 0 else 1
+
+/-! ## OLMoE -/
+
+def olmoeDir : System.FilePath := ".lake" / "olmoe"
+def fixture : IO (String → FloatArray) := do return (← Safetensors.load "test/olmoe.safetensors").data
+def nats (a : FloatArray) : Array Nat := a.data.map (·.toUInt64.toNat)
+
+def gb (n : Nat) : String := fmt (n.toFloat / 1e9) ++ " GB"
+
+def olmoe : IO UInt32 := do
+  let fx ← fixture
+  let M ← Model.open olmoeDir
+  let c := M.config
+  let want := fx "logits"
+  let cols := nats (fx "cols")
+  let n := (fx "lse").size
+  let ids := (nats (fx "ids")).extract 0 n
+  let (S, _) ← M.source 4
+  let step := forwardM S 64 .lru { window := 4 } c M.weights
+  let t ← IO.monoMsNow
+  -- Half of it at once, the rest token by token.
+  let ((x, p), P) ← step (.empty c) (ids.extract 0 (n / 2)) {}
+  let mut out := #[]
+  for r in [0:n / 2] do out := out.push (logits c M.weights x r)
+  let mut p := p
+  let mut P := P
+  for j in [n / 2:n] do
+    let ((x, p'), P') ← step p #[ids[j]!] P
+    p := p'
+    P := P'
+    out := out.push (logits c M.weights x 0)
+  let mut worst := 0.0
+  let mut scale := 1e-300
+  let mut lse := 0.0
+  let mut top := true
+  for r in [0:n] do
+    let l := out[r]!
+    for (col, j) in cols.zipIdx do
+      worst := max worst (l[col]! - want[r * cols.size + j]!).abs
+      scale := max scale want[r * cols.size + j]!.abs
+    let mx := l.foldl max (-1e300)
+    lse := max lse ((mx + Float.log (l.foldl (fun z v => z + Float.exp (v - mx)) 0)) - (fx "lse")[r]!).abs
+    top := top && Decode.argmax l == (nats (fx "argmax"))[r]!
+  IO.println s!"OLMoE-1B-7B, {n} tokens, a pool of 64 of its {c.base.nLayers * c.experts} experts, against PyTorch in float64:"
+  IO.println s!"  logits at {cols.size} entries {sci (worst / scale)} (relative), log-sum-exp {sci lse}, same likeliest tokens: {top}; {(← IO.monoMsNow) - t} ms"
+  -- The first layer's choices, which need no expert.
+  let x := embedPacked c.base.vocab c.base.dModel ids M.weights.embed
+  let B := M.weights.blocks[0]!
+  let sel := (routed c B n (attend c B 0 n x .empty .empty).1).2
+  let mut same := true
+  let mut wrong := 0.0
+  for r in [0:n] do
+    for ((e, w), j) in sel[r]!.zipIdx do
+      same := same && (nats (fx "experts"))[r * c.topK + j]! == e
+      wrong := max wrong (w - (fx "weights")[r * c.topK + j]!).abs
+  IO.println s!"  the first layer's experts: {same}, their weights {sci wrong}"
+  let ok := worst / scale < 1e-11 && lse < 1e-10 && top && same && wrong < 1e-12
+  IO.println (if ok then "OLMoE agrees with PyTorch" else "FAIL: OLMoE")
+  return if ok then 0 else 1
+
+def run (cap : Nat) (keep : Cache.Keep Expert) (plan : Plan) (prompt count : Nat) : IO UInt32 := do
+  let fx ← fixture
+  let M ← Model.open olmoeDir (uncached := true)
+  let c := M.config
+  let one := ((M.homes[0]? >>= (·[0]?)).map (·.bytes)).getD 0
+  let ids := (nats (fx "ids")).extract 0 prompt
+  let (S, reads) ← M.source plan.inflight
+  let t0 ← IO.monoMsNow
+  let (s, P) ← prefillM S cap keep plan c M.weights (pieces 128 ids) {}
+  let t1 ← IO.monoMsNow
+  let r1 ← reads.get
+  let (hits, misses) := (P.hits, P.misses)
+  let (text, P) ← writeM S cap keep plan c M.weights count s P
+  let t2 ← IO.monoMsNow
+  let r2 ← reads.get
+  let hash := text.foldl (fun h t => LMProofKv.tagNext h t) LMProofKv.tagSeed
+  let asked := (P.hits - hits) + (P.misses - misses)
+  IO.println s!"pool {cap} ({gb (cap * one)}), window {plan.window}, guess {plan.guess}: prompt {prompt} tokens {t1 - t0} ms, {gb r1.bytes} read"
+  IO.println s!"  {count} tokens {t2 - t1} ms, waited {(r2.waitNs - r1.waitNs) / 1000000} ms; {(P.hits - hits) * 1000 / max asked 1}/1000 of experts in the pool, {gb ((r2.bytes - r1.bytes) / max count 1)} read per token; text {hash}"
+  return 0
+
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | [] => small
+  | ["--olmoe"] => olmoe
+  | ["--run", cap, keep, window, guess, prompt, count] =>
+    match cap.toNat?, keeps.lookup keep, window.toNat?, guess.toNat?, prompt.toNat?, count.toNat? with
+    | some cap, some keep, some window, some guess, some prompt, some count => run cap keep { window, guess } prompt count
+    | _, _, _, _, _, _ => IO.eprintln "--run CAP lru|lfu|fifo WINDOW GUESS PROMPT COUNT"; return 2
+  | _ => IO.eprintln "usage: lmproof-experts-check [--olmoe | --run CAP KEEP WINDOW GUESS PROMPT COUNT]"; return 2
