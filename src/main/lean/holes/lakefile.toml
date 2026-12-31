@@ -12,9 +12,10 @@ globs = ["Holes.+"]
 name = "ele"
 path = "../ele"
 
-# A small file with one theorem per kind of cheat, for `holes selftest`.
+# Small files with one theorem per kind of cheat, for `holes selftest`.
 [[lean_lib]]
 name = "HolesFixture"
+globs = ["HolesFixture", "HolesFixtureLib", "HolesFixtureModule"]
 
 # Elaborating other packages' files runs their macros and notations, so the
 # program needs the interpreter.
