@@ -36,11 +36,3 @@ against ProofFormer's tape. -/
 lean_exe «proofformer-mlx-check» where
   root := `Main
   moreLinkArgs := shimLinkArgs
-
-/-- The commands of the stack's ledger (`../ledger`). -/
-lean_lib Ledger where
-  srcDir := ".." / "ledger"
-
-/-- This package's claims and mlxproof's, each with its proof or its test. -/
-@[default_target]
-lean_lib MlxProofLedger

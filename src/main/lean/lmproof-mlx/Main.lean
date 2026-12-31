@@ -1,0 +1,195 @@
+import LMProofMlx
+import LMProof.BackendCheck
+
+/-!
+`lmproof-mlx-check`: lmproof's 4-bit mixture-of-experts models on MLX. Exits non-zero on a failure.
+
+* With no arguments: small random Mixtrals and OLMoEs with weights of 4 and 8 bits, on the CPU and on the GPU if there is one. The logits
+  after every token, with the text fed whole, in pieces and token by token, against `lmproof-experts` in float64
+  (whose loop is proved to be lmproof's model), and the text that they write.
+* `--olmoe [f32|f16]`: MLX's published 4-bit OLMoE (`../lmproof-experts/scripts/fetch-olmoe-mlx4.sh`) against
+  PyTorch in float64, from `../lmproof-experts/test/olmoe-mlx4.safetensors`.
+* `--run f32|f16 PROMPT COUNT [wait|layers]`: the same model, timed as `../lmproof-experts/scripts/time-mlx.py` times MLX from
+  Python. With `wait`, each token is waited for before the next one's graph is built, as there. With `layers`, the CPU also
+  waits in each layer before the experts run, as a program must that chooses which experts to keep in memory.
+-/
+
+open LMProof LMProofMlx MlxProof
+open LMProofExperts (Config Packed Kind Expert Weights)
+open LMProof.Model (sci)
+
+/-- The largest difference, relative to the largest number. -/
+def apart (a b : FloatArray) : Float :=
+  if a.size != b.size then 1e300 else
+  let m := b.foldl (fun m v => max m v.abs) 1e-300
+  (List.range a.size).foldl (fun w j => let d := (a[j]! - b[j]!).abs / m; if d ≤ w then w else d) 0
+
+def pieces (n : Nat) (ids : Array Nat) : List (Array Nat) :=
+  (List.range ((ids.size + n - 1) / n)).map fun j => ids.extract (j * n) ((j + 1) * n)
+
+/-! ## Small random models -/
+
+/-- A random model whose rows are whole groups, with weights of `bits` bits. -/
+def small (seed bits size nKv experts topK : Nat) (olmoe : Bool) : Config × Weights × (Nat → Nat → Expert) :=
+  let b : Model.Config := { vocab := 37, dModel := 2 * size, nLayers := 2, nHeads := 4, nKv, headDim := size / 4 * (1 + seed % 2), ffn := 3 * size }
+  let c : Config := { base := b, experts, topK, qkNorm := olmoe, normTopK := !olmoe }
+  let mc : Moe.Config := { base := b, experts, topK, auxCoef := 0 }
+  let more := (List.range b.nLayers).flatMap fun i =>
+    [(s!"q_norm.{i}", [b.qDim]), (s!"k_norm.{i}", [b.kvDim])]
+  let w := BackendCheck.randWeights (mc.specs ++ more.toArray) ⟨seed.toUInt64 * 104729 + 7⟩ fun name u =>
+    if (name.splitOn "norm").length > 1 then 0.5 + u else (if (name.splitOn "gate.weight").length > 1 then 1.0 else 0.15) * (2 * u - 1)
+  let vec := fun name => w.getD name .empty
+  let mat := fun name =>
+    let x := vec name
+    let bytes := x.foldl (fun out v => Safetensors.encodeValue out .f32 v) .empty
+    LMProofExperts.groupsOf bits size .f32 (LMProofExperts.quantize bits size .f32 bytes 0 x.size) x.size
+  let blocks := (Array.range b.nLayers).map fun i =>
+    let p := s!"model.layers.{i}."
+    let q := p ++ "self_attn."
+    ({ attnNorm := vec (p ++ "input_layernorm.weight"), q := mat (q ++ "q_proj.weight"), k := mat (q ++ "k_proj.weight")
+       v := mat (q ++ "v_proj.weight"), o := mat (q ++ "o_proj.weight"), qNorm := vec s!"q_norm.{i}", kNorm := vec s!"k_norm.{i}"
+       mlpNorm := vec (p ++ "post_attention_layernorm.weight"), router := mat (p ++ "block_sparse_moe.gate.weight") } : LMProofExperts.Block)
+  let es := (Array.range b.nLayers).map fun i => (Array.range experts).map fun e =>
+    let q := s!"model.layers.{i}.block_sparse_moe.experts.{e}."
+    ({ gate := mat (q ++ "w1.weight"), up := mat (q ++ "w3.weight"), down := mat (q ++ "w2.weight") } : Expert)
+  (c, { embed := mat "model.embed_tokens.weight", blocks, norm := vec "model.norm.weight", head := mat "lm_head.weight" },
+    fun i e => es[i]![e]!)
+
+/-- The logits after each token, and the text that is written after them, by `lmproof-experts`. -/
+def reference (c : Config) (w : Weights) (W : Nat → Nat → Expert) (ids : Array Nat) (count : Nat) : FloatArray × Array Nat := Id.run do
+  let (x, past) := LMProofExperts.forward c w W (.empty c) ids
+  let mut out := FloatArray.empty
+  for r in [0:ids.size] do out := Decode.appendRow out (LMProofExperts.logits c w x r)
+  let mut l := LMProofExperts.logits c w x (ids.size - 1)
+  let mut past := past
+  let mut text := #[]
+  for _ in [0:count] do
+    let t := Decode.argmax l
+    text := text.push t
+    let (x, p) := LMProofExperts.forward c w W past #[t]
+    past := p
+    l := LMProofExperts.logits c w x 0
+  return (out, text)
+
+/-- The logits after each token, on MLX. -/
+def allLogits {D : Dev} {t : DType} {c : Config} (M : LMProofMlx.Model D t c) (parts : List (Array Nat)) : IO FloatArray := do
+  let mut p : Past D t c (parts.map (·.size)).sum := .empty c _
+  let mut out := FloatArray.empty
+  for ids in parts do
+    let (x, p') ← M.feed p ids
+    p := p'
+    out := Decode.appendRow out (← (M.logits x).floats)
+  return out
+
+def smallModels : IO Bool := do
+  let gpu ← hasGpu ()
+  IO.println s!"MLX {← version ()}, {if gpu then "with a GPU" else "no GPU"}"
+  let mut ok := true
+  for (olmoe, bits, size, nKv, E, k, seed) in [(false, 4, 32, 4, 4, 2, 0), (true, 8, 32, 2, 8, 3, 1), (true, 4, 64, 1, 6, 2, 2), (false, 8, 64, 2, 5, 5, 3)] do
+    let (c, w, W) := small seed bits size nKv E k olmoe
+    let ids := Check.randTokens seed 40 c.base.vocab
+    let (want, text) := reference c w W ids 8
+    IO.println s!"{if olmoe then "OLMoE" else "Mixtral"}, {E} experts, top {k}, {bits} bits, {nKv} of 4 key heads:"
+    for (name, D, t, tol) in [("CPU, float32", Dev.cpu, DType.f32, 1e-5), ("CPU, float16", .cpu, .f16, 0.1)]
+        ++ (if gpu then [("GPU, float32", Dev.gpu, DType.f32, 1e-5), ("GPU, float16", .gpu, .f16, 0.1)] else []) do
+      let M ← load D t c w fun i e => pure (W i e)
+      let mut far := 0.0
+      let mut same := true
+      for n in [40, 7, 1] do
+        let d := apart (← allLogits M (pieces n ids)) want
+        far := if d ≤ far then far else d
+        -- In float16 two near logits may change places.
+        if t == .f32 then same := same && (← M.generate (pieces n ids) 8) == text
+      let good := far ≤ tol && same
+      ok := ok && good
+      IO.println s!"  {name}: logits at most {sci far} from lmproof-experts' (relative){if t == .f32 then s!", the same text: {same}" else ""}: {good}"
+  IO.println (if ok then "all checks pass" else "FAIL")
+  return ok
+
+/-! ## OLMoE -/
+
+def folder : System.FilePath := "../lmproof-experts/.lake/olmoe-mlx4"
+def nats (a : FloatArray) : Array Nat := a.data.map (·.toUInt64.toNat)
+def fixture (name : String) : IO (String → FloatArray) := return (← Safetensors.load s!"../lmproof-experts/test/{name}.safetensors").data
+
+def show' : Dev → String | .cpu => "CPU" | .gpu => "GPU"
+def name (t : DType) : String := if t == .f32 then "float32" else if t == .f16 then "float16" else "bfloat16"
+
+/-- The GPU if there is one. -/
+def best : IO Dev := return if ← hasGpu () then .gpu else .cpu
+
+def olmoe (t : DType) (tol : Float) : IO Bool := do
+  let D ← best
+  let fx ← fixture "olmoe-mlx4"
+  let ⟨c, M⟩ ← Model.open D t folder
+  let n := (fx "lse").size
+  let ids := (nats (fx "ids")).extract 0 n
+  let (cols, argmax, want) := (nats (fx "cols"), nats (fx "argmax"), fx "logits")
+  let mut ok := true
+  -- All at once, and half of it token by token.
+  for parts in [[ids], ids.extract 0 (n / 2) :: pieces 1 (ids.extract (n / 2) n)] do
+    let l ← allLogits M parts
+    let v := c.base.vocab
+    let got : FloatArray := ⟨(Array.range (n * cols.size)).map fun j => l[j / cols.size * v + cols[j % cols.size]!]!⟩
+    let same := (List.range n).filter fun r => Decode.argmax ⟨l.data.extract (r * v) ((r + 1) * v)⟩ == argmax[r]!
+    let far := apart got want
+    ok := ok && far ≤ tol && (t != .f32 || same.length == n)
+    IO.println s!"OLMoE on the {show' D} in {name t}, {n} tokens in {parts.length} pieces, against PyTorch in float64: logits {sci far} (relative), the same likeliest token {same.length} times"
+  IO.println (if ok then "agrees" else "FAIL")
+  return ok
+
+/-- `Model.write`, but waiting for each layer's attention, and with it for what its router sees. -/
+def writeLayers {D : Dev} {t : DType} {c : Config} {room : Nat} (M : LMProofMlx.Model D t c) (count : Nat)
+    (l : Arr D t [1, c.base.vocab]) (p : Past D t c room) : IO (Array Nat) := do
+  let mut p := p
+  let mut l := l
+  let mut out := #[]
+  for _ in [0:count] do
+    let token := Arr.argmax (s := [1]) l
+    out := out ++ (← token.nats)
+    let some h := (if h : p.len + 1 ≤ room then some (PLift.up h) else none) | throw (.userError "no room")
+    let mut x := M.embed.rows token
+    let mut kv := Array.emptyWithCapacity p.kv.size
+    for (B, A) in M.blocks.zip p.kv do
+      let (y, A) := attend M.fits B p.len 1 h.down x A
+      y.eval
+      x := mixture M.fits B 1 y
+      kv := kv.push A
+    p := { len := p.len + 1, kv }
+    l := M.logits x
+  return out
+
+inductive Wait where
+  | none | token | layer
+
+def time (t : DType) (prompt count : Nat) (how : Wait) : IO Unit := do
+  let D ← best
+  let ⟨_, M⟩ ← Model.open D t folder
+  let ids := (nats ((← fixture "olmoe") "ids")).extract 0 prompt
+  resetPeak
+  let t0 ← IO.monoMsNow
+  let (l, p) ← M.prefill (prompt + count) (pieces 128 ids)
+  l.eval
+  let t1 ← IO.monoMsNow
+  let text ← match how with
+    | .layer => writeLayers M count l p
+    | .token => M.write count l p (ahead := false)
+    | .none => M.write count l p
+  let t2 ← IO.monoMsNow
+  let tenths := fun (x : Float) => let n := (x * 10).round.toUInt64.toNat; s!"{n / 10}.{n % 10}"
+  let rate := tenths (count.toFloat * 1000 / (t2 - t1).toFloat)
+  IO.println s!"mlxproof on the {show' D} in {name t}{match how with | .none => "" | .token => ", waiting for each token" | .layer => ", waiting in each layer"}: prompt {prompt} tokens {t1 - t0} ms; {count} tokens {t2 - t1} ms ({rate} a second), peak {tenths ((← peakMemory).toFloat / 1e9)} GB; text starts {text.extract 0 8}"
+
+def kind : String → DType
+  | "f16" => .f16 | "bf16" => .bf16 | _ => .f32
+
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | [] => return if ← smallModels then 0 else 1
+  | ["--olmoe"] => return if ← olmoe .f32 1e-5 then 0 else 1
+  | ["--olmoe", t] => return if ← olmoe (kind t) (if kind t == .f32 then 1e-5 else 5e-2) then 0 else 1
+  | "--run" :: t :: prompt :: count :: rest =>
+    let (some prompt, some count) := (prompt.toNat?, count.toNat?) | IO.eprintln "PROMPT and COUNT are numbers"; return 2
+    time (kind t) prompt count (match rest with | ["wait"] => .token | ["layers"] => .layer | _ => .none)
+    return 0
+  | _ => IO.eprintln "usage: lmproof-mlx-check [--olmoe [f32|f16] | --run f32|f16 PROMPT COUNT [wait|layers]]"; return 2

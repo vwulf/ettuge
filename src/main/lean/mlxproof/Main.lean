@@ -137,6 +137,7 @@ def round (fast : Bool) (w : Worst) : R Worst := do
   w ← near "reshape" (x.reshape [n, 1, m] (by simp)) xs w
   let r : Arr D t [n, m, 1] := x.reshape _ (by simp)
   w ← near "swap" r.swap (floatsOf (m * n) fun j => at' (j % n) (j / n)) w
+  w ← near "sum₂" (Arr.sum₂ (s := [1]) r) (floatsOf n fun i => add m (at' i)) w
   let i ← below n
   let j ← below m
   if h : i + 1 ≤ n ∧ j + 1 ≤ m then

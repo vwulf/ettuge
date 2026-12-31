@@ -54,6 +54,12 @@ instance (s t : List Nat) [h : Stretches s t] : Broadcasts s t := ⟨[], t, rfl,
 instance (priority := low) (n : Nat) (s t : List Nat) [h : Broadcasts s t] : Broadcasts s (n :: t) :=
   let ⟨l, r, e, f⟩ := h.rule; ⟨n :: l, r, by rw [e]; rfl, f⟩
 
+/-- Two shapes have the same number of entries, whatever the sizes are. -/
+macro "same_numel" : tactic => `(tactic| first
+  | rfl
+  | (simp +zetaDelta [Nat.mul_assoc]; done)
+  | (simp +zetaDelta [Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]; done))
+
 namespace Arr
 variable {D : Dev} {t : DType} {s : List Nat}
 
@@ -112,7 +118,7 @@ def relu (x : Arr D t s) : Arr D t s := max x (const 0)
 def silu (x : Arr D t s) : Arr D t s := x * x.sigmoid
 
 /-- The same numbers in the same order. -/
-def reshape (x : Arr D t s) (s' : List Nat) (_h : numel s = numel s' := by simp [Nat.mul_assoc]) : Arr D t s' :=
+def reshape (x : Arr D t s) (s' : List Nat) (_h : numel s = numel s' := by same_numel) : Arr D t s' :=
   ⟨x.raw.reshape D t s'⟩
 
 def transpose {n m : Nat} (x : Arr D t [n, m]) : Arr D t [m, n] := shaped (x.raw.transpose D [1, 0] t)
@@ -146,6 +152,8 @@ def softmax {n : Nat} (x : Arr D t (s ++ [n])) : Arr D t (s ++ [n]) := shaped (x
 /-- Over the first axis. -/
 def sum {n : Nat} (x : Arr D t (n :: s)) : Arr D t s := shaped (x.raw.reduce D .sum 0 t)
 def mean {n : Nat} (x : Arr D t (n :: s)) : Arr D t s := shaped (x.raw.reduce D .mean 0 t)
+/-- Over the second axis. -/
+def sum₂ {k n : Nat} (x : Arr D t (k :: n :: s)) : Arr D t (k :: s) := shaped (x.raw.reduce D .sum 1 t)
 /-- Over the last axis. -/
 def sumLast {n : Nat} (x : Arr D t (s ++ [n])) : Arr D t s := shaped (x.raw.reduce D .sum s.length t)
 /-- Where the largest number of each row is. -/
