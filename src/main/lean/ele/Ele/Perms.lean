@@ -2,6 +2,7 @@ import Ele.Files
 import Ele.RandomAccess
 import Ele.Dataset
 import Ele.Http
+import Ele.Service
 import Ele.Env
 import Ele.Var
 import Ele.Emit
@@ -15,7 +16,8 @@ import Ele.Live
 
 A row such as `[Http, Files, Clock]` already says what a program can ask for.
 `Perms` is that, cut down to what a container can enforce: the network, the
-program's own files, and the datasets it reads, each by its name.
+program's own files, the datasets it reads and the services it speaks to, each
+by its name.
 
 - `Needs e` says what an effect needs outside the program: for the effect as
   a whole (`perms`), for each operation (`opPerms`), and that the first
@@ -59,45 +61,52 @@ structure Perms where
   files : Access := .none
   /-- The datasets it may read (`Ele.Dataset`). -/
   data  : List String := []
+  /-- The services it may speak to (`Ele.Service`). With `net` it may speak to anyone. -/
+  reach : List String := []
   deriving DecidableEq, Repr, Inhabited
 
 namespace Perms
 
 /-- `p ≤ q`: `q` allows all that `p` does. -/
-instance : LE Perms := ⟨fun p q => (p.net = true → q.net = true) ∧ p.files ≤ q.files ∧ ∀ d ∈ p.data, d ∈ q.data⟩
+instance : LE Perms := ⟨fun p q => (p.net = true → q.net = true) ∧ p.files ≤ q.files ∧ (∀ d ∈ p.data, d ∈ q.data) ∧ ∀ s ∈ p.reach, s ∈ q.reach⟩
 instance (p q : Perms) : Decidable (p ≤ q) :=
-  inferInstanceAs (Decidable ((p.net = true → q.net = true) ∧ p.files ≤ q.files ∧ ∀ d ∈ p.data, d ∈ q.data))
+  inferInstanceAs (Decidable ((p.net = true → q.net = true) ∧ p.files ≤ q.files ∧ (∀ d ∈ p.data, d ∈ q.data) ∧ ∀ s ∈ p.reach, s ∈ q.reach))
+
+/-- The names in either. -/
+def names (p q : List String) : List String := p ++ q.filter fun d => !p.contains d
 
 /-- Both together. -/
 def both (p q : Perms) : Perms where
   net := p.net || q.net
   files := p.files.max q.files
-  data := p.data ++ q.data.filter fun d => !p.data.contains d
+  data := names p.data q.data
+  reach := names p.reach q.reach
 
-theorem mem_both (p q : Perms) (d : String) : d ∈ (p.both q).data ↔ d ∈ p.data ∨ d ∈ q.data := by
-  simp only [both, List.mem_append, List.mem_filter, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not]
-  by_cases h : d ∈ p.data <;> simp [h]
+theorem mem_names (p q : List String) (d : String) : d ∈ names p q ↔ d ∈ p ∨ d ∈ q := by
+  simp only [names, List.mem_append, List.mem_filter, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not]
+  by_cases h : d ∈ p <;> simp [h]
 
-theorem le_refl (p : Perms) : p ≤ p := ⟨id, Nat.le_refl _, fun _ => id⟩
+theorem le_refl (p : Perms) : p ≤ p := ⟨id, Nat.le_refl _, fun _ => id, fun _ => id⟩
 
 theorem le_trans {p q r : Perms} (h : p ≤ q) (h' : q ≤ r) : p ≤ r :=
-  ⟨h'.1 ∘ h.1, Nat.le_trans h.2.1 h'.2.1, fun d hd => h'.2.2 d (h.2.2 d hd)⟩
+  ⟨h'.1 ∘ h.1, Nat.le_trans h.2.1 h'.2.1, fun d hd => h'.2.2.1 d (h.2.2.1 d hd), fun s hs => h'.2.2.2 s (h.2.2.2 s hs)⟩
 
-theorem none_le (p : Perms) : ({} : Perms) ≤ p := ⟨nofun, Nat.zero_le _, nofun⟩
+theorem none_le (p : Perms) : ({} : Perms) ≤ p := ⟨nofun, Nat.zero_le _, nofun, nofun⟩
 
 theorem le_both_left (p q : Perms) : p ≤ p.both q := by
-  refine ⟨fun h => by simp [both, h], ?_, fun d hd => (mem_both p q d).2 (.inl hd)⟩
+  refine ⟨fun h => by simp [both, h], ?_, fun d hd => (mem_names _ _ d).2 (.inl hd), fun d hd => (mem_names _ _ d).2 (.inl hd)⟩
   show p.files ≤ p.files.max q.files
   cases p.files <;> cases q.files <;> decide
 
 theorem le_both_right (p q : Perms) : q ≤ p.both q := by
-  refine ⟨fun h => by simp [both, h], ?_, fun d hd => (mem_both p q d).2 (.inr hd)⟩
+  refine ⟨fun h => by simp [both, h], ?_, fun d hd => (mem_names _ _ d).2 (.inr hd), fun d hd => (mem_names _ _ d).2 (.inr hd)⟩
   show q.files ≤ p.files.max q.files
   cases p.files <;> cases q.files <;> decide
 
 /-- `both` allows no more than it must. -/
 theorem both_le {p q r : Perms} (h : p ≤ r) (h' : q ≤ r) : p.both q ≤ r := by
-  refine ⟨fun hn => ?_, ?_, fun d hd => ((mem_both p q d).1 hd).elim (h.2.2 d) (h'.2.2 d)⟩
+  refine ⟨fun hn => ?_, ?_, fun d hd => ((mem_names _ _ d).1 hd).elim (h.2.2.1 d) (h'.2.2.1 d),
+    fun d hd => ((mem_names _ _ d).1 hd).elim (h.2.2.2 d) (h'.2.2.2 d)⟩
   · simp only [both, Bool.or_eq_true] at hn
     exact hn.elim h.1 h'.1
   · simp only [both, Access.max]
@@ -192,6 +201,10 @@ instance : Needs RandomAccess where
 instance {name : String} : Needs (Dataset name) :=
   ⟨{ data := [name] }, fun _ => { data := [name] }, fun _ => Perms.le_refl _⟩
 
+/-- Speaking to a service needs that one, and not the network. -/
+instance {name : String} : Needs (Service name) :=
+  ⟨{ reach := [name] }, fun _ => { reach := [name] }, fun _ => Perms.le_refl _⟩
+
 /-- A scope's finalizers are programs in a row of their own. -/
 instance {fs : List Sig} [r : RowNeeds fs] : Needs (Scope fs) :=
   ⟨r.perms, fun _ => r.perms, fun _ => Perms.le_refl _⟩
@@ -231,7 +244,14 @@ theorem Pending.uses_named {es : List Sig} [r : RowNeeds es] {α : Type} (x : Pe
     (h : d ∉ r.perms.data) : x.Uses fun u => d ∉ (r.opPerms u).data := by
   induction x with
   | pure a => exact .pure
-  | suspend u k ih => exact .suspend (fun hd => h ((r.within u).2.2 d hd)) ih
+  | suspend u k ih => exact .suspend (fun hd => h ((r.within u).2.2.1 d hd)) ih
+
+/-- **Nor does it speak to a service that its row does not name.** -/
+theorem Pending.uses_reach {es : List Sig} [r : RowNeeds es] {α : Type} (x : Pending es α) (s : String)
+    (h : s ∉ r.perms.reach) : x.Uses fun u => s ∉ (r.opPerms u).reach := by
+  induction x with
+  | pure a => exact .pure
+  | suspend u k ih => exact .suspend (fun hs => h ((r.within u).2.2.2 s hs)) ih
 
 /-- What a row needs, as a function of the row. -/
 abbrev permsOf (es : List Sig) [r : RowNeeds es] : Perms := r.perms
@@ -242,5 +262,6 @@ abbrev permsOf (es : List Sig) [r : RowNeeds es] : Perms := r.perms
 #guard permsOf [RandomAccess, Clock] == { files := .write }
 #guard permsOf [Scope [Http], Files] == { net := true, files := .write }
 #guard permsOf [Dataset "wiki", Clock, Dataset "news", Dataset "wiki"] == { data := ["wiki", "news"] }
+#guard permsOf [Service "model", Dataset "wiki", Service "model"] == { data := ["wiki"], reach := ["model"] }
 
 end Ele

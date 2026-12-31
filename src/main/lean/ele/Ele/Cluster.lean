@@ -1,4 +1,5 @@
 import Ele.Keep
+import Ele.Gate
 import Ele.Live
 import Ele.Places
 import Ele.Sandbox
@@ -52,6 +53,22 @@ Kubernetes makes this less simple than it sounds. What we saw on a local cluster
 None of the three is an error to Kubernetes. The program looks for all of them as it starts, and goes
 no further (`Dataset.check`).
 
+## Services
+
+A `Service` in the row is a Kubernetes Service that the cluster has already. A pod with
+some and without `Http` runs `gate` first, in the place of `cut`. It gives the pod a packet
+filter that lets it send to the addresses and ports of those services and drops everything
+else, also what comes in from elsewhere (`Ele.Gate`). `gated` proves that the pod has it,
+with the ways of its services and no others.
+
+- The address is looked up when the program is deployed, and given to it. A pod that could ask
+  the cluster's name server could tell the world things in the names that it asks for.
+- So a Service that is made anew, with another address, is reached only after deploying again.
+  Until then its old address could come to belong to another Service.
+- The rules are set by `nft`, from the cluster's own node, in an image with nothing else.
+  A kernel that does not take them stops the pod.
+- A Service stands for whatever pods it selects. Two of them may lead to the same one.
+
 ## Which cluster
 
 Outside the cluster every command names the context `kind-<name>`, `<name>`
@@ -67,6 +84,15 @@ open Keep (Want Pod Phase Fleet FleetOp)
 
 /-! ## Apps -/
 
+/-- A service of the cluster, found. -/
+structure Reached where
+  name    : String
+  address : String
+  port    : Nat
+  deriving Repr, BEq, ToJson, FromJson
+
+def Reached.way (r : Reached) : Gate.Way := { address := r.address, port := r.port }
+
 /-- A sealed program that should be running. -/
 structure App where
   name     : String
@@ -76,6 +102,8 @@ structure App where
   net      : Bool := false
   /-- The datasets of its row, and where they are. -/
   data     : List Shared := []
+  /-- The services of its row, and where they are. -/
+  reach    : List Reached := []
   replicas : Nat := 1
   surge    : Nat := 1
   /-- For how many seconds a pod has to have been up before it counts as
@@ -93,7 +121,8 @@ def hex (n : UInt64) : String := String.ofList ((List.range 16).reverse.map fun 
 /-- Two apps with the same revision run the same thing. How many run is not
 part of it, so a change of that starts nothing anew. -/
 def App.rev (a : App) : String :=
-  hex (fnv (Json.arr (#[.str a.image, toJson a.args, .bool a.net] ++ if a.data.isEmpty then #[] else #[toJson a.data])).compress)
+  hex (fnv (Json.arr (#[.str a.image, toJson a.args, .bool a.net] ++ (if a.data.isEmpty then #[] else #[toJson a.data]) ++
+    if a.reach.isEmpty then #[] else #[.str "reach", toJson a.reach])).compress)
 
 def App.want (a : App) : Want := { rev := a.rev, replicas := a.replicas, surge := a.surge }
 
@@ -125,13 +154,8 @@ def insideVar : String := "ELE_SEALED"
 /-- Tells a program which folder each of its datasets should be, for `Dataset.check`. -/
 def foldersVar : String := "ELE_FOLDERS"
 
-def foldersJson (data : List Shared) : String := (toJson (data.map fun d => [d.name, d.folder])).compress
-
-def readFolders (text : String) : Except String (List (String × String)) := do
-  let l : List (List String) ← Lean.fromJson? (← Json.parse text)
-  l.mapM fun | [n, f] => .ok (n, f) | _ => .error "not a name and a folder"
-
-#guard (readFolders (foldersJson [{ name := "a", claim := "c", folder := "x y" }, { name := "b", claim := "c" }])).toOption == some [("a", "x y"), ("b", "")]
+def foldersJson (data : List Shared) : String := Service.pairsJson (data.map fun d => (d.name, d.folder))
+def servicesJson (reach : List Reached) : String := Service.pairsJson (reach.map fun r => (r.name, s!"{r.address}:{r.port}"))
 
 /-- The image that `cut` runs from. -/
 def cutImage : String := "busybox:1.37"
@@ -151,6 +175,18 @@ def cut : Container where
   rights := ["NET_ADMIN"]
   memoryMb := 32
 
+/-- The image that `gate` runs from: `nft` and nothing else (`Site.gateImage`). -/
+def gateImage : String := "ele-gate:1"
+
+/-- Gives its pod the filter that leaves only these ways open. As `cut`, it may change the network and nothing else. -/
+def gate (ways : List Gate.Way) : Container where
+  name := "gate"
+  image := gateImage
+  args := [Gate.text ways]
+  user := 0
+  rights := ["NET_ADMIN"]
+  memoryMb := 32
+
 /-- The containers of a pod: `first` run to their end, one after the other, and
 `main` starts only if they all succeeded. -/
 structure Spec where
@@ -158,12 +194,17 @@ structure Spec where
   main  : Container
 
 def App.spec (a : App) : Spec where
-  first := if a.net then [] else [cut]
+  first := if a.net then [] else if a.reach.isEmpty then [cut] else [gate (a.reach.map Reached.way)]
   main := { name := "main", image := a.image, args := a.args, data := a.data
-            env := (insideVar, "1") :: if a.data.isEmpty then [] else [(foldersVar, foldersJson a.data)] }
+            env := (insideVar, "1") :: ((if a.data.isEmpty then [] else [(foldersVar, foldersJson a.data)]) ++
+              if a.reach.isEmpty then [] else [(Service.envVar, servicesJson a.reach)]) }
 
-/-- **Without the network in the row, the pod's is cut** before the program starts. -/
-theorem App.offline (a : App) (h : a.net = false) : a.spec.first = [cut] := by simp [App.spec, h]
+/-- **Without the network or a service in the row, the pod's network is cut** before the program starts. -/
+theorem App.offline (a : App) (h : a.net = false) (h' : a.reach = []) : a.spec.first = [cut] := by simp [App.spec, h, h']
+
+/-- **With services and without the network, it has a filter** with the ways to those services. -/
+theorem App.gated (a : App) (h : a.net = false) (h' : a.reach ≠ []) :
+    a.spec.first = [gate (a.reach.map Reached.way)] := by simp [App.spec, h, h']
 
 /-- **The program is an ordinary user with no rights**, so it cannot undo that. -/
 theorem App.no_rights (a : App) : a.spec.main.rights = [] ∧ a.spec.main.user = 65534 := ⟨rfl, rfl⟩
@@ -194,8 +235,10 @@ theorem App.shows_only (a : App) (m : Mount) :
 /-- What runs before it is shown none. -/
 theorem App.first_shows_none (a : App) : ∀ c ∈ a.spec.first, c.mounts = [] := by
   intro c hc
-  cases h : a.net <;> simp [App.spec, h] at hc
-  simp [hc, cut, Container.mounts]
+  simp only [App.spec] at hc
+  split at hc
+  · cases hc
+  · split at hc <;> simp only [List.mem_singleton] at hc <;> subst hc <;> rfl
 
 /-- **The pod asks for no volume but those its datasets are in.** -/
 theorem App.claims_only (a : App) : ∀ c ∈ a.spec.claims, ∃ d ∈ a.data, d.claim = c := by
@@ -452,6 +495,28 @@ def Site.load (s : Site) (image : String) : IO Unit := do
     if one.exitCode != 0 then discard <| run "docker" ["save", "-o", file, image]
     discard <| run "kind" ["load", "image-archive", file, "--name", cluster]
 
+/-- The image of `gate`, made from the node's own `nft` and the libraries it needs. -/
+def Site.makeGate (s : Site) : IO Unit := do
+  let some cluster := s.kind | throw <| IO.userError "images are made outside the cluster"
+  if (← IO.Process.output { cmd := "docker", args := #["image", "inspect", gateImage] }).exitCode == 0 then return
+  let r ← IO.Process.output { cmd := "bash", args := #["-c", "set -o pipefail
+    docker exec \"$1\" sh -c 'set -e; l=$(ldd /usr/sbin/nft); tar -chf - /usr/sbin/nft $(echo \"$l\" | grep -o \"/[^ ]*\")' |
+      docker import --change 'ENTRYPOINT [\"/usr/sbin/nft\"]' - \"$2\"", "bash", cluster ++ "-control-plane", gateImage] }
+  if r.exitCode != 0 then throw <| IO.userError s!"packing nft: {r.stderr.trimAscii}"
+
+/-- Where these services are. An address that is not a single IPv4 one is refused: `gate` could not let it through. -/
+def Site.find (s : Site) (services : List Served) : IO (List Reached) := services.mapM fun w => do
+  let not {α : Type} (why : String) : IO α := throw <| IO.userError s!"the service {w.service}, in the namespace {s.namespace_}: {why}"
+  let j ← match (← s.call ["get", "service", w.service, "-o", "json"]).bind Json.parse with
+    | .ok j => pure j
+    | .error e => not e
+  let some address := str? j ["spec", "clusterIP"] | not "has no address"
+  if (Std.Net.IPv4Addr.ofString address).isNone then not s!"has no IPv4 address of its own: {address}"
+  let ports := (((path j ["spec", "ports"]).bind Json.getArr?).toOption.getD #[]).toList
+  unless ports.any fun p => ((p.getObjVal? "port").bind Json.getNat?).toOption == some w.port &&
+      (str? p ["protocol"]).getD "TCP" == "TCP" do not s!"has no TCP port {w.port}"
+  return { name := w.name, address, port := w.port }
+
 def Site.prepare (s : Site) : IO Unit := do
   discard <| orThrow (← s.apply (object "v1" "Namespace" ("name", s.namespace_) [] []))
 
@@ -460,7 +525,10 @@ is still to be started. -/
 def Site.deploy (s : Site) (app : App) : IO Unit := do
   unless nameOk app.name do throw <| IO.userError s!"not a name for an app: {repr app.name}"
   s.load app.image
-  unless app.net do
+  if app.spec.first.any (·.image == gateImage) then
+    s.makeGate
+    s.load gateImage
+  if app.spec.first.any (·.image == cutImage) then
     if (← IO.Process.output { cmd := "docker", args := #["image", "inspect", cutImage] }).exitCode != 0 then
       discard <| run "docker" ["pull", "--quiet", cutImage]
     s.load cutImage
