@@ -220,6 +220,47 @@ come to 0.27 million, so a cache that reads each file once would have about nine
 `scripts/runs.json` has these runs as `again-4b`, `file-4b`, `found-4b`, `both-4b` and `given-4b`. Every
 answer and its verdict is in [`data/context.jsonl.gz`](data).
 
+## Training on accepted proofs
+
+[`train/`](train) lets a model practise and learn from what Lean accepts. One round, on Qwen3.5 4B:
+
+1. `ask.py` (GPU) answers the 521 held-out problems of levels 2 to 4, for the score before, and
+   1,229 practice problems: at most three from any theorem, from training modules only.
+2. `judge.sh` (another machine, in containers) says which answers are proofs.
+3. `pick.py` turns those into examples, and `learn.py` (GPU) fine-tunes a LoRA on them.
+4. `ask.py` answers the held-out problems again, and `score.py` compares.
+
+Each problem is shown in two ways: with the last 24,000 characters of its file, and with that plus
+what `find` found. So the round also tests whether practice teaches the model to use found theorems,
+which it could not do untrained. Two models are trained from the same practice: `own` learns
+only from proofs it found itself, `removed` also from the cut proofs of the problems it missed.
+
+**What is kept apart.** No example comes from a held-out module, and no practice goal is word for word
+a held-out one. `pick.py` checks the first again before it writes. The text shown is input only:
+the loss counts the proof alone. Statements from held-out modules may appear in what `find` shows.
+The 180 problems above are the first 60 a level of the 521, so scores can be set beside the tables here;
+those were made at 8 bits with llama.cpp, so the fair "before" is the one this run makes itself.
+
+**The machines.** `pod.sh` runs the GPU's side on a [Runpod](https://docs.runpod.io) pod and
+[`holes-judge.yml`](../../../../.github/workflows/holes-judge.yml) the judge's on GitHub, because Docker does not
+run in a pod. They pass files through a network volume, which `volume.sh` reaches by Runpod's S3 address.
+Every finished step stays on the volume, so a new pod goes on from there. The pod removes itself at the end,
+on an error, or after `HOURS` (5). Check in the console that it has gone.
+
+To start a run, with `RUNPOD_S3_KEY` and `RUNPOD_S3_SECRET` among the repository's secrets:
+
+```sh
+gh workflow run holes-judge.yml -f run=first -f volume=VOLUME_ID -f datacenter=EU-RO-1   # it waits for the pod
+# On the pod, as its start command:
+git clone --depth 1 https://github.com/vwulf/ettuge /root/ettuge && RUN=first /root/ettuge/src/main/lean/holes/train/pod.sh
+```
+
+**What has been tried.** All steps, on a CPU, with Qwen3.5 0.8B and a handful of problems, and the judge's side on
+answers with known verdicts. vLLM and the pod script have not run on a GPU yet, and no 4B model has been trained.
+
+The layers, learning rate and versions follow [BertilBraun/LLM-Search-Lean-Proofs](https://github.com/BertilBraun/LLM-Search-Lean-Proofs)
+([paper](https://arxiv.org/abs/2612.08936)), which trained the same model on Mathlib proofs.
+
 ## Limits
 
 - Only theorems are cut: no `mutual` blocks, and no proofs inside definitions or instances.

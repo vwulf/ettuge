@@ -1,0 +1,93 @@
+name: holes — judge a training run's answers
+
+# The other half of src/main/lean/holes/train/pod.sh. The GPU machine writes answers to its
+# network volume; this waits for them, judges them, and puts the verdicts back.
+# The proofs come from a model, so they run in containers without a network.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "The run's name, as in RUN of pod.sh"
+        required: true
+      batches:
+        description: "Files to wait for and judge, in order"
+        default: "before after-own after-removed"
+      volume:
+        description: "The id of the Runpod network volume"
+        required: true
+      datacenter:
+        description: "Where the volume is, such as EU-RO-1"
+        required: true
+  # A trial without Runpod: answers of December 30, whose verdicts are known.
+  pull_request:
+    paths:
+      - "src/main/lean/holes/train/**"
+      - ".github/workflows/holes-judge.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.run }}
+
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      CUT: ${{ github.workspace }}/cut/src/main/lean
+    defaults:
+      run:
+        working-directory: src/main/lean/holes
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The graded problems were cut from this commit, and are refused on later files.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: db271cb1737c2ae448dd3aabefa4f4fed9201bc3
+          path: cut
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/holes
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Build the judge and the packages the problems come from
+        run: |
+          lake build
+          (cd $CUT/ele && lake build Ele EleAi EleRlm EleTts EleMedia)
+          (cd $CUT/lmproof && lake build LMProof)
+          (cd $CUT/lmproof-kv && lake build LMProofKv)
+          (cd $CUT/tileproof && lake build TileProof)
+          (cd $CUT/pingala && lake build Pingala)
+          (cd $CUT/no-magic && lake build NoMagic NoMagicCompile)
+          (cd $CUT/panini && lake build Panini)
+          gunzip -c data/problems.jsonl.gz > problems.jsonl
+          docker pull -q debian:stable-slim
+
+      - name: Trial on answers with known verdicts
+        if: github.event_name == 'pull_request'
+        run: train/judge.sh trial
+
+      - name: Judge each batch as it comes
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RUN: ${{ inputs.run }}
+          BATCHES: ${{ inputs.batches }}
+          VOLUME: ${{ inputs.volume }}
+          DATACENTER: ${{ inputs.datacenter }}
+          VOLUME_KEY: ${{ secrets.RUNPOD_S3_KEY }}
+          VOLUME_SECRET: ${{ secrets.RUNPOD_S3_SECRET }}
+        # $BATCHES is several names.
+        run: train/judge.sh run $BATCHES
