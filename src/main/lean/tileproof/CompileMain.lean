@@ -7,8 +7,13 @@ import TileProof.Compile
 
 ```
 tileproof-compile DIR --triton-opt PATH --tileproof-llvm PATH --ptxas PATH --libdevice PATH
+tileproof-compile DIR --list FILE …                  # only those named in FILE
 tileproof-compile --print-pipelines --ptxas PATH     # the pipelines, one per line
 ```
+
+Each line of `FILE` is `NAME W` (as `tileproof-cuda print` writes them): the
+kernel `NAME` for `W` warps, written as `NAME@wW.…`, where `tileproof-cuda` looks
+for it.
 -/
 
 open TileProof.Compile
@@ -40,16 +45,31 @@ def main (args : List String) : IO UInt32 := do
   let o ← optionsFor tools
   let src := System.FilePath.mk dir / "ttir"
   let out := System.FilePath.mk dir / "lean-build"
-  let files := (← src.readDir).filter (·.fileName.endsWith ".ttir") |>.qsort (·.fileName < ·.fileName)
-  IO.println s!"tileproof-compile: {files.size} kernels, sm_{o.capability}, PTX {o.ptxVersion}"
+  -- Each kernel's name, the name of what it compiles to, and its warps.
+  let mut jobs : Array (String × String × Nat) := #[]
+  match argOf args "--list" with
+  | some file =>
+    for line in (← IO.FS.lines file) do
+      match line.splitOn " " with
+      | [name, w] =>
+        let some n := w.toNat? | throw <| IO.userError s!"{file}: no number of warps in '{line}'"
+        jobs := jobs.push (name, s!"{name}@w{n}", n)
+      | _ => throw <| IO.userError s!"{file}: expected 'NAME WARPS', found '{line}'"
+  | none =>
+    let files := (← src.readDir).filter (·.fileName.endsWith ".ttir")
+      |>.qsort (·.fileName < ·.fileName)
+    jobs := files.map fun e =>
+      let name := (System.FilePath.mk e.fileName).fileStem.getD e.fileName
+      (name, name, o.numWarps)
+  IO.println s!"tileproof-compile: {jobs.size} kernels, sm_{o.capability}, PTX {o.ptxVersion}"
   let mut failed := 0
-  for e in files do
+  for (name, stem, numWarps) in jobs do
     try
-      let md ← compile tools o e.path out
-      let size := (← IO.FS.readBinFile (out / s!"{md.name}.cubin")).size
-      IO.println s!"  {md.name}: shared {md.shared} B, {md.numWarps} warps, cubin {size} B"
+      let md ← compile tools { o with numWarps } (src / s!"{name}.ttir") out (some stem)
+      let size := (← IO.FS.readBinFile (out / s!"{stem}.cubin")).size
+      IO.println s!"  {stem}: shared {md.shared} B, {md.numWarps} warps, cubin {size} B"
     catch err =>
-      IO.eprintln s!"  {e.fileName}: {err}"
+      IO.eprintln s!"  {stem}: {err}"
       failed := failed + 1
   if failed > 0 then
     IO.eprintln s!"{failed} kernels failed"

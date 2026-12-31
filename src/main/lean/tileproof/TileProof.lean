@@ -25,3 +25,4 @@ import TileProof.Block
 import TileProof.Case
 import TileProof.Check
 import TileProof.Farm
+import TileProof.Bench

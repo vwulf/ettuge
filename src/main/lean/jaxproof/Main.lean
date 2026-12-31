@@ -20,7 +20,13 @@ With `DIR`, writes `DIR/block.mlir`, the printed block at `d = 4, k = 3, h = 5,
 n = 6`, in the precision the backend runs (f32 on Metal).
 
 `jaxproof-check timing` runs only the timing: the first block (its one compile
-and a run), then the 50 blocks twice, with the executable cached. -/
+and a run), then the 50 blocks twice, with the executable cached.
+
+`jaxproof-check block N [REPS] [FILE]` runs one block at the size `tileproof-cuda bench`
+times (`d = k = 64`, `h = 256`, `N` tokens): checks it against `Flat`, then
+prints the fastest of `REPS` runs (default 100) on the device alone. `Flat` takes
+minutes at 4096 tokens, so `jaxproof-check block-ref N FILE`, which needs no
+plugin, writes its output, bit for bit, for `block N REPS FILE` to read. -/
 
 open ProofFormer ProofFormer.Backend ProofFormer.TensorSuite JaxProof
 
@@ -50,9 +56,56 @@ def widthsCase (seed : Nat) : IO (Float × Float × String) := do
   return (relDiff xlaL (Dense.toList [n, d] meaning), relDiff xlaL flat.data.toList,
     s!"d={d} k={k} h={h} n={n}")
 
+/-- The larger block's weights and `n` tokens. -/
+def largeInput (n : Nat) : Block (Vec 64) (Vec 64) (Vec 256) Float × Dense Float [n, 64] :=
+  let g : Rng := ⟨42⟩
+  let (blk, g) := g.block 64 64 256
+  (blk, (g.dense [n, 64]).1)
+
+/-- `Flat`'s output for the larger block. -/
+def largeRef (n : Nat) : FloatArray :=
+  let (blk, xs) := largeInput n
+  let y : Flat [n, 64] := (BlockT.ofBlock (T := Flat) blk).run 8 (ofDense (T := Flat) (s := [n, 64]) xs)
+  ⟨y.data.toList.toArray⟩
+
+/-- One larger block: XLA's output against `Flat`'s (from `ref`, if given), and
+the fastest of `reps` runs of the compiled program, copies in and out left out. -/
+def largeBlock (n reps : Nat) (ref : Option String) : IO UInt32 := do
+  let f32 ← useF32
+  let tf32 := f32 && (← defaultPrecision)
+  -- As `tileproof-cuda bench`: 2e-3 when the products' inputs are rounded to TF32.
+  let tol : Float := if tf32 then 2e-3 else if f32 then 1e-4 else 1e-11
+  let flat ← match ref with
+    | none => pure (largeRef n)
+    | some file =>
+      let xs ← (← IO.FS.lines file).mapM fun l => match l.toNat? with
+        | some b => pure (Float.ofBits b.toUInt64)
+        | none => throw (IO.userError s!"{file}: not a float's bits: {l}")
+      pure ⟨xs⟩
+  if flat.size != n * 64 then throw (IO.userError s!"the reference has {flat.size} entries, not {n * 64}")
+  let (blk, xs) := largeInput n
+  let prog := (BlockT.ofBlock (T := Hlo Float) blk).run 8 (ofDense (T := Hlo Float) (s := [n, 64]) xs)
+  let p := prog.print
+  setReps reps.toUInt32
+  let out ← runPrinted p
+  let secs ← bestSeconds
+  setReps 1
+  let off := relDiff out.toList flat.toList
+  let kind := if tf32 then "f32, XLA's default products" else if f32 then "f32" else "f64"
+  IO.println s!"one block, {n} tokens, d = k = 64, h = 256, {kind}: \
+    {(Float.round (secs * 1e6)).toUInt64} µs (fastest of {reps}); off from Flat by {sci off}"
+  if out.size != n * 64 || off.isNaN || off > tol then
+    IO.eprintln "  FAILED"
+    return 1
+  return 0
+
 def main (args : List String) : IO UInt32 := do
   let seeds := (args.head? >>= String.toNat?).getD 200
   let dir := args[1]?
+  if let ["block-ref", n, file] := args then
+    let some n := n.toNat? | throw (IO.userError "usage: jaxproof-check block-ref N FILE")
+    IO.FS.writeFile file (String.join ((largeRef n).toList.map fun x => s!"{x.toBits}\n"))
+    return 0
   -- Tolerances. In f64 (XLA's CPU client) the only differences are summation
   -- order. In f32 (Metal) every argument is rounded and every operation is f32,
   -- against references in f64: 1e-5 relative on the forward checks (about 80
@@ -70,6 +123,9 @@ def main (args : List String) : IO UInt32 := do
     for i in [1:3] do
       IO.println s!"timing {i}, 50 blocks: Flat {← timeBlock Flat 50} ms, XLA {← timeBlock Xla 50} ms"
     return 0
+  if args.head? == some "block" then
+    let some n := args[1]? >>= String.toNat? | throw (IO.userError "usage: jaxproof-check block N [REPS] [FILE]")
+    return ← largeBlock n ((args[2]? >>= String.toNat?).getD 100) args[3]?
   let mut ok := true
 
   -- 1. The backend suite.

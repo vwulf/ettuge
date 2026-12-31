@@ -60,6 +60,20 @@ lean_exe «tileproof-metal» where
     let shim := (__dir__ / ".lake" / "metal").toString
     #[s!"-L{shim}", "-ltileproofmetal", s!"-Wl,-rpath,{shim}", "-Wl,-u,_lean_mk_io_user_error"]
 
+/-- The FFI to the CUDA shim (`TileProofCuda.Run`). Not a default target: run
+`scripts/build-cuda-shim.sh` first. -/
+lean_lib TileProofCuda where
+  globs := #[.andSubmodules `TileProofCuda]
+
+/-- The compiled Triton kernels launched on an NVIDIA GPU from Lean: every suite
+against the interpreter, then timings against kernels written by hand. Linux
+only. The CUDA driver is loaded when it runs, so it builds without one. -/
+lean_exe «tileproof-cuda» where
+  root := `CudaMain
+  moreLinkArgs :=
+    let shim := (__dir__ / ".lake" / "cuda").toString
+    #[s!"-L{shim}", "-ltileproofcuda", s!"-Wl,-rpath,{shim}", "-Wl,--allow-shlib-undefined"]
+
 /-- The commands of the stack's ledger (`../ledger`). -/
 lean_lib Ledger where
   srcDir := ".." / "ledger"

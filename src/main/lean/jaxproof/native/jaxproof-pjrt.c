@@ -1,5 +1,5 @@
 // jaxproof's PJRT shim: compile a StableHLO module and run it on a PJRT
-// plugin's client (XLA's CPU client, or Apple's Metal plugin), through the PJRT
+// plugin's client (XLA's CPU or CUDA client, or Apple's Metal plugin), through the PJRT
 // C API, for Lean's FFI (`JaxProof.Xla`).
 //
 // The plugin (`xla_cpu_pjrt.so`, `pjrt_plugin_metal_14.dylib`) is loaded with dlopen the first time it is
@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <lean/lean.h>
 
@@ -156,6 +157,27 @@ static int compile(const char *code, size_t len, PJRT_LoadedExecutable **exe, si
   return 0;
 }
 
+// How many times to run a program, and the fastest of the last program's runs.
+static uint32_t reps = 1;
+static double best_seconds = 0;
+
+static double now(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
+}
+
+LEAN_EXPORT lean_obj_res jp_set_reps(uint32_t n, lean_obj_arg world) {
+  (void)world;
+  reps = n ? n : 1;
+  return lean_io_result_mk_ok(lean_box(0));
+}
+
+LEAN_EXPORT lean_obj_res jp_best_seconds(lean_obj_arg world) {
+  (void)world;
+  return lean_io_result_mk_ok(lean_box_float(best_seconds));
+}
+
 // jp_run (plugin code : @& String) (args : @& Array FloatArray)
 //        (dims : @& Array (Array UInt64)) (f32 : UInt8) : IO (Array FloatArray)
 LEAN_EXPORT lean_obj_res jp_run(b_lean_obj_arg plugin, b_lean_obj_arg code, b_lean_obj_arg args,
@@ -227,8 +249,18 @@ LEAN_EXPORT lean_obj_res jp_run(b_lean_obj_arg plugin, b_lean_obj_arg code, b_le
         .executable = exe, .options = &eo, .argument_lists = arg_lists,
         .num_devices = 1, .num_args = nargs, .output_lists = out_lists,
         .device_complete_events = done};
-    bad = failed(api->PJRT_LoadedExecutable_Execute(&ex), "running");
-    if (!bad) bad = await_event(done[0], "running");
+    for (uint32_t r = 0; r < reps && !bad; r++) {
+      for (size_t i = 0; i < nout; i++) {  // the last run's results
+        destroy_buffer(out[i]);
+        out[i] = NULL;
+      }
+      done[0] = NULL;
+      double start = now();
+      bad = failed(api->PJRT_LoadedExecutable_Execute(&ex), "running");
+      if (!bad) bad = await_event(done[0], "running");
+      double took = now() - start;
+      if (r == 0 || took < best_seconds) best_seconds = took;
+    }
   }
 
   if (!bad) {

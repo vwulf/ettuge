@@ -371,6 +371,64 @@ LLVM built from source (`LLVM_PREFIX`, commit `b010a18d`, NVPTX and AMDGPU
 targets, lld, since `triton-opt` registers the AMD passes too) it takes about
 three hours on 4 cores.
 
+`tileproof-compile DIR --list FILE …` compiles only the kernels `FILE` names,
+each for the number of warps beside it, which is how `tileproof-cuda` (next)
+asks for its kernels.
+
+## On an NVIDIA GPU, from Lean
+
+Not run on one yet. Everything below is written and rehearsed with no GPU, so
+that a rented one spends its time on runs.
+
+`tileproof-cuda` (`CudaMain.lean`) launches the compiled kernels from Lean with
+no Python, through a small C shim (`native/tileproof-cuda.c`) over NVIDIA's
+driver, which it loads when it runs. It needs no CUDA toolkit. The cubins are
+for `sm_80`, so the GPU is an A100; another `sm_8x` runs them too, an H100
+(`sm_90`) does not.
+
+```
+scripts/build-cuda-shim.sh && lake build tileproof-cuda
+.lake/build/bin/tileproof-cuda print out/cuda      # no GPU: the kernels to compile
+python scripts/cuda-cubins.py out/cuda             # no GPU: ours and the hand-written ones
+.lake/build/bin/tileproof-cuda check out/cuda      # every suite, f64 and f32, against the interpreter
+.lake/build/bin/tileproof-cuda bench out/cuda      # timed against Triton written by hand
+```
+
+`scripts/gpu-session.sh OUT` does all of it on an empty machine, then
+[jaxproof](../jaxproof)'s checks and the same block through XLA.
+`MOCK=1 scripts/gpu-session.sh OUT` rehearses it with no GPU.
+
+**What is compared.** `scripts/cuda_hand.py` has the seven timed kernels as one
+would write them in Triton Python, with and without edge masks. Both sides go
+through the same compiler, the same launcher, and the same choice of block sizes
+and warps, and each is reported at its fastest. The time is the GPU's own, from
+events around the launches. Every timed output is checked. The gate proposed for T7
+is 1.2 times the hand-written kernel with masks.
+
+**What made it unfair before.** Comparing the PTX showed two things that Triton's
+Python front end does and our printed IR did not, and `TTIR.Variant` now has both:
+
+- *Alignment.* Triton's launcher notices that pointers and sizes are multiples of
+  16 and compiles a version that uses wide loads. Ours used narrow ones. The
+  `aligned` variant makes the same promise, and the launcher refuses sizes that
+  break it.
+- *TF32.* `tl.dot` on `f32` rounds its inputs to 10 bits of mantissa by default,
+  to use the A100's matrix hardware. Ours were exact and used scalar
+  multiply-adds. Both sides are now timed both ways, against tolerances to match
+  (`1e-4` exact, `2e-3` TF32).
+
+**`f32`.** The same kernel with its types and constants narrowed
+(`Kernel.ttirAs`). `gelu` and `softplus` build 0/1 masks with a scalar of
+`1e300`, which in `f32` is infinity and gave `NaN`; the launcher now keeps a
+finite scalar finite. `ttir-check.py out 1e-5 --f32 out/cuda` replays every case
+on the `f32` IR.
+
+**With no GPU.** `native/mock-cuda.c` stands in for the driver
+(`TILEPROOF_CUDA=.lake/cuda/libmockcuda.so`). It checks that each kernel is in
+its cubin and takes the parameters it is given, then computes the seven timed
+kernels as plain C loops, so it tests the launcher, the arguments and the
+comparison. It does not run the cubins, and its times mean nothing.
+
 ## Metal, from the same IR (T8)
 
 Triton has no Metal backend, so tileproof prints Metal Shading Language itself:
@@ -512,10 +570,9 @@ accumulator in registers); nothing in CI compiles or runs the MSL.
 
 ## Not yet
 
-- **Speed.** Compiling ahead of time, loading the kernels as a torch custom op
-  and coming within a stated factor of a hand-written Triton kernel needs an
-  NVIDIA GPU. `tl.dot` on `float64` needs sm80 or newer; a `float32` path would
-  also need the TF32 setting pinned.
+- **Speed.** The launcher, the hand-written kernels and the session script are
+  ready ([above](#on-an-nvidia-gpu-from-lean)); no kernel has run on an NVIDIA
+  GPU. Loading the kernels as a torch custom op is not started.
 - **Index widths.** Addresses are computed in Triton's default `int32`, so
   matrices are limited to 2³¹ entries.
 - **Proofs about values.** The theorems are about memory (in bounds, covered
@@ -525,8 +582,6 @@ accumulator in registers); nothing in CI compiles or runs the MSL.
   algorithm. Nothing yet connects a `Float` result to a real-number
   specification with a rounding bound, and the farm's kernels have no
   whole-output theorems; that is what the farm's checks measure.
-- **Launching the cubins.** A CUDA driver shim (`cuModuleLoadData`,
-  `cuLaunchKernel`) to run them from Lean needs an NVIDIA GPU to test.
 - **Faster Metal still.** The fast printer's block sizes and thread counts are
   tuned by hand in the timings; an autotuner over both, choosing per kernel
   and shape as Triton's does, is next. Half-precision tiles

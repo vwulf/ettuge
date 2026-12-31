@@ -69,5 +69,13 @@ jobs:
       - name: Check the f32 path (what Metal runs) on XLA's CPU client
         run: JAXPROOF_DTYPE=f32 .lake/build/bin/jaxproof-check 100
 
+      # What a GPU session times (../tileproof/scripts/gpu-session.sh), small, against a stored reference.
+      - name: The larger block, in f64, f32 and f32 at XLA's default precision
+        run: |
+          .lake/build/bin/jaxproof-check block-ref 256 out/block-ref
+          .lake/build/bin/jaxproof-check block 256 20 out/block-ref
+          JAXPROOF_DTYPE=f32 .lake/build/bin/jaxproof-check block 256 20 out/block-ref
+          JAXPROOF_DTYPE=f32 JAXPROOF_TF32=1 .lake/build/bin/jaxproof-check block 256 20 out/block-ref
+
       - name: The printed block
         run: cat out/block.mlir

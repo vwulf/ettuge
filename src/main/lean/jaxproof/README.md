@@ -159,9 +159,18 @@ and read back, takes about 4 ms on XLA (2 ms of it printing) against 4–5 ms on
 
 ## Not yet
 
-- **Other PJRT plugins.** The same shim and printer should drive any PJRT
-  plugin: CUDA (`jax-cuda12-pjrt` ships one), TPU (`libtpu`). Only the CPU
-  plugin (Linux) and Apple's Metal plugin (macOS, below) are checked.
+- **An NVIDIA GPU.** Ready, not run: `scripts/fetch-pjrt.sh cuda` also fetches
+  the plugin JAX uses (`jax-cuda12-pjrt` 0.12.2) and the NVIDIA libraries it
+  loads (4.5 GB unpacked), and writes `.lake/pjrt/cuda/env.sh` to source before
+  `jaxproof-check`. With no GPU it loads, and stops at `No visible GPU devices`.
+  It has f64; `JAXPROOF_DTYPE=f32` runs the f32 path. In f32, XLA would round a
+  product's inputs to TF32 on such a GPU, so the program asks for `HIGHEST`
+  precision unless `JAXPROOF_TF32=1`. `jaxproof-check block 4096` times the block
+  that [tileproof](../tileproof)'s kernels are timed on, and
+  `../tileproof/scripts/gpu-session.sh` runs both.
+- **Other PJRT plugins.** The same shim and printer should drive a TPU's
+  (`libtpu`). Only the CPU plugin (Linux) and Apple's Metal plugin (macOS,
+  above) have run.
 - **Proved gradients.** The tape itself is checked against finite
   differences, not proved, and so are these programs; a proof that
   `lossAndGrad`'s gradients are the derivative would need Mathlib.
