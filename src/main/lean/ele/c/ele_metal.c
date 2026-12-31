@@ -202,6 +202,10 @@ LEAN_EXPORT lean_obj_res ele_metal_room(b_lean_obj_arg o) {
   return lean_io_result_mk_ok(lean_box_uint64(CALL0(uint64_t, DEVICE(o)->device, "recommendedMaxWorkingSetSize")));
 }
 
+LEAN_EXPORT lean_obj_res ele_metal_longest(b_lean_obj_arg o) {
+  return lean_io_result_mk_ok(lean_box_uint64(CALL0(unsigned long, DEVICE(o)->device, "maxBufferLength")));
+}
+
 /* ---- Buffers ---- */
 
 static id new_buffer(ele_metal *d, size_t n, uint8_t **bytes) {
@@ -281,6 +285,29 @@ LEAN_EXPORT lean_obj_res ele_metal_take(b_lean_obj_arg o) {
   pthread_mutex_unlock(&s->lock);
   if (i == 0) { free(r); return no_room(step * s->per); }
   return lean_io_result_mk_ok(lean_alloc_external(buffer_class, r));
+}
+
+/* All of the large buffer that has places i * per to (i + 1) * per - 1. */
+LEAN_EXPORT lean_obj_res ele_metal_whole(b_lean_obj_arg o, uint64_t i) {
+  ele_metal_slots *s = SLOTS(o);
+  ele_metal_buffer *r = calloc(1, sizeof *r);
+  if (!r) return fail("out of memory");
+  pthread_mutex_lock(&s->lock);
+  if (i < s->nslabs) {
+    r->buffer = retain(s->slabs[i].buffer);
+    r->bytes = s->slabs[i].bytes;
+    r->size = (s->size + 255) / 256 * 256 * s->per;
+  }
+  pthread_mutex_unlock(&s->lock);
+  if (!r->buffer) { free(r); return lean_io_result_mk_ok(lean_box(0)); }
+  lean_object *some = lean_alloc_ctor(1, 1, 0);
+  lean_ctor_set(some, 0, lean_alloc_external(buffer_class, r));
+  return lean_io_result_mk_ok(some);
+}
+
+LEAN_EXPORT uint64_t ele_metal_place_of(b_lean_obj_arg b) {
+  ele_metal_buffer *x = BUFFER(b);
+  return x->slots ? x->place.slab * x->slots->per + x->place.slot : 0;
 }
 
 LEAN_EXPORT uint64_t ele_metal_size(b_lean_obj_arg b) { return BUFFER(b)->size; }

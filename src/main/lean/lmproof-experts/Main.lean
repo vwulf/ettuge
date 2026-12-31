@@ -32,7 +32,8 @@ lfu or fifo) on the first `PROMPT` recorded tokens, in pieces of 128, writes `CO
 says what was read. The drive is read past the system's cache.
 
 On a Mac, `--gpu` compares the GPU with the CPU, for products and for small models, with several
-memories, and `--gpu-olmoe` compares MLX's OLMoE on it with PyTorch. `--gpu-run` is `--run` on the GPU.
+memories, and `--gpu-olmoe` compares MLX's OLMoE on it with PyTorch. `--gpu-run` is `--run` on the GPU, where
+`REACH` is how many layers it may run at once without asking.
 -/
 
 open LMProof LMProof.Check LMProofExperts
@@ -477,9 +478,9 @@ def logitsD {X : Type} (D : Device IO X) (S : Source IO X) (cap : Nat) (keep : C
 def checkGpuModel (dir : System.FilePath) (ids : Array Nat) : IO (Float × Nat × Bool) := do
   let M ← Model.open dir
   let c := M.config
-  let g ← Gpu.Gpu.open c.base
-  let D ← g.device c M.weights 64
   let all := c.base.nLayers * c.experts
+  let g ← Gpu.Gpu.open c (all / 2)
+  let D ← g.device c M.weights 64
   let want := allLogits c M.weights (← M.load) 5 ids
   let mut first := none
   let mut ok := true
@@ -487,7 +488,8 @@ def checkGpuModel (dir : System.FilePath) (ids : Array Nat) : IO (Float × Nat �
   let mut far := 0.0
   for n in [5, 1, 17] do
     let mut same := none
-    for (cap, plan) in [(all, ({} : Plan)), (0, {}), (3, { window := 3 }), (all / 2, { window := 2, guess := 2 }), (all, { guess := 4 })] do
+    for (cap, plan) in [(all, ({} : Plan)), (0, {}), (3, { window := 3 }), (all / 2, { window := 2, guess := 2 }), (all, { guess := 4 }),
+        (all, { reach := 9 }), (0, { reach := 9 }), (3, { window := 3, reach := 1 }), (all / 2, { window := 2, reach := 2 })] do
       let (S, _) ← M.sourceFor plan.inflight (g.expert c)
       let (l, P) ← logitsD D S cap .lru plan c n ids {}
       let (t, P') ← D.generateM c S cap .lru plan (pieces 7 ids) 8 P
@@ -505,7 +507,7 @@ def gpu : IO UInt32 := do
     IO.println s!"{what}: {ok}"
     return if ok then 0 else 1
   let (mc, _) := BackendCheck.tinyMoe 4 4 2 0
-  let g ← Gpu.Gpu.open mc.base
+  let g ← Gpu.Gpu.open { base := mc.base, experts := mc.experts, topK := mc.topK }
   IO.println s!"{← g.dev.name}, room for {gb (← g.dev.room).toNat}"
   let w ← checkProducts g
   failures := failures + (← say s!"Products with 4 and 8 bits, scales in float16, bfloat16 and float32: at most {sci w} from the CPU's (relative)" (w < 2e-6))
@@ -532,14 +534,15 @@ def gpuOlmoe (name : String) : IO UInt32 := do
   let c := M.config
   let n := (fx "lse").size
   let ids := (nats (fx "ids")).extract 0 n
-  let g ← Gpu.Gpu.open c.base
+  let g ← Gpu.Gpu.open c 300
   let D ← g.device c M.weights n
   let (S, _) ← M.sourceFor 4 (g.expert c)
-  let step := logitsD D S 256 .lru { window := 4 } c
-  let (all, _) ← step n ids {}
-  let (one, _) ← step 1 ids {}
-  let mut ok := true
-  for (out, how) in [(all, "at once"), (one, "token by token")] do
+  let step := fun plan => logitsD D S 256 .lru plan c
+  let (all, _) ← step { window := 4 } n ids {}
+  let (one, _) ← step { window := 4 } 1 ids {}
+  let (swept, _) ← step { window := 4, reach := 16 } 1 ids {}
+  let mut ok := sameArr (Moe.ofRows one) (Moe.ofRows swept)
+  for (out, how) in [(all, "at once"), (one, "token by token"), (swept, "token by token, many layers at a time")] do
     let (worst, lse, top) := compare fx out
     IO.println s!"{name} on {← g.dev.name}, {n} tokens {how}, against PyTorch in float64: logits {sci worst} (relative), log-sum-exp {sci lse}, same likeliest tokens: {top}"
     ok := ok && worst < 1e-4 && lse < 1e-3 && top
@@ -553,7 +556,7 @@ def gpuRun (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Gpu.Expert) (p
   let c := M.config
   let one := ((M.homes[0]? >>= (·[0]?)).map (·.bytes)).getD 0
   let ids := (nats (fx "ids")).extract 0 prompt
-  let g ← Gpu.Gpu.open c.base
+  let g ← Gpu.Gpu.open c (min cap (c.base.nLayers * c.experts) + c.experts)
   let D ← g.device c M.weights (prompt + count)
   let (S, reads) ← M.sourceFor plan.inflight (g.expert c)
   let t0 ← IO.monoMsNow
@@ -562,14 +565,19 @@ def gpuRun (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Gpu.Expert) (p
   let b1 ← g.dev.busy
   let r1 ← reads.get
   let (hits, misses) := (P.hits, P.misses)
-  let (text, P) ← D.writeM c S cap keep plan count l P
+  -- The first token after a prompt can take seconds, since the GPU has not had all experts at once before.
+  let first := min 10 count
+  let (text, P) ← D.writeM c S cap keep plan first l P
+  let tFirst ← IO.monoMsNow
+  let (more, P) ← D.writeM c S cap keep plan (count - first) (← D.logits 0) P
+  let text := text ++ more
   let t2 ← IO.monoMsNow
   let b2 ← g.dev.busy
   let r2 ← reads.get
   let hash := text.foldl (fun h t => LMProofKv.tagNext h t) LMProofKv.tagSeed
   let asked := (P.hits - hits) + (P.misses - misses)
-  IO.println s!"{← g.dev.name}, pool {cap} ({gb (cap * one)}), window {plan.window}, guess {plan.guess}: prompt {prompt} tokens {t1 - t0} ms (GPU {b1.toNat / 1000000} ms), {gb r1.bytes} read"
-  IO.println s!"  {count} tokens {t2 - t1} ms ({fmt (count.toFloat * 1000 / (t2 - t1).toFloat)} a second), GPU {(b2 - b1).toNat / 1000000} ms, waited for experts {(r2.waitNs - r1.waitNs) / 1000000} ms; {(P.hits - hits) * 1000 / max asked 1}/1000 of experts in the pool, {gb ((r2.bytes - r1.bytes) / max count 1)} read per token; text {hash}"
+  IO.println s!"{← g.dev.name}, pool {cap} ({gb (cap * one)}), window {plan.window}, guess {plan.guess}, reach {plan.reach}: prompt {prompt} tokens {t1 - t0} ms (GPU {b1.toNat / 1000000} ms), {gb r1.bytes} read"
+  IO.println s!"  {count} tokens {t2 - t1} ms ({fmt (count.toFloat * 1000 / (t2 - t1).toFloat)} a second, {fmt ((count - first).toFloat * 1000 / (max 1 (t2 - tFirst)).toFloat)} after the first 10), GPU {(b2 - b1).toNat / 1000000} ms, waited for experts {(r2.waitNs - r1.waitNs) / 1000000} ms; {(P.hits - hits) * 1000 / max asked 1}/1000 of experts in the pool, {gb ((r2.bytes - r1.bytes) / max count 1)} read per token; text {hash}"
   return 0
 
 def main (args : List String) : IO UInt32 := do
@@ -582,13 +590,13 @@ def main (args : List String) : IO UInt32 := do
   | ["--loss", dir, ids] => loss dir ids
   | ["--gpu"] => gpu
   | ["--gpu-olmoe"] => gpuOlmoe "olmoe-mlx4"
-  | ["--gpu-run", dir, cap, keep, window, guess, prompt, count] =>
+  | ["--gpu-run", dir, cap, keep, window, guess, reach, prompt, count] =>
     match cap.toNat?, ([("lru", .lru), ("lfu", .lfu), ("fifo", .fifo)] : List (String × Cache.Keep Gpu.Expert)).lookup keep,
-      window.toNat?, guess.toNat?, prompt.toNat?, count.toNat? with
-    | some cap, some keep, some window, some guess, some prompt, some count => gpuRun dir cap keep { window, guess } prompt count
-    | _, _, _, _, _, _ => IO.eprintln "--gpu-run DIR CAP lru|lfu|fifo WINDOW GUESS PROMPT COUNT"; return 2
+      window.toNat?, guess.toNat?, reach.toNat?, prompt.toNat?, count.toNat? with
+    | some cap, some keep, some window, some guess, some reach, some prompt, some count => gpuRun dir cap keep { window, guess, reach } prompt count
+    | _, _, _, _, _, _, _ => IO.eprintln "--gpu-run DIR CAP lru|lfu|fifo WINDOW GUESS REACH PROMPT COUNT"; return 2
   | ["--run", dir, cap, keep, window, guess, prompt, count] =>
     match cap.toNat?, keeps.lookup keep, window.toNat?, guess.toNat?, prompt.toNat?, count.toNat? with
     | some cap, some keep, some window, some guess, some prompt, some count => run dir cap keep { window, guess } prompt count
     | _, _, _, _, _, _ => IO.eprintln "--run DIR CAP lru|lfu|fifo WINDOW GUESS PROMPT COUNT"; return 2
-  | _ => IO.eprintln "usage: lmproof-experts-check [--olmoe | --olmoe-mlx4 | --quantize FROM TO [BITS] | --loss DIR IDS | --run DIR CAP KEEP WINDOW GUESS PROMPT COUNT | --gpu | --gpu-olmoe | --gpu-run DIR CAP KEEP WINDOW GUESS PROMPT COUNT]"; return 2
+  | _ => IO.eprintln "usage: lmproof-experts-check [--olmoe | --olmoe-mlx4 | --quantize FROM TO [BITS] | --loss DIR IDS | --run DIR CAP KEEP WINDOW GUESS PROMPT COUNT | --gpu | --gpu-olmoe | --gpu-run DIR CAP KEEP WINDOW GUESS REACH PROMPT COUNT]"; return 2
