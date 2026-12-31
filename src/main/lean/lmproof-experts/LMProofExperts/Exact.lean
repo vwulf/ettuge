@@ -184,7 +184,8 @@ theorem mixture_eq_layer (c : Config) (hc : c.normTopK = true) (W : Nat → Expe
   have hr : choose c = Moe.route c.experts c.topK := by
     funext l r; simp only [choose, hc, ite_true]
   unfold mixture Moe.layer routed
-  rw [hr]
+  dsimp only
+  rw [hr, matPacked_eq]
   refine congrArg (fun o => ProofFormer.AD.addArr x (Moe.ofRows o)) (dispatch_congr fun e he rs => ?_)
   rw [Expert.rows_eq]
   simp only [asLayer, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_range, he,

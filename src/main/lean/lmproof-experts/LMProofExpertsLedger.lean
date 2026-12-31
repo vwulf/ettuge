@@ -16,5 +16,9 @@ claim "The model's own files behave as the source that the proofs ask for, also 
     exe "lmproof-experts/lmproof-experts-check"
 claim "Fed whole, in pieces or token by token, a Mixtral on this path gives `Moe.logits`, bit for bit" tested
     exe "lmproof-experts/lmproof-experts-check"
-claim "Products with matrices of 2, 4 and 8 bytes a number in C equal their Lean definitions" tested
+claim "With weights of 4 bits, a pool of any size still gives the same logits and text, whether each expert lies together in the file or the experts are joined as in MLX's files" tested
+    exe "lmproof-experts/lmproof-experts-check"
+claim "The groups of 2, 4 and 8 bits made here have the codes, scales and biases that MLX makes of the same numbers" tested
+    exe "lmproof-experts/lmproof-experts-check"
+claim "Products with matrices of 2, 4 and 8 bytes, or of 2, 4 and 8 bits, a number in C equal their Lean definitions, and so does the making of the groups" tested
     exe "lmproof-experts/lmproof-experts-check"

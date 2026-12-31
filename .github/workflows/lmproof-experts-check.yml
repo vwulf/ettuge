@@ -70,5 +70,5 @@ jobs:
           lake env lean --run ../ledger/Export.lean LMProofExpertsLedger > ../ledger/exported/LMProofExpertsLedger.json
           git diff --exit-code ../ledger/exported/LMProofExpertsLedger.json
 
-      - name: The model, the memories and damaged files, on small models
+      - name: The model, the memories, 4-bit weights and damaged files, on small models
         run: .lake/build/bin/lmproof-experts-check
