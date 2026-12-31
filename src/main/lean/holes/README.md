@@ -12,6 +12,7 @@ holes=.lake/build/bin/holes
 $holes selftest                              # the judge against honest proofs and cheats
 $holes cut --out problems.jsonl              # every package below, about a minute
 $holes prompts --lemmas problems.jsonl --out prompts.jsonl
+$holes find problems.jsonl --out found.jsonl  # definitions and theorems for each goal
 $holes judge problems.jsonl answers.jsonl --out verdicts.jsonl
 $holes report problems.jsonl verdicts.jsonl  # a table by level
 ```
@@ -159,9 +160,65 @@ characters of the file before the theorem, the goal, and the proof up to the hol
 answer is cut off where the layout says the hole ends; the 240 original proofs put
 through the same step are all accepted. Showing the goal was chosen on training
 problems, where it barely mattered (5 of 60 against 4). Models up to 4B run at 8 bits,
-larger ones at 4. The workflow `holes-models.yml` holds the exact files, and is started
-by hand. Every answer and its verdict is in
+larger ones at 4. [`scripts/runs.json`](scripts/runs.json) holds the exact files, and the
+workflow `holes-models.yml`, started by hand, runs the ones it is given. Every answer and its verdict is in
 [`data/baselines.jsonl.gz`](data).
+
+## More code to read
+
+The table above shows a model very little: the end of one file. Does the 4B do better
+when it sees more of the code? The same model and the same 180 problems of levels 2 to 4,
+four tries each, on December 30, 2026:
+
+| What Qwen3.5 4B sees, besides the goal | Level 2, of 60 | Level 3, of 60 | Level 4, of 60 | Solved, of 180 | First try | A try, on average |
+|---|---|---|---|---|---|---|
+| the last 1,500 characters of the file, in the table above | 8 | 4 | 7 | 19 | 13 | 10.0 |
+| the same, run again | 7 | 4 | 7 | 18 | 11 | 9.0 |
+| **the last 24,000 characters of the file** | 12 | 7 | 9 | **28** | 21 | 14.2 |
+| 1,500, and what `find` found | 6 | 4 | 6 | 16 | 15 | 10.2 |
+| 24,000, and what `find` found | 11 | 6 | 8 | 25 | 20 | 13.5 |
+| 1,500, and the very theorems the removed proof names | 7 | 6 | 4 | 17 | 12 | 9.8 |
+
+- **More of the same file helps.** It solves 14 problems that the rerun misses, and misses 4
+  that the rerun solves (p = 0.03, exact McNemar test). Little of the gain is copying: 7 of
+  the 28 have an answer that stands word for word earlier in the file, against 5 of 18.
+- **Theorems from elsewhere do not, even the right ones.** 81 of the problems have a removed
+  proof that names a theorem of these packages. Handed exactly those theorems, with the definitions
+  behind the goal, the model solves 4 of the 81, against 6 without. So a better search would
+  not help this model. It names such a theorem in some answer for 60 of the 81, against 58 without:
+  what it lacks is how to use one, and earlier proofs in the file seem to show that.
+- With 24,000 characters, adding what was found makes no difference that can be told from noise.
+
+**`find`** gives, for each goal, the definitions behind its names and the 16 theorems whose
+statements share the most names with it, by keyword search
+([`Ele.Keywords`](../ele/Ele/Keywords.lean)) over the constants Lean resolved. It works from the
+state before the theorem, as the judge does, so it can't offer the theorem itself, a later one, or
+one from a module that is not imported. How to search was chosen on 180 training problems, by the
+share of the packages' theorems named in the removed proof that are among the first 16:
+
+| Search | Found in the first 16 |
+|---|---|
+| keywords over constant names | 77% |
+| the nearest ones above in the file, then the rest | 65% |
+| vectors (MiniLM) of the goal against the statements | 64% |
+| keywords and vectors joined | 71% |
+
+The program as built finds 74% there, and 71% on the 180 test problems. For theorems of Lean's own
+library, the same keywords find 17%, so `find` leaves them out.
+
+**What this does not show.** It is one model without training, writing on from the text. A model trained to use
+found theorems, or a much larger one, may gain from them. The problems come from 16 modules, so
+they are less independent than the test assumes, and six rows were compared, so p = 0.03 is
+weaker than it looks. In level 4 every row names the removed proof's theorems, as before. The found
+text goes before the file's text: on training problems that solved 20 of 180, and 16 when it stood next to the
+theorem, which is within noise. These packages do not use Mathlib.
+
+**Cost.** On a GitHub runner a problem took about 60 s with 1,500 characters and 240 s with 24,000,
+nearly all of it reading. The 180 prompts hold 2.4 million characters of file text, from files that
+come to 0.27 million, so a cache that reads each file once would have about nine times less to read.
+
+`scripts/runs.json` has these runs as `again-4b`, `file-4b`, `found-4b`, `both-4b` and `given-4b`. Every
+answer and its verdict is in [`data/context.jsonl.gz`](data).
 
 ## Limits
 
