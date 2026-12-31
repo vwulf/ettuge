@@ -294,9 +294,30 @@ again. Training `own` alone would take about 70 min. The verdicts are in [`data/
 RUN=second FROM=first/own ARMS=own PER_THEOREM=1000 SCORED_TRIES=8 pod.sh
 ```
 
-It practises on all 2,483 allowed training problems rather than three a theorem, and learns from what it now solves, plus the first round's
-examples for problems it misses. Both models answer the held-out problems with eight tries, so the first
-round's result is measured a second time too. It has not been run.
+It practised on all 2,483 allowed training problems rather than three a theorem. The model solved 558 of them, and learnt from
+750 of those proofs and 2 kept from the first round. Then both models answered the 521 held-out problems with
+eight tries, on the same machine:
+
+| Model and view | Solved, of 521, in 8 tries | First try | A try, on average | p, for the average |
+|---|---|---|---|---|
+| first round, file | 96 | 60 | 53.1 | |
+| second round, file | **106** | 73 | **66.6** | under 0.001 |
+| first round, file and found theorems | 106 | 71 | 56.6 | |
+| second round, file and found theorems | **119** | 75 | **71.1** | under 0.001 |
+
+- **A second round helps again, mostly by making the model surer.** An average try solves a quarter more. The untrained model's
+  average was 33.0 and 34.8, so two rounds double it.
+- **Its reach grew less.** Problems solved by any of the eight tries went up by 10 and 13, which could be
+  chance (p = 0.11 and 0.04). With both views together, 116 became 128.
+- The first round's gain held when measured again: 53.1 and 56.6 a try, against 56.0 and 57.8 the first time.
+- **Found theorems still make no sure difference**: 71.1 a try with them, 66.6 without (p = 0.12).
+
+The p for the average flips the sign of the difference one theorem at a time (`score.py`). The limits of the first run
+hold here too: one seed, and modules from the same packages. More practice problems and a second round came
+together, so this does not say which of the two did it.
+
+It cost $5.40 for about 2 h 27 min: 55 min for 28,200 answers, 24 min waiting for the judge, 48 min of training
+and 14 min for the last answers. The verdicts are in [`data/trained-2.jsonl.gz`](data).
 
 The layers, learning rate and versions follow [BertilBraun/LLM-Search-Lean-Proofs](https://github.com/BertilBraun/LLM-Search-Lean-Proofs)
 ([paper](https://arxiv.org/abs/2612.08936)), which trained the same model on Mathlib proofs.
