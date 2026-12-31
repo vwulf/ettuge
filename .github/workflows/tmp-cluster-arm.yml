@@ -1,0 +1,12 @@
+name: tmp cluster on arm64
+on: { push: { branches: ["ele/cluster-mac"] } }
+permissions: { contents: read }
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: src/main/lean/ele/EleCluster/check-on-mac.sh
+      - if: always()
+        run: docker ps -a; docker images
