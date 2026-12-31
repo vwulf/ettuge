@@ -1,5 +1,6 @@
 import Holes.Cut
 import Holes.Judge
+import Holes.Find
 import Holes.Run
 open Lean Holes
 open Ele.Workers (inParallel)
@@ -22,6 +23,8 @@ holes tactics problems.jsonl [probe-verdicts.jsonl] --out answers.jsonl
                                                         each tactic as its own answer, where the probe leaves a chance
 holes grade problems.jsonl verdicts.jsonl… --out graded.jsonl
 holes prompts [--root DIR] [--lemmas] [--chars N] problems.jsonl --out prompts.jsonl
+holes find [--root DIR] [--top N] [--chars N] problems.jsonl --out found.jsonl
+                                                        definitions and theorems of the packages, for each goal
 holes report problems.jsonl verdicts.jsonl              a table by level
 holes selftest [--root DIR] [--box IMAGE]               the judge against cheats
 
@@ -106,6 +109,26 @@ def judge (a : Args) : IO UInt32 := do
   let (ok, n) ← count.atomically get
   IO.println s!"{ok} of {n} answers accepted"
   return 0
+
+/-- For each problem, the definitions behind its goal and the theorems nearest to it. -/
+def find (a : Args) : IO UInt32 := do
+  let [ps] := a.rest | throw <| IO.userError usage
+  let ps ← readLines (α := Problem) ps
+  let root ← IO.FS.realPath a.root
+  let files := ps.foldl (fun m p => m.alter (p.pkg, p.file, p.module) fun v => some ((v.getD #[]).push p))
+    ({} : Std.HashMap (String × String × String) (Array Problem))
+  let count ← IO.mkRef 0
+  withOut a fun put =>
+    inParallel (a.nat "procs" 4) files.toArray fun ((pkg, file, module), ps) => do
+      let input := "".intercalate (ps.toList.map fun p => (toJson p).compress ++ "\n") ++ "\n"
+      let args := #["find-file", root.toString, (root / pkg / file).toString, module, toString (a.nat "top" 16), toString (a.nat "chars" 600)]
+      let ended ← runWorker args (← leanPath root pkg) input (pure setupMs) fun l =>
+        match Json.parse l with
+        | .ok j => do put j; count.modify (· + 1)
+        | .error _ => IO.eprintln s!"{module}: {l}"
+      unless ended matches .done do throw <| IO.userError s!"searching for {module} did not finish"
+  IO.println s!"{← count.get} of {ps.size} problems searched"
+  return if (← count.get) == ps.size then 0 else 1
 
 /-- One answer that tries the whole list, so a hole nothing closes costs one run. -/
 def probe : String := "first" ++ "".intercalate (portfolio.map fun t => s!"\n| ({t}; done)")
@@ -258,11 +281,22 @@ unsafe def main : List String → IO UInt32
       (fun i => do out.putStrLn s!"start\t{i}"; out.flush)
       (fun i v => do out.putStrLn s!"done\t{i}\t{(toJson v).compress}"; out.flush)
     return 0
+  | ["find-file", root, path, module, top, chars] => do
+    setup
+    let stdin ← IO.getStdin
+    let mut ps : Array Problem := #[]
+    repeat
+      let l ← stdin.getLine
+      if l.trimAscii.isEmpty then break
+      ps := ps.push (← IO.ofExcept (Json.parse l >>= fromJson?))
+    findFile root path module.toName ps (top.toNat?.getD 16) (chars.toNat?.getD 600) fun f => IO.println (toJson f).compress
+    return 0
   | cmd :: as => do
     let a := parseArgs as
     match cmd with
     | "cut" => cutAll a
     | "judge" => judge a
+    | "find" => find a
     | "references" => answersOf a fun p => [{ id := p.id, by_ := "reference", answer := p.reference }]
     | "probe" => answersOf a fun p => [{ id := p.id, by_ := "probe", answer := probe }]
     | "tactics" => tactics a

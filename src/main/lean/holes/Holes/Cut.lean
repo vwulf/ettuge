@@ -25,7 +25,7 @@ partial def blocks (stx : Syntax) : Array (Array Syntax) :=
 def countSteps (stx : Syntax) : Nat := (blocks stx).foldl (· + ·.size) 0
 
 /-- The goals before the tactics starting at a byte: the outermost record there. -/
-def goalAt (trees : PersistentArray InfoTree) (start : Nat) : IO String := do
+def goalInfo? (trees : PersistentArray InfoTree) (start : Nat) : Option (ContextInfo × TacticInfo) := do
   let found := trees.foldl (init := (none : Option (ContextInfo × TacticInfo × Nat))) fun acc t =>
     t.foldInfo (init := acc) fun ctx info acc => Id.run do
       let .ofTacticInfo ti := info | return acc
@@ -34,8 +34,12 @@ def goalAt (trees : PersistentArray InfoTree) (start : Nat) : IO String := do
       match acc with
       | some (_, _, stop) => if stop ≥ r.stop.byteIdx then return acc else return some (ctx, ti, r.stop.byteIdx)
       | none => return some (ctx, ti, r.stop.byteIdx)
-  let some (ctx, ti, _) := found | return ""
-  let ctx := { ctx with mctx := ti.mctxBefore }
+  let (ctx, ti, _) ← found
+  return ({ ctx with mctx := ti.mctxBefore }, ti)
+
+/-- Those goals, as Lean prints them. -/
+def goalAt (trees : PersistentArray InfoTree) (start : Nat) : IO String := do
+  let some (ctx, ti) := goalInfo? trees start | return ""
   ctx.runMetaM {} do
     let gs ← ti.goalsBefore.mapM fun g => return toString (← Meta.ppGoal g)
     return "\n\n".intercalate gs
