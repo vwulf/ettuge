@@ -33,6 +33,13 @@ target ele_dot.o pkg : FilePath := do
   let weakArgs := #["-I", (← getLeanIncludeDir).toString]
   buildO oFile srcJob weakArgs #["-std=gnu11", "-O3", "-fPIC", "-U_FORTIFY_SOURCE", "-Wall", "-Wextra", "-Wno-unused-parameter"] "cc"
 
+/-- Metal through the Objective-C runtime's C functions, loaded at run time. -/
+target ele_metal.o pkg : FilePath := do
+  let oFile := pkg.buildDir / "c" / "ele_metal.o"
+  let srcJob ← inputTextFile <| pkg.dir / "c" / "ele_metal.c"
+  let weakArgs := #["-I", (← getLeanIncludeDir).toString]
+  buildO oFile srcJob weakArgs #["-std=gnu11", "-O2", "-fPIC", "-U_FORTIFY_SOURCE", "-Wall", "-Wextra", "-Wno-unused-parameter"] "cc"
+
 target libeledot pkg : FilePath := do
   let o ← ele_dot.o.fetch
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "eledot") #[o]
@@ -40,6 +47,10 @@ target libeledot pkg : FilePath := do
 target libelefile pkg : FilePath := do
   let o ← ele_file.o.fetch
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "elefile") #[o]
+
+target libelemetal pkg : FilePath := do
+  let o ← ele_metal.o.fetch
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "elemetal") #[o]
 
 target libelecurl pkg : FilePath := do
   let o ← ele_curl.o.fetch
@@ -51,7 +62,7 @@ target libelecurl pkg : FilePath := do
 @[default_target]
 lean_lib Ele where
   globs := #[.andSubmodules `Ele]
-  moreLinkObjs := #[libelecurl, libelefile, libeledot]
+  moreLinkObjs := #[libelecurl, libelefile, libeledot, libelemetal]
 
 -- The Gemini TTS tool, built on Ele.
 @[default_target]
