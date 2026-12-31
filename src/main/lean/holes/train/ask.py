@@ -79,6 +79,8 @@ def main():
     started = time.time()
     engine = {"vllm": Vllm, "transformers": Transformers}[a.engine](a.model, a.longest)
     loaded = time.time()
+    # vLLM gives the k-th try the seed plus k, so the rounds' seeds have to be far apart to give new tries.
+    seed = 1 + 1000 * a.round
     jobs, whose, seen = [], [], 0
     for b in a.batch:
         part, view, tries = b.split(":")
@@ -93,7 +95,7 @@ def main():
             if part == "scored":
                 jobs.append((tokens, limit(p), 0.0, 0, 1)); whose.append((p, shown, part, view, 0)); first = 1
             if n > first:
-                jobs.append((tokens, limit(p), 0.7 if part == "scored" else 0.8, 1 + a.round, n - first))
+                jobs.append((tokens, limit(p), 0.7 if part == "scored" else 0.8, seed, n - first))
                 whose.append((p, shown, part, view, first))
     outs, made = engine(jobs)
     rows = [{"id": p["id"], "by_": f"{a.name}/{part}/{view}#{first + k}", "answer": trim(p, shown, text)[0]}
