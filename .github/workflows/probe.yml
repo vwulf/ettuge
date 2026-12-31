@@ -1,0 +1,16 @@
+name: metal probe
+on: {push: {branches: ["scratch/metal-probe"]}}
+permissions: {contents: read}
+jobs:
+  p:
+    strategy: {fail-fast: false, matrix: {os: [macos-14, macos-15, macos-26]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; sw_vers; df -h / | tail -1
+          clang -fobjc-arc probe/p.m -framework Metal -framework Foundation -o p && ./p
+      - run: |
+          python3 -m venv v && v/bin/pip -q install mlx mlx-lm hf_transfer 2>&1 | tail -1
+          v/bin/python -m mlx_lm generate --model mlx-community/OLMoE-1B-7B-0125-4bit --prompt "$(seq -s ' ' 60)" -m 48 --ignore-chat-template 2>&1 | tail -8

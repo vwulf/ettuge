@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "lean-lsp": {
-      "command": "uvx",
-      "args": ["lean-lsp-mcp"],
-      "env": { "LEAN_LOG_LEVEL": "WARNING" }
-    }
-  }
-}

@@ -1,4 +1,0 @@
-### Consontant Vowel combinations
-TBD
-
-
