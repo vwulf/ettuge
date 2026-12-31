@@ -102,6 +102,8 @@ jobs:
           gunzip -c data/mathlib.jsonl.gz >> problems.jsonl
           files=$(gunzip -c data/mathlib.jsonl.gz | jq -r .file | sort -u)
           cd $CUT/mathlib && lake exe cache get $files
+          # The cache is unpacked for its owner alone, and the containers run as somebody else.
+          chmod -R a+rX .lake
 
       - name: Trial on answers with known verdicts
         if: github.event_name == 'pull_request'
