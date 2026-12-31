@@ -34,10 +34,13 @@ jobs:
           (cd src/main/lean/proofformer-mlx && lake build)
           (cd src/main/lean/lmproof-mlx && lake build)
       - name: Check
-        run: |
-          src/main/lean/mlxproof/.lake/build/bin/mlxproof-check 300
-          src/main/lean/proofformer-mlx/.lake/build/bin/proofformer-mlx-check 200
-          src/main/lean/lmproof-mlx/.lake/build/bin/lmproof-mlx-check
+        run: src/main/lean/mlxproof/.lake/build/bin/mlxproof-check 300 2>&1
+      - name: Check ProofFormer
+        if: ${{ !cancelled() }}
+        run: src/main/lean/proofformer-mlx/.lake/build/bin/proofformer-mlx-check 200 2>&1
+      - name: Check small models
+        if: ${{ !cancelled() }}
+        run: src/main/lean/lmproof-mlx/.lake/build/bin/lmproof-mlx-check 2>&1
       - name: OLMoE
         if: ${{ !cancelled() }}
         run: |
