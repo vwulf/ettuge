@@ -165,25 +165,25 @@ percent mean nothing.
 MLX's 4-bit copy of OLMoE-1B-7B-0125 against PyTorch in float64, 64 tokens at once and token by token, with 256 experts in
 the pool: the same likeliest tokens, logits within 1e-6 (relative).
 
-A prompt of 128 tokens, then 100 more, `window := 4`. Dec 31 2026, on GitHub's Macs: virtual machines with 3
-CPU cores, 7.5 GB and an M1's GPU, which they may share with others. Two runs on each of two machines, so the
-table gives ranges.
+A prompt of 128 tokens, then 100 more, `window := 4`. Dec 31 2026, on a MacBook Air with an M1 and 16 GB, with other
+programs running. Two runs each, within 3% of each other in tokens per second; the table has the first.
 
 | Pool | Experts already there | Tokens per second | GPU, per token | Waiting for experts, per token | Peak memory |
 |---|---|---|---|---|---|
-| 128 (0.5 GB) | 35% | 3.5 to 6.2 | 43 to 47 ms | 110 to 231 ms | 1.1 GB |
-| 256 (0.9 GB) | 57% | 4.9 to 6.5 | 43 to 47 ms | 103 to 149 ms | 1.6 GB |
-| 512 (1.8 GB) | 85% | 5.4 to 8.3 | 45 to 63 ms | 68 to 112 ms | 2.5 GB |
-| 768 (2.7 GB) | 97% | 4.0 to 13.4 | 47 to 78 ms | 22 to 56 ms | 3.4 GB |
-| 1,024 (3.6 GB) | 100% | 4.7 to 12.9 | 51 to 79 ms | 1 ms | 4.0 GB |
-| MLX, all in memory | | 13 to 42 | | | 4.1 GB |
+| 128 (0.5 GB) | 35% | 4.8 | 48 ms | 150 ms | 1.3 GB |
+| 256 (0.9 GB) | 57% | 6.4 | 48 ms | 96 ms | 1.6 GB |
+| 512 (1.8 GB) | 85% | 10.8 | 42 ms | 41 ms | 2.5 GB |
+| 768 (2.7 GB) | 97% | 14.1 | 41 ms | 12 ms | 3.4 GB |
+| 1,024 (3.6 GB) | 100% | 14.6 | 44 ms | 1 ms | 4.0 GB |
+| MLX, all in memory | | 60 | | | 4.2 GB |
 
 Every pool wrote the same text, and so did the CPU in float64.
 
-* With all experts in memory MLX is about three times as fast. It sends the GPU a whole token at a time, while this
-  waits for the router in each of 16 layers.
-* These machines' drives are slow for this: at a pool of 512, about 5 ms for each expert that was not there.
-* It has not been timed on a Mac of one's own.
+* With all experts in memory MLX is four times as fast. Here the GPU works 44 ms on a token, and another 23 ms go by outside
+  of that and of the drive. MLX needs 17 ms in all. It sends the GPU a whole token at a time, while this waits for the router
+  in each of 16 layers; how much of the difference that explains has not been measured.
+* With half of the experts in memory it is a quarter slower than with all of them.
+* On GitHub's virtual Macs the same runs gave 3.5 to 13 tokens per second, and MLX 13 to 42.
 
 ### What 4 bits cost
 
