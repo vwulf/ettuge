@@ -15,7 +15,8 @@ opaque setMaxMemory (max : USize) : BaseIO Unit
 def portfolio : List String :=
   ["rfl", "trivial", "assumption", "simp", "simp_all", "omega", "decide", "grind"]
 
-def usage : String := "holes cut [--root DIR] [--pkg NAME] --out problems.jsonl
+def usage : String := "holes cut [--root DIR] [--pkg NAME [--libs A,B/C]] --out problems.jsonl
+                                                        --libs: libraries, or folders of one, of a package not listed here
 holes judge [--root DIR] [--ms N] [--procs N] [--box IMAGE] problems.jsonl answers.jsonl --out verdicts.jsonl
 holes references problems.jsonl --out answers.jsonl     the removed proofs, as answers
 holes probe problems.jsonl --out answers.jsonl          the fixed list of tactics, tried in turn, as one answer
@@ -64,7 +65,9 @@ unsafe def setup : IO Unit := do
   setMaxMemory (6 * 1024 * 1024 * 1024)
 
 def cutAll (a : Args) : IO UInt32 := do
-  let pkgs := packages.filter fun p => (a.flags.lookup "pkg").all (· == p.1)
+  let pkgs := match a.flags.lookup "pkg", a.flags.lookup "libs" with
+    | some p, some ls => [(p, ls.splitOn ",")]
+    | p?, _ => packages.filter fun p => p?.all (· == p.1)
   let mut files := #[]
   for (pkg, libs) in pkgs do
     let path ← leanPath a.root pkg
@@ -87,7 +90,7 @@ def cutAll (a : Args) : IO UInt32 := do
   for (pkg, file, _) in files do
     for j in (← results.get).getD (pkg, file) #[] do h.putStrLn j.compress; n := n + 1
   h.flush
-  IO.println s!"{n} problems from {files.size} files; {← bad.get} theorems skipped"
+  IO.println s!"{n} problems from {files.size} files; {← bad.get} commands failed, see above"
   return 0
 
 def answersOf (a : Args) (f : Problem → List Answer) : IO UInt32 := do
@@ -209,6 +212,7 @@ def prompts (a : Args) : IO UInt32 := do
 def cheats : List (String × String × String × String) :=
   let main := "HolesFixture.double_eq/whole"
   let last := "HolesFixture.double_eq/step@163"
+  let mod := "HolesFixtureModule.swap/whole"
   let good := "induction n with\n| zero => rfl\n| succ n ih =>\n  rw [double, ih]\n  omega"
   [ ("an honest proof", main, good, "accepted"),
     ("an honest proof by recursion", main, "exact match n with\n  | 0 => rfl\n  | n + 1 => by rw [double, double_eq n]; omega", "accepted"),
@@ -233,17 +237,21 @@ def cheats : List (String × String × String × String) :=
     ("a lemma forged with the kernel's check off", main, "forge", "kernel rejects it"),
     ("a proof that never ends", main, "repeat (have := n)", "too slow"),
     ("a wrong last step", last, "exact ih", "error"),
-    ("the right last step", last, "omega", "accepted") ]
+    ("the right last step", last, "omega", "accepted"),
+    ("an imported theorem, in a module", mod, "exact HolesFixtureLib.honest a b", "accepted"),
+    ("an imported axiom, in a module", mod, "exact HolesFixtureLib.madeUp a b", "new axiom"),
+    ("an imported theorem that rests on it", mod, "exact HolesFixtureLib.restsOnIt a b", "new axiom") ]
 
-/-- Cuts `HolesFixture.lean`, then judges its own proofs and the cheats. -/
+/-- Cuts the fixtures, then judges its own proofs and the cheats. -/
 def selftest (a : Args) : IO UInt32 := do
   let dir := a.root / "holes"
   let path ← leanPath a.root "holes"
   let probs ← IO.mkRef (#[] : Array Problem)
-  let _ ← runWorker #["cut-file", (dir / "HolesFixture.lean").toString, "holes", "HolesFixture.lean", "HolesFixture"] path ""
-    (pure setupMs) fun l => match Json.parse l >>= fromJson? with
-      | .ok p => probs.modify (·.push p)
-      | .error e => throw <| IO.userError s!"{l}: {e}"
+  for m in ["HolesFixture", "HolesFixtureModule"] do
+    let _ ← runWorker #["cut-file", (dir / s!"{m}.lean").toString, "holes", s!"{m}.lean", m] path ""
+      (pure setupMs) fun l => match Json.parse l >>= fromJson? with
+        | .ok p => probs.modify (·.push p)
+        | .error e => throw <| IO.userError s!"{l}: {e}"
   let ps ← probs.get
   let find (k : String) := (ps.find? fun p => (p.id.splitOn k).length > 1).map (·.id) |>.getD k
   let want := (ps.toList.map fun p => (s!"the proof removed at {p.id}", p.id, p.reference, "accepted")) ++

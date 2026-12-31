@@ -8,7 +8,7 @@ in `complete.py`; the others are sampled. `--engine transformers` is for a trial
 without a GPU.
 """
 import argparse, json, pathlib, time
-from plan import Shower, practice, read, scored, trim, write
+from plan import Shower, add_practice_options, practice, read, scored, trim, write
 
 # Lines at column 0 are never part of an answer, so the model can stop there.
 STOPS = ["\ntheorem ", "\nlemma ", "\n/--", "\nend ", "\nprivate ", "\n@["]
@@ -70,11 +70,12 @@ def main():
     a.add_argument("--chars", type=int, default=24000)
     a.add_argument("--only", type=int, default=10**9, help="the first so many problems of each part")
     a.add_argument("--longest", type=int, default=24576)
+    add_practice_options(a)
     a.add_argument("--engine", choices=["vllm", "transformers"], default="vllm")
     a.add_argument("--out", required=True)
     a = a.parse_args()
     problems, shower = read(a.problems), Shower(a.root, read(a.found), a.chars)
-    parts = {"scored": scored(problems), "practice": practice(problems, a.per_theorem, a.round)}
+    parts = {"scored": scored(problems), "practice": practice(problems, a.per_theorem, a.round, a.practice and read(a.practice), a.most)}
     started = time.time()
     engine = {"vllm": Vllm, "transformers": Transformers}[a.engine](a.model, a.longest)
     loaded = time.time()
