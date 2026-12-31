@@ -34,17 +34,18 @@ MLX runs that file in float16, since its scales are float16, and this is what fl
 
 ## Speed
 
-OLMoE at 4 bits in float16, all experts in memory, 100 tokens after a prompt of 128, on two of GitHub's virtual Macs (M1, 7.5 GB). The
-programs took turns, nine or ten runs each. These Macs are shared and noisy, so the range is wide:
+OLMoE at 4 bits, all experts in memory, 100 tokens after a prompt of 128, on GitHub's virtual Macs (M1, 7.5 GB). The
+programs took turns. The first tokens after a prompt are slow and vary a lot, so the speed after the first ten is given too, from one Mac and four rounds:
 
-| Tokens a second | Median | Slowest to fastest |
+| Tokens a second, in float16 | All 100, median (range) | After the first ten, median (range) |
 |---|---|---|
-| This package | 36 | 19 to 51 |
-| MLX from Python | 28 | 10 to 50 |
-| This package, waiting in each layer | 14 | 2 to 26 |
+| This package | 36 (19 to 51) | 55 (49 to 58) |
+| MLX from Python | 28 (10 to 50) | 50 (46 to 54) |
+| This package, waiting in each layer | 14 (2 to 26) | 26 (25 to 32) |
 
-At their best Lean and Python are as fast as each other, as they should be, since the work is MLX's. The last row shows what a program loses
-that asks the GPU in each layer which experts to fetch next: more than half. In float32 the model does not always fit a Mac with 7.5 GB.
+So Lean and Python are about as fast as each other, as they should be, since the work is MLX's. The last row shows what a program loses
+that asks the GPU in each layer which experts to fetch next: half. In float32 one run wrote 48 a second after the first ten, but the
+model does not always fit a Mac with 7.5 GB in float32: another run there wrote one a second.
 
 ```sh
 ../mlxproof/scripts/build-shim.sh                        # once
