@@ -166,9 +166,19 @@ def printMany (hs : List AnyHlo) (mutant : Bool := false) : Printed :=
 /-- The same program in `f32`, for a device with no `f64` (Metal). Every type
 in the text is `tensor<…xf64>` and the only constants are zeros, so this is a
 rewrite of the text: element types to `f32`, the zeros' 64 bits to 32. The
-arguments stay `Float`; the shim rounds them as it copies them in. -/
-def Printed.toF32 (p : Printed) : Printed :=
-  { p with text := (p.text.replace "f64>" "f32>").replace s!"dense<{hexBits 0}>" "dense<0x00000000>" }
+arguments stay `Float`; the shim rounds them as it copies them in.
+
+With `highest`, each matrix product asks for `HIGHEST` precision. Left at the
+default, XLA on an NVIDIA GPU rounds the inputs of an `f32` product to TF32
+(10 bits of mantissa, not 23) to run it on the matrix hardware, so its error is
+about `1e-3` and not `1e-7`. On the CPU the two are the same. -/
+def Printed.toF32 (p : Printed) (highest : Bool := false) : Printed :=
+  let text := (p.text.replace "f64>" "f32>").replace s!"dense<{hexBits 0}>" "dense<0x00000000>"
+  -- `dot_general` is the one operation with `contracting_dims`, printed two ways.
+  let text := if !highest then text else
+    ["[1] x [1]", "[1] x [0]"].foldl (init := text) fun t dims =>
+      t.replace s!"contracting_dims = {dims} :" s!"contracting_dims = {dims}, precision = [HIGHEST, HIGHEST] :"
+  { p with text }
 
 /-- Print a program as a StableHLO module with one function, `@main`. -/
 def Hlo.print {s : List Nat} (h : Hlo Float s) (mutant : Bool := false) : Printed :=
@@ -197,5 +207,13 @@ def Hlo.print {s : List Nat} (h : Hlo Float s) (mutant : Bool := false) : Printe
   "    %5 = stablehlo.broadcast_in_dim %4, dims = [0] : (tensor<2xf32>) -> tensor<2x3xf32>\n" ++
   "    %6 = stablehlo.divide %2, %5 : tensor<2x3xf32>\n" ++
   "    return %6 : tensor<2x3xf32>\n}\n"
+
+-- Every product of a block asks for `HIGHEST` when told to, and none otherwise.
+#guard
+  let a : Hlo Float [2, 3] := .lit (Dense.ofList 0 [2, 3] [1, 2, 3, 4, 5, 6])
+  let p := (Hlo.dotNN (.dotNT a a) a).print
+  let count (t : String) (w : String) := (t.splitOn w).length - 1
+  count p.text "dot_general" == 2 && count (p.toF32 true).text "[HIGHEST, HIGHEST] : " == 2 &&
+    count p.toF32.text "HIGHEST" == 0
 
 end JaxProof

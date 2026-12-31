@@ -12,6 +12,11 @@ name: tileproof — the tile kernels against the proved code, in Lean and under 
 # The build also proves the three linear kernels equal jaxproof's Hlo programs
 # over exact arithmetic (TileProof/AgainstHlo.lean, which compiles
 # ../jaxproof/JaxProof/Hlo.lean). No GPU, no torch, no Mathlib.
+#
+# The second job is for the NVIDIA launcher (tileproof-cuda): it compiles the
+# kernels it launches and the hand-written ones it times them against, replays
+# the cases on the f32 IR, and runs its checks and timings against a stand-in for
+# the CUDA driver (native/mock-cuda.c), which must also notice a wrong kernel.
 
 on:
   push:
@@ -106,3 +111,63 @@ jobs:
             src/main/lean/tileproof/out/ttir-opt/
             src/main/lean/tileproof/out/cubin/
             src/main/lean/tileproof/out/GALLERY.md
+
+  cuda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean/tileproof
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/tileproof
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Build the launcher, its shim and the stand-in driver
+        run: |
+          scripts/build-cuda-shim.sh
+          lake build tileproof-cuda tileproof-check
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Triton
+        run: pip install triton==3.9.0 numpy
+
+      - name: Compile every kernel it launches, and the hand-written ones
+        env:
+          TRITON_DEFAULT_FP_FUSION: "1"
+        run: |
+          .lake/build/bin/tileproof-check 25 out 24
+          .lake/build/bin/tileproof-cuda print out/cuda
+          python scripts/cuda-cubins.py out/cuda
+
+      - name: The f32 kernels agree on the CPU
+        run: python scripts/ttir-check.py out 1e-5 --f32 out/cuda
+
+      - name: The launcher against the stand-in driver
+        env:
+          TILEPROOF_CUDA: .lake/cuda/libmockcuda.so
+        run: |
+          .lake/build/bin/tileproof-cuda check out/cuda 24 "ProofFormer block" \
+            vadd matmul softmaxLoop linearBiasRelu attentionRes
+          .lake/build/bin/tileproof-cuda bench out/cuda 0 1 1 --small
+
+      - name: A wrong kernel is noticed
+        run: |
+          sed 's/at(mat\[0\], i) + at(mat\[1\], i)/& + 1e-3/' native/mock-cuda.c > out/wrong.c
+          if cmp -s native/mock-cuda.c out/wrong.c; then echo "nothing was changed"; exit 1; fi
+          cc -O2 -std=gnu11 -fPIC -shared out/wrong.c -o out/libwrong.so -lm
+          if TILEPROOF_CUDA=out/libwrong.so .lake/build/bin/tileproof-cuda check out/cuda 24 vadd; then
+            echo "a wrong kernel passed"; exit 1
+          fi

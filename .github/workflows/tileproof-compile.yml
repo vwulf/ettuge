@@ -59,7 +59,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/triton-tools/bin
-          key: triton-tools-v3.9.0-${{ hashFiles('src/main/lean/tileproof/native/**', 'src/main/lean/tileproof/scripts/build-triton-tools.sh') }}
+          key: triton-tools-v3.9.0-${{ hashFiles('src/main/lean/tileproof/native/tileproof-llvm.cpp', 'src/main/lean/tileproof/scripts/build-triton-tools.sh') }}
 
       - name: Build triton-opt and tileproof-llvm from triton 3.9.0's source
         if: steps.tools.outputs.cache-hit != 'true'
@@ -89,6 +89,22 @@ jobs:
         env:
           TRITON_DEFAULT_FP_FUSION: "1"
         run: python scripts/compile-compare.py out out/lean-pipelines.txt
+
+      # The versions tileproof-cuda launches: f32, TF32, aligned, 4 and 8 warps.
+      - name: The same for the kernels launched on an NVIDIA GPU (a sample of them)
+        env:
+          TRITON_DEFAULT_FP_FUSION: "1"
+        run: |
+          scripts/build-cuda-shim.sh
+          lake build tileproof-cuda
+          .lake/build/bin/tileproof-cuda print out/cuda
+          grep -E '^(linear_64x32x32|attentionRes_64x32x64x64|softmaxLoop_16x64)(_| )' out/cuda/compile.txt > out/cuda/sample.txt
+          nv=$(python -c "import triton, os; print(os.path.dirname(triton.__file__) + '/backends/nvidia')")
+          tools="$RUNNER_TEMP/triton-tools/bin"
+          .lake/build/bin/tileproof-compile out/cuda --list out/cuda/sample.txt \
+            --triton-opt "$tools/triton-opt" --tileproof-llvm "$tools/tileproof-llvm" \
+            --ptxas "$nv/bin/ptxas" --libdevice "$nv/lib/libdevice.10.bc"
+          python scripts/compile-compare.py out/cuda out/lean-pipelines.txt out/cuda/sample.txt
 
       - name: Keep the builds
         if: always()

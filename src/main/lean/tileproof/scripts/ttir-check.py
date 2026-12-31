@@ -1,6 +1,7 @@
 """Compile tileproof's printed Triton IR to cubins, and run it on the CPU.
 
     python scripts/ttir-check.py DIR [TOL]
+    python scripts/ttir-check.py DIR TOL --f32 CUDA_DIR
 
 DIR holds what `tileproof-check SEEDS DIR` wrote: ttir/NAME.ttir (each kernel
 printed from the Lean IR as Triton IR, TTIR) and cases.json. Needs triton==3.9.0
@@ -23,6 +24,11 @@ scripts/triton-check.py does for the Python kernels. So what is checked is the
 IR Triton itself parsed and optimised, not the text tileproof printed. Exits 1
 if a kernel fails to compile, an operation is unknown, or a stage differs by
 more than TOL (default 1e-12).
+
+With --f32 it replays the cases on the f32 version of each kernel, which
+`tileproof-cuda print CUDA_DIR` writes to CUDA_DIR/ttir/NAME_f32.ttir, in numpy's
+32-bit floats. It compiles nothing then (scripts/cuda-cubins.py does), and
+measures each difference relative to max(1, |x|), as the GPU programs do.
 """
 
 import json
@@ -37,6 +43,8 @@ from triton.backends.compiler import GPUTarget
 from triton.compiler.compiler import make_backend
 
 TARGET = GPUTarget("cuda", 80, 32)
+F32 = "--f32" in sys.argv
+FLOAT = np.float32 if F32 else np.float64
 
 
 # --- Compiling ---------------------------------------------------------------
@@ -175,11 +183,16 @@ def const(text):
     if v in ("true", "false"):
         x = v == "true"
     elif "f64" in ty or "f32" in ty:
-        x = np.uint64(int(v, 16)).view(np.float64) if v.startswith("0x") else float(v)
+        if not v.startswith("0x"):
+            x = float(v)
+        elif "f32" in ty:
+            x = np.uint32(int(v, 16)).view(np.float32)
+        else:
+            x = np.uint64(int(v, 16)).view(np.float64)
     else:
         x = np.int32(int(v))
     if m:
-        dt = np.bool_ if ty.endswith("xi1>") else (np.int32 if "xi32" in ty else np.float64)
+        dt = np.bool_ if ty.endswith("xi1>") else (np.int32 if "xi32" in ty else FLOAT)
         return np.full(result_shape(ty), x, dtype=dt)
     return x
 
@@ -264,7 +277,7 @@ class Program:
         if n == "tt.load":
             p = args[0]
             mask = args[1] if len(args) > 1 else np.ones(p.off.shape, bool)
-            other = args[2] if len(args) > 2 else np.zeros(p.off.shape)
+            other = args[2] if len(args) > 2 else np.zeros(p.off.shape, FLOAT)
             buf = self.bufs[p.buf]
             if np.any(mask & ((p.off < 0) | (p.off >= buf.size))):
                 raise IndexError(f"load out of bounds of {p.buf}")
@@ -337,9 +350,19 @@ def main():
     kernels = {}
     failed = 0
     names = sorted(f[:-5] for f in os.listdir(ttir_dir) if f.endswith(".ttir"))
-    print(f"ttir-check: {len(names)} kernels, triton {triton.__version__}, target sm{TARGET.arch}")
-    print("| Kernel | TTIR lines | after Triton's TTIR passes | cubin bytes |")
-    print("| --- | --- | --- | --- |")
+    if F32:
+        ttir_dir = os.path.join(sys.argv[sys.argv.index("--f32") + 1], "ttir")
+        for name in names:
+            path = os.path.join(opt_dir, name + "_f32.ttir")
+            optimise(os.path.join(ttir_dir, name + "_f32.ttir"), path)
+            with open(path) as f:
+                kernels[name] = parse_module(f.read())
+        print(f"ttir-check: {len(names)} kernels in f32, triton {triton.__version__}")
+        names = []
+    if not F32:
+        print(f"ttir-check: {len(names)} kernels, triton {triton.__version__}, target sm{TARGET.arch}")
+        print("| Kernel | TTIR lines | after Triton's TTIR passes | cubin bytes |")
+        print("| --- | --- | --- | --- |")
     for name in names:
         src = os.path.join(ttir_dir, name + ".ttir")
         opt = os.path.join(opt_dir, name + ".ttir")
@@ -366,7 +389,7 @@ def main():
         cases = json.load(f)["cases"]
     worst = {}
     for case in cases:
-        bufs = {name: floats(m["bits"]).copy() for name, m in case["mats"].items()}
+        bufs = {name: floats(m["bits"]).astype(FLOAT) for name, m in case["mats"].items()}
         for launch in case["launches"]:
             fname, params, body = kernels[launch["kernel"]]
             env0 = {}
@@ -376,7 +399,10 @@ def main():
                 elif "size" in a:
                     env0[p] = np.int32(a["size"])
                 else:
-                    env0[p] = floats([a["scalar"]])[0]
+                    v = floats([a["scalar"]])[0]
+                    if F32 and np.isfinite(v):  # as native/tileproof-cuda.c does
+                        v = np.clip(v, *(np.float64(x) for x in (np.finfo(FLOAT).min, np.finfo(FLOAT).max)))
+                    env0[p] = FLOAT(v)
             gx, gy = launch["grid"]
             for x in range(gx):
                 for y in range(gy):
@@ -384,7 +410,12 @@ def main():
         for name, st in case["stages"].items():
             got = bufs[name]
             for what in ("interp", "ref"):
-                diff = float(np.max(np.abs(got - floats(st[what])), initial=0.0))
+                want = floats(st[what])
+                with np.errstate(invalid="ignore"):
+                    gap = np.where(got == want, 0.0, np.abs(got - want))
+                if F32:
+                    gap = gap / np.maximum(1.0, np.abs(want))
+                diff = float(np.max(gap, initial=0.0))
                 if not np.isfinite(diff) or np.isnan(got).any():
                     diff = float("inf")
                 suite = case.get("suite", "")

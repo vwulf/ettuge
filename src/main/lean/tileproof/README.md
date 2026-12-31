@@ -371,6 +371,127 @@ LLVM built from source (`LLVM_PREFIX`, commit `b010a18d`, NVPTX and AMDGPU
 targets, lld, since `triton-opt` registers the AMD passes too) it takes about
 three hours on 4 cores.
 
+`tileproof-compile DIR --list FILE …` compiles only the kernels `FILE` names,
+each for the number of warps beside it, which is how `tileproof-cuda` (next)
+asks for its kernels.
+
+## On an NVIDIA GPU, from Lean
+
+`tileproof-cuda` (`CudaMain.lean`) launches the compiled kernels from Lean with
+no Python, through a small C shim (`native/tileproof-cuda.c`) over NVIDIA's
+driver, which it loads when it runs. It needs no CUDA toolkit. The cubins are
+for `sm_80`, so the GPU is an A100; another `sm_8x` runs them too, an H100
+(`sm_90`) does not.
+
+```
+scripts/build-cuda-shim.sh && lake build tileproof-cuda
+.lake/build/bin/tileproof-cuda print out/cuda      # no GPU: the kernels to compile
+python scripts/cuda-cubins.py out/cuda             # no GPU: ours and the hand-written ones
+.lake/build/bin/tileproof-cuda check out/cuda      # every suite, f64 and f32, against the interpreter
+.lake/build/bin/tileproof-cuda bench out/cuda      # timed against Triton written by hand
+```
+
+`scripts/gpu-session.sh OUT` does all of it on an empty machine, then
+[jaxproof](../jaxproof)'s checks and the same block through XLA.
+`MOCK=1 scripts/gpu-session.sh OUT` rehearses it with no GPU.
+
+**What is compared.** `scripts/cuda_hand.py` has the seven timed kernels as one
+would write them in Triton Python, with and without edge masks. Both sides go
+through the same compiler, the same launcher, and the same choice of block sizes
+and warps, and each is reported at its fastest. The time is the GPU's own, from
+events around the launches. Every timed output is checked. The gate proposed for T7
+is 1.2 times the hand-written kernel with masks.
+
+**What made it unfair before.** Comparing the PTX showed two things that Triton's
+Python front end does and our printed IR did not, and `TTIR.Variant` now has both:
+
+- *Alignment.* Triton's launcher notices that pointers and sizes are multiples of
+  16 and compiles a version that uses wide loads. Ours used narrow ones. The
+  `aligned` variant makes the same promise, and the launcher refuses sizes that
+  break it.
+- *TF32.* `tl.dot` on `f32` rounds its inputs to 10 bits of mantissa by default,
+  to use the A100's matrix hardware. Ours were exact and used scalar
+  multiply-adds. Both sides are now timed both ways, against tolerances to match
+  (`1e-4` exact, `2e-3` TF32).
+
+**`f32`.** The same kernel with its types and constants narrowed
+(`Kernel.ttirAs`). `gelu` and `softplus` build 0/1 masks with a scalar of
+`1e300`, which in `f32` is infinity and gave `NaN`; the launcher now keeps a
+finite scalar finite. `ttir-check.py out 1e-5 --f32 out/cuda` replays every case
+on the `f32` IR.
+
+**With no GPU.** `native/mock-cuda.c` stands in for the driver
+(`TILEPROOF_CUDA=.lake/cuda/libmockcuda.so`). It checks that each kernel is in
+its cubin and takes the parameters it is given, then computes the seven timed
+kernels as plain C loops, so it tests the launcher, the arguments and the
+comparison. It does not run the cubins, and its times mean nothing.
+
+### Results on an A100
+
+One session on Dec 31 2026 (A100-SXM4-80GB, driver 595.112, CUDA 13.2).
+
+**Every kernel is right.** All 45 suites agree with the interpreter and the
+references, 24 seeds each in `f64` and in `f32` (2160 cases). The worst difference
+is 3.2e-15 in `f64` and 1.7e-6 in `f32`.
+
+**They are as fast as Triton written by hand.** Microseconds a launch, each at its
+fastest blocks and warps, from the first of two runs; the last column is ours
+(aligned) over by hand, in both runs. It stays between 0.84 and 1.07, inside the
+proposed gate of 1.2.
+
+| Kernel | Shape | Type | Ours | Ours, aligned | By hand | By hand, no masks | Ratio |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `vadd` | N = 2²⁴ | f64 | 226 | 226 | 226 | 226 | 1.00, 1.00 |
+| `vadd` | N = 2²⁴ | f32 | 118 | 116 | 116 | 116 | 1.00, 1.00 |
+| `matmul` | 2048³ | f64 | 1090 | 947 | 966 | 955 | 0.98, 0.98 |
+| `matmul` | 2048³ | f32 | 1130 | 992 | 994 | 982 | 1.00, 1.00 |
+| `matmul` | 2048³ | f32, TF32 | 369 | 208 | 214 | 202 | 0.97, 0.84 |
+| `softmaxLoop` | 4096 × 4096 | f64 | 406 | 303 | 307 | 305 | 0.99, 0.99 |
+| `softmaxLoop` | 4096 × 4096 | f32 | 157 | 134 | 134 | 133 | 1.00, 1.00 |
+| `linear` | 4096 × 64 → 64 | f64 | 9.9 | 9.3 | 9.5 | 9.5 | 0.98, 0.98 |
+| `linear` | 4096 × 64 → 64 | f32 | 18 | 15 | 15 | 15 | 0.98, 0.99 |
+| `linear` | 4096 × 64 → 64 | f32, TF32 | 7.3 | 5.9 | 5.9 | 5.7 | 1.00, 1.02 |
+| `attentionRes` | 4096 tokens, d = 64 | f64 | 689 | 650 | 720 | 746 | 0.90, 0.91 |
+| `attentionRes` | 4096 tokens, d = 64 | f32 | 1151 | 1063 | 1077 | 1073 | 0.99, 0.99 |
+| `attentionRes` | 4096 tokens, d = 64 | f32, TF32 | 183 | 114 | 123 | 119 | 0.93, 0.93 |
+| `linearBiasRelu` | 4096 × 64 → 256 | f64 | 19 | 18 | 18 | 23 | 0.96, 0.96 |
+| `linearBiasRelu` | 4096 × 64 → 256 | f32 | 31 | 28 | 26 | 27 | 1.07, 1.07 |
+| `linearBiasRelu` | 4096 × 64 → 256 | f32, TF32 | 13 | 10 | 11 | 10 | 0.97, 0.97 |
+| `linearBiasRes` | 4096 × 256 → 64 | f64 | 22 | 16 | 17 | 16 | 0.97, 0.98 |
+| `linearBiasRes` | 4096 × 256 → 64 | f32 | 47 | 37 | 38 | 36 | 0.98, 0.98 |
+| `linearBiasRes` | 4096 × 256 → 64 | f32, TF32 | 11 | 10 | 9.7 | 9.3 | 1.06, 1.06 |
+| **one block, six launches** | 4096 tokens, d = 64 | f64 | 760 | 711 | 782 | 815 | 0.91, 0.92 |
+| **one block, six launches** | 4096 tokens, d = 64 | f32 | 1283 | 1173 | 1186 | 1181 | 0.99, 0.99 |
+| **one block, six launches** | 4096 tokens, d = 64 | f32, TF32 | 228 | 152 | 162 | 156 | 0.95, 0.95 |
+
+- At the *same* blocks and warps, over the 100 pairs that take 100 µs or more, the
+  median ratio is 0.99 in both runs. The worst pair is 1.23.
+- The alignment promise matters: without it the same kernels take 1.26 to 1.29 times
+  as long in the median, and `matmul` in TF32 1.8 times at its fastest.
+- Exact `f32` products are slower than `f64` ones here. The A100's matrix hardware
+  takes `f64` and TF32 but not full `f32`, which runs on the ordinary units.
+
+**Against XLA.** The same block through [jaxproof](../jaxproof), compiled by XLA
+from one whole-array program, checked against the same reference:
+
+| Type | Ours, six launches | XLA |
+| --- | --- | --- |
+| f64 | 711 µs | 822 µs |
+| f32, exact products | 1173 µs | **680 µs** |
+| f32, TF32 products | **152 µs** | 355 µs |
+
+The two are not timed alike: ours adds up the GPU's own time for each launch,
+with no gaps between them, and XLA's is one run seen from the CPU, which
+includes starting it. At these sizes that is a small part of the difference but not
+nothing. XLA is faster at exact `f32`, so our attention kernel, which is nearly all
+of that time, has room there.
+
+The first try stopped halfway: one hand-written kernel without masks was given a
+block wider than its output, wrote past the end and took the GPU's context down.
+The masked kernels cannot do that (`offset_lt`). The timings now skip such blocks.
+Every run is in [`results/a100-2026-12-31`](results/a100-2026-12-31), in whole
+microseconds (the timings now keep nanoseconds).
+
 ## Metal, from the same IR (T8)
 
 Triton has no Metal backend, so tileproof prints Metal Shading Language itself:
@@ -512,10 +633,9 @@ accumulator in registers); nothing in CI compiles or runs the MSL.
 
 ## Not yet
 
-- **Speed.** Compiling ahead of time, loading the kernels as a torch custom op
-  and coming within a stated factor of a hand-written Triton kernel needs an
-  NVIDIA GPU. `tl.dot` on `float64` needs sm80 or newer; a `float32` path would
-  also need the TF32 setting pinned.
+- **Speed on an NVIDIA GPU.** Level with Triton written by hand
+  ([above](#results-on-an-a100)), on an A100 only. XLA beats us at exact `f32`
+  attention. Loading the kernels as a torch custom op is not started.
 - **Index widths.** Addresses are computed in Triton's default `int32`, so
   matrices are limited to 2³¹ entries.
 - **Proofs about values.** The theorems are about memory (in bounds, covered
@@ -525,8 +645,6 @@ accumulator in registers); nothing in CI compiles or runs the MSL.
   algorithm. Nothing yet connects a `Float` result to a real-number
   specification with a rounding bound, and the farm's kernels have no
   whole-output theorems; that is what the farm's checks measure.
-- **Launching the cubins.** A CUDA driver shim (`cuModuleLoadData`,
-  `cuLaunchKernel`) to run them from Lean needs an NVIDIA GPU to test.
 - **Faster Metal still.** The fast printer's block sizes and thread counts are
   tuned by hand in the timings; an autotuner over both, choosing per kernel
   and shape as Triton's does, is next. Half-precision tiles

@@ -228,11 +228,12 @@ def Metadata.json (m : Metadata) : String :=
   s!"\"global_scratch_align\": {m.globalScratchAlign}}\n"
 
 /-- Compile `src` (a `.ttir` file) to `out/NAME.{ttir,ttgir,llir.mlir,ll,ptx,cubin,json}`:
-`make_ttir`, `make_ttgir`, `make_llir`, `make_ptx`, `make_cubin`. -/
-def compile (t : Tools) (o : Options) (src : System.FilePath) (out : System.FilePath) :
-    IO Metadata := do
+`make_ttir`, `make_ttgir`, `make_llir`, `make_ptx`, `make_cubin`. `NAME` is
+`src`'s, or `stem` when given. -/
+def compile (t : Tools) (o : Options) (src : System.FilePath) (out : System.FilePath)
+    (stem : Option String := none) : IO Metadata := do
   IO.FS.createDirAll out
-  let some stem := src.fileStem | throw <| IO.userError s!"no file name in {src}"
+  let some stem := stem <|> src.fileStem | throw <| IO.userError s!"no file name in {src}"
   let f (ext : String) := (out / s!"{stem}.{ext}").toString
   let ttgir ← match ttgirPipeline o with
     | .ok p => pure p

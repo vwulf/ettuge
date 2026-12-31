@@ -157,11 +157,41 @@ run, read back) takes about 160 ms. A block of d=32 k=16 h=64 on 64 tokens, trac
 and read back, takes about 4 ms on XLA (2 ms of it printing) against 4–5 ms on
 `Flat`; this is not a benchmark.
 
+## On an NVIDIA GPU: JAX's CUDA plugin
+
+`scripts/fetch-pjrt.sh cuda` (Linux x86_64) also fetches the plugin JAX uses
+(`jax-cuda12-pjrt` 0.12.2) and the NVIDIA libraries it loads, at pinned versions
+(4.5 GB unpacked). Then:
+
+```
+source .lake/pjrt/cuda/env.sh
+.lake/build/bin/jaxproof-check 40                       # f64
+JAXPROOF_DTYPE=f32 .lake/build/bin/jaxproof-check 40    # f32
+```
+
+The shim and the printed program are the ones the CPU runs. Every check passes on an
+A100 (Dec 31 2026, 40 seeds):
+
+| Check on the A100 | f64 | f32 |
+| --- | --- | --- |
+| Random widths, vs the program's meaning | 7.8e-16 | 3.2e-7 |
+| Output, loss and every gradient, vs the tape | 1.0e-15 | 3.2e-7 |
+| 400 training steps: losses, vs the tape | 4.1e-16 | 5.7e-7 |
+| 400 training steps: final weights | 8.0e-14 | 1.3e-4 |
+
+By default XLA rounds the inputs of an `f32` product to TF32 on such a GPU, so the
+program asks for `HIGHEST` precision; `JAXPROOF_TF32=1` leaves the default. For a
+block of 4096 tokens (`d = k = 64`, `h = 256`; `jaxproof-check block 4096`) the
+fastest of 100 runs took 822 µs in `f64`, 680 µs in exact `f32` and 355 µs in
+TF32, where the output is off by 5.9e-4 and not 8.9e-7.
+[tileproof](../tileproof#results-on-an-a100) compares its own kernels with these.
+Small blocks do not gain from a GPU: 50 blocks of 64 tokens, printed and run one at
+a time, take 1.6 s against 0.2 s on `Flat`.
+
 ## Not yet
 
-- **Other PJRT plugins.** The same shim and printer should drive any PJRT
-  plugin: CUDA (`jax-cuda12-pjrt` ships one), TPU (`libtpu`). Only the CPU
-  plugin (Linux) and Apple's Metal plugin (macOS, below) are checked.
+- **Other PJRT plugins.** The same shim and printer should drive a TPU's
+  (`libtpu`). The CPU plugin, Apple's Metal plugin and JAX's CUDA plugin have run.
 - **Proved gradients.** The tape itself is checked against finite
   differences, not proved, and so are these programs; a proof that
   `lossAndGrad`'s gradients are the derivative would need Mathlib.

@@ -1,7 +1,7 @@
 [{"evidence":[{"proof":{"module":"TileProof.BlockExact","name":"TileProof.BlockExact.blockProgram_eq_spec","native":null}}],"mark":"proved","note":"","number":null,"place":"tileproof","text":"The six kernels compute ProofFormer's block, for every shape and tile size, in exact arithmetic"},
 {"evidence":[{"exe":{"name":"tileproof-check","package":"tileproof"}}],"mark":"tested","note":"","number":null,"place":"tileproof","text":"The interpreter agrees with the references in `Float`"},
 {"evidence":[{"step":{"name":"","workflow":"tileproof-check.yml"}},{"exe":{"name":"tileproof-compile","package":"tileproof"}}],"mark":"tested","note":"","number":null,"place":"tileproof","text":"Triton's compiler accepts every printed kernel and computes the same"},
-{"evidence":[],"mark":"open","note":"never run on one; the checks run Triton's IR on a CPU","number":null,"place":"tileproof","text":"The kernels on an NVIDIA GPU"},
+{"evidence":[{"exe":{"name":"tileproof-cuda","package":"tileproof"}}],"mark":"tested","note":"","number":null,"place":"tileproof","text":"The compiled kernels compute the same on an NVIDIA GPU (run by hand on one A100, Dec 31 2026)"},
 {"evidence":[{"proof":{"module":"TileProof.Bounds","name":"TileProof.offset_lt","native":null}}],"mark":"proved","note":"","number":"Theorem 3.1","place":"tileproof-paper","text":"In bounds"},
 {"evidence":[{"proof":{"module":"TileProof.Bounds","name":"TileProof.offset_inj","native":null}}],"mark":"proved","note":"","number":"Theorem 3.2","place":"tileproof-paper","text":"Injective"},
 {"evidence":[{"proof":{"module":"TileProof.Bounds","name":"TileProof.covered_once","native":null}}],"mark":"proved","note":"","number":"Theorem 3.3","place":"tileproof-paper","text":"Covered once"},

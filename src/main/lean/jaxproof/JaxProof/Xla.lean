@@ -16,6 +16,12 @@ unchanged. Its operations are the `Hlo` backend's, whose meaning
 `Hlo.eval_run_block` proves is the ProofFormer block; what XLA adds is its own
 summation order and the printer, which the checks test.
 
+On an NVIDIA GPU (`scripts/fetch-pjrt.sh cuda`) the client is the plugin JAX
+itself uses. It has f64, and `JAXPROOF_DTYPE=f32` runs the f32 path. There XLA
+would round the inputs of an f32 product to TF32, so the program asks for full
+precision; `JAXPROOF_TF32=1` leaves XLA's default, which is faster and good to
+about three digits.
+
 The plugin path is `$JAXPROOF_PJRT`, or under the working directory
 `.lake/pjrt/xla_cpu_pjrt.so` (Linux) or `.lake/pjrt/pjrt_plugin_metal_14.dylib`
 (macOS).
@@ -42,6 +48,16 @@ opaque apiVersionRaw (plugin : @& String) : IO String
 @[extern "jp_platform"]
 opaque platformRaw (plugin : @& String) : IO String
 
+/-- How many times `runRaw` runs a program (at least once), for timing. -/
+@[extern "jp_set_reps"]
+opaque setReps (reps : UInt32) : IO Unit
+
+/-- The fastest of the last `runRaw`'s runs, in seconds: from the call until the
+device says it is done, with the arguments already on the device and the result
+left there. -/
+@[extern "jp_best_seconds"]
+opaque bestSeconds : IO Float
+
 def pluginPath : IO String := do
   let dflt := if System.Platform.isOSX then ".lake/pjrt/pjrt_plugin_metal_14.dylib"
     else ".lake/pjrt/xla_cpu_pjrt.so"
@@ -55,6 +71,12 @@ def useF32 : IO Bool := do
   | some "f64" => return false
   | _ => return ((← pluginPath).splitOn "metal").length > 1
 
+/-- Whether an f32 product may round its inputs to TF32: Metal, which has no such
+thing, gets the plain program, and otherwise only with `JAXPROOF_TF32=1`. -/
+def defaultPrecision : IO Bool := do
+  if (← IO.getEnv "JAXPROOF_TF32") == some "1" then return true
+  return ((← pluginPath).splitOn "metal").length > 1
+
 /-- The plugin's PJRT C API version. -/
 def apiVersion : IO String := do apiVersionRaw (← pluginPath)
 
@@ -64,7 +86,8 @@ def platform : IO String := do platformRaw (← pluginPath)
 /-- Run printed programs; every result, row-major. -/
 def runPrintedMany (p : Printed) : IO (Array FloatArray) := do
   let f32 ← useF32
-  let p := if f32 then p.toF32 else p
+  let highest := !(← defaultPrecision)
+  let p := if f32 then p.toF32 highest else p
   let dims := p.args.map fun (s, _) => s.toArray.map (·.toUInt64)
   runRaw (← pluginPath) p.text (p.args.map (·.2)) dims (if f32 then 1 else 0)
 

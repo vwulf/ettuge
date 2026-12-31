@@ -1,10 +1,11 @@
 """Check the Lean driver against Triton's Python driver.
 
-    python scripts/compile-compare.py DIR LEAN_PIPELINES
+    python scripts/compile-compare.py DIR LEAN_PIPELINES [LIST]
 
 DIR holds ttir/NAME.ttir (from `tileproof-check SEEDS DIR`) and lean-build/
 (from `tileproof-compile DIR …`, which compiled them with no Python).
-LEAN_PIPELINES is the output of `tileproof-compile --print-pipelines`.
+LEAN_PIPELINES is the output of `tileproof-compile --print-pipelines`. With LIST, the file given to
+`tileproof-compile --list` (lines `NAME WARPS`), it compares those kernels.
 
 This compiles every kernel again with triton 3.9.0's own Python driver, for the
 same target and default options, running every stage in process: `make_ttir`
@@ -37,7 +38,6 @@ def main():
     lean = dict(line.split(" ", 1) for line in open(lean_pipes).read().splitlines() if line)
 
     backend = make_backend(TARGET)
-    options = backend.parse_options({})
     cap = TARGET.arch
 
     captured = {}
@@ -49,13 +49,18 @@ def main():
 
     ir.pass_manager.run = capture
 
-    names = sorted(f[:-5] for f in os.listdir(os.path.join(out_dir, "ttir")) if f.endswith(".ttir"))
+    # Each kernel's name, the name Lean compiled it under, and Triton's options.
+    if len(sys.argv) > 3:
+        jobs = [(n, f"{n}@w{w}", {"num_warps": int(w)}) for n, w in map(str.split, open(sys.argv[3]))]
+    else:
+        jobs = [(f[:-5], f[:-5], {}) for f in sorted(os.listdir(os.path.join(out_dir, "ttir"))) if f.endswith(".ttir")]
     failed = 0
-    print(f"compile-compare: {len(names)} kernels, Lean driver vs triton's Python driver, sm{cap}")
+    print(f"compile-compare: {len(jobs)} kernels, Lean driver vs triton's Python driver, sm{cap}")
     print("| Kernel | PTX | cubin | metadata |")
     print("| --- | --- | --- | --- |")
-    for name in names:
-        src = os.path.join(out_dir, "ttir", name + ".ttir")
+    for kernel, name, chosen in jobs:
+        options = backend.parse_options(chosen)
+        src = os.path.join(out_dir, "ttir", kernel + ".ttir")
         context = ir.context()
         ir.load_dialects(context)
         backend.load_dialects(context)
@@ -89,7 +94,8 @@ def main():
                                             "lean.ptx", "python.ptx", lineterm="", n=2)
                 print("\n".join(list(diff)[:80]))
 
-    for stage in ("make_ttir", "make_ttgir", "make_llir"):
+    # The pipelines Lean prints are the ones for the default number of warps.
+    for stage in ("make_ttir", "make_ttgir", "make_llir") if len(sys.argv) == 3 else ():
         if lean.get(stage) != captured.get(stage):
             print(f"{stage}: the Lean pipeline differs from Triton's:\n  lean:   {lean.get(stage)}\n"
                   f"  triton: {captured.get(stage)}")

@@ -20,7 +20,8 @@ claim "The six kernels compute ProofFormer's block, for every shape and tile siz
 claim "The interpreter agrees with the references in `Float`" tested exe "tileproof/tileproof-check"
 claim "Triton's compiler accepts every printed kernel and computes the same" tested
     step "tileproof-check.yml" exe "tileproof/tileproof-compile"
-claim "The kernels on an NVIDIA GPU" open "never run on one; the checks run Triton's IR on a CPU"
+claim "The compiled kernels compute the same on an NVIDIA GPU (run by hand on one A100, Dec 31 2026)" tested
+    exe "tileproof/tileproof-cuda"
 
 paper "tileproof-paper"
 
