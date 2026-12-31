@@ -43,7 +43,6 @@ jobs:
           for b in sweep; do (cd $b/src/main/lean/lmproof-experts && lake build lmproof-experts-check | tail -1); done
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install mlx==0.32.4 mlx-lm==0.32.2 safetensors
           src/main/lean/lmproof-experts/scripts/fetch-olmoe-mlx4.sh
-          ln -s "$PWD/src/main/lean/lmproof-experts/.lake/olmoe-mlx4" metal/src/main/lean/lmproof-experts/.lake/olmoe-mlx4
           ln -s "$PWD/src/main/lean/lmproof-experts/.lake/olmoe-mlx4" sweep/src/main/lean/lmproof-experts/.lake/olmoe-mlx4
           git -C sweep log --oneline -1
       - name: Times
