@@ -29,7 +29,7 @@ warps for each, and reports the fastest of each:
   masked at the edges like ours, compiled by the same compiler with the same
   promise, launched by the same code;
 * **by hand, no masks**: the same without masks, right only when every size is a
-  multiple of its block.
+  multiple of its block, so other blocks are not tried.
 
 Every timed launch's output is checked. A matrix product in `f32` is timed twice:
 exactly rounded, and with TF32 inputs, which is what `tl.dot` does by default.
@@ -78,6 +78,8 @@ structure Config where
 structure Problem where
   name : String
   shape : String
+  /-- The size each block size divides up, in the same order. -/
+  dims : List Nat
   configs : List Config
   mem : Unit → Mem
   scalars : List (String × Float) := []
@@ -158,26 +160,31 @@ def problems (small : Bool) : List Problem :=
   let big := if small then 128 else 2048
   let len := if small then 1 <<< 14 else 1 <<< 24
   [ { name := "vadd", shape := s!"N = {len}"
+      dims := [len]
       configs := configs "vadd" (fun b => Examples.vadd (b.headD 256)) [[256], [1024], [4096]]
       mem := fun _ => [("x", hashMat 1 1 len), ("y", hashMat 2 1 len), ("out", Mat.zeros 1 len)]
       tys := [.f64, .f32]
       ref := fun m => vaddRef (get m "x") (get m "y") },
     { name := "matmul", shape := s!"{big} × {big} × {big}"
+      dims := [big, big, big]
       configs := configs "matmul" (three Examples.matmul) linearBlocks
       mem := fun _ => [("a", hashMat 3 big big), ("b", hashMat 4 big big), ("out", Mat.zeros big big)]
       ref := fun m => matVec big big (get m "a") (matVec big big (get m "b") (probe big))
       view := fun o => if o.size == big * big then matVec big big o (probe big) else .empty },
     { name := "softmaxLoop", shape := s!"{n} × {n}"
+      dims := [n, n]
       configs := configs "softmaxLoop" (fun | [a, b] => Examples.softmaxLoop a b | _ => Examples.softmaxLoop 16 16)
         [[4, 128], [16, 64], [16, 128], [32, 128], [64, 64]]
       mem := fun _ => [("x", hashMat 5 n n), ("out", Mat.zeros n n)]
       tys := [.f64, .f32]
       ref := fun m => softmaxRows n n (get m "x") },
     { name := "linear", shape := s!"{n} × {d} → {d}"
+      dims := [n, d, d]
       configs := configs "linear" (three Kernels.linear) linearBlocks
       mem := fun _ => [("x", hashMat 6 n d), ("w", hashMat 7 d d), ("out", Mat.zeros n d)]
       ref := fun m => linearRef n d d (get m "x") (get m "w") .empty .empty false },
     { name := "attentionRes", shape := s!"N = M = {n}, K = D = {d}"
+      dims := [n, n]
       configs := configs "attentionRes" (fun | [a, b] => Kernels.attentionRes a b 64 64 | _ => Kernels.attentionRes 16 16 64 64)
         [[32, 32], [64, 32], [64, 64], [128, 32], [128, 64]]
       mem := fun _ => [("q", hashMat 8 n d), ("k", hashMat 9 n d), ("v", hashMat 10 n d),
@@ -185,10 +192,12 @@ def problems (small : Bool) : List Problem :=
       scalars := [("scale", 8)]
       ref := fun m => attentionRef n n d 8 (get m "q") (get m "k") (get m "v") (get m "res") },
     { name := "linearBiasRelu", shape := s!"{n} × {d} → {h}"
+      dims := [n, h, d]
       configs := configs "linearBiasRelu" (three Kernels.linearBiasRelu) linearBlocks
       mem := fun _ => [("x", hashMat 12 n d), ("w", hashMat 13 h d), ("b", hashMat 14 1 h), ("out", Mat.zeros n h)]
       ref := fun m => linearRef n d h (get m "x") (get m "w") (get m "b") .empty true },
     { name := "linearBiasRes", shape := s!"{n} × {h} → {d}"
+      dims := [n, d, h]
       configs := configs "linearBiasRes" (three Kernels.linearBiasRes) linearBlocks
       mem := fun _ => [("x", hashMat 15 n h), ("w", hashMat 16 d h), ("b", hashMat 17 1 d),
         ("res", hashMat 18 n d), ("out", Mat.zeros n d)]
@@ -343,6 +352,9 @@ def bench (dir : System.FilePath) (t : Timing) (small : Bool) : IO UInt32 := do
         let mut top : Option (Float × Config) := none
         for c in p.configs do
           let blocks := "x".intercalate (c.blocks.map toString)
+          -- With no masks a block over the edge reads and writes past the end.
+          if style == .handNoMasks && !(p.dims.zip c.blocks).all (fun (n, b) => n % b == 0) then
+            continue
           try
             let k ← style.load dir c ty
             let (after, secs) ← TileProofCuda.runLaunch k mem (one c.kernel p.scalars) t
