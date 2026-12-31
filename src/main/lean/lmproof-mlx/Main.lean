@@ -140,13 +140,15 @@ def olmoe (t : DType) (tol : Float) : IO Bool := do
 
 /-- `Model.write`, but waiting for each layer's attention, and with it for what its router sees. -/
 def writeLayers {D : Dev} {t : DType} {c : Config} {room : Nat} (M : LMProofMlx.Model D t c) (count : Nat)
-    (l : Arr D t [1, c.base.vocab]) (p : Past D t c room) : IO (Array Nat) := do
+    (l : Arr D t [1, c.base.vocab]) (p : Past D t c room) (seen : Nat → IO Unit) : IO (Array Nat) := do
   let mut p := p
   let mut l := l
   let mut out := #[]
   for _ in [0:count] do
     let token := Arr.argmax (s := [1]) l
-    out := out ++ (← token.nats)
+    for id in ← token.nats do
+      out := out.push id
+      seen id
     let some h := (if h : p.len + 1 ≤ room then some (PLift.up h) else none) | throw (.userError "no room")
     let mut x := M.embed.rows token
     let mut kv := Array.emptyWithCapacity p.kv.size
@@ -171,14 +173,21 @@ def time (t : DType) (prompt count : Nat) (how : Wait) : IO Unit := do
   let (l, p) ← M.prefill (prompt + count) (pieces 128 ids)
   l.eval
   let t1 ← IO.monoMsNow
+  -- The first tokens after a prompt are slower: when the tenth was there.
+  let at' ← IO.mkRef (0, t1)
+  let seen := fun _ => do
+    let (n, _) ← at'.get
+    if n < 10 then at'.set (n + 1, ← IO.monoMsNow)
   let text ← match how with
-    | .layer => writeLayers M count l p
-    | .token => M.write count l p (ahead := false)
-    | .none => M.write count l p
+    | .layer => writeLayers M count l p seen
+    | .token => M.write count l p (ahead := false) (seen := seen)
+    | .none => M.write count l p (seen := seen)
   let t2 ← IO.monoMsNow
   let tenths := fun (x : Float) => let n := (x * 10).round.toUInt64.toNat; s!"{n / 10}.{n % 10}"
   let rate := tenths (count.toFloat * 1000 / (t2 - t1).toFloat)
-  IO.println s!"mlxproof on the {show' D} in {name t}{match how with | .none => "" | .token => ", waiting for each token" | .layer => ", waiting in each layer"}: prompt {prompt} tokens {t1 - t0} ms; {count} tokens {t2 - t1} ms ({rate} a second), peak {tenths ((← peakMemory).toFloat / 1e9)} GB; text starts {text.extract 0 8}"
+  let (n, tn) ← at'.get
+  let later := tenths ((count - n).toFloat * 1000 / (t2 - tn).toFloat)
+  IO.println s!"mlxproof on the {show' D} in {name t}{match how with | .none => "" | .token => ", waiting for each token" | .layer => ", waiting in each layer"}: prompt {prompt} tokens {t1 - t0} ms; {count} tokens {t2 - t1} ms ({rate} a second, {later} after the first {n}), peak {tenths ((← peakMemory).toFloat / 1e9)} GB; text starts {text.extract 0 8}"
 
 def kind : String → DType
   | "f16" => .f16 | "bf16" => .bf16 | _ => .f32

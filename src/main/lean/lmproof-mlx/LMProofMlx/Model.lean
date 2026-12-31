@@ -215,9 +215,10 @@ def Model.prefill (M : Model D t c) (room : Nat) (pieces : List (Array Nat)) : I
   return (l, p)
 
 /-- Write `count` tokens, the likeliest each time; `l` are the logits so far. With `ahead`, the next token's graph is built
-and sent while this one is being computed, since it needs only the place where the token will be. -/
-def Model.write (M : Model D t c) (count : Nat) (l : Arr D t [1, c.base.vocab]) (p : Past D t c room) (ahead := true) :
-    IO (Array Nat) := do
+and sent while this one is being computed, since it needs only the place where the token will be. `seen` gets each token
+as soon as it is known. -/
+def Model.write (M : Model D t c) (count : Nat) (l : Arr D t [1, c.base.vocab]) (p : Past D t c room) (ahead := true)
+    (seen : Nat → IO Unit := fun _ => pure ()) : IO (Array Nat) := do
   let mut p := p
   let mut token := Arr.argmax (s := [1]) l
   let mut out := #[]
@@ -232,7 +233,9 @@ def Model.write (M : Model D t c) (count : Nat) (l : Arr D t [1, c.base.vocab]) 
         token := Arr.argmax (s := [1]) (M.logits x)
         evalLater #[token.raw]
       else bad s!"there is room for only {room} tokens"
-    out := out ++ (← now.nats)
+    for id in ← now.nats do
+      out := out.push id
+      seen id
   return out
 
 /-- Continue a prompt, fed in pieces, by `count` tokens. -/
