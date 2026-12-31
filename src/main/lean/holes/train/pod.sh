@@ -24,6 +24,8 @@ repo=$(git -C "$here" rev-parse --show-toplevel)
 OUT=/workspace/holes-train/$RUN
 FAST=/root/holes-train       # The container's own disk: quick, and lost with the pod.
 mkdir -p "$OUT"/{outbox,inbox,logs} "$FAST"
+# Runpod's image puts these caches on the volume, which is slow with small files, and small.
+export UV_CACHE_DIR=$FAST/uv-cache HF_HOME=$FAST/hf-home
 exec > >(tee -a "$OUT/logs/pod.log") 2>&1
 
 give_up_pod() {
