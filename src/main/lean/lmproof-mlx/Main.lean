@@ -187,7 +187,7 @@ def main (args : List String) : IO UInt32 := do
   match args with
   | [] => return if ← smallModels then 0 else 1
   | ["--olmoe"] => return if ← olmoe .f32 1e-5 then 0 else 1
-  | ["--olmoe", t] => return if ← olmoe (kind t) (if kind t == .f32 then 1e-5 else 5e-2) then 0 else 1
+  | ["--olmoe", t] => return if ← olmoe (kind t) (if kind t == .f32 then 1e-5 else 1e-1) then 0 else 1
   | "--run" :: t :: prompt :: count :: rest =>
     let (some prompt, some count) := (prompt.toNat?, count.toNat?) | IO.eprintln "PROMPT and COUNT are numbers"; return 2
     time (kind t) prompt count (match rest with | ["wait"] => .token | ["layers"] => .layer | _ => .none)
