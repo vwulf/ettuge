@@ -14,7 +14,8 @@ let (text, pool) ← generateM S 512 .lru plan M.config M.weights [prompt] 48 {}
 ```
 
 It runs OLMoE and Mixtral checkpoints from Hugging Face, on the CPU, in float64, one text at a
-time.
+time. The weights may be as they were published, or 4 bits each: MLX's 4-bit copies are read as
+they are, and `quantizeModel` makes one from any of these models.
 
 ## The parts
 
@@ -24,13 +25,28 @@ time.
 | The proofs | `LMProofExperts.Exact` |
 | The model's files as a source of experts | `LMProofExperts.Files`, on `Ele.RandomAccess` and `Ele.Ahead` |
 | The pool: `cap` experts, and any rule for what to keep | `Cache.through`, in [Ele](../ele) |
-| Matrices as the file has them, 2 bytes a number for OLMoE | `LMProofExperts.Packed`, `c/experts_math.c` |
+| Matrices as the file has them, 2 bytes a number for OLMoE, or 4 bits | `LMProofExperts.Packed`, `c/experts_math.c` |
+| How weights of 4 bits are chosen, and how far that moves them | `LMProof.Quant`, in [lmproof](../lmproof) |
+| A copy of a model with 4-bit weights | `LMProofExperts.Convert` |
 
 In each layer the router says which experts the rows need. They are fetched one after another,
 each is run once on all rows that want it, and then it may leave. So a long prompt needs no
 more memory for experts than one token does. `Plan` says what is fetched before it is asked
 for: `window` experts of the present layer, and `guess` of the next one, whose router is asked
 about the row before this layer's experts have changed it.
+
+## Weights of 4 bits
+
+The format is that of MLX, Apple's library for its own GPUs, in which most models for Macs are
+published. A row of a matrix is cut into groups of 64. Each group has a scale and a bias, and each
+weight is a code from 0 to 15, standing for `scale · code + bias`. With the scales that is 4.5
+bits a weight.
+
+The files hold three tensors for each matrix. MLX also joins the experts of a layer, so that one
+expert is nine reads there. A copy made here keeps each expert together, so it is one read, and
+MLX's own programs join such experts when they load them. The number of bits and the groups' size
+are taken from the shapes, so files that mix 2, 4 and 8 bits work. MLX's other formats (its `mode`s) and
+those of GPTQ or bitsandbytes are refused.
 
 ## What is proved
 
@@ -45,9 +61,21 @@ Core Lean, no axioms beyond its three, and no law of `Float`.
 * **With every expert in memory it is lmproof's layer** (`mixture_eq_layer`), for models that divide the
   chosen weights by their sum, as Mixtral does.
 
+None of this depends on how the weights are stored, so it holds for 4 bits as well. About those
+(`LMProof.Quant`):
+
+* **Packing loses nothing** (`codeAt_pack`): the codes come out of the bytes as they went in.
+* **A weight moves by at most one step** (`decode_code`), the size of its group's scale, and by at most half
+  of one unless its code was cut off at 15. MLX adjusts the scale so that zero is met, and that is what
+  can push the far end of the range past the last code. **Zero stays zero** (`decode_zero`) in a
+  group that reaches it from both sides. Both are about exact arithmetic (`Rat`): the program
+  runs the same definitions in float32, and then rounds the scales and biases to the 16 bits of the file.
+
+What this does to the text is not proved. It is measured below.
+
 Tested, not proved (`lmproof-experts-check`, in CI on small random models): that the files are such a
 source, also with other threads reading; that a prompt fed in pieces or token by token gives
-`Moe.logits`; that the C equals its definitions. A file cut short is refused. The format has
+`Moe.logits`; that the C equals its definitions; that the groups are MLX's own, code for code. A file cut short is refused. The format has
 no checksums, so a changed number would not be noticed.
 
 ## OLMoE-1B-7B
@@ -56,43 +84,73 @@ no checksums, so a changed number would not be noticed.
 are 12.9 GB, and the rest is 1 GB. Against PyTorch in float64, on 64 tokens, with 64 experts in the pool:
 the same likeliest tokens, logits within 6e-15 (relative).
 
+The same with 4 bits, for MLX's published copy of OLMoE-1B-7B-0125: logits within 5e-15 of PyTorch on
+the widened weights. And in the copy that `--quantize` makes of the original, all 3,154 matrices
+have the codes, scales and biases that `mlx.core.quantize` gives.
+
 A prompt of 128 tokens, then 48 more, with `window := 4` and the least recently used expert going
-first. Dec 31 2026, a cloud machine with 4 cores, reading past the system's cache:
+first. Dec 31 2026, a cloud machine with 4 cores, reading past the system's cache.
 
-| Pool | Experts already there | Read per token | Waiting for the drive | Per token | Peak memory |
+| Weights | Pool | Experts already there | Read per token | Per token, without waiting | Peak memory |
 |---|---|---|---|---|---|
-| 64 (0.8 GB) | 0% | 1.61 GB | 320 ms | 942 ms | 2.3 GB |
-| 128 (1.6 GB) | 34% | 1.06 GB | 262 ms | 876 ms | 3.1 GB |
-| 256 (3.2 GB) | 55% | 0.72 GB | 129 ms | 750 ms | 4.8 GB |
-| 512 (6.4 GB) | 84% | 0.26 GB | 51 ms | 679 ms | 8.2 GB |
-| 768 (9.7 GB) | 95% | 0.08 GB | 18 ms | 650 ms | 11.6 GB |
+| 16 bits | 64 (0.8 GB) | 0% | 1.61 GB | 620 ms | 2.3 GB |
+| | 256 (3.2 GB) | 55% | 0.72 GB | 620 ms | 4.8 GB |
+| | 512 (6.4 GB) | 84% | 0.26 GB | 630 ms | 8.2 GB |
+| | 768 (9.7 GB) | 95% | 0.08 GB | 630 ms | 11.6 GB |
+| 4 bits | 64 (0.2 GB) | 0% | 0.45 GB | 630 ms | 0.9 GB |
+| | 128 (0.5 GB) | 35% | 0.30 GB | 640 ms | 1.1 GB |
+| | 256 (0.9 GB) | 60% | 0.18 GB | 630 ms | 1.5 GB |
+| | 512 (1.8 GB) | 88% | 0.06 GB | 610 ms | 2.5 GB |
+| | 768 (2.7 GB) | 95% | 0.02 GB | 610 ms | 3.4 GB |
+| | 1,024 (3.6 GB) | 100% | 0 | 600 ms | 4.3 GB |
 
-All of them wrote the same text. One run each, so differences of a few percent mean nothing.
+Every pool wrote the same text, one for each kind of weights. One run each, so differences of a few
+percent mean nothing.
 
+* Waiting for the drive depends on the drive. With 16 bits and a pool of 512 it was 51 ms per token in
+  the morning and 280 ms two hours later, three times in a row; with 4 bits, minutes after the last of these, 6 ms.
+* 4 bits read less than a third of the bytes for the same experts, and the same memory holds 3.5 times as many.
+* They do not make the arithmetic faster here: each weight is widened to 8 bytes before it is used.
+  A GPU that multiplies 4-bit weights directly would gain there too.
 * A token uses 128 experts. A pool smaller than that finds nothing when the least recently used
   goes first, since each layer pushes out what the next token's same layer would want.
-* Reading 4 at a time instead of one cut the waiting from 157 to 51 ms per token (pool of 512).
-* Keeping the most used instead of the last used: 86% instead of 84% (pool of 512).
-* Guessing 8 of the next layer's experts cut the waiting from 129 to 102 ms (pool of 256) and read
+* Reading 4 at a time instead of one cut the waiting from 157 to 51 ms per token (16 bits, pool of 512).
+* Keeping the most used instead of the last used: 86% instead of 84% (16 bits, pool of 512).
+* Guessing 8 of the next layer's experts cut the waiting from 129 to 102 ms (16 bits, pool of 256) and read
   17% more.
-* The prompt is the weak spot: 128 tokens touch nearly every expert, so all 12.4 GB were read,
-  whatever the pool.
+* The prompt is the weak spot: 128 tokens touch nearly every expert, so all of them were read (12.4 GB, or
+  3.5 GB at 4 bits), whatever the pool.
 
-The arithmetic here takes about 630 ms per token on one core, so the drive matters less than it
-would with a GPU.
+### What 4 bits cost
+
+The first 512 tokens of 12 texts, 6,132 predictions, with the original and the copy made here:
+
+| Texts | Bits per token, 16-bit weights | 4-bit weights | Likeliest token right, 16 | 4 |
+|---|---|---|---|---|
+| Lean (Mathlib) | 2.38 | 2.47 | 64.0% | 62.4% |
+| Python | 2.01 | 2.07 | 67.0% | 66.1% |
+| Encyclopedia | 2.91 | 3.02 | 54.9% | 52.8% |
+| Questions and answers | 2.90 | 2.98 | 53.5% | 52.6% |
+| All | 2.55 | 2.64 | 59.8% | 58.5% |
+
+So 4 bits cost about 0.09 bits per token here, on every kind of text. This is one small model, and
+says nothing about answers to questions.
 
 ```sh
 scripts/fetch-olmoe.sh                              # 13.8 GB, pinned, SHA-256 checked
 lake exe lmproof-experts-check --olmoe              # against test/olmoe.safetensors
-lake exe lmproof-experts-check --run 512 lru 4 0 128 48
+lake exe lmproof-experts-check --run .lake/olmoe 512 lru 4 0 128 48
+lake exe lmproof-experts-check --quantize .lake/olmoe .lake/olmoe-4bit
+scripts/fetch-olmoe-mlx4.sh                         # MLX's copy, 3.9 GB, pinned, SHA-256 checked
+lake exe lmproof-experts-check --olmoe-mlx4         # against test/olmoe-mlx4.safetensors
 ```
 
-`scripts/make-olmoe-fixtures.py` made the fixture.
+`scripts/make-olmoe-fixtures.py` and `scripts/make-mlx-fixtures.py` made the fixtures.
 
 ## Not done
 
-* The Mac's GPU, and weights of 4 bits. Both are needed before a model that is really larger
-  than the machine is worth running.
+* The Mac's GPU. It is needed before a model that is really larger than the machine is worth
+  running: on one CPU core the arithmetic takes far longer than the drive.
 * Qwen's mixtures of experts, which mix two kinds of attention.
 * Reading a prompt in pieces large enough that each expert is read only once: `prefill` takes any
   pieces, but the KV cache and rows of the whole piece have to fit.

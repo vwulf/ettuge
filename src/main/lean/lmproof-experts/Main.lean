@@ -5,27 +5,36 @@ import LMProof.BackendCheck
 /-!
 `lmproof-experts-check`: the experts in the model's files, on small random models. No download.
 
-1. **C**: widening and the two products against their Lean definitions, for the three kinds of
-   numbers.
+1. **C**: widening and the two products against their Lean definitions, for the four kinds of
+   numbers and for groups of 2, 4 and 8 bits; making such groups against its definition, and both
+   against MLX's own (`test/mlx.safetensors`, `scripts/make-mlx-fixtures.py`).
 2. **The model**: a random Mixtral in two files. With every expert in memory its logits are
    `Moe.logits`' bit for bit, fed whole, in pieces or token by token.
 3. **The memory**: pools of 0 to all experts, three rules for what to keep, several plans, from
    the files. The text and the logits are the same bit for bit (proved for a right source:
    `generate_same`; here the files are tested as one), and the pool stays within its size.
-   The same for a random OLMoE.
+   The same for a random OLMoE, and for copies of both with 4-bit weights, one laid out as this
+   package writes them and one as MLX does, with the experts joined.
 4. **Damage**: a file that was cut short, or lacks a tensor, or has one of another shape, is
    refused.
 
 `--olmoe` compares OLMoE-1B-7B (`scripts/fetch-olmoe.sh`) with PyTorch in float64, as recorded
-by `scripts/make-olmoe-fixtures.py`.
+by `scripts/make-olmoe-fixtures.py`. `--olmoe-mlx4` does so for MLX's published copy with 4-bit
+weights (`scripts/fetch-olmoe-mlx4.sh`).
 
-`--run CAP KEEP WINDOW GUESS PROMPT COUNT` runs it with a pool of `CAP` experts (`KEEP`: lru,
+`--quantize FROM TO [BITS]` writes a copy of a model with weights of 4 (or 2, or 8) bits.
+
+`--loss DIR IDS` gives the bits per token of the texts in `IDS`, a safetensors file with one tensor of
+token numbers for each.
+
+`--run DIR CAP KEEP WINDOW GUESS PROMPT COUNT` runs an OLMoE with a pool of `CAP` experts (`KEEP`: lru,
 lfu or fifo) on the first `PROMPT` recorded tokens, in pieces of 128, writes `COUNT` more, and
 says what was read. The drive is read past the system's cache.
 -/
 
 open LMProof LMProof.Check LMProofExperts
 open LMProof.Model (sci Rng matNT embedRows)
+open ProofFormer (Buffer.ofFn)
 open Ele (Cache)
 
 def keeps : List (String × Cache.Keep Expert) := [("lru", .lru), ("lfu", .lfu), ("fifo", .fifo)]
@@ -44,18 +53,84 @@ def randFloats (n seed : Nat) : FloatArray := widen .f64 (randBytes .f64 n seed)
 
 def checkC : IO Bool := do
   let mut ok := true
-  for kind in [Kind.f64, .f32, .bf16] do
+  for kind in [Kind.f64, .f32, .bf16] do  -- float16 is not written by `encodeValue`: see `checkGroups`
     for (n, o, i, off) in [(1, 1, 1, 0), (3, 8, 5, 16), (2, 19, 300, 8), (5, 7, 513, 0), (1, 24, 256, 24)] do
       let bs := randBytes kind (o * i + 40) (n + o)
       let k := kind.dtype.bytes
       let w : FloatArray := ProofFormer.Buffer.ofFn (A := FloatArray) (o * i) fun j =>
         Safetensors.decodeValue bs (off + j * k) kind.dtype
       let x := randFloats (n * i) (7 * i)
-      let P : Packed := { bytes := bs, off, kind }
+      let P : Packed := .plain { bytes := bs, off, kind }
       let ids := #[0, o - 1, o / 2, o + 3]
       ok := ok && sameArr (P.floats (o * i)) w && sameArr (matPacked n o i x P) (matNT n o i x w)
         && sameArr (embedPacked o i ids P) (embedRows i ids w)
   return ok
+
+/-- Bytes of any value, but no infinities among the float16 numbers that they are. -/
+def randHalves (n seed : Nat) : ByteArray := Id.run do
+  let mut g : Rng := ⟨seed.toUInt64 * 2862933555777941757 + 5⟩
+  let mut out := ByteArray.empty
+  for j in [0:2 * n] do
+    let (u, g') := g.uniform
+    g := g'
+    let b := (u * 256).toUInt8
+    out := out.push (if j % 2 == 1 then b &&& 0xbf else b)
+  return out
+
+/-- Products with groups against the definitions, and float16. -/
+def checkGroups : IO Bool := do
+  let mut ok := true
+  let halves : Numbers := { bytes := randHalves 3000 3, off := 2, kind := .f16 }
+  ok := ok && sameArr (Packed.floats (.plain halves) 2999) (Buffer.ofFn 2999 halves.get)
+  for bits in [2, 4, 8] do
+    for (n, o, i, size, off) in [(1, 1, 8, 8, 0), (3, 9, 40, 8, 5), (2, 17, 320, 64, 1), (1, 8, 192, 32, 0), (2, 3, 300, 100, 2)] do
+      for sk in [Kind.f16, .bf16, .f32] do
+        let g := o * i / size
+        let nums := fun seed => (if sk == .f16 then { bytes := randHalves (g + 1) seed, off := 2, kind := sk }
+          else { bytes := randBytes sk (g + 1) seed, off := sk.dtype.bytes, kind := sk } : Numbers)
+        let G : Groups := { bytes := randHalves (o * i) (bits + o), off, bits, size, scale := nums 1, bias := nums 2 }
+        let w : FloatArray := Buffer.ofFn (o * i) G.get
+        let x := randFloats (n * i) (7 * i)
+        let ids := #[0, o - 1, o / 2, o + 3]
+        ok := ok && sameArr (Packed.floats (.grouped G) (o * i)) w && sameArr (matPacked n o i x (.grouped G)) (matNT n o i x w)
+          && sameArr (embedPacked o i ids (.grouped G)) (embedRows i ids w)
+  return ok
+
+/-- Making groups: C against the definition. -/
+def checkMaking : IO Bool := do
+  let mut ok := true
+  for kind in [Kind.f64, .f32, .bf16, .f16] do
+    for bits in [2, 4, 8] do
+      for (n, size) in [(64, 64), (320, 32), (48, 8)] do
+        let bs := if kind == .f16 then randHalves n bits else randBytes kind n (n + bits)
+        -- With a group of zeros, and one of equal numbers.
+        let w := kind.dtype.bytes
+        let bs := (List.range (size * w)).foldl (fun (b : ByteArray) j => b.set! j 0) bs
+        let bs := if n == size then bs else (List.range (size * w)).foldl (fun (b : ByteArray) j =>
+          b.set! (size * w + j) (b.get! (size * w + j % w))) bs
+        ok := ok && (quantize bits size kind bs 0 n).data == (makeGroups bits size kind bs 0 n).data
+  return ok
+
+/-- The groups that MLX made of the same numbers. -/
+def checkMlx : IO (Nat × Bool) := do
+  let fx := (← Safetensors.load "test/mlx.safetensors").data
+  let mut ok := true
+  let mut runs := 0
+  for (name, kind) in [("f32", Kind.f32), ("bf16", .bf16)] do
+    let x := fx s!"{name}.input"
+    let bs := x.foldl (fun out v => Safetensors.encodeValue out kind.dtype v) ByteArray.empty
+    for bits in [2, 4, 8] do
+      for size in [32, 64] do
+        let q := quantize bits size kind bs 0 x.size
+        let want := fun part => fx s!"{name}.{bits}.{size}.{part}"
+        let codes := x.size * bits / 8
+        let g := x.size / size
+        let words : FloatArray := Buffer.ofFn (codes / 4) fun j => (Safetensors.readLE q (4 * j) 4).toFloat
+        let scales := widen kind q codes g
+        let biases := widen kind q (codes + g * kind.dtype.bytes) g
+        ok := ok && x.size == 768 && sameArr words (want "weight") && sameArr scales (want "scales") && sameArr biases (want "biases")
+        runs := runs + 1
+  return (runs, ok)
 
 /-- Write tensors into two files, every third one in the second. -/
 def writeModel (dir : System.FilePath) (kind : Kind) (config : String) (specs : Array (String × List Nat))
@@ -78,6 +153,36 @@ def configJson (olmoe : Bool) (c : Moe.Config) : String :=
 def olmoeName (s : String) : String :=
   [("block_sparse_moe.", "mlp."), (".w1.", ".gate_proj."), (".w3.", ".up_proj."), (".w2.", ".down_proj.")].foldl
     (fun s (a, b) => s.replace a b) s
+
+/-- A copy with each matrix of a layer's experts joined into one tensor, as MLX's files have them. -/
+def joinExperts (src dst : System.FilePath) (arch : Arch) (layers experts : Nat) : IO Unit := do
+  let fs ← Files.open src
+  let (g, u, d) := arch.parts
+  let (g', u', d') := joined
+  let mut specs : List (String × Safetensors.DType × List Nat) := []
+  let mut data := ByteArray.empty
+  let mut rest := fs
+  for l in [0:layers] do
+    for (name, name') in [(d, d'), (g, g'), (u, u')] do
+      for part in [".scales", ".weight", ".biases"] do
+        let half := s!"model.layers.{l}." ++ arch.half
+        let mut shape := []
+        let mut dtype := .u32
+        for e in [0:experts] do
+          let old := half ++ s!"experts.{e}." ++ name ++ part
+          let p ← fs.find old
+          shape := experts :: p.shape
+          dtype := p.dtype
+          data := data ++ (← readAll p.file p.start p.bytes)
+          rest := rest.erase old
+        specs := specs ++ [(half ++ name' ++ part, dtype, shape)]
+  for (name, p) in rest do
+    specs := specs ++ [(name, p.dtype, p.shape)]
+    data := data ++ (← readAll p.file p.start p.bytes)
+  if ← dst.pathExists then IO.FS.removeDirAll dst
+  IO.FS.createDirAll dst
+  IO.FS.writeBinFile (dst / "model.safetensors") (Safetensors.preamble specs ++ data)
+  IO.FS.writeFile (dst / "config.json") (← IO.FS.readFile (src / "config.json"))
 
 def pieces (n : Nat) (ids : Array Nat) : List (Array Nat) :=
   (List.range ((ids.size + n - 1) / n)).map fun j => ids.extract (j * n) ((j + 1) * n)
@@ -126,6 +231,31 @@ def checkMemory (dir : System.FilePath) (ids : Array Nat) : IO (Nat × Bool × C
         runs := runs + 1
   return (runs, ok, c, M.weights, W)
 
+/-- The same model with 4-bit weights in both layouts: how many runs, and whether all were right. -/
+def checkSmall (dir : System.FilePath) (arch : Arch) (ids : Array Nat) : IO (Nat × Bool) := do
+  let small : System.FilePath := dir.toString ++ "-4bit"
+  let mlx : System.FilePath := dir.toString ++ "-mlx"
+  if ← small.pathExists then IO.FS.removeDirAll small
+  quantizeModel dir small 4 8
+  let (runs, ok, c, ws, W) ← checkMemory small ids
+  joinExperts small mlx arch c.base.nLayers c.experts
+  let (runs', ok', c', ws', W') ← checkMemory mlx ids
+  let l := allLogits c ws W 5 ids
+  -- The weights are those of the large files, put into groups.
+  let L ← Model.open dir
+  let S ← Model.open small
+  let same : Packed → Packed → Bool := fun a b => match a, b with
+    | .plain P, .grouped _ =>
+      let n := c.base.vocab * c.base.dModel
+      sameArr (b.floats n) ((groupsOf 4 8 P.kind (makeGroups 4 8 P.kind P.bytes P.off n) n).floats n)
+    | _, _ => false
+  -- Each expert lies together, so it is one read.
+  let one := (S.homes.flatten.map fun h =>
+    let ps := (h.gate.places ++ h.up.places ++ h.down.places).qsort (·.start < ·.start)
+    (ps.zip (ps.extract 1 ps.size)).all fun (p, q) => p.start + p.bytes == q.start).all id
+  return (runs + runs', ok && ok' && one && sameArr l (allLogits c' ws' W' 5 ids) && same L.weights.embed ws.embed
+    && same L.weights.head ws.head)
+
 def refused (act : IO α) : IO Bool := do
   try discard act; return false catch _ => return true
 
@@ -135,6 +265,10 @@ def small : IO UInt32 := do
     IO.println s!"{what}: {ok}"
     return if ok then 0 else 1
   failures := failures + (← say "C against the definitions, float64, float32 and bfloat16" (← checkC))
+  failures := failures + (← say "  and with groups of 2, 4 and 8 bits, their scales in float16, bfloat16 and float32" (← checkGroups))
+  failures := failures + (← say "Making groups in C against the definition" (← checkMaking))
+  let (runs, ok) ← checkMlx
+  failures := failures + (← say s!"  and against MLX's own, {runs} ways: the same codes, scales and biases" ok)
   let root : System.FilePath := ".lake" / "small"
   for (nKv, E, k, seed, kind) in [(4, 4, 2, 0, Kind.f64), (2, 8, 3, 1, .f32), (1, 6, 2, 2, .bf16)] do
     let (mc, w) := BackendCheck.tinyMoe nKv E k seed
@@ -147,6 +281,8 @@ def small : IO UInt32 := do
     let same := [1, 4, 17].all fun n => sameArr (allLogits c ws W n ids) l
     failures := failures + (← say s!"Mixtral, {E} experts, top {k}, {kind.dtype.name}: whole, in pieces and token by token = Moe.logits, bit for bit" same)
     failures := failures + (← say s!"  {runs} memories, the same logits and text, bit for bit, and no pool too large" ok)
+    let (runs, ok) ← checkSmall dir .mixtral ids
+    failures := failures + (← say s!"  with 4-bit weights, in two layouts: {runs} memories, the same logits and text, bit for bit" ok)
     -- As an OLMoE: other names, two more norms, weights that do not sum to 1.
     let b := mc.base
     let extra := (Array.range b.nLayers).flatMap fun i =>
@@ -157,6 +293,8 @@ def small : IO UInt32 := do
       back.getD s (randFloats (((extra.find? (·.1 == s)).map (·.2.foldl (· * ·) 1)).getD 0) s.length)
     let (runs, ok, _) ← checkMemory dir' ids
     failures := failures + (← say s!"OLMoE of the same size: {runs} memories, the same logits and text, bit for bit" ok)
+    let (runs, ok) ← checkSmall dir' .olmoe ids
+    failures := failures + (← say s!"  with 4-bit weights, in two layouts: {runs} memories, the same logits and text, bit for bit" ok)
   -- Damage.
   let dir := root / "mixtral-0"
   let a := dir / "a.safetensors"
@@ -183,15 +321,14 @@ def small : IO UInt32 := do
 
 /-! ## OLMoE -/
 
-def olmoeDir : System.FilePath := ".lake" / "olmoe"
-def fixture : IO (String → FloatArray) := do return (← Safetensors.load "test/olmoe.safetensors").data
+def fixture (name : String := "olmoe") : IO (String → FloatArray) := do return (← Safetensors.load s!"test/{name}.safetensors").data
 def nats (a : FloatArray) : Array Nat := a.data.map (·.toUInt64.toNat)
 
 def gb (n : Nat) : String := fmt (n.toFloat / 1e9) ++ " GB"
 
-def olmoe : IO UInt32 := do
-  let fx ← fixture
-  let M ← Model.open olmoeDir
+def olmoe (name : String) : IO UInt32 := do
+  let fx ← fixture name
+  let M ← Model.open (".lake" / name)
   let c := M.config
   let want := fx "logits"
   let cols := nats (fx "cols")
@@ -223,7 +360,7 @@ def olmoe : IO UInt32 := do
     let mx := l.foldl max (-1e300)
     lse := max lse ((mx + Float.log (l.foldl (fun z v => z + Float.exp (v - mx)) 0)) - (fx "lse")[r]!).abs
     top := top && Decode.argmax l == (nats (fx "argmax"))[r]!
-  IO.println s!"OLMoE-1B-7B, {n} tokens, a pool of 64 of its {c.base.nLayers * c.experts} experts, against PyTorch in float64:"
+  IO.println s!"{name}, {n} tokens, a pool of 64 of its {c.base.nLayers * c.experts} experts, against PyTorch in float64:"
   IO.println s!"  logits at {cols.size} entries {sci (worst / scale)} (relative), log-sum-exp {sci lse}, same likeliest tokens: {top}; {(← IO.monoMsNow) - t} ms"
   -- The first layer's choices, which need no expert.
   let x := embedPacked c.base.vocab c.base.dModel ids M.weights.embed
@@ -237,12 +374,35 @@ def olmoe : IO UInt32 := do
       wrong := max wrong (w - (fx "weights")[r * c.topK + j]!).abs
   IO.println s!"  the first layer's experts: {same}, their weights {sci wrong}"
   let ok := worst / scale < 1e-11 && lse < 1e-10 && top && same && wrong < 1e-12
-  IO.println (if ok then "OLMoE agrees with PyTorch" else "FAIL: OLMoE")
+  IO.println (if ok then s!"{name} agrees with PyTorch" else s!"FAIL: {name}")
   return if ok then 0 else 1
 
-def run (cap : Nat) (keep : Cache.Keep Expert) (plan : Plan) (prompt count : Nat) : IO UInt32 := do
+/-- Bits per token of some texts, and how often the likeliest token is the right one. -/
+def loss (dir ids : System.FilePath) : IO UInt32 := do
+  let M ← Model.open dir
+  let c := M.config
+  let mut total := (0.0, 0, 0)
+  for (name, t) in (← Safetensors.load ids).tensors do
+    let ids := nats t.data
+    let (S, _) ← M.source 4
+    let (x, _) ← forwardM S 64 .lru { window := 4 } c M.weights (.empty c) ids {}
+    let mut bits := 0.0
+    let mut right := 0
+    for r in [0:ids.size - 1] do
+      let l := logits c M.weights x.1 r
+      let mx := l.foldl max (-1e300)
+      bits := bits + (mx + Float.log (l.foldl (fun z v => z + Float.exp (v - mx)) 0) - l[ids[r + 1]!]!) / Float.log 2
+      if Decode.argmax l == ids[r + 1]! then right := right + 1
+    let n := ids.size - 1
+    IO.println s!"{name}: {n} tokens, {fmt (bits / n.toFloat)} bits each, {right} guessed right"
+    (← IO.getStdout).flush
+    total := (total.1 + bits, total.2.1 + n, total.2.2 + right)
+  IO.println s!"all: {total.2.1} tokens, {fmt (total.1 / total.2.1.toFloat)} bits each, {total.2.2} guessed right"
+  return 0
+
+def run (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Expert) (plan : Plan) (prompt count : Nat) : IO UInt32 := do
   let fx ← fixture
-  let M ← Model.open olmoeDir (uncached := true)
+  let M ← Model.open dir (uncached := true)
   let c := M.config
   let one := ((M.homes[0]? >>= (·[0]?)).map (·.bytes)).getD 0
   let ids := (nats (fx "ids")).extract 0 prompt
@@ -264,9 +424,13 @@ def run (cap : Nat) (keep : Cache.Keep Expert) (plan : Plan) (prompt count : Nat
 def main (args : List String) : IO UInt32 := do
   match args with
   | [] => small
-  | ["--olmoe"] => olmoe
-  | ["--run", cap, keep, window, guess, prompt, count] =>
+  | ["--olmoe"] => olmoe "olmoe"
+  | ["--olmoe-mlx4"] => olmoe "olmoe-mlx4"
+  | ["--quantize", src, dst] => quantizeModel src dst; return 0
+  | ["--quantize", src, dst, bits] => quantizeModel src dst (bits.toNat?.getD 0); return 0
+  | ["--loss", dir, ids] => loss dir ids
+  | ["--run", dir, cap, keep, window, guess, prompt, count] =>
     match cap.toNat?, keeps.lookup keep, window.toNat?, guess.toNat?, prompt.toNat?, count.toNat? with
-    | some cap, some keep, some window, some guess, some prompt, some count => run cap keep { window, guess } prompt count
-    | _, _, _, _, _, _ => IO.eprintln "--run CAP lru|lfu|fifo WINDOW GUESS PROMPT COUNT"; return 2
-  | _ => IO.eprintln "usage: lmproof-experts-check [--olmoe | --run CAP KEEP WINDOW GUESS PROMPT COUNT]"; return 2
+    | some cap, some keep, some window, some guess, some prompt, some count => run dir cap keep { window, guess } prompt count
+    | _, _, _, _, _, _ => IO.eprintln "--run DIR CAP lru|lfu|fifo WINDOW GUESS PROMPT COUNT"; return 2
+  | _ => IO.eprintln "usage: lmproof-experts-check [--olmoe | --olmoe-mlx4 | --quantize FROM TO [BITS] | --loss DIR IDS | --run DIR CAP KEEP WINDOW GUESS PROMPT COUNT]"; return 2

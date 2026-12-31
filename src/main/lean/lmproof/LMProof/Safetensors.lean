@@ -13,7 +13,7 @@ of JSON, then the raw tensor data.
 ```
 
 `data_offsets` are byte ranges into the data that follows the header. Values are
-little-endian. This module reads `F64`, `F32`, `BF16`, `F16` and `I64` into `Float`
+little-endian. This module reads `F64`, `F32`, `BF16`, `F16`, `I64` and `U32` into `Float`
 (Float64) arrays and writes `F64`, `F32` and `BF16`. It checks what the format's
 own reader checks: the header length, that every tensor's byte range matches its
 shape and dtype, and that the ranges tile the data with no gaps or overlaps.
@@ -31,19 +31,20 @@ namespace LMProof.Safetensors
 open Lean (Json)
 
 inductive DType where
-  | f64 | f32 | bf16 | f16 | i64
+  | f64 | f32 | bf16 | f16 | i64 | u32
   deriving BEq, Repr, Inhabited
 
 def DType.name : DType → String
   | .f64 => "F64" | .f32 => "F32" | .bf16 => "BF16" | .f16 => "F16" | .i64 => "I64"
+  | .u32 => "U32"
 
 def DType.ofName? : String → Option DType
   | "F64" => some .f64 | "F32" => some .f32 | "BF16" => some .bf16 | "F16" => some .f16
-  | "I64" => some .i64
+  | "I64" => some .i64 | "U32" => some .u32
   | _ => none
 
 def DType.bytes : DType → Nat
-  | .f64 => 8 | .f32 => 4 | .bf16 => 2 | .f16 => 2 | .i64 => 8
+  | .f64 => 8 | .f32 => 4 | .bf16 => 2 | .f16 => 2 | .i64 => 8 | .u32 => 4
 
 /-- A tensor: a dtype it is stored as, a shape, and its values in row-major
 order, held as Float64 whatever the dtype. -/
@@ -90,6 +91,7 @@ def encodeValue (out : ByteArray) : DType → Float → ByteArray
   | .bf16, x => pushLE out (bf16OfF32Bits x.toFloat32.toBits).toUInt64 2
   | .f16, _ => out  -- not written; `save` refuses F16
   | .i64, _ => out  -- not written; `save` refuses I64
+  | .u32, _ => out  -- not written; `save` refuses U32
 
 def decodeValue (bs : ByteArray) (off : Nat) : DType → Float
   | .f64 => Float.ofBits (readLE bs off 8)
@@ -97,6 +99,7 @@ def decodeValue (bs : ByteArray) (off : Nat) : DType → Float
   | .bf16 => (Float32.ofBits ((readLE bs off 2).toUInt32 <<< 16)).toFloat
   | .f16 => f16ToFloat (readLE bs off 2).toUInt16
   | .i64 => Float.ofInt (readLE bs off 8).toInt64.toInt  -- exact below 2⁵³ (position ids)
+  | .u32 => Float.ofNat (readLE bs off 4).toNat
 
 /-- The value as it will be read back after a round trip through `dtype`. -/
 def roundTo (dtype : DType) (x : Float) : Float :=
@@ -104,32 +107,39 @@ def roundTo (dtype : DType) (x : Float) : Float :=
 
 /-! ## Writing -/
 
-/-- Serialize tensors (stored in the order given) and string metadata. The header
-is padded with spaces to a multiple of 8 bytes, as the Python writer does, so the
-data is aligned. -/
+/-- The beginning of a file, up to the data: the header's length and the header. The
+tensors' data must follow in the order given, each `bytes` long. The header is padded with spaces
+to a multiple of 8 bytes, as the Python writer does, so the data is aligned. -/
+def preamble (tensors : List (String × DType × List Nat)) (metadata : List (String × String) := []) : ByteArray := Id.run do
+  let mut entries : Array (String × Json) := #[]
+  unless metadata.isEmpty do
+    entries := entries.push ("__metadata__", Json.mkObj (metadata.map fun (k, v) => (k, Json.str v)))
+  let mut start := 0
+  for (name, dtype, shape) in tensors do
+    let stop := start + numel shape * dtype.bytes
+    entries := entries.push (name, Json.mkObj [
+      ("dtype", Json.str dtype.name),
+      ("shape", Json.arr (shape.map (fun n : Nat => (n : Json))).toArray),
+      ("data_offsets", Json.arr #[(start : Json), (stop : Json)])])
+    start := stop
+  let hb := (Json.mkObj entries.toList).compress.toUTF8
+  let pad := (8 - hb.size % 8) % 8
+  let hb := (List.replicate pad (32 : UInt8)).foldl ByteArray.push hb
+  return pushLE .empty hb.size.toUInt64 8 ++ hb
+
+/-- Serialize tensors (stored in the order given) and string metadata. -/
 def serialize (tensors : List (String × Tensor)) (metadata : List (String × String) := []) :
     Except String ByteArray := do
-  let mut entries : List (String × Json) := []
   let mut data := ByteArray.empty
   for (name, t) in tensors do
     if t.dtype == .f16 then throw s!"{name}: writing F16 is not supported"
     if t.dtype == .i64 then throw s!"{name}: writing I64 is not supported"
+    if t.dtype == .u32 then throw s!"{name}: writing U32 is not supported"
     if t.data.size != numel t.shape then
       throw s!"{name}: {t.data.size} values for shape {t.shape}"
-    let start := data.size
     for x in t.data do
       data := encodeValue data t.dtype x
-    entries := entries ++ [(name, Json.mkObj [
-      ("dtype", Json.str t.dtype.name),
-      ("shape", Json.arr (t.shape.map (fun n : Nat => (n : Json))).toArray),
-      ("data_offsets", Json.arr #[(start : Json), (data.size : Json)])])]
-  let metaEntry := if metadata.isEmpty then [] else
-    [("__metadata__", Json.mkObj (metadata.map fun (k, v) => (k, Json.str v)))]
-  let header := (Json.mkObj (metaEntry ++ entries)).compress
-  let hb := header.toUTF8
-  let pad := (8 - hb.size % 8) % 8
-  let hb := (List.replicate pad (32 : UInt8)).foldl ByteArray.push hb
-  return pushLE .empty hb.size.toUInt64 8 ++ hb ++ data
+  return preamble (tensors.map fun (name, t) => (name, t.dtype, t.shape)) metadata ++ data
 
 def save (path : System.FilePath) (tensors : List (String × Tensor))
     (metadata : List (String × String) := []) : IO Unit := do

@@ -16,6 +16,7 @@ import LMProof.LastKVExact
 import LMProof.Mamba
 import LMProof.MlaExact
 import LMProof.Moe
+import LMProof.Quant
 import LMProof.SpeculativeSampling
 import LMProof.Tamev
 import LMProof.Vit
@@ -28,6 +29,10 @@ area "lmproof, shared core"
 
 claim "The tokenizers' `decode` undoes `encode`" proved
     LMProof.Bpe.decode_encode LMProof.HfTokenizer.decode_encodeChars
+claim "Codes of 2, 4 or 8 bits come out of the bytes they were packed into as they went in" proved
+    LMProof.Quant.codeAt_pack
+claim "In exact arithmetic, rounding a group of weights to a few bits as MLX does moves each by at most one step, by at most half a step unless its code was cut off, and leaves zero where it is when the group reaches zero from both sides" proved
+    LMProof.Quant.decode_code LMProof.Quant.decode_zero
 claim "Token ids are Hugging Face's" tested exe "lmproof/lmproof-hf-tok"
 claim "safetensors files are read and written without loss" tested exe "lmproof/lmproof-st"
 claim "A resumed training run is the uninterrupted one, bit for bit" tested exe "lmproof/lmproof-train"

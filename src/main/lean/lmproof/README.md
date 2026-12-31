@@ -7,6 +7,7 @@ in Lean and checked, starting on CPU.
 |---|---|---|
 | Byte-level BPE tokenizer | `LMProof.Bpe` | round trip **proved** (`decode_encode`), trained and checked by `lmproof-tok` |
 | safetensors read and write | `LMProof.Safetensors` | tested (`lmproof-st`), against files from Python's `safetensors` both ways |
+| Weights of 4 bits (or 2, or 8): groups with a scale and a bias, as MLX makes them | `LMProof.Quant` | **proved**: the codes survive packing (`codeAt_pack`); in exact arithmetic a weight moves by at most one step (`decode_code`) and zero stays zero (`decode_zero`). [`lmproof-experts`](../lmproof-experts) runs models with them, and its tests compare the groups with MLX's own |
 | A1 decoder: RMSNorm, RoPE, GQA, SwiGLU | `LMProof.Model` | the training gradient is the derivative of the loss, **proved** over ℝ about these definitions ([`lmproof-proofs`](../lmproof-proofs), `lossAndGrad_hasFDerivAt`); tested on Float (`lmproof-model`): gradients vs finite differences, causality, RoPE, RMSNorm, GQA |
 | Training on CPU, checkpoint and resume | `LMProof.Train` | tested (`lmproof-train --check`): resume is bit for bit the uninterrupted run |
 | Hugging Face `tokenizer.json` (GPT-2-style byte-level BPE) | `LMProof.HfTokenizer` | round trip **proved** (`decode_encode`); ids identical to `tokenizers` on SmolLM2's (`lmproof-hf-tok`) |

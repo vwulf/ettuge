@@ -1,6 +1,9 @@
 """Record what PyTorch computes for OLMoE in float64: test/olmoe.safetensors.
 
-    python scripts/make-olmoe-fixtures.py     (torch, transformers, safetensors, tokenizers)
+    python scripts/make-olmoe-fixtures.py [--mlx4]    (torch, transformers, safetensors, tokenizers)
+
+With --mlx4 it is the copy with 4-bit weights (scripts/fetch-olmoe-mlx4.sh), each widened to
+scale * code + bias in float64: test/olmoe-mlx4.safetensors.
 
 Needs .lake/olmoe (scripts/fetch-olmoe.sh). One layer is in memory at a time, so 15 GB is
 enough. Hugging Face's code casts to float32 in three places, which are replaced here: the
@@ -16,7 +19,8 @@ from transformers.models.olmoe import modeling_olmoe as M
 from transformers.models.olmoe.configuration_olmoe import OlmoeConfig
 
 here = Path(__file__).resolve().parent.parent
-d = here / ".lake" / "olmoe"
+small = "--mlx4" in sys.argv
+d = here / ".lake" / ("olmoe-mlx4" if small else "olmoe")
 REV = "6d84c48581ece794365f2b8e9cfb043c68ade9c5"
 tok = Tokenizer.from_str(urllib.request.urlopen(
     f"https://huggingface.co/allenai/OLMoE-1B-7B-0924/resolve/{REV}/tokenizer.json").read().decode())
@@ -46,7 +50,22 @@ files = {}
 for f in sorted(d.glob("*.safetensors")):
     h = safe_open(f, "pt")
     for k in h.keys(): files[k] = h
-get = lambda k: files[k].get_tensor(k).double()
+
+def widen(base, part=slice(None)):
+    f = lambda k: files[f"{base}.{k}"].get_slice(f"{base}.{k}")[part]
+    w = f("weight")
+    codes = torch.stack([(w.long() >> s) & 15 for s in range(0, 32, 4)], -1).flatten(-2)
+    s, b = (f(k).double() for k in ("scales", "biases"))
+    n = codes.shape[-1] // s.shape[-1]
+    return s.repeat_interleave(n, -1) * codes.double() + b.repeat_interleave(n, -1)
+
+def get(k):
+    base = k.removesuffix(".weight")
+    if ".experts." in k and small:
+        pre, rest = base.split(".experts.")
+        j, name = rest.split(".")
+        return widen(f"{pre}.switch_mlp.{name}", int(j))
+    return widen(base) if f"{base}.scales" in files else files[k].get_tensor(k).double()
 
 hd = cfg.hidden_size // cfg.num_attention_heads
 theta = raw["rope_theta"]
@@ -77,4 +96,4 @@ f = lambda t: t.double().contiguous()
 save_file({
     "ids": f(torch.tensor(ids)), "cols": f(cols), "logits": f(logits[:, cols]), "lse": f(torch.logsumexp(logits, -1)),
     "argmax": f(logits.argmax(-1)), "experts": f(torch.stack([i for i, _ in seen])),
-    "weights": f(torch.stack([v for _, v in seen]))}, here / "test" / "olmoe.safetensors")
+    "weights": f(torch.stack([v for _, v in seen]))}, here / "test" / ("olmoe-mlx4.safetensors" if small else "olmoe.safetensors"))
