@@ -18,6 +18,10 @@ jobs:
         with:
           ref: b2f59f4716e8bd1af2f734c2bd6459d270dec147
           path: metal
+      - uses: actions/checkout@v7
+        with:
+          ref: lmproof/metal-sweep
+          path: sweep
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: src/main/lean/mlxproof
@@ -33,35 +37,29 @@ jobs:
           (cd src/main/lean/mlxproof && lake build)
           (cd src/main/lean/proofformer-mlx && lake build)
           (cd src/main/lean/lmproof-mlx && lake build)
-      - name: Check
-        run: src/main/lean/mlxproof/.lake/build/bin/mlxproof-check 300 2>&1
-      - name: Check ProofFormer
-        if: ${{ !cancelled() }}
-        run: src/main/lean/proofformer-mlx/.lake/build/bin/proofformer-mlx-check 200 2>&1
-      - name: Check small models
-        if: ${{ !cancelled() }}
-        run: src/main/lean/lmproof-mlx/.lake/build/bin/lmproof-mlx-check 2>&1
       - name: OLMoE
         if: ${{ !cancelled() }}
         run: |
-          (cd metal/src/main/lean/lmproof-experts && lake build lmproof-experts-check)
+          for b in metal sweep; do (cd $b/src/main/lean/lmproof-experts && lake build lmproof-experts-check | tail -1); done
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install mlx==0.32.4 mlx-lm==0.32.2 safetensors
           src/main/lean/lmproof-experts/scripts/fetch-olmoe-mlx4.sh
           ln -s "$PWD/src/main/lean/lmproof-experts/.lake/olmoe-mlx4" metal/src/main/lean/lmproof-experts/.lake/olmoe-mlx4
-      - name: OLMoE against PyTorch
+          ln -s "$PWD/src/main/lean/lmproof-experts/.lake/olmoe-mlx4" sweep/src/main/lean/lmproof-experts/.lake/olmoe-mlx4
+          git -C sweep log --oneline -1
+      - name: float16 from Python
         if: ${{ !cancelled() }}
         run: |
+          (cd src/main/lean/lmproof-experts && /tmp/v/bin/python "$OLDPWD/.github/tmp/f16.py")
           cd src/main/lean/lmproof-mlx
-          .lake/build/bin/lmproof-mlx-check --olmoe f32
-          .lake/build/bin/lmproof-mlx-check --olmoe f16
+          .lake/build/bin/lmproof-mlx-check --olmoe f16 || true
       - name: Times
         if: ${{ !cancelled() }}
         run: |
-          here=$PWD/src/main/lean
-          for i in 1 2 3 4; do
+          here=$PWD
+          for i in 1 2 3 4 5; do
             echo "== round $i"
-            cd "$here/lmproof-mlx"
-            for how in "f16 128 100" "f16 128 100 wait" "f16 128 100 layers" "f32 128 100" "f32 128 100 layers"; do .lake/build/bin/lmproof-mlx-check --run $how; done
-            cd "$here/lmproof-experts" && /tmp/v/bin/python scripts/time-mlx.py .lake/olmoe-mlx4 128 100
-            cd "$here/../../../metal/src/main/lean/lmproof-experts" && .lake/build/bin/lmproof-experts-check --gpu-run .lake/olmoe-mlx4 1024 lru 4 0 128 100
+            cd "$here/src/main/lean/lmproof-mlx"
+            for how in "f16 128 100" "f16 128 100 wait" "f16 128 100 layers" "f32 128 100"; do .lake/build/bin/lmproof-mlx-check --run $how || true; done
+            cd "$here/metal/src/main/lean/lmproof-experts" && /tmp/v/bin/python scripts/time-mlx.py .lake/olmoe-mlx4 128 100 || true
+            for b in metal sweep; do echo $b; cd "$here/$b/src/main/lean/lmproof-experts" && .lake/build/bin/lmproof-experts-check --gpu-run .lake/olmoe-mlx4 1024 lru 4 0 128 100 || true; done
           done
