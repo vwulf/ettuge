@@ -59,7 +59,9 @@ jobs:
           for i in 1 2 3 4 5; do
             echo "== round $i"
             cd "$here/src/main/lean/lmproof-mlx"
-            for how in "f16 128 100" "f16 128 100 wait" "f16 128 100 layers" "f32 128 100"; do .lake/build/bin/lmproof-mlx-check --run $how || true; done
+            for how in "f16 128 100" "f16 128 100 wait" "f16 128 100 layers"; do .lake/build/bin/lmproof-mlx-check --run $how || true; done
             cd "$here/metal/src/main/lean/lmproof-experts" && /tmp/v/bin/python scripts/time-mlx.py .lake/olmoe-mlx4 128 100 || true
-            for b in metal sweep; do echo $b; cd "$here/$b/src/main/lean/lmproof-experts" && .lake/build/bin/lmproof-experts-check --gpu-run .lake/olmoe-mlx4 1024 lru 4 0 128 100 || true; done
+            cd "$here/metal/src/main/lean/lmproof-experts" && .lake/build/bin/lmproof-experts-check --gpu-run .lake/olmoe-mlx4 1024 lru 4 0 128 100 || true
+            cd "$here/sweep/src/main/lean/lmproof-experts" && .lake/build/bin/lmproof-experts-check --gpu-run .lake/olmoe-mlx4 1024 lru 4 0 16 128 100 || true
           done
+          cd "$here/src/main/lean/lmproof-mlx" && .lake/build/bin/lmproof-mlx-check --run f32 128 100
