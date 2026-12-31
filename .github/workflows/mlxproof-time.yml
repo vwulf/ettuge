@@ -1,0 +1,64 @@
+name: mlxproof — timing on a Mac (branch only)
+on:
+  push:
+    branches: ["mlxproof/time"]
+permissions:
+  contents: read
+jobs:
+  time:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2]
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: b2f59f4716e8bd1af2f734c2bd6459d270dec147
+          path: metal
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/mlxproof
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+      - name: Build
+        run: |
+          src/main/lean/mlxproof/scripts/build-shim.sh
+          (cd src/main/lean/mlxproof && lake build)
+          (cd src/main/lean/proofformer-mlx && lake build)
+          (cd src/main/lean/lmproof-mlx && lake build)
+      - name: Check
+        run: |
+          src/main/lean/mlxproof/.lake/build/bin/mlxproof-check 300
+          src/main/lean/proofformer-mlx/.lake/build/bin/proofformer-mlx-check 200
+          src/main/lean/lmproof-mlx/.lake/build/bin/lmproof-mlx-check
+      - name: OLMoE
+        if: ${{ !cancelled() }}
+        run: |
+          (cd metal/src/main/lean/lmproof-experts && lake build lmproof-experts-check)
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install mlx==0.32.4 mlx-lm==0.32.2 safetensors
+          src/main/lean/lmproof-experts/scripts/fetch-olmoe-mlx4.sh
+          ln -s "$PWD/src/main/lean/lmproof-experts/.lake/olmoe-mlx4" metal/src/main/lean/lmproof-experts/.lake/olmoe-mlx4
+      - name: OLMoE against PyTorch
+        if: ${{ !cancelled() }}
+        run: |
+          cd src/main/lean/lmproof-mlx
+          .lake/build/bin/lmproof-mlx-check --olmoe f32
+          .lake/build/bin/lmproof-mlx-check --olmoe f16
+      - name: Times
+        if: ${{ !cancelled() }}
+        run: |
+          here=$PWD/src/main/lean
+          for i in 1 2 3 4; do
+            echo "== round $i"
+            cd "$here/lmproof-mlx"
+            for how in "f16 128 100" "f16 128 100 wait" "f16 128 100 layers" "f32 128 100" "f32 128 100 layers"; do .lake/build/bin/lmproof-mlx-check --run $how; done
+            cd "$here/lmproof-experts" && /tmp/v/bin/python scripts/time-mlx.py .lake/olmoe-mlx4 128 100
+            cd "$here/../../../metal/src/main/lean/lmproof-experts" && .lake/build/bin/lmproof-experts-check --gpu-run .lake/olmoe-mlx4 1024 lru 4 0 128 100
+          done
