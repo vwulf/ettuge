@@ -381,6 +381,15 @@ the 752 examples of the earlier rounds. Then the 521 held-out problems again, wi
 It cost about $5.55 for 2 h 32 min: 29 min for 20,336 answers, 16 min waiting for the judge, 88 min of training and 15 min for
 the last answers. The verdicts are in [`data/trained-3.jsonl.gz`](data).
 
+**A test on Mathlib itself** is ready, and has not been run. [`data/mathlib-test.jsonl.gz`](data) holds 1,000 problems, one a theorem,
+from 162 of the Mathlib modules kept out of practice: 768 whole proofs, 58 nested blocks and 174 last steps, checked and graded
+like the others. None asks what a practice problem asks. `choose.py --test` made it, and this asks three models, without training:
+
+```sh
+RUN=mathlib-test SCORED_TRIES=8 TEST_ONLY="base first/own+second/own first/own+second/own+third/own" pod.sh
+# and for the judge: -f practice=mathlib-test -f batches="test-base test-second-own test-third-own"
+```
+
 The random tries of the second and third run mostly shared their seeds, because vLLM counts up from the seed it is given. Comparisons
 inside a run are fair, as both models get the same seeds, but the second round's model scoring alike in both runs is not
 a second measurement. `ask.py` now keeps the rounds' seeds apart.
