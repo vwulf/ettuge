@@ -255,8 +255,38 @@ gh workflow run holes-judge.yml -f run=first -f volume=VOLUME_ID -f datacenter=E
 git clone --depth 1 https://github.com/vwulf/ettuge /root/ettuge && RUN=first /root/ettuge/src/main/lean/holes/train/pod.sh
 ```
 
-**What has been tried.** All steps, on a CPU, with Qwen3.5 0.8B and a handful of problems, and the judge's side on
-answers with known verdicts. vLLM and the pod script have not run on a GPU yet, and no 4B model has been trained.
+As settings of the pod: the image `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404`, 80 GB of its own disk, the
+volume at `/workspace`, a stop time, no restarts, and to be removed when its program ends.
+
+**The first run** (December 31, 2026, an A100 80 GB). Untrained, the model solved 206 of the 1,229 practice
+problems, which gave 259 examples of its own proofs. `removed` learnt from those and 962 cut proofs. Then the 521
+held-out problems again, four tries each:
+
+| Model and view | Solved, of 521 | First try | Gained | Lost | p | Solved, of the 180 |
+|---|---|---|---|---|---|---|
+| untrained, file | 60 | 41 | | | | 26 |
+| `own`, file | **84** | 60 | 31 | 7 | 0.0001 | 40 |
+| `removed`, file | **88** | 56 | 42 | 14 | 0.0002 | 36 |
+| untrained, file and found theorems | 64 | 44 | | | | 26 |
+| `own`, file and found theorems | **89** | 72 | 33 | 8 | 0.0001 | 40 |
+| `removed`, file and found theorems | **85** | 56 | 37 | 16 | 0.005 | 34 |
+
+- **One round of practice helps.** Every trained row solves more than its untrained one, by 33% to 47%
+  (gained, lost and p are against that row, by the exact McNemar test). Counting each theorem once changes little:
+  28 theorems up and 7 down for `own` with the file alone (p = 0.0005).
+- **Its own proofs were enough.** The 962 cut proofs made no difference that can be told from noise (p = 0.7 in both views),
+  and took nearly four times as long to learn from.
+- **Practice did not teach it to use found theorems.** With them `own` solves 89, without them 84 (p = 0.46).
+- Fewer answers fail to parse: 608 of 2,084 before, 492 for `own` and 321 for `removed` (file alone). Part of the gain may
+  be tidier Lean and not better ideas.
+
+**What this does not show.** It is one run with one seed. The held-out modules are separate from the training ones but come from
+the same packages by the same authors, so this says little about other Lean code. How many of the new answers
+copy a line from the file above was not counted.
+
+**Cost.** $5.10 for about 2 h 21 min at $2.19 an hour, and 20 GB of volume at $1.80 a month. Of that: 30 min for the first
+14,000 answers, 8 min waiting for the judge, 16 min and 60 min to train the two models, 11 min each to ask them
+again. Training `own` alone would take about 70 min. The verdicts are in [`data/trained.jsonl.gz`](data), without the answers.
 
 The layers, learning rate and versions follow [BertilBraun/LLM-Search-Lean-Proofs](https://github.com/BertilBraun/LLM-Search-Lean-Proofs)
 ([paper](https://arxiv.org/abs/2612.08936)), which trained the same model on Mathlib proofs.
