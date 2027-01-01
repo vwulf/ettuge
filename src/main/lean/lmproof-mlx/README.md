@@ -34,18 +34,22 @@ MLX runs that file in float16, since its scales are float16, and this is what fl
 
 ## Speed
 
-OLMoE at 4 bits, all experts in memory, 100 tokens after a prompt of 128, on GitHub's virtual Macs (M1, 7.5 GB). The
-programs took turns. The first tokens after a prompt are slow and vary a lot, so the speed after the first ten is given too, from one Mac and four rounds:
+OLMoE at 4 bits on a MacBook Air (M1, 16 GB, in normal use), all experts in memory, 100 tokens after a prompt of 128. The programs took turns,
+four runs each:
 
-| Tokens a second, in float16 | All 100, median (range) | After the first ten, median (range) |
+| | Tokens a second, median (range) | The prompt |
 |---|---|---|
-| This package | 36 (19 to 51) | 55 (49 to 58) |
-| MLX from Python | 28 (10 to 50) | 50 (46 to 54) |
-| This package, waiting in each layer | 14 (2 to 26) | 26 (25 to 32) |
+| **This package, float16** | 71 (68 to 72) | 0.7 s |
+| The same, waiting for each token before the next one's graph is built | 64 (62 to 64) | 0.7 s |
+| MLX from Python (0.33.0), float16, which waits for each token as well | 62 (59 to 64) | 0.7 s |
+| This package, float32 | 63 (60 to 64) | 0.9 s |
+| This package, float16, waiting in each layer | 21 (21 to 21) | 0.7 s |
 
-So Lean and Python are about as fast as each other, as they should be, since the work is MLX's. The last row shows what a program loses
-that asks the GPU in each layer which experts to fetch next: half. In float32 one run wrote 48 a second after the first ten, but the
-model does not always fit a Mac with 7.5 GB in float32: another run there wrote one a second.
+So Lean and Python are as fast as each other when they do the same, as they should be, since the work is MLX's, and sending the next graph ahead
+gains a tenth. The last row shows what a program loses that asks the GPU in each layer which experts to fetch
+next: two thirds.
+
+On GitHub's virtual Macs (M1, 7.5 GB) times vary several-fold, and in float32 the model does not always fit.
 
 ```sh
 ../mlxproof/scripts/build-shim.sh                        # once
