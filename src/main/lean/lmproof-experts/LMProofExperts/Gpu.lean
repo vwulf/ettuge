@@ -27,6 +27,9 @@ open Ele.Metal (Buffer Kernel words)
 
 /-! ## Kernels -/
 
+initialize spent : IO.Ref (Nat × Nat × Nat) ← IO.mkRef (0, 0, 0)
+initialize every : IO.Ref Nat ← IO.mkRef 100
+
 /-- Kernels that do not depend on how weights are stored. `p` are the constants. -/
 def plainSource : String := "
 #include <metal_stdlib>
@@ -680,6 +683,7 @@ def Gpu.device (g : Gpu) (c : Config) (w : Weights) (room : Nat) : IO (Device IO
         0 (4 * n * c.experts).toUInt64
       let mut pools := #[]
       for t in [0:8] do pools := pools.push ((← s.slots.whole t.toUInt64).getD g.halt, 0)
+      let t0 ← IO.monoNanosNow
       let R ← rows.get
       let at' := fun (A : Mat) => [A.codes.toUInt32, A.scales.toUInt32, A.biases.toUInt32]
       let sizes := [s.per.toUInt32, ((s.size + 255) / 256 * 256).toUInt32]
@@ -693,9 +697,12 @@ def Gpu.device (g : Gpu) (c : Config) (w : Weights) (room : Nat) : IO (Device IO
           ([E.down.cols.toUInt32, E.down.rows.toUInt32, row] ++ sizes ++ at' E.down) (fours E.down.rows) k 32
         gather R (chosen, 4 * j * k) 1
         -- The GPU may begin while the rest is written.
-        if j == i then g.dev.commit
+        if (← every.get) != 0 && (j - i) % (← every.get) == 0 then g.dev.commit
       if i + n == b.nLayers then final R 0
+      let t1 ← IO.monoNanosNow
       g.dev.wait
+      let t2 ← IO.monoNanosNow
+      spent.modify fun (a, b, c) => (a + (t1 - t0), b + (t2 - t1), c + 1)
       let stopped := ((← g.halt.read 0 4).get! 0).toNat
       g.halt.write 0 (words [0]) 0 4
       ready.set (stopped == 0 && i + n == b.nLayers)

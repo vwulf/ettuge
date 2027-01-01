@@ -557,7 +557,7 @@ def gpuRun (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Gpu.Expert) (p
   let one := ((M.homes[0]? >>= (·[0]?)).map (·.bytes)).getD 0
   let ids := (nats (fx "ids")).extract 0 prompt
   let g ← Gpu.Gpu.open c (min cap (c.base.nLayers * c.experts) + c.experts)
-  let D ← g.device c M.weights (prompt + count)
+  let D ← g.device c M.weights (prompt + count + 200)
   let (S, reads) ← M.sourceFor plan.inflight (g.expert c)
   let t0 ← IO.monoMsNow
   let (l, P) ← D.prefillM c S cap keep plan (pieces 128 ids) {}
@@ -569,6 +569,16 @@ def gpuRun (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Gpu.Expert) (p
   let first := min 10 count
   let (text, P) ← D.writeM c S cap keep plan first l P
   let tFirst ← IO.monoMsNow
+  IO.println s!"first {tFirst - t1} ms"
+  for e in [100, 4, 2, 1, 100, 4, 2, 1] do
+    Gpu.every.set e
+    Gpu.spent.set (0, 0, 0)
+    let b0 ← g.dev.busy
+    let a0 ← IO.monoNanosNow
+    let (_, _) ← D.writeM c S cap keep plan 20 (← D.logits 0) P
+    let a1 ← IO.monoNanosNow
+    let (x, y, z) ← Gpu.spent.get
+    IO.println s!"EVERY {e}: {(a1 - a0) / 20000} us a token, GPU {((← g.dev.busy) - b0) / 20000}, encoding {x / 20000}, waiting {y / 20000}, {z} sweeps"
   let (more, P) ← D.writeM c S cap keep plan (count - first) (← D.logits 0) P
   let text := text ++ more
   let t2 ← IO.monoMsNow
