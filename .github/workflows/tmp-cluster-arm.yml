@@ -2,21 +2,10 @@ name: tmp cluster on arm64
 on: { push: { branches: ["ele/cluster-mac"] } }
 permissions: { contents: read }
 jobs:
-  cut:
+  arm:
+    strategy: { fail-fast: false, matrix: { check: [cluster, data, "services secrets"] } }
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
-      - run: |
-          cat > old.sh <<'X'
-          set -e; for i in $(ls /sys/class/net); do [ $i = lo ] || ip link set $i down; done; up=$(ip -o link show up); [ $(echo "$up" | grep -vc ': lo:') = 0 ]
-          X
-          cat > new.sh <<'X'
-          set -e; for i in $(ls /sys/class/net); do [ $i = lo ] || [ ! -d /sys/class/net/$i ] || ip link set $i down; done; up=$(ip -o link show up); [ $(echo "$up" | grep -vc ': lo:') = 0 ]
-          X
-          try() { for f in old new; do echo "-- $f"; docker run --rm --cap-drop ALL --cap-add NET_ADMIN -v "$PWD:/s:ro" busybox:1.37 sh -c "ls /sys/class/net | tr '\n' ' '; echo; sh /s/$f.sh; echo \"exit \$?\"; ip -o link show up" 2>&1; done; }
-          docker pull -q busybox:1.37
-          echo "== as it is"; try
-          for m in ipip ip_gre ip6_gre sit ip6_tunnel ip_vti ip6_vti; do sudo modprobe $m || echo "no $m"; done
-          echo "== with tunnels"; try
-          sudo modprobe bonding || (sudo apt-get install -y -qq linux-modules-extra-$(uname -r) > /dev/null; sudo modprobe bonding)
-          echo "== with bonding"; try
+      - uses: actions/checkout@v7
+      - run: sudo modprobe bonding && ls /sys/class/net && src/main/lean/ele/EleCluster/check-on-mac.sh ${{ matrix.check }}

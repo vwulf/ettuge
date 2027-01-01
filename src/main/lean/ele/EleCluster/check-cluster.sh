@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 B=.lake/build/bin/ele-cluster
 C=${ELE_CLUSTER:-ele}
 k() { kubectl --context "kind-$C" -n ele "$@"; }
-fail() { echo "FAIL: $1"; k get pods -o wide || true; k logs keep-web-0 --tail=20 || true; exit 1; }
+fail() { echo "FAIL: $1"; k get pods -o wide || true; k logs keep-web-0 --tail=5 || true; k logs -l ele.app=web -c cut --prefix || true; exit 1; }
 ok() { echo "ok    $1"; }
 has() { grep -qF -- "$2" <<< "$1" || fail "$3: wanted '$2' in: $1"; ok "$3"; }
 rev() { $B status web | head -1 | grep -o '[0-9a-f]*$'; }

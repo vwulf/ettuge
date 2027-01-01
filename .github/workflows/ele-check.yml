@@ -284,7 +284,9 @@ jobs:
       - name: Programs kept running on a cluster
         # A local Kubernetes cluster. Programs, and the loop that looks after them, are killed
         # in several ways, and updated meanwhile; one without the network tries to get out.
+        # With bonding in the kernel, as in Docker on a Mac, /sys/class/net has more than interfaces.
         run: |
+          sudo modprobe bonding || echo "no bonding here"
           kind create cluster --name ele --wait 120s
           timeout 480 EleCluster/check-cluster.sh
 
