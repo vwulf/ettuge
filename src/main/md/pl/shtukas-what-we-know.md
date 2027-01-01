@@ -2,7 +2,7 @@
 
 *Started Dec 30, 2026 · updated Jan 1, 2027 · Vishwas*
 
-> **Status: a reading note on a moving subject.** Shtukas are settled over function fields and at a single prime. Over the integers there is a program by Peter Scholze, whose lecture notes are marked as not proofread, and an anonymous Lean library, [`constantterm/gln`](https://github.com/constantterm/gln), whose definitions no expert has confirmed, as far as we could find. We read the library at one fixed commit and did not compile it. What we did not check is in [§7](#s7).
+> **Status: a reading note on a moving subject.** Shtukas are settled over function fields and at a single prime. Over the integers there is a program by Peter Scholze, whose lecture notes are marked as not proofread, an anonymous Lean library, [`constantterm/gln`](https://github.com/constantterm/gln), and a new series of papers from OpenAI. We found no expert confirmation of the last two. We read the library at one fixed commit and did not compile it. What we did not check is in [§8](#s8).
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -18,8 +18,9 @@
   - [5.3 The one the Riemann hypothesis uses](#s5-3)
   - [5.4 The one for Galois representations](#s5-4)
   - [5.5 Is the shift by log p really Frobenius?](#s5-5)
-- [6. What this says about number](#s6)
-- [7. What is checked and what is not](#s7)
+- [6. OpenAI's arithmetic tensor curve](#s6)
+- [7. What this says about number](#s7)
+- [8. What is checked and what is not](#s8)
 - [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
@@ -36,9 +37,10 @@ A shtuka is a bundle compared with its own Frobenius twist, where the comparison
 | **Settled, in a new form** | The finite-field case rewritten with a time line: waiting log q is the same as applying Frobenius | [§2](#s2) |
 | **Program** | Scholze's hoped-for space for ℤ. "I cannot currently construct the theory" | [§3](#s3), [§4](#s4) |
 | **Claimed in Lean** | Several structures called "shtuka" in an anonymous library. Outside checks support the proofs, not the meaning of the definitions | [§5](#s5) |
-| **Unknown** | Whether the library's shtukas are the ones Scholze's program asks for. Scholze says the relation is unclear | [§4](#s4) |
+| **Claimed by OpenAI** | A space with a flow for every number field, used in place of shtukas. It defines no shtuka over ℤ | [§6](#s6) |
+| **Unknown** | Whether the library's shtukas are the ones Scholze's program asks for. Scholze says the relation is unclear. Also whether OpenAI's space is the one Scholze hopes for | [§4](#s4), [§6](#s6) |
 
-The idea shared by the recent proposals is that size is a direction of motion, and a prime p is a loop of length log p in that motion. [§6](#s6) says what that means for the question behind this note: what is a number, geometrically?
+The idea shared by the recent proposals is that size is a direction of motion, and a prime p is a loop of length log p in that motion. [§7](#s7) says what that means for the question behind this note: what is a number, geometrically?
 
 [↑ Contents](#contents)
 
@@ -87,6 +89,7 @@ Definition 5.3 of the notes does the same at one prime. This is the form meant t
 | [ULAM.AI, December 15, 2026](https://www.ulam.ai/archive/shtukas-over-spec-z.pdf) | Raising matrix entries to the p-th power at each prime | The authors' own label for a condition in an earlier Lean release. That release does not contain the shtuka definition, according to what Alpöge told Scholze |
 | [Scholze, December 2026](https://people.mpim-bonn.mpg.de/scholze/Jugendtraum.pdf) | An action of the real numbers ≥ 1 on a hoped-for space (Spec ℤ)^Weil | A program, described in [§4](#s4) |
 | [`constantterm/gln`](https://github.com/constantterm/gln), December 2026 | A flow in scale | Lean definitions and proofs, described in [§5](#s5) |
+| [OpenAI, December 31, 2026](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e688ca75185/preprints/The-arithmetic-tensor-curve-December-30-2026/README.md) | A time flow on a new space C_F | Not a shtuka theory. It is a claimed space on which legs could move, described in [§6](#s6) |
 
 [↑ Contents](#contents)
 
@@ -148,7 +151,30 @@ So A(t) moves, but seen from p it nearly returns to itself after time log p. Tha
 
 [↑ Contents](#contents)
 
-## 6. What this says about number {#s6}
+## 6. OpenAI's arithmetic tensor curve {#s6}
+
+On December 31, 2026 OpenAI released 39 papers and a [guide](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e688ca75185/preprints/The-arithmetic-tensor-curve-December-30-2026/README.md) under the title *The arithmetic tensor curve*. They claim to build a space for each number field F, and to prove the Riemann hypothesis, Ramanujan and the Langlands correspondence for GLₙ with it. The space is written C_F.
+
+**It defines no shtuka over ℤ.** In a text search of all the papers, the word turns up in comparisons with earlier work and in arguments at a single prime, where shtukas are already settled. We found no global definition. But the series claims something close to what a shtuka needs: a space with a flow, and copies of it that move separately.
+
+| Classical ingredient | Counterpart on C_F |
+|---|---|
+| Frobenius acting on the curve | A time flow. Each prime v of norm q is a closed orbit of period log q, and each place at infinity is a fixed point |
+| The product of the curve with itself | Cartesian powers of C_F. The flow can act on one factor while the others stay fixed |
+| Legs, where a bundle is modified | Chains of lattice modifications at marked positions ([Paper VII.A](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e688ca75185/preprints/The-arithmetic-tensor-curve-December-30-2026/VII.A/README.md)) |
+| Partial Frobenius, which moves one leg at a time | Moving one position through one period, in a function of n positions |
+
+The second row matters most. Over ℤ, the product of Spec ℤ with itself is just Spec ℤ again, so two legs have no room to move apart. Powers of C_F are meant to supply that room.
+
+The [guide](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e688ca75185/preprints/The-arithmetic-tensor-curve-December-30-2026/guide/guide.tex#L775) makes the comparison itself. Drinfeld and L. Lafforgue work with moduli of shtukas, where "partial Frobenius moves one leg at a time". Then: "Here we translate individual lattice modifications at a prime." So the series keeps the moving legs and does without the moduli space. The table is our summary of that comparison.
+
+**On Scholze's program**, the guide cites the lecture notes twice. It says that a local comparison between C_ℚ and the hoped-for (Spec ℤ)^Weil ["remains open"](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e688ca75185/preprints/The-arithmetic-tensor-curve-December-30-2026/guide/guide.tex#L257). It also recalls Scholze's request for complex local systems that would cover even nonalgebraic cuspidal representations, and offers local systems on C_F for them.
+
+The papers do not cite `constantterm/gln`, and we did not compare the two constructions.
+
+[↑ Contents](#contents)
+
+## 7. What this says about number {#s7}
 
 The question behind this note was what a number is, geometrically. Is it like Fourier analysis and time series, like an adjunction, or like points with lines acting as fields? Each picture lands on a different part of the structure.
 
@@ -158,20 +184,22 @@ The question behind this note was what a number is, geometrically. Is it like Fo
 | **Fourier and time series** | Scale is the time axis and the primes are its periods. In `Sht`, Fourier duality swaps the two legs. In Scholze's Lecture VII, Fourier transforms come from the expected duality |
 | **Adjunction** | This justifies the first row: maps from a space X to Spec A match ring maps from A to functions on X. Scholze's expected duality is also stated through an adjoint |
 
-The first two rows are one picture. Over a finite field, points and time already sit together in the space X^Weil, where Frobenius is the same as waiting log q. Over ℤ each prime wants its own waiting time, log p, and the hoped-for space must hold them all at once.
+The first two rows are one picture. Over a finite field, points and time already sit together in the space X^Weil, where Frobenius is the same as waiting log q. Over ℤ each prime wants its own waiting time, log p, and the space must hold them all at once. That is what Scholze hopes for and what OpenAI claims to have built.
 
 This is our reading, put together from the sources above. None of them states it in this form.
 
 [↑ Contents](#contents)
 
-## 7. What is checked and what is not {#s7}
+## 8. What is checked and what is not {#s8}
 
 - **The Lean proofs have outside support.** On [Andrew Sutherland's page](https://math.mit.edu/~drew/gln/), in the copy we read on Dec 31, six of eight checks had passed, two gave no verdict, and none had rejected the library. Lean's Comparator passed on Dec 30.
 - **That does not settle what the definitions mean.** The checks show that proofs match their formal statements. The shtuka entry, [`shtukas_definition`](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/Challenge.lean#L37755), is a statement about the library's own structures, so calling them shtukas over ℤ is a judgement for experts. We found no such expert review as of Jan 1, 2027.
 - **Our reading of the library was partial.** We read the definitions and top-level statements at commit `9924a35`, still the latest on Jan 1. We compiled nothing, and we did not read the proofs that the intersection numbers in [§5.3](#s5-3) exist.
 - **Scholze's notes are preliminary.** We read the version dated Dec 29, 2026, which stops at Lecture VIII for the Christmas break. We read the introduction, the program and Lectures VI to VIII directly, and the rest partly through summaries.
 
-What would change this page: later lectures in Scholze's course, a paper or expert account of the library's definitions, or a proof that connects the two.
+- **OpenAI's series is new and we read little of it.** We read parts of the guide, the passages in Papers I, VII, VII.A and XV.B that mention shtukas, and the [Lean scope note](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e688ca75185/lean/docs/389.md), which lists Papers I–VIII and XI–XIII but not VII.A. We checked no proof and ran no Lean.
+
+What would change this page: later lectures in Scholze's course, a paper or expert account of the library's definitions, or a proof that connects any of these to Scholze's space.
 
 [↑ Contents](#contents)
 
@@ -192,4 +220,5 @@ Claude Opus 5.6 (Anthropic), used through Claude Code, was used extensively to r
 - Przemysław Chojecki, [arithmetic shtukas](https://www.ulam.ai/archive/arithmetic_shtukas.pdf), Sept 26, 2026.
 - ULAM.AI, [shtukas over Spec ℤ](https://www.ulam.ai/archive/shtukas-over-spec-z.pdf), Dec 15, 2026.
 - [constantterm/gln](https://github.com/constantterm/gln/tree/9924a353b78b2920c20fdf585ae0e302d6206451), anonymous Lean 4 library, December 2026, read at commit `9924a35`.
+- OpenAI, [The arithmetic tensor curve](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e688ca75185/preprints/The-arithmetic-tensor-curve-December-30-2026/README.md), 39 papers and a guide, edition of Dec 30, 2026, released Dec 31, read at commit `a2bbc6f`.
 - Andrew Sutherland, [verification files for the GLₙ library](https://math.mit.edu/~drew/gln/), copy read on Dec 31, 2026.
