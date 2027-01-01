@@ -18,10 +18,7 @@
 %   \src{path}{line} -> src/main/lean/path#Lline
 %   \nm{name}        -> a Lean name, in sans serif
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/80cd917c1fb0061698ae8aae2b88e84f67fe76cb/src/main/lean/}
-% The Metal section (\cref{sec:metal}) links to the commit that added the f32 path.
-\newcommand\ghm{https://github.com/vwulf/ettuge/blob/a5b4c0b78b17255c2c7c28053736c3e3f3a066d0/src/main/lean/jaxproof/}
-\newcommand\mtl[2]{\href{\ghm #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/3fe8cdb4de33318863945adfe9a3d7fe880e29cc/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \emergencystretch=4em
@@ -60,7 +57,7 @@ block on that backend traces it. A theorem in core Lean says the traced
 program means exactly the applicative block that ProofFormer's theorems are
 about, for every width and every scalar type. A printer turns the program into
 MLIR text, hoisting every literal to a function argument so a program traced
-again with other weights compiles once. A 250-line C shim runs the text on
+again with other weights compiles once. A 326-line C shim runs the text on
 XLA's CPU client through the PJRT C API, with OpenXLA's CPU plugin as the only
 dependency. Over 500 seeds, XLA agrees with the proved block and with
 ProofFormer's flat backend to $6.5\times10^{-16}$ relative, and a printer that
@@ -70,7 +67,9 @@ program with the forward pass, and agrees with ProofFormer's tape to
 $7.8\times10^{-16}$; a whole AdamW step over a batch is one compiled program,
 and 400 steps of training on XLA follow the tape's run to $3.4\times10^{-16}$
 in the loss. The same programs run in \verb|f32| on Apple's GPU through
-Metal's PJRT plugin, within $3.1\times10^{-7}$. The paper says which link is proved, which is tested, and what
+Metal's PJRT plugin, within $3.1\times10^{-7}$, and on an NVIDIA A100 through
+JAX's CUDA plugin, within $10^{-15}$ in \verb|f64| and $3.2\times10^{-7}$ in
+\verb|f32|. The paper says which link is proved, which is tested, and what
 neither covers.
 \end{abstract}
 
@@ -107,13 +106,15 @@ The contributions:
 \item The block's gradients and an AdamW step as programs in the same
   fragment, run on XLA and checked against ProofFormer's tape
   (\cref{sec:grad}).
+\item The same checks on an Apple GPU and an NVIDIA GPU, through each vendor's
+  PJRT plugin (\cref{sec:metal,sec:nvidia}).
 \end{enumerate}
 
 %=============================================================================
 \section{The tensor interface}\label{sec:iface}
 %=============================================================================
 
-ProofFormer's \nm{Backend T α} (\src{proofformer/ProofFormer/Tensor.lean}{61})
+ProofFormer's \nm{Backend T α} (\src{proofformer/ProofFormer/Tensor.lean}{62})
 has tensors \verb|T s| indexed by their shape $s$, with scalars in $\alpha$,
 and the seven operations a block needs: \nm{linear} ($xW^\top$),
 \nm{scores} ($qk^\top$), \nm{mix} ($av$), \nm{softmaxRows} (softmax of each
@@ -124,7 +125,7 @@ attention with a residual, then a two-layer MLP with a residual.
 
 The reference backend is \nm{Dense}: a tensor of shape $[n,d]$ is literally
 \verb|Vec n (Vec d α)|, and each operation is the generic ProofFormer one, so
-\nm{BlockT.run\_dense} (\src{proofformer/ProofFormer/Tensor.lean}{176}) proves
+\nm{BlockT.run\_dense} (\src{proofformer/ProofFormer/Tensor.lean}{177}) proves
 that on \nm{Dense} the tensor block is \nm{Block.run}, the applicative block
 whose permutation equivariance and agreement with Mathlib's matrices
 ProofFormer proves. Any other backend is tied to the proved code by showing
@@ -258,13 +259,13 @@ about \nm{Block.run} is a theorem about the meaning of the traced program.
 \section{Printing}\label{sec:print}
 %=============================================================================
 
-\nm{Hlo.print} (\src{jaxproof/JaxProof/StableHLO.lean}{166}) turns a program
+\nm{Hlo.print} (\src{jaxproof/JaxProof/StableHLO.lean}{184}) turns a program
 into one \verb|func.func @main| in the StableHLO dialect, the text PJRT
 compiles in its \verb|mlir| format. Every value is \verb|f64|. Three choices
 shape it.
 
 \paragraph{Literals become arguments.} Each \nm{lit}, and the scalar of each
-\nm{splat}, is a function argument (\src{jaxproof/JaxProof/StableHLO.lean}{79}),
+\nm{splat}, is a function argument (\src{jaxproof/JaxProof/StableHLO.lean}{80}),
 listed in order with its shape and data. A program traced again with other
 weights, inputs or scale prints the same text, so XLA compiles the block once
 per set of widths. Equal literals, by shape and bits, share an argument; they
@@ -275,7 +276,7 @@ block's tree repeats subtrees: the input feeds the queries, keys, values and
 the residual, and the attention's residual sum feeds the MLP and the final
 sum. Each operation is printed with its operands' names, and an operation
 whose text was printed before gets the earlier name
-(\src{jaxproof/JaxProof/StableHLO.lean}{61}), so the module has every value
+(\src{jaxproof/JaxProof/StableHLO.lean}{62}), so the module has every value
 once, as JAX's trace would. The block at $d=4$, $k=3$, $h=5$, $n=6$ prints
 with 27 operations.
 
@@ -312,7 +313,7 @@ plugin and \texttt{pjrt\_c\_api.h}; nothing in it is Python but the file
 format.
 
 The shim exports one function to Lean's FFI, \verb|jp_run|
-(\src{jaxproof/native/jaxproof-pjrt.c}{151}). On first use it
+(\src{jaxproof/native/jaxproof-pjrt.c}{183}). On first use it
 loads the plugin and creates a client, then compiles the text, copies each
 argument in as an \verb|f64| buffer, executes, and copies the result out as a
 \verb|FloatArray|. Compiled executables are cached by their text, so the
@@ -320,9 +321,9 @@ hoisting of \cref{sec:print} pays off. One detail is not in the header: the
 compile options are a serialized \verb|CompileOptionsProto|, and empty
 options leave the replica count at zero, which XLA rejects with a failed
 check. The shim passes six bytes setting one replica and one partition
-(\src{jaxproof/native/jaxproof-pjrt.c}{96}).
+(\src{jaxproof/native/jaxproof-pjrt.c}{107}).
 
-\nm{Xla} (\src{jaxproof/JaxProof/Xla.lean}{71}) wraps a program as a tensor.
+\nm{Xla} (\src{jaxproof/JaxProof/Xla.lean}{121}) wraps a program as a tensor.
 Its operations are the tracing backend's, and its \nm{toDense} prints the
 program and runs it on XLA. \nm{toDense} is pure in the interface, so the run
 goes through \verb|implemented_by| and \verb|unsafeIO|, as torchproof's
@@ -380,7 +381,7 @@ program that computes the block's output, the mean squared error against a
 target, and the gradient of that loss with respect to each of the seven
 parameters. Its backward half is reverse mode written out: each step is the
 vector--Jacobian product of the forward step it undoes, the same products
-ProofFormer's tape records (\src{proofformer/ProofFormer/Autodiff.lean}{177}),
+ProofFormer's tape records (\src{proofformer/ProofFormer/Autodiff.lean}{189}),
 in the same order.
 
 \paragraph{Five more constructors.} The forward block needs none of
@@ -426,7 +427,11 @@ The forward half is literally \nm{BlockT.run} on the tracing backend, so
 \end{proof}
 
 That is all that is proved here. That the backward half is the derivative is
-tested, not proved; \cref{sec:proved} says against what.
+tested, not proved. It is tested against ProofFormer's tape, whose gradient is
+proved to be the derivative of the loss over $\mathbb{R}$ \cite{proofformer}
+(\nm{lossAndGrad\_hasFDerivAt},
+\src{proofformer/ProofFormer/Proofs/Autodiff.lean}{484}), wherever no entry the
+ReLU reads is zero.
 
 \paragraph{A training step is one program.} \nm{adamStep}
 (\src{jaxproof/JaxProof/Grad.lean}{159}) takes the parameters, AdamW's two
@@ -445,13 +450,13 @@ count reaches the program only through $c_1$ and $c_2$, and every step prints
 the same text: XLA compiles the training step once, and each later step is a
 cache hit in the shim. A training loop on XLA is then a Lean loop that feeds
 each step's 22 results back in as the next step's arguments
-(\src{jaxproof/JaxProof/Check.lean}{153}); nothing is computed in Lean but
+(\src{jaxproof/JaxProof/Check.lean}{152}); nothing is computed in Lean but
 $c_1$ and $c_2$.
 
 \paragraph{Checks.} \texttt{jaxproof-check} adds two parts, in CI with the
 rest; \cref{tab:grad} has the numbers.
 \begin{itemize}[nosep]
-\item Gradients at random widths (\src{jaxproof/JaxProof/Check.lean}{57}):
+\item Gradients at random widths (\src{jaxproof/JaxProof/Check.lean}{56}):
   for 200 blocks with $d,k\le24$ and $h,n\le32$, XLA runs the program
   \nm{lossAndGrad} builds, and the tape computes the same nine values on
   ProofFormer's \nm{Flat} backend. The printer mutant of \cref{sec:checks}
@@ -496,26 +501,26 @@ one for its GPUs, \texttt{pjrt\_plugin\_metal\_14.dylib} in the
 \texttt{jax-metal} wheel (0.1.1, MIT licence), which JAX loads on a Mac. On
 macOS the fetch script takes the plugin from that wheel, pinned by its
 SHA-256, and builds the shim as a dynamic library; nothing else changes on
-the Lean side but the plugin's path (\mtl{JaxProof/Xla.lean}{45}).
+the Lean side but the plugin's path (\src{jaxproof/JaxProof/Xla.lean}{61}).
 
 \paragraph{No \texttt{f64}.} Metal has no 64-bit floats, and the plugin
 rejects an \verb|f64| program. The printed text is rewritten to \verb|f32|
-(\nm{Printed.toF32}, \mtl{JaxProof/StableHLO.lean}{170}): every type in it is a
+(\nm{Printed.toF32}, \src{jaxproof/JaxProof/StableHLO.lean}{175}): every type in it is a
 \verb|tensor<...xf64>| and its only constants are zeros, so the rewrite
 changes the element types and the zeros' width and nothing else; a
 \verb|#guard| pins the \verb|f32| text of the row softmax. The program, and
 so \cref{thm:block}, are unchanged: only the arithmetic XLA does it in is
 narrower. The shim rounds each \nm{Float} argument to \verb|f32| on the way
-in and widens each result on the way out (\mtl{native/jaxproof-pjrt.c}{201}).
+in and widens each result on the way out (\src{jaxproof/native/jaxproof-pjrt.c}{223}).
 A Metal plugin, or \verb|JAXPROOF_DTYPE=f32| on any plugin, selects this
-path (\mtl{JaxProof/Xla.lean}{52}); CI runs it on the CPU client too, so the
+path (\src{jaxproof/JaxProof/Xla.lean}{68}); CI runs it on the CPU client too, so the
 \verb|f32| printer and shim are checked on Linux on every change.
 
 The plugin is older than the header the shim is built against (PJRT C API
 0.47 against 0.81). The API grows by appending to its table of functions, so
 the shim calls only functions inside the table the plugin reports, and skips
 \verb|PJRT_Plugin_Initialize| if it is not there
-(\mtl{native/jaxproof-pjrt.c}{84}).
+(\src{jaxproof/native/jaxproof-pjrt.c}{85}).
 
 \paragraph{Tolerances.} The references stay in \texttt{Float64}, so in
 \verb|f32| every check carries rounding: the round trip must be within
@@ -555,6 +560,54 @@ printing and dispatch dominate. The first process after fetching spends
 about a minute loading the 160\,MB plugin and warming Metal's shader cache.
 
 %=============================================================================
+\section{NVIDIA GPUs, through JAX's CUDA plugin}\label{sec:nvidia}
+%=============================================================================
+
+JAX's own plugin for NVIDIA GPUs is the \texttt{jax-cuda12-pjrt} wheel (0.12.2,
+PJRT C API 0.122). The fetch script takes it and the NVIDIA libraries it loads at
+pinned versions, 4.5\,GB unpacked. The shim is the one the CPU client uses, and
+in \verb|f64| the program is too, letter for letter.
+
+In \verb|f32| one thing had to change. Left alone, XLA on such a GPU rounds the
+inputs of an \verb|f32| product to TF32, which has 10 bits of mantissa, because
+that is what the matrix hardware takes. So the \verb|f32| text asks for
+\verb|HIGHEST| precision on every product
+(\src{jaxproof/JaxProof/StableHLO.lean}{175}), and a setting leaves XLA's
+default.
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Check on an A100 (40 seeds) & \texttt{f64} & \texttt{f32}\\
+\midrule
+Round trip & 0 & $3.0\times10^{-8}$\\
+Rows of \nm{softmaxRows} sum to 1 & $4.4\times10^{-16}$ & $1.4\times10^{-7}$\\
+Block vs \nm{Block.run} & $5.6\times10^{-16}$ & $2.6\times10^{-7}$\\
+Reversed tokens & $5.6\times10^{-16}$ & $2.4\times10^{-7}$\\
+Random widths, XLA vs \nm{Hlo.eval} and vs \nm{Flat} & $7.8\times10^{-16}$ & $3.2\times10^{-7}$\\
+Gradients vs the tape (40 blocks) & $1.0\times10^{-15}$ & $3.2\times10^{-7}$\\
+Printer mutant caught, forward and gradients & 24, 24 of 24 & 24, 24 of 24\\
+Training, 400 AdamW steps: loss vs the tape & $4.1\times10^{-16}$ & $5.7\times10^{-7}$\\
+\quad final weights & $8.0\times10^{-14}$ & $1.3\times10^{-4}$\\
+\bottomrule
+\end{tabular}
+\caption{XLA on an NVIDIA A100 through JAX's CUDA plugin (PJRT platform
+\texttt{cuda}), against the proved block and the tape. One session, 31 December
+2026.}\label{tab:nvidia}
+\end{table}
+
+Every check passes in both types (\cref{tab:nvidia}).
+
+\paragraph{Time.} One block of 4{,}096 tokens with $d=k=64$ and $h=256$ takes
+822\,\textmu s in \verb|f64|, 680\,\textmu s in \verb|f32| with exact products and
+355\,\textmu s with TF32 ones, the fastest of 100 runs each. The output is off
+from \nm{Flat} by $2.3\times10^{-15}$, $8.9\times10^{-7}$ and $5.9\times10^{-4}$.
+tileproof's paper \cite{tileproof} sets its own kernels for the same block beside
+these. Small blocks gain nothing from a GPU: 50 blocks of 64 tokens, each
+traced, printed, run and read back, take 1.6\,s in \verb|f64| against 0.2\,s on \nm{Flat}.
+
+%=============================================================================
 \section{What is proved and what is tested}\label{sec:proved}
 %=============================================================================
 
@@ -569,9 +622,10 @@ Traced program means \nm{Block.run}, any $\alpha$ & proved & \cref{thm:block}\\
 Printer prints each constructor as its operation & read, \verb|#guard|, mutation & \cref{sec:print,sec:checks}\\
 XLA computes \nm{eval} on \texttt{Float} & tested, 500 seeds & \cref{tab:checks}\\
 \quad and in \texttt{f32} on Apple's GPU & tested, 200 seeds & \cref{tab:metal}\\
+\quad and in \texttt{f64} and \texttt{f32} on an NVIDIA A100 & tested, 40 seeds & \cref{tab:nvidia}\\
 Gradient program's output is \nm{Block.run} & proved & \nm{eval\_lossAndGrad\_y}\\
 Gradient program's gradients are the tape's & tested, 200 blocks & \cref{tab:grad}\\
-The tape's gradients are the derivative & tested, finite differences & \cite{torchproof}\\
+The tape's gradients are the derivative & proved over $\mathbb{R}$ & \cite{proofformer}\\
 AdamW step is the trainer's & tested, 400 steps & \cref{tab:grad}\\
 The shim and \verb|implemented_by| & trusted & \cref{sec:run}\\
 \bottomrule
@@ -607,19 +661,20 @@ $1/\deg$, and a Fourier layer is two products with DFT matrices.
 
 \begin{description}[nosep,font=\normalfont\itshape]
 \item[Other devices.] The same printer and shim drive XLA's CPU client and
-  Apple's Metal plugin (\cref{sec:metal}); XLA's CUDA plugin and TPUs should
-  work the same way, but are not checked here.
-\item[Proved gradients.] The backward pass of \cref{sec:grad} is tested
-  against the tape, and the tape against central finite differences and
-  torch's autograd; neither is proved to be the derivative. A proof would
-  state the derivative over the reals, so it needs Mathlib, which this
-  package does not import. A second route is to derive the backward program
+  the plugins for Apple's and NVIDIA's GPUs (\cref{sec:metal,sec:nvidia}). A TPU
+  should work the same way, but is not checked here. CI has only the CPU client;
+  the GPU runs are made by hand.
+\item[Proved gradients.] ProofFormer's tape is proved to give the derivative of
+  the loss over $\mathbb{R}$ \cite{proofformer}. The backward pass of
+  \cref{sec:grad} is a second program, written by hand, and is only tested
+  against that tape. A proof that the two mean the same over $\mathbb{R}$ would
+  carry the theorem across. A second route is to derive the backward program
   from the forward one by a source transformation on \nm{Hlo}, as JAX does,
   and prove the transformation once, instead of writing one block's
   reverse pass by hand.
-\item[Precision.] The CPU runs are \verb|f64| and the Metal runs \verb|f32|
-  (\cref{sec:metal}). A \verb|bf16| path would need its own tolerances, and
-  neither narrower path has a rounding analysis behind its tolerances.
+\item[Precision.] The CPU and NVIDIA runs are in \verb|f64| and \verb|f32|, the
+  Metal runs in \verb|f32| only. A \verb|bf16| path would need its own tolerances, and
+  no narrower path has a rounding analysis behind its tolerances.
 \item[Kernels.] tileproof's tile IR could also print StableHLO, as a loop over
   programs with dynamic slices, but that is not how XLA wants to see a
   computation; the whole-array trace is.
@@ -647,13 +702,15 @@ proved gradients, closer to the semantics end than to the compiler end.
 \texttt{xla-cpu-pjrt} 0.0.1 (PJRT C API 0.81). CI builds the package, which
 checks the proofs and the printer's \verb|#guard|, and runs
 \texttt{jaxproof-check} with 500 seeds (200 for the gradients) and the
-400-step training comparison. Links point to one commit.
+400-step training comparison. The numbers of \cref{sec:metal} are from an M1 Mac and
+those of \cref{sec:nvidia} from a rented A100-SXM4-80GB (driver 595.112), both run by
+hand. Links point to one commit.
 
-\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude
 Code, wrote the language, the proofs, the printer, the shim, the checks, the
 gradient and training programs and this draft, following a plan agreed with the author. The author chose the
 direction (a JAX counterpart to torchproof on the roadmap, through StableHLO
-and PJRT, with no Python, using OpenXLA's published CPU plugin, and gradients as programs) and reviewed
+and PJRT, with no Python, using OpenXLA's published CPU plugin, gradients as programs, and the session on an NVIDIA GPU) and reviewed
 and merged each change. The proofs cited are checked by Lean; the prose is
 not.
 The author takes responsibility for the paper's content. In line with arXiv's

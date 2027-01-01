@@ -45,5 +45,7 @@ Results on the cloud container (one process, CPU, f64):
 | the same under Triton 3.9's CPU interpreter | at most 6.7e-16 |
 
 Not here: gradients (the kernels are forward only; backward kernels would be
-new tile programs) and a run on a GPU. The Metal printed from these kernels is
-not yet run on a Mac.
+new tile programs) and a whole model on a GPU. The kernels themselves, compiled,
+agree with the interpreter on an NVIDIA A100
+([tileproof](../tileproof#results-on-an-a100)). The Metal printed from them is not
+yet run on a Mac.

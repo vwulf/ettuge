@@ -1131,8 +1131,11 @@ package's CI checks with \texttt{\#print axioms}.
 \item \textbf{Linearity of the forwards.} That the convolution and
   upsampling forwards are linear, which makes \nm{vjp} their derivative, is
   checked, not proved.
-\item \textbf{Gradients.} The reverse-mode tape is checked against finite
-  differences and against torch's autograd, not proved.
+\item \textbf{Gradients on floats.} Over $\R$ the reverse-mode tape is proved to
+  return the derivative of the loss, wherever no entry the ReLU reads is zero.
+  That proof is ProofFormer's and is written out in its paper \cite{proofformer}.
+  On \texttt{Float}, the tape is checked against finite differences and against
+  torch's autograd; nothing is proved about autograd itself.
 \end{itemize}
 
 %=============================================================================
@@ -1190,7 +1193,7 @@ Every theorem and lemma in the Lean files this companion draws on, with a link t
 \texttt{285667a}), built with Lean~4.36.0; every link points to commit
 \texttt{d55bada}.
 
-\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude Code, wrote the Lean proofs and this
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code, wrote the Lean proofs and this
 companion, which follows them; the author set the scope (only the proofs
 behind torchproof) and reviews each change. Lean checks the proofs; the prose
 here is not checked.

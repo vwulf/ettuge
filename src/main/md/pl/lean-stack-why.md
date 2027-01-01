@@ -223,7 +223,7 @@ These are where the ideas came from. Laakkonen's Funcformer is written with Hask
 
 ### Python {#python}
 
-Python is where the ecosystem is: PyTorch, JAX and Triton's own front end are all Python. It is also where the seams are least checked, because nothing is checked before the program runs. The stack keeps Python in one role, as the reference that printed kernels are run under (`TRITON_INTERPRET=1`), and is moving off it for the path to the GPU (TTIR and a driver shim).
+Python is where the ecosystem is: PyTorch, JAX and Triton's own front end are all Python. It is also where the seams are least checked, because nothing is checked before the program runs. The stack keeps Python in one role, as the reference that printed kernels are run under (`TRITON_INTERPRET=1`), and the path to the GPU no longer needs it: Lean prints Triton's IR, drives Triton's compiler and launches the result through NVIDIA's driver.
 
 ### Bend 2 {#bend}
 

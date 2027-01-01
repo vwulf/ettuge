@@ -865,8 +865,9 @@ Nothing about the simulator is proved, and differences below a tenth mean little
 \item \textbf{Drawing and guessing in the engine.} \Cref{thm:engine} is for greedy picks, and a pass takes one new
   token of each text. The engine's blocks are not on the store, so a paused text is read again.
 \item \textbf{A server.} \nm{step} is a function. Requests do not come over a network yet.
-\item \textbf{Speed.} Everything here ran on CPUs with 64-bit floats. A GPU path is open, and with it whether the
-  pickers of \cref{sec:index} hold up beyond $4{,}000$ tokens.
+\item \textbf{Speed.} Everything here ran on CPUs with 64-bit floats. Kernels printed from Lean have
+  since run on NVIDIA and Apple GPUs \cite{tileproof}, but not with this cache or store, so a GPU path is
+  still open, and with it whether the pickers of \cref{sec:index} hold up beyond $4{,}000$ tokens.
 \end{itemize}
 
 %=============================================================================
@@ -908,6 +909,8 @@ responsibility belong to humans \cite{tao26}, the AI system is acknowledged here
 \begin{thebibliography}{99}\small
 \bibitem{lmproof-paper} V.~Srinivasan. \emph{The Models of lmproof, in Mathematical Notation}.
   Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf}
+\bibitem{tileproof} V.~Srinivasan. \emph{tileproof: a Tile Language in Lean, Printed as Triton and Metal}.
+  Draft, 2026. \url{https://vwulf.github.io/ettuge/FP/tileproof-paper.pdf}
 \bibitem{ele-paper} V.~Srinivasan. \emph{Ele: Extensible Lean Effects}. Draft, 2026.
   \url{https://vwulf.github.io/ettuge/FP/ele-paper.pdf}
 \bibitem{yang} X.~Yang. KV cache internals: PagedAttention, RadixAttention, speculative decoding. 2026.

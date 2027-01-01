@@ -17,7 +17,7 @@
 %   \nm{name}        -> a Lean name, in sans serif
 %   \lean{name}{path}{line} -> the declaration proving the statement above
 % ---------------------------------------------------------------------------
-\newcommand\gh{https://github.com/vwulf/ettuge/blob/5fe94faecbc57f40b993ce2b64c2d9d25f1eaa30/src/main/lean/}
+\newcommand\gh{https://github.com/vwulf/ettuge/blob/3fe8cdb4de33318863945adfe9a3d7fe880e29cc/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
 \newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
@@ -926,7 +926,8 @@ any \nm{ExactSoftmax} rather than $\R$, and without the bound.
 \item \textbf{The emitters.} Nothing relates the printed Triton, TTIR or
   Metal to the interpreter, beyond the reading that each emitter prints the
   address and mask from the same block description; the printed kernels are
-  tested under Triton's CPU interpreter, as cubins and on an Apple GPU.
+  tested under Triton's CPU interpreter, on an Apple GPU and, compiled, on an
+  NVIDIA A100 (45 suites, 2{,}160 cases).
 \item \textbf{Index width.} The bounds are over $\N$; Triton computes
   addresses in 32-bit integers.
 \item \textbf{The farm.} The fifteen example kernels beyond the block have
@@ -979,9 +980,9 @@ its last component.
 \paragraph{Code and checks.} The Lean sources are in the ettuge repository
 under \texttt{src/main/lean/tileproof} and
 \texttt{src/main/lean/tileproof-proofs}, built with Lean~4.36.0, and with
-Mathlib for the second; every link points to commit \texttt{5fe94fa}.
+Mathlib for the second; every link points to commit \texttt{3fe8cdb}.
 
-\paragraph{Generative AI.} Claude Opus~5.5 (Anthropic), used through Claude
+\paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude
 Code, wrote the Lean proofs and this companion, which follows them, at the
 author's direction; the commits record this with \texttt{Co-Authored-By}
 trailers. Lean checks the proofs; the prose here is not checked.
