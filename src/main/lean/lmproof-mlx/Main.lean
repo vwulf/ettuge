@@ -2,11 +2,14 @@ import LMProofMlx
 import LMProof.BackendCheck
 
 /-!
-`lmproof-mlx-check`: lmproof's 4-bit mixture-of-experts models on MLX. Exits non-zero on a failure.
+`lmproof-mlx-check`: lmproof's Llama and its 4-bit mixture-of-experts models on MLX. Exits non-zero on a failure.
 
 * With no arguments: small random Mixtrals and OLMoEs with weights of 4 and 8 bits, on the CPU and on the GPU if there is one. The logits
   after every token, with the text fed whole, in pieces and token by token, against `lmproof-experts` in float64
-  (whose loop is proved to be lmproof's model), and the text that they write.
+  (whose loop is proved to be lmproof's model), and the text that they write. Then the same for small random Llamas with
+  plain weights, against `LMProof.Decode` in float64.
+* `--smollm`: SmolLM2-135M (`../lmproof/scripts/fetch-smollm2.sh`) against PyTorch in float64, from
+  `../lmproof/test/smollm2-logits.safetensors`, and the text that both write.
 * `--olmoe [f32|f16]`: MLX's published 4-bit OLMoE (`../lmproof-experts/scripts/fetch-olmoe-mlx4.sh`) against
   PyTorch in float64, from `../lmproof-experts/test/olmoe-mlx4.safetensors`.
 * `--run f32|f16 PROMPT COUNT [wait|layers]`: the same model, timed as one times MLX from
@@ -72,8 +75,8 @@ def reference (c : Config) (w : Weights) (W : Nat → Nat → Expert) (ids : Arr
   return (out, text)
 
 /-- The logits after each token, on MLX. -/
-def allLogits {D : Dev} {t : DType} {c : Config} (M : LMProofMlx.Model D t c) (parts : List (Array Nat)) : IO FloatArray := do
-  let mut p : Past D t c (parts.map (·.size)).sum := .empty c _
+def allLogits {D : Dev} {t : DType} {b : LMProof.Model.Config} (M : Net D t b) (parts : List (Array Nat)) : IO FloatArray := do
+  let mut p : Past D t b (parts.map (·.size)).sum := .empty b _
   let mut out := FloatArray.empty
   for ids in parts do
     let (x, p') ← M.feed p ids
@@ -103,10 +106,37 @@ def smallModels : IO Bool := do
       let good := far ≤ tol && same
       ok := ok && good
       IO.println s!"  {name}: logits at most {sci far} from lmproof-experts' (relative){if t == .f32 then s!", the same text: {same}" else ""}: {good}"
-  IO.println (if ok then "all checks pass" else "FAIL")
   return ok
 
-/-! ## OLMoE -/
+def smallLlamas : IO Bool := do
+  let gpu ← hasGpu ()
+  let mut ok := true
+  for (nKv, tied, seed) in [(4, false, 0), (2, true, 1), (1, true, 2)] do
+    let b := { BackendCheck.tiny nKv tied with headDim := 4 + 4 * (seed % 2) }
+    let ps := BackendCheck.randParams b seed
+    let ids := Check.randTokens seed 40 b.vocab
+    let want := (Decode.prefill b ps ids).1.foldl (fun all row => Decode.appendRow all row) .empty
+    let text := Decode.generate b ps ids 8
+    IO.println s!"Llama, {nKv} of 4 key heads, {if tied then "tied" else "its own"} head:"
+    for (name, D, t, tol) in [("CPU, float32", Dev.cpu, DType.f32, 1e-5), ("CPU, bfloat16", .cpu, .bf16, 0.2)]
+        ++ (if gpu then [("GPU, float32", Dev.gpu, DType.f32, 1e-5), ("GPU, bfloat16", .gpu, .bf16, 0.2)] else []) do
+      let M ← ofParams D t b ps
+      let mut far := 0.0
+      let mut same := true
+      for n in [40, 7, 1] do
+        let d := apart (← allLogits M (pieces n ids)) want
+        far := if d ≤ far then far else d
+        if t == .f32 then
+          same := same && (← M.generate (pieces n ids) 8) == text
+          -- Stopping at a token gives the text before it.
+          let last := text.back!
+          same := same && (← M.generate (pieces n ids) 8 (· == last)) == text.takeWhile (· != last)
+      let good := far ≤ tol && same
+      ok := ok && good
+      IO.println s!"  {name}: logits at most {sci far} from lmproof's (relative){if t == .f32 then s!", the same text: {same}" else ""}: {good}"
+  return ok
+
+/-! ## OLMoE and SmolLM2 -/
 
 def folder : System.FilePath := "../lmproof-experts/.lake/olmoe-mlx4"
 def nats (a : FloatArray) : Array Nat := a.data.map (·.toUInt64.toNat)
@@ -121,7 +151,7 @@ def best : IO Dev := return if ← hasGpu () then .gpu else .cpu
 def olmoe (t : DType) (tol : Float) : IO Bool := do
   let D ← best
   let fx ← fixture "olmoe-mlx4"
-  let ⟨c, M⟩ ← Model.open D t folder
+  let ⟨c, M⟩ ← openExperts D t folder
   let n := (fx "lse").size
   let ids := (nats (fx "ids")).extract 0 n
   let (cols, argmax, want) := (nats (fx "cols"), nats (fx "argmax"), fx "logits")
@@ -138,9 +168,27 @@ def olmoe (t : DType) (tol : Float) : IO Bool := do
   IO.println (if ok then "agrees" else "FAIL")
   return ok
 
-/-- `Model.write`, but waiting for each layer's attention, and with it for what its router sees. -/
-def writeLayers {D : Dev} {t : DType} {c : Config} {room : Nat} (M : LMProofMlx.Model D t c) (count : Nat)
-    (l : Arr D t [1, c.base.vocab]) (p : Past D t c room) (seen : Nat → IO Unit) : IO (Array Nat) := do
+def smollm : IO Bool := do
+  let D ← best
+  let ⟨b, M⟩ ← openLlama D .f32 "../lmproof/.lake/smollm2"
+  let fx := (← Safetensors.load "../lmproof/test/smollm2-logits.safetensors").data
+  let mut ok := true
+  for k in [0, 1] do
+    let get := fun (name : String) => fx s!"p{k}.{name}"
+    let (ids, cols) := (nats (get "ids"), nats (get "cols"))
+    let (text, want) := (nats (get "f64.greedy"), get "f64.logits")
+    let l ← allLogits M [ids]
+    let got : FloatArray := ⟨(Array.range (ids.size * cols.size)).map fun j => l[j / cols.size * b.vocab + cols[j % cols.size]!]!⟩
+    let far := apart got want
+    let same := ids ++ (← M.generate [ids] (text.size - ids.size)) == text
+    ok := ok && want.size > 0 && far ≤ 1e-4 && same
+    IO.println s!"SmolLM2-135M on the {show' D} in float32, prompt {k}, against PyTorch in float64: logits {sci far} (relative), the same {text.size - ids.size} tokens written: {same}"
+  IO.println (if ok then "agrees" else "FAIL")
+  return ok
+
+/-- `Net.write`, but waiting for each layer's attention, and with it for what its router sees. -/
+def writeLayers {D : Dev} {t : DType} {b : LMProof.Model.Config} {room : Nat} (M : Net D t b) (count : Nat)
+    (l : Arr D t [1, b.vocab]) (p : Past D t b room) (seen : Nat → IO Unit) : IO (Array Nat) := do
   let mut p := p
   let mut l := l
   let mut out := #[]
@@ -152,10 +200,10 @@ def writeLayers {D : Dev} {t : DType} {c : Config} {room : Nat} (M : LMProofMlx.
     let some h := (if h : p.len + 1 ≤ room then some (PLift.up h) else none) | throw (.userError "no room")
     let mut x := M.embed.rows token
     let mut kv := Array.emptyWithCapacity p.kv.size
-    for (B, A) in M.blocks.zip p.kv do
-      let (y, A) := attend M.fits B p.len 1 h.down x A
+    for (L, A) in M.layers.zip p.kv do
+      let (y, A) := attend M.heads L.attention p.len 1 h.down x A
       y.eval
-      x := mixture M.fits B 1 y
+      x := L.half 1 y
       kv := kv.push A
     p := { len := p.len + 1, kv }
     l := M.logits x
@@ -166,7 +214,7 @@ inductive Wait where
 
 def time (t : DType) (prompt count : Nat) (how : Wait) : IO Unit := do
   let D ← best
-  let ⟨_, M⟩ ← Model.open D t folder
+  let ⟨_, M⟩ ← openExperts D t folder
   let ids := (nats ((← fixture "olmoe") "ids")).extract 0 prompt
   resetPeak
   let t0 ← IO.monoMsNow
@@ -194,11 +242,15 @@ def kind : String → DType
 
 def main (args : List String) : IO UInt32 := do
   match args with
-  | [] => return if ← smallModels then 0 else 1
+  | [] =>
+    let ok := (← smallModels) && (← smallLlamas)
+    IO.println (if ok then "all checks pass" else "FAIL")
+    return if ok then 0 else 1
+  | ["--smollm"] => return if ← smollm then 0 else 1
   | ["--olmoe"] => return if ← olmoe .f32 1e-5 then 0 else 1
   | ["--olmoe", t] => return if ← olmoe (kind t) (if kind t == .f32 then 1e-5 else 1e-1) then 0 else 1
   | "--run" :: t :: prompt :: count :: rest =>
     let (some prompt, some count) := (prompt.toNat?, count.toNat?) | IO.eprintln "PROMPT and COUNT are numbers"; return 2
     time (kind t) prompt count (match rest with | ["wait"] => .token | ["layers"] => .layer | _ => .none)
     return 0
-  | _ => IO.eprintln "usage: lmproof-mlx-check [--olmoe [f32|f16] | --run f32|f16 PROMPT COUNT [wait|layers]]"; return 2
+  | _ => IO.eprintln "usage: lmproof-mlx-check [--smollm | --olmoe [f32|f16] | --run f32|f16 PROMPT COUNT [wait|layers]]"; return 2

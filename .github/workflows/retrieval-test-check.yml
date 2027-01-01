@@ -1,0 +1,83 @@
+name: retrieval-test — small models with the right passage, in Lean
+
+# Builds src/main/lean/retrieval-test (its #guard checks run as it compiles; among them Python's random numbers), runs what
+# needs no model, and makes the 319 questions of the first run again from SQuAD and the site's pages of that day. The models
+# are asked in retrieval-test-run.yml.
+
+on:
+  push:
+    branches: ["master"]
+    paths: &paths
+      - "src/main/lean/retrieval-test/**"
+      - "src/main/lean/lmproof-search/**"
+      - "src/main/lean/lmproof-mlx/**"
+      - "src/main/lean/lmproof-experts/LMProofExperts/**"
+      - "src/main/lean/lmproof-experts/c/**"
+      - "src/main/lean/mlxproof/**"
+      - "src/main/lean/lmproof-kv/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/ele/Ele/**"
+      - "src/main/lean/ele/EleAi/**"
+      - "src/main/lean/ele/EleRlm/**"
+      - "src/main/lean/ele/c/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/ledger/**"
+      - "src/main/python/retrieval-test/questions.txt"
+      - ".github/workflows/retrieval-test-check.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean/retrieval-test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/retrieval-test
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - uses: actions/cache@v6
+        with:
+          path: src/main/lean/mlxproof/.lake/shim
+          key: mlxproof-shim-v1-ubuntu-latest-${{ hashFiles('src/main/lean/mlxproof/ffi/**', 'src/main/lean/mlxproof/scripts/**', 'src/main/lean/mlxproof/lean-toolchain') }}
+
+      - name: Fetch MLX and build the shim
+        run: ../mlxproof/scripts/build-shim.sh
+
+      - name: Build (#guard checks)
+        run: lake build
+
+      # The build above checked the claims in RetrievalTestLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean RetrievalTestLedger > ../ledger/exported/RetrievalTestLedger.json
+          git diff --exit-code ../ledger/exported/RetrievalTestLedger.json
+
+      - name: A made-up collection, through all steps but the model
+        run: .lake/build/bin/retrieval-test
+
+      - name: The questions of the first run, byte for byte
+        run: |
+          scripts/fetch.sh questions
+          .lake/build/bin/retrieval-test items .lake/retrieval/squad.json ../../python/retrieval-test/questions.txt .lake/retrieval/pages .lake/retrieval/items.json
+          echo "7dc50475d4e4011948a87367b91bdc802583dc1c9f7248d25f0d71f484a7162b  .lake/retrieval/items.json" | sha256sum -c -

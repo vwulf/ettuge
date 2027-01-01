@@ -1,0 +1,75 @@
+name: retrieval-test — ask the models
+
+# The whole experiment of src/main/lean/retrieval-test on GitHub's Macs, which have a GPU: SmolLM2-Instruct at three sizes
+# answers the 319 questions under every condition, with MLX from Lean. The answers and the table are kept as artifacts.
+
+on:
+  # By hand only: it takes some hours of Macs.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ask:
+    name: ${{ matrix.model }} ${{ matrix.numbers }} ${{ matrix.conditions }}
+    runs-on: macos-15
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - { model: 135M, numbers: bf16, conditions: "none,right,wrong,top1,top5,rev5,five" }
+          - { model: 135M, numbers: f32, conditions: "none,right,wrong,top1,top5,rev5,five" }
+          - { model: 360M, numbers: bf16, conditions: "none,right,wrong,top1,top5,rev5,five" }
+          - { model: 1.7B, numbers: bf16, conditions: "none,right,wrong,top1" }
+          - { model: 1.7B, numbers: bf16, conditions: "top5,rev5,five" }
+    defaults:
+      run:
+        working-directory: src/main/lean/retrieval-test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/retrieval-test
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Fetch MLX and build
+        run: |
+          ../mlxproof/scripts/build-shim.sh
+          lake build
+
+      - name: Fetch the questions and the model
+        run: |
+          scripts/fetch.sh questions
+          scripts/fetch.sh ${{ matrix.model }}
+
+      - name: Make the questions
+        run: .lake/build/bin/retrieval-test items .lake/retrieval/squad.json ../../python/retrieval-test/questions.txt .lake/retrieval/pages .lake/retrieval/items.json
+
+      - name: Ask
+        run: |
+          out=$(echo "${{ matrix.model }}-${{ matrix.numbers }}-${{ matrix.conditions }}" | tr , _)
+          echo "name=$out" >> "$GITHUB_ENV"
+          mkdir -p answers
+          flag="--${{ matrix.numbers }}"; [ "$flag" != --f32 ] || flag=
+          .lake/build/bin/retrieval-test ask .lake/retrieval/${{ matrix.model }} .lake/retrieval/items.json "answers/$out.jsonl" ${{ matrix.conditions }} $flag
+          .lake/build/bin/retrieval-test table .lake/retrieval/items.json "${{ matrix.model }}=answers/$out.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: answers-${{ env.name }}
+          path: src/main/lean/retrieval-test/answers

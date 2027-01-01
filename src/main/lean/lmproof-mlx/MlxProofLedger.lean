@@ -14,5 +14,7 @@ claim "ProofFormer's block on MLX gives the proved block's output, and MLX's gra
     exe "proofformer-mlx/proofformer-mlx-check"
 claim "Mixtral and OLMoE with weights of 4 and 8 bits, as one graph on MLX, give the logits of `lmproof-experts` but for rounding, and in float32 the same text" tested
     exe "lmproof-mlx/lmproof-mlx-check"
+claim "Llama with plain weights on MLX gives the logits of `LMProof.Decode` but for rounding, and in float32 the same text" tested
+    exe "lmproof-mlx/lmproof-mlx-check"
 claim "The indices given to `take` and `gather` are in range" trusted
     "MLX reads whatever is there if one is not; the models check token ids, and take the others from a sort or a top k"

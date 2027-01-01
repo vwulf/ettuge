@@ -104,7 +104,7 @@ Most of these tricks are proved not to change the text, so only their speed was 
 
 ## 5. Retrieval {#retrieval}
 
-See [Look It Up, or Say Nothing Fits](lookup-with-a-source). The packages are [`lmproof-search`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/lmproof-search) and [`retrieval-test`](https://github.com/vwulf/ettuge/tree/master/src/main/python/retrieval-test).
+See [Look It Up, or Say Nothing Fits](lookup-with-a-source). The packages are [`lmproof-search`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/lmproof-search) and `retrieval-test`, first [in Python](https://github.com/vwulf/ettuge/tree/master/src/main/python/retrieval-test) and then [in Lean](https://github.com/vwulf/ettuge/tree/master/src/main/lean/retrieval-test).
 
 | When | Question | What came out |
 | --- | --- | --- |
@@ -115,6 +115,7 @@ See [Look It Up, or Say Nothing Fits](lookup-with-a-source). The packages are [`
 | Dec 29, [#484](https://github.com/vwulf/ettuge/pull/484) to [#487](https://github.com/vwulf/ettuge/pull/487) | Can exact search work from the disk? | Yes, with the same answers, proved. On 324,482 passages the best 100 are found by reading 1,403 rows. At a million passages, keyword search went from 1,200 to 27 ms and memory from 4,860 to 334 MB. |
 | Dec 30, [#491](https://github.com/vwulf/ettuge/pull/491) | Does it hold up among a million passages? | Right answers hardly change (1.7B on Wikipedia questions: 56% to 52%). Saying that nothing fits gets harder: with its own passage taken out, a question still gets an answer 43% of the time instead of 13%, and about half of those are right. |
 | Dec 30, [#491](https://github.com/vwulf/ettuge/pull/491) | Does looking first beat memory alone? | On 100 trivia questions, 12, 19 and 34% from memory for the three sizes, and 25, 32 and 48% when they look first. |
+| Jan 1, [#516](https://github.com/vwulf/ettuge/pull/516) | Does the first experiment come out the same with no Python? | Yes. Asked again from Lean, with SmolLM2 on Apple's MLX, 2% of 6,180 answers are judged differently. One hint did not hold: that the 135M model answers more reworded questions when the best passage comes last. |
 
 ## 6. Models larger than memory {#experts}
 

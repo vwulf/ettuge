@@ -1,0 +1,1 @@
+[{"evidence":[{"exe":{"name":"retrieval-test","package":"retrieval-test"}}],"mark":"tested","note":"","number":null,"place":"retrieval-test, small models with the right passage","text":"Every condition shows the model what it promises: the right passage holds an answer, the wrong ones do not, and every answer is counted by the same rule"}]

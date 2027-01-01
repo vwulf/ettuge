@@ -3,7 +3,8 @@ name: mlxproof — MLX from Lean
 # Fetches Apple's MLX (its wheel on PyPI, pinned by SHA-256; no Python is run) and mlx-c, builds the shim,
 # and runs three packages: src/main/lean/mlxproof (every operation against its definition, errors, gradients),
 # proofformer-mlx (ProofFormer's block against the proved code and its tape) and lmproof-mlx (small 4-bit
-# mixture-of-experts models against lmproof-experts). On Linux on the CPU, on a Mac also on its GPU.
+# mixture-of-experts models against lmproof-experts, small Llamas against lmproof, and SmolLM2 against PyTorch).
+# On Linux on the CPU, on a Mac also on its GPU.
 # OLMoE (3.9 GB) is compared with PyTorch by hand: see lmproof-mlx's README.
 
 on:
@@ -84,5 +85,15 @@ jobs:
       - name: ProofFormer's block against the proved code and the tape
         run: proofformer-mlx/.lake/build/bin/proofformer-mlx-check 200
 
-      - name: Small 4-bit mixture-of-experts models against lmproof-experts
-        run: lmproof-mlx/.lake/build/bin/lmproof-mlx-check
+      - name: Small 4-bit mixture-of-experts models against lmproof-experts, and small Llamas against lmproof
+        run: cd lmproof-mlx && .lake/build/bin/lmproof-mlx-check
+
+      - uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof/.lake/smollm2
+          key: smollm2-135m-${{ hashFiles('src/main/lean/lmproof/scripts/fetch-smollm2.sh') }}
+
+      - name: SmolLM2-135M against PyTorch
+        run: |
+          lmproof/scripts/fetch-smollm2.sh
+          cd lmproof-mlx && .lake/build/bin/lmproof-mlx-check --smollm
