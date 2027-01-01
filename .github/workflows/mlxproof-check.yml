@@ -1,0 +1,88 @@
+name: mlxproof — MLX from Lean
+
+# Fetches Apple's MLX (its wheel on PyPI, pinned by SHA-256; no Python is run) and mlx-c, builds the shim,
+# and runs three packages: src/main/lean/mlxproof (every operation against its definition, errors, gradients),
+# proofformer-mlx (ProofFormer's block against the proved code and its tape) and lmproof-mlx (small 4-bit
+# mixture-of-experts models against lmproof-experts). On Linux on the CPU, on a Mac also on its GPU.
+# OLMoE (3.9 GB) is compared with PyTorch by hand: see lmproof-mlx's README.
+
+on:
+  push:
+    branches: ["master"]
+    paths: &paths
+      - "src/main/lean/mlxproof/**"
+      - "src/main/lean/proofformer-mlx/**"
+      - "src/main/lean/lmproof-mlx/**"
+      - "src/main/lean/lmproof-experts/LMProofExperts/**"
+      - "src/main/lean/lmproof-experts/c/**"
+      - "src/main/lean/lmproof-kv/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/ledger/**"
+      - ".github/workflows/mlxproof-check.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub's Macs have a GPU: "Apple Paravirtual device", an M1's as a virtual machine sees it.
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/mlxproof
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - uses: actions/cache@v6
+        with:
+          path: src/main/lean/mlxproof/.lake/shim
+          key: mlxproof-shim-v1-${{ matrix.os }}-${{ hashFiles('src/main/lean/mlxproof/ffi/**', 'src/main/lean/mlxproof/scripts/**', 'src/main/lean/mlxproof/lean-toolchain') }}
+
+      - name: Fetch MLX and build the shim
+        run: mlxproof/scripts/build-shim.sh
+
+      - name: Build (shapes that do not fit must not compile)
+        run: |
+          (cd mlxproof && lake build)
+          (cd proofformer-mlx && lake build)
+          (cd lmproof-mlx && lake build)
+
+      # The build above checked the claims in MlxProofLedger.lean; the page is made from this.
+      - name: The ledger's copy of these packages' claims is current
+        working-directory: src/main/lean/lmproof-mlx
+        run: |
+          lake env lean --run ../ledger/Export.lean MlxProofLedger > ../ledger/exported/MlxProofLedger.json
+          git diff --exit-code ../ledger/exported/MlxProofLedger.json
+
+      - name: Every operation against its definition, errors, gradients
+        run: mlxproof/.lake/build/bin/mlxproof-check 300
+
+      - name: ProofFormer's block against the proved code and the tape
+        run: proofformer-mlx/.lake/build/bin/proofformer-mlx-check 200
+
+      - name: Small 4-bit mixture-of-experts models against lmproof-experts
+        run: lmproof-mlx/.lake/build/bin/lmproof-mlx-check
