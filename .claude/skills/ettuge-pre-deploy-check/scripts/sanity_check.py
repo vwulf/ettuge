@@ -170,6 +170,10 @@ with open(os.path.join(REPO, 'docs/index.md'), encoding='utf-8') as f:
     if re.search(r'^- \*\*\d{4}-\d\d-\d\d\*\*', f.read(), re.M):
         fail("docs/index.md: a Recent entry is written in the page; put it in docs/_data/recent")
 
+# ── 11. The pages on the parts of Ele find their sections in its README ───────
+r = subprocess.run([sys.executable, 'src/main/python/ele_parts.py', '--check'], cwd=REPO, capture_output=True, text=True)
+(fail if r.returncode else ok)(f"ele_parts.py: {(r.stdout or r.stderr).strip()}")
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 print(f"\nettuge pre-deploy sanity check")
 print(f"{'='*50}")

@@ -274,6 +274,8 @@ jobs:
           cp src/main/md/pl/panini-semantics-survey.md docs/FP/
           cp src/main/md/pl/decision-points-as-effects.md docs/FP/
           cp src/main/md/pl/ele-effects.md docs/FP/
+          # a page for each part of Ele, from its README, and their list on Ele's page
+          python3 src/main/python/ele_parts.py docs/FP
           cp src/main/md/pl/decision-cascade.png src/main/md/pl/latency-ladder.png docs/FP/
           # haskell/
           cp src/main/md/haskell/hsom.md docs/FP/
@@ -1124,6 +1126,8 @@ jobs:
           ESS_TITLE = 'Essays'
           # (hub file, sidebar title, nav_order, redirect_from,
           #  [(article path, title, nav_order[, [(sub-article path, title, nav_order), ...]]), ...])
+          import sys; sys.path.insert(0, 'src/main/python')
+          import ele_parts  # the parts of Ele, one entry each
           ESSAY_THREADS = [
               ('no-magic.md', 'No Magic: Lean All the Way Down', 1, [], [
                   ('docs/FP/lean-no-magic.md',            'No Magic: Sum Formula to Kernel (WIP)', 1),
@@ -1148,7 +1152,7 @@ jobs:
                   ('docs/FP/lean-stack-why.md',           'Why the Lean Stack', 1),
                   # The big components, one entry each (most have a paper). Articles about
                   # a component go in the fourth field, one level below it.
-                  ('docs/FP/ele-effects.md',              'Ele: Effects, Provably (WIP)', 2),
+                  ('docs/FP/ele-effects.md',              'Ele: Effects, Provably (WIP)', 2, ele_parts.sidebar()),
                   ('docs/FP/eleai.md',                    'EleAi: Models, Tools, MCP', 3),
                   ('docs/FP/eletts.md',                   'EleTts: Podcasts Voiced from Lean', 4),
                   ('docs/FP/ele-lambda.md',               'ele-λ: λ-RLM in Lean', 5),

@@ -22,7 +22,7 @@ Each of these is a large piece of its own, most with a paper, and each has a pag
 
 **Effects, and the programs on them**
 
-1. [**Ele**](../FP/ele-effects) *(work in progress)*: the effect system. It has row-typed effect handlers, fibers, channels and resource safety, with the laws proved. Paper: [Ele: Extensible Lean Effects](../FP/ele-paper.pdf).
+1. [**Ele**](../FP/ele-effects) *(work in progress)*: the effect system. It has row-typed effect handlers, fibers, channels and resource safety, with the laws proved. Its parts have pages of their own, such as [HTTP](../FP/ele-http), [Sandbox](../FP/ele-sandbox), [Docker](../FP/ele-docker), [Kubernetes](../FP/ele-kubernetes) and [fibers](../FP/ele-fibers); [the full list](../FP/ele-effects#parts) is on the Ele page. Paper: [Ele: Extensible Lean Effects](../FP/ele-paper.pdf).
 2. [**EleAi**](../FP/eleai): language models, tools, MCP and speech as effects, with typed answers from derived schemas. Paper: [EleAi](../FP/eleai-paper.pdf).
 3. [**EleTts**](../FP/eletts): voices a podcast script with any number of speakers, and proves that every request keeps to the provider's limit on speakers. Paper: [EleTts](../FP/eletts-paper.pdf).
 4. [**ele-λ**](../FP/ele-lambda): λ-RLM, which answers questions about texts longer than a model's context, with its termination and its bound of `kᵈ` leaves proved. Paper: [λ-RLM in Lean](../FP/rlm-paper.pdf).
