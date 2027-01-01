@@ -245,6 +245,10 @@ jobs:
           cp src/main/md/pl/tileproof-use-examples.md docs/FP/
           cp src/main/md/pl/transformer-torch-jax-triton.md docs/FP/
           cp src/main/md/pl/lean-stack-why.md docs/FP/
+          # The Lean Stack's components without an article of their own
+          for f in eleai eletts ele-lambda proofformer jaxproof mlxproof lmproof lmproof-kv lookup; do
+            cp "src/main/md/pl/$f.md" docs/FP/
+          done
           cp src/main/md/pl/lean-stack-glossary.md src/main/md/pl/lean-stack-experiments.md docs/FP/
           cp src/main/md/pl/lean-ledger.md docs/FP/
           cp src/main/md/pl/tileproof-paper.pdf docs/FP/
@@ -1118,7 +1122,8 @@ jobs:
           # only parent/grand_parent front matter moves them under a thread.
           ESSDIR    = 'docs/Essays'
           ESS_TITLE = 'Essays'
-          # (hub file, sidebar title, nav_order, redirect_from, [(article path, title, nav_order), ...])
+          # (hub file, sidebar title, nav_order, redirect_from,
+          #  [(article path, title, nav_order[, [(sub-article path, title, nav_order), ...]]), ...])
           ESSAY_THREADS = [
               ('no-magic.md', 'No Magic: Lean All the Way Down', 1, [], [
                   ('docs/FP/lean-no-magic.md',            'No Magic: Sum Formula to Kernel (WIP)', 1),
@@ -1141,16 +1146,29 @@ jobs:
               ('scripts-and-numerals.md', 'Scripts and Numerals', 3, [], []),
               ('lean-stack.md', 'The Lean Stack: Effects to Tensors', 4, [], [
                   ('docs/FP/lean-stack-why.md',           'Why the Lean Stack', 1),
-                  ('docs/FP/ele-effects.md',              'Effects, Provably: Ele (WIP)', 2),
-                  ('docs/FP/torchproof-step-by-step.md',  'torchproof, Step by Step', 3),
-                  ('docs/FP/aten-model-step-by-step.md',  'A Lean Model of libtorch (WIP)', 4),
-                  ('docs/FP/torchproof-use-proofformer.md', 'Use Case: ProofFormer on libtorch', 5),
-                  ('docs/FP/torchproof-use-coursework.md',  'Use Case: Coursework on libtorch', 6),
-                  ('docs/FP/tileproof-use-examples.md',     'Use Case: GPU Kernels with tileproof', 7),
-                  ('docs/FP/transformer-torch-jax-triton.md', 'One Block, Three Ways: torch, JAX, Triton', 8),
-                  ('docs/FP/lean-ledger.md',              'The Ledger: Proved, Tested, Trusted', 9),
-                  ('docs/FP/lean-stack-glossary.md',      'Glossary: Terms, Names, Training Methods', 10),
-                  ('docs/FP/lean-stack-experiments.md',   'A History of Experiments', 11),
+                  # The big components, one entry each (most have a paper). Articles about
+                  # a component go in the fourth field, one level below it.
+                  ('docs/FP/ele-effects.md',              'Ele: Effects, Provably (WIP)', 2),
+                  ('docs/FP/eleai.md',                    'EleAi: Models, Tools, MCP', 3),
+                  ('docs/FP/eletts.md',                   'EleTts: Podcasts Voiced from Lean', 4),
+                  ('docs/FP/ele-lambda.md',               'ele-λ: λ-RLM in Lean', 5),
+                  ('docs/FP/proofformer.md',              'ProofFormer: a Transformer with Proofs', 6, [
+                      ('docs/FP/transformer-torch-jax-triton.md', 'One Block, Three Ways: torch, JAX, Triton', 1),
+                  ]),
+                  ('docs/FP/torchproof-step-by-step.md',  'torchproof: libtorch from Lean', 7, [
+                      ('docs/FP/aten-model-step-by-step.md',    'A Lean Model of libtorch (WIP)', 1),
+                      ('docs/FP/torchproof-use-proofformer.md', 'Use Case: ProofFormer on libtorch', 2),
+                      ('docs/FP/torchproof-use-coursework.md',  'Use Case: Coursework on libtorch', 3),
+                  ]),
+                  ('docs/FP/jaxproof.md',                 'jaxproof: XLA from Lean', 8),
+                  ('docs/FP/tileproof-use-examples.md',   'tileproof: GPU Kernels in Lean', 9),
+                  ('docs/FP/mlxproof.md',                 "mlxproof: Apple's MLX from Lean", 10),
+                  ('docs/FP/lmproof.md',                  'lmproof: a Language-Model Pipeline', 11),
+                  ('docs/FP/lmproof-kv.md',               'lmproof-kv: Serving a Small Model', 12),
+                  ('docs/FP/lookup.md',                   'Lookup: an Answer with Its Source', 13),
+                  ('docs/FP/lean-ledger.md',              'The Ledger: Proved, Tested, Trusted', 14),
+                  ('docs/FP/lean-stack-glossary.md',      'Glossary: Terms, Names, Training Methods', 15),
+                  ('docs/FP/lean-stack-experiments.md',   'A History of Experiments', 16),
               ]),
               ('small-models.md', 'Small Models in Lean', 5, [], [
                   ('docs/FP/serving-from-lean.md',        'Serving a Small Model from Lean', 1),
@@ -1170,10 +1188,17 @@ jobs:
                   extra = {'redirect_from': hredir} if hredir else {}
                   write_fm(hpath, title=htitle, parent=ESS_TITLE, nav_order=horder,
                            has_children=bool(articles), **extra)
-                  for apath, atitle, aorder in articles:
-                      if os.path.exists(apath):
-                          write_fm(apath, title=atitle, parent=htitle, grand_parent=ESS_TITLE,
-                                   nav_order=aorder)
+                  for apath, atitle, aorder, *subs in articles:
+                      if not os.path.exists(apath):
+                          continue
+                      subs = subs[0] if subs else []
+                      nested = {'has_children': True} if subs else {}
+                      write_fm(apath, title=atitle, parent=htitle, grand_parent=ESS_TITLE,
+                               nav_order=aorder, **nested)
+                      for spath, stitle, sorder in subs:
+                          if os.path.exists(spath):
+                              write_fm(spath, title=stitle, parent=atitle, grand_parent=htitle,
+                                       nav_order=sorder)
 
           # ── Pass 6a2: Podcasts sidebar ────────────────────────────────────────────
           # Pages come from src/main/podcasts/*/README.md (copied above). Links to the
