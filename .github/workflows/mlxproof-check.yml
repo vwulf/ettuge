@@ -3,7 +3,8 @@ name: mlxproof — MLX from Lean
 # Fetches Apple's MLX (its wheel on PyPI, pinned by SHA-256; no Python is run) and mlx-c, builds the shim,
 # and runs three packages: src/main/lean/mlxproof (every operation against its definition, errors, gradients),
 # proofformer-mlx (ProofFormer's block against the proved code and its tape) and lmproof-mlx (small 4-bit
-# mixture-of-experts models against lmproof-experts, small Llamas against lmproof, and SmolLM2 against PyTorch).
+# mixture-of-experts models against lmproof-experts, small Llamas against lmproof, SmolLM2 against PyTorch, and
+# Qwen3 against MLX from Python).
 # On Linux on the CPU, on a Mac also on its GPU.
 # OLMoE (3.9 GB) is compared with PyTorch by hand: see lmproof-mlx's README.
 
@@ -97,3 +98,13 @@ jobs:
         run: |
           lmproof/scripts/fetch-smollm2.sh
           cd lmproof-mlx && .lake/build/bin/lmproof-mlx-check --smollm
+
+      - uses: actions/cache@v6
+        with:
+          path: src/main/lean/lmproof-mlx/.lake/qwen3
+          key: qwen3-0.6b-${{ hashFiles('src/main/lean/lmproof-mlx/scripts/fetch-qwen3.sh') }}
+
+      - name: 4-bit Qwen3-0.6B against MLX's own
+        run: |
+          lmproof-mlx/scripts/fetch-qwen3.sh 0.6B
+          cd lmproof-mlx && .lake/build/bin/lmproof-mlx-check --qwen3

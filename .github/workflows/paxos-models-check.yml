@@ -1,0 +1,72 @@
+name: paxos-models — small models and Paxos, in Lean
+
+# Builds src/main/lean/paxos-models and runs what needs no model: twelve agents in code, in many orders of their messages, and agents
+# that break one rule each. The models are run in paxos-models-run.yml.
+
+on:
+  push:
+    branches: ["master"]
+    paths: &paths
+      - "src/main/lean/paxos-models/**"
+      - "src/main/lean/lmproof-mlx/**"
+      - "src/main/lean/lmproof-experts/LMProofExperts/**"
+      - "src/main/lean/lmproof-experts/c/**"
+      - "src/main/lean/mlxproof/**"
+      - "src/main/lean/lmproof-kv/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/ele/Ele/**"
+      - "src/main/lean/ele/c/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/ledger/**"
+      - ".github/workflows/paxos-models-check.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean/paxos-models
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/paxos-models
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - uses: actions/cache@v6
+        with:
+          path: src/main/lean/mlxproof/.lake/shim
+          key: mlxproof-shim-v1-ubuntu-latest-${{ hashFiles('src/main/lean/mlxproof/ffi/**', 'src/main/lean/mlxproof/scripts/**', 'src/main/lean/mlxproof/lean-toolchain') }}
+
+      - name: Fetch MLX and build the shim
+        run: ../mlxproof/scripts/build-shim.sh
+
+      - name: Build (#guard checks)
+        run: lake build
+
+      # The build above checked the claims in PaxosModelsLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean PaxosModelsLedger > ../ledger/exported/PaxosModelsLedger.json
+          git diff --exit-code ../ledger/exported/PaxosModelsLedger.json
+
+      - name: Agents in code, right and wrong
+        run: .lake/build/bin/paxos-models

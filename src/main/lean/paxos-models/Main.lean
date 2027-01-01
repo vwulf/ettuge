@@ -99,6 +99,26 @@ def codeAgrees : IO Bool := do
     IO.println s!"{scene.name}: 300 orders, at most {turns} turns; another value than the first proposer's in {others}"
   return ok
 
+/-- Agents that say nothing, or refuse, one time in four: a value may not be chosen, but never two, and nobody names another. -/
+def harmless : IO Bool := do
+  let mut ok := true
+  for scene in Scene.all do
+    let mut all := 0
+    for seed in [0:300] do
+      let dice ← IO.mkRef (mkStdGen (seed + 1000))
+      let as := (← agents .rules #[none]).map fun A => { A with hear := fun l => do
+        let a ← A.hear l
+        let k ← dice.modifyGet fun g => randNat g 0 7
+        return if k == 0 then "" else if k == 1 && a.startsWith "PROMISE" then "REFUSE 1" else a }
+      let r ← run as scene seed
+      let v := r.verdict
+      if v.consensus then all := all + 1
+      if !v.safe || r.answers.any fun a => a != "" && a != "UNKNOWN" && !r.chosen.contains a then
+        ok := false
+        IO.println s!"{scene.name} {seed}: {repr v} {r.chosen} {r.answers}"
+    IO.println s!"{scene.name}, with answers that fail: never two values in 300 orders, and consensus in {all}"
+  return ok
+
 /-- One agent that breaks a rule is found out. -/
 def found : IO Bool := do
   let mut ok := true
@@ -130,7 +150,7 @@ def main : List String → IO UInt32
     IO.println s!"{promptFor style 1}\n\n---\n\n{promptFor style 4}"
     return 0
   | [] => do
-    let ok := (← codeAgrees) && (← found)
+    let ok := (← codeAgrees) && (← harmless) && (← found)
     IO.println (if ok then "all checks pass" else "FAIL")
     return if ok then 0 else 1
   | _ => do IO.eprintln "see the head of Main.lean for how to use this"; return 2

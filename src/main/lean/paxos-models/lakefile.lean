@@ -25,3 +25,7 @@ lean_lib PaxosModels where
 lean_exe «paxos-models» where
   root := `Main
   moreLinkArgs := shimLinkArgs
+
+/-- This package's claims, each with its test. The commands come from lmproof's `Ledger` library. -/
+@[default_target]
+lean_lib PaxosModelsLedger
