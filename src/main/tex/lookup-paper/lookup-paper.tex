@@ -155,10 +155,11 @@ language model earns its place, and it is also where the search has the most tro
 The numbers of \cref{tab:helps} come from a Python program and PyTorch. We ran the experiment a second time in Lean alone: choosing the
 questions, the search by words, the prompts, the models, the scoring and the table
 (\href{\ghagain lean/retrieval-test/README.md}{\texttt{retrieval-test}}). The models run on a Mac's GPU, through Apple's MLX called from Lean
-\cite{lmproof-paper}. This run also gave the models passages that the search by words had found (\cref{tab:again}).
+\cite{lmproof-paper}. Both runs also gave the models passages that the search by words had found (\cref{tab:again}).
 
 \begin{table}[ht]
 \centering\small
+\setlength{\tabcolsep}{5pt}
 \begin{tabular}{@{}llcccccc@{}}
 \toprule
 & & No & Closest wrong & Right & First & First five & First five\\
@@ -184,7 +185,7 @@ questions with five passages ($66\%$, against $65\%$ in Lean on the same $99$), 
 
 \paragraph{Is it the same experiment?} Lean chooses the same $319$ questions with the same passages in the same order, and from the Python run's answers it
 computes the same percentages and intervals. In $32$-bit floats SmolLM2-135M gives PyTorch's answer word for word for $637$ of $638$ prompts, and the two larger
-models for $47$ and $46$ of $48$. Both columns of \cref{tab:again} are from $16$-bit floats, as the weights are published. There the last digits depend on the order of the
+models for $47$ and $46$ of $48$. The shares in \cref{tab:again} are from $16$-bit floats, as the weights are published. There the last digits depend on the order of the
 sums, and PyTorch answered several prompts at a time where Lean answers each alone, so more of the wording differs.
 
 \paragraph{One hint did not hold.} In Python, putting the best of five passages last seemed to help the smallest model on the reworded questions ($7$ to $17\%$). In Lean it
