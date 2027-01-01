@@ -57,6 +57,8 @@ namespace Device
 @[extern "ele_metal_name"] opaque name (d : @& Device) : IO String
 /-- How many bytes of buffers the system advises to use at once. -/
 @[extern "ele_metal_room"] opaque room (d : @& Device) : IO UInt64
+/-- The longest buffer it can make, in bytes. -/
+@[extern "ele_metal_longest"] opaque longest (d : @& Device) : IO UInt64
 /-- A buffer of zeros. -/
 @[extern "ele_metal_alloc"] opaque alloc (d : @& Device) (bytes : UInt64) : IO Buffer
 /-- For buffers of `bytes` bytes each, `per` of them in one of Metal's. -/
@@ -76,6 +78,9 @@ the call need not wait for those before it. -/
 
 end Device
 
+/-- The `i`-th of Metal's buffers, whole, if there are so many yet: for a kernel that finds a place itself. It has the places
+from `i * per` on, each `bytes` long but rounded up to a multiple of 256. -/
+@[extern "ele_metal_whole"] opaque Slots.whole (s : @& Slots) (i : UInt64) : IO (Option Buffer)
 /-- A buffer, with whatever was in it before. When it is dropped its place is used again, once a `wait` that began later is
 over. Until then a new one takes another place, so there can be more places than buffers in use. -/
 @[extern "ele_metal_take"] opaque Slots.take (s : @& Slots) : IO Buffer
@@ -85,6 +90,8 @@ over. Until then a new one takes another place, so there can be more places than
 
 namespace Buffer
 
+/-- Which place it is in, counted over all of its `Slots`. -/
+@[extern "ele_metal_place_of"] opaque place (b : @& Buffer) : UInt64
 @[extern "ele_metal_size"] opaque size (b : @& Buffer) : UInt64
 /-- Copy `len` bytes of `src`, starting at `start`, to byte `off`. -/
 @[extern "ele_metal_write"] opaque write (b : @& Buffer) (off : UInt64) (src : @& ByteArray) (start len : UInt64) : IO Unit

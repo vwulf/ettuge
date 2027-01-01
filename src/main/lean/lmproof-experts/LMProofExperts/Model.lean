@@ -172,6 +172,8 @@ structure Plan where
   window : Nat := 0
   /-- Experts of the next layer to fetch on a guess. -/
   guess : Nat := 0
+  /-- Layers that a device may run on its own at once, for a single token (`Device.sweep`). 0: it is asked layer by layer. -/
+  reach : Nat := 0
   deriving Repr
 
 /-- The experts that are kept. -/

@@ -25,10 +25,12 @@ for i in range(0, prompt, 128):
 token = mx.argmax(logits[0, -1])
 mx.eval(token)
 t1 = time.time()
-text = []
+text, times = [], []
 for _ in range(count):
+    times.append(time.time())
     text.append(token.item())
     token = mx.argmax(model(token[None, None], cache=cache)[0, -1])
 t2 = time.time()
+steady = (count - 10) / (t2 - times[10]) if count > 10 else 0
 print(f"MLX: prompt {prompt} tokens {1000 * (t1 - t0):.0f} ms; {count} tokens {1000 * (t2 - t1):.0f} ms "
-      f"({count / (t2 - t1):.1f} a second), peak {mx.get_peak_memory() / 1e9:.2f} GB; text starts {text[:8]}")
+      f"({count / (t2 - t1):.1f} a second, {steady:.1f} after the first 10), peak {mx.get_peak_memory() / 1e9:.2f} GB; text starts {text[:8]}")
