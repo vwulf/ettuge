@@ -107,6 +107,8 @@ def load (D : Dev) (t : DType) (c : Config) (w : Weights) (W : Nat → Nat → I
     let mat := fun (what : String) (o i : Nat) (P : Packed) => Mat.grouped <$> one what o i P
     let mut layers := #[]
     for (B, i) in w.blocks.zipIdx do
+      let .attention q k v o qNorm kNorm := B.mixer | bad "only Mixtral and OLMoE are run on MLX"
+      if B.shared.isSome then bad "only Mixtral and OLMoE are run on MLX"
       let es ← (Array.range c.experts).mapM (W i)
       let all := fun (what : String) (o i : Nat) (f : Expert → Packed) => pack (D := D) (t := t) what [c.experts] o i (es.map f)
       let experts : Experts D t c := {
@@ -115,8 +117,8 @@ def load (D : Dev) (t : DType) (c : Config) (w : Weights) (W : Nat → Nat → I
       layers := layers.push {
         attention := {
           norm := vec B.attnNorm _
-          q := ← mat "q" _ _ B.q, k := ← mat "k" _ _ B.k, v := ← mat "v" _ _ B.v, o := ← mat "o" _ _ B.o
-          qkNorm := if c.qkNorm then some (vec B.qNorm _, vec B.kNorm _) else none }
+          q := ← mat "q" _ _ q, k := ← mat "k" _ _ k, v := ← mat "v" _ _ v, o := ← mat "o" _ _ o
+          qkNorm := if c.qkNorm then some (vec qNorm _, vec kNorm _) else none }
         half := mixture h.2 experts }
     if layers.size != b.nLayers then bad s!"{layers.size} layers, expected {b.nLayers}"
     return { heads := h.1, embed := ← mat "embed" b.vocab d w.embed, layers, norm := vec w.norm d, head := ← mat "head" b.vocab d w.head }

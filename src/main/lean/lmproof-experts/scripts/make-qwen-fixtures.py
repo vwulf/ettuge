@@ -46,7 +46,7 @@ def tables(cfg, n):
     return a.cos(), a.sin()
 
 def run(cfg, ids, get, expert):
-    """The logits after each token. `get` gives a tensor by its name, `expert` the three matrices of one expert."""
+    """The logits after each token. `get` gives a tensor, or some rows of it, by its name, `expert` the three matrices of one expert."""
     def experts(self, h, idx, w):
         out = torch.zeros_like(h)
         for e in idx.unique().tolist():
@@ -58,7 +58,7 @@ def run(cfg, ids, get, expert):
     M.Qwen3_5MoeExperts.forward = experts
     cfg._attn_implementation = "sdpa"
     pe = tables(cfg, len(ids))
-    x = get("embed_tokens.weight")[torch.tensor(ids)][None]
+    x = torch.cat([get("embed_tokens.weight", slice(t, t + 1)) for t in ids])[None]
     for l in range(cfg.num_hidden_layers):
         with torch.device("meta"): m = M.Qwen3_5MoeDecoderLayer(cfg, l)
         sd = {k: get(f"layers.{l}.{k}").reshape(v.shape) for k, v in m.state_dict().items() if ".experts." not in k}
@@ -70,7 +70,7 @@ def run(cfg, ids, get, expert):
         print("layer", l, file=sys.stderr, flush=True)
     w = 1 + get("norm.weight")
     y = w * (x[0] * torch.rsqrt(x[0].pow(2).mean(-1, keepdim=True) + cfg.rms_norm_eps))
-    return y @ get("lm_head.weight").T
+    return torch.cat([y @ get("lm_head.weight", slice(j, j + 8192)).T for j in range(0, cfg.vocab_size, 8192)], -1)
 
 f = lambda t: t.double().contiguous()
 
@@ -98,7 +98,7 @@ def small():
         w[k] = x.contiguous()
     save_file(w, d / "model.safetensors")
     (d / "config.json").write_text(json.dumps({"architectures": ["Qwen3_5MoeForConditionalGeneration"], "text_config": text}, indent=1) + "\n")
-    get = lambda k: w[k if k == "lm_head.weight" else "model.language_model." + k].double()
+    get = lambda k, part=slice(None): w[k if k == "lm_head.weight" else "model.language_model." + k][part].double()
     def expert(l, e):
         gu = get(f"layers.{l}.mlp.experts.gate_up_proj")[e]
         return gu[:cfg.moe_intermediate_size], gu[cfg.moe_intermediate_size:], get(f"layers.{l}.mlp.experts.down_proj")[e]
@@ -122,10 +122,10 @@ def mlx4(n=64):
         m = codes.shape[-1] // s.shape[-1]
         return s.repeat_interleave(m, -1) * codes.double() + b.repeat_interleave(m, -1)
     root = "language_model.model."
-    def get(k):
+    def get(k, part=slice(None)):
         full = "language_model.lm_head.weight" if k == "lm_head.weight" else root + k
         base = full.removesuffix(".weight")
-        if f"{base}.scales" in files: return widen(base)
+        if f"{base}.scales" in files: return widen(base, part)
         x = files[full].get_tensor(full).double()
         # MLX stores these norms whole, Hugging Face less 1.
         return x - 1 if re.search(r"(layernorm|q_norm|k_norm)\.weight$|^norm\.weight$", k) else x

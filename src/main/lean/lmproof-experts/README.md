@@ -13,7 +13,7 @@ let (S, reads) ← M.source plan.inflight
 let (text, pool) ← generateM S 512 .lru plan M.config M.weights [prompt] 48 {}
 ```
 
-It runs OLMoE and Mixtral checkpoints from Hugging Face, one text at a time: on the CPU in float64, or on a Mac's
+It runs OLMoE and Mixtral checkpoints from Hugging Face, and Qwen's mixtures, [Qwen3.6 35B](#qwen36-35b) among them, one text at a time: on the CPU in float64, or on a Mac's
 GPU in 32-bit floats ([below](#on-the-macs-gpu)). The weights may be as they were published, or 4 bits each: MLX's 4-bit copies are read as
 they are, and `quantizeModel` makes one from any of these models.
 
@@ -22,13 +22,14 @@ they are, and `quantizeModel` makes one from any of these models.
 | Part | Where |
 |---|---|
 | The model, with the experts in memory (`forward`) or asked for (`forwardM`) | `LMProofExperts.Model` |
+| Qwen's two kinds of attention, for a text that comes in pieces | `LMProofExperts.Hybrid`, on lmproof's `Qwen35` and `DeltaNet` |
 | The proofs | `LMProofExperts.Exact` |
 | The model's files as a source of experts | `LMProofExperts.Files`, on `Ele.RandomAccess` and `Ele.Ahead` |
 | The pool: `cap` experts, and any rule for what to keep | `Cache.through`, in [Ele](../ele) |
 | Matrices as the file has them, 2 bytes a number for OLMoE, or 4 bits | `LMProofExperts.Packed`, `c/experts_math.c` |
 | The model on any device: what the loop asks of one, and the CPU as one | `LMProofExperts.Device` |
 | Proofs about that | `LMProofExperts.DeviceExact` |
-| The Mac's GPU as a device, and its kernels | `LMProofExperts.Gpu`, on `Ele.Metal` |
+| The Mac's GPU as a device, and its kernels | `LMProofExperts.Gpu` and `GpuHybrid`, on `Ele.Metal` |
 | How weights of 4 bits are chosen, and how far that moves them | `LMProof.Quant`, in [lmproof](../lmproof) |
 | A copy of a model with 4-bit weights | `LMProofExperts.Convert` |
 
@@ -94,7 +95,7 @@ Core Lean, no axioms beyond its three, and no law of `Float`.
 * **The pool never has more than `cap` experts** (`generateM_eq`). What is on its way comes on
   top: at most `window + 2 * guess`, and the one that is being run.
 * **With every expert in memory it is lmproof's layer** (`mixture_eq_layer`), for models that divide the
-  chosen weights by their sum, as Mixtral does.
+  chosen weights by their sum, as Mixtral does, and have no expert that every token goes to, as Qwen has.
 
 The same for a device (`LMProofExperts.DeviceExact`):
 
@@ -120,7 +121,10 @@ None of this depends on how the weights are stored, so it holds for 4 bits as we
 
 What this does to the text is not proved. It is measured below.
 
-Tested, not proved (`lmproof-experts-check`, in CI on small random models): that the files are such a
+All of it holds for Qwen's models too. What a layer remembers of a text is two arrays to these proofs, whatever is in them.
+
+Tested, not proved (`lmproof-experts-check`, in CI on small random models): that Qwen's two kinds of attention are lmproof's, bit for bit, also
+for a text in pieces, and a small Qwen's logits PyTorch's; that the files are such a
 source, also with other threads reading; that a prompt fed in pieces or token by token gives
 `Moe.logits`; that the C equals its definitions; that the groups are MLX's own, code for code. A file cut short is refused. On a Mac's GPU (`--gpu`, in CI on a Mac), that products are within 3e-7 of the
 CPU's and small models' logits within 3e-6 (relative), and that all pools give the same bits, layer by layer or many at once. The format has
@@ -237,7 +241,6 @@ python scripts/time-mlx.py .lake/olmoe-mlx4 128 100 # MLX, for comparison
 
 * Beginning a token on the GPU before the CPU has seen the last one.
 * Prompts as fast as MLX's: the GPU takes twice as long for one.
-* A model that is really larger than the machine.
-* Qwen's mixtures of experts, which mix two kinds of attention.
+* Qwen's pictures (the vision tower is not read), and its extra layer for guessing the token after next.
 * Reading a prompt in pieces large enough that each expert is read only once: `prefill` takes any
   pieces, but the KV cache and rows of the whole piece have to fit.
