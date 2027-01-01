@@ -65,10 +65,11 @@ An answer is accepted only if all of these hold.
 5. **The kernel accepts it a second time.** Every constant the answer added is checked
    again from the state before the theorem, whatever the elaborator did.
 6. **It adds no axiom** to Lean's three standard ones. This rules out `sorry` and
-   `native_decide`.
+   `native_decide`. A file in Lean's module system, as all of Mathlib's are, sees an imported
+   theorem as if it were an axiom. For those the judge goes by the axioms their own module put on record.
 
-`selftest` runs it on [`HolesFixture.lean`](HolesFixture.lean): the proofs cut from
-that file, and cheats such as a later lemma, a new axiom, a second theorem, an open
+`selftest` runs it on [`HolesFixture.lean`](HolesFixture.lean) and [`HolesFixtureModule.lean`](HolesFixtureModule.lean):
+the proofs cut from those files, and cheats such as a later lemma, a new axiom, a second theorem, an open
 comment, and a lemma forged with the kernel's check turned off.
 
 Each file is judged in its own process ([`Ele.Workers`](../ele/Ele/Workers.lean)). An
@@ -309,7 +310,8 @@ eight tries, on the same machine:
   average was 33.0 and 34.8, so two rounds double it.
 - **Its reach grew less.** Problems solved by any of the eight tries went up by 10 and 13, which could be
   chance (p = 0.11 and 0.04). With both views together, 116 became 128.
-- The first round's gain held when measured again: 53.1 and 56.6 a try, against 56.0 and 57.8 the first time.
+- The first round's gain held when asked again with more tries: 53.1 and 56.6 a try, against 56.0 and 57.8 the first time.
+  It is only partly a new measurement, because three of the first run's four tries had the same seeds as tries in this one.
 - **Found theorems still make no sure difference**: 71.1 a try with them, 66.6 without (p = 0.12).
 
 The p for the average flips the sign of the difference one theorem at a time (`score.py`). The limits of the first run
@@ -318,6 +320,70 @@ together, so this does not say which of the two did it.
 
 It cost $5.40 for about 2 h 27 min: 55 min for 28,200 answers, 24 min waiting for the judge, 48 min of training
 and 14 min for the last answers. The verdicts are in [`data/trained-2.jsonl.gz`](data).
+
+**Practice on Mathlib.** Those rounds used up our own practice problems, so [`data/mathlib.jsonl.gz`](data) holds
+8,297 more, from Mathlib v4.36.0 (commit fc4f59e): lists, numbers, finite sets, orders, logic, computability and
+combinatorics. The third round, below, practised on 3,000 of them.
+
+| Level | Problems |
+|---|---|
+| 2, the last step of a block | 1,830 |
+| 3, a nested block | 858 |
+| 4, a whole proof | 5,609 |
+
+They were made in four steps, without a GPU:
+
+```sh
+$holes cut --root DIR --pkg mathlib --libs Mathlib/Data/List,Mathlib/Order,… --out cut.jsonl   # DIR/mathlib, with its cache
+train/choose.py cut.jsonl --problems data/problems.jsonl.gz --out chosen.jsonl
+$holes references chosen.jsonl --out references.jsonl; $holes probe chosen.jsonl --out probes.jsonl
+# then `judge` both, and `grade`
+```
+
+- The cut gave 48,091 problems. `choose.py` took 12,000 of them at random: at most three from a theorem, from training
+  modules only. One Mathlib module in five is held out, and none of its problems are in the file, so they can be a test later.
+- No problem asks word for word what a held-out one of ours does.
+- 11,882 of the 12,000 original proofs were accepted. The fixed list of tactics closed 3,585 of those, which left the 8,297.
+- A model may have read Mathlib before, and Mathlib's proofs are shorter and in another style than ours. Whether this practice helps
+  on our own code is what the third round asked.
+- `cut` takes `theorem`s only, and Mathlib writes many as `lemma`.
+
+A round uses them with `PRACTICE=mathlib` for `pod.sh`, and `-f practice=mathlib` for the workflow. It takes at most
+`MOST` of them (3,000), a different choice each round, and shows each with its file alone: `find` has not been run over Mathlib.
+
+Our own set had 179 more practice problems than the rounds used. A proof written without tactics has no goal on record, and
+all such problems counted as the same as a held-out one. They are compared by their statements now, so 2,662 are allowed.
+
+**The third round** practised on Mathlib alone (December 31, 2026):
+
+```sh
+RUN=third FROM="first/own second/own" ARMS=own PRACTICE=mathlib SCORED_TRIES=8 pod.sh
+```
+
+The second round's model solved 804 of 3,000 Mathlib problems (27%) in four tries. It learnt from 1,131 of those proofs, plus
+the 752 examples of the earlier rounds. Then the 521 held-out problems again, with eight tries:
+
+| Model and view | Solved, of 521, in 8 tries | Gained | Lost | p | A try, on average | p, for the average |
+|---|---|---|---|---|---|---|
+| second round, file | 103 | | | | 67.1 | |
+| third round, file | 101 | 6 | 8 | 0.79 | 70.1 | 0.20 |
+| second round, file and found theorems | 119 | | | | 70.9 | |
+| third round, file and found theorems | 106 | 6 | 19 | 0.015 | 70.0 | 0.75 |
+
+- **Practice on Mathlib did not help on our own code.** An average try solves as many as before.
+- **Its reach may have shrunk.** With found theorems it solves 13 fewer in eight tries, and with both views together 118
+  and not 128 (p = 0.05). Of the 19 lost, 10 had been solved by only one try in eight. Meanwhile, more problems are solved by all eight tries:
+  40 and 43, from 34 and 35. So the model repeats itself more, and finds less by luck.
+- **What this does not tell.** Nobody asked whether it got better at Mathlib itself: that needs problems from the Mathlib
+  modules kept out. The earlier examples were learnt from a second time, which may be part of why it repeats itself.
+  It is one run with one seed.
+
+It cost about $5.55 for 2 h 32 min: 29 min for 20,336 answers, 16 min waiting for the judge, 88 min of training and 15 min for
+the last answers. The verdicts are in [`data/trained-3.jsonl.gz`](data).
+
+The random tries of the second and third run mostly shared their seeds, because vLLM counts up from the seed it is given. Comparisons
+inside a run are fair, as both models get the same seeds, but the second round's model scoring alike in both runs is not
+a second measurement. `ask.py` now keeps the rounds' seeds apart.
 
 The layers, learning rate and versions follow [BertilBraun/LLM-Search-Lean-Proofs](https://github.com/BertilBraun/LLM-Search-Lean-Proofs)
 ([paper](https://arxiv.org/abs/2612.08936)), which trained the same model on Mathlib proofs.

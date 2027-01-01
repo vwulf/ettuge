@@ -16,9 +16,12 @@ TRIES=${TRIES:-4}            # practice tries for each problem and view
 SCORED_TRIES=${SCORED_TRIES:-4}
 FROM=${FROM:-}               # Where to go on from: RUN/ARM of the earlier rounds, in order, such as "first/own".
 PER_THEOREM=${PER_THEOREM:-3}
+PRACTICE=${PRACTICE:-own}    # own: problems from our packages. mathlib: from Mathlib, which `holes find` does not cover.
+MOST=${MOST:-3000}           # practice problems at most
 MODEL=${MODEL:-Qwen/Qwen3.5-4B-Base}
 REV=${REV:-1001bb4d826a52d1f399e183466143f4da7b741b}
 CUT_AT=db271cb1737c2ae448dd3aabefa4f4fed9201bc3
+MATHLIB_AT=fc4f59e577feb1a4956671bc04ac18aaaf8cd842   # v4.36.0
 KEEP=${KEEP:-}               # Set to keep the pod at the end (it then goes on costing money).
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -75,6 +78,12 @@ setup() {
     git -C "$repo" fetch -q --depth 1 origin $CUT_AT
     git -C "$repo" worktree add -q --detach "$FAST/cut" $CUT_AT
   }
+  # The text of Mathlib's files is enough here: nothing is built on this machine.
+  [ "$PRACTICE" != mathlib ] || {
+    git init -q "$FAST/cut/src/main/lean/mathlib"
+    git -C "$FAST/cut/src/main/lean/mathlib" fetch -q --depth 1 https://github.com/leanprover-community/mathlib4 $MATHLIB_AT
+    git -C "$FAST/cut/src/main/lean/mathlib" checkout -q FETCH_HEAD
+  }
   "$FAST/venv/bin/hf" download "$MODEL" --revision "$REV" --local-dir "$FAST/base" > /dev/null
   touch "$FAST/ready"
 }
@@ -91,11 +100,16 @@ done
 [ -z "$FROM" ] || { start=$FAST/$name; step merge "$start/config.json" python "$here/merge.py" --model "$FAST/base" --out "$start" "${adapters[@]}"; }
 
 common=(--problems "$here/../data/problems.jsonl.gz" --found "$here/../data/found.jsonl.gz"
-        --root "$FAST/cut/src/main/lean" --per-theorem "$PER_THEOREM" --round "$round")
+        --root "$FAST/cut/src/main/lean" --per-theorem "$PER_THEOREM" --round "$round" --most "$MOST")
+case $PRACTICE in
+  own) practice=(--batch "practice:file:$TRIES" --batch "practice:both:$TRIES") ;;
+  mathlib) common+=(--practice "$here/../data/mathlib.jsonl.gz"); practice=(--batch "practice:file:$TRIES") ;;
+  *) echo "PRACTICE is own or mathlib"; exit 1 ;;
+esac
 
 # 1. The model as it is: the held-out problems, for the score before, and practice.
 step ask-before "$OUT/outbox/before.jsonl.gz" python "$here/ask.py" --model "$start" --name "$name" "${common[@]}" \
-  --batch "scored:file:$SCORED_TRIES" --batch "scored:both:$SCORED_TRIES" --batch "practice:file:$TRIES" --batch "practice:both:$TRIES" \
+  --batch "scored:file:$SCORED_TRIES" --batch "scored:both:$SCORED_TRIES" "${practice[@]}" \
   --out "$OUT/outbox/before.jsonl.gz"
 
 # 2. The other machine says which proofs are right.

@@ -19,10 +19,17 @@ on:
       datacenter:
         description: "Where the volume is, such as EU-RO-1"
         required: true
-  # A trial without Runpod: answers of December 30, whose verdicts are known.
+      practice:
+        description: "Where the practice problems come from, as in PRACTICE of pod.sh"
+        type: choice
+        options: [own, mathlib]
+        default: own
+  # A trial without Runpod: answers of December 30, whose verdicts are known, and on Mathlib the
+  # original proofs.
   pull_request:
     paths:
       - "src/main/lean/holes/train/**"
+      - "src/main/lean/holes/data/mathlib.jsonl.gz"
       - ".github/workflows/holes-judge.yml"
 
 permissions:
@@ -35,6 +42,10 @@ jobs:
   judge:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        practice: ${{ fromJSON(github.event_name == 'pull_request' && '["own", "mathlib"]' || format('["{0}"]', inputs.practice)) }}
     env:
       CUT: ${{ github.workspace }}/cut/src/main/lean
     defaults:
@@ -51,6 +62,15 @@ jobs:
           persist-credentials: false
           ref: db271cb1737c2ae448dd3aabefa4f4fed9201bc3
           path: cut
+
+      # MATHLIB_AT of pod.sh, which is the commit that data/mathlib.jsonl.gz was cut from.
+      - uses: actions/checkout@v7
+        if: matrix.practice == 'mathlib'
+        with:
+          persist-credentials: false
+          repository: leanprover-community/mathlib4
+          ref: fc4f59e577feb1a4956671bc04ac18aaaf8cd842
+          path: cut/src/main/lean/mathlib
 
       - name: Set up Lean
         uses: leanprover/lean-action@v1
@@ -76,9 +96,18 @@ jobs:
           gunzip -c data/problems.jsonl.gz > problems.jsonl
           docker pull -q debian:stable-slim
 
+      - name: Mathlib as its own project built it, only what the problems need
+        if: matrix.practice == 'mathlib'
+        run: |
+          gunzip -c data/mathlib.jsonl.gz >> problems.jsonl
+          files=$(gunzip -c data/mathlib.jsonl.gz | jq -r .file | sort -u)
+          cd $CUT/mathlib && lake exe cache get $files
+          # The cache is unpacked for its owner alone, and the containers run as somebody else.
+          chmod -R a+rX .lake
+
       - name: Trial on answers with known verdicts
         if: github.event_name == 'pull_request'
-        run: train/judge.sh trial
+        run: train/judge.sh ${{ matrix.practice == 'mathlib' && 'trial-mathlib' || 'trial' }}
 
       - name: Judge each batch as it comes
         if: github.event_name == 'workflow_dispatch'

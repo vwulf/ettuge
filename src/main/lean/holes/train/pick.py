@@ -8,7 +8,7 @@ text its model saw when it wrote it.
 `--earlier` adds the examples of an earlier round, for problems that have none in this one.
 """
 import argparse, collections, json, random
-from plan import Shower, practice, read, write, written
+from plan import Shower, add_practice_options, practice, read, write, written
 
 
 def main():
@@ -26,10 +26,11 @@ def main():
     a.add_argument("--removed", action="store_true")
     a.add_argument("--earlier", action="append", default=[], metavar="EXAMPLES")
     a.add_argument("--only", type=int, default=10**9)
+    add_practice_options(a)
     a.add_argument("--out", required=True)
     a = a.parse_args()
     problems = read(a.problems)
-    allowed = {p["id"]: p for p in practice(problems, a.per_theorem, a.round)[: a.only]}
+    allowed = {p["id"]: p for p in practice(problems, a.per_theorem, a.round, a.practice and read(a.practice), a.most)[: a.only]}
     shower, rng = Shower(a.root, read(a.found), a.chars), random.Random(a.round)
     ok = {(v["id"], v["by_"]) for v in read(a.verdicts) if v["ok"]}
     asked, proofs = set(), collections.defaultdict(dict)
@@ -48,7 +49,7 @@ def main():
         got = got[: a.per_problem]
         source = "own"
         if not got and a.removed and len(p["reference"]) <= a.longest_proof:
-            got, source = [(p["reference"], rng.choice(["file", "both"]))], "removed"
+            got, source = [(p["reference"], rng.choice(["file", "both"] if i in shower.found else ["file"]))], "removed"
         for answer, view in got:
             shown = shower.show(p, view)
             text = written(p, shown, answer)

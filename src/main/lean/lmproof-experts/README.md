@@ -13,8 +13,8 @@ let (S, reads) ← M.source plan.inflight
 let (text, pool) ← generateM S 512 .lru plan M.config M.weights [prompt] 48 {}
 ```
 
-It runs OLMoE and Mixtral checkpoints from Hugging Face, on the CPU, in float64, one text at a
-time. The weights may be as they were published, or 4 bits each: MLX's 4-bit copies are read as
+It runs OLMoE and Mixtral checkpoints from Hugging Face, one text at a time: on the CPU in float64, or on a Mac's
+GPU in 32-bit floats ([below](#on-the-macs-gpu)). The weights may be as they were published, or 4 bits each: MLX's 4-bit copies are read as
 they are, and `quantizeModel` makes one from any of these models.
 
 ## The parts
@@ -26,6 +26,9 @@ they are, and `quantizeModel` makes one from any of these models.
 | The model's files as a source of experts | `LMProofExperts.Files`, on `Ele.RandomAccess` and `Ele.Ahead` |
 | The pool: `cap` experts, and any rule for what to keep | `Cache.through`, in [Ele](../ele) |
 | Matrices as the file has them, 2 bytes a number for OLMoE, or 4 bits | `LMProofExperts.Packed`, `c/experts_math.c` |
+| The model on any device: what the loop asks of one, and the CPU as one | `LMProofExperts.Device` |
+| Proofs about that | `LMProofExperts.DeviceExact` |
+| The Mac's GPU as a device, and its kernels | `LMProofExperts.Gpu`, on `Ele.Metal` |
 | How weights of 4 bits are chosen, and how far that moves them | `LMProof.Quant`, in [lmproof](../lmproof) |
 | A copy of a model with 4-bit weights | `LMProofExperts.Convert` |
 
@@ -48,6 +51,32 @@ MLX's own programs join such experts when they load them. The number of bits and
 are taken from the shapes, so files that mix 2, 4 and 8 bits work. MLX's other formats (its `mode`s) and
 those of GPTQ or bitsandbytes are refused.
 
+## On the Mac's GPU
+
+```lean
+let gpu ← Gpu.Gpu.open M.config.base
+let D ← gpu.device M.config M.weights 2048             -- texts of up to 2,048 tokens
+let (S, reads) ← M.sourceFor plan.inflight (gpu.expert M.config)   -- read an expert, then put it in the GPU's memory
+let (text, pool) ← D.generateM M.config S 512 .lru plan [prompt] 48 {}
+```
+
+A `Device` keeps a text's rows and KV cache to itself and has six steps: begin a text, take the next tokens, run
+a layer's attention and its router, run an expert, end the layer, give the logits. The loop around them is
+written once. It chooses the experts from what the router says, gets them from the pool or the drive, and hands
+them over. So the pool is memory of the GPU, which on a Mac is the same memory.
+
+The GPU computes in 32-bit floats and multiplies 4-bit (or 8-bit) weights as the file has them. It does not run weights that
+are not in groups: `--quantize` makes a copy that is. The two sides meet once in each layer, when the CPU
+reads the router's logits. A layer's experts then run side by side, eight at a time.
+
+Metal is reached from plain C that loads it at run time (`Ele.Metal`), so there is nothing to install but Lean, and the
+package builds on Linux too.
+
+* Commands keep their experts until they are done. So besides the pool there can be as many experts as one layer uses:
+  8 for a token, and all 64 for a long piece of a prompt.
+* OLMoE's experts are places in a few large buffers. With a buffer for each of 1,024 experts, a layer took 14 to 25 ms
+  on GitHub's virtual Mac, and with 8 or 64 to a buffer, 2 ms.
+
 ## What is proved
 
 Core Lean, no axioms beyond its three, and no law of `Float`.
@@ -60,6 +89,15 @@ Core Lean, no axioms beyond its three, and no law of `Float`.
   top: at most `window + 2 * guess`, and the one that is being run.
 * **With every expert in memory it is lmproof's layer** (`mixture_eq_layer`), for models that divide the
   chosen weights by their sum, as Mixtral does.
+
+The same for a device (`LMProofExperts.DeviceExact`):
+
+* **No device can tell how much memory there is** (`Device.generateM_same`, `Device.generate_same`). Up to the pool that is left, the
+  loop with a pool *is* the loop that has every expert: the device gets the same calls, with the same arguments, in
+  the same order. Nothing is assumed of the device, not that it is right and not even that it does
+  the same twice. So a GPU's rounding cannot make the text depend on the memory.
+* **On lmproof's own arithmetic the loop writes the model's text** (`cpu_generate`). So what a GPU has to get right
+  is only the six steps.
 
 None of this depends on how the weights are stored, so it holds for 4 bits as well. About those
 (`LMProof.Quant`):
@@ -75,7 +113,8 @@ What this does to the text is not proved. It is measured below.
 
 Tested, not proved (`lmproof-experts-check`, in CI on small random models): that the files are such a
 source, also with other threads reading; that a prompt fed in pieces or token by token gives
-`Moe.logits`; that the C equals its definitions; that the groups are MLX's own, code for code. A file cut short is refused. The format has
+`Moe.logits`; that the C equals its definitions; that the groups are MLX's own, code for code. A file cut short is refused. On a Mac's GPU (`--gpu`, in CI on a Mac), that products are within 3e-7 of the
+CPU's and small models' logits within 3e-6 (relative), and that all pools give the same bits. The format has
 no checksums, so a changed number would not be noticed.
 
 ## OLMoE-1B-7B
@@ -121,6 +160,31 @@ percent mean nothing.
 * The prompt is the weak spot: 128 tokens touch nearly every expert, so all of them were read (12.4 GB, or
   3.5 GB at 4 bits), whatever the pool.
 
+### On the GPU
+
+MLX's 4-bit copy of OLMoE-1B-7B-0125 against PyTorch in float64, 64 tokens at once and token by token, with 256 experts in
+the pool: the same likeliest tokens, logits within 1e-6 (relative).
+
+A prompt of 128 tokens, then 100 more, `window := 4`. Dec 31 2026, on a MacBook Air with an M1 and 16 GB, with other
+programs running. Two runs each, within 3% of each other in tokens per second; the table has the first.
+
+| Pool | Experts already there | Tokens per second | GPU, per token | Waiting for experts, per token | Peak memory |
+|---|---|---|---|---|---|
+| 128 (0.5 GB) | 35% | 4.8 | 48 ms | 150 ms | 1.3 GB |
+| 256 (0.9 GB) | 57% | 6.4 | 48 ms | 96 ms | 1.6 GB |
+| 512 (1.8 GB) | 85% | 10.8 | 42 ms | 41 ms | 2.5 GB |
+| 768 (2.7 GB) | 97% | 14.1 | 41 ms | 12 ms | 3.4 GB |
+| 1,024 (3.6 GB) | 100% | 14.6 | 44 ms | 1 ms | 4.0 GB |
+| MLX, all in memory | | 60 | | | 4.2 GB |
+
+Every pool wrote the same text, and so did the CPU in float64.
+
+* With all experts in memory MLX is four times as fast. Here the GPU works 44 ms on a token, and another 23 ms go by outside
+  of that and of the drive. MLX needs 17 ms in all. It sends the GPU a whole token at a time, while this waits for the router
+  in each of 16 layers; how much of the difference that explains has not been measured.
+* With half of the experts in memory it is a quarter slower than with all of them.
+* On GitHub's virtual Macs the same runs gave 3.5 to 13 tokens per second, and MLX 13 to 42.
+
 ### What 4 bits cost
 
 The first 512 tokens of 12 texts, 6,132 predictions, with the original and the copy made here:
@@ -143,14 +207,19 @@ lake exe lmproof-experts-check --run .lake/olmoe 512 lru 4 0 128 48
 lake exe lmproof-experts-check --quantize .lake/olmoe .lake/olmoe-4bit
 scripts/fetch-olmoe-mlx4.sh                         # MLX's copy, 3.9 GB, pinned, SHA-256 checked
 lake exe lmproof-experts-check --olmoe-mlx4         # against test/olmoe-mlx4.safetensors
+# On a Mac:
+lake exe lmproof-experts-check --gpu-olmoe          # the same on the GPU
+lake exe lmproof-experts-check --gpu-run .lake/olmoe-mlx4 512 lru 4 0 128 100
+python scripts/time-mlx.py .lake/olmoe-mlx4 128 100 # MLX, for comparison
 ```
 
 `scripts/make-olmoe-fixtures.py` and `scripts/make-mlx-fixtures.py` made the fixtures.
 
 ## Not done
 
-* The Mac's GPU. It is needed before a model that is really larger than the machine is worth
-  running: on one CPU core the arithmetic takes far longer than the drive.
+* Running a layer without waiting for the GPU when all of its experts are in memory. The router's choice would have to be made on
+  the GPU, as MLX does.
+* A model that is really larger than the machine.
 * Qwen's mixtures of experts, which mix two kinds of attention.
 * Reading a prompt in pieces large enough that each expert is read only once: `prefill` takes any
   pieces, but the KV cache and rows of the whole piece have to fit.

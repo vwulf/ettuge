@@ -30,7 +30,7 @@ variable {m : Type → Type} [Monad m]
 
 /-- A source that has expert `e` of layer `i` for every name the model can ask for, and does
 nothing else that can be seen. -/
-structure Source.Right (S : Source m) (c : Config) (W : Nat → Nat → Expert) : Prop where
+structure Source.Right {X : Type} (S : Source m X) (c : Config) (W : Nat → Nat → X) : Prop where
   get : ∀ i e, i < c.base.nLayers → e < c.experts → S.get (i, e) = pure (W i e)
   hint : ∀ names, S.hint names = pure ()
 
@@ -183,7 +183,7 @@ theorem mixture_eq_layer (c : Config) (hc : c.normTopK = true) (W : Nat → Expe
       (rmsnormRows c.base.eps n c.base.dModel x B.mlpNorm).1).1 := by
   have hr : choose c = Moe.route c.experts c.topK := by
     funext l r; simp only [choose, hc, ite_true]
-  unfold mixture Moe.layer routed
+  unfold mixture Moe.layer routed scored choices
   dsimp only
   rw [hr, matPacked_eq]
   refine congrArg (fun o => ProofFormer.AD.addArr x (Moe.ofRows o)) (dispatch_congr fun e he rs => ?_)

@@ -54,7 +54,7 @@ def lemmasIn (env : Environment) (self : Name) (trees : PersistentArray InfoTree
       if r.start.byteIdx < start || r.stop.byteIdx > stop then return acc
       let some n := ti.expr.getAppFn.constName? | return acc
       if n == self then return acc
-      unless (env.find? n).any (· matches .thmInfo _) do return acc
+      unless wasOriginallyTheorem env n do return acc
       return acc.push (r.start.byteIdx, n)
   let sorted := names.qsort (fun a b => a.1 < b.1)
   sorted.foldl (init := #[]) fun acc (_, n) =>
@@ -145,7 +145,7 @@ def cutFile (w : Where) (path : System.FilePath) : IO (Array Problem × Array St
   let out ← IO.mkRef #[]
   let skipped ← IO.mkRef #[]
   let s ← f.header w.module
-  f.walk s fun s stx decl next => do
+  f.walk s (broken := fun e => skipped.modify (·.push e)) fun s stx decl next => do
     let after ← s.elab f.ictx stx next (info := true)
     let id := decl[1][1][0].getId
     match ← after.error? with

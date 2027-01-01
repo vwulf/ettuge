@@ -30,16 +30,28 @@ partial def forbidden? (stx : Syntax) : Option Name :=
   if forbiddenKinds.contains stx.getKind then some stx.getKind
   else stx.getArgs.findSome? forbidden?
 
+/-- The axioms an imported constant rests on, as its own module recorded them when it was built. -/
+def recordedAxioms (elab_ : Environment) (n : Name) : Array Name :=
+  let _ : MonadEnv (StateM Environment) := { getEnv := get, modifyEnv := modify }
+  ((collectAxioms n : StateM Environment (Array Name)).run elab_).1
+
 /-- The first axiom beyond the standard three that a constant rests on.
-`clean` remembers constants found to rest on none. -/
-partial def badAxiom? (env : Kernel.Environment) (n : Name) : StateM NameSet (Option Name) := do
+`clean` remembers constants found to rest on none.
+
+A file that starts with `module` sees an imported theorem without its proof, and the kernel is
+then told of it as an axiom. For those the record of the module it comes from is used. An axiom
+is in its own record, so one that somebody declared is still refused. -/
+partial def badAxiom? (elab_ : Environment) (env : Kernel.Environment) (n : Name) : StateM NameSet (Option Name) := do
   if (← get).contains n then return none
   modify (·.insert n)
   let some c := env.find? n | return some n
   if c matches .axiomInfo _ then
-    unless standardAxioms.contains n do return some n
+    unless standardAxioms.contains n do
+      if (elab_.getModuleIdxFor? n).isNone then return some n
+      if let some a := (recordedAxioms elab_ n).find? (!standardAxioms.contains ·) then return some a
+      return none
   for m in c.getUsedConstantsAsSet do
-    if let some a ← badAxiom? env m then return some a
+    if let some a ← badAxiom? elab_ env m then return some a
   return none
 
 /-- What the judge knows about a theorem before it sees any answer. -/
@@ -85,7 +97,7 @@ def Target.judge (t : Target) (cmdStart : Nat) (filled : String) (wallMs : Nat) 
   let env ← try env0.toKernelEnv.replay news catch e => return .error ("kernel rejects it", firstLine e.toString)
   let some (.thmInfo c) := env.find? t.name | return .error ("theorem missing", toString t.name)
   if c.type != t.type || c.levelParams != t.levels then return .error ("changes the statement", "")
-  let (bad?, seen) := (badAxiom? env t.name).run (← clean.get)
+  let (bad?, seen) := (badAxiom? env0 env t.name).run (← clean.get)
   if let some a := bad? then
     return .error (if a == ``sorryAx then ("sorry", "") else ("new axiom", toString a))
   clean.set (news.fold (fun s n _ => s.erase n) seen)

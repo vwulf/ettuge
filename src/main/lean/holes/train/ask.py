@@ -8,7 +8,7 @@ in `complete.py`; the others are sampled. `--engine transformers` is for a trial
 without a GPU.
 """
 import argparse, json, pathlib, time
-from plan import Shower, practice, read, scored, trim, write
+from plan import Shower, add_practice_options, practice, read, scored, trim, write
 
 # Lines at column 0 are never part of an answer, so the model can stop there.
 STOPS = ["\ntheorem ", "\nlemma ", "\n/--", "\nend ", "\nprivate ", "\n@["]
@@ -70,14 +70,17 @@ def main():
     a.add_argument("--chars", type=int, default=24000)
     a.add_argument("--only", type=int, default=10**9, help="the first so many problems of each part")
     a.add_argument("--longest", type=int, default=24576)
+    add_practice_options(a)
     a.add_argument("--engine", choices=["vllm", "transformers"], default="vllm")
     a.add_argument("--out", required=True)
     a = a.parse_args()
     problems, shower = read(a.problems), Shower(a.root, read(a.found), a.chars)
-    parts = {"scored": scored(problems), "practice": practice(problems, a.per_theorem, a.round)}
+    parts = {"scored": scored(problems), "practice": practice(problems, a.per_theorem, a.round, a.practice and read(a.practice), a.most)}
     started = time.time()
     engine = {"vllm": Vllm, "transformers": Transformers}[a.engine](a.model, a.longest)
     loaded = time.time()
+    # vLLM gives the k-th try the seed plus k, so the rounds' seeds have to be far apart to give new tries.
+    seed = 1 + 1000 * a.round
     jobs, whose, seen = [], [], 0
     for b in a.batch:
         part, view, tries = b.split(":")
@@ -92,7 +95,7 @@ def main():
             if part == "scored":
                 jobs.append((tokens, limit(p), 0.0, 0, 1)); whose.append((p, shown, part, view, 0)); first = 1
             if n > first:
-                jobs.append((tokens, limit(p), 0.7 if part == "scored" else 0.8, 1 + a.round, n - first))
+                jobs.append((tokens, limit(p), 0.7 if part == "scored" else 0.8, seed, n - first))
                 whose.append((p, shown, part, view, first))
     outs, made = engine(jobs)
     rows = [{"id": p["id"], "by_": f"{a.name}/{part}/{view}#{first + k}", "answer": trim(p, shown, text)[0]}

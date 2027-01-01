@@ -3,6 +3,7 @@
 #
 #   judge.sh run BATCH…     each batch from the volume, verdicts back to it, then the scores
 #   judge.sh trial          answers in the repository whose verdicts are known
+#   judge.sh trial-mathlib  the original proofs of some Mathlib problems, and the same with a `sorry`
 #
 # Run in the folder of the package, with problems.jsonl and $CUT in place.
 set -euo pipefail
@@ -58,6 +59,28 @@ assert got == known, [k for k in known if got.get(k) != known[k]]
 print(len(got), "verdicts, all as known")
 P
     python3 "$here/score.py" --problems problems.jsonl trial-verdicts.jsonl.gz ;;
+  trial-mathlib)
+    python3 - <<'P'
+import gzip, json, random
+ps = [p for p in map(json.loads, open("problems.jsonl")) if p["pkg"] == "mathlib"]
+# Whole files, since most of the time goes into opening a file and not into the proofs.
+files = sorted({p["file"] for p in ps})
+few = set(random.Random(0).sample(files, 60))
+with gzip.open("trial.jsonl.gz", "wt") as f:
+    for p in ps:
+        if p["file"] in few:
+            f.write(json.dumps({"id": p["id"], "by_": "original", "answer": p["reference"]}) + "\n")
+            f.write(json.dumps({"id": p["id"], "by_": "sorry", "answer": "sorry"}) + "\n")
+P
+    judge trial.jsonl.gz trial-verdicts.jsonl.gz
+    python3 - <<'P'
+import gzip, json
+got = [json.loads(l) for l in gzip.open("trial-verdicts.jsonl.gz")]
+wrong = [v for v in got if v["ok"] != (v["by_"] == "original")]
+assert got and not wrong, (len(wrong), wrong[:5])
+print(len(got), "verdicts, all as they should be")
+P
+    ;;
   run)
     shift; judged=()
     for b in "$@"; do

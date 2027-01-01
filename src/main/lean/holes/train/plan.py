@@ -37,11 +37,19 @@ def the_180(problems):
     return {p["id"] for p in sample(problems, "test", 60, 0) if p["level"] in HARDER}
 
 
-def practice(problems, per_theorem, seed):
+def asks(p):
+    """What a problem asks, to tell whether two are the same: its goal, or for a proof that was
+    written without tactics, which has no goal on record, its statement."""
+    return " ".join((p["goal"] or p["statement"]).split())
+
+
+def practice(problems, per_theorem, seed, pool=None, most=10**9):
     """Training problems, at most `per_theorem` from one theorem, so that a few long proofs do not
-    fill the set. Never a held-out module, nor a goal that is word for word a held-out one."""
-    held_out = {p["goal"] for p in problems if p["split"] == "test"}
-    ps = [p for p in problems if p["split"] == "train" and p["level"] in HARDER and p["goal"] not in held_out]
+    fill the set, and at most `most` in all. Never a held-out module, nor a goal that is word for
+    word a held-out one. `pool` is where they come from, if not from `problems` themselves."""
+    held_out = {asks(p) for p in problems if p["split"] == "test"}
+    ps = [p for p in (problems if pool is None else pool)
+          if p["split"] == "train" and p["level"] in HARDER and asks(p) not in held_out]
     random.Random(seed).shuffle(ps)
     taken, out = {}, []
     for p in ps:
@@ -49,7 +57,12 @@ def practice(problems, per_theorem, seed):
         if taken.get(key, 0) < per_theorem:
             taken[key] = taken.get(key, 0) + 1
             out.append(p)
-    return out
+    return out[:most]
+
+
+def add_practice_options(a):
+    a.add_argument("--practice", metavar="PROBLEMS", help="practise on these problems, not on the training part of --problems")
+    a.add_argument("--most", type=int, default=10**9, help="at most so many practice problems")
 
 
 class Shower:

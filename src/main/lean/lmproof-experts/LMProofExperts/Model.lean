@@ -92,12 +92,19 @@ def choose (c : Config) (logits : FloatArray) (r : Nat) : List (Nat × Float) :=
   if c.normTopK then Moe.route c.experts c.topK logits r
   else Moe.topK (Moe.softmaxAt logits (r * c.experts) c.experts) c.topK
 
-/-- The rows as the experts see them, and whom each goes to. -/
-def routed (c : Config) (B : Block) (n : Nat) (x : FloatArray) : Array FloatArray × Array (List (Nat × Float)) :=
+/-- Each row's experts. -/
+def choices (c : Config) (n : Nat) (logits : FloatArray) : Array (List (Nat × Float)) := (Array.range n).map (choose c logits)
+
+/-- The rows as the experts see them, and what the router says of them. -/
+def scored (c : Config) (B : Block) (n : Nat) (x : FloatArray) : Array FloatArray × FloatArray :=
   let d := c.base.dModel
   let h := (rmsnormRows c.base.eps n d x B.mlpNorm).1
-  let logits := matPacked n c.experts d h B.router
-  ((Array.range n).map fun r => cut h (r * d) ((r + 1) * d), (Array.range n).map (choose c logits))
+  ((Array.range n).map fun r => cut h (r * d) ((r + 1) * d), matPacked n c.experts d h B.router)
+
+/-- The rows as the experts see them, and whom each goes to. -/
+def routed (c : Config) (B : Block) (n : Nat) (x : FloatArray) : Array FloatArray × Array (List (Nat × Float)) :=
+  let (rows, logits) := scored c B n x
+  (rows, choices c n logits)
 
 /-- An expert's outputs on the rows that go to it, added into `out`. -/
 def addExpert (c : Config) (rows : Array FloatArray) (sel : Array (List (Nat × Float))) (e : Nat) (E : Expert)
@@ -153,9 +160,9 @@ def generate (c : Config) (w : Weights) (W : Nat → Nat → Expert) (pieces : L
 /-- An expert's name: its layer, and its number there. -/
 abbrev Name := Nat × Nat
 
-/-- Where the experts are. -/
-structure Source (m : Type → Type) where
-  get : Name → m Expert
+/-- Where the experts are. `X` is what an expert is there: its bytes, or a buffer of the GPU. -/
+structure Source (m : Type → Type) (X : Type := Expert) where
+  get : Name → m X
   /-- These will probably be asked for soon. A source may ignore it. -/
   hint : List Name → m Unit := by exact fun _ => pure ()
 
@@ -168,15 +175,15 @@ structure Plan where
   deriving Repr
 
 /-- The experts that are kept. -/
-abbrev Pool := Cache Name Expert
+abbrev Pool (X : Type := Expert) := Cache Name X
+
+/-- Tell the source which of these experts are not in the pool. -/
+def announce {m : Type → Type} [Monad m] {X : Type} (S : Source m X) (names : List Name) : StateT (Pool X) m Unit := fun P => do
+  S.hint (names.filter fun k => !P.slots.contains k)
+  pure ((), P)
 
 section
 variable {m : Type → Type} [Monad m] (S : Source m) (cap : Nat) (keep : Cache.Keep Expert) (plan : Plan)
-
-/-- Tell the source which of these experts are not in the pool. -/
-def announce (names : List Name) : StateT Pool m Unit := fun P => do
-  S.hint (names.filter fun k => !P.slots.contains k)
-  pure ((), P)
 
 /-- Run the experts `es` of layer `i`, one after another. -/
 def serve (c : Config) (i : Nat) (rows : Array FloatArray) (sel : Array (List (Nat × Float))) :
