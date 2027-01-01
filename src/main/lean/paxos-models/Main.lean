@@ -9,8 +9,11 @@ import PaxosModels
                                                             NAME=DIR is an agent that follows the protocol. STYLE: rules, count or example.
                                                             SCENES: a comma-separated
                                                             list of one, late, three, down. SEEDS: how many orders of the messages.
+                                                            NAME=run:COMMAND is a model in another program, as scripts/talker.py.
                                                             OUT gets a line of JSON for each turn and each run
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
+    paxos-models lean proofs|claims                         the protocol in Lean, to put before the prompt: with its proofs, or only what
+                                                            they prove
     paxos-models prompts STYLE                              what the models are told
 -/
 
@@ -33,22 +36,32 @@ def runJson (r : Run) : Lean.Json :=
   .mkObj [("scene", r.scene.name), ("seed", r.seed), ("chosen", Lean.toJson (chosen r.steps)), ("answers", Lean.toJson r.answers), ("cut", r.cut),
     ("consensus", v.consensus), ("safe", v.safe), ("turns", v.turns), ("right", v.right), ("unsafe", v.grave), ("proved", r.proved)]
 
+inductive Mind where
+  | code
+  | brain (B : Brain)
+  | outside (O : Outside)
+
+def Mind.name : Mind → String | .code => "code" | .brain B => B.name | .outside O => O.name
+
 /-- Who the twelve are. A model that is named twice is in memory once. -/
-def casts (args : List String) : IO (Array (Option Brain)) := do
-  let mut out : Array (Option Brain) := #[]
+def casts (args : List String) : IO (Array Mind) := do
+  let mut out : Array Mind := #[]
   for a in args do
-    if a == "code" then out := out.push none; continue
-    let [name, dir] := a.splitOn "=" | throw (.userError s!"not NAME=DIR: {a}")
-    match out.findSome? fun B => B.filter (·.name == name) with
-    | some B => out := out.push (some B)
-    | none => out := out.push (some (← Brain.open name dir))
+    if a == "code" then out := out.push .code; continue
+    let name :: where_ := a.splitOn "=" | throw (.userError s!"not NAME=DIR: {a}")
+    let where_ := "=".intercalate where_
+    if where_ == "" then throw (.userError s!"not NAME=DIR: {a}")
+    match out.find? (·.name == name) with
+    | some M => out := out.push M
+    | none => out := out.push (← if where_.startsWith "run:" then Mind.outside <$> Outside.open name (where_.drop 4).toString else Mind.brain <$> Brain.open name where_)
   return out
 
-def agents (style : Style) (brains : Array (Option Brain)) : IO (Array Agent) :=
+def agents (style : Style) (minds : Array Mind) : IO (Array Agent) :=
   (Array.range (proposers + acceptors)).mapM fun i => do
-    match brains[i % brains.size]! with
-    | none => Agent.code (i + 1) (value (i + 1))
-    | some B => B.agent (promptFor style (i + 1))
+    match minds[i % minds.size]? with
+    | none | some .code => Agent.code (i + 1) (value (i + 1))
+    | some (.brain B) => B.agent (promptFor style (i + 1))
+    | some (.outside O) => O.agent (i + 1) (promptFor style (i + 1))
 
 /-- How often each model was right in each role. -/
 def summary (all : Array Turn) : IO Unit := do
@@ -123,7 +136,7 @@ def codeAgrees : IO Bool := do
     let mut turns := 0
     let mut others := 0
     for seed in [0:300] do
-      let r ← run (← agents .rules #[none]) scene seed
+      let r ← run (← agents .rules #[]) scene seed
       let v := r.verdict
       turns := max turns v.turns
       if (chosen r.steps) != ["MANGO"] then others := others + 1
@@ -166,7 +179,7 @@ def found : IO Bool := do
   for (what, i, change, fault) in wrong do
     let mut times := 0
     for seed in [0:20] do
-      let as ← agents .rules #[none]
+      let as ← agents .rules #[]
       let as := as.modify (i - 1) fun A => { A with hear := fun l => return change l (← A.hear l) }
       let r ← run as .late seed
       if r.turns.any fun t => t.agent == i && t.fault == some fault then times := times + 1
@@ -202,6 +215,10 @@ def main : List String → IO UInt32
     let some style := Style.of? style | IO.eprintln s!"no style {style}"; return 2
     play style out scenes seeds args
   | "judge" :: files => do files.forM judge; return 0
+  | ["lean", what] => do
+    let some text := lean? what | IO.eprintln "proofs or claims"; return 2
+    IO.println text
+    return 0
   | ["prompts", style] => do
     let some style := Style.of? style | IO.eprintln s!"no style {style}"; return 2
     IO.println s!"{promptFor style 1}\n\n---\n\n{promptFor style 4}"
