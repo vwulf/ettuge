@@ -701,6 +701,9 @@ crashes, and a shell that tries to get its network back.
 **On a Mac.** A sealed program has to be built on Linux, so on a Mac `lake build` alone does not do. `EleCluster/check-on-mac.sh`
 needs only Docker: it builds Ele in a Linux container, makes a cluster next to it, runs the four checks from there,
 and takes the cluster away again. Name one, such as `cluster`, to run only that; `--clean` removes the build that it keeps.
+All four pass on an M1 MacBook Air with Docker Desktop (Kubernetes 1.37, December 2026). The first try there did not: Docker's
+Linux lists a file, `bonding_masters`, among the network interfaces, and the step that cuts a pod's network failed on it,
+so no program without the network started.
 
 **Limits.**
 
