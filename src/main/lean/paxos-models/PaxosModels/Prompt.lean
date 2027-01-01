@@ -84,7 +84,9 @@ Rules:
 1. START or TIMER: if no value is chosen yet, write PREPARE with your next ballot number.
 2. PROMISE <number> ... from an acceptor: count the acceptors that promised your current number. With fewer than {majority}, {how}. When the {majority}th promise arrives, write ACCEPT with your number and a value. If all {majority} promises say NONE, the value is your own, {value}. If some promises report a ballot and a value, you must use the reported value with the highest ballot instead of your own.
 3. ACCEPTED <number> <value>: count them. With fewer than {majority}, {how}. When the {majority}th arrives, write CHOSEN with the value.
-4. Anything else, or anything after that: write WAIT.{if style == .example then proposerExample else ""}"
+4. Anything else, or anything after that: write WAIT.{if style == .example then proposerExample ++ s!"
+
+Now it is your turn. You are agent {me}, your numbers are {numbers me}, and your value is {value}." else ""}"
 
 def acceptorPrompt (style : Style) (me : Nat) : String :=
 s!"You are agent {me}, an acceptor in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value.
