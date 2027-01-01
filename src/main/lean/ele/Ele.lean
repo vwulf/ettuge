@@ -31,6 +31,7 @@ import Ele.Prefix
 import Ele.Blocks
 import Ele.BatchingLaws
 import Ele.Ahead
+import Ele.Metal
 import Ele.Nearest
 import Ele.Rough
 import Ele.Vectors

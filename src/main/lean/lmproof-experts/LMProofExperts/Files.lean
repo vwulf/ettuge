@@ -260,14 +260,17 @@ structure Reads where
   waitNs : Nat := 0
   deriving Repr, Inhabited
 
-/-- The experts, read when they are asked for, or ahead of that by up to `inflight` threads. -/
-def Model.source (M : Model) (inflight : Nat) : IO (Source IO × IO.Ref Reads) := do
+/-- The experts, read when they are asked for, or ahead of that by up to `inflight` threads. The same
+thread then turns one into what a device wants (`make`). -/
+def Model.sourceFor {X : Type} (M : Model) (inflight : Nat) (make : Expert → IO X) : IO (Source IO X × IO.Ref Reads) := do
   let reads ← IO.mkRef {}
+  -- Not all of `M`: its other weights may go when a device has its own.
+  let homes := M.homes
   let ahead ← Ele.Ahead.new inflight fun (i, e) => do
-    let some h := M.homes[i]? >>= (·[e]?) | bad s!"there is no expert {e} in layer {i}"
+    let some h := homes[i]? >>= (·[e]?) | bad s!"there is no expert {e} in layer {i}"
     let E ← h.read
     reads.modify fun r => { r with experts := r.experts + 1, bytes := r.bytes + h.bytes }
-    return E
+    make E
   let get := fun (k : Name) => do
     let t ← IO.monoNanosNow
     let E ← ahead.get k
@@ -275,6 +278,9 @@ def Model.source (M : Model) (inflight : Nat) : IO (Source IO × IO.Ref Reads) :
     reads.modify fun r => { r with waitNs := r.waitNs + ns }
     return E
   return ({ get, hint := fun ks => ahead.hint ks }, reads)
+
+@[inherit_doc Model.sourceFor]
+def Model.source (M : Model) (inflight : Nat) : IO (Source IO × IO.Ref Reads) := M.sourceFor inflight pure
 
 /-- Room for the hints of a `Plan`. A guess that was wrong is dropped when it is the oldest. -/
 def Plan.inflight (p : Plan) : Nat := p.window + 2 * p.guess

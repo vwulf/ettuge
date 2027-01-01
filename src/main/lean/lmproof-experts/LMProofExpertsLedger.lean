@@ -1,5 +1,6 @@
 import Ledger
 import LMProofExperts.Exact
+import LMProofExperts.DeviceExact
 
 /-! The claims of this package in the stack's ledger, checked as it builds:
 [`../ledger`](../ledger). -/
@@ -22,3 +23,9 @@ claim "The groups of 2, 4 and 8 bits made here have the codes, scales and biases
     exe "lmproof-experts/lmproof-experts-check"
 claim "Products with matrices of 2, 4 and 8 bytes, or of 2, 4 and 8 bits, a number in C equal their Lean definitions, and so does the making of the groups" tested
     exe "lmproof-experts/lmproof-experts-check"
+claim "On any device, a GPU included, the model with its experts fetched through a pool is the same program as the model that has them all: the same calls in the same order, for any size of the pool, any rule for what to keep and any guesses. Nothing is assumed of the device" proved
+    LMProofExperts.Device.generateM_same LMProofExperts.Device.generate_same
+claim "On lmproof's own arithmetic, the loop that drives a device writes the model's text" proved
+    LMProofExperts.cpu_generate
+claim "On a Mac's GPU, in 32-bit floats, products with weights of 4 and 8 bits and the logits of small models are the CPU's but for rounding, and pools of any size give the same bits" tested
+    step "lmproof-experts-check.yml" "The GPU against the CPU, products and small models, with many memories"
