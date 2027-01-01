@@ -36,7 +36,7 @@ does something it does not mention.
 - Without `Http` in its row the program also looks whether the network is shut, by sending a
   datagram, and does not start if that works (`Service.check`).
 - `prog --permissions` prints what it would run with, and runs nothing.
-- `prog --deploy NAME [--replicas N] [--surge N] [-- ARGS…]` runs it on a local
+- `prog --deploy NAME [--replicas N] [--surge N] [--memory MB] [--cpus N] [-- ARGS…]` runs it on a local
   Kubernetes cluster instead (`Ele.Cluster`), with the network, the datasets, the
   services and the secrets its row says. A program with `Files` is refused there, for now.
 - **A row with `Sandbox`** compiles, but the program in the container has no
@@ -258,12 +258,16 @@ structure Deploy where
   name     : String
   replicas : Nat := 1
   surge    : Nat := 1
+  memoryMb : Nat := 2048
+  cpus     : Nat := 2
   args     : List String := []
 
 def Deploy.parse (d : Deploy) : List String → Option Deploy
   | [] => some d
   | "--replicas" :: n :: as => do parse { d with replicas := ← n.toNat? } as
   | "--surge" :: n :: as => do parse { d with surge := ← n.toNat? } as
+  | "--memory" :: n :: as => do parse { d with memoryMb := max 1 (← n.toNat?) } as
+  | "--cpus" :: n :: as => do parse { d with cpus := max 1 (← n.toNat?) } as
   | "--" :: as => some { d with args := as }
   | _ => none
 
@@ -276,7 +280,8 @@ def deploy (p : Perms) (h : Host) (prog : String) (before : List String) (d : De
   Places.require p.secrets (places.secrets.map (·.name)) "on the cluster" "secret"
   let site ← Cluster.Site.fromEnv
   let reach ← site.find (places.services.filter (p.reach.contains ·.name))
-  site.deploy (app p d.name (← image h prog (p.net || !p.reach.isEmpty)) places.cluster reach places.secrets places.services (before ++ d.args) d.replicas d.surge)
+  -- Its limits change nothing of what it may touch (`App.sized_same`).
+  site.deploy ((app p d.name (← image h prog (p.net || !p.reach.isEmpty)) places.cluster reach places.secrets places.services (before ++ d.args) d.replicas d.surge).sized d.memoryMb d.cpus)
   IO.println s!"{d.name}: {d.replicas} wanted, {if p.net then "with" else "without"} the network{if p.data.isEmpty then "" else ", reading " ++ ", ".intercalate p.data}{
     if p.reach.isEmpty then "" else ", speaking to " ++ ", ".intercalate p.reach}{
     if p.serves.isEmpty then "" else ", answering as " ++ ", ".intercalate p.serves}{
@@ -305,7 +310,7 @@ def main (name : String) [r : RowNeeds es] [Remove Async es es'] (prog : List St
   let h ← ({ images := [] } : Host).fromEnv
   if let "--deploy" :: app :: rest := args then
     let some d := Deploy.parse { name := app } rest
-      | throw <| IO.userError "--deploy NAME [--replicas N] [--surge N] [-- ARGS…]"
+      | throw <| IO.userError "--deploy NAME [--replicas N] [--surge N] [--memory MB] [--cpus N] [-- ARGS…]"
     deploy r.perms h name before d
     return 0
   let share ← match (← IO.getEnv shareVar).filter (!·.isEmpty) with

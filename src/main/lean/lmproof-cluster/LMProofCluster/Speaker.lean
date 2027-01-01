@@ -6,7 +6,7 @@ import LMProofMlx.Llama
 # Speaker: SmolLM2 on MLX as a `Talker`
 
 The handler behind the model server. Each text that is being written has its own keys and values, so the texts do not
-touch each other, and a token more of one costs the same whoever else is there.
+touch each other. A step goes over all of them in one pass (`LMProofMlx.Net.together`), which reads the weights once.
 
 What a caller says is text and never a sign: if somebody writes `<|im_end|>` in a message, it reaches the model as those ten
 letters and not as the token that ends a message. So nobody can speak in the name of the system or of the assistant.
@@ -70,8 +70,10 @@ variable {D : Dev} {t : DType} {b : LMProof.Model.Config}
 structure Text (D : Dev) (t : DType) (b : LMProof.Model.Config) where
   room  : Nat
   past  : Past D t b room
-  /-- The next token. It may still be on its way. -/
-  token : Arr D .u32 [1]
+  /-- What is left to read of its prompt. -/
+  unread : Array Nat
+  /-- The next token, once the prompt has been read. It may still be on its way. -/
+  token : Option (Arr D .u32 [1]) := none
   /-- How many more there may be. -/
   left  : Nat
   /-- The beginning of a character. -/
@@ -94,31 +96,79 @@ def Speaker.open (dir : System.FilePath) (t : DType := .f32) (room : Nat := 2048
   let ⟨_, net⟩ ← openLlama D t dir
   return { tok := ← LMProof.HfTokenizer.load (dir / "tokenizer.json"), stop, room, net, texts := ← IO.mkRef (0, {}) }
 
-/-- Read a prompt, 128 tokens at a time. -/
-def Speaker.start (S : Speaker) (ids : Array Nat) (most : Nat) : IO Nat := do
-  let room := ids.size + most
-  let pieces := (List.range ((ids.size + 127) / 128)).map fun i => ids.extract (128 * i) (128 * (i + 1))
-  let (l, past) ← S.net.prefill room pieces
-  let token := Arr.argmax (s := [1]) l
-  evalLater #[token.raw]
-  S.texts.modifyGet fun (n, m) => (n, n + 1, m.insert n { room, past, token, left := most })
+/-- Rows under each other. -/
+def stack {D : Dev} {t : DType} {d : Nat} : (xs : List (Arr D t [1, d])) → Arr D t [xs.length, d]
+  | [] => .full 0 _
+  | [x] => x
+  | x :: y :: xs => (x.concat (stack (y :: xs))).reshape _ (by simp [Nat.add_comm])
 
-/-- One token more. The one after it is begun at once, so that it can be worked on while others have their turn. -/
-def Speaker.step (S : Speaker) (id : Nat) : IO (Except String Talker.Step) := do
-  let some x := (← S.texts.get).2[id]? | return .error "there is no such text"
-  let some now := (← x.token.nats)[0]? | return .error "no token"
-  if now == S.stop then return .ok { text := (characters x.bytes true).1, ended := some "stop", token := false }
+/-- A new text. Its prompt is read in the steps that follow, beside what others are writing. -/
+def Speaker.start (S : Speaker) (ids : Array Nat) (most : Nat) : IO Nat := do
+  if let some i := ids.find? (· ≥ S.b.vocab) then throw (.userError s!"there is no token {i}")
+  let room := ids.size + most
+  S.texts.modifyGet fun (n, m) => (n, n + 1, m.insert n { room, past := .empty _ room, unread := ids, left := most })
+
+/-- How many tokens of prompts are read in a pass, those of all texts together. Whoever is writing waits for them. -/
+def chunk : Nat := 128
+
+/-- What a text says now, and the text if it goes on. -/
+def Speaker.say (S : Speaker) (x : Text S.D S.t S.b) : IO (Talker.Step × Option (Text S.D S.t S.b)) := do
+  let some token := x.token | return ({ text := "", token := false }, some x)
+  let some now := (← token.nats)[0]? | throw (.userError "no token")
+  if now == S.stop then return ({ text := (characters x.bytes true).1, ended := some "stop", token := false }, none)
   let last := x.left ≤ 1
   let special := S.tok.specials.any (·.2 == now)
   let (text, bytes) := characters (if special then x.bytes else x.bytes ++ ⟨(S.tok.decode [now]).toArray⟩) last
-  if last then return .ok { text, ended := some "length" }
-  if h : x.past.len + 1 ≤ x.room then
-    let (row, past) := S.net.forward x.past x.token h
-    let token := Arr.argmax (s := [1]) (S.net.logits row)
-    evalLater #[token.raw]
-    S.texts.modify fun (n, m) => (n, m.insert id { x with past, token, left := x.left - 1, bytes })
-    return .ok { text }
-  else return .error "there is no room for more"
+  if last then return ({ text, ended := some "length" }, none)
+  return ({ text }, some { x with left := x.left - 1, bytes })
+
+/-- A step for each of these texts. Their next tokens were begun at the end of the step before, and here those after them are,
+**all in one pass**: a token of each text that is being written, and a piece of the prompts that are still being read. -/
+def Speaker.steps (S : Speaker) (ids : List Nat) : IO (List (Except String Talker.Step)) := do
+  let all := (← S.texts.get).2
+  let mut out := #[]
+  let mut go : Array (Nat × Text S.D S.t S.b) := #[]
+  for id in ids do
+    match all[id]? with
+    | none => out := out.push (.error "there is no such text")
+    | some x =>
+      let (step, x) ← S.say x
+      out := out.push (.ok step)
+      if let some x := x then go := go.push (id, x)
+  let mut budget := chunk
+  let mut parts : Array (Part S.D S.t S.b) := #[]
+  let mut who : Array (Nat × Text S.D S.t S.b) := #[]
+  for (id, x) in go do
+    let ⟨n, next⟩ : (n : Nat) × Arr S.D .u32 [n] := match x.token with
+      | some token => ⟨1, token⟩
+      | none => let piece := x.unread.extract 0 budget; ⟨piece.size, .ofNats piece _⟩
+    if x.token.isNone then budget := budget - n
+    if n == 0 then continue
+    if h : x.past.len + n ≤ x.room then
+      parts := parts.push { room := x.room, past := x.past, n, ids := next, fits := h }
+      who := who.push (id, if x.token.isNone then { x with unread := x.unread.extract n x.unread.size } else x)
+    else throw (.userError "there is no room for more")
+  let mut new := go
+  let mut later := #[]
+  let after := who.toList.zip (S.net.together parts.toList)
+  -- The head too goes over all rows at once. Only those that have read everything need it.
+  let speak := (after.filter fun ((_, x), _) => x.unread.isEmpty).map (·.2.2.2)
+  let tokens := Arr.argmax (s := [speak.length]) (S.net.logits (stack speak))
+  let mut i := 0
+  for ((id, x), ⟨room, past, _⟩) in after do
+    let mut x := { x with room, past, token := none }
+    if x.unread.isEmpty then
+      if h : i + 1 ≤ speak.length then
+        let token := tokens.slice i 1 h
+        later := later.push token.raw
+        x := { x with token := some token }
+      i := i + 1
+    else later := later ++ past.kv.flatMap fun (K, V) => #[K.raw, V.raw]
+    new := new.map fun (j, y) => (j, if j == id then x else y)
+  -- Begun now, so that they can be worked on while the callers are told.
+  evalLater later
+  S.texts.modify fun (n, m) => (n, new.foldl (fun m (id, x) => m.insert id x) m)
+  return out.toList
 
 /-- Perform `Talker` with this model. -/
 def Speaker.io (S : Speaker) {weights : String} : (o : (Talker weights).Op) → IO ((Talker weights).Ret o)
@@ -130,7 +180,7 @@ def Speaker.io (S : Speaker) {weights : String} : (o : (Talker weights).Op) → 
         return .error s!"{ids.size} tokens and {most} for the answer are more than the {S.room} that there is room for"
       try return .ok { id := ← S.start ids most, promptTokens := ids.size }
       catch e => return .error (toString e)
-  | .step id => do try S.step id catch e => return .error (toString e)
+  | .steps ids => do try S.steps ids catch e => return ids.map fun _ => .error (toString e)
   | .drop id => S.texts.modify fun (n, m) => (n, m.erase id)
 
 end
