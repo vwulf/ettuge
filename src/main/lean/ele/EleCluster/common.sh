@@ -31,12 +31,14 @@ volume() { # NAME PATH
 unvolume() { for c in "$@"; do k delete persistentvolumeclaim "$c" > /dev/null; k delete persistentvolume "ele-$c" > /dev/null; done; }
 # Wait until so many copies of an app serve.
 serve() { for _ in $(seq 120); do [ "$($B status "$1" | grep -c ready)" = "$2" ] && return; sleep 0.5; done; fail "$1 does not run: $(k logs -l ele.app="$1" -c main)"; }
-# Python on the nodes, for the servers and the attempts to get out.
+# Python and a shell on the nodes, for the servers and the attempts to get out.
 P=python:3.13-alpine
-python_there() {
-  docker image inspect $P > /dev/null 2>&1 || docker pull -q $P > /dev/null
-  docker save --platform "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" -o "$D/p.tar" $P
-  kind load image-archive "$D/p.tar" --name "$C" > /dev/null 2>&1; rm "$D/p.tar"
+images_there() {
+  local i; for i in $P busybox:1.37; do
+    docker image inspect "$i" > /dev/null 2>&1 || docker pull -q "$i" > /dev/null
+    docker save --platform "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" -o "$D/i.tar" "$i"
+    kind load image-archive "$D/i.tar" --name "$C" > /dev/null 2>&1; rm "$D/i.tar"
+  done
 }
 # A stand-in for a model server, and a Service in front of it. With a Secret, it wants the key `token` in that.
 model_server() { # NAME [SECRET]

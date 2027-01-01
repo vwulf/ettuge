@@ -10,7 +10,7 @@ to() { echo "\"$1\":{\"cluster\":{\"service\":\"$2\",\"port\":$3}}"; }
 address() { k get service "$1" -o jsonpath='{.spec.clusterIP}'; }
 
 for a in ask-wiki ask-news; do $B remove $a > /dev/null 2>&1 || true; done
-python_there
+images_there
 k create namespace ele > /dev/null 2>&1 || true
 
 # Two servers of one kind, and a Service in front of each. Only one is `model`.
