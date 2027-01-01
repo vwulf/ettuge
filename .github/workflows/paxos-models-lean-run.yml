@@ -1,0 +1,32 @@
+name: paxos-models — a model trained on Lean proofs
+
+# The model of src/main/lean/holes/train, which practised on accepted Lean proofs, in the experiment of src/main/lean/paxos-models: told
+# the protocol, and the protocol with its Lean proofs; and the same model before that practice. Nothing is written to the volume.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["paxos/lean-try-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  adapters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: What the three rounds left on the volume
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.RUNPOD_S3_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RUNPOD_S3_SECRET }}
+        run: |
+          s3() { aws s3 --endpoint-url https://s3api-us-ks-2.runpod.io --region US-KS-2 "$@"; }
+          for r in first second third; do s3 ls --recursive "s3://dnifs3kzpz/holes-train/$r/" | grep adapter || true; done
