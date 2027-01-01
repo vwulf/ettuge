@@ -18,6 +18,9 @@ passage, with the right one handed over, and with what keyword search finds.
 | | 360M | 0% | 2% | 58% |
 | | 1.7B | 5% | 3% | 77% |
 
+The same experiment was later done again with no Python, in [Lean on Apple's MLX](../../lean/retrieval-test). The result is
+the same. One hint below did not hold: on the reworded questions, putting the best passage last does not help 135M.
+
 The smallest gain, 135M on the reworded questions, is 35 points, with a 95% interval of 22 to 48.
 Larger models gain more, not less.
 

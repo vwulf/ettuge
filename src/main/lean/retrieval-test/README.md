@@ -4,7 +4,29 @@
 Lean then. This is the same experiment with no Python in it: the questions, the keyword search, the prompts, the models, the
 scoring and the table. SmolLM2-Instruct runs on Apple's MLX, through [lmproof-mlx](../lmproof-mlx).
 
-The 360M and 1.7B results are added here when the runs are done.
+**The answer is the same: the right passage helps, at every size.** Share of questions answered, with the Python's number in brackets:
+
+| Questions | Model | No passage | Wrong passage | Right passage | First hit | First five | Best of five last |
+|---|---|---|---|---|---|---|---|
+| Wikipedia (199) | 135M | 4% (5) | 4% (4) | 52% (51) | 41% (40) | 31% (33) | 33% (34) |
+| | 360M | 6% (7) | 6% (6) | 62% (61) | 51% (51) | 49% (50) | 47% (46) |
+| | 1.7B | 11% (12) | 9% (9) | 77% (77) | 65% (65) | 67% | 63% |
+| ettuge's pages (60) | 135M | 3% (3) | 5% (5) | 60% (58) | 53% (55) | 28% (27) | 37% (38) |
+| | 360M | 7% (7) | 3% (2) | 72% (70) | 67% (67) | 55% (58) | 67% (65) |
+| | 1.7B | 7% (7) | 3% (5) | 87% (87) | 80% (80) | 85% (88) | 82% |
+| the same 60, reworded | 135M | 3% (3) | 0% (0) | 40% (38) | 13% (13) | 15% (7) | 15% (17) |
+| | 360M | 0% (0) | 2% (2) | 60% (58) | 22% (22) | 23% (25) | 22% (22) |
+| | 1.7B | 5% (5) | 3% (3) | 78% (77) | 32% (32) | 48% (50) | 38% |
+
+Both runs gave 6,180 of the answers. Of those, 80% are the same word for word and 128 (2%) are judged differently. The Python asked the
+1.7B model only half of the Wikipedia questions with five passages (66% there, and 65% here on the same 99), and never with the best
+one last. Two things are new:
+
+* Whether the best of the five should come last stays open. In the Python it seemed to help 135M on the reworded questions (7% to 17%).
+  Here it is 15% both ways, so that was chance. On ettuge's plain questions both small models still do better with it last (28% to 37%
+  and 55% to 67%), and 1.7B does 3 to 10 points worse on all three sets, but every one of those intervals reaches zero.
+* A Mac's GPU is enough. On GitHub's, 2,233 answers took 16 minutes for 135M and 23 for 360M, a million tokens read each time. 1.7B took
+  85 minutes in all.
 
 ## Is it the same experiment?
 

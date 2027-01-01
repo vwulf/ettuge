@@ -41,9 +41,10 @@ Where a meaning is special to this project, the entry says "here".
 
 **Language models**
 
-- **lmproof**: a language-model pipeline in Lean: tokenizer, model, training, fine-tuning and scoring. See the [paper](lmproof-paper.pdf). `lmproof-torch`, `lmproof-jax` and `lmproof-tile` run its models on three backends, `lmproof-mlx` runs mixtures of experts on MLX, and `lmproof-proofs` holds the proofs that need Mathlib.
+- **lmproof**: a language-model pipeline in Lean: tokenizer, model, training, fine-tuning and scoring. See the [paper](lmproof-paper.pdf). `lmproof-torch`, `lmproof-jax` and `lmproof-tile` run its models on three backends, `lmproof-mlx` runs mixtures of experts and SmolLM2 on MLX, and `lmproof-proofs` holds the proofs that need Mathlib.
 - **lmproof-kv**: serving, built around a [KV cache](#serving) on disk. See [Serving a Small Model from Lean](serving-from-lean).
 - **lmproof-search**: passage search for small models. See [Look It Up, or Say Nothing Fits](lookup-with-a-source).
+- **retrieval-test**: the experiment that asks whether the right passage helps a small model, all in Lean.
 - **lmproof-experts**: runs a [mixture of experts](#models) that is larger than memory, on a CPU or a Mac's GPU.
 - **servesim**: a simulator of a cluster that serves a language model, on Ele's virtual clock.
 

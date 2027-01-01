@@ -6,9 +6,6 @@ name: retrieval-test — ask the models
 on:
   # By hand only: it takes some hours of Macs.
   workflow_dispatch:
-  push:
-    branches: ["retrieval/lean-mlx"]
-    paths: [".github/workflows/retrieval-test-run.yml"]
 
 permissions:
   contents: read
