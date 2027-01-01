@@ -26,3 +26,7 @@ lean_lib RetrievalTest where
 lean_exe «retrieval-test» where
   root := `Main
   moreLinkArgs := shimLinkArgs
+
+/-- This package's claims, each with its test. The commands come from lmproof's `Ledger` library. -/
+@[default_target]
+lean_lib RetrievalTestLedger

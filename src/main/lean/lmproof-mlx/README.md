@@ -1,17 +1,24 @@
-# lmproof-mlx: 4-bit mixture-of-experts models on MLX
+# lmproof-mlx: lmproof's models on MLX
 
-Mixtral and OLMoE with weights of 4 or 8 bits, run by Apple's MLX through [mlxproof](../mlxproof). The files and the
-model are those of [lmproof-experts](../lmproof-experts), which reads them; what is new is the model as MLX's
-operations, `LMProofMlx.Model`, with every size in the types.
+Two kinds of models, run by Apple's MLX through [mlxproof](../mlxproof), with every size in the types:
+
+* `LMProofMlx.Model`: Mixtral and OLMoE with weights of 4 or 8 bits. The files and the model are those of
+  [lmproof-experts](../lmproof-experts), which reads them.
+* `LMProofMlx.Llama`: Llama with the weights as published, such as SmolLM2. The model is [lmproof](../lmproof)'s own.
+
+Attention, the text so far and the loop that writes are the same for both (`LMProofMlx.Net`).
 
 ```lean
-let ⟨c, M⟩ ← Model.open .gpu .f16 ".lake/olmoe-mlx4"
+let ⟨c, M⟩ ← openExperts .gpu .f16 ".lake/olmoe-mlx4"
+let ⟨b, N⟩ ← openLlama .gpu .bf16 "smollm2"
 let text ← M.generate [prompt] 100
 ```
 
 A token's whole pass, with the choice of its experts, is one graph. So the CPU does not wait for the GPU between
 layers, and it builds the next token's graph while the GPU computes this one's (`write`). The operations are
 those of `mlx_lm`, MLX's own Python package for language models.
+
+[retrieval-test](../retrieval-test) is an experiment that runs on the Llama half.
 
 **All experts have to be in memory.** Running a model with only some of them there is what
 [lmproof-experts](../lmproof-experts) is for, with kernels of our own, and with a proof that the text does not depend on the memory.
@@ -21,6 +28,9 @@ those of `mlx_lm`, MLX's own Python package for language models.
 `lmproof-mlx-check` runs small random Mixtrals and OLMoEs, with 4 and 8 bits, on the CPU and on a Mac's GPU. It compares the
 logits after every token, with the text fed whole, in pieces and token by token, with `lmproof-experts` in float64, whose loop is
 proved to be lmproof's model. In float32 the text they write has to be the same as well.
+
+It does the same with small random Llamas, against `LMProof.Decode` in float64. With `--smollm` it compares SmolLM2-135M with
+PyTorch in float64: on the CPU in float32 the logits are within 1.1e-5 (relative), and the 48 tokens it writes are the same.
 
 With `--olmoe` it compares MLX's published 4-bit OLMoE with PyTorch in float64, on 64 tokens:
 
