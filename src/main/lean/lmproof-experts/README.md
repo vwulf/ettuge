@@ -54,20 +54,26 @@ those of GPTQ or bitsandbytes are refused.
 ## On the Mac's GPU
 
 ```lean
-let gpu ← Gpu.Gpu.open M.config.base
+let plan : Plan := { window := 4, reach := 16 }        -- up to 16 layers at once
+let gpu ← Gpu.Gpu.open M.config 600                    -- with room for about 600 experts
 let D ← gpu.device M.config M.weights 2048             -- texts of up to 2,048 tokens
 let (S, reads) ← M.sourceFor plan.inflight (gpu.expert M.config)   -- read an expert, then put it in the GPU's memory
 let (text, pool) ← D.generateM M.config S 512 .lru plan [prompt] 48 {}
 ```
 
 A `Device` keeps a text's rows and KV cache to itself and has six steps: begin a text, take the next tokens, run
-a layer's attention and its router, run an expert, end the layer, give the logits. The loop around them is
-written once. It chooses the experts from what the router says, gets them from the pool or the drive, and hands
-them over. So the pool is memory of the GPU, which on a Mac is the same memory.
+a layer's attention and choose its experts, run an expert, end the layer, give the logits. The loop around them is
+written once. It gets the chosen experts from the pool or the drive, and hands them over. So the pool is memory of the GPU, which on a Mac is the same memory.
 
 The GPU computes in 32-bit floats and multiplies 4-bit (or 8-bit) weights as the file has them. It does not run weights that
-are not in groups: `--quantize` makes a copy that is. The two sides meet once in each layer, when the CPU
-reads the router's logits. A layer's experts then run side by side, eight at a time.
+are not in groups: `--quantize` makes a copy that is.
+
+**Many layers at once.** Asked layer by layer, the two sides meet in each one, when the CPU reads which experts were chosen,
+and the GPU stands idle. So a device has a seventh step, `sweep`, for a single token: here is a table of the experts that are in
+memory, run up to `n` layers. The GPU looks up what it chose and goes on by itself. At the first expert that is not there it
+raises a flag, and everything already sent after that does nothing. The CPU then fetches what is missing and finishes that
+layer step by step. The next sweep is short, and later ones are longer again. With all experts in
+memory a token needs one wait. A piece of a prompt goes layer by layer, since it needs nearly all experts anyway.
 
 Metal is reached from plain C that loads it at run time (`Ele.Metal`), so there is nothing to install but Lean, and the
 package builds on Linux too.
@@ -94,10 +100,13 @@ The same for a device (`LMProofExperts.DeviceExact`):
 
 * **No device can tell how much memory there is** (`Device.generateM_same`, `Device.generate_same`). Up to the pool that is left, the
   loop with a pool *is* the loop that has every expert: the device gets the same calls, with the same arguments, in
-  the same order. Nothing is assumed of the device, not that it is right and not even that it does
+  the same order. Asked layer by layer (`reach := 0`), nothing is assumed of the device, not that it is right and not even that it does
   the same twice. So a GPU's rounding cannot make the text depend on the memory.
+* **Nor with many layers at once, if `sweep` does what the steps would** (the same theorems, with `Device.Sweeps`): one after
+  another, up to the first layer that lacks an expert (`Device.steps`). For the CPU's arithmetic that is proved
+  (`cpu_sweeps`). For the GPU it is tested, down to the bit.
 * **On lmproof's own arithmetic the loop writes the model's text** (`cpu_generate`). So what a GPU has to get right
-  is only the six steps.
+  is only the steps.
 
 None of this depends on how the weights are stored, so it holds for 4 bits as well. About those
 (`LMProof.Quant`):
@@ -114,7 +123,7 @@ What this does to the text is not proved. It is measured below.
 Tested, not proved (`lmproof-experts-check`, in CI on small random models): that the files are such a
 source, also with other threads reading; that a prompt fed in pieces or token by token gives
 `Moe.logits`; that the C equals its definitions; that the groups are MLX's own, code for code. A file cut short is refused. On a Mac's GPU (`--gpu`, in CI on a Mac), that products are within 3e-7 of the
-CPU's and small models' logits within 3e-6 (relative), and that all pools give the same bits. The format has
+CPU's and small models' logits within 3e-6 (relative), and that all pools give the same bits, layer by layer or many at once. The format has
 no checksums, so a changed number would not be noticed.
 
 ## OLMoE-1B-7B
@@ -162,28 +171,37 @@ percent mean nothing.
 
 ### On the GPU
 
-MLX's 4-bit copy of OLMoE-1B-7B-0125 against PyTorch in float64, 64 tokens at once and token by token, with 256 experts in
-the pool: the same likeliest tokens, logits within 1e-6 (relative).
+MLX's 4-bit copy of OLMoE-1B-7B-0125 against PyTorch in float64, 64 tokens at once, token by token, and token by token with up to
+16 layers at once, with 256 experts in the pool: the same likeliest tokens, logits within 1e-6 (relative).
 
 A prompt of 128 tokens, then 100 more, `window := 4`. Dec 31 2026, on a MacBook Air with an M1 and 16 GB, with other
-programs running. Two runs each, within 3% of each other in tokens per second; the table has the first.
+programs running. Two runs each:
 
-| Pool | Experts already there | Tokens per second | GPU, per token | Waiting for experts, per token | Peak memory |
-|---|---|---|---|---|---|
-| 128 (0.5 GB) | 35% | 4.8 | 48 ms | 150 ms | 1.3 GB |
-| 256 (0.9 GB) | 57% | 6.4 | 48 ms | 96 ms | 1.6 GB |
-| 512 (1.8 GB) | 85% | 10.8 | 42 ms | 41 ms | 2.5 GB |
-| 768 (2.7 GB) | 97% | 14.1 | 41 ms | 12 ms | 3.4 GB |
-| 1,024 (3.6 GB) | 100% | 14.6 | 44 ms | 1 ms | 4.0 GB |
-| MLX, all in memory | | 60 | | | 4.2 GB |
+| Pool | Layers at once | Experts already there | Tokens per second | GPU, per token | Waiting for experts, per token | Peak memory |
+|---|---|---|---|---|---|---|
+| 128 (0.5 GB) | up to 16 | 35% | 4.8, 4.7 | 43 ms | 154 ms | 1.3 GB |
+| 256 (0.9 GB) | up to 16 | 57% | 6.3, 6.3 | 43 ms | 102 ms | 1.8 GB |
+| 512 (1.8 GB) | up to 16 | 85% | 11.2, 11.2 | 37 ms | 44 ms | 2.5 GB |
+| | 1 | 85% | 10.9, 11.0 | 38 ms | 44 ms | 2.5 GB |
+| 768 (2.7 GB) | up to 16 | 97% | 29.4, 29.0 | 19 ms | 10 ms | 3.4 GB |
+| 1,024 (3.6 GB) | up to 16 | 100% | 51.4, 48.2 | 15 ms | 1 ms | 4.3 GB |
+| | 1 | 100% | 18.7, 18.0 | 38 ms | 1 ms | 4.3 GB |
+| MLX, all in memory | | | 62.1, 59.1 | | | 4.2 GB |
 
-Every pool wrote the same text, and so did the CPU in float64.
+Every run wrote the same text, and so did the CPU in float64.
 
-* With all experts in memory MLX is four times as fast. Here the GPU works 44 ms on a token, and another 23 ms go by outside
-  of that and of the drive. MLX needs 17 ms in all. It sends the GPU a whole token at a time, while this waits for the router
-  in each of 16 layers; how much of the difference that explains has not been measured.
-* With half of the experts in memory it is a quarter slower than with all of them.
-* On GitHub's virtual Macs the same runs gave 3.5 to 13 tokens per second, and MLX 13 to 42.
+* With all experts in memory this has four fifths of MLX's speed. The first version, which waited in every layer, had a quarter (14.6).
+* What made it faster: one wait for each token instead of 17, and three small kernels that had used one SIMD group each (the
+  norm, choosing the experts, adding up what they give). They took a quarter of a layer and are now three to six times faster.
+  And from macOS 15 on, the experts' buffers stay within the GPU's reach between commands (a residency set), which took the
+  first ten tokens from 0.8 to 0.2 seconds.
+* What is left on the GPU is mostly memory. A token reads about 0.66 GB of weights. A kernel that only touches them, without
+  multiplying, was no faster than ours on GitHub's virtual Macs, and neither were six other ways to write the product.
+* About 4 ms of each token go by outside the GPU, 1.3 of them to write its commands. The CPU and the GPU take turns:
+  the next token is prepared only when the last one is known.
+* With half of the experts in memory sweeps gain 2 to 3%: nearly every token lacks an expert somewhere.
+* The prompt of 128 tokens took 2.9 to 3.7 seconds, 1.4 of them on the GPU, and the rest mostly to read all the experts. MLX took 0.7, with
+  the weights read before the clock started.
 
 ### What 4 bits cost
 
@@ -209,7 +227,7 @@ scripts/fetch-olmoe-mlx4.sh                         # MLX's copy, 3.9 GB, pinned
 lake exe lmproof-experts-check --olmoe-mlx4         # against test/olmoe-mlx4.safetensors
 # On a Mac:
 lake exe lmproof-experts-check --gpu-olmoe          # the same on the GPU
-lake exe lmproof-experts-check --gpu-run .lake/olmoe-mlx4 512 lru 4 0 128 100
+lake exe lmproof-experts-check --gpu-run .lake/olmoe-mlx4 512 lru 4 0 16 128 100
 python scripts/time-mlx.py .lake/olmoe-mlx4 128 100 # MLX, for comparison
 ```
 
@@ -217,8 +235,8 @@ python scripts/time-mlx.py .lake/olmoe-mlx4 128 100 # MLX, for comparison
 
 ## Not done
 
-* Running a layer without waiting for the GPU when all of its experts are in memory. The router's choice would have to be made on
-  the GPU, as MLX does.
+* Beginning a token on the GPU before the CPU has seen the last one.
+* Prompts as fast as MLX's: the GPU takes twice as long for one.
 * A model that is really larger than the machine.
 * Qwen's mixtures of experts, which mix two kinds of attention.
 * Reading a prompt in pieces large enough that each expert is read only once: `prefill` takes any
