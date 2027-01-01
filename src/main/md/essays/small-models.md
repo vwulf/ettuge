@@ -29,6 +29,6 @@ One habit runs through all three pieces. Each claim is sorted into *proved* or *
 
 ## Where this thread meets the others
 
-- [The Lean Stack](lean-stack) has the pieces this is built from, and [the Ledger](../FP/lean-ledger) lists what they prove, test and trust.
+- [The Lean Stack](lean-stack) has the pieces this is built from, and [the Ledger](../FP/lean-ledger) lists what they prove, test and trust. Its [glossary](../FP/lean-stack-glossary) explains the words used here, and its [history of experiments](../FP/lean-stack-experiments) has every run of this thread in order.
 - [No Magic](no-magic) explains why a proof checked by Lean can be trusted, which is what makes the judge of the `sorry` problems possible.
 - [Effects and LLM Systems](../FP/bucket-effects-llm) collects the wider reading on language models as programs.

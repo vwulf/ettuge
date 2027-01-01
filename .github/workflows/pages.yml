@@ -245,6 +245,7 @@ jobs:
           cp src/main/md/pl/tileproof-use-examples.md docs/FP/
           cp src/main/md/pl/transformer-torch-jax-triton.md docs/FP/
           cp src/main/md/pl/lean-stack-why.md docs/FP/
+          cp src/main/md/pl/lean-stack-glossary.md src/main/md/pl/lean-stack-experiments.md docs/FP/
           cp src/main/md/pl/lean-ledger.md docs/FP/
           cp src/main/md/pl/tileproof-paper.pdf docs/FP/
           cp src/main/md/pl/tileproof-proofs.pdf docs/FP/
@@ -1148,6 +1149,8 @@ jobs:
                   ('docs/FP/tileproof-use-examples.md',     'Use Case: GPU Kernels with tileproof', 7),
                   ('docs/FP/transformer-torch-jax-triton.md', 'One Block, Three Ways: torch, JAX, Triton', 8),
                   ('docs/FP/lean-ledger.md',              'The Ledger: Proved, Tested, Trusted', 9),
+                  ('docs/FP/lean-stack-glossary.md',      'Glossary: Terms, Names, Training Methods', 10),
+                  ('docs/FP/lean-stack-experiments.md',   'A History of Experiments', 11),
               ]),
               ('small-models.md', 'Small Models in Lean', 5, [], [
                   ('docs/FP/serving-from-lean.md',        'Serving a Small Model from Lean', 1),
