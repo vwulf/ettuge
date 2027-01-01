@@ -639,6 +639,33 @@ handlers try nine other addresses: another service, the pods behind both, the no
 name server. Then a script tries each of them in eight ways from a pod with the same rights, and from one with
 the whole network, to see that the attempts are good ones.
 
+**Being the service.** `Serve "model"` in a row makes a program the service `model`: it may answer HTTP calls on one port,
+and it still has no operation that calls anybody (`Ele.Serve`).
+
+```lean
+def hello : Pending [Async, Serve "model"] Unit := do
+  match ← Serve.next "model" with
+  | some call => discard <| Serve.reply "model" call.id { body := s!"you asked for {call.path}" }
+  | none => pure ()
+```
+
+- **The filter.** A new connection to the program's port comes in, and its answers leave. A packet that starts a connection
+  leaves only to a service that the row names, also from that port (`Gate.starts`, `Sealed.app_reaches`). So a model
+  server with `[Serve "model", Dataset "weights"]` in its row can tell what it is told to nobody but the one who asked.
+- **The address.** Deploying makes the Kubernetes Service that `ELE_PLACES` names, and `remove` takes it away. One that is there
+  already and belongs to something else is refused.
+- **Ready** means that the port is listened on. Until then the Service sends nobody there, and an update waits for it.
+- Lean's own `Std.Http.Server` reads the calls. A body over 1 MiB gets 413, and a call beyond 128 open ones gets 503.
+
+`EleAi.ChatServer` turns a model into such a service, in the format of OpenAI's chat completions, streams included, so that
+`LLM.via OpenAI.provider` and any other client of that format can ask it. The model is an effect too, `Talker`, with three operations:
+start a text, give its next token, drop it. Callers take turns, one token each. What it cannot do (tools, a
+temperature, several answers) it refuses rather than ignores.
+
+`EleCluster/check-serve.sh` runs one with a pretend model, `parrot`, shared by two programs. Then a script in a pod with the
+server's rights tries every way out, also from the port that it answers on, and others try to call it on another port. With a
+real model, SmolLM2 on MLX: [`lmproof-cluster`](../lmproof-cluster).
+
 **Datasets.** On the cluster a dataset is a folder of a persistent volume claim, which whoever
 runs the cluster has made. The pod shows the program those that its row names and no others, and asks for no
 volume but theirs (`Sealed.app_shows`, `app_claims`). All are read only: there is no way to
@@ -699,9 +726,9 @@ and all at once with their keeper, an update during which the keeper is killed t
 crashes, and a shell that tries to get its network back.
 
 **On a Mac.** A sealed program has to be built on Linux, so on a Mac `lake build` alone does not do. `EleCluster/check-on-mac.sh`
-needs only Docker: it builds Ele in a Linux container, makes a cluster next to it, runs the four checks from there,
+needs only Docker: it builds Ele in a Linux container, makes a cluster next to it, runs the five checks from there,
 and takes the cluster away again. Name one, such as `cluster`, to run only that; `--clean` removes the build that it keeps.
-All four pass on an M1 MacBook Air with Docker Desktop (Kubernetes 1.37, December 2026). The first try there did not: Docker's
+All but `serve`, which is newer and has not been tried there, pass on an M1 MacBook Air with Docker Desktop (Kubernetes 1.37, December 2026). The first try there did not: Docker's
 Linux lists a file, `bonding_masters`, among the network interfaces, and the step that cuts a pod's network failed on it,
 so no program without the network started.
 
@@ -710,8 +737,8 @@ so no program without the network started.
 - One loop per app. A StatefulSet sees to that inside the cluster, and `keep` refuses to run
   outside while there is one there; two run by hand could each stop a pod.
 - That the cluster does an action at once or never is assumed. So is that pods start, for settling.
-- "Serving" means running for five seconds. There is no check that a server answers, and no
-  address in front of the copies.
+- "Serving" means running for five seconds, and for a service, that its port has been listened on for so long. Whether it
+  answers well is not looked at.
 - Programs with `Files` are refused, and no settings are passed in. A dataset cannot be written to.
 - Datasets were tried on a folder of the cluster's own machine, not on a network drive such as NFS.
 - The files have to be readable by `nobody`, whom the program runs as.
@@ -1538,8 +1565,8 @@ that the four leaves were in flight at once.
 | Random | `nat_lt`: a seeded draw is below its bound |
 | Meter | `admits_spaced`: GCRA starts requests `n` apart at least `n · interval − tolerance` ms apart; `admitsFrom_lower`: none starts before the schedule allows |
 | Files | `normalize_safe`: a normalized path has only plain segments, so it stays under the root; `runMemory_write_read`: a read after a write that worked gives what was written; `step_write_outside`: a path that leaves the root is refused and nothing changes; `Place.beside_dir`, `Place.path_beside`: a temporary file is inside the root; `tmpLabel_inj`: no two share a name |
-| Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`, `uses_named`, `uses_reach`, `uses_secrets`: a program uses no more than its row says, down to the names of its datasets, services and secrets; `offline`, `no_files`, `no_data`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
-| Keep, Cluster | `never_below`, `never_above`, `settles`, `settled`, `settled_plan`; `keep_safe`, `keep_settles`: the same of the program, against every schedule of failures; `App.offline`, `App.no_rights`: a pod with no network in its row has it cut first, and cannot undo that; `App.shows_only`, `App.claims_only`, `Sealed.app_shows`, `Sealed.app_claims`: a pod shows the datasets its row names, and nothing else; `App.gated`, `Gate.leaves`, `Gate.enters`, `Sealed.app_reaches`: by its rules a packet leaves a pod exactly if it goes to a service that the row names; `Service.aim_there`: a request goes to the named service, whatever URL the program gives; `App.holds_only`, `Sealed.app_holds`: a pod asks for the secrets its row names, and no others; `Secret.wrong_none`: if the look at what is there finds nothing wrong, they are the ones asked for |
+| Perms, Sandbox, Sealed | `Pending.uses_le`, `uses_offline`, `uses_no_files`, `uses_named`, `uses_reach`, `uses_serves`, `uses_secrets`: a program uses no more than its row says, down to the names of its datasets, services and secrets; `offline`, `no_files`, `no_data`, `read_only`: nor is its container told to give more; `options_known`, `argv_split`, `fields_render`: nothing else gets into the options; `tryRun_refused`: a job that asks for too much is not run |
+| Keep, Cluster | `never_below`, `never_above`, `settles`, `settled`, `settled_plan`; `keep_safe`, `keep_settles`: the same of the program, against every schedule of failures; `App.offline`, `App.no_rights`: a pod with no network in its row has it cut first, and cannot undo that; `App.shows_only`, `App.claims_only`, `Sealed.app_shows`, `Sealed.app_claims`: a pod shows the datasets its row names, and nothing else; `App.gated`, `Gate.leaves`, `Gate.starts`, `Gate.enters`, `Sealed.app_reaches`, `Sealed.app_quiet`: by its rules a connection that a pod starts goes to a service that the row names, and only answers from the ports it serves on leave besides; `Sealed.app_serves`: it is no service that its row does not name; `Service.aim_there`: a request goes to the named service, whatever URL the program gives; `App.holds_only`, `Sealed.app_holds`: a pod asks for the secrets its row names, and no others; `Secret.wrong_none`: if the look at what is there finds nothing wrong, they are the ones asked for |
 | Dataset, Places | `wrong_none`, `wrong_none_all`: if the look at what is mounted finds nothing wrong, every dataset is there, and all that is there is read only and was asked for; `missing_none`: a program starts only if each name has a place |
 | RandomAccess | `slice_splice`, `runMemory_write_read`: a read after a write gives what was written; `slice_splice_apart`: a write leaves the rest as it was |
 | Cache | `find?_holds`, `insert_holds`: if what goes in is right for its key, so is what is found; `insert_size`: never more than `cap`; `insert_finds`: what was just put in is there; `evict_least`: the one least worth keeping goes; `run_get_hit`: a hit loads nothing |

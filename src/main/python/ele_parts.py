@@ -51,8 +51,8 @@ PARTS = {
         ('kubernetes', 'Kubernetes', 'Programs kept running on a cluster, by a loop that is proved never to stop one too many.',
          ['Keep', 'Cluster'], ['On a cluster'], ['Keep, Cluster']),
         ('services', 'Services, Data and Secrets', 'What a program on the cluster may reach, each by its name.',
-         ['Service', 'Gate', 'Dataset', 'Secret', 'Places'],
-         ['On a cluster > One service', 'On a cluster > Datasets', 'On a cluster > Secrets', '=On a cluster > Limits'],
+         ['Service', 'Serve', 'Gate', 'Dataset', 'Secret', 'Places'],
+         ['On a cluster > One service', 'On a cluster > Being the service', 'On a cluster > Datasets', 'On a cluster > Secrets', '=On a cluster > Limits'],
          ['Keep, Cluster', 'Dataset, Places']),
     ],
     'Inside a program': [

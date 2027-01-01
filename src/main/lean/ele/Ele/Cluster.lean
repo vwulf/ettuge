@@ -69,6 +69,17 @@ with the ways of its services and no others.
   A kernel that does not take them stops the pod.
 - A Service stands for whatever pods it selects. Two of them may lead to the same one.
 
+## Being a service
+
+An app with `Serve` in its row is a Kubernetes Service itself. Deploying it makes that Service, in front of the
+app's pods, and the places file says what it is called, in the same line that tells its callers.
+
+- The pod's filter lets calls in to the app's own ports and answers out. An answer never starts a
+  connection, so the app can call nobody, not even from the port that it answers on (`Ele.Gate.starts`).
+- A pod counts as ready once its port is listened on. Until then the Service sends it nobody, and an update
+  does not stop the pod before it.
+- Anybody who can reach the cluster's network can call it. What holds its callers to it does not hold others off.
+
 ## Secrets
 
 A `Secret` in the row is one text in a Kubernetes Secret that the cluster has already. The pod
@@ -105,6 +116,20 @@ structure Reached where
 
 def Reached.way (r : Reached) : Gate.Way := { address := r.address, port := r.port }
 
+/-- A service that an app is. -/
+structure Answered where
+  name    : String
+  /-- The Kubernetes Service, and the port at which it is called. -/
+  service : String
+  port    : Nat
+  /-- The port in the pod. -/
+  inner   : Nat
+  deriving Repr, BEq, ToJson, FromJson
+
+/-- Each gets a port of its own in the pod. -/
+def answered (l : List Served) : List Answered :=
+  l.zipIdx.map fun (s, i) => { name := s.name, service := s.service, port := s.port, inner := 8080 + i }
+
 /-- A sealed program that should be running. -/
 structure App where
   name     : String
@@ -118,6 +143,8 @@ structure App where
   reach    : List Reached := []
   /-- The secrets of its row, and where they are. -/
   secrets  : List Held := []
+  /-- The services that its row says it is. -/
+  serves   : List Answered := []
   replicas : Nat := 1
   surge    : Nat := 1
   /-- For how many seconds a pod has to have been up before it counts as
@@ -137,7 +164,8 @@ part of it, so a change of that starts nothing anew. -/
 def App.rev (a : App) : String :=
   hex (fnv (Json.arr (#[.str a.image, toJson a.args, .bool a.net] ++ (if a.data.isEmpty then #[] else #[toJson a.data]) ++
     if a.reach.isEmpty then #[] else #[.str "reach", toJson a.reach] ++
-    if a.secrets.isEmpty then #[] else #[.str "secrets", toJson a.secrets])).compress)
+    (if a.secrets.isEmpty then #[] else #[.str "secrets", toJson a.secrets]) ++
+    if a.serves.isEmpty then #[] else #[.str "serves", toJson a.serves])).compress)
 
 def App.want (a : App) : Want := { rev := a.rev, replicas := a.replicas, surge := a.surge }
 
@@ -163,6 +191,8 @@ structure Container where
   data     : List Shared := []
   /-- The secrets it is given. -/
   secrets  : List Held := []
+  /-- The ports that it answers on. It is ready when the first one is listened on. -/
+  ports    : List Nat := []
   deriving Repr, BEq
 
 /-- Set inside, as when `Ele.Sealed` starts a container itself. -/
@@ -173,6 +203,8 @@ def foldersVar : String := "ELE_FOLDERS"
 
 def foldersJson (data : List Shared) : String := Service.pairsJson (data.map fun d => (d.name, d.folder))
 def servicesJson (reach : List Reached) : String := Service.pairsJson (reach.map fun r => (r.name, s!"{r.address}:{r.port}"))
+
+def servesJson (serves : List Answered) : String := Service.pairsJson (serves.map fun s => (s.name, toString s.inner))
 
 /-- The image that `cut` runs from. -/
 def cutImage : String := "busybox:1.37"
@@ -196,11 +228,11 @@ def cut : Container where
 /-- The image that `gate` runs from: `nft` and nothing else (`Site.gateImage`). -/
 def gateImage : String := "ele-gate:1"
 
-/-- Gives its pod the filter that leaves only these ways open. As `cut`, it may change the network and nothing else. -/
-def gate (ways : List Gate.Way) : Container where
+/-- Gives its pod the filter that leaves only these ways open, and these ports to be called. As `cut`, it may change the network and nothing else. -/
+def gate (ways : List Gate.Way) (ports : List Nat) : Container where
   name := "gate"
   image := gateImage
-  args := [Gate.text ways]
+  args := [Gate.text ways ports]
   user := 0
   rights := ["NET_ADMIN"]
   memoryMb := 32
@@ -212,17 +244,23 @@ structure Spec where
   main  : Container
 
 def App.spec (a : App) : Spec where
-  first := if a.net then [] else if a.reach.isEmpty then [cut] else [gate (a.reach.map Reached.way)]
-  main := { name := "main", image := a.image, args := a.args, data := a.data, secrets := a.secrets
+  first := if a.net then [] else if a.reach.isEmpty && a.serves.isEmpty then [cut] else
+    [gate (a.reach.map Reached.way) (a.serves.map (·.inner))]
+  main := { name := "main", image := a.image, args := a.args, data := a.data, secrets := a.secrets, ports := a.serves.map (·.inner)
             env := (insideVar, "1") :: ((if a.data.isEmpty then [] else [(foldersVar, foldersJson a.data)]) ++
-              if a.reach.isEmpty then [] else [(Service.envVar, servicesJson a.reach)]) }
+              (if a.reach.isEmpty then [] else [(Service.envVar, servicesJson a.reach)]) ++
+              if a.serves.isEmpty then [] else [(Serve.envVar, servesJson a.serves)]) }
 
 /-- **Without the network or a service in the row, the pod's network is cut** before the program starts. -/
-theorem App.offline (a : App) (h : a.net = false) (h' : a.reach = []) : a.spec.first = [cut] := by simp [App.spec, h, h']
+theorem App.offline (a : App) (h : a.net = false) (h' : a.reach = []) (h'' : a.serves = []) : a.spec.first = [cut] := by
+  simp [App.spec, h, h', h'']
 
-/-- **With services and without the network, it has a filter** with the ways to those services. -/
-theorem App.gated (a : App) (h : a.net = false) (h' : a.reach ≠ []) :
-    a.spec.first = [gate (a.reach.map Reached.way)] := by simp [App.spec, h, h']
+/-- **With services and without the network, it has a filter** with the ways to those services,
+and the ports of those that it is itself. -/
+theorem App.gated (a : App) (h : a.net = false) (h' : a.reach ≠ [] ∨ a.serves ≠ []) :
+    a.spec.first = [gate (a.reach.map Reached.way) (a.serves.map (·.inner))] := by
+  have : ¬(a.reach = [] ∧ a.serves = []) := fun ⟨x, y⟩ => h'.elim (· x) (· y)
+  simp [App.spec, h, this]
 
 /-- **The program is an ordinary user with no rights**, so it cannot undo that. -/
 theorem App.no_rights (a : App) : a.spec.main.rights = [] ∧ a.spec.main.user = 65534 := ⟨rfl, rfl⟩
@@ -301,12 +339,19 @@ def Mount.json (m : Mount) : Json := Json.mkObj <|
    ("readOnly", .bool true), ("recursiveReadOnly", .str "Enabled")]
   ++ if m.folder.isEmpty then [] else [("subPath", .str m.folder)]
 
+/-- How many processors' time a container may use. -/
+def cpus : Nat := 2
+
+/-- Libraries of linear algebra start a thread for every processor of the machine, not for those that they may use, and then
+wait for each other. This tells them. -/
+def threads : String × String := ("OMP_NUM_THREADS", toString cpus)
+
 def Container.json (c : Container) : Json := Json.mkObj <|
   [("name", .str c.name), ("image", .str c.image),
    -- The images are put there beforehand. The cluster fetches none.
    ("imagePullPolicy", .str "Never"),
    ("args", toJson c.args),
-   ("env", .arr (c.env.map fun (k, v) => Json.mkObj [("name", .str k), ("value", .str v)]).toArray),
+   ("env", .arr ((threads :: c.env).map fun (k, v) => Json.mkObj [("name", .str k), ("value", .str v)]).toArray),
    ("securityContext", Json.mkObj [
      ("runAsUser", toJson c.user), ("runAsGroup", toJson c.user), ("runAsNonRoot", .bool (c.user != 0)),
      ("privileged", .bool false),
@@ -316,10 +361,11 @@ def Container.json (c : Container) : Json := Json.mkObj <|
      ("seccompProfile", Json.mkObj [("type", .str "RuntimeDefault")])]),
    ("resources", Json.mkObj [
      ("requests", Json.mkObj [("cpu", .str "10m"), ("memory", .str "16Mi")]),
-     ("limits", Json.mkObj [("cpu", .str "2"), ("memory", .str s!"{c.memoryMb}Mi")])]),
+     ("limits", Json.mkObj [("cpu", toJson (toString cpus)), ("memory", .str s!"{c.memoryMb}Mi")])]),
    ("volumeMounts", .arr (Json.mkObj [("name", .str "tmp"), ("mountPath", .str "/tmp")] :: (c.mounts.map Mount.json ++
      if c.secrets.isEmpty then [] else [Json.mkObj [("name", .str secretsVolume), ("mountPath", .str Secret.root), ("readOnly", .bool true)]])).toArray)]
-  ++ if c.command.isEmpty then [] else [("command", toJson c.command)]
+  ++ (if c.command.isEmpty then [] else [("command", toJson c.command)])
+  ++ c.ports.head?.toList.map fun p => ("readinessProbe", Json.mkObj [("tcpSocket", Json.mkObj [("port", toJson p)]), ("periodSeconds", toJson 1)])
 
 /-- The rest of a pod. Only the keeper has an `account`, with which to speak to
 the cluster. -/
@@ -353,6 +399,13 @@ def App.pod (a : App) : Json :=
 /-- The app itself, as the cluster keeps it. -/
 def App.record (a : App) : Json :=
   object "v1" "ConfigMap" ("name", a.name) [(appLabel, a.name)] [("data", Json.mkObj [("app", .str (toJson a).compress)])]
+
+/-- The Services in front of it. One that is called at several ports is one Service. -/
+def App.services (a : App) : List Json := (a.serves.map (·.service)).eraseDups.map fun service =>
+  object "v1" "Service" ("name", service) [(appLabel, a.name)] [("spec", Json.mkObj [
+    ("selector", Json.mkObj [(appLabel, .str a.name)]),
+    ("ports", .arr ((a.serves.filter (·.service == service)).map fun s => Json.mkObj [
+      ("name", .str s!"p{s.port}"), ("port", toJson s.port), ("targetPort", toJson s.inner)]).toArray)])]
 
 /-! ## Reading the cluster -/
 
@@ -570,6 +623,17 @@ def Site.lookFor (s : Site) (secrets : List Held) : IO Unit := do
     | .ok keys => unless (keys.splitOn "\n").contains h.key do not s!"has no key {h.key}, or nothing under it"
     | .error e => not e
 
+/-- Put the Services of an app there. One of that name that is not its own is left alone, and stops this: its callers
+would be sent to this app. -/
+def Site.front (s : Site) (app : App) : IO Unit := do
+  for service in (app.serves.map (·.service)).eraseDups do
+    let there ← orThrow (← s.call ["get", "service", service, "--ignore-not-found", "-o", "json"])
+    unless there.trimAscii.isEmpty do
+      let j ← orThrow (Json.parse there)
+      unless str? j ["metadata", "labels", appLabel] == some app.name do
+        throw <| IO.userError s!"the service {service}, in the namespace {s.namespace_}, is there already and is not {app.name}'s"
+  for j in app.services do discard <| orThrow (← s.apply j)
+
 def Site.prepare (s : Site) : IO Unit := do
   discard <| orThrow (← s.apply (object "v1" "Namespace" ("name", s.namespace_) [] []))
 
@@ -590,6 +654,7 @@ def Site.deploy (s : Site) (app : App) : IO Unit := do
     if let .error e ← s.call ["get", "persistentvolumeclaim", c] then
       throw <| IO.userError s!"the claim {c}, in the namespace {s.namespace_}: {e}"
   s.lookFor app.secrets
+  s.front app
   discard <| orThrow (← s.apply app.record)
 
 def keeperName (name : String) : String := "keep-" ++ name
@@ -623,6 +688,6 @@ def Site.remove (s : Site) (name : String) : IO Unit := do
   unless nameOk name do throw <| IO.userError s!"not a name for an app: {repr name}"
   discard <| orThrow (← s.call ["delete", "statefulsets,pods", "-l", s!"ele.keeper={name}", "--wait=true", "--timeout=30s"])
   discard <| orThrow (← s.call ["delete", "rolebindings,roles,serviceaccounts", "-l", s!"ele.keeper={name}"])
-  discard <| orThrow (← s.call ["delete", "configmaps,pods", "-l", s!"{appLabel}={name}", "--wait=false"])
+  discard <| orThrow (← s.call ["delete", "configmaps,pods,services", "-l", s!"{appLabel}={name}", "--wait=false"])
 
 end Ele.Cluster

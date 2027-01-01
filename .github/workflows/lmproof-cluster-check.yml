@@ -1,0 +1,95 @@
+name: lmproof-cluster — two programs share a small model on Kubernetes
+
+# Builds src/main/lean/lmproof-cluster (its #guard checks run as it compiles), then runs it on a local cluster: SmolLM2-135M
+# served from Lean, and two programs that each read a collection of their own and ask it.
+
+on:
+  push:
+    branches: ["master"]
+    paths: &paths
+      - "src/main/lean/lmproof-cluster/**"
+      - "src/main/lean/retrieval-test/**"
+      - "src/main/lean/lmproof-search/**"
+      - "src/main/lean/lmproof-mlx/**"
+      - "src/main/lean/lmproof-experts/LMProofExperts/**"
+      - "src/main/lean/lmproof-experts/c/**"
+      - "src/main/lean/mlxproof/**"
+      - "src/main/lean/lmproof-kv/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/ele/Ele/**"
+      - "src/main/lean/ele/EleAi/**"
+      - "src/main/lean/ele/EleCluster/**"
+      - "src/main/lean/ele/c/**"
+      - "src/main/lean/ledger/**"
+      - ".github/workflows/lmproof-cluster-check.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean/lmproof-cluster
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/lmproof-cluster
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - uses: actions/cache@v6
+        with:
+          path: src/main/lean/mlxproof/.lake/shim
+          key: mlxproof-shim-v1-ubuntu-latest-${{ hashFiles('src/main/lean/mlxproof/ffi/**', 'src/main/lean/mlxproof/scripts/**', 'src/main/lean/mlxproof/lean-toolchain') }}
+
+      - name: Fetch MLX and OpenBLAS, and build the shim
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libopenblas0-pthread > /dev/null
+          ../mlxproof/scripts/build-shim.sh
+
+      - name: Build (#guard checks)
+        run: |
+          lake build
+          cd ../ele && lake build ele-cluster
+
+      # The build above checked the claims in LMProofClusterLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean LMProofClusterLedger > ../ledger/exported/LMProofClusterLedger.json
+          git diff --exit-code ../ledger/exported/LMProofClusterLedger.json
+
+      - uses: actions/cache@v6
+        with:
+          path: src/main/lean/retrieval-test/.lake/retrieval/135M
+          key: smollm2-135m-${{ hashFiles('src/main/lean/retrieval-test/scripts/fetch.sh') }}
+
+      - name: The model, and the questions of the retrieval test
+        working-directory: src/main/lean/retrieval-test
+        run: |
+          scripts/fetch.sh 135M
+          scripts/fetch.sh questions
+          lake build retrieval-test
+          .lake/build/bin/retrieval-test items .lake/retrieval/squad.json ../../python/retrieval-test/questions.txt .lake/retrieval/pages .lake/retrieval/items.json
+
+      - name: Two programs and a small model on a cluster
+        # What each can see and whom it can call, what they answer, and the same again while the model is taken away.
+        run: |
+          kind create cluster --name ele --wait 120s
+          PAGES=$PWD/../retrieval-test/.lake/retrieval/pages timeout 900 ./check.sh

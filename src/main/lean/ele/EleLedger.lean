@@ -151,8 +151,11 @@ claim "Once failures stop it settles: what runs is what is wanted, and it does n
     Ele.Keep.settles Ele.Keep.settled Ele.Keep.settled_plan Ele.Keep.keep_settles
 claim "On a cluster too, a program with neither the network nor a service in its row has its pod's network cut before it starts" proved
     Ele.Cluster.App.offline Ele.Cluster.App.no_rights Ele.Sealed.app_offline
-claim "By the rules its pod is given, what a program without the network sends goes to a service that its row names, and nowhere else" proved
-    Ele.Sealed.app_reaches Ele.Gate.leaves Ele.Gate.enters Ele.Cluster.App.gated Ele.Pending.uses_reach
+claim "By the rules its pod is given, every connection that a program without the network starts goes to a service that its row names, and nothing else leaves but answers from the ports it serves on" proved
+    Ele.Sealed.app_reaches Ele.Sealed.app_quiet Ele.Gate.leaves Ele.Gate.starts Ele.Gate.enters Ele.Cluster.App.gated Ele.Pending.uses_reach
+claim "A program is no service that its row does not name" proved Ele.Sealed.app_serves Ele.Pending.uses_serves
+claim "On a real cluster an Ele program is a service that two others share, can be called on its port only, and can call nobody, also from that port" tested
+    step "ele-check.yml" "An Ele program as a service on a cluster"
 claim "Those rules mean to nft and to the kernel what they mean in the proof" trusted "the tests try nine addresses in eight ways"
 claim "On a real cluster two programs with different datasets share a model server, and neither they nor a program made to get out reach anything else" tested
     step "ele-check.yml" "Services on a cluster"
@@ -174,7 +177,7 @@ claim "Datasets on a network drive such as NFS" open "the checks use a folder of
 claim "On a real cluster, killed programs come back, an update keeps the promised number serving, and a pod without the network reaches nothing" tested
     step "ele-check.yml" "Programs kept running on a cluster"
 claim "Kubernetes does an action at once or never, and there is one loop per app" trusted "a request that arrives late, after the loop gave up on it, is not in the model"
-claim "A copy that serves also answers requests" open "a copy counts as serving once it has run for five seconds"
+claim "A copy that serves also answers requests" open "a service counts as serving once its port has been listened on for five seconds, any other program once it has run so long"
 
 area "EleAi"
 

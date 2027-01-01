@@ -44,7 +44,8 @@ structure Request where
   headers : List (String × String) := []
   body    : String := ""
   /-- Give up on the whole request after this many milliseconds (`curl
-  --max-time`); a timeout is a transport error. -/
+  --max-time`); a timeout is a transport error. Without it too, the server has
+  only ten seconds to accept the connection. -/
   timeoutMs : Option Nat := none
 
 structure Response where
@@ -413,7 +414,7 @@ def cli : Transport := fun req => do
     -- `-N` passes the body on as it arrives. Proxy CONNECT answers are left out.
     let child ← IO.Process.spawn {
       cmd := "curl",
-      args := #["-sS", "-N", "--suppress-connect-headers", "-X", req.method, req.url,
+      args := #["-sS", "-N", "--connect-timeout", "10", "--suppress-connect-headers", "-X", req.method, req.url,
                 "-H", s!"@{headerFile}", "-D", "-", "-o", "-"] ++
               (if req.body.isEmpty then #[] else #["--data-binary", "@-"]) ++
               (match req.timeoutMs with
