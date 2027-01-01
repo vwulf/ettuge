@@ -2,7 +2,7 @@
 
 *Dec 29, 2026 · Vishwas*
 
-> The paper is [Look It Up, or Say That Nothing Fits](lookup-paper.pdf) (PDF, draft), with the theorems, all the tables and what did not help. The code is in [`lmproof-search`](https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/lmproof-search), Ele's [`Nearest`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/Ele/Nearest.lean), and EleAi's [`Lookup`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/EleAi/Lookup.lean). The lookup and the exact search are also sections of the [EleAi](eleai-paper.pdf) and [Ele](ele-paper.pdf) papers (PDFs, draft). The numbers are those of these commits. The rule for when nothing fits was updated on Dec 30, when a second reader was added, and section 5, among a million passages, was added the same day.
+> The paper is [Look It Up, or Say That Nothing Fits](lookup-paper.pdf) (PDF, draft), with the theorems, all the tables and what did not help. The code is in [`lmproof-search`](https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/lmproof-search), Ele's [`Nearest`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/Ele/Nearest.lean), and EleAi's [`Lookup`](https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/lean/ele/EleAi/Lookup.lean). The lookup and the exact search are also sections of the [EleAi](eleai-paper.pdf) and [Ele](ele-paper.pdf) papers (PDFs, draft). The numbers are those of these commits. The rule for when nothing fits was updated on Dec 30, when a second reader was added, and section 5, among a million passages, was added the same day. On Jan 1, 2027, section 1 got the numbers of a second run, entirely in Lean.
 
 ## Summary {#summary}
 
@@ -20,18 +20,27 @@ A small model knows few facts, but it can read. Hand it the right passage and it
 
 ## 1. Does the right passage help? {#s1}
 
-The [test](https://github.com/vwulf/ettuge/tree/2f4e2f3bbef9d86640b537bd080e723c6379fca9/src/main/python/retrieval-test) asks SmolLM2-Instruct 319 questions: 199 from Wikipedia, 60 about pages of this site, which are newer than the models, and the same 60 in other words. The share answered:
+The [test](https://github.com/vwulf/ettuge/tree/2f4e2f3bbef9d86640b537bd080e723c6379fca9/src/main/python/retrieval-test) asks SmolLM2-Instruct 319 questions: 199 from Wikipedia, 60 about pages of this site, which are newer than the models, and the same 60 in other words. It was first written in Python, with PyTorch. Then it was [written again in Lean](https://github.com/vwulf/ettuge/tree/9cbe7f7a939aa82864e3b76ce22553e750ec6b81/src/main/lean/retrieval-test), with no Python in it, and the models run on a Mac's GPU [through Apple's MLX](https://github.com/vwulf/ettuge/tree/9cbe7f7a939aa82864e3b76ce22553e750ec6b81/src/main/lean/lmproof-mlx). The share answered in Lean, with Python's in brackets:
 
 | Questions | Model | No passage | Wrong passage | Right passage |
 | --- | --- | --- | --- | --- |
-| Wikipedia | 135M | 5% | 4% | 51% |
-| | 1.7B | 12% | 9% | 77% |
-| this site | 135M | 3% | 5% | 58% |
-| | 1.7B | 7% | 5% | 87% |
-| this site, reworded | 135M | 3% | 0% | 38% |
-| | 1.7B | 5% | 3% | 77% |
+| Wikipedia | 135M | 4% (5) | 4% (4) | **52%** (51) |
+| | 360M | 6% (7) | 6% (6) | **62%** (61) |
+| | 1.7B | 11% (12) | 9% (9) | **77%** (77) |
+| this site | 135M | 3% (3) | 5% (5) | **60%** (58) |
+| | 360M | 7% (7) | 3% (2) | **72%** (70) |
+| | 1.7B | 7% (7) | 3% (5) | **87%** (87) |
+| this site, reworded | 135M | 3% (3) | 0% (0) | **40%** (38) |
+| | 360M | 0% (0) | 2% (2) | **60%** (58) |
+| | 1.7B | 5% (5) | 3% (3) | **78%** (77) |
 
-One caution: simply taking the sentence that shares the most words with the question already holds the answer for 81%, 82% and 47% of the three sets. Only the 1.7B model is clearly better than that, and only on the reworded questions. That is where a model earns its place.
+One caution: simply taking the sentence that shares the most words with the question already holds the answer for 81%, 82% and 47% of the three sets. Only the 1.7B model is well ahead of that, and only on the reworded questions. That is where a model earns its place.
+
+**The second run gives the same answer.** Lean picks the same 319 questions and the same passages. Both runs gave 6,180 of the answers, including those from passages that a keyword search had found. Of those, 80% are the same word for word and 2% are judged differently. Both used the models' own 16-bit numbers, where the last digits depend on the order of the sums. In 32-bit floats the 135M model in Lean gives PyTorch's answer word for word for 637 of 638 prompts.
+
+One hint from Python did not hold. Putting the best of five passages last seemed to help the 135M model on the reworded questions, 17% against 7%. In Lean it is 15% both ways, so that was chance.
+
+In the sections below, the language model's answers are still those from PyTorch.
 
 ## 2. Finding it {#s2}
 
@@ -130,6 +139,7 @@ A store of a thousand passages is easy to search. So the same questions were ask
 | The search returns the best passages by its score | proved |
 | A quotation stands in a passage that was found | proved, and required to build a citation |
 | How often the model is asked | proved |
+| SmolLM2 in Lean answers as it does in PyTorch | tested in 32-bit floats, section 1 |
 | The right passage is found; the answer is right | measured, sections 2, 4 and 5 |
 | Rounding the encoder's numbers to 16 bits | measured: the first five changed for 1 question of 120 |
 
