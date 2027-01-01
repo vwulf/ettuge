@@ -374,12 +374,42 @@ the 752 examples of the earlier rounds. Then the 521 held-out problems again, wi
 - **Its reach may have shrunk.** With found theorems it solves 13 fewer in eight tries, and with both views together 118
   and not 128 (p = 0.05). Of the 19 lost, 10 had been solved by only one try in eight. Meanwhile, more problems are solved by all eight tries:
   40 and 43, from 34 and 35. So the model repeats itself more, and finds less by luck.
-- **What this does not tell.** Nobody asked whether it got better at Mathlib itself: that needs problems from the Mathlib
-  modules kept out. The earlier examples were learnt from a second time, which may be part of why it repeats itself.
+- Whether it got better at Mathlib itself is the next test. The earlier examples were learnt from a second time, which may be part of why it repeats itself.
   It is one run with one seed.
 
 It cost about $5.55 for 2 h 32 min: 29 min for 20,336 answers, 16 min waiting for the judge, 88 min of training and 15 min for
 the last answers. The verdicts are in [`data/trained-3.jsonl.gz`](data).
+
+**A test on Mathlib itself**, run on December 31, 2026. [`data/mathlib-test.jsonl.gz`](data) holds 1,000 problems, one a theorem,
+from 162 of the Mathlib modules kept out of practice: 768 whole proofs, 58 nested blocks and 174 last steps, checked and graded
+like the others. None asks what a practice problem asks. `choose.py --test` made it, and this asks three models, without training:
+
+```sh
+RUN=mathlib-test SCORED_TRIES=8 TEST_ONLY="base first/own+second/own first/own+second/own+third/own" pod.sh
+# and for the judge: -f practice=mathlib-test -f batches="test-base test-second-own test-third-own"
+```
+
+Each saw the file alone, and had eight tries with the same seeds:
+
+| Model | Solved, of 1,000, in 8 tries | Gained | Lost | p | A try, on average | p, for the average |
+|---|---|---|---|---|---|---|
+| untrained | 334 | | | | 146.2 | |
+| second round, practised on our code only | **374** | 98 | 58 | 0.002 | **235.2** | under 0.001 |
+| third round, practised on Mathlib too | **393** | 47 | 28 | 0.04 | **257.9** | under 0.001 |
+
+Each row is compared with the one above it.
+
+- **The third round did teach it Mathlib.** An average try solves 10% more, on modules it never practised on. The same holds when whole
+  modules are compared and not single problems. On our own code that round changed nothing we could measure.
+- **Practice on our code had already helped more on Mathlib**: 61% more a try, though no Mathlib had been shown. So the first two rounds
+  taught something general about writing Lean proofs, and not just our packages.
+- **Again surer more than broader.** Problems solved by all eight tries went from 34 to 115 to 143, while those solved by any try grew by 12% and 5%.
+  Answers that do not parse fell from 828 of 8,000 to 552 to 463.
+- Nearly all of the gain is in whole proofs. Nested blocks stayed at 3 of 58.
+- Mathlib is public, and the model may have read these proofs before any training. That lifts all three rows, so the
+  differences say more than the scores.
+
+It cost about $1.80 for 48 minutes. The verdicts are in [`data/mathlib-tested.jsonl.gz`](data).
 
 The random tries of the second and third run mostly shared their seeds, because vLLM counts up from the seed it is given. Comparisons
 inside a run are fair, as both models get the same seeds, but the second round's model scoring alike in both runs is not

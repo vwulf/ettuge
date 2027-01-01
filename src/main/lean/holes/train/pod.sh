@@ -18,6 +18,9 @@ FROM=${FROM:-}               # Where to go on from: RUN/ARM of the earlier round
 PER_THEOREM=${PER_THEOREM:-3}
 PRACTICE=${PRACTICE:-own}    # own: problems from our packages. mathlib: from Mathlib, which `holes find` does not cover.
 MOST=${MOST:-3000}           # practice problems at most
+# TEST_ONLY trains nothing: each model answers the held-out Mathlib problems, and the pod ends. A model is
+# "base" or its rounds joined by +, such as TEST_ONLY="base first/own+second/own".
+TEST_ONLY=${TEST_ONLY:-}
 MODEL=${MODEL:-Qwen/Qwen3.5-4B-Base}
 REV=${REV:-1001bb4d826a52d1f399e183466143f4da7b741b}
 CUT_AT=db271cb1737c2ae448dd3aabefa4f4fed9201bc3
@@ -79,7 +82,7 @@ setup() {
     git -C "$repo" worktree add -q --detach "$FAST/cut" $CUT_AT
   }
   # The text of Mathlib's files is enough here: nothing is built on this machine.
-  [ "$PRACTICE" != mathlib ] || {
+  [ "$PRACTICE" != mathlib ] && [ -z "$TEST_ONLY" ] || {
     git init -q "$FAST/cut/src/main/lean/mathlib"
     git -C "$FAST/cut/src/main/lean/mathlib" fetch -q --depth 1 https://github.com/leanprover-community/mathlib4 $MATHLIB_AT
     git -C "$FAST/cut/src/main/lean/mathlib" checkout -q FETCH_HEAD
@@ -90,10 +93,29 @@ setup() {
 step setup "$FAST/ready" setup
 export PATH=$FAST/venv/bin:$PATH TRITON_CACHE_AUTOTUNING=1
 
+adapter() { echo "/workspace/holes-train/${1%/*}/${1#*/}.adapter"; }
+
+if [ -n "$TEST_ONLY" ]; then
+  for m in $TEST_ONLY; do
+    name=${m##*+}; name=${name/\//-}; model=$FAST/base file=$OUT/outbox/test-$name.jsonl.gz
+    [ -e "$file" ] && continue
+    if [ "$m" != base ]; then
+      model=$FAST/$name adapters=()
+      for f in ${m//+/ }; do adapters+=("$(adapter "$f")"); done
+      step "merge-$name" "$model/config.json" python "$here/merge.py" --model "$FAST/base" --out "$model" "${adapters[@]}"
+    fi
+    # The same --round for all, so that they get the same seeds.
+    step "test-$name" "$file" python "$here/ask.py" --model "$model" --name "$name" --problems "$here/../data/mathlib-test.jsonl.gz" \
+      --found "$here/../data/found.jsonl.gz" --root "$FAST/cut/src/main/lean" --batch "scored:file:$SCORED_TRIES" --out "$file"
+    [ "$m" = base ] || rm -r "$model"
+  done
+  echo "all done"; exit 0
+fi
+
 # A later round starts from the model of the earlier ones, made again from their adapters.
 start=$FAST/base name=base round=0 earlier=() adapters=()
 for f in $FROM; do
-  adapters+=("/workspace/holes-train/${f%/*}/${f#*/}.adapter")
+  adapters+=("$(adapter "$f")")
   earlier=(--earlier "/workspace/holes-train/${f%/*}/${f#*/}.examples.jsonl.gz" "${earlier[@]}")   # the latest first
   name=${f/\//-} round=$((round + 1))
 done
