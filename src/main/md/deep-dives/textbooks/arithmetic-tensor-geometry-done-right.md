@@ -7,7 +7,7 @@ PDF page = printed page. **What this book is.** An unofficial, pseudonymous text
 
 **What changed in version 4.** The book grew from 102 to 125 pages; apart from the prologue, the chapters and sections are the same. New: a prologue, Chapter 0, that previews the whole theory; a goal box, proof-strategy notes and prediction prompts in every chapter, plus reading paths. Several results that were cited are now proved: copying a readable label (Ch. 6), why a shared bit on a triangle costs half the perimeter (Ch. 6), asymptotic restriction from a spectral gap (Ch. 5), the adelic inequality for integer matrices and the placewise choice (Ch. 13). Chapter 10 adds an outline of how the modular spectral plane is built. Page numbers here follow version 4; the earlier version is still in Drive ([earlier version PDF](https://drive.google.com/file/d/1o5iuq50oLe_yiseWr7Ym3aZkacmatbRY/view)).
 
-**New after the book (Dec 19).** Four OpenAI papers (family 386) run this machinery at research strength: [RH for elliptic curves and their symmetric powers](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19), which copies Weil's proof without ever building the surface Spec ℤ ×_𝔽₁ Spec ℤ; the [BSD rank conjecture over ℚ](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20); [finiteness of Tate–Shafarevich groups](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21) of abelian varieties over number fields; and the [Tate conjecture for divisors in characteristic p](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch22), with full BSD over function fields. On Dec 25 eight more papers (family 387) claimed the [full BSD conjecture over number fields](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch23), exact leading coefficient included.
+**New after the book (Dec 19).** Four OpenAI papers (family 386) run this machinery at research strength: [RH for elliptic curves and their symmetric powers](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19), which copies Weil's proof without ever building the surface Spec ℤ ×_𝔽₁ Spec ℤ; the [BSD rank conjecture over ℚ](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20); [finiteness of Tate–Shafarevich groups](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21) of abelian varieties over number fields; and the [Tate conjecture for divisors in characteristic p](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch22), with full BSD over function fields. On Dec 25 eight more papers (family 387) claimed the [full BSD conjecture over number fields](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch23), exact leading coefficient included. On Dec 31, 39 more (family 389) claimed to build [the arithmetic tensor curve](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch24) itself, and with it the grand Riemann hypothesis and Langlands for GLₙ.
 
 **Going further with proofs (Dec 22).** A separate two-volume graduate text covers the same theory with full proofs: [Arithmetic Tensor Geometry I](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-1-multilinear-algebra) and [II, The Modular Plane](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-2-modular-plane).
 
@@ -40,6 +40,7 @@ A prologue first shows the whole plan in miniature: three readers sharing bits p
 21. [Beyond the book: finiteness of Tate–Shafarevich groups](ch21): OpenAI's Dec 19 proof that Ш is finite for every abelian variety over a number field, a metric pigeonhole on a cone of filtrations.
 22. [Beyond the book: the Tate conjecture for divisors in characteristic p](ch22): OpenAI's Dec 19 proof via Brauer classes, rank drops and a communication lower bound from the asymptotic spectrum; full BSD over function fields. Ends with a table of how the four papers fit together.
 23. [Beyond the book: the full BSD conjecture](ch23): OpenAI's eight Dec 25 papers, which turn the synthetic intersections into a cohomology theory and compute one determinant twice, from the Euler product and from periods, heights and Ш.
+24. [Beyond the book: the arithmetic tensor curve](ch24): OpenAI's 39 papers of Dec 31, which build a geometric base for each number field where primes are closed orbits of a flow, and claim the grand Riemann hypothesis, Ramanujan and Langlands for GLₙ.
 
 
 ---
@@ -610,7 +611,7 @@ PDF page = printed page. **Why it is here.** This manuscript is not part of the 
 - **Two routes to RH.** The book's Chapter 16 follows [RH]'s treatment of ℚ, where an off-line zero makes extra base-q digits nearly free while tensor geometry forces a gain that grows with the digits. This paper takes the other classical route, Weil's for curves: a positivity (energy ≥ 0) on the square versus local intersection counts. Both end in an upper bound against a lower bound on one quantity, the book's four-step template (Chapter 0).
 - **ERH is an input.** The scalar prime sum and the divisibility packets use the extended Riemann hypothesis for Dedekind zeta functions (Lemma 3.20), so this result sits downstream of the Dec 11–12 papers in [Math ch7](https://vwulf.github.io/ettuge/Deep-Dives/math/ch7#tensor-geometry-map). It stands or falls with them.
 - **"The Definition™".** The paper's success depends on whether the lattice-built evaluation maps and their congruences really behave like intersection theory (Theorem 6.50, Theorem 9.1, Theorem 10.19). Those are the three places to read first if you want to test it.
-- **Shtukas?** The X post that circulated this family (Przemek Chojecki, with the p. 4 screenshot) read the proofs as alluding "to shtukas over Spec(ℤ)… computing heights on 'Spec ℤ × Spec ℤ'". That is the poster's interpretation: none of the four papers mentions shtukas, Drinfeld or Lafforgue (we searched the text). The analogy is still apt. A shtuka over a curve X/𝔽_q is a bundle on X × S together with an identification, away from finitely many "legs", with its pullback by Frobenius; it is data living on the graph of Frobenius in a product. These papers work with exactly such graphs on C × C, and over ℚ replace the missing product Spec ℤ ×_𝔽₁ Spec ℤ by one copy of Spec ℤ plus evaluation maps and congruences. The [Sha paper](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21) puts it as "the square is synthetic… without assuming the existence of a product over a field with one element".
+- **Shtukas?** The X post that circulated this family (Przemek Chojecki, with the p. 4 screenshot) read the proofs as alluding "to shtukas over Spec(ℤ)… computing heights on 'Spec ℤ × Spec ℤ'". That is the poster's interpretation: none of the four papers mentions shtukas, Drinfeld or Lafforgue (we searched the text). The analogy is still apt. A shtuka over a curve X/𝔽_q is a bundle on X × S together with an identification, away from finitely many "legs", with its pullback by Frobenius; it is data living on the graph of Frobenius in a product. These papers work with exactly such graphs on C × C, and over ℚ replace the missing product Spec ℤ ×_𝔽₁ Spec ℤ by one copy of Spec ℤ plus evaluation maps and congruences. The [Sha paper](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21) puts it as "the square is synthetic… without assuming the existence of a product over a field with one element". *Update, Dec 31:* OpenAI's next series does name shtukas as the model for its key step; see [ch24](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch24).
 
 
 ---
@@ -863,3 +864,77 @@ L⁽ʳ⁾(A/K, 1) / r! = Ω · R · #Ш · ∏ cᵥ / (#A(K)\_tors · #A^∨(K)\
 - **It leans on Dec 19.** The main theorem cites the [finiteness of Ш](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch21), and the elliptic paper also uses the [rank theorem](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch20) and RH for elliptic curves. A gap there would reach here.
 - **Two proofs, one trunk.** The main theorem is proved twice, but both proofs use the same harmonicity theorem and the same cohomology.
 - **Checking.** For what the Lean statement says and what a reader should audit, see [section 23 of the Lean page](https://vwulf.github.io/ettuge/FP/lean-ai-formalization#s23).
+
+---
+
+<a id="ch24"></a>
+## Beyond the book: the arithmetic tensor curve (Dec 31)
+
+> OpenAI · 39 papers and a guide, dated December 30, 2026, on GitHub December 31 · 19,125 pages without the guide · [family 389](https://github.com/openai/math/blob/main/CONTENTS.md#family-389) · [36-page guide (PDF)](https://github.com/openai/math/blob/main/preprints/The-arithmetic-tensor-curve-December-30-2026/guide/guide.pdf) · [table of papers](https://github.com/openai/math/blob/main/preprints/The-arithmetic-tensor-curve-December-30-2026/guide/README.md) · [Lean scope](https://github.com/openai/math/blob/main/lean/docs/389.md)
+
+**Why it is here.** The Dec 19 and Dec 25 papers faked intersection numbers, then cohomology, on a surface that does not exist. This series says it has built the base itself: one geometric object for each number field, made from the book's tensor prices, on which Weil's picture can be drawn. **Status.** OpenAI preprints, not peer-reviewed. OpenAI's Lean guide lists results from eleven of the papers as formalized. We have not built the Lean code, and as of Dec 31 we found no outside check. This section comes from the guide, the abstracts and the introductions of papers I, VII and VII.A, not the full proofs. Summaries are in our own words.
+
+**The claims.** For every number field F:
+
+- **Grand Riemann hypothesis.** All zeros of the completed L-function of a unitary cuspidal representation of GLₙ lie on Re s = 1/2, for every n. The same holds for Rankin–Selberg L-functions of pairs (paper VII, Theorems 1.1 and 11.1).
+- **Generalized Ramanujan conjecture.** Such a representation is tempered at every place. Over ℚ this includes Selberg's 1/4 conjecture (VII, Theorem 1.2).
+- **Langlands for GLₙ.** One group Z\_F has the unitary cuspidal representations of GLₙ as its n-dimensional irreducible unitary representations, matching at every place. Functoriality for general linear groups and the strong Artin conjecture follow (VIII, Theorems 1.1–1.3).
+- **Arithmetic consequences.** Hasse–Weil for smooth proper varieties (VI), the order of vanishing in the Bloch–Kato conjecture (XIII), and Fontaine–Mazur when the Hodge–Tate weights are 0 and 1 (XVII).
+
+### The idea: a curve whose primes are loops in time
+
+*Guide, pp. 1–9; paper I, pp. 1–5; paper VII, pp. 1–5*
+
+**What is being imitated.** On a curve C over a finite field, Frobenius moves the points around. A point of degree f returns after f steps, so it is a loop of length f log q. The zeros of the zeta function are eigenvalues of Frobenius, and Weil bounds them by letting Frobenius act on one factor of C × C. Over ℚ there is no common step log q, since log 2 and log 3 are incommensurable. Deninger proposed a continuous flow instead, where each prime p is a closed orbit of length log p.  
+*Terms:* Deninger's flow, closed orbit, explicit formula, return  
+→ Guide, pp. 1–2; paper I, p. 2
+
+**The object.** Start with an admissible Euclidean tensor price, the book's [cost for tensors with sites in the plane](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch7). It controls how arithmetic bundles can be evaluated at many positions at once. The positions form a space Y, acted on by time ℝ and a compact group K. Dividing by the part K\_F that belongs to F gives the curve 𝒞\_F = [K\_F\\Y]. A prime v of norm q\_v becomes a closed orbit of period log q\_v, and each infinite place a fixed point. It is a stack, not an algebraic curve in the usual sense.  
+*Terms:* admissible price, arithmetic bundle, position, group of motions Z\_F = ℝ × K\_F  
+→ Paper I, Theorem 1.2
+
+**The square exists.** Over ℤ the product of Spec ℤ with itself is just Spec ℤ, so nothing can move separately. 𝒞\_F has honest Cartesian powers. The flow can act on one factor while the other stays still, which is what Weil's argument needs.  
+*Terms:* Cartesian power, graph of a motion, intersection with the diagonal  
+→ Guide, p. 2
+
+**Zeros as frequencies.** Heights of elliptic curves mapped into this geometry give an inner product, and so a Hilbert space of harmonic one-forms. Pulling back along the flow for time x scales heights by eˣ, so dividing by e^{x/2} makes the action unitary. Its generator is self-adjoint and has real eigenvalues t, and the zeros are the points 1/2 + it. That is the Hilbert–Pólya strategy. The guide is careful about one thing: for Hecke L-functions, the *count* that matches eigenvalues to zeros uses OpenAI's earlier proof of RH for Dedekind zeta functions and of Artin holomorphy. So this is not a fresh proof of RH for ζ.  
+*Terms:* harmonic one-form, height pairing, self-adjoint generator, Hilbert–Pólya  
+→ Paper II, Theorem 1.2; guide, pp. 3–6
+
+**From a cusp form to a local system.** To reach GLₙ, each cuspidal π needs its own n-dimensional representation V\_π of Z\_F. Paper VII does not build it directly. It builds a function m of n separate motions that satisfies the Hecke equations in each variable, modelled on a determinant: moving one row of a 2 × 2 determinant at a time and adding the results multiplies it by the trace. The representation is then read off from m. Once V\_π exists it is unitary, which gives Ramanujan, and its zeros are frequencies, which gives GRH.  
+*Terms:* Satake parameter, simultaneous Hecke equations, alternating volume tensor  
+→ Paper VII, Theorems 1.3 and 2.1
+
+### Is this shtukas over Spec ℤ?
+
+Closer than anything before it, but the papers do not say so. The [Dec 19 papers](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch19) never mention shtukas. This series does, as the model for its key step.
+
+- **What shtukas did.** Over function fields, Drinfeld and the two Lafforgues use moduli of shtukas with several legs, and a partial Frobenius that moves one leg at a time.
+- **What replaces them.** The guide says: "Here we translate individual lattice modifications at a prime" (p. 9). Paper VII.A builds spaces of sections for chains of lattice changes at marked positions. The chain is periodic up to Frobenius: going round by log p changes the lattice by Frobenius. That is the shape of a shtuka with legs, written in continuous time.
+- **What is not claimed.** We found no definition of a global shtuka over Spec ℤ in the papers, though some proofs use shtukas at a single prime (XXII, for example). The guide cites Scholze's [notes on shtukas](https://people.mpim-bonn.mpg.de/scholze/Jugendtraum.pdf), which ask for such a theory, and says that a local comparison of his space with 𝒞\_ℚ "remains open" (p. 2).
+
+The full comparison, past and present, is in [Shtukas: what we know so far](https://vwulf.github.io/ettuge/FP/shtukas-what-we-know#s6).
+
+### The papers in groups
+
+| Papers | Pages | What they do |
+| --- | --- | --- |
+| I–IV | 1,067 | Build the curve; harmonic forms and Hilbert–Pólya operators for Hecke L-functions; local Weil groups at each place; zeros as spectral determinants |
+| V, VI | 1,372 | Weight–monodromy; geometric Galois representations matched with algebraic local systems; Hasse–Weil |
+| VII.A, VII.B, VII | 1,194 | Sections for lattice modifications; GRH and Ramanujan for GLₙ |
+| VIII, IX, X.A, X | 431 | Langlands reciprocity and functoriality for GLₙ; Higgs bundles; the structure of the global group |
+| XI–XIII | 1,222 | Selmer groups and central zeros; the Bloch–Kato order of vanishing |
+| XIV, XV, XV.A, XV.B | 1,392 | Heights as cup products; leading terms and signed special values |
+| XVI, XVI.A–D, XVII, XVIII | 1,015 | Which extensions come from geometry; Fontaine–Mazur in weights 0 and 1; heights of rational points |
+| XIX–XXIV | 3,843 | Poisson summation; transfer and multiplicity for other reductive groups; a reduction to two tests for split E₈ |
+| XXV, XXVI, XXVI.A, XXVII, XXVIII | 6,739 | p-adic and integral Langlands; Shimura towers |
+| XXIX | 850 | What depends on the choice of price; Euler's constant is not a period |
+
+**Still open, by the papers' own account.** It is not clear whether two tensor prices give equivalent curves, though the group Z\_F, the zeros and their multiplicities agree. Fontaine–Mazur is open in general weights. Transfer to every quasi-split group is reduced to two statements about split E₈, and "neither assertion is settled here" (XXIV).
+
+### How it relates to the book and the earlier papers
+
+- **The price is now a choice of geometry.** In the book a tensor price is a measuring stick. Here each admissible price gives a curve, and paper XXIX asks which periods survive a change of price.
+- **It leans on everything before it.** The Dedekind zeta RH, Artin holomorphy, the Dec 19 elliptic curve papers and the finiteness of Ш are all cited as inputs. A gap in [adelic comparison](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch14) would reach all of it.
+- **A second claim to the same theorem.** Two days earlier an anonymous Lean library also claimed Langlands for GLₙ. OpenAI's 39 papers do not mention it. See [sections 24 and 25 of the Lean page](https://vwulf.github.io/ettuge/FP/lean-ai-formalization#s25) for what each one proves formally.
+- **Where to start reading.** Paper I, Theorem 1.2 (the curve exists with the right orbits) and paper VII, Theorem 2.1 (one function m solves all the Hecke equations at once). If either fails, the rest does not follow.
