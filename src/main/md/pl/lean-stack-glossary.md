@@ -272,6 +272,7 @@ A small [re-reader](#retrieval) was also fine-tuned for 15 minutes on 8,000 ques
 - **MiniLM**: a family of small encoders, used here to search and to re-read.
 - **OLMoE-1B-7B**: an open mixture of experts by the Allen Institute for AI, with 1,024 experts.
 - **Qwen3.5, Qwen2.5-Coder**: open models by Alibaba. Qwen3.5 4B is the one trained on Lean proofs.
+- **Qwen3.6-35B-A3B**: an open mixture of experts by Alibaba, with 10,240 experts and [Gated DeltaNet](#models) in three of four layers. It is the one run here that is larger than the memory of the machine.
 - **SmolLM2**: Hugging Face's small open models with 135M, 360M and 1.7B weights. Most of the serving and retrieval work uses them.
 - **TAMEV-Micro**: a tiny open model that picks one of a list of options.
 

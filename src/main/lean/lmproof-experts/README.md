@@ -13,7 +13,7 @@ let (S, reads) ← M.source plan.inflight
 let (text, pool) ← generateM S 512 .lru plan M.config M.weights [prompt] 48 {}
 ```
 
-It runs OLMoE and Mixtral checkpoints from Hugging Face, one text at a time: on the CPU in float64, or on a Mac's
+It runs OLMoE and Mixtral checkpoints from Hugging Face, and Qwen's mixtures, [Qwen3.6 35B](#qwen36-35b) among them, one text at a time: on the CPU in float64, or on a Mac's
 GPU in 32-bit floats ([below](#on-the-macs-gpu)). The weights may be as they were published, or 4 bits each: MLX's 4-bit copies are read as
 they are, and `quantizeModel` makes one from any of these models.
 
@@ -22,13 +22,14 @@ they are, and `quantizeModel` makes one from any of these models.
 | Part | Where |
 |---|---|
 | The model, with the experts in memory (`forward`) or asked for (`forwardM`) | `LMProofExperts.Model` |
+| Qwen's two kinds of attention, for a text that comes in pieces | `LMProofExperts.Hybrid`, on lmproof's `Qwen35` and `DeltaNet` |
 | The proofs | `LMProofExperts.Exact` |
 | The model's files as a source of experts | `LMProofExperts.Files`, on `Ele.RandomAccess` and `Ele.Ahead` |
 | The pool: `cap` experts, and any rule for what to keep | `Cache.through`, in [Ele](../ele) |
 | Matrices as the file has them, 2 bytes a number for OLMoE, or 4 bits | `LMProofExperts.Packed`, `c/experts_math.c` |
 | The model on any device: what the loop asks of one, and the CPU as one | `LMProofExperts.Device` |
 | Proofs about that | `LMProofExperts.DeviceExact` |
-| The Mac's GPU as a device, and its kernels | `LMProofExperts.Gpu`, on `Ele.Metal` |
+| The Mac's GPU as a device, and its kernels | `LMProofExperts.Gpu` and `GpuHybrid`, on `Ele.Metal` |
 | How weights of 4 bits are chosen, and how far that moves them | `LMProof.Quant`, in [lmproof](../lmproof) |
 | A copy of a model with 4-bit weights | `LMProofExperts.Convert` |
 
@@ -94,7 +95,7 @@ Core Lean, no axioms beyond its three, and no law of `Float`.
 * **The pool never has more than `cap` experts** (`generateM_eq`). What is on its way comes on
   top: at most `window + 2 * guess`, and the one that is being run.
 * **With every expert in memory it is lmproof's layer** (`mixture_eq_layer`), for models that divide the
-  chosen weights by their sum, as Mixtral does.
+  chosen weights by their sum, as Mixtral does, and have no expert that every token goes to, as Qwen has.
 
 The same for a device (`LMProofExperts.DeviceExact`):
 
@@ -120,7 +121,10 @@ None of this depends on how the weights are stored, so it holds for 4 bits as we
 
 What this does to the text is not proved. It is measured below.
 
-Tested, not proved (`lmproof-experts-check`, in CI on small random models): that the files are such a
+All of it holds for Qwen's models too. What a layer remembers of a text is two arrays to these proofs, whatever is in them.
+
+Tested, not proved (`lmproof-experts-check`, in CI on small random models): that Qwen's two kinds of attention are lmproof's, bit for bit, also
+for a text in pieces, and a small Qwen's logits PyTorch's; that the files are such a
 source, also with other threads reading; that a prompt fed in pieces or token by token gives
 `Moe.logits`; that the C equals its definitions; that the groups are MLX's own, code for code. A file cut short is refused. On a Mac's GPU (`--gpu`, in CI on a Mac), that products are within 3e-7 of the
 CPU's and small models' logits within 3e-6 (relative), and that all pools give the same bits, layer by layer or many at once. The format has
@@ -218,6 +222,44 @@ The first 512 tokens of 12 texts, 6,132 predictions, with the original and the c
 So 4 bits cost about 0.09 bits per token here, on every kind of text. This is one small model, and
 says nothing about answers to questions.
 
+## Qwen3.6 35B
+
+Qwen3.6-35B-A3B has 40 layers of 256 experts, 10,240 in all, and uses 8 per layer for each token. In MLX's 4-bit copy an expert is 1.8 MB, all
+of them are 18.1 GB, and the rest of the text model is 1.4 GB. The files are 20.4 GB, more than the memory of the machines below.
+
+Three of four layers mix their tokens by the gated delta rule, which remembers a text of any length in 2 MB (at 32 bits), and the fourth by gated
+attention. Each layer also has an expert that every token goes to. It stays in memory.
+
+Against PyTorch in float64 on the widened weights, 64 tokens, with 64 experts in the pool: the same likeliest tokens, logits
+within 4e-15 (relative).
+
+A prompt of 128 tokens, then 48 more, `window := 4`, the least recently used expert going first. Jan 1 2027, on the CPU of a cloud machine with 4 cores
+and 15 GB, reading past the system's cache. One run each:
+
+| Pool | Experts already there | Read per token | Waiting for experts, per token | Per token, without waiting | Peak memory |
+|---|---|---|---|---|---|
+| 512 (0.9 GB) | 52% | 0.27 GB | 62 ms | 1,720 ms | 2.9 GB |
+| 1,024 (1.8 GB) | 67% | 0.19 GB | 40 ms | 1,740 ms | 4.0 GB |
+| 2,560 (4.5 GB) | 80% | 0.11 GB | 27 ms | 1,760 ms | 7.5 GB |
+| 5,120 (9.1 GB) | 93% | 0.04 GB | 11 ms | 1,740 ms | 13.1 GB |
+
+Every pool wrote the same text. Here the arithmetic is the limit, in float64 on one core, and not the drive. The prompt read 9.7 GB, whatever the pool.
+
+The same on the GPU of a MacBook Air (M1, 16 GB, macOS 15.4), 100 tokens after a prompt of 128, `reach := 40`. Firefox and other applications were open,
+and about 11 GB had been swapped out, so an idle machine may do better. Against PyTorch the GPU gives the same likeliest tokens, with logits within 1.1e-6 (relative).
+
+| Pool | Reads at once (`window`) | Experts already there | Read per token | Tokens a second | GPU, per token | Waiting for experts, per token | Peak memory |
+|---|---|---|---|---|---|---|---|
+| 512 (0.9 GB) | 4 | 42% | 0.33 GB | 2.9 | 113 ms | 194 ms | 4.0 GB |
+| 2,048 (3.6 GB) | 4 | 80% | 0.11 GB | 4.3, 4.4 | 102 ms | 96 to 99 ms | 5.8 GB |
+| 2,048 (3.6 GB) | 8 | 80% | 0.11 GB | 4.7, 4.7 | 99 to 102 ms | 81 to 84 ms | 5.8 GB |
+
+* Two numbers are two runs. All runs wrote the same text, which is not the CPU's run above: that one wrote 48 tokens.
+* Guessing 4 or 8 of the next layer's experts did not help (4.7 tokens a second).
+* A pool of 4,096 experts (7.2 GB) was stopped after 8 seconds, because the machine was running out of memory. There is no speed for it.
+* The prompt took 8.5 to 12.8 seconds, 3.4 of them on the GPU, and read 9.7 GB with the larger pool.
+* An expert takes nine reads, because its weights, scales and biases lie in nine places in MLX's file. A file with each expert in one piece has not been tried.
+
 ```sh
 scripts/fetch-olmoe.sh                              # 13.8 GB, pinned, SHA-256 checked
 lake exe lmproof-experts-check --olmoe              # against test/olmoe.safetensors
@@ -225,19 +267,23 @@ lake exe lmproof-experts-check --run .lake/olmoe 512 lru 4 0 128 48
 lake exe lmproof-experts-check --quantize .lake/olmoe .lake/olmoe-4bit
 scripts/fetch-olmoe-mlx4.sh                         # MLX's copy, 3.9 GB, pinned, SHA-256 checked
 lake exe lmproof-experts-check --olmoe-mlx4         # against test/olmoe-mlx4.safetensors
+scripts/fetch-qwen36-mlx4.sh                        # Qwen3.6 35B, MLX's copy, 20.4 GB, pinned, SHA-256 checked
+lake exe lmproof-experts-check --qwen36             # against test/qwen36-mlx4.safetensors
+lake exe lmproof-experts-check --run .lake/qwen36-mlx4 2560 lru 4 0 128 48
 # On a Mac:
 lake exe lmproof-experts-check --gpu-olmoe          # the same on the GPU
 lake exe lmproof-experts-check --gpu-run .lake/olmoe-mlx4 512 lru 4 0 16 128 100
+lake exe lmproof-experts-check --gpu-qwen36         # Qwen3.6 35B on the GPU
+lake exe lmproof-experts-check --gpu-run .lake/qwen36-mlx4 2048 lru 8 0 40 128 100
 python scripts/time-mlx.py .lake/olmoe-mlx4 128 100 # MLX, for comparison
 ```
 
-`scripts/make-olmoe-fixtures.py` and `scripts/make-mlx-fixtures.py` made the fixtures.
+`scripts/make-olmoe-fixtures.py`, `scripts/make-qwen-fixtures.py` and `scripts/make-mlx-fixtures.py` made the fixtures.
 
 ## Not done
 
 * Beginning a token on the GPU before the CPU has seen the last one.
 * Prompts as fast as MLX's: the GPU takes twice as long for one.
-* A model that is really larger than the machine.
-* Qwen's mixtures of experts, which mix two kinds of attention.
+* Qwen's pictures (the vision tower is not read), and its extra layer for guessing the token after next.
 * Reading a prompt in pieces large enough that each expert is read only once: `prefill` takes any
   pieces, but the KV cache and rows of the whole piece have to fit.

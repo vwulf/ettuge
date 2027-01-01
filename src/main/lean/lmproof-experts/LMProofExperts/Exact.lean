@@ -106,7 +106,7 @@ theorem mixtureM_eq (hS : S.Right c W) (w : Weights) {i : Nat} (hi : i < c.base.
   dsimp only
   have main := (serve_eq (cap := cap) keep plan hS hi (routed c w.blocks[i]! n x).1 (routed c w.blocks[i]! n x).2
     (needed c (routed c w.blocks[i]! n x).2) (fun e he => by simpa using (List.mem_filter.1 he).1)
-    (Array.replicate n (zeros c.base.dModel))).bind (f := fun out => (Pure.pure (ProofFormer.AD.addArr x (Moe.ofRows out)) :
+    (common c w.blocks[i]! n (routed c w.blocks[i]! n x).1)).bind (f := fun out => (Pure.pure (ProofFormer.AD.addArr x (Moe.ofRows out)) :
       StateT Pool m FloatArray)) (.pure _)
   rw [needed_eq] at main
   split
@@ -177,14 +177,15 @@ theorem dispatch_congr {E : Nat} {sel : Array (List (Nat × Float))} {f g : Nat 
       rw [List.foldl_cons, List.foldl_cons, h e (he e (by simp)), ih fun e' h' => he e' (by simp [h'])]
   exact go _ (fun e he => by simpa using he) out
 
-/-- **With every expert in memory it is lmproof's layer**, bit for bit. -/
-theorem mixture_eq_layer (c : Config) (hc : c.normTopK = true) (W : Nat → Expert) (B : Block) (n : Nat) (x : FloatArray) :
-    mixture c W B n x = ProofFormer.AD.addArr x (Moe.layer c.base.dModel c.base.ffn c.experts c.topK n (asLayer c W B)
+/-- **With every expert in memory it is lmproof's layer**, bit for bit, if there is none that every row goes to. -/
+theorem mixture_eq_layer (c : Config) (hc : c.normTopK = true) (W : Nat → Expert) (B : Block) (hs : B.shared = none)
+    (n : Nat) (x : FloatArray) : mixture c W B n x = ProofFormer.AD.addArr x (Moe.layer c.base.dModel c.base.ffn c.experts c.topK n (asLayer c W B)
       (rmsnormRows c.base.eps n c.base.dModel x B.mlpNorm).1).1 := by
   have hr : choose c = Moe.route c.experts c.topK := by
     funext l r; simp only [choose, hc, ite_true]
-  unfold mixture Moe.layer routed scored choices
+  unfold mixture Moe.layer routed scored choices common
   dsimp only
+  rw [hs]
   rw [hr, matPacked_eq]
   refine congrArg (fun o => ProofFormer.AD.addArr x (Moe.ofRows o)) (dispatch_congr fun e he rs => ?_)
   rw [Expert.rows_eq]

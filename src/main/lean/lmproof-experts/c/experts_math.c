@@ -293,3 +293,80 @@ LEAN_EXPORT lean_obj_res lmproof_experts_quantize(b_lean_obj_arg bits_, b_lean_o
   free(wide); free(w);
   return out;
 }
+
+/* Qwen's delta rule: LMProofExperts/Hybrid.lean. */
+
+static lean_obj_res pair(lean_object *a, lean_object *b) {
+  lean_object *p = lean_alloc_ctor(0, 2, 0);
+  lean_ctor_set(p, 0, a); lean_ctor_set(p, 1, b);
+  return p;
+}
+
+static const double *at_least(b_lean_obj_arg x, size_t n, const char *what) {
+  if (lean_sarray_size(x) < n) lean_internal_panic(what);
+  return lean_float_array_cptr(x);
+}
+
+WIDE static void conv(double *restrict y, const double *restrict all, const double *restrict weight, size_t n, size_t w, size_t K) {
+  for (size_t t = 0; t < n; t++) {
+    double *z = y + t * w;
+    memset(z, 0, w * sizeof(double));
+    for (size_t k = 0; k < K; k++)
+      for (size_t ch = 0; ch < w; ch++) z[ch] += weight[ch * K + k] * all[(t + k) * w + ch];
+  }
+}
+
+LEAN_EXPORT lean_obj_res lmproof_experts_conv(b_lean_obj_arg n_, b_lean_obj_arg w_, b_lean_obj_arg K_, b_lean_obj_arg past,
+                                              b_lean_obj_arg x, b_lean_obj_arg weight) {
+  size_t n = lean_usize_of_nat(n_), w = lean_usize_of_nat(w_), K = lean_usize_of_nat(K_), had = lean_sarray_size(past);
+  if (K == 0) lean_internal_panic("lmproof_experts_conv: no weights");
+  const double *xs = at_least(x, n * w, "lmproof_experts_conv: too few rows");
+  const double *ws = at_least(weight, w * K, "lmproof_experts_conv: too few weights");
+  if (had != 0 && had != (K - 1) * w) lean_internal_panic("lmproof_experts_conv: a window of another size");
+  double *all = malloc((n + K - 1) * w * sizeof(double) + 1);
+  if (!all) lean_internal_panic_out_of_memory();
+  if (had) memcpy(all, lean_float_array_cptr(past), had * sizeof(double));
+  else memset(all, 0, (K - 1) * w * sizeof(double));
+  memcpy(all + (K - 1) * w, xs, n * w * sizeof(double));
+  lean_object *out = floats(n * w), *next = floats((K - 1) * w);
+  conv(lean_float_array_cptr(out), all, ws, n, w, K);
+  memcpy(lean_float_array_cptr(next), all + n * w, (K - 1) * w * sizeof(double));
+  free(all);
+  return pair(out, next);
+}
+
+/* One head's rule for one row: DeltaNet.deltaStep, a row of the state at a time, so all columns' sums run side by side. */
+WIDE static void delta_step(double *restrict S, double *restrict out, double *restrict move, const double *restrict q,
+                            const double *restrict k, const double *restrict v, double decay, double beta, size_t dk, size_t dv) {
+  for (size_t j = 0; j < dv; j++) move[j] = 0;
+  for (size_t i = 0; i < dk; i++)
+    for (size_t j = 0; j < dv; j++) { S[i * dv + j] *= decay; move[j] += S[i * dv + j] * k[i]; }
+  for (size_t j = 0; j < dv; j++) { move[j] = (v[j] - move[j]) * beta; out[j] = 0; }
+  for (size_t i = 0; i < dk; i++)
+    for (size_t j = 0; j < dv; j++) { S[i * dv + j] += k[i] * move[j]; out[j] += S[i * dv + j] * q[i]; }
+}
+
+LEAN_EXPORT lean_obj_res lmproof_experts_delta(b_lean_obj_arg n_, b_lean_obj_arg heads_, b_lean_obj_arg rep_, b_lean_obj_arg dk_,
+                                               b_lean_obj_arg dv_, b_lean_obj_arg S, b_lean_obj_arg q, b_lean_obj_arg k,
+                                               b_lean_obj_arg v, b_lean_obj_arg g, b_lean_obj_arg beta) {
+  size_t n = lean_usize_of_nat(n_), heads = lean_usize_of_nat(heads_), rep = lean_usize_of_nat(rep_),
+         dk = lean_usize_of_nat(dk_), dv = lean_usize_of_nat(dv_), size = heads * dk * dv, had = lean_sarray_size(S);
+  const char *few = "lmproof_experts_delta: too few numbers";
+  if (rep == 0 || heads % rep != 0) lean_internal_panic("lmproof_experts_delta: heads of values for no key");
+  if (had != 0 && had != size) lean_internal_panic("lmproof_experts_delta: states of another size");
+  size_t kd = heads / rep * dk;
+  const double *qs = at_least(q, n * kd, few), *ks = at_least(k, n * kd, few), *vs = at_least(v, n * heads * dv, few),
+               *gs = at_least(g, n * heads, few), *bs = at_least(beta, n * heads, few);
+  lean_object *out = floats(n * heads * dv), *next = floats(size);
+  double *y = lean_float_array_cptr(out), *s = lean_float_array_cptr(next), *move = malloc(dv * sizeof(double) + 1);
+  if (!move) lean_internal_panic_out_of_memory();
+  if (had) memcpy(s, lean_float_array_cptr(S), size * sizeof(double));
+  else memset(s, 0, size * sizeof(double));
+  for (size_t h = 0; h < heads; h++)
+    for (size_t t = 0; t < n; t++) {
+      size_t from = t * kd + h / rep * dk, at = t * heads + h;
+      delta_step(s + h * dk * dv, y + at * dv, move, qs + from, ks + from, vs + at * dv, exp(gs[at]), bs[at], dk, dv);
+    }
+  free(move);
+  return pair(out, next);
+}

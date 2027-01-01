@@ -197,7 +197,7 @@ def cpuSteps (c : Config) (w : Weights) : Device (StateM Cpu) where
     let B := w.blocks[i]!
     let (x, K, V) := LMProofExperts.attend c B s.pos s.n s.x s.past.keys[i]! s.past.values[i]!
     let (rows, l) := scored c B s.n x
-    set { s with x, rows, out := Array.replicate s.n (zeros c.base.dModel)
+    set { s with x, rows, out := common c B s.n rows
                  past := { s.past with keys := s.past.keys.set! i K, values := s.past.values.set! i V } }
     return (choices c s.n l, if i + 1 < c.base.nLayers then choices c s.n (scored c w.blocks[i + 1]! s.n x).2 else #[])
   expert e sel E := modify fun s => { s with out := addExpert c s.rows sel e E s.out }

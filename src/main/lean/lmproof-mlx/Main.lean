@@ -49,8 +49,9 @@ def small (seed bits size nKv experts topK : Nat) (olmoe : Bool) : Config × Wei
   let blocks := (Array.range b.nLayers).map fun i =>
     let p := s!"model.layers.{i}."
     let q := p ++ "self_attn."
-    ({ attnNorm := vec (p ++ "input_layernorm.weight"), q := mat (q ++ "q_proj.weight"), k := mat (q ++ "k_proj.weight")
-       v := mat (q ++ "v_proj.weight"), o := mat (q ++ "o_proj.weight"), qNorm := vec s!"q_norm.{i}", kNorm := vec s!"k_norm.{i}"
+    ({ attnNorm := vec (p ++ "input_layernorm.weight")
+       mixer := .attention (mat (q ++ "q_proj.weight")) (mat (q ++ "k_proj.weight")) (mat (q ++ "v_proj.weight"))
+         (mat (q ++ "o_proj.weight")) (vec s!"q_norm.{i}") (vec s!"k_norm.{i}")
        mlpNorm := vec (p ++ "post_attention_layernorm.weight"), router := mat (p ++ "block_sparse_moe.gate.weight") } : LMProofExperts.Block)
   let es := (Array.range b.nLayers).map fun i => (Array.range experts).map fun e =>
     let q := s!"model.layers.{i}.block_sparse_moe.experts.{e}."
