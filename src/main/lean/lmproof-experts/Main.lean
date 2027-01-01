@@ -30,6 +30,9 @@ token numbers for each.
 `--run DIR CAP KEEP WINDOW GUESS PROMPT COUNT` runs an OLMoE with a pool of `CAP` experts (`KEEP`: lru,
 lfu or fifo) on the first `PROMPT` recorded tokens, in pieces of 128, writes `COUNT` more, and
 says what was read. The drive is read past the system's cache.
+
+On a Mac, `--gpu` compares the GPU with the CPU, for products and for small models, with several
+memories, and `--gpu-olmoe` compares MLX's OLMoE on it with PyTorch. `--gpu-run` is `--run` on the GPU.
 -/
 
 open LMProof LMProof.Check LMProofExperts
@@ -184,6 +187,18 @@ def joinExperts (src dst : System.FilePath) (arch : Arch) (layers experts : Nat)
   IO.FS.writeBinFile (dst / "model.safetensors") (Safetensors.preamble specs ++ data)
   IO.FS.writeFile (dst / "config.json") (← IO.FS.readFile (src / "config.json"))
 
+/-- A small random model as a Mixtral, or as an OLMoE, which has other names, two more norms, and weights that do
+not sum to 1. -/
+def writeSmall (dir : System.FilePath) (kind : Kind) (olmoe : Bool) (mc : Moe.Config) (w : Std.HashMap String FloatArray) : IO Unit := do
+  let b := mc.base
+  if !olmoe then writeModel dir kind (configJson false mc) mc.specs (w.getD · .empty)
+  else
+    let extra := (Array.range b.nLayers).flatMap fun i =>
+      #[(s!"model.layers.{i}.self_attn.q_norm.weight", [b.qDim]), (s!"model.layers.{i}.self_attn.k_norm.weight", [b.kvDim])]
+    let back : Std.HashMap String FloatArray := mc.specs.foldl (fun m (s, _) => m.insert (olmoeName s) (w.getD s .empty)) ∅
+    writeModel dir kind (configJson true mc) (mc.specs.map (fun (s, sh) => (olmoeName s, sh)) ++ extra) fun s =>
+      back.getD s (randFloats (((extra.find? (·.1 == s)).map (·.2.foldl (· * ·) 1)).getD 0) s.length)
+
 def pieces (n : Nat) (ids : Array Nat) : List (Array Nat) :=
   (List.range ((ids.size + n - 1) / n)).map fun j => ids.extract (j * n) ((j + 1) * n)
 
@@ -274,7 +289,7 @@ def small : IO UInt32 := do
     let (mc, w) := BackendCheck.tinyMoe nKv E k seed
     let ids := randTokens seed 17 mc.base.vocab
     let dir := root / s!"mixtral-{seed}"
-    writeModel dir kind (configJson false mc) mc.specs (w.getD · .empty)
+    writeSmall dir kind false mc w
     let (runs, ok, c, ws, W) ← checkMemory dir ids
     let rounded := fun name => ((w.getD name .empty).data.map (Safetensors.roundTo kind.dtype ·) : Array Float)
     let (l, _) := Moe.logits mc (fun name => ⟨rounded name⟩) 1 ids.size ids
@@ -284,13 +299,8 @@ def small : IO UInt32 := do
     let (runs, ok) ← checkSmall dir .mixtral ids
     failures := failures + (← say s!"  with 4-bit weights, in two layouts: {runs} memories, the same logits and text, bit for bit" ok)
     -- As an OLMoE: other names, two more norms, weights that do not sum to 1.
-    let b := mc.base
-    let extra := (Array.range b.nLayers).flatMap fun i =>
-      #[(s!"model.layers.{i}.self_attn.q_norm.weight", [b.qDim]), (s!"model.layers.{i}.self_attn.k_norm.weight", [b.kvDim])]
-    let back : Std.HashMap String FloatArray := mc.specs.foldl (fun m (s, _) => m.insert (olmoeName s) (w.getD s .empty)) ∅
     let dir' := root / s!"olmoe-{seed}"
-    writeModel dir' kind (configJson true mc) (mc.specs.map (fun (s, sh) => (olmoeName s, sh)) ++ extra) fun s =>
-      back.getD s (randFloats (((extra.find? (·.1 == s)).map (·.2.foldl (· * ·) 1)).getD 0) s.length)
+    writeSmall dir' kind true mc w
     let (runs, ok, _) ← checkMemory dir' ids
     failures := failures + (← say s!"OLMoE of the same size: {runs} memories, the same logits and text, bit for bit" ok)
     let (runs, ok) ← checkSmall dir' .olmoe ids
@@ -326,12 +336,27 @@ def nats (a : FloatArray) : Array Nat := a.data.map (·.toUInt64.toNat)
 
 def gb (n : Nat) : String := fmt (n.toFloat / 1e9) ++ " GB"
 
+/-- Logits, a row of them after each of the first tokens, against PyTorch's. -/
+def compare (fx : String → FloatArray) (out : Array FloatArray) : Float × Float × Bool := Id.run do
+  let want := fx "logits"
+  let cols := nats (fx "cols")
+  let mut worst := 0.0
+  let mut scale := 1e-300
+  let mut lse := 0.0
+  let mut top := true
+  for (l, r) in out.zipIdx do
+    for (col, j) in cols.zipIdx do
+      worst := max worst (l[col]! - want[r * cols.size + j]!).abs
+      scale := max scale want[r * cols.size + j]!.abs
+    let mx := l.foldl max (-1e300)
+    lse := max lse ((mx + Float.log (l.foldl (fun z v => z + Float.exp (v - mx)) 0)) - (fx "lse")[r]!).abs
+    top := top && Decode.argmax l == (nats (fx "argmax"))[r]!
+  return (worst / scale, lse, top)
+
 def olmoe (name : String) : IO UInt32 := do
   let fx ← fixture name
   let M ← Model.open (".lake" / name)
   let c := M.config
-  let want := fx "logits"
-  let cols := nats (fx "cols")
   let n := (fx "lse").size
   let ids := (nats (fx "ids")).extract 0 n
   let (S, _) ← M.source 4
@@ -348,20 +373,9 @@ def olmoe (name : String) : IO UInt32 := do
     p := p'
     P := P'
     out := out.push (logits c M.weights x 0)
-  let mut worst := 0.0
-  let mut scale := 1e-300
-  let mut lse := 0.0
-  let mut top := true
-  for r in [0:n] do
-    let l := out[r]!
-    for (col, j) in cols.zipIdx do
-      worst := max worst (l[col]! - want[r * cols.size + j]!).abs
-      scale := max scale want[r * cols.size + j]!.abs
-    let mx := l.foldl max (-1e300)
-    lse := max lse ((mx + Float.log (l.foldl (fun z v => z + Float.exp (v - mx)) 0)) - (fx "lse")[r]!).abs
-    top := top && Decode.argmax l == (nats (fx "argmax"))[r]!
+  let (worst, lse, top) := compare fx out
   IO.println s!"{name}, {n} tokens, a pool of 64 of its {c.base.nLayers * c.experts} experts, against PyTorch in float64:"
-  IO.println s!"  logits at {cols.size} entries {sci (worst / scale)} (relative), log-sum-exp {sci lse}, same likeliest tokens: {top}; {(← IO.monoMsNow) - t} ms"
+  IO.println s!"  logits at {(fx "cols").size} entries {sci worst} (relative), log-sum-exp {sci lse}, same likeliest tokens: {top}; {(← IO.monoMsNow) - t} ms"
   -- The first layer's choices, which need no expert.
   let x := embedPacked c.base.vocab c.base.dModel ids M.weights.embed
   let B := M.weights.blocks[0]!
@@ -373,7 +387,7 @@ def olmoe (name : String) : IO UInt32 := do
       same := same && (nats (fx "experts"))[r * c.topK + j]! == e
       wrong := max wrong (w - (fx "weights")[r * c.topK + j]!).abs
   IO.println s!"  the first layer's experts: {same}, their weights {sci wrong}"
-  let ok := worst / scale < 1e-11 && lse < 1e-10 && top && same && wrong < 1e-12
+  let ok := worst < 1e-11 && lse < 1e-10 && top && same && wrong < 1e-12
   IO.println (if ok then s!"{name} agrees with PyTorch" else s!"FAIL: {name}")
   return if ok then 0 else 1
 
@@ -421,6 +435,143 @@ def run (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Expert) (plan : P
   IO.println s!"  {count} tokens {t2 - t1} ms, waited {(r2.waitNs - r1.waitNs) / 1000000} ms; {(P.hits - hits) * 1000 / max asked 1}/1000 of experts in the pool, {gb ((r2.bytes - r1.bytes) / max count 1)} read per token; text {hash}"
   return 0
 
+/-! ## The Mac's GPU -/
+
+/-- The largest difference, relative to the largest number. -/
+def apart (a b : FloatArray) : Float :=
+  if a.size != b.size then 1e300 else
+  let m := b.foldl (fun m v => max m v.abs) 1e-300
+  (List.range a.size).foldl (fun w j => let d := (a[j]! - b[j]!).abs / m; if d ≤ w then w else d) 0
+
+/-- Products on the GPU against the CPU's: the largest difference. -/
+def checkProducts (g : Gpu.Gpu) : IO Float := do
+  let mut worst := 0.0
+  for bits in [4, 8] do
+    for (n, o, i, size) in [(1, 1, 8, 8), (3, 9, 40, 8), (2, 17, 320, 64), (5, 64, 2048, 64), (2, 7, 96, 32)] do
+      for sk in [Kind.f16, .bf16, .f32] do
+        let k := o * i / size
+        -- Scales of ordinary size, at an odd place.
+        let nums := fun seed => (if sk == .f16 then { bytes := randHalves (k + 1) seed, off := 2, kind := sk }
+          else { bytes := randBytes sk (k + 1) seed, off := sk.dtype.bytes, kind := sk } : Numbers)
+        let P : Packed := .grouped { bytes := randHalves (o * i) (bits + o), off := 5, bits, size, scale := nums 1, bias := nums 2 }
+        let x := randFloats (n * i) (7 * i)
+        let [A] ← g.upload [(o, i, P)] | return 1e300
+        let y ← g.floats (n * o)
+        g.product A n (← g.vector x, 0) (y, 0)
+        g.dev.wait
+        let got ← y.readFloats 0 (n * o).toUInt64
+        worst := max worst (apart got (matPacked n o i x P))
+  return worst
+
+/-- All rows' logits on a device, the prompt fed in pieces of `n`. -/
+def logitsD {X : Type} (D : Device IO X) (S : Source IO X) (cap : Nat) (keep : Cache.Keep X) (plan : Plan) (c : Config)
+    (n : Nat) (ids : Array Nat) : StateT (Pool X) IO (Array FloatArray) := do
+  D.reset
+  let mut out := #[]
+  for part in pieces n ids do
+    D.forwardM c S cap keep plan part
+    for r in [0:part.size] do out := out.push (← D.logits r)
+  return out
+
+/-- One small model on the GPU: how far from the CPU, how many memories, and whether all gave the same bits. -/
+def checkGpuModel (dir : System.FilePath) (ids : Array Nat) : IO (Float × Nat × Bool) := do
+  let M ← Model.open dir
+  let c := M.config
+  let g ← Gpu.Gpu.open c.base
+  let D ← g.device c M.weights 64
+  let all := c.base.nLayers * c.experts
+  let want := allLogits c M.weights (← M.load) 5 ids
+  let mut first := none
+  let mut ok := true
+  let mut runs := 0
+  let mut far := 0.0
+  for n in [5, 1, 17] do
+    let mut same := none
+    for (cap, plan) in [(all, ({} : Plan)), (0, {}), (3, { window := 3 }), (all / 2, { window := 2, guess := 2 }), (all, { guess := 4 })] do
+      let (S, _) ← M.sourceFor plan.inflight (g.expert c)
+      let (l, P) ← logitsD D S cap .lru plan c n ids {}
+      let (t, P') ← D.generateM c S cap .lru plan (pieces 7 ids) 8 P
+      let l := Moe.ofRows l
+      far := max far (apart l want)
+      ok := ok && P.size ≤ cap && P'.size ≤ cap && sameArr l (same.getD l) && t == first.getD t && t.length == 8
+      same := some l
+      first := some t
+      runs := runs + 1
+  return (far, runs, ok)
+
+def gpu : IO UInt32 := do
+  let mut failures := 0
+  let say := fun (what : String) (ok : Bool) => do
+    IO.println s!"{what}: {ok}"
+    return if ok then 0 else 1
+  let (mc, _) := BackendCheck.tinyMoe 4 4 2 0
+  let g ← Gpu.Gpu.open mc.base
+  IO.println s!"{← g.dev.name}, room for {gb (← g.dev.room).toNat}"
+  let w ← checkProducts g
+  failures := failures + (← say s!"Products with 4 and 8 bits, scales in float16, bfloat16 and float32: at most {sci w} from the CPU's (relative)" (w < 2e-6))
+  let root : System.FilePath := ".lake" / "small"
+  for (olmoe, nKv, E, k, seed, kind, bits) in [(false, 4, 4, 2, 0, Kind.f64, 4), (true, 2, 8, 3, 1, .f32, 8), (true, 1, 6, 2, 2, .bf16, 4)] do
+    let (mc, w) := BackendCheck.tinyMoe nKv E k seed
+    let ids := randTokens seed 17 mc.base.vocab
+    let dir := root / s!"gpu-{seed}"
+    writeSmall dir kind olmoe mc w
+    let small := root / s!"gpu-{seed}-packed"
+    if ← small.pathExists then IO.FS.removeDirAll small
+    quantizeModel dir small bits 8
+    let (far, runs, ok) ← checkGpuModel small ids
+    let what := s!"{if olmoe then "OLMoE" else "Mixtral"}, {E} experts, top {k}, {bits} bits"
+    failures := failures + (← say s!"{what}: logits at most {sci far} from the CPU's (relative)" (far < 1e-4))
+    failures := failures + (← say s!"  {runs} memories, the same logits and text, bit for bit, and no pool too large" ok)
+  if failures == 0 then IO.println "all checks pass" else IO.println s!"{failures} failures"
+  return if failures == 0 then 0 else 1
+
+/-- A 4-bit OLMoE on the GPU against PyTorch. -/
+def gpuOlmoe (name : String) : IO UInt32 := do
+  let fx ← fixture name
+  let M ← Model.open (".lake" / name)
+  let c := M.config
+  let n := (fx "lse").size
+  let ids := (nats (fx "ids")).extract 0 n
+  let g ← Gpu.Gpu.open c.base
+  let D ← g.device c M.weights n
+  let (S, _) ← M.sourceFor 4 (g.expert c)
+  let step := logitsD D S 256 .lru { window := 4 } c
+  let (all, _) ← step n ids {}
+  let (one, _) ← step 1 ids {}
+  let mut ok := true
+  for (out, how) in [(all, "at once"), (one, "token by token")] do
+    let (worst, lse, top) := compare fx out
+    IO.println s!"{name} on {← g.dev.name}, {n} tokens {how}, against PyTorch in float64: logits {sci worst} (relative), log-sum-exp {sci lse}, same likeliest tokens: {top}"
+    ok := ok && worst < 1e-4 && lse < 1e-3 && top
+  IO.println (if ok then "agrees" else "FAIL")
+  return if ok then 0 else 1
+
+/-- `run` on the GPU. -/
+def gpuRun (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Gpu.Expert) (plan : Plan) (prompt count : Nat) : IO UInt32 := do
+  let fx ← fixture
+  let M ← Model.open dir (uncached := true)
+  let c := M.config
+  let one := ((M.homes[0]? >>= (·[0]?)).map (·.bytes)).getD 0
+  let ids := (nats (fx "ids")).extract 0 prompt
+  let g ← Gpu.Gpu.open c.base
+  let D ← g.device c M.weights (prompt + count)
+  let (S, reads) ← M.sourceFor plan.inflight (g.expert c)
+  let t0 ← IO.monoMsNow
+  let (l, P) ← D.prefillM c S cap keep plan (pieces 128 ids) {}
+  let t1 ← IO.monoMsNow
+  let b1 ← g.dev.busy
+  let r1 ← reads.get
+  let (hits, misses) := (P.hits, P.misses)
+  let (text, P) ← D.writeM c S cap keep plan count l P
+  let t2 ← IO.monoMsNow
+  let b2 ← g.dev.busy
+  let r2 ← reads.get
+  let hash := text.foldl (fun h t => LMProofKv.tagNext h t) LMProofKv.tagSeed
+  let asked := (P.hits - hits) + (P.misses - misses)
+  IO.println s!"{← g.dev.name}, pool {cap} ({gb (cap * one)}), window {plan.window}, guess {plan.guess}: prompt {prompt} tokens {t1 - t0} ms (GPU {b1.toNat / 1000000} ms), {gb r1.bytes} read"
+  IO.println s!"  {count} tokens {t2 - t1} ms ({fmt (count.toFloat * 1000 / (t2 - t1).toFloat)} a second), GPU {(b2 - b1).toNat / 1000000} ms, waited for experts {(r2.waitNs - r1.waitNs) / 1000000} ms; {(P.hits - hits) * 1000 / max asked 1}/1000 of experts in the pool, {gb ((r2.bytes - r1.bytes) / max count 1)} read per token; text {hash}"
+  return 0
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | [] => small
@@ -429,8 +580,15 @@ def main (args : List String) : IO UInt32 := do
   | ["--quantize", src, dst] => quantizeModel src dst; return 0
   | ["--quantize", src, dst, bits] => quantizeModel src dst (bits.toNat?.getD 0); return 0
   | ["--loss", dir, ids] => loss dir ids
+  | ["--gpu"] => gpu
+  | ["--gpu-olmoe"] => gpuOlmoe "olmoe-mlx4"
+  | ["--gpu-run", dir, cap, keep, window, guess, prompt, count] =>
+    match cap.toNat?, ([("lru", .lru), ("lfu", .lfu), ("fifo", .fifo)] : List (String × Cache.Keep Gpu.Expert)).lookup keep,
+      window.toNat?, guess.toNat?, prompt.toNat?, count.toNat? with
+    | some cap, some keep, some window, some guess, some prompt, some count => gpuRun dir cap keep { window, guess } prompt count
+    | _, _, _, _, _, _ => IO.eprintln "--gpu-run DIR CAP lru|lfu|fifo WINDOW GUESS PROMPT COUNT"; return 2
   | ["--run", dir, cap, keep, window, guess, prompt, count] =>
     match cap.toNat?, keeps.lookup keep, window.toNat?, guess.toNat?, prompt.toNat?, count.toNat? with
     | some cap, some keep, some window, some guess, some prompt, some count => run dir cap keep { window, guess } prompt count
     | _, _, _, _, _, _ => IO.eprintln "--run DIR CAP lru|lfu|fifo WINDOW GUESS PROMPT COUNT"; return 2
-  | _ => IO.eprintln "usage: lmproof-experts-check [--olmoe | --olmoe-mlx4 | --quantize FROM TO [BITS] | --loss DIR IDS | --run DIR CAP KEEP WINDOW GUESS PROMPT COUNT]"; return 2
+  | _ => IO.eprintln "usage: lmproof-experts-check [--olmoe | --olmoe-mlx4 | --quantize FROM TO [BITS] | --loss DIR IDS | --run DIR CAP KEEP WINDOW GUESS PROMPT COUNT | --gpu | --gpu-olmoe | --gpu-run DIR CAP KEEP WINDOW GUESS PROMPT COUNT]"; return 2

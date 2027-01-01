@@ -2,8 +2,9 @@ name: lmproof-experts — a mixture of experts read from the SSD
 
 # Builds src/main/lean/lmproof-experts (its proofs run as it compiles) and runs
 # lmproof-experts-check on small random models: the C against its definitions, the model
-# against lmproof's, many memories against each other, and damaged files. OLMoE (13.8 GB)
-# is compared with PyTorch by hand: see the README. Core Lean and a little C.
+# against lmproof's, many memories against each other, and damaged files. A second job does the
+# same on a Mac's GPU. OLMoE (13.8 GB) is compared with PyTorch by hand: see the README. Core Lean and
+# a little C.
 
 on:
   push:
@@ -72,3 +73,30 @@ jobs:
 
       - name: The model, the memories, 4-bit weights and damaged files, on small models
         run: .lake/build/bin/lmproof-experts-check
+
+  # GitHub's Macs have a GPU: "Apple Paravirtual device", an M1's as a virtual machine sees it.
+  gpu:
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/main/lean/lmproof-experts
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/lmproof-experts
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Build
+        run: lake build lmproof-experts-check
+
+      - name: The GPU against the CPU, products and small models, with many memories
+        run: .lake/build/bin/lmproof-experts-check --gpu
