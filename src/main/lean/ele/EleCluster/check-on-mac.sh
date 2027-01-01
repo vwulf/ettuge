@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The checks on a real cluster, on a machine that has Docker and nothing else, such as a Mac.
 #
-#   EleCluster/check-on-mac.sh [cluster] [data] [services] [secrets]      all four, if none is named
+#   EleCluster/check-on-mac.sh [cluster] [data] [services] [serve] [secrets]      all five, if none is named
 #
 # A sealed program has to be built on Linux. So Ele is built in a Linux container, and that one
 # also has kind, kubectl and the checks. The cluster is made next to it by the same Docker, has
@@ -21,7 +21,7 @@ docker info > /dev/null 2>&1 || { echo "Docker does not answer: is it started?";
 if [ "${1:-}" = --clean ]; then
   docker volume rm -f $C-build > /dev/null; docker image rm -f $BOX > /dev/null; echo "removed"; exit
 fi
-[ $# -gt 0 ] || set -- cluster data services secrets
+[ $# -gt 0 ] || set -- cluster data services serve secrets
 for c in "$@"; do [ -f "ele/EleCluster/check-$c.sh" ] && [ "$c" != on-mac ] || { echo "no check called $c"; exit 2; }; done
 arch=$(docker version --format '{{.Server.Arch}}')
 case $arch in arm64) sum=$KIND_arm64 ;; amd64) sum=$KIND_amd64 ;; *) echo "no kind for $arch"; exit 2 ;; esac

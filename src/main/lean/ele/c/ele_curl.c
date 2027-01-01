@@ -53,7 +53,7 @@ enum {
   OPT_HEADERDATA = 10029, OPT_CUSTOMREQUEST = 10036, OPT_NOBODY = 44,
   OPT_CAINFO = 10065, OPT_HEADERFUNCTION = 20079, OPT_NOSIGNAL = 99,
   OPT_ACCEPT_ENCODING = 10102, OPT_POSTFIELDSIZE_LARGE = 30120,
-  OPT_TIMEOUT_MS = 155, OPT_COPYPOSTFIELDS = 10165,
+  OPT_TIMEOUT_MS = 155, OPT_CONNECTTIMEOUT_MS = 156, OPT_COPYPOSTFIELDS = 10165,
   OPT_SUPPRESS_CONNECT_HEADERS = 265
 };
 #define CURLMSG_DONE 1
@@ -301,6 +301,8 @@ LEAN_EXPORT lean_obj_res ele_curl_open(b_lean_obj_arg method, b_lean_obj_arg url
   const char *ca = getenv("CURL_CA_BUNDLE");
   if (ca && *ca) C.easy_setopt(e, OPT_CAINFO, ca);
   if (timeout_ms > 0) C.easy_setopt(e, OPT_TIMEOUT_MS, (long)timeout_ms);
+  // A server that is there accepts a call at once, however long it takes to answer. libcurl's own limit is five minutes.
+  C.easy_setopt(e, OPT_CONNECTTIMEOUT_MS, 10000L);
   size_t nh = lean_array_size(headers);
   for (size_t i = 0; i < nh; i++)
     t->headers_out = C.slist_append(t->headers_out, lean_string_cstr(lean_array_get_core(headers, i)));

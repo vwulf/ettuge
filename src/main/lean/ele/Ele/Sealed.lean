@@ -30,6 +30,7 @@ does something it does not mention.
   program starts it looks whether that is so, and nothing else is there (`Dataset.check`).
 - **Services**: a `Service name` in the row is for a cluster only, so far (`Ele.Cluster`). Here
   the program is refused, rather than given the whole network.
+- **Being a service**: so is a `Serve name`. There its pod may be called at one port, and can call nobody for that.
 - **Secrets**: a `Secret name` in the row is for a cluster only, too. There is never one in the
   image, the environment or the command line.
 - Without `Http` in its row the program also looks whether the network is shut, by sending a
@@ -158,49 +159,82 @@ def image (h : Host) (name : String) (net : Bool) (extra : List (String × Strin
 /-! ## On a cluster -/
 
 /-- A program with permissions `p`, as an app. Of the datasets, services and secrets that have a place on the
-cluster it gets those that `p` names. -/
-def app (p : Perms) (name image : String) (data : List Shared) (reach : List Cluster.Reached) (keys : List Held) (args : List String) (replicas surge : Nat) : Cluster.App where
+cluster it gets those that `p` names, and of the services in `doors` it is those that `p` says it is. -/
+def app (p : Perms) (name image : String) (data : List Shared) (reach : List Cluster.Reached) (keys : List Held) (doors : List Served) (args : List String) (replicas surge : Nat) : Cluster.App where
   name; image; args; replicas; surge
   net := p.net
   data := data.filter (p.data.contains ·.name)
   reach := reach.filter (p.reach.contains ·.name)
   secrets := keys.filter (p.secrets.contains ·.name)
+  serves := Cluster.answered (doors.filter (p.serves.contains ·.name))
 
-/-- **On a cluster too, a program with neither the network nor a service in its row runs without
+/-- **On a cluster too, a program with neither the network nor a service in its row, to call or to be, runs without
 a network**: its pod's network is cut before it starts, and it has no right to undo that. -/
-theorem app_offline (es : List Sig) [r : RowNeeds es] (hr : r.perms.net = false) (hs : r.perms.reach = []) (name image : String)
-    (data : List Shared) (reach : List Cluster.Reached) (keys : List Held) (args : List String) (replicas surge : Nat) :
-    (app r.perms name image data reach keys args replicas surge).spec.first = [Cluster.cut] ∧
-      (app r.perms name image data reach keys args replicas surge).spec.main.rights = [] :=
-  ⟨Cluster.App.offline _ hr (by simp [app, hs]), rfl⟩
+theorem app_offline (es : List Sig) [r : RowNeeds es] (hr : r.perms.net = false) (hs : r.perms.reach = []) (hv : r.perms.serves = []) (name image : String)
+    (data : List Shared) (reach : List Cluster.Reached) (keys : List Held) (doors : List Served) (args : List String) (replicas surge : Nat) :
+    (app r.perms name image data reach keys doors args replicas surge).spec.first = [Cluster.cut] ∧
+      (app r.perms name image data reach keys doors args replicas surge).spec.main.rights = [] :=
+  ⟨Cluster.App.offline _ hr (by simp [app, hs]) (by simp [app, hv, Cluster.answered]), rfl⟩
 
-/-- **What a program without `Http` can send from its pod goes to a service that its row names**, whatever
-other services the cluster has. `found` says that the ones it names were found. -/
+/-- **Every connection that a program without `Http` can start from its pod goes to a service that its row names**, whatever
+other services the cluster has, and also if it is a service itself. `found` says that there is one that it names or is. -/
 theorem app_reaches (es : List Sig) [r : RowNeeds es] (hr : r.perms.net = false) (name image : String)
-    (data : List Shared) (reach : List Cluster.Reached) (keys : List Held) (args : List String) (replicas surge : Nat)
-    (found : ∃ w ∈ reach, w.name ∈ r.perms.reach) :
-    ∃ ways, (app r.perms name image data reach keys args replicas surge).spec.first = [Cluster.gate ways] ∧
-      (app r.perms name image data reach keys args replicas surge).spec.main.rights = [] ∧
-      ∀ p : Gate.Packet, p.inner = false → (Gate.passes (Gate.out ways) p = true ↔
+    (data : List Shared) (reach : List Cluster.Reached) (keys : List Held) (doors : List Served) (args : List String) (replicas surge : Nat)
+    (found : (∃ w ∈ reach, w.name ∈ r.perms.reach) ∨ ∃ d ∈ doors, d.name ∈ r.perms.serves) :
+    ∃ ways ports, (app r.perms name image data reach keys doors args replicas surge).spec.first = [Cluster.gate ways ports] ∧
+      (app r.perms name image data reach keys doors args replicas surge).spec.main.rights = [] ∧
+      ∀ p : Gate.Packet, p.inner = false → p.starts = true → (Gate.passes (Gate.out ways ports) p = true ↔
         ∃ w ∈ reach, w.name ∈ r.perms.reach ∧ p.tcp = true ∧ p.dest = w.address ∧ p.dport = w.port) := by
-  refine ⟨_, Cluster.App.gated _ hr ?_, rfl, fun p hp => ?_⟩
-  · obtain ⟨w, hw, hn⟩ := found
-    exact List.ne_nil_of_mem (a := w) (by simp [app, hw, hn])
-  · rw [Gate.leaves _ _ hp]
+  have some : (app r.perms name image data reach keys doors args replicas surge).reach ≠ [] ∨
+      (app r.perms name image data reach keys doors args replicas surge).serves ≠ [] := by
+    refine found.imp (fun ⟨w, hw, hn⟩ => List.ne_nil_of_mem (a := w) (by simp [app, hw, hn])) fun ⟨d, hd, hn⟩ => ?_
+    have : doors.filter (r.perms.serves.contains ·.name) ≠ [] := List.ne_nil_of_mem (a := d) (by simp [hd, hn])
+    simpa [app, Cluster.answered] using this
+  refine ⟨_, _, Cluster.App.gated _ hr some, rfl, fun p hp hs => ?_⟩
+  · rw [Gate.starts _ _ _ hp hs]
     simp only [app, List.mem_map, List.mem_filter, List.contains_iff_mem]
     exact ⟨fun ⟨_, ⟨w, ⟨hw, hn⟩, rfl⟩, h⟩ => ⟨w, hw, hn, h⟩, fun ⟨w, hw, hn, h⟩ => ⟨_, ⟨w, ⟨hw, hn⟩, rfl⟩, h⟩⟩
+
+/-- **If its row is no service either, nothing else leaves at all**, started or not. -/
+theorem app_quiet (es : List Sig) [r : RowNeeds es] (hr : r.perms.net = false) (hv : r.perms.serves = []) (name image : String)
+    (data : List Shared) (reach : List Cluster.Reached) (keys : List Held) (doors : List Served) (args : List String) (replicas surge : Nat)
+    (found : ∃ w ∈ reach, w.name ∈ r.perms.reach) :
+    ∃ ways, (app r.perms name image data reach keys doors args replicas surge).spec.first = [Cluster.gate ways []] ∧
+      ∀ p : Gate.Packet, p.inner = false → (Gate.passes (Gate.out ways []) p = true ↔
+        ∃ w ∈ reach, w.name ∈ r.perms.reach ∧ p.tcp = true ∧ p.dest = w.address ∧ p.dport = w.port) := by
+  have none : (app r.perms name image data reach keys doors args replicas surge).serves = [] := by simp [app, hv, Cluster.answered]
+  refine ⟨(app r.perms name image data reach keys doors args replicas surge).reach.map Cluster.Reached.way, ?_, fun p hp => ?_⟩
+  · have := Cluster.App.gated (app r.perms name image data reach keys doors args replicas surge) hr
+      (.inl (by obtain ⟨w, hw, hn⟩ := found; exact List.ne_nil_of_mem (a := w) (by simp [app, hw, hn])))
+    rw [none] at this
+    exact this
+  · rw [Gate.leaves _ _ _ hp]
+    simp only [app, List.mem_map, List.mem_filter, List.contains_iff_mem, List.not_mem_nil, false_and, or_false]
+    exact ⟨fun ⟨_, ⟨w, ⟨hw, hn⟩, rfl⟩, h⟩ => ⟨w, hw, hn, h⟩, fun ⟨w, hw, hn, h⟩ => ⟨_, ⟨w, ⟨hw, hn⟩, rfl⟩, h⟩⟩
+
+/-- **The services that its app is are those that its row says it is.** -/
+theorem app_serves (es : List Sig) [r : RowNeeds es] (name image : String) (data : List Shared)
+    (reach : List Cluster.Reached) (keys : List Held) (doors : List Served) (args : List String) (replicas surge : Nat) :
+    ∀ s ∈ (app r.perms name image data reach keys doors args replicas surge).serves,
+      ∃ d ∈ doors, d.name ∈ r.perms.serves ∧ s.name = d.name ∧ s.service = d.service ∧ s.port = d.port := by
+  intro s hs
+  simp only [app, Cluster.answered, List.mem_map, Prod.exists] at hs
+  obtain ⟨d, i, hd, rfl⟩ := hs
+  have hd := List.fst_mem_of_mem_zipIdx hd
+  simp only [List.mem_filter, List.contains_iff_mem] at hd
+  exact ⟨d, hd.1, hd.2, rfl, rfl, rfl⟩
 
 /-- **Its pod shows the program the datasets that its row names, and nothing else**, whatever other
 datasets the cluster has. `Places.require` stops the program if one that it names has no place. -/
 theorem app_shows (es : List Sig) [r : RowNeeds es] (name image : String) (data : List Shared)
-    (reach : List Cluster.Reached) (keys : List Held) (args : List String) (replicas surge : Nat) (m : Cluster.Mount) :
-    m ∈ (app r.perms name image data reach keys args replicas surge).spec.main.mounts ↔
+    (reach : List Cluster.Reached) (keys : List Held) (doors : List Served) (args : List String) (replicas surge : Nat) (m : Cluster.Mount) :
+    m ∈ (app r.perms name image data reach keys doors args replicas surge).spec.main.mounts ↔
       ∃ d ∈ data, d.name ∈ r.perms.data ∧ m = { claim := d.claim, folder := d.folder, inside := Dataset.inside d.name } := by
   simp [Cluster.App.shows_only, app, and_assoc]
 
 /-- And it asks for no volume but theirs. -/
 theorem app_claims (es : List Sig) [r : RowNeeds es] (name image : String) (data : List Shared)
-    (reach : List Cluster.Reached) (keys : List Held) (args : List String) (replicas surge : Nat) : ∀ c ∈ (app r.perms name image data reach keys args replicas surge).spec.claims,
+    (reach : List Cluster.Reached) (keys : List Held) (doors : List Served) (args : List String) (replicas surge : Nat) : ∀ c ∈ (app r.perms name image data reach keys doors args replicas surge).spec.claims,
       ∃ d ∈ data, d.name ∈ r.perms.data ∧ d.claim = c := by
   intro c hc
   obtain ⟨d, hd, hc⟩ := Cluster.App.claims_only _ c hc
@@ -209,8 +243,8 @@ theorem app_claims (es : List Sig) [r : RowNeeds es] (name image : String) (data
 
 /-- **Its pod asks for the secrets that its row names and no others**, whatever others have a place. -/
 theorem app_holds (es : List Sig) [r : RowNeeds es] (name image : String) (data : List Shared)
-    (reach : List Cluster.Reached) (keys : List Held) (args : List String) (replicas surge : Nat) (h : Held) :
-    h ∈ (app r.perms name image data reach keys args replicas surge).spec.secrets ↔ h ∈ keys ∧ h.name ∈ r.perms.secrets := by
+    (reach : List Cluster.Reached) (keys : List Held) (doors : List Served) (args : List String) (replicas surge : Nat) (h : Held) :
+    h ∈ (app r.perms name image data reach keys doors args replicas surge).spec.secrets ↔ h ∈ keys ∧ h.name ∈ r.perms.secrets := by
   rw [(Cluster.App.holds_only _).1]
   simp [app]
 
@@ -235,15 +269,17 @@ def Deploy.parse (d : Deploy) : List String → Option Deploy
 
 def deploy (p : Perms) (h : Host) (prog : String) (before : List String) (d : Deploy) : IO Unit := do
   if p.files != .none then throw <| IO.userError "this program uses files, and those cannot be had on the cluster yet"
-  let places ← Places.load (p.data ++ p.reach ++ p.secrets)
+  let places ← Places.load (p.data ++ p.reach ++ p.secrets ++ p.serves)
   Places.require p.data (places.cluster.map (·.name)) "on the cluster"
   Places.require p.reach (places.services.map (·.name)) "on the cluster" "service"
+  Places.require p.serves (places.services.map (·.name)) "on the cluster" "service"
   Places.require p.secrets (places.secrets.map (·.name)) "on the cluster" "secret"
   let site ← Cluster.Site.fromEnv
   let reach ← site.find (places.services.filter (p.reach.contains ·.name))
-  site.deploy (app p d.name (← image h prog (p.net || !p.reach.isEmpty)) places.cluster reach places.secrets (before ++ d.args) d.replicas d.surge)
+  site.deploy (app p d.name (← image h prog (p.net || !p.reach.isEmpty)) places.cluster reach places.secrets places.services (before ++ d.args) d.replicas d.surge)
   IO.println s!"{d.name}: {d.replicas} wanted, {if p.net then "with" else "without"} the network{if p.data.isEmpty then "" else ", reading " ++ ", ".intercalate p.data}{
     if p.reach.isEmpty then "" else ", speaking to " ++ ", ".intercalate p.reach}{
+    if p.serves.isEmpty then "" else ", answering as " ++ ", ".intercalate p.serves}{
     if p.secrets.isEmpty then "" else ", with the secrets " ++ ", ".intercalate p.secrets}"
 
 /-! ## Running -/
@@ -278,11 +314,13 @@ def main (name : String) [r : RowNeeds es] [Remove Async es es'] (prog : List St
   if args == ["--permissions"] then
     let s := spec r.perms h name name share [] []
     IO.println s!"network: {if r.perms.net then "yes" else "no"}\nfiles: {match r.perms.files with
-      | .none => "none" | .read => "read" | .write => "read and write"}\ndatasets: {if r.perms.data.isEmpty then "none" else ", ".intercalate r.perms.data}\nservices: {if r.perms.reach.isEmpty then "none" else ", ".intercalate r.perms.reach}\nsecrets: {if r.perms.secrets.isEmpty then "none" else ", ".intercalate r.perms.secrets}"
+      | .none => "none" | .read => "read" | .write => "read and write"}\ndatasets: {if r.perms.data.isEmpty then "none" else ", ".intercalate r.perms.data}\nservices: {if r.perms.reach.isEmpty then "none" else ", ".intercalate r.perms.reach}\nsecrets: {if r.perms.secrets.isEmpty then "none" else ", ".intercalate r.perms.secrets}\nanswers as: {if r.perms.serves.isEmpty then "nobody" else ", ".intercalate r.perms.serves}"
     IO.println (" ".intercalate s.flags)
     return 0
   unless r.perms.reach.isEmpty do
     throw <| IO.userError s!"this program speaks to {", ".intercalate r.perms.reach}, and it can be held to that only on a cluster: --deploy NAME"
+  unless r.perms.serves.isEmpty do
+    throw <| IO.userError s!"this program is the service {", ".intercalate r.perms.serves}, and can be that only on a cluster: --deploy NAME"
   unless r.perms.secrets.isEmpty do
     throw <| IO.userError s!"this program needs the secrets {", ".intercalate r.perms.secrets}, and is given them only on a cluster: --deploy NAME"
   if r.perms.files != .none && share.isNone then
