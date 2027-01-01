@@ -14,7 +14,7 @@ made_up() { echo "made-up-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')
 
 $B remove ask-key > /dev/null 2>&1 || true
 for s in llama other empty; do k delete secret "ele-$s" --ignore-not-found > /dev/null; done
-python_there
+images_there
 k create namespace ele > /dev/null 2>&1 || true
 # With a line break at the end, as from an editor.
 key=$(made_up); echo "$key" > "$D/key"; secret ele-llama token "$D/key"

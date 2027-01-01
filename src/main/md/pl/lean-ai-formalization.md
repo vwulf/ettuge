@@ -1,6 +1,6 @@
 # Lean, Foundations, and the AI Formalization of Mathematics
 
-*Started Nov 1, 2026 · last updated Dec 29, 2026 · Vishwas*
+*Started Nov 1, 2026 · last updated Dec 31, 2026 · Vishwas*
 
 <!-- section-index:begin -->
 ## Contents {#contents}
@@ -53,6 +53,7 @@
 - [22. December 16–23, 2026: a definitions-first library, BSD, a readable abc, and Rocq 9.3.1](#s22)
 - [23. December 25–27, 2026: OpenAI claims the full BSD conjecture](#s23)
 - [24. December 29, 2026: an anonymous library claims Langlands reciprocity for GLₙ (unconfirmed)](#s24)
+- [25. December 31, 2026: OpenAI claims the grand Riemann hypothesis, Langlands for GLₙ and unforced Navier–Stokes blowup](#s25)
 - [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
 - [References](#references)
 
@@ -1057,9 +1058,9 @@ The [repository](https://github.com/constantterm/gln) holds about 129,500 Lean f
 | Section conjecture (anabelian geometry) | `section_conjecture_theorem` |
 | Grothendieck's p-curvature conjecture | `p_curvature_theorem` |
 
-**Where the checks stand.** [Andrew Sutherland](https://math.mit.edu/~drew/gln/) at MIT is running eight checks. The latest status we found is his Dec 29, 15:31 UTC update, [as reported](https://superpowerdaily.com/posts/ai-assisted-langlands-proof-claim-passes-five-checks-without-settling-what-it-proves): five passed, one was running and two gave no verdict. The copy of his page we could open was older and showed four passed and two running.
+**Where the checks stand (updated Dec 31).** [Andrew Sutherland](https://math.mit.edu/~drew/gln/) at MIT ran eight checks. Six passed, two gave no verdict and none rejected the proofs.
 
-- **Still running:** Lean's Comparator, which tests that the proofs match the stated theorems and use only the permitted axioms. A separate statement comparison, by con-leche, has passed.
+- **Comparator has now passed**, on Dec 30 at 13:01 UTC. It tests that the proofs match the stated theorems and use only the permitted axioms. The first run gave no verdict, because its machine was removed after about 42 hours. The second changed a memory-allocator setting and took 18.5 hours.
 - **No verdict:** con-ron, in both its modes, because the 99.7 GB export exceeds its size limit. It accepted the first 69% of the declarations. This is not a rejection.
 - **Not covered:** meaning. Sutherland says the checks do not settle whether the statements say what their names suggest.
 
@@ -1070,7 +1071,42 @@ The [repository](https://github.com/constantterm/gln) holds about 129,500 Lean f
 
 **Who wrote it is unknown.** [One AI-assisted analysis](https://github.com/leenathomas01/gln-proof-forensics) found that two folders, `ZilberPink` and `AbcConjecture`, match the Alpöge–Anonymous–Claude release (section 20) at 98.7% and 94.1% of long lines. The other folders it lists match at under 10%. That shows shared code, not authorship, and the analysis is not peer reviewed.
 
-**What would change this entry.** A Comparator pass would settle that the proofs match the stated theorems. Acceptance needs specialists to confirm the definitions, and a proof people can read. John Baez [makes that point](https://johncarlosbaez.wordpress.com/2026/12/25/post-millennium-problem-1/) in the discussion on his blog.
+**What would change this entry.** The Comparator pass settles that the proofs match the stated theorems. Acceptance still needs specialists to confirm the definitions, and a proof people can read. John Baez [makes that point](https://johncarlosbaez.wordpress.com/2026/12/25/post-millennium-problem-1/) in the discussion on his blog.
+
+[↑ Contents](#contents)
+
+## 25. December 31, 2026: OpenAI claims the grand Riemann hypothesis, Langlands for GLₙ and unforced Navier–Stokes blowup {#s25}
+
+OpenAI's last release of 2026 adds 57 papers in five groups, all with some Lean. The [release notes](https://github.com/openai/math/blob/main/history.md#december-31-2026) claim several of the most famous open problems at once. As of Dec 31 we found no outside check of any of it, and none of it is peer reviewed.
+
+| Result claimed | In a Comparator statement | Not in Lean, or narrower there |
+| --- | --- | --- |
+| Grand Riemann hypothesis for GLₙ and for pairs, over every number field | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/GrandRiemannHypothesis.lean), for Euler products that omit finitely many places, where Re s > 0 | The paper's version is for the completed L-function |
+| Generalized Ramanujan conjecture for GLₙ | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/GeneralizedRamanujan.lean) | — |
+| A global Langlands group for GLₙ | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/GlobalLanglandsGroup.lean), with matching at unramified places | The paper matches every place |
+| Galois representations matched with automorphic ones | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/GaloisReciprocity.lean), at every place | — |
+| Hasse–Weil for smooth proper varieties | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/HasseWeil.lean) | — |
+| Bloch–Kato, order of vanishing | [Partly](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/BlochKato.lean), in weight −1 | Other weights |
+| Fontaine–Mazur | [Partly](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/UnramifiedFontaineMazur.lean), the unramified case | Hodge–Tate weights 0 and 1 |
+| Navier–Stokes blowup with no force, stable under small changes | Yes: [no force](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/NavierStokes.lean) and [stability](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/NavierStokesStableBlowup.lean) | — |
+| Weak and strong cosmic censorship both fail in vacuum | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/CosmicCensorship.lean) | — |
+| Six or more Newtonian bodies can escape in finite time, with positive volume | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/NewtonianEscapeThreshold.lean) | — |
+| The plane needs exactly seven colours | [Yes](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/PlaneColoring.lean) | The companion paper on finite tests |
+
+The Lean column follows OpenAI's scope notes, which cover 11 of the 39 number theory papers.
+
+**What we looked at.** We read the release notes, the guide to the number theory series, several introductions, the scope notes and some challenge files. We did not build the Lean or run Comparator.
+
+- **Some statements are short enough to read.** The [plane colouring file](https://github.com/openai/math/blob/main/lean/ComparatorChallenges/PlaneColoring.lean) is 55 lines and the six-body file 53. The grand Riemann hypothesis takes 325 lines and Ramanujan the same. Galois reciprocity takes 1,180.
+- **The Riemann statement spells out its objects.** It asserts that completions, measures and quotients exist with listed properties, defines cusp forms on top of them, and states that cusp forms exist in every rank. That guards against a theorem that is true only because nothing satisfies it. Whether the list pins down the textbook objects is a question for an expert.
+- **A text search found no gaps.** We followed the imports of 12 of the main results, about 64,000 files and 11.2 million lines. No file contains `sorry`, `native_decide` or an added axiom. A text search is much weaker than a Lean build, and the plane colouring certificates are generated during the build, so they were not searched.
+- **The plane colouring proof needs its own procedure.** Lean checks certificates that Rust and Python programs generate. OpenAI's instructions use con-leche for it, not Comparator.
+
+**Two claims to Langlands for GLₙ in one week.** The anonymous library of section 24 appeared on Dec 29 and this series on Dec 31. They look different. The library has no paper, and OpenAI's comes with 19,125 pages. We searched the 39 papers and found no mention of the library. We have not compared the two sets of Lean files, so we can't say whether they are independent.
+
+**Unforced Navier–Stokes had an earlier claim.** Alpöge and Buckmaster posted one on [Nov 20](https://getaibook.com/news/alpoge-buckmaster-unforced-navier-stokes-blowup-claim-lean/), with a Lean proof that leaves a numerical certificate outside. OpenAI cites it, claims no priority and calls its own argument independent.
+
+**Deep dives:** [the arithmetic tensor curve](https://vwulf.github.io/ettuge/Deep-Dives/textbooks/arithmetic-tensor-geometry-done-right/ch24) · [unforced Navier–Stokes](https://vwulf.github.io/ettuge/Deep-Dives/math/ch4#navier-stokes-unforced) · [cosmic censorship](https://vwulf.github.io/ettuge/Deep-Dives/math/ch4#cosmic-censorship) · [six-body explosions](https://vwulf.github.io/ettuge/Deep-Dives/math/ch4#newtonian-explosions) · [seven colours](https://vwulf.github.io/ettuge/Deep-Dives/math/ch1#plane-seven)
 
 [↑ Contents](#contents)
 
@@ -1218,6 +1254,9 @@ Sections 1–3 (foundations, HoTT, Rocq) draw on general knowledge of the system
 - [The CertiRocq verified compiler (Dec 4, 2026)](https://zoep.github.io/blog/2026/12/04/certirocq-verified-compiler/)
 - [OpenAI, family 387: the full Birch and Swinnerton-Dyer conjecture (Dec 25, 2026)](https://github.com/openai/math/blob/main/CONTENTS.md#family-387)
 - [OpenAI, Lean scope for family 387](https://github.com/openai/math/blob/main/lean/docs/387.md)
+- [OpenAI, release history: December 31, 2026](https://github.com/openai/math/blob/main/history.md#december-31-2026)
+- [OpenAI, Lean scope for families 158](https://github.com/openai/math/blob/main/lean/docs/158.md), [388](https://github.com/openai/math/blob/main/lean/docs/388.md), [389](https://github.com/openai/math/blob/main/lean/docs/389.md), [390](https://github.com/openai/math/blob/main/lean/docs/390.md) and [391](https://github.com/openai/math/blob/main/lean/docs/391.md)
+- [AI Book: Alpöge and Buckmaster's unforced Navier–Stokes claim (Nov 21, 2026)](https://getaibook.com/news/alpoge-buckmaster-unforced-navier-stokes-blowup-claim-lean/)
 - [constantterm/gln: anonymous Lean library claiming Langlands reciprocity for GLₙ (Dec 29, 2026)](https://github.com/constantterm/gln)
 - [Andrew Sutherland, verification files for the GLₙ library (Dec 29, 2026)](https://math.mit.edu/~drew/gln/)
 - [Superpower Daily: the claim passes five checks without settling what it proves (Dec 29, 2026)](https://superpowerdaily.com/posts/ai-assisted-langlands-proof-claim-passes-five-checks-without-settling-what-it-proves)

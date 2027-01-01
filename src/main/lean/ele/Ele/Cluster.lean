@@ -177,9 +177,10 @@ def servicesJson (reach : List Reached) : String := Service.pairsJson (reach.map
 /-- The image that `cut` runs from. -/
 def cutImage : String := "busybox:1.37"
 
-/-- Take down every interface but the inner one, and look whether it is so. -/
+/-- Take down every interface but the inner one, and look whether it is so. Not all that is listed there is an
+interface: where the kernel can bond network cards, as in Docker on a Mac, there is a file `bonding_masters` too. -/
 def cutScript : String :=
-  "set -e; for i in $(ls /sys/class/net); do [ $i = lo ] || ip link set $i down; done; " ++
+  "set -e; for i in $(ls /sys/class/net); do [ $i = lo ] || [ ! -d /sys/class/net/$i ] || ip link set $i down; done; " ++
   "up=$(ip -o link show up); [ $(echo \"$up\" | grep -vc ': lo:') = 0 ]"
 
 /-- Takes the network of its pod away. It is root, but with no right except to
