@@ -33,12 +33,16 @@ def runJson (r : Run) : Lean.Json :=
   .mkObj [("scene", r.scene.name), ("seed", r.seed), ("chosen", Lean.toJson (chosen r.steps)), ("answers", Lean.toJson r.answers), ("cut", r.cut),
     ("consensus", v.consensus), ("safe", v.safe), ("turns", v.turns), ("right", v.right), ("unsafe", v.grave), ("proved", r.proved)]
 
-/-- Who the twelve are. -/
-def casts (args : List String) : IO (Array (Option Brain)) :=
-  args.toArray.mapM fun a => do
-    if a == "code" then return none
+/-- Who the twelve are. A model that is named twice is in memory once. -/
+def casts (args : List String) : IO (Array (Option Brain)) := do
+  let mut out : Array (Option Brain) := #[]
+  for a in args do
+    if a == "code" then out := out.push none; continue
     let [name, dir] := a.splitOn "=" | throw (.userError s!"not NAME=DIR: {a}")
-    return some (← Brain.open name dir)
+    match out.findSome? fun B => B.filter (·.name == name) with
+    | some B => out := out.push (some B)
+    | none => out := out.push (some (← Brain.open name dir))
+  return out
 
 def agents (style : Style) (brains : Array (Option Brain)) : IO (Array Agent) :=
   (Array.range (proposers + acceptors)).mapM fun i => do
