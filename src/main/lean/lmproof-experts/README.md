@@ -222,6 +222,30 @@ The first 512 tokens of 12 texts, 6,132 predictions, with the original and the c
 So 4 bits cost about 0.09 bits per token here, on every kind of text. This is one small model, and
 says nothing about answers to questions.
 
+## Qwen3.6 35B
+
+Qwen3.6-35B-A3B has 40 layers of 256 experts, 10,240 in all, and uses 8 per layer for each token. In MLX's 4-bit copy an expert is 1.8 MB, all
+of them are 18.1 GB, and the rest of the text model is 1.4 GB. The files are 20.4 GB, more than the memory of the machines below.
+
+Three of four layers mix their tokens by the gated delta rule, which remembers a text of any length in 2 MB (at 32 bits), and the fourth by gated
+attention. Each layer also has an expert that every token goes to. It stays in memory.
+
+Against PyTorch in float64 on the widened weights, 64 tokens, with 64 experts in the pool: the same likeliest tokens, logits
+within 4e-15 (relative).
+
+A prompt of 128 tokens, then 48 more, `window := 4`, the least recently used expert going first. Jan 1 2027, on the CPU of a cloud machine with 4 cores
+and 15 GB, reading past the system's cache. One run each:
+
+| Pool | Experts already there | Read per token | Waiting for experts, per token | Per token, without waiting | Peak memory |
+|---|---|---|---|---|---|
+| 512 (0.9 GB) | 52% | 0.27 GB | 62 ms | 1,720 ms | 2.9 GB |
+| 1,024 (1.8 GB) | 67% | 0.19 GB | 40 ms | 1,740 ms | 4.0 GB |
+| 2,560 (4.5 GB) | 80% | 0.11 GB | 27 ms | 1,760 ms | 7.5 GB |
+| 5,120 (9.1 GB) | 93% | 0.04 GB | 11 ms | 1,740 ms | 13.1 GB |
+
+Every pool wrote the same text. Here the arithmetic is the limit, in float64 on one core, and not the drive. The prompt read 9.7 GB, whatever the pool.
+
+GPUSECTION
 ```sh
 scripts/fetch-olmoe.sh                              # 13.8 GB, pinned, SHA-256 checked
 lake exe lmproof-experts-check --olmoe              # against test/olmoe.safetensors
@@ -229,13 +253,18 @@ lake exe lmproof-experts-check --run .lake/olmoe 512 lru 4 0 128 48
 lake exe lmproof-experts-check --quantize .lake/olmoe .lake/olmoe-4bit
 scripts/fetch-olmoe-mlx4.sh                         # MLX's copy, 3.9 GB, pinned, SHA-256 checked
 lake exe lmproof-experts-check --olmoe-mlx4         # against test/olmoe-mlx4.safetensors
+scripts/fetch-qwen36-mlx4.sh                        # Qwen3.6 35B, MLX's copy, 20.4 GB, pinned, SHA-256 checked
+lake exe lmproof-experts-check --qwen36             # against test/qwen36-mlx4.safetensors
+lake exe lmproof-experts-check --run .lake/qwen36-mlx4 2560 lru 4 0 128 48
 # On a Mac:
 lake exe lmproof-experts-check --gpu-olmoe          # the same on the GPU
 lake exe lmproof-experts-check --gpu-run .lake/olmoe-mlx4 512 lru 4 0 16 128 100
+lake exe lmproof-experts-check --gpu-qwen36         # Qwen3.6 35B on the GPU
+lake exe lmproof-experts-check --gpu-run .lake/qwen36-mlx4 4096 lru 4 0 40 128 100
 python scripts/time-mlx.py .lake/olmoe-mlx4 128 100 # MLX, for comparison
 ```
 
-`scripts/make-olmoe-fixtures.py` and `scripts/make-mlx-fixtures.py` made the fixtures.
+`scripts/make-olmoe-fixtures.py`, `scripts/make-qwen-fixtures.py` and `scripts/make-mlx-fixtures.py` made the fixtures.
 
 ## Not done
 
