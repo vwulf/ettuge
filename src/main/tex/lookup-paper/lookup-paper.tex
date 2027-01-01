@@ -20,6 +20,7 @@
 \newcommand\ghroot{https://github.com/vwulf/ettuge/blob/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/}
 \newcommand\ghtree{https://github.com/vwulf/ettuge/tree/1ec5cab2a6e86d9fba613c09e11ffbeadcaf3b87/src/main/}
 \newcommand\ghmillion{https://github.com/vwulf/ettuge/blob/ac177c52ea3034970c6d952699a102695ada0db2/src/main/}
+\newcommand\ghagain{https://github.com/vwulf/ettuge/blob/9cbe7f7a939aa82864e3b76ce22553e750ec6b81/src/main/}
 \newcommand\src[2]{\href{\ghroot lean/#1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
 \newcommand\nm[1]{\textsf{#1}}
@@ -43,7 +44,7 @@
 \title{Look It Up, or Say That Nothing Fits\\[2pt]
 \large Retrieval for Small Language Models in Lean,\\ with an Exact Search and Citations That Carry Their Proof}
 \author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
-\date{December 2026 \quad (draft)}
+\date{January 2027 \quad (draft)}
 
 \begin{document}
 \maketitle
@@ -56,7 +57,7 @@ returns the true best passages by its score, and there is only one such answer. 
 without proofs that its passage was found, that it scored high enough, and that the quote stands in it letter for letter. Unless it may
 also answer from memory, the model is asked at most once after the search, and not at all when no passage scores high enough. The rest is measured, with SmolLM2 at 135 million, 360
 million and 1.7 billion parameters, on questions from Wikipedia and about a website newer than the models. The right passage raises the
-share answered from $5$--$12\%$ to $51$--$77\%$ on Wikipedia, and most for the largest model. Finding it is easy when a question uses the
+share answered from $5$--$12\%$ to $51$--$77\%$ on Wikipedia, and most for the largest model. The same experiment run without Python, with the models called from Lean, gives the same result. Finding it is easy when a question uses the
 words of the page and hard when it does not. The language model is a poor judge of whether a passage answers a question; two small
 encoders trained for ranking and for finding answers do better. With them the program declines $87$ to $93\%$ of the questions whose
 passage was taken out of the store. It also declines most questions that are put in other words than their passage, and neither rewording the
@@ -94,7 +95,7 @@ so that when an answer is wrong one knows which part to blame.
   it can be cited.
 \end{enumerate}
 All of it runs in Lean, with the inner loops of the encoders in C, except the language model in the measurements, which is served by PyTorch over a local
-connection.
+connection. \Cref{sec:again} repeats the first experiment with the language model in Lean as well.
 
 \paragraph{Contributions.}
 \begin{itemize}[nosep]
@@ -102,6 +103,7 @@ connection.
 \item Citations as values that carry their proofs, and a bound on the calls to the model (\cref{sec:cite}).
 \item Measurements at three sizes of what each part adds: the passage, the search, the readers, and a least score
   (\cref{sec:helps,sec:finding,sec:nothing}), including what did not help.
+\item The first of these measurements made again with no Python in it (\cref{sec:again}).
 \item The same questions among up to a million passages (\cref{sec:million}).
 \item A comparison with reading the whole document, at once or by recursion (\cref{sec:whole}).
 \end{itemize}
@@ -147,6 +149,50 @@ The passage helps at every size (\cref{tab:helps}). The smallest gain, $35$ poin
 answer for $81\%$, $82\%$ and $47\%$ of the three sets. So on questions in the page's words the two smaller models do worse
 than that rule, and the largest does about as well. A random stretch of $32$ tokens already holds the answer for $26$ to $35\%$, so part of what the smallest model scores is copying. The largest is well ahead only on the reworded questions, $77\%$ against $47\%$. That is where a
 language model earns its place, and it is also where the search has the most trouble.
+
+\subsection{The same experiment with no Python in it}\label{sec:again}
+
+The numbers of \cref{tab:helps} come from a Python program and PyTorch. We ran the experiment a second time in Lean alone: choosing the
+questions, the search by words, the prompts, the models, the scoring and the table
+(\href{\ghagain lean/retrieval-test/README.md}{\texttt{retrieval-test}}). The models run on a Mac's GPU, through Apple's MLX called from Lean
+\cite{lmproof-paper}. Both runs also gave the models passages that the search by words had found (\cref{tab:again}).
+
+\begin{table}[ht]
+\centering\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+& & No & Closest wrong & Right & First & First five & First five\\
+Questions & Model & passage & passage & passage & found & found & found, best last\\
+\midrule
+Wikipedia (199) & 135M & 4\% (5) & 4\% (4) & 52\% (51) & 41\% (40) & 31\% (33) & 33\% (34)\\
+ & 360M & 6\% (7) & 6\% (6) & 62\% (61) & 51\% (51) & 49\% (50) & 47\% (46)\\
+ & 1.7B & 11\% (12) & 9\% (9) & 77\% (77) & 65\% (65) & 67\% \phantom{(00)} & 63\% \phantom{(00)}\\
+the site, own words (60) & 135M & 3\% (3) & 5\% (5) & 60\% (58) & 53\% (55) & 28\% (27) & 37\% (38)\\
+ & 360M & 7\% (7) & 3\% (2) & 72\% (70) & 67\% (67) & 55\% (58) & 67\% (65)\\
+ & 1.7B & 7\% (7) & 3\% (5) & 87\% (87) & 80\% (80) & 85\% (88) & 82\% \phantom{(00)}\\
+the site, reworded (60) & 135M & 3\% (3) & 0\% (0) & 40\% (38) & 13\% (13) & 15\% \phantom{0}(7) & 15\% (17)\\
+ & 360M & 0\% (0) & 2\% (2) & 60\% (58) & 22\% (22) & 23\% (25) & 22\% (22)\\
+ & 1.7B & 5\% (5) & 3\% (3) & 78\% (77) & 32\% (32) & 48\% (50) & 38\% \phantom{(00)}\\
+\bottomrule
+\end{tabular}
+\caption{Share of questions answered, run in Lean, with the share from Python and PyTorch in brackets. Python asked 1.7B only half of the Wikipedia
+questions with five passages ($66\%$, against $65\%$ in Lean on the same $99$), and never with the best one last.}
+\label{tab:again}
+\end{table}
+
+\paragraph{The answer is the same:} the right passage helps at every size, by nearly the same amounts. Both runs gave $6{,}180$ of the answers. Of those $80\%$ are the same word for word, and $128$ ($2\%$) are judged differently.
+
+\paragraph{Is it the same experiment?} Lean chooses the same $319$ questions with the same passages in the same order, and from the Python run's answers it
+computes the same percentages and intervals. In $32$-bit floats SmolLM2-135M gives PyTorch's answer word for word for $637$ of $638$ prompts, and the two larger
+models for $47$ and $46$ of $48$. The shares in \cref{tab:again} are from $16$-bit floats, as the weights are published. There the last digits depend on the order of the
+sums, and PyTorch answered several prompts at a time where Lean answers each alone, so more of the wording differs.
+
+\paragraph{One hint did not hold.} In Python, putting the best of five passages last seemed to help the smallest model on the reworded questions ($7$ to $17\%$). In Lean it
+is $15\%$ both ways, so that was chance. Elsewhere the order stays open. On the site's own words both smaller models do better with the best one last, and the largest does worse on all three sets,
+but each of those intervals reaches zero.
+
+The rest of this paper's measurements are those made with PyTorch.
 
 %=============================================================================
 \section{An exact search}\label{sec:search}
@@ -522,6 +568,7 @@ A quote stands in a passage that was found and scored enough & proved, needed to
 How often the model is asked & proved (\cref{thm:calls})\\
 The encoders in Lean compute what PyTorch's do & tested, vectors to $5\cdot10^{-16}$, scores to $2\cdot10^{-14}$\\
 Their C loops give Lean's bits & tested\\
+SmolLM2 in Lean answers as PyTorch does & tested in $32$-bit floats (\cref{sec:again})\\
 The passage found is the right one; the answer is right & measured (\cref{sec:finding,sec:nothing,sec:million})\\
 \bottomrule
 \end{tabular}
@@ -560,7 +607,7 @@ is guaranteed is less, that the quote is there, and it always holds.
 
 \paragraph{Code and checks.} The code is in the ettuge repository under \texttt{src/main/lean/lmproof-search}, \texttt{ele} and \texttt{lmproof}, with Lean~4.36.0 and no Mathlib, and the
 measuring scripts are under \href{\ghtree python/retrieval-test}{\texttt{src/main/python/retrieval-test}}. A theorem that failed would break the build, and continuous integration builds the packages and runs
-their tests. The measurements are those recorded in the \href{\ghtree lean/lmproof-search}{documentation of the packages} at the pinned commit. Those of \cref{sec:million} are recorded at a later one, \href{\ghmillion lean/lmproof-search/README.md}{\texttt{ac177c5}}. They were made on a cloud machine with four cores. No GPU was used.
+their tests. The measurements are those recorded in the \href{\ghtree lean/lmproof-search}{documentation of the packages} at the pinned commit. Those of \cref{sec:million} are recorded at a later one, \href{\ghmillion lean/lmproof-search/README.md}{\texttt{ac177c5}}. They were made on a cloud machine with four cores and no GPU. Those of \cref{sec:again} are the exception: they are recorded at \href{\ghagain lean/retrieval-test/README.md}{\texttt{9cbe7f7}} and were made on the GPUs of GitHub's Macs.
 
 \paragraph{Generative AI.} Claude Opus~5.6 (Anthropic), used through Claude Code, wrote the code, its tests, the questions about the site, the rewordings and this draft. The author chose the direction (that small
 models may still need a store of knowledge, unlike the largest), and reviews each change before it is merged. What Lean checks is checked; the prose is not. The author takes responsibility for the
@@ -574,6 +621,8 @@ listed as an author.
   \url{https://vwulf.github.io/ettuge/FP/eleai-paper.pdf}
 \bibitem{rlm-paper} V.~Srinivasan. \emph{$\lambda$-RLM in Lean}. Draft, 2026.
   \url{https://vwulf.github.io/ettuge/FP/rlm-paper.pdf}
+\bibitem{lmproof-paper} V.~Srinivasan. \emph{The Models of lmproof, in Mathematical Notation}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/lmproof-paper.pdf}
 \bibitem{rag} P.~Lewis et al. Retrieval-augmented generation for knowledge-intensive NLP tasks. NeurIPS, 2020. arXiv:2005.11401.
 \bibitem{mallen} A.~Mallen, A.~Asai, V.~Zhong, R.~Das, D.~Khashabi and H.~Hajishirzi. When not to trust language models: investigating
   effectiveness of parametric and non-parametric memories. ACL, 2023. arXiv:2212.10511.
