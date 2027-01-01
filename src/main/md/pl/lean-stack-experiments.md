@@ -172,6 +172,7 @@ These are tests of [Ele](ele-effects). Most of them looked for bugs, and the one
 | Dec 28, [#461](https://github.com/vwulf/ettuge/pull/461) | Can unchecked code get out of a container? | 36 checks, most of them attempts to escape, all held, with Docker and with gVisor. Judging 1,112 proofs inside took as long as outside. |
 | Dec 29, [#481](https://github.com/vwulf/ettuge/pull/481) | Can a proved loop keep programs running on Kubernetes? | Yes, on a small local cluster. |
 | Dec 30, [#492](https://github.com/vwulf/ettuge/pull/492) to [#495](https://github.com/vwulf/ettuge/pull/495) | What does Kubernetes do without saying so? | A folder mounted read-only can hold an inner drive that is still writable, and a misspelt folder name gives a new, empty one. Ele now checks for both before a program starts. |
+| Jan 1, [#513](https://github.com/vwulf/ettuge/pull/513) | Do the Kubernetes checks pass on a Mac too? | After one fix. All four (copies kept running, datasets, services, secrets) pass on an M1 MacBook Air with Docker Desktop. The step that cuts a program off from the network had stopped at a file that Docker's Linux on a Mac has among the network interfaces. |
 
 One small experiment shows why shared values need atomic updates: 1,000 fibers that each read a counter and then wrote it back left it at 236.
 
