@@ -84,6 +84,33 @@ def allLogits {D : Dev} {t : DType} {b : LMProof.Model.Config} (M : Net D t b) (
     out := Decode.appendRow out (← (M.logits x).floats)
   return out
 
+/-- Write `count` tokens after each prompt, all in the same passes. The texts join one pass after the other, and read their prompts `piece`
+tokens at a time, so that a pass has whole pieces of some and single tokens of others. -/
+def writeTogether {D : Dev} {t : DType} {b : LMProof.Model.Config} (M : Net D t b) (prompts : List (Array Nat)) (piece count : Nat) : IO (List (Array Nat)) := do
+  let _ : Inhabited (((room : Nat) × Past D t b room) × Array Nat × Array Nat) := ⟨⟨0, .empty b 0⟩, #[], #[]⟩
+  let mut texts : Array (((room : Nat) × Past D t b room) × Array Nat × Array Nat) :=
+    prompts.toArray.map fun p => (⟨p.size + count, .empty b _⟩, p, #[])
+  for pass in [0 : prompts.length + (prompts.map (·.size)).sum + count] do
+    let on := (List.range texts.size).filter fun i => i ≤ pass && texts[i]!.2.2.size < count
+    let parts ← on.mapM fun i => do
+      let (⟨room, past⟩, ids, _) := texts[i]!
+      let ids := ids.extract 0 piece
+      if h : past.len + ids.size ≤ room then return ({ room, past, n := ids.size, ids := .ofNats ids _, fits := h } : Part D t b) else throw (.userError "no room")
+    if parts.isEmpty then break
+    for (i, ⟨room, past, last⟩) in on.zip (M.together parts) do
+      let (_, ids, out) := texts[i]!
+      let left := ids.extract piece ids.size
+      if left.isEmpty then
+        let next ← (Arr.argmax (s := [1]) (M.logits last)).nats
+        texts := texts.set! i (⟨room, past⟩, next, out ++ next)
+      else texts := texts.set! i (⟨room, past⟩, left, out)
+  return texts.toList.map (·.2.2)
+
+/-- Three texts written in the same passes are those written alone. -/
+def checkTogether {D : Dev} {t : DType} {b : LMProof.Model.Config} (M : Net D t b) (ids : Array Nat) : IO Bool := do
+  let prompts := [ids, ids.extract 0 5, ids.extract 9 30]
+  return (← writeTogether M prompts 7 8) == (← prompts.mapM fun p => M.generate [p] 8)
+
 def smallModels : IO Bool := do
   let gpu ← hasGpu ()
   IO.println s!"MLX {← version ()}, {if gpu then "with a GPU" else "no GPU"}"
@@ -103,9 +130,10 @@ def smallModels : IO Bool := do
         far := if d ≤ far then far else d
         -- In float16 two near logits may change places.
         if t == .f32 then same := same && (← M.generate (pieces n ids) 8) == text
+      if t == .f32 then same := same && (← checkTogether M ids)
       let good := far ≤ tol && same
       ok := ok && good
-      IO.println s!"  {name}: logits at most {sci far} from lmproof-experts' (relative){if t == .f32 then s!", the same text: {same}" else ""}: {good}"
+      IO.println s!"  {name}: logits at most {sci far} from lmproof-experts' (relative){if t == .f32 then s!", the same text, also beside two others: {same}" else ""}: {good}"
   return ok
 
 def smallLlamas : IO Bool := do
@@ -131,9 +159,10 @@ def smallLlamas : IO Bool := do
           -- Stopping at a token gives the text before it.
           let last := text.back!
           same := same && (← M.generate (pieces n ids) 8 (· == last)) == text.takeWhile (· != last)
+      if t == .f32 then same := same && (← checkTogether M ids)
       let good := far ≤ tol && same
       ok := ok && good
-      IO.println s!"  {name}: logits at most {sci far} from lmproof's (relative){if t == .f32 then s!", the same text: {same}" else ""}: {good}"
+      IO.println s!"  {name}: logits at most {sci far} from lmproof's (relative){if t == .f32 then s!", the same text, also beside two others: {same}" else ""}: {good}"
   return ok
 
 /-! ## OLMoE and SmolLM2 -/

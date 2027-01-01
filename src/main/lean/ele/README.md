@@ -654,12 +654,14 @@ def hello : Pending [Async, Serve "model"] Unit := do
   server with `[Serve "model", Dataset "weights"]` in its row can tell what it is told to nobody but the one who asked.
 - **The address.** Deploying makes the Kubernetes Service that `ELE_PLACES` names, and `remove` takes it away. One that is there
   already and belongs to something else is refused.
+- **The limits** are 2 GiB of memory and two processors a copy, unless `--memory MB` or `--cpus N` follows `--deploy NAME`. They change nothing
+  of what a program may touch (`App.sized_same`).
 - **Ready** means that the port is listened on. Until then the Service sends nobody there, and an update waits for it.
 - Lean's own `Std.Http.Server` reads the calls. A body over 1 MiB gets 413, and a call beyond 128 open ones gets 503.
 
 `EleAi.ChatServer` turns a model into such a service, in the format of OpenAI's chat completions, streams included, so that
 `LLM.via OpenAI.provider` and any other client of that format can ask it. The model is an effect too, `Talker`, with three operations:
-start a text, give its next token, drop it. Callers take turns, one token each. What it cannot do (tools, a
+start a text, go a step further with several, drop one. So a model can do a step for all callers in one pass. What it cannot do (tools, a
 temperature, several answers) it refuses rather than ignores.
 
 `EleCluster/check-serve.sh` runs one with a pretend model, `parrot`, shared by two programs. Then a script in a pod with the

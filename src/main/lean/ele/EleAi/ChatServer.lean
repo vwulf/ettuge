@@ -15,8 +15,8 @@ server of that API, as an ordinary program. What writes the text is the effect `
 | `GET /v1/models` | the model's name |
 | `GET /health` | `ok` |
 
-Several callers share the model. Each one that is being answered has a seat, and the model writes one token for each seat in turn, so a
-short answer does not wait for a long one to end. Further calls wait for a seat. A caller that hangs up during a stream loses its seat.
+Several callers share the model. Each one that is being answered has a seat, and the model goes one step further with all of them at
+once, so a short answer does not wait for a long one to end. Further calls wait for a seat. A caller that hangs up during a stream loses its seat.
 
 What the server does not do it refuses, rather than answer something else: tools, pictures, more than one
 answer, and a temperature other than 0, since a `Talker` writes the likeliest token.
@@ -36,7 +36,7 @@ structure Talker.Started where
 
 /-- A token more. -/
 structure Talker.Step where
-  /-- What it adds. It may be nothing, when a character is made of several tokens. -/
+  /-- What it adds. It may be nothing, when a character is made of several tokens, or the prompt is still being read. -/
   text : String
   /-- Why the text ends here, if it does: `stop` or `length`. -/
   ended : Option String := none
@@ -46,13 +46,14 @@ structure Talker.Step where
 
 inductive TalkerOp (weights : String) where
   | start (messages : List (String × String)) (most : Nat)
-  | step (id : Nat)
+  /-- One step more for each of these. A model may do them in one pass. -/
+  | steps (ids : List Nat)
   | drop (id : Nat)
 
 /-- A model that continues conversations, with its weights in the dataset `weights`. -/
 abbrev Talker (weights : String) : Sig := { Op := TalkerOp weights, Ret := fun
   | .start .. => Except String Talker.Started
-  | .step _ => Except String Talker.Step
+  | .steps _ => List (Except String Talker.Step)
   | .drop _ => Unit }
 
 /-- It reads its weights, and that is all it needs. -/
@@ -64,7 +65,8 @@ variable {es es' : List Sig} {α : Type}
 
 def start (weights : String) [Member (Talker weights) es] (messages : List (String × String)) (most : Nat) : Pending es (Except String Started) :=
   send (Talker weights) (.start messages most)
-def step (weights : String) [Member (Talker weights) es] (id : Nat) : Pending es (Except String Step) := send (Talker weights) (.step id)
+/-- The answers are in the order of the texts. -/
+def steps (weights : String) [Member (Talker weights) es] (ids : List Nat) : Pending es (List (Except String Step)) := send (Talker weights) (.steps ids)
 def drop (weights : String) [Member (Talker weights) es] (id : Nat) : Pending es Unit := send (Talker weights) (.drop id)
 
 /-- A pretend model. It repeats the last message a word at a time, each word a token, and knows only its texts' rest. -/
@@ -72,18 +74,27 @@ structure Parrot where
   next : Nat := 0
   texts : List (Nat × List String × Nat) := []
 
+def Parrot.step (p : Parrot) (id : Nat) : Parrot × Except String Step := match p.texts.lookup id with
+  | none => (p, .error "no such text")
+  | some ([], _) => (p, .ok { text := "", ended := some "stop", token := false })
+  | some (w :: ws, left) =>
+    let text := if ws.isEmpty then w else w ++ " "
+    ({ p with texts := p.texts.map fun (i, t) => (i, if i == id then (ws, left - 1) else t) },
+      .ok { text, ended := if left ≤ 1 then some "length" else none })
+
+def Parrot.steps (p : Parrot) : List Nat → Parrot × List (Except String Step)
+  | [] => (p, [])
+  | id :: ids =>
+    let (p, r) := p.step id
+    let (p, rs) := p.steps ids
+    (p, r :: rs)
+
 def Parrot.answer {weights : String} (p : Parrot) : (o : (Talker weights).Op) → Parrot × (Talker weights).Ret o
   | .start messages most =>
     let words := ((messages.getLast?.map (·.2)).getD "").splitOn " "
     if most = 0 then (p, .error "no room for an answer") else
     ({ next := p.next + 1, texts := p.texts ++ [(p.next, words, most)] }, .ok { id := p.next, promptTokens := words.length })
-  | .step id => match p.texts.lookup id with
-    | none => (p, .error "no such text")
-    | some ([], _) => (p, .ok { text := "", ended := some "stop", token := false })
-    | some (w :: ws, left) =>
-      let text := if ws.isEmpty then w else w ++ " "
-      ({ p with texts := p.texts.map fun (i, t) => (i, if i == id then (ws, left - 1) else t) },
-        .ok { text, ended := if left ≤ 1 then some "length" else none })
+  | .steps ids => p.steps ids
   | .drop id => ({ p with texts := p.texts.filter (·.1 != id) }, ())
 
 def runParrot {weights : String} [Remove (Talker weights) es es'] (x : Pending es α) : Pending es' (Parrot × α) :=
@@ -221,10 +232,10 @@ def admit (call : Serve.Call) : Pending es (Option Seat) := do
         return some seat
   | _, _ => refuse 404 s!"there is no {call.method} {call.path}"
 
-/-- Write one token more of an answer. `none` once it has ended, or nobody listens any more. -/
-def write (s : Seat) : Pending es (Option Seat) := do
+/-- Pass on what a step gave. `none` once the answer has ended, or nobody listens any more. -/
+def write (s : Seat) (step : Except String Talker.Step) : Pending es (Option Seat) := do
   let gone : Pending es (Option Seat) := do Talker.drop weights s.id; return none
-  match ← Talker.step weights s.id with
+  match step with
   | .error e =>
     if s.ask.stream then
       -- What was sent cannot be taken back. Without its last line a stream counts as cut short.
@@ -246,13 +257,17 @@ def write (s : Seat) : Pending es (Option Seat) := do
       else discard <| Serve.reply name s.call (s.whole c.model why)
       gone
 
-/-- One token for each seat. -/
-def round : List Seat → Pending es (List Seat)
-  | [] => .pure []
-  | s :: rest => do
-    let s ← write name weights c s
-    let rest ← round rest
+def writeEach : List Seat → List (Except String Talker.Step) → Pending es (List Seat)
+  | [], _ => .pure []
+  | s :: rest, steps => do
+    let s ← write name weights c s (steps.head?.getD (.error "the model gave no answer"))
+    let rest ← writeEach rest steps.tail
     return s.toList ++ rest
+
+/-- One step for all seats. -/
+def round (seats : List Seat) : Pending es (List Seat) := do
+  let steps ← Talker.steps weights (seats.map (·.id))
+  writeEach name weights c seats steps
 
 /-- Answer calls until there are no more, or for `n` turns. With a seat free it looks for a call first, and waits for one only if nobody
 is being answered. -/

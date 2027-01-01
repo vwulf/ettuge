@@ -78,29 +78,40 @@ structure Past (D : Dev) (t : DType) (b : Config) (room : Nat) where
 section
 variable {D : Dev} {t : DType} {b : Config} {room : Nat}
 
-/-- The attention half on `n` rows, the first at position `pos`. -/
-def attend (F : Heads b) (A : Attention D t b) (pos n : Nat) (hn : pos + n ≤ room) (x : Arr D t [n, b.dModel])
-    (kv : Arr D t [b.nKv, room, b.headDim] × Arr D t [b.nKv, room, b.headDim]) :
-    Arr D t [n, b.dModel] × Arr D t [b.nKv, room, b.headDim] × Arr D t [b.nKv, room, b.headDim] :=
+/-- Keys and values of one layer, with room for `room` tokens. -/
+abbrev Kv (D : Dev) (t : DType) (b : Config) (room : Nat) := Arr D t [b.nKv, room, b.headDim] × Arr D t [b.nKv, room, b.headDim]
+
+/-- Queries, keys and values of `n` rows. The rows may be of different texts, as each goes through the matrices alone. -/
+def project (A : Attention D t b) {n : Nat} (x : Arr D t [n, b.dModel]) : Arr D t [n, b.qDim] × Arr D t [n, b.kvDim] × Arr D t [n, b.kvDim] :=
   let h := x.rmsNorm (s := [n]) A.norm b.eps
   let (q, k) := (A.q.apply h, A.k.apply h)
   let (q, k) := match A.qkNorm with
     | some (qn, kn) => (q.rmsNorm (s := [n]) qn b.eps, k.rmsNorm (s := [n]) kn b.eps)
     | none => (q, k)
+  (q, k, A.v.apply h)
+
+/-- What `n` rows of one text, the first at position `pos`, take from it. -/
+def look (F : Heads b) (pos n : Nat) (hn : pos + n ≤ room) (q : Arr D t [n, b.qDim]) (k v : Arr D t [n, b.kvDim])
+    (kv : Kv D t b room) : Arr D t [n, b.qDim] × Kv D t b room :=
   -- Heads first: `[1, heads, n, headDim]`.
   let split := fun (heads : Nat) (x : Arr D t [n, heads * b.headDim]) =>
     ((x.reshape [n, heads, b.headDim]).swap.reshape [1, heads, n, b.headDim] : Arr D t [1, heads, n, b.headDim])
   let q := (split b.nHeads q).rope b.ropeTheta pos
   let k := (split b.nKv k).rope b.ropeTheta pos
   let K := kv.1.update₂ (k.reshape [b.nKv, n, b.headDim]) pos hn
-  let V := kv.2.update₂ ((split b.nKv (A.v.apply h)).reshape [b.nKv, n, b.headDim]) pos hn
+  let V := kv.2.update₂ ((split b.nKv v).reshape [b.nKv, n, b.headDim]) pos hn
   let seen := fun (X : Arr D t [b.nKv, room, b.headDim]) =>
     ((X.slice₂ 0 (pos + n) (by omega)).reshape [1, b.nKv, pos + n, b.headDim] : Arr D t [1, b.nKv, pos + n, b.headDim])
   let a := (q.reshape [1, b.nKv * (b.nHeads / b.nKv), n, b.headDim] (by rw [F.heads])).attention (seen K) (seen V)
     (1 / b.headDim.toFloat.sqrt) (causal := n != 1)
-  let a : Arr D t [n, b.qDim] := ((a.reshape [b.nHeads, n, b.headDim] (by rw [F.heads]; same_numel)).swap.reshape [n, b.qDim]
-    (by simp [Config.qDim]))
-  (x + A.o.apply a, K, V)
+  (((a.reshape [b.nHeads, n, b.headDim] (by rw [F.heads]; same_numel)).swap.reshape [n, b.qDim] (by simp [Config.qDim])), K, V)
+
+/-- The attention half on `n` rows, the first at position `pos`. -/
+def attend (F : Heads b) (A : Attention D t b) (pos n : Nat) (hn : pos + n ≤ room) (x : Arr D t [n, b.dModel])
+    (kv : Kv D t b room) : Arr D t [n, b.dModel] × Kv D t b room :=
+  let (q, k, v) := project A x
+  let (a, kv) := look F pos n hn q k v kv
+  (x + A.o.apply a, kv)
 
 /-! ## The model -/
 
@@ -118,6 +129,64 @@ def Net.forward (M : Net D t b) (p : Past D t b room) {n : Nat} (ids : Arr D .u3
     x := L.half n y
     out := out.push A
   return (x, { len := p.len + n, kv := out })
+
+/-! ## Several texts in one pass -/
+
+/-- One text's share of a pass: its next `n` tokens. -/
+structure Part (D : Dev) (t : DType) (b : Config) where
+  room : Nat
+  past : Past D t b room
+  n    : Nat
+  ids  : Arr D .u32 [n]
+  fits : past.len + n ≤ room
+
+/-- How many rows the pass has. -/
+def rows (ps : List (Part D t b)) : Nat := (ps.map (·.n)).sum
+
+/-- A layer's keys and values, of each text its own. -/
+def Kvs (D : Dev) (t : DType) (b : Config) : List (Part D t b) → Type
+  | [] => Unit
+  | p :: ps => Kv D t b p.room × Kvs D t b ps
+
+/-- All their tokens, one text after the other. -/
+def joined : (ps : List (Part D t b)) → Arr D .u32 [rows ps]
+  | [] => .ofNats #[] _
+  | [p] => p.ids.reshape _ (by simp [rows])
+  | p :: q :: ps => p.ids.concat (joined (q :: ps))
+
+/-- Each text looks at itself only. -/
+def lookEach (F : Heads b) (layer : Nat) : (ps : List (Part D t b)) → (q : Arr D t [rows ps, b.qDim]) → (k v : Arr D t [rows ps, b.kvDim]) →
+    Arr D t [rows ps, b.qDim] × Kvs D t b ps
+  | [], q, _, _ => (q, ())
+  | p :: ps, q, k, v =>
+    let part := fun {d : Nat} (x : Arr D t [rows (p :: ps), d]) => (x.slice 0 p.n (by simp [rows]) : Arr D t [p.n, d])
+    let (a, kv) := look F p.past.len p.n p.fits (part q) (part k) (part v) (p.past.kv[layer]?.getD (.full 0 _, .full 0 _))
+    match ps with
+    | [] => (a.reshape _ (by simp [rows]), kv, ())
+    | p' :: ps' =>
+      let rest := fun {d : Nat} (x : Arr D t [rows (p :: p' :: ps'), d]) => (x.slice p.n (rows (p' :: ps')) (by simp [rows]) : Arr D t [rows (p' :: ps'), d])
+      let (as, kvs) := lookEach F layer (p' :: ps') (rest q) (rest k) (rest v)
+      (a.concat as, kv, kvs)
+
+/-- Each text with its past after the pass, and the last of its rows. -/
+def parted : (ps : List (Part D t b)) → Arr D t [rows ps, b.dModel] → Array (Kvs D t b ps) → List ((room : Nat) × Past D t b room × Arr D t [1, b.dModel])
+  | [], _, _ => []
+  | p :: ps, x, kvs =>
+    let last := if h : p.n - 1 + 1 ≤ rows (p :: ps) then x.slice (p.n - 1) 1 h else .full 0 _
+    ⟨p.room, { len := p.past.len + p.n, kv := kvs.map (·.1) }, last⟩ ::
+      parted ps (x.slice p.n (rows ps) (by simp [rows])) (kvs.map (·.2))
+
+/-- **One pass over the next tokens of several texts**, of each as many as it likes. The matrices are read from memory once for all of
+them, and that is most of the time it takes. No text is filled up to the length of another, and none sees another. -/
+def Net.together (M : Net D t b) (ps : List (Part D t b)) : List ((room : Nat) × Past D t b room × Arr D t [1, b.dModel]) := Id.run do
+  let mut x := M.embed.rows (joined ps)
+  let mut out := Array.emptyWithCapacity M.layers.size
+  for L in M.layers do
+    let (q, k, v) := project L.attention x
+    let (a, kvs) := lookEach M.heads out.size ps q k v
+    x := L.half _ (x + L.attention.o.apply a)
+    out := out.push kvs
+  return parted ps x out
 
 /-- The logits after `n` rows. -/
 def Net.logits (M : Net D t b) {n : Nat} (x : Arr D t [n, b.dModel]) : Arr D t [n, b.vocab] :=

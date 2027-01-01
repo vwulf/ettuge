@@ -20,6 +20,11 @@ those of `mlx_lm`, MLX's own Python package for language models.
 
 [retrieval-test](../retrieval-test) is an experiment that runs on the Llama half.
 
+**Several texts in one pass.** `Net.together` takes the next tokens of several texts at once, of each as many as it likes: a piece of a prompt of
+one, a single token of another. All rows go through each matrix together, so the weights are read from memory once, and each text then looks at itself only.
+No text is padded to the length of another. This is the selective batching of [Orca](https://www.usenix.org/conference/osdi22/presentation/yu).
+[lmproof-cluster](../lmproof-cluster) serves several callers with it.
+
 **All experts have to be in memory.** Running a model with only some of them there is what
 [lmproof-experts](../lmproof-experts) is for, with kernels of our own, and with a proof that the text does not depend on the memory.
 
@@ -27,7 +32,7 @@ those of `mlx_lm`, MLX's own Python package for language models.
 
 `lmproof-mlx-check` runs small random Mixtrals and OLMoEs, with 4 and 8 bits, on the CPU and on a Mac's GPU. It compares the
 logits after every token, with the text fed whole, in pieces and token by token, with `lmproof-experts` in float64, whose loop is
-proved to be lmproof's model. In float32 the text they write has to be the same as well.
+proved to be lmproof's model. In float32 the text they write has to be the same as well, alone and in the same passes as two other texts.
 
 It does the same with small random Llamas, against `LMProof.Decode` in float64. With `--smollm` it compares SmolLM2-135M with
 PyTorch in float64: on the CPU in float32 the logits are within 1.1e-5 (relative), and the 48 tokens it writes are the same.
