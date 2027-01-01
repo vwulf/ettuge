@@ -245,7 +245,21 @@ and 15 GB, reading past the system's cache. One run each:
 
 Every pool wrote the same text. Here the arithmetic is the limit, in float64 on one core, and not the drive. The prompt read 9.7 GB, whatever the pool.
 
-GPUSECTION
+The same on the GPU of a MacBook Air (M1, 16 GB, macOS 15.4), 100 tokens after a prompt of 128, `reach := 40`. Firefox and other applications were open,
+and about 11 GB had been swapped out, so an idle machine may do better. Against PyTorch the GPU gives the same likeliest tokens, with logits within 1.1e-6 (relative).
+
+| Pool | Reads at once (`window`) | Experts already there | Read per token | Tokens a second | GPU, per token | Waiting for experts, per token | Peak memory |
+|---|---|---|---|---|---|---|---|
+| 512 (0.9 GB) | 4 | 42% | 0.33 GB | 2.9 | 113 ms | 194 ms | 4.0 GB |
+| 2,048 (3.6 GB) | 4 | 80% | 0.11 GB | 4.3, 4.4 | 102 ms | 96 to 99 ms | 5.8 GB |
+| 2,048 (3.6 GB) | 8 | 80% | 0.11 GB | 4.7, 4.7 | 99 to 102 ms | 81 to 84 ms | 5.8 GB |
+
+* Two numbers are two runs. All runs wrote the same text, which is not the CPU's run above: that one wrote 48 tokens.
+* Guessing 4 or 8 of the next layer's experts did not help (4.7 tokens a second).
+* A pool of 4,096 experts (7.2 GB) was stopped after 8 seconds, because the machine was running out of memory. There is no speed for it.
+* The prompt took 8.5 to 12.8 seconds, 3.4 of them on the GPU, and read 9.7 GB with the larger pool.
+* An expert takes nine reads, because its weights, scales and biases lie in nine places in MLX's file. A file with each expert in one piece has not been tried.
+
 ```sh
 scripts/fetch-olmoe.sh                              # 13.8 GB, pinned, SHA-256 checked
 lake exe lmproof-experts-check --olmoe              # against test/olmoe.safetensors
@@ -260,7 +274,7 @@ lake exe lmproof-experts-check --run .lake/qwen36-mlx4 2560 lru 4 0 128 48
 lake exe lmproof-experts-check --gpu-olmoe          # the same on the GPU
 lake exe lmproof-experts-check --gpu-run .lake/olmoe-mlx4 512 lru 4 0 16 128 100
 lake exe lmproof-experts-check --gpu-qwen36         # Qwen3.6 35B on the GPU
-lake exe lmproof-experts-check --gpu-run .lake/qwen36-mlx4 4096 lru 4 0 40 128 100
+lake exe lmproof-experts-check --gpu-run .lake/qwen36-mlx4 2048 lru 8 0 40 128 100
 python scripts/time-mlx.py .lake/olmoe-mlx4 128 100 # MLX, for comparison
 ```
 
