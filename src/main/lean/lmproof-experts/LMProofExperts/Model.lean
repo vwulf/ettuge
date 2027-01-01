@@ -1,12 +1,13 @@
-import LMProofExperts.Packed
+import LMProofExperts.Hybrid
 import Ele.Cache
 
 /-!
 # A mixture-of-experts decoder that asks for its experts
 
 `forward` runs some tokens of a text through the model: a whole prompt, a piece of one, or
-the one token just written. The past is an ordinary KV cache in memory. It covers Mixtral and
-OLMoE, which differ in two switches of `Config`.
+the one token just written. What is kept of the past is in memory. It covers Mixtral and
+OLMoE, which differ in two switches of `Config`, and Qwen3.5 and Qwen3.6, which have two other kinds of attention
+(`LMProofExperts.Hybrid`) and in each layer one more expert that every token goes to. That one stays in memory.
 
 Everything but the experts is in `Weights`, in memory. There are two versions of the rest:
 
@@ -38,21 +39,36 @@ structure Config where
   qkNorm : Bool := false
   /-- Divide the chosen experts' weights by their sum (Mixtral). -/
   normTopK : Bool := true
+  /-- The width of the expert that every token goes to, in layers that have one (Qwen). -/
+  sharedFfn : Nat := 0
+  /-- The sizes of Qwen's two kinds of attention. -/
+  hybrid : Option Qwen35.Config := none
   deriving Repr
+
+/-- How a layer's tokens see each other. -/
+inductive Mixer where
+  /-- Attention. The norms are used only with `qkNorm`. -/
+  | attention (q k v o : Packed) (qNorm kNorm : FloatArray)
+  /-- Qwen's gated attention, its norms for one head. -/
+  | gated (q k v o : Packed) (qNorm kNorm : FloatArray)
+  /-- The gated delta rule. -/
+  | delta (D : Delta)
+  deriving Inhabited
+
+/-- An expert that every row goes to, with a weight of its own for each: the sigmoid of `gate` (`1 × d`) times the row. -/
+structure Shared where
+  expert : Expert
+  gate : Packed
+  deriving Inhabited
 
 /-- What a layer keeps in memory. -/
 structure Block where
   attnNorm : FloatArray
-  q : Packed
-  k : Packed
-  v : Packed
-  o : Packed
-  /-- Used only with `qkNorm`. -/
-  qNorm : FloatArray := .empty
-  kNorm : FloatArray := .empty
+  mixer : Mixer
   mlpNorm : FloatArray
   /-- `experts × d` -/
   router : Packed
+  shared : Option Shared := none
   deriving Inhabited
 
 structure Weights where
@@ -61,7 +77,7 @@ structure Weights where
   norm : FloatArray
   head : Packed
 
-/-- Keys and values, per layer, of the tokens so far. -/
+/-- What each layer keeps of the tokens so far: keys and values, or for the delta rule its window and its states. -/
 structure Past where
   keys : Array FloatArray
   values : Array FloatArray
@@ -72,20 +88,33 @@ def Past.empty (c : Config) : Past :=
 
 /-! ## A layer, without its experts -/
 
+/-- A layer's attention on `n` normalised rows, the first at position `pos`: what it gives, and the layer's keys and values with
+theirs. -/
+def mix (c : Config) (M : Mixer) (pos n : Nat) (h K V : FloatArray) : FloatArray × FloatArray × FloatArray :=
+  let b := c.base
+  let d := b.dModel
+  match M with
+  | .attention q k v o qNorm kNorm =>
+    let tbl := ropeTablesFrom b.ropeTheta pos n b.headDim
+    let norm := fun w y => if c.qkNorm then (rmsnormRows b.eps n w y.1 y.2).1 else y.1
+    let q := rotate tbl 1 n n b.nHeads b.headDim (norm b.qDim (matPacked n b.qDim d h q, qNorm))
+    let K := Fast.appendRow K (rotate tbl 1 n n b.nKv b.headDim (norm b.kvDim (matPacked n b.kvDim d h k, kNorm)))
+    let V := Fast.appendRow V (matPacked n b.kvDim d h v)
+    let a := (List.range n).foldl (fun a r =>
+      Fast.appendRow a (Fast.attendRow b.nHeads b.nKv b.headDim (pos + r + 1) (cut q (r * b.qDim) ((r + 1) * b.qDim)) K V)) .empty
+    (matPacked n d b.qDim a o, K, V)
+  | .gated q k v o qNorm kNorm => match c.hybrid with
+    | some y => gatedMix y q k v o qNorm kNorm pos n h K V
+    | none => (zeros (n * d), K, V)
+  | .delta D => match c.hybrid with
+    | some y => deltaMix y D n h K V
+    | none => (zeros (n * d), K, V)
+
 /-- The attention half of a layer on `n` rows, the first at position `pos`: the rows after
 it, and the layer's keys and values with theirs. -/
 def attend (c : Config) (B : Block) (pos n : Nat) (x K V : FloatArray) : FloatArray × FloatArray × FloatArray :=
-  let b := c.base
-  let d := b.dModel
-  let tbl := ropeTablesFrom b.ropeTheta pos n b.headDim
-  let norm := fun w y => if c.qkNorm then (rmsnormRows b.eps n w y.1 y.2).1 else y.1
-  let h := (rmsnormRows b.eps n d x B.attnNorm).1
-  let q := rotate tbl 1 n n b.nHeads b.headDim (norm b.qDim (matPacked n b.qDim d h B.q, B.qNorm))
-  let K := Fast.appendRow K (rotate tbl 1 n n b.nKv b.headDim (norm b.kvDim (matPacked n b.kvDim d h B.k, B.kNorm)))
-  let V := Fast.appendRow V (matPacked n b.kvDim d h B.v)
-  let a := (List.range n).foldl (fun a r =>
-    Fast.appendRow a (Fast.attendRow b.nHeads b.nKv b.headDim (pos + r + 1) (cut q (r * b.qDim) ((r + 1) * b.qDim)) K V)) .empty
-  (ProofFormer.AD.addArr x (matPacked n d b.qDim a B.o), K, V)
+  let (y, K, V) := mix c B.mixer pos n (rmsnormRows c.base.eps n c.base.dModel x B.attnNorm).1 K V
+  (ProofFormer.AD.addArr x y, K, V)
 
 /-- A row's experts and their weights. -/
 def choose (c : Config) (logits : FloatArray) (r : Nat) : List (Nat × Float) :=
@@ -106,6 +135,14 @@ def routed (c : Config) (B : Block) (n : Nat) (x : FloatArray) : Array FloatArra
   let (rows, logits) := scored c B n x
   (rows, choices c n logits)
 
+/-- What the experts' sum begins with for each row: zeros, or what the expert gives that every row goes to. -/
+def common (c : Config) (B : Block) (n : Nat) (rows : Array FloatArray) : Array FloatArray :=
+  match B.shared with
+  | none => Array.replicate n (zeros c.base.dModel)
+  | some S =>
+    let ys := (S.expert.rows c.base.dModel c.sharedFfn rows (List.range n)).toArray
+    (Array.range n).map fun r => Moe.scaleRow (sigmoid (matPacked 1 1 c.base.dModel rows[r]! S.gate)[0]!) ys[r]!
+
 /-- An expert's outputs on the rows that go to it, added into `out`. -/
 def addExpert (c : Config) (rows : Array FloatArray) (sel : Array (List (Nat × Float))) (e : Nat) (E : Expert)
     (out : Array FloatArray) : Array FloatArray :=
@@ -119,7 +156,7 @@ def mixture (c : Config) (W : Nat → Expert) (B : Block) (n : Nat) (x : FloatAr
   let (rows, sel) := routed c B n x
   ProofFormer.AD.addArr x <| Moe.ofRows <|
     Moe.dispatch Moe.addRow Moe.scaleRow c.experts sel (fun e rs => (W e).rows c.base.dModel c.base.ffn rows rs)
-      (Array.replicate n (zeros c.base.dModel))
+      (common c B n rows)
 
 /-- Layer `i` on `n` rows. -/
 def turn (c : Config) (w : Weights) (W : Nat → Nat → Expert) (pos n : Nat)
@@ -210,7 +247,7 @@ def mixtureM (c : Config) (w : Weights) (i n : Nat) (x : FloatArray) : StateT Po
   if plan.guess ≠ 0 then
     announce S ((es.take plan.window).map (i, ·))
     announce S (guesses plan c w (i + 1) n x)
-  let out ← serve S cap keep plan c i rows sel es (Array.replicate n (zeros c.base.dModel))
+  let out ← serve S cap keep plan c i rows sel es (common c w.blocks[i]! n rows)
   return ProofFormer.AD.addArr x (Moe.ofRows out)
 
 def turnM (c : Config) (w : Weights) (pos n : Nat) (s : FloatArray × Array FloatArray × Array FloatArray) (i : Nat) :
