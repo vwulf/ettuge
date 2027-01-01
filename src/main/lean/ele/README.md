@@ -693,7 +693,7 @@ Kubernetes Secret and a key in it, and has no secret in it itself:
 `EleCluster/check-secrets.sh` tries this with made-up keys and a model server that wants one, and looks for the
 key in all those places.
 
-`EleCluster/check-cluster.sh` tries all this on a real cluster: copies deleted, killed from inside
+**On a real cluster.** `EleCluster/check-cluster.sh` tries all this: copies deleted, killed from inside
 and all at once with their keeper, an update during which the keeper is killed three times
 (every change is watched: never fewer than 3 served, never more than 4 were there), an update to a program that
 crashes, and a shell that tries to get its network back.
@@ -742,6 +742,16 @@ root, and writes atomically
 into a directory that exists, and a directory is not read or removed as a
 file. Making several levels with one `mkdirs` is several steps on a disk, and
 another fiber can see it half done.
+
+```lean
+def notes : Pending [Files, Abort FilesError] String := do
+  Files.mkdirs "notes"
+  Files.write "notes/a.txt" "first"
+  Files.read "notes/sub/../a.txt"     -- "first"
+
+def escape : Pending [Files, Abort FilesError] Unit :=
+  Files.write "../secret" "x"         -- refused
+```
 
 `ele-ai mcp-files ROOT` serves `read_file`, `write_file`, `list_dir` and
 `make_dir` over MCP, jailed to `ROOT`. The build runs a traversal suite
@@ -1188,6 +1198,15 @@ body as it arrives, and `close` ends the stream early. `Http.foldLines` and
 `Http.foldSse` wrap the three, and `Ele.Sse` parses Server-Sent Events one
 line at a time, which is how LLM token streams and MCP's HTTP transport
 arrive. Every loop has fuel, so the model stays total.
+
+```lean
+def fetch (url : String) : Pending [Http, Abort HttpError] String := do
+  let r ← Http.request { url, timeoutMs := some 5000 }
+  pure r.body
+
+def countLines (url : String) : Pending [Http] (Except HttpError Nat) :=
+  Http.foldLines { url } 0 fun n _ => pure (.yield (n + 1))       -- or .done, to stop early
+```
 
 `read` is the raw form of `next`: the next chunk of the body as bytes, in
 whatever pieces the network delivered it, for bodies that are not lines

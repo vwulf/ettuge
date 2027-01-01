@@ -4,6 +4,12 @@
 
 > **Work in progress.** This entry is the hub for the effects thread. The papers are written and the first is summarized below; the essays under *To come* are outlined and will be filled in.
 
+## The parts of Ele {#parts}
+
+Each part has a page, made from Ele's README, with examples, limits and the laws that are proved about it.
+
+<!-- ele-parts -->
+
 ## The papers
 
 [**Ele: Extensible Lean Effects**](ele-paper.pdf) *(paper, PDF, 38 pages, draft; [LaTeX source](https://github.com/vwulf/ettuge/tree/master/src/main/tex/ele-paper))*: a total model of row-typed effect handlers in Lean 4, with fibers, channels and resource safety, and machine-checked laws. New sections cover files read at a position with a bounded cache, a loop that batches many texts in one memory, exact nearest neighbours, and containers whose permissions come from the row. Every theorem and proof is given as mathematics, each linked to its line of Lean in [`src/main/lean/ele`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/ele).
