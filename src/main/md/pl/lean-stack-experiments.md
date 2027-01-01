@@ -119,7 +119,7 @@ See [Look It Up, or Say Nothing Fits](lookup-with-a-source). The packages are [`
 
 ## 6. Models larger than memory {#experts}
 
-A mixture of experts uses few of its weights for each token, so the rest can wait on the SSD. The model is OLMoE-1B-7B, and the package is [`lmproof-experts`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/lmproof-experts). The text is proved to be the same however little memory there is.
+A mixture of experts uses few of its weights for each token, so the rest can wait on the SSD. The model is OLMoE-1B-7B, except in the last row, and the package is [`lmproof-experts`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/lmproof-experts). The text is proved to be the same however little memory there is.
 
 | When | Question | What came out |
 | --- | --- | --- |
@@ -128,6 +128,7 @@ A mixture of experts uses few of its weights for each token, so the rest can wai
 | Dec 31, [#504](https://github.com/vwulf/ettuge/pull/504) | How fast is it on a Mac's GPU? | On an M1 with 16 GB, 10.8 tokens a second with half of the experts in memory and 14.6 with all of them. Apple's own MLX reaches 60. |
 | Jan 1, [#510](https://github.com/vwulf/ettuge/pull/510) | Why is MLX four times as fast, and can the gap be closed? | Mostly. When the GPU chooses the experts itself and runs many layers without waiting for the CPU, it writes 48 to 51 tokens a second with all experts in memory, and MLX 59 to 62. With half of them in memory the drive is the limit, and the gain is 2 to 3%. |
 | Jan 1, [#509](https://github.com/vwulf/ettuge/pull/509) | How fast is MLX itself, called from Lean? | 71 tokens a second with the whole model in memory, against 62 for MLX's own Python script. The Lean program prepares the next token early. When it waits for each token as the script does, it writes 64. |
+| Jan 1, [#526](https://github.com/vwulf/ettuge/pull/526) | Does a model that is really larger than memory run? | Yes. Qwen3.6 35B, 20.4 GB at 4 bits, writes 4.7 tokens a second on the same Mac with a fifth of its 10,240 experts in memory (5.8 GB in all), and 2.9 with a twentieth (4.0 GB). Waiting for the drive takes about 40% of the time. Other applications were open. |
 
 ## 7. libtorch, XLA and MLX {#frameworks}
 
