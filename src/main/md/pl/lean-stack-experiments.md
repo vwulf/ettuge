@@ -14,7 +14,7 @@
 - [Serving](#serving): which tricks make a small model faster without changing its text?
 - [Retrieval](#retrieval): can a small model look things up, and say when nothing fits?
 - [Models larger than memory](#experts), on a laptop's SSD and GPU
-- [libtorch and XLA](#frameworks): where do the frameworks and the proofs disagree?
+- [libtorch, XLA and MLX](#frameworks): where do the frameworks and the proofs disagree?
 - [GPU kernels](#kernels): are kernels written in Lean right, and fast enough?
 - [Effects and concurrency](#effects): what do random tests find in an effect system?
 - [Long documents](#rlm): splitting a text that a model can't read whole
@@ -32,7 +32,7 @@ Dates are the days on which the pull requests were merged, in California time. M
 | Dec 21 to 23 | Language models: tokenizer, training, SmolLM2, LoRA, scoring, then eleven other architectures; choosing tactics; Ele's real runs replayed on a model |
 | Dec 24 to 27 | Gradients proved; LastKV; a KV cache on disk |
 | Dec 28 to 29 | Serving, speculative decoding and the paged engine; retrieval; the `sorry` problems and eleven open models on them |
-| Dec 30 to Jan 1 | A million passages; three rounds of training on proofs; a rented NVIDIA GPU; experts on the SSD and the Mac's GPU |
+| Dec 30 to Jan 1 | A million passages; three rounds of training on proofs; a rented NVIDIA GPU; experts on the SSD and the Mac's GPU; Apple's MLX from Lean |
 
 ## 1. Lean proof problems {#holes}
 
@@ -125,8 +125,10 @@ A mixture of experts uses few of its weights for each token, so the rest can wai
 | Dec 31, [#497](https://github.com/vwulf/ettuge/pull/497) | How often is an expert already in memory? | With half of the 1,024 in memory (6.4 GB), 84% of the time. With a sixteenth, never, because a token uses 128. |
 | Dec 31, [#500](https://github.com/vwulf/ettuge/pull/500) | What do 4-bit weights cost? | The same half fits in 1.8 GB. The model gets a little worse: 2.64 bits a token instead of 2.55. |
 | Dec 31, [#504](https://github.com/vwulf/ettuge/pull/504) | How fast is it on a Mac's GPU? | On an M1 with 16 GB, 10.8 tokens a second with half of the experts in memory and 14.6 with all of them. Apple's own MLX reaches 60. |
+| Jan 1, [#510](https://github.com/vwulf/ettuge/pull/510) | Why is MLX four times as fast, and can the gap be closed? | Mostly. When the GPU chooses the experts itself and runs many layers without waiting for the CPU, it writes 48 to 51 tokens a second with all experts in memory, and MLX 59 to 62. With half of them in memory the drive is the limit, and the gain is 2 to 3%. |
+| Jan 1, [#509](https://github.com/vwulf/ettuge/pull/509) | How fast is MLX itself, called from Lean? | 71 tokens a second with the whole model in memory, against 62 for MLX's own Python script. The Lean program prepares the next token early. When it waits for each token as the script does, it writes 64. |
 
-## 7. libtorch and XLA {#frameworks}
+## 7. libtorch, XLA and MLX {#frameworks}
 
 One block, [ProofFormer's](proofformer-paper.pdf), is proved in Lean and then run through each framework. See [One Block, Three Ways](transformer-torch-jax-triton).
 
@@ -143,6 +145,7 @@ One block, [ProofFormer's](proofformer-paper.pdf), is proved in Lean and then ru
 | Dec 19, [#320](https://github.com/vwulf/ettuge/pull/320) | Does XLA give what the proved block gives? | To 6.5e-16 over 500 random cases. A printer with one wrong operation fails every time. |
 | Dec 20, [#324](https://github.com/vwulf/ettuge/pull/324) | Can a whole training step run on XLA? | Yes: 400 steps, loss 2.22 to 0.0205, the same curve as in Lean. |
 | Dec 20, [#334](https://github.com/vwulf/ettuge/pull/334) | And on Apple's GPU through JAX's plugin? | To 3.1e-7 in f32. |
+| Jan 1, [#509](https://github.com/vwulf/ettuge/pull/509) | Does Apple's MLX give what the proved block gives? | To 2.4e-7 on a Mac's GPU in f32, and its gradients to 4.7e-7. Two findings about MLX: its f64 `exp` on the CPU is right to about 7 digits only, and it runs OLMoE's published 4-bit file in 16-bit floats, which moves the logits by up to 8%. |
 
 ## 8. GPU kernels {#kernels}
 
