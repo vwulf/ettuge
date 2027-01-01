@@ -40,7 +40,7 @@
 \title{tileproof: a Tile Language in Lean, Printed as Triton and Metal\\[2pt]
 \large Kernels Whose Memory Accesses Are Proved, and Whose Values Are Checked}
 \author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
-\date{December 2026 \quad (draft)}
+\date{January 2027 \quad (draft)}
 
 \begin{document}
 \maketitle
@@ -1270,7 +1270,10 @@ Verified compilers for tensor programs prove more, at more cost; this work
 stays with a small language, proofs about its memory model, and differential
 checks for its values, as torchproof does for libtorch \cite{torchproof}.
 Apple's Metal Shading Language \cite{metal} is C++-based; the Metal printer
-targets it directly, as Triton has no backend for Apple GPUs.
+targets it directly, as Triton has no backend for Apple GPUs. Apple's own
+library MLX ships its kernels ready made: bound from Lean, it runs the same
+ProofFormer block, tested against the same reference \cite{torchproof}, but
+without theorems about its kernels' memory accesses.
 Differential testing against a reference is standard in compiler testing
 \cite{csmith}.
 

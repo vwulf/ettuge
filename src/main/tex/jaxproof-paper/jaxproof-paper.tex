@@ -41,7 +41,7 @@
 \title{jaxproof: a Transformer Block Traced to StableHLO\\[2pt]
 \large and Run on XLA from Lean, with No Python}
 \author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
-\date{December 2026 \quad (draft)}
+\date{January 2027 \quad (draft)}
 
 \begin{document}
 \maketitle
@@ -687,7 +687,8 @@ $1/\deg$, and a Fourier layer is two products with DFT matrices.
 JAX \cite{jax} traces Python functions to XLA programs; jaxproof does the same
 from Lean for one interface, and adds the meaning and the proof. Its sibling
 torchproof \cite{torchproof} binds libtorch and ties it to the same block by
-tests, and tileproof \cite{tileproof} writes the block's kernels with proved
+tests, and its paper does the same for Apple's MLX, a second route to the GPU of
+\cref{sec:metal} that needs no plugin, and tileproof \cite{tileproof} writes the block's kernels with proved
 memory accesses. Projects that run JAX models outside Python, such as ZML in
 Zig and gopjrt in Go, also drive XLA through PJRT plugins; jaxproof's shim
 follows the same route. TorchLean is a verified tensor library in Lean with

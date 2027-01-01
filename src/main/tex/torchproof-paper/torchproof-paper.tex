@@ -21,6 +21,9 @@
 \newcommand\gh{https://github.com/vwulf/ettuge/blob/3fe8cdb4de33318863945adfe9a3d7fe880e29cc/src/main/lean/}
 \newcommand\src[2]{\href{\gh #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\nm[1]{\textsf{#1}}
+% The parts on MLX are pinned to a later commit.
+\newcommand\ghm{https://github.com/vwulf/ettuge/blob/4b3f381a871aa624269c78f21ecfde0851acb75a/src/main/lean/}
+\newcommand\srcm[2]{\href{\ghm #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \emergencystretch=4em
 
 \theoremstyle{definition}
@@ -34,7 +37,7 @@
 \title{torchproof: libtorch from Lean, Checked against Proofs\\[2pt]
 \large An Unverified Tensor Binding Tied to a Proved Reference by Differential Checks}
 \author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
-\date{December 2026 \quad (draft)}
+\date{January 2027 \quad (draft)}
 
 \begin{document}
 \maketitle
@@ -72,7 +75,10 @@ determinant, $AX=B$ and $AA^{-1}=I$ hold for every matrix, including over the
 rationals with the model's own scalar instance. Over the reals, Cholesky
 ($LL^\top=A$, succeeding exactly on positive definite input), Householder QR
 ($QR=A$, $Q^\top Q=I$) and the transposed solve are proved too. For the Jacobi
-eigenvalue and singular value loops, the invariants are proved. The paper says which links are proved and which are tested, and
+eigenvalue and singular value loops, the invariants are proved. A second
+binding, \emph{mlxproof}, does for Apple's MLX what torchproof does for
+libtorch, with shapes in the types, and ties the same block to it by the same
+checks. The paper says which links are proved and which are tested, and
 what that buys.
 \end{abstract}
 
@@ -116,6 +122,7 @@ The paper's contributions:
   inverse satisfy their defining laws for every matrix over any field
   (\cref{sec:laws}), and that Cholesky, QR and the transposed solve do over
   $\mathbb{R}$, with the Jacobi loops' invariants (\cref{sec:laws2}).
+\item The same block, by the same route, on Apple's MLX (\cref{sec:mlx}).
 \end{enumerate}
 
 %=============================================================================
@@ -307,7 +314,7 @@ permutation of its tokens (\nm{Block.run\_perm},
 \src{proofformer/ProofFormer/Proofs/Vec.lean}{132}). The tensor block on the
 nested-vector backend \emph{is} that definition, for every scalar type:
 
-\begin{theorem}[\nm{BlockT.run\_dense}, \src{proofformer/ProofFormer/Tensor.lean}{177}]
+\begin{theorem}[\nm{BlockT.run\_dense}, \src{proofformer/ProofFormer/Tensor.lean}{177}]\label{thm:run}
 For every block $b$, scale $s$ and input $x$,
 $\nm{BlockT.run}_{\nm{Dense}}(b, s, x) = \nm{Block.run}(\nm{softmax}\,s,\nm{relu}, x)$.
 \end{theorem}
@@ -775,6 +782,76 @@ The package now states 35 headline theorems, and every one of them depends only 
 standard axioms.
 
 %=============================================================================
+\section{The same with MLX, on Apple's GPU}\label{sec:mlx}
+%=============================================================================
+
+MLX \cite{mlx} is Apple's own array library for its GPUs. \emph{mlxproof} binds
+it to Lean as this package binds libtorch: a thin, unverified shim, this time
+over MLX's official C API (\texttt{mlx-c} 0.8.0), with no Python. ProofFormer's
+block runs on it and is checked against the same proved code. Nothing about MLX
+is proved. Two things differ from torchproof.
+
+\paragraph{The types say more, and the shim checks them.} torchproof covers
+every operation and leaves the generated layer untyped. mlxproof covers the
+few dozen operations that our models use, and each one has a type.
+\texttt{Arr D t s} is an array on device \texttt{D}, with dtype \texttt{t} and
+shape \texttt{s} (\srcm{mlxproof/MlxProof/Arr.lean}{25}). Arrays that do not fit
+do not compile, also when their sizes are known only at run time. Those types
+are written by hand and could be wrong, so the shim compares the dtype and
+shape of every result with its type, and a difference is an error
+(\srcm{mlxproof/ffi/mlxproof.c}{81}). The types do not say what is \emph{in}
+an array of indices. MLX does not check that an index is in range, so that is
+trusted.
+
+\paragraph{Operations are pure without a wrapper.} MLX is lazy: an operation
+adds a node to a graph, and the work is done when a number is read. So
+operations are pure functions in Lean and only reading is \texttt{IO}. If MLX refuses an
+operation, its result carries the message, as does everything computed
+from it, and reading it throws. Gradients are MLX's own, asked for with a Lean
+function of any number of arrays (\nm{valueAndGrad},
+\srcm{mlxproof/MlxProof/Arr.lean}{256}).
+
+\paragraph{The block.} Since the shape is already in the type, MLX's arrays are
+a \nm{Backend} as they are (\srcm{proofformer-mlx/ProofFormerMlx/Backend.lean}{35}),
+and \nm{BlockT.run}, the function of \cref{thm:run}, builds MLX's graph.
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & CPU, \texttt{Float64} & CPU, \texttt{Float32} & Apple's GPU, \texttt{Float32}\\
+\midrule
+Each operation vs its definition & $1.8\times10^{-15}$* & $8.6\times10^{-6}$ & $2.3\times10^{-6}$\\
+The block vs \nm{Block.run} & $2.1\times10^{-8}$ & $2.6\times10^{-7}$ & $2.4\times10^{-7}$\\
+The block at random widths vs \nm{Flat} & $3.8\times10^{-8}$ & $4.2\times10^{-7}$ & $3.7\times10^{-7}$\\
+Loss and all gradients vs the tape & $3.6\times10^{-8}$ & $1.5\times10^{-6}$ & $4.7\times10^{-7}$\\
+\bottomrule
+\end{tabular}
+\caption{MLX 0.32.4 against Lean: the largest relative difference over 300
+rounds for the operations (37 in \texttt{Float64}, 43 in \texttt{Float32}) and 200
+seeds for the block. In \texttt{Float32} the furthest operation is the product with
+4-bit weights. *Without \texttt{exp} and what uses it, which are off by
+$1.3\times10^{-7}$.}\label{tab:mlx}
+\end{table}
+
+\Cref{tab:mlx} is from one CI run, on Linux and on a virtual Mac with a GPU; the CPU
+columns give the larger of the two. A block with a wrong ReLU is tried as
+well, and is caught on every seed. The gradients
+inherit what ProofFormer proves about its tape over $\mathbb{R}$ only as far
+as this test goes.
+
+\paragraph{What the checks found.} MLX's \texttt{Float64} \texttt{exp} on the CPU
+is right to about seven digits only, up to $2.5\times10^{-7}$ off, and
+so are \texttt{sigmoid}, \texttt{softmax} and \texttt{logsumexp}. MLX gives the
+same from Python, so this is not the binding. It is why the \texttt{Float64}
+column is no better than $10^{-8}$ for the block, where libtorch reaches
+$4.4\times10^{-16}$, and why MLX in \texttt{Float64} is no reference for
+anything with a softmax.
+
+lmproof runs whole language models through the same package, as fast as MLX
+runs them from Python \cite{lmproof}.
+
+%=============================================================================
 \section{A user: lmproof}\label{sec:lmproof}
 %=============================================================================
 
@@ -816,6 +893,8 @@ re-derivation of it.
   and \texttt{Float32} on the CPU. CUDA is
   untested through libtorch. The one session on an NVIDIA GPU so far ran
   tileproof's and jaxproof's programs, not torch's.
+\item Nothing about MLX is proved either. mlxproof covers the operations our models
+  use, not all of MLX's, and trusts that indices are in range.
 \item The shim's C++ API is unstable; \texttt{tch} and libtorch are pinned
   together and must be bumped together.
 \end{itemize}
@@ -861,16 +940,18 @@ proofs.
 \texttt{src/main/lean/torchproof}, \texttt{src/main/lean/proofformer},
 \texttt{src/main/lean/proofformer-torch} and \texttt{src/main/lean/aten-model},
 with Lean~4.36.0, libtorch 2.15.0
-and \texttt{tch} commit \texttt{b02073c}. CI builds all four and runs every
-check named above. The numbers in this paper are from those runs. Links point
-to one commit.
+and \texttt{tch} commit \texttt{b02073c}, and for \cref{sec:mlx} under
+\texttt{src/main/lean/mlxproof} and \texttt{src/main/lean/proofformer-mlx}, with MLX
+0.32.4. CI builds all six and runs every
+check named above, those on MPS excepted. The numbers in this paper are from those runs. Links point
+to one commit, and those of \cref{sec:mlx} to a later one.
 
 \paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude
-Code, wrote the binding, the generator, the backend, the model of Core ATen,
+Code, wrote both bindings, the generator, the backend, the model of Core ATen,
 the checks and this draft, following a plan agreed with the author. The author chose the
 direction (a tch-style binding rather than a verified one, the names
-torchproof and ProofFormer, the validation track, and a Lean model of
-libtorch that leaves correctness and speed to the library) and reviewed and merged
+torchproof and ProofFormer, the validation track, a Lean model of
+libtorch that leaves correctness and speed to the library, and the same for MLX) and reviewed and merged
 each change. The proofs cited are checked by Lean; the prose is not.
 The author takes responsibility for the paper's content. In line with arXiv's
 policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
@@ -897,6 +978,9 @@ listed as an author.
   \url{https://vwulf.github.io/ettuge/FP/tileproof-paper.pdf}
 \bibitem{tch} L.~Mazare. \emph{tch-rs: Rust bindings for the C++ API of
   PyTorch}. \url{https://github.com/LaurentMazare/tch-rs}
+\bibitem{mlx} A.~Hannun, J.~Digani, A.~Katharopoulos and R.~Collobert.
+  \emph{MLX: efficient and flexible machine learning on Apple silicon}. 2023.
+  \url{https://github.com/ml-explore/mlx}
 \bibitem{torchlean} LeanDojo. \emph{TorchLean}.
   \url{https://github.com/lean-dojo/TorchLean}
 \bibitem{scilean} T.~Skřivan. \emph{SciLean}.

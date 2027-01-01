@@ -55,6 +55,10 @@
 \newcommand\ghv{https://github.com/vwulf/ettuge/blob/539749403e22ed183e0fd1a801e739deefd40308/src/main/lean/}
 \newcommand\srcv[2]{\href{\ghv #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leanv[3]{\par\hfill{\footnotesize\nm{#1}, \srcv{#2}{#3}}}
+% The parts on MLX are pinned to a later commit.
+\newcommand\ghm{https://github.com/vwulf/ettuge/blob/4b3f381a871aa624269c78f21ecfde0851acb75a/src/main/lean/}
+\newcommand\srcm[2]{\href{\ghm #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leanm[3]{\par\hfill{\footnotesize\nm{#1}, \srcm{#2}{#3}}}
 \newcommand\lmp{lmproof-proofs/LMProofProofs}
 \emergencystretch=4em
 
@@ -84,7 +88,7 @@
 \title{The Models of lmproof, in Mathematical Notation\\[2pt]
 \large From a Llama-Style Decoder to an Evoformer Block and a Decision Model, Read off the Lean}
 \author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
-\date{December 2026 \quad (draft)}
+\date{January 2027 \quad (draft)}
 
 \begin{document}
 \maketitle
@@ -106,7 +110,8 @@ E($n$)-equivariant graph network and an Evoformer block; and TAMEV-Micro, a
 against a small public checkpoint and its reference library in float64, to
 about $10^{-15}$, and lowered onto three frameworks (libtorch, XLA through
 StableHLO, and tile kernels printed as Triton and Metal) through one
-interface. For each of the eleven, one property is proved in core Lean about
+interface. Mixtures of experts with 4-bit weights also run on a Mac's GPU through
+Apple's MLX, as fast as from Python. For each of the eleven, one property is proved in core Lean about
 the model over an algebraic structure (the absorption of MLA, the
 equivariances of BERT and the EGNN, the parallel scans of Mamba and Gated
 DeltaNet, the exactness of flow matching's sampler on its path, the
@@ -176,6 +181,7 @@ A cache of one layer's rows & \nm{LastKV} & \cref{sec:lastkv} \\
 Serve (disk, guesses, many requests) & \nm{lmproof-kv} & \cite{kvpaper} \\
 Evaluate (multiple choice, bits per byte) & \nm{Eval} & \cref{sec:eval} \\
 Run on libtorch, XLA, tile kernels & \nm{Lower} and its instances & \cref{sec:lower} \\
+Run 4-bit mixtures on Apple's GPU & \nm{lmproof-mlx}, \nm{lmproof-experts} & \cref{sec:mlx} \\
 \bottomrule
 \end{tabular}
 \caption{The pipeline, stage by stage.}\label{tab:pipeline}
@@ -1231,6 +1237,84 @@ top-$k$ mask built from rank comparisons and every expert on every row,
 weighted (the dense side of \cref{thm:moe}); tileproof launches the experts on
 their rows and dispatches on the host.
 
+\subsection{Weights of 4 bits, on Apple's GPU through MLX}\label{sec:mlx}
+
+The checks above use small mixtures in float64. Larger ones are
+published for Macs with weights of 4 bits, in the format of Apple's array library MLX
+\cite{mlx}, and two packages run them from Lean: \texttt{lmproof-experts}, on
+kernels of our own, and \texttt{lmproof-mlx}, on MLX itself. Both read Mixtral
+and OLMoE \cite{olmoe} from the same files.
+
+\paragraph{The format.} A row of a matrix is cut into groups of 64 weights. A
+group has a scale $s$ and a bias $b$, and each weight is a code
+$c\in\{0,\dots,15\}$ that stands for $sc+b$. In exact arithmetic three facts
+about it are proved: codes come out of the packed bytes as they went in, a weight $w$
+moves by at most one step, $|sc+b-w|\le|s|$, and by at most $|s|/2$ unless its
+code was cut off at 15, and zero stays zero in a group whose range contains it. How much the text
+changes is not proved.
+\leanm{Quant.codeAt\_pack}{\lm/Quant.lean}{45}
+\leanm{Quant.decode\_code}{\lm/Quant.lean}{305}
+\leanm{Quant.decode\_zero}{\lm/Quant.lean}{344}
+
+\paragraph{The reference.} \texttt{lmproof-experts} computes in float64 on the CPU, and may
+keep only some experts in memory and read the others from the drive. It is
+proved that this does not change the text, bit for bit, and that for a model that
+divides the chosen weights by their sum, as Mixtral does, its layer is \nm{Moe.layer}, the one above.
+\leanm{generateM\_eq}{lmproof-experts/LMProofExperts/Exact.lean}{138}
+\leanm{mixture\_eq\_layer}{lmproof-experts/LMProofExperts/Exact.lean}{181}
+
+\paragraph{The model on MLX.} \texttt{lmproof-mlx} is the same model written
+once more, in MLX's operations, as MLX's own Python package \texttt{mlx\_lm} writes it, with
+every size in the types of mlxproof, the binding described in \cite{torchproof}.
+It is not an instance of \cref{sec:lower}'s interface. A token's whole
+pass is one graph, the choice of its experts included, so the CPU need not wait
+for the GPU between layers, and all experts have to be in memory. Nothing is
+proved about it. It is compared with the reference on small random Mixtrals and
+OLMoEs with 4 and 8 bits: in float32 the logits agree to $7.2\cdot10^{-6}$
+(relative), and the text is the same.
+\leanm{mixture}{lmproof-mlx/LMProofMlx/Model.lean}{157}
+\leanm{Model.write}{lmproof-mlx/LMProofMlx/Model.lean}{220}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+OLMoE-1B-7B, 4 bits, 64 tokens & Logits vs PyTorch (float64) & Same likeliest token\\
+\midrule
+CPU, float32 & $6.3\cdot10^{-6}$ & 64 of 64\\
+Apple's GPU, float32 & $2.0\cdot10^{-6}$ & 64 of 64\\
+Apple's GPU, float16 & $8.3\cdot10^{-2}$ & 63 of 64\\
+\midrule
+M1, 16\,GB, all experts in memory & Tokens a second, median (range) & \\
+\midrule
+MLX from Lean, float16 & 71 (68--72) & \\
+\quad waiting for each token before sending the next & 64 (62--64) & \\
+\quad waiting in each layer & 21 (21--21) & \\
+MLX from Python, float16 & 62 (59--64) & \\
+MLX from Lean, float32 & 63 (60--64) & \\
+\bottomrule
+\end{tabular}
+\caption{MLX's published 4-bit copy of OLMoE, run from Lean. Speeds are for 100
+tokens after a prompt of 128, four runs each, on a MacBook Air in normal use.}\label{tab:mlx}
+\end{table}
+
+\Cref{tab:mlx} has the published model. Its scales are float16, so MLX runs it in
+float16, and the third row is what that costs. MLX from Python is as far
+off. Lean and Python are about equally fast when they do the same, since the
+work is MLX's. Lean's program gains a tenth by building and sending the next
+token's graph while the GPU computes this one's.
+
+\paragraph{When not all experts fit.} A program that must ask the GPU in each
+layer which experts to fetch loses two thirds of MLX's speed, as the row with a
+wait in each layer shows. \texttt{lmproof-experts} therefore has Metal kernels of its own, in
+float32, which choose the experts on the GPU and go on until one is missing. On the
+same Mac they write 48 to 51 tokens a second with all experts in memory and 11
+with half of them (2.5\,GB at the peak). The loop around the kernels is proved to
+give a device the same calls whatever the memory, if running many layers
+at once does what running them one by one does. For the kernels that is tested, as is
+everything else about them.
+\leanm{Device.generateM\_same}{lmproof-experts/LMProofExperts/DeviceExact.lean}{260}
+
 %-----------------------------------------------------------------------------
 \section{A4: Multi-head latent attention}\label{sec:mla}
 %-----------------------------------------------------------------------------
@@ -1760,6 +1844,8 @@ particular, tested only are:
 \item that the three backends compute what the reference computes, which their
   checks test to about $10^{-14}$ (and $10^{-13}$ for the EGNN on XLA and
   tileproof, for a reason not yet found);
+\item that the 4-bit mixtures on MLX and on our own Metal kernels compute what the CPU
+  does, which \cref{sec:mlx} tests in float32;
 \item that the eleven theorems of \cref{sec:arch} and \cref{thm:tamev} hold for the Float models:
   each is proved over an algebraic structure that Float is not, and tested on
   Float instead. Where the Float model is the proved function itself, generic
@@ -1783,12 +1869,14 @@ point to \texttt{0325024}, those of \cref{sec:tamev}, which point to
 \texttt{9389338}, and those of \cref{sec:eval}, which point to
 \texttt{263bd76}; the proofs about the evals' shortcut
 (\cref{thm:shortcut,thm:order}) are at \texttt{dc75391},
-the proofs that share the composition theorems at \texttt{33f71a1}, and LastKV and MLA's compressed cache at \texttt{5397494}. The numbers
+the proofs that share the composition theorems at \texttt{33f71a1}, and LastKV and MLA's compressed cache at \texttt{5397494}. The code of \cref{sec:mlx} is in
+\texttt{lmproof}, \texttt{lmproof-experts}, \texttt{lmproof-mlx} and \texttt{mlxproof}, at
+\texttt{4b3f381}; its speeds were measured by hand on an M1 MacBook Air. The numbers
 are from the checks' output at those commits.
 
 \paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code, wrote the Lean code and this paper, which follows it; the author
 set the scope and the order of the work, chose the eleven architectures with
-it (and the Evoformer as the last), asked for the decision model, and reviews each change.
+it (and the Evoformer as the last), asked for the decision model and for MLX, and reviews each change.
 The author takes responsibility for the paper's content. In line with arXiv's
 policy \cite{arxivpolicy} and with Tao's view that credit and responsibility
 belong to humans \cite{tao26}, the AI system is acknowledged here rather than
@@ -1827,6 +1915,11 @@ listed as an author.
   L.~Wang, W.~Chen. \emph{LoRA: Low-Rank Adaptation of Large Language Models}.
   ICLR 2022. \url{https://arxiv.org/abs/2106.09685}
 \bibitem{mixtral} A.~Q.~Jiang et al. Mixtral of experts. arXiv:2401.04088, 2024.
+\bibitem{mlx} A.~Hannun, J.~Digani, A.~Katharopoulos and R.~Collobert.
+  \emph{MLX: efficient and flexible machine learning on Apple silicon}. 2023.
+  \url{https://github.com/ml-explore/mlx}
+\bibitem{olmoe} N.~Muennighoff et al. OLMoE: open mixture-of-experts language models.
+  arXiv:2409.02060, 2024.
 \bibitem{deepseekv3} DeepSeek-AI. DeepSeek-V3 technical report. arXiv:2412.19437, 2024.
 \bibitem{bert} J.~Devlin, M.-W.~Chang, K.~Lee and K.~Toutanova. BERT: pre-training of
   deep bidirectional transformers for language understanding. NAACL, 2019.
