@@ -59,6 +59,10 @@
 \newcommand\ghm{https://github.com/vwulf/ettuge/blob/4b3f381a871aa624269c78f21ecfde0851acb75a/src/main/lean/}
 \newcommand\srcm[2]{\href{\ghm #1\#L#2}{\texttt{\scriptsize #1:#2}}}
 \newcommand\leanm[3]{\par\hfill{\footnotesize\nm{#1}, \srcm{#2}{#3}}}
+% SmolLM2 on MLX is pinned to a later one.
+\newcommand\ghs{https://github.com/vwulf/ettuge/blob/9cbe7f7a939aa82864e3b76ce22553e750ec6b81/src/main/lean/}
+\newcommand\srcs[2]{\href{\ghs #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\leans[3]{\par\hfill{\footnotesize\nm{#1}, \srcs{#2}{#3}}}
 \newcommand\lmp{lmproof-proofs/LMProofProofs}
 \emergencystretch=4em
 
@@ -111,7 +115,7 @@ against a small public checkpoint and its reference library in float64, to
 about $10^{-15}$, and lowered onto three frameworks (libtorch, XLA through
 StableHLO, and tile kernels printed as Triton and Metal) through one
 interface. Mixtures of experts with 4-bit weights also run on a Mac's GPU through
-Apple's MLX, as fast as from Python. For each of the eleven, one property is proved in core Lean about
+Apple's MLX, as fast as from Python, and so does SmolLM2 with its published weights. For each of the eleven, one property is proved in core Lean about
 the model over an algebraic structure (the absorption of MLA, the
 equivariances of BERT and the EGNN, the parallel scans of Mamba and Gated
 DeltaNet, the exactness of flow matching's sampler on its path, the
@@ -181,7 +185,7 @@ A cache of one layer's rows & \nm{LastKV} & \cref{sec:lastkv} \\
 Serve (disk, guesses, many requests) & \nm{lmproof-kv} & \cite{kvpaper} \\
 Evaluate (multiple choice, bits per byte) & \nm{Eval} & \cref{sec:eval} \\
 Run on libtorch, XLA, tile kernels & \nm{Lower} and its instances & \cref{sec:lower} \\
-Run 4-bit mixtures on Apple's GPU & \nm{lmproof-mlx}, \nm{lmproof-experts} & \cref{sec:mlx} \\
+Run 4-bit mixtures and SmolLM2 on Apple's GPU & \nm{lmproof-mlx}, \nm{lmproof-experts} & \cref{sec:mlx} \\
 \bottomrule
 \end{tabular}
 \caption{The pipeline, stage by stage.}\label{tab:pipeline}
@@ -1237,7 +1241,7 @@ top-$k$ mask built from rank comparisons and every expert on every row,
 weighted (the dense side of \cref{thm:moe}); tileproof launches the experts on
 their rows and dispatches on the host.
 
-\subsection{Weights of 4 bits, on Apple's GPU through MLX}\label{sec:mlx}
+\subsection{On Apple's GPU through MLX, and weights of 4 bits}\label{sec:mlx}
 
 The checks above use small mixtures in float64. Larger ones are
 published for Macs with weights of 4 bits, in the format of Apple's array library MLX
@@ -1314,6 +1318,28 @@ give a device the same calls whatever the memory, if running many layers
 at once does what running them one by one does. For the kernels that is tested, as is
 everything else about them.
 \leanm{Device.generateM\_same}{lmproof-experts/LMProofExperts/DeviceExact.lean}{260}
+
+\paragraph{SmolLM2 on MLX.} \texttt{lmproof-mlx} also runs the decoder of
+\cref{sec:a1}, with the weights as published. Attention, the cache and the loop
+that writes are the ones the mixtures use; only the half with the SwiGLU differs. It is
+compared with \nm{Decode} in float64 on small random Llamas, on the CPU and on a
+Mac's GPU, and SmolLM2-135M with PyTorch in float64: on the CPU in float32 its logits are
+within $1.1\cdot10^{-5}$ (relative), and the 48 tokens it writes are the same.
+\leans{loadLlama}{lmproof-mlx/LMProofMlx/Llama.lean}{34}
+\leans{Net.write}{lmproof-mlx/LMProofMlx/Net.lean}{148}
+
+\paragraph{An experiment that runs on it.} \texttt{retrieval-test} asks whether a
+small model answers better when it is shown the right passage, for SmolLM2-Instruct
+with 135M, 360M and 1.7B parameters and 319 questions. It was first run in
+Python, and the Lean version has no Python in it. On 199 questions about
+Wikipedia the share answered goes from 4, 6 and 11\% without a passage to 52, 62
+and 77\% with the right one, where PyTorch gave 5, 7 and 12\% and 51, 61 and 77\%. In
+float32 the 135M model's answers are PyTorch's word for word for 637 of 638
+prompts. The table is from bfloat16, in which the order of the sums changes more of the
+wording: of 6{,}180 answers that both gave, 80\% are the same word for
+word and 2\% are judged differently. On the virtual Macs of GitHub, 2{,}233 answers
+took 16 minutes for 135M and 23 for 360M. The experiment itself is described in \cite{lookup}.
+\leans{Reader.answer}{retrieval-test/RetrievalTest/Ask.lean}{90}
 
 %-----------------------------------------------------------------------------
 \section{A4: Multi-head latent attention}\label{sec:mla}
@@ -1844,8 +1870,8 @@ particular, tested only are:
 \item that the three backends compute what the reference computes, which their
   checks test to about $10^{-14}$ (and $10^{-13}$ for the EGNN on XLA and
   tileproof, for a reason not yet found);
-\item that the 4-bit mixtures on MLX and on our own Metal kernels compute what the CPU
-  does, which \cref{sec:mlx} tests in float32;
+\item that the 4-bit mixtures on MLX and on our own Metal kernels, and SmolLM2 on MLX,
+  compute what the CPU does, which \cref{sec:mlx} tests in float32;
 \item that the eleven theorems of \cref{sec:arch} and \cref{thm:tamev} hold for the Float models:
   each is proved over an algebraic structure that Float is not, and tested on
   Float instead. Where the Float model is the proved function itself, generic
@@ -1871,7 +1897,8 @@ point to \texttt{0325024}, those of \cref{sec:tamev}, which point to
 (\cref{thm:shortcut,thm:order}) are at \texttt{dc75391},
 the proofs that share the composition theorems at \texttt{33f71a1}, and LastKV and MLA's compressed cache at \texttt{5397494}. The code of \cref{sec:mlx} is in
 \texttt{lmproof}, \texttt{lmproof-experts}, \texttt{lmproof-mlx} and \texttt{mlxproof}, at
-\texttt{4b3f381}; its speeds were measured by hand on an M1 MacBook Air. The numbers
+\texttt{4b3f381}; its speeds were measured by hand on an M1 MacBook Air. SmolLM2 on MLX and
+\texttt{retrieval-test} are at \texttt{9cbe7f7}, and the latter ran on GitHub's Macs. The numbers
 are from the checks' output at those commits.
 
 \paragraph{Generative AI.} Claude Opus~5.5 and 5.6 (Anthropic), used through Claude Code, wrote the Lean code and this paper, which follows it; the author
@@ -1915,6 +1942,9 @@ listed as an author.
   L.~Wang, W.~Chen. \emph{LoRA: Low-Rank Adaptation of Large Language Models}.
   ICLR 2022. \url{https://arxiv.org/abs/2106.09685}
 \bibitem{mixtral} A.~Q.~Jiang et al. Mixtral of experts. arXiv:2401.04088, 2024.
+\bibitem{lookup} V.~Srinivasan. \emph{Look It Up, or Say That Nothing Fits:
+  Retrieval for Small Language Models in Lean}. Draft, 2026.
+  \url{https://vwulf.github.io/ettuge/FP/lookup-paper.pdf}
 \bibitem{mlx} A.~Hannun, J.~Digani, A.~Katharopoulos and R.~Collobert.
   \emph{MLX: efficient and flexible machine learning on Apple silicon}. 2023.
   \url{https://github.com/ml-explore/mlx}

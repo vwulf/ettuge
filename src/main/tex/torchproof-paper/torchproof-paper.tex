@@ -848,8 +848,9 @@ column is no better than $10^{-8}$ for the block, where libtorch reaches
 $4.4\times10^{-16}$, and why MLX in \texttt{Float64} is no reference for
 anything with a softmax.
 
-lmproof runs whole language models through the same package, as fast as MLX
-runs them from Python \cite{lmproof}.
+lmproof runs whole language models through the same package: mixtures of experts
+as fast as MLX runs them from Python, and SmolLM2, with which an experiment first
+run on PyTorch was repeated from Lean with the same result \cite{lmproof}.
 
 %=============================================================================
 \section{A user: lmproof}\label{sec:lmproof}
