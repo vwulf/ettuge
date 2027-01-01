@@ -201,6 +201,7 @@ Claude Opus 5.5 (Anthropic), used through Claude Code, was used extensively to w
 - Write-ups of the two use cases: [ProofFormer on libtorch](torchproof-use-proofformer) and [Coursework on libtorch](torchproof-use-coursework).
 - The next layer down, kernels: [GPU Kernels with tileproof](tileproof-use-examples) and its paper, [tileproof](tileproof-paper.pdf) (PDF, draft).
 - The JAX counterpart: [jaxproof](jaxproof-paper.pdf) (PDF, draft), the same block traced to StableHLO and run on XLA through PJRT.
+- The counterpart for Apple's MLX: [mlxproof](https://github.com/vwulf/ettuge/tree/master/src/main/lean/mlxproof), with a section in the [torchproof paper](torchproof-paper.pdf).
 - The models built on it: [lmproof](lmproof-paper.pdf) (PDF, draft), a language-model pipeline whose decoder and eleven other architectures run on libtorch through torchproof.
 - [Coursework on libtorch](https://vwulf.github.io/ettuge/FP/torchproof-course-literate/), Coursera's Mathematics for Machine Learning and NLP assignments redone with torchproof tensors: linear systems, eigenvectors, autodiff, regression, a two-layer network, logistic regression with cross-validation and CBOW word vectors, each checked against the course grader's own values.
 - [tch-rs](https://github.com/LaurentMazare/tch-rs), whose C shim torchproof binds.

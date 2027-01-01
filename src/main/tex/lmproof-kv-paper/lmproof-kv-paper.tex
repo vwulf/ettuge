@@ -866,7 +866,8 @@ Nothing about the simulator is proved, and differences below a tenth mean little
   token of each text. The engine's blocks are not on the store, so a paused text is read again.
 \item \textbf{A server.} \nm{step} is a function. Requests do not come over a network yet.
 \item \textbf{Speed.} Everything here ran on CPUs with 64-bit floats. Kernels printed from Lean have
-  since run on NVIDIA and Apple GPUs \cite{tileproof}, but not with this cache or store, so a GPU path is
+  since run on NVIDIA and Apple GPUs \cite{tileproof}, and whole models on a Mac's GPU through Apple's MLX
+  \cite{lmproof-paper}, but not with this cache or store, so a GPU path is
   still open, and with it whether the pickers of \cref{sec:index} hold up beyond $4{,}000$ tokens.
 \end{itemize}
 

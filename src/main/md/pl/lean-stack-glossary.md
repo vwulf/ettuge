@@ -36,7 +36,7 @@ Where a meaning is special to this project, the entry says "here".
 - **proofformer-torch**, **torchproof-course**: two uses of torchproof, for [ProofFormer](torchproof-use-proofformer) and for [university coursework](torchproof-use-coursework).
 - **aten-model**: a model in Lean of PyTorch's core operations, compared with the real ones on random inputs. See [A Lean Model of libtorch](aten-model-step-by-step).
 - **jaxproof**: writes the same block as a program for XLA, the compiler behind JAX. See the [paper](jaxproof-paper.pdf).
-- **mlxproof**: a binding to Apple's [MLX](#outside), in which an array's type says its shape, so that arrays that don't fit don't compile. `proofformer-mlx` runs ProofFormer's block on it. See the [README](https://github.com/vwulf/ettuge/tree/master/src/main/lean/mlxproof).
+- **mlxproof**: a binding to Apple's [MLX](#outside), in which an array's type says its shape, so that arrays that don't fit don't compile. `proofformer-mlx` runs ProofFormer's block on it. See the [README](https://github.com/vwulf/ettuge/tree/master/src/main/lean/mlxproof) and the section on it in the [torchproof paper](torchproof-paper.pdf).
 - **tileproof**: a small language for GPU kernels, in which every memory access is proved to be in bounds. It prints Triton and Metal. See [GPU Kernels with tileproof](tileproof-use-examples).
 
 **Language models**
