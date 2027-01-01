@@ -34,7 +34,23 @@ Ele's `Http` now gives a server ten seconds to accept one.
 
 What the types and the packet filter prove, and what is trusted, is in [Ele's README](../ele/README.md#on-a-cluster-elekeep-elecluster).
 
-@@NUMBERS@@
+## How good the answers are
+
+All 319 questions of the [retrieval test](../retrieval-test), asked of both programs (on one machine without a cluster, Jan 1, 2027):
+
+| Questions | `ask-wiki`: right, wrong, nothing fits | `ask-site`: right, wrong, nothing fits |
+|---|---|---|
+| Wikipedia (199) | 73, 63, 63 | 0, 6, 193 |
+| this site's pages (60) | 0, 10, 50 | 25, 14, 21 |
+| the same 60, reworded | 0, 12, 48 | 4, 17, 39 |
+
+So neither program can answer the other's questions, and it mostly says so. But of its own, the smallest SmolLM2 gets nearly as many wrong as
+right: the quote is always in the passage, and the model misreads it. This shows what the cluster does, not a good answerer.
+The [360M and 1.7B models](../retrieval-test) read better, and a [second reader](../lmproof-search) catches more of what does not fit. Neither was tried here.
+
+A passage counts as fitting from a keyword score of 12.5. That lies between the scores of a program's own questions and those of the other's, and
+was chosen by looking at these same questions, so others may fare worse.
+
 ## Running it
 
 On Linux, with Docker, kind and kubectl. `libopenblas0-pthread` (Debian, Ubuntu) makes MLX about ten times as fast there, and is packed into the
