@@ -101,7 +101,9 @@ grand_parent: "ಕನ್ನಡ"
 | authority | ಅಳವಿಗ · ತಿಳಿವಿಗ · ಅರಿಗ | aLaviga · tiLiviga · ariga | **Bhat** (B31) | Resolves the "still open" item on the Everyday page. |
 | Rajyotsava wishes | ಕನ್ನಡ ನಾಡೊಸಗೆಯ ಹಾರೈಕೆಗಳು | kannaDa nADosageya hAraikegaLu | Coined, from Bhat's ಒಸಗೆ | Preferred over the earlier ನಾಡಸುಗ್ಗಿ. |
 | ... (earlier version) | ಕನ್ನಡ ನಾಡಸುಗ್ಗಿಯ ಹಾರೈಕೆಗಳು | nADasuggiya | Coined | ಸುಗ್ಗಿ is not Bhat's word for harvest; his is ಕೊಯ್ಲು. Hence the switch to ಒಸಗೆ. |
-| wish | ಹಾರೈಕೆ | hAraike | **Unverified** | I called it native without checking. Bhat's entries for *wish* are ಕೋರಿಕೆ / ಬಯಕೆ, which are safer. |
+| wish, blessing | ಹಾರಯ್ಕೆ (also spelled ಹಾರೈಕೆ) | hArayke | **Bhat** (B31) | Listed under *blessing* (verb ಹಾರಯ್ಸು under *bless*). Book 3 splits it as ಹಾರಯ್ + -ಕೆ, and he uses it himself in Book 29. For *wish* he gives ಕೋರಿಕೆ / ಬಯಕೆ. Etymology not checked. |
+| birthday | ಹುಟ್ಟುಹಬ್ಬ | huTTuhabba | **Bhat** (B31) | Book 3 explains it as ಹುಟ್ಟಿದ (ದಿನದ) ಹಬ್ಬ. |
+| happy birthday | ಹುಟ್ಟುಹಬ್ಬದ ಹಾರಯ್ಕೆಗಳು | huTTuhabbada hAraykegaLu | Coined on Bhat parts | Replaces ಹುಟ್ಟುಹಬ್ಬದ ಶುಭಾಶಯಗಳು. Variants are on [Everyday Words](everyday). |
 
 ---
 
@@ -123,7 +125,7 @@ grand_parent: "ಕನ್ನಡ"
 ## Open items
 
 - ಬೇಗ and the three words built on it (ನಡೆಬೇಗ, ತಿರುಗುಬೇಗ, ಬೇಗಏರಿಕೆ) need an etymology check, and probably a switch to Bhat's ಒತ್ತರ / ಉರುಬು if those are confirmed.
-- ಹಾರೈಕೆ needs an etymology check.
+- ಹಾರಯ್ಕೆ is attested in Bhat (B31, *blessing*), but its etymology still needs a check.
 - Aspect terms: compare ಎಸಕನೋಟ with whatever Book 32 / Book 07 actually uses before treating it as settled.
 - The grammar pages for ಇರು and ಇಲ್ಲ previously gave a Proto-Dravidian root and a Tulu cognate for ಇಲ್ಲ without a source; these have been flagged there.
 
