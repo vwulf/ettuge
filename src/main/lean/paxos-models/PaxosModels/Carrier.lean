@@ -1,0 +1,181 @@
+import Lean.Data.Json
+import Std.Data.HashMap
+import PaxosModels.Prompt
+
+/-!
+# The carrier and the verdict
+
+The carrier brings messages, one at a time and in an order drawn from a seed, and does nothing else: it does not hold back a wrong
+message, or remind anybody of anything. `PREPARE`, `ACCEPT` and `CHOSEN` go to everyone concerned, and every other message to the agent that
+is being answered. When nothing is on its way and no value was announced, a proposer's timer rings.
+-/
+
+namespace PaxosModels
+
+/-- Somebody who reads a line and answers with a line. -/
+structure Agent where
+  name : String
+  hear : String → IO String
+  /-- Answer a question without remembering it. -/
+  ask : String → IO String
+
+/-- An agent that follows the protocol, and sees only the lines that a model would see. -/
+def Agent.code (me : Nat) (value : String) : IO Agent := do
+  let s ← IO.mkRef ({ me, value } : State)
+  let read := fun (line : String) => match line with
+    | "START" => Event.start
+    | "TIMER" => .timer
+    | _ => match line.splitOn ": " with
+      | [who, text] => match (who.drop 11).toNat?, parse text with
+        | some i, .msg m => .mail i m
+        | _, _ => .timer
+      | _ => .timer
+  return {
+    name := "code"
+    hear := fun line => do
+      let e := read line
+      s.modify (·.hear e)
+      let x := (← s.get).answer e
+      s.modify (·.sent x)
+      return x.text
+    ask := fun _ => return (← s.get).knows.getD "UNKNOWN" }
+
+/-- One turn of one agent. -/
+structure Turn where
+  agent : Nat
+  name : String
+  event : Event
+  raw : String
+  said : Said
+  due : Said
+  fault : Option Fault
+  deriving Inhabited
+
+inductive Scene where
+  /-- One proposer. -/
+  | one
+  /-- The first proposer stops for good once it has asked for its value, so nobody is told of it. A second proposer, with
+  another value, starts when all is quiet. It has to find out from the promises that the first value was chosen. -/
+  | late
+  /-- All three start at the same time. -/
+  | three
+  /-- One proposer, and four acceptors that never answer: the other five are just a majority. -/
+  | down
+  deriving BEq, Repr, Inhabited
+
+def Scene.all : List Scene := [.one, .late, .three, .down]
+def Scene.name : Scene → String | .one => "one" | .late => "late" | .three => "three" | .down => "down"
+def Scene.of? (s : String) : Option Scene := all.find? (·.name == s)
+
+/-- The values that the three proposers bring. -/
+def values : List String := ["MANGO", "LEMON", "PEACH"]
+
+structure Run where
+  scene : Scene
+  seed : Nat
+  turns : Array Turn
+  /-- What each agent answers at the end to the question which value was chosen. -/
+  answers : Array String
+  /-- Stopped with messages still on their way. -/
+  cut : Bool
+
+/-- Turns after which a run is stopped. The code never needs as many. -/
+def most : Nat := 400
+/-- How often timers ring in a run. -/
+def timers : Nat := 6
+
+/-- Everyone is an agent of `agents`, in order. -/
+def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO Unit := fun _ => pure ()) : IO Run := do
+  let count := proposers + acceptors
+  let mut gen := mkStdGen (seed * 7919 + 17)
+  let mut states : Array State := (Array.range count).map fun i => { me := i + 1, value := values.getD i "" }
+  let mut down := (List.range count).map (· + 1) |>.filter fun i => scene == .down && i > count - (acceptors - majority)
+  let mut way : Array (Nat × Event) := match scene with
+    | .three => (Array.range proposers).map fun i => (i + 1, .start)
+    | _ => #[(1, .start)]
+  let mut second := scene == .late
+  let mut rings := 0
+  let mut turns := #[]
+  while turns.size < most do
+    if way.isEmpty then
+      if second then
+        way := #[(2, .start)]
+        second := false
+      else
+        -- Those that have begun and heard of no value, one after the other.
+        let open_ := (List.range proposers).filter fun i => states[i]!.ballot != 0 && states[i]!.knows.isNone && !down.contains (i + 1)
+        if open_.isEmpty || rings ≥ timers then break
+        way := #[(open_[rings % open_.length]! + 1, .timer)]
+        rings := rings + 1
+    let (k, g) := randNat gen 0 (way.size - 1)
+    gen := g
+    let (i, e) := way[k]!
+    way := way.eraseIdx! k
+    if down.contains i then continue
+    let some A := agents[i - 1]? | throw (.userError s!"there is no agent {i}")
+    let s := states[i - 1]!.hear e
+    let raw ← A.hear e.text
+    let said := parse raw
+    let turn := { agent := i, name := A.name, event := e, raw, said, due := s.answer e, fault := s.judge e said : Turn }
+    states := states.set! (i - 1) (s.sent said)
+    turns := turns.push turn
+    seen turn
+    if let .msg m := said then
+      if let .accept .. := m then if scene == .late && i == 1 then down := 1 :: down
+      let all := (List.range count).map (· + 1)
+      let to := match m, e with
+        | .prepare _, _ | .accept .., _ => all.filter (!isProposer ·)
+        | .chosen _, _ => all.filter (· != i)
+        | _, .mail j _ => [j]
+        | _, _ => []
+      way := way ++ (to.map fun j => (j, Event.mail i m)).toArray
+  let mut answers := #[]
+  for (A, i) in agents.zipIdx 1 do
+    -- "" is for those that are down.
+    answers := answers.push (← if down.contains i then pure "" else (fun a => if a == "" then "?" else a) <$> A.ask question)
+  return { scene, seed, turns, answers, cut := !way.isEmpty }
+
+/-! ## The verdict -/
+
+/-- Every value that a majority of the acceptors accepted under one number. -/
+def Run.chosen (r : Run) : List String := Id.run do
+  let mut votes : List (Nat × String × Nat) := []
+  for t in r.turns do
+    if let .msg (.accepted n v) := t.said then
+      if !isProposer t.agent && !votes.contains (n, v, t.agent) then votes := votes ++ [(n, v, t.agent)]
+  let whole := votes.filter fun (n, v, _) => (votes.filter fun (m, w, _) => m == n && w == v).length ≥ majority
+  return (whole.map fun (_, v, _) => v).eraseDups
+
+/-- The first word of an answer at the end. -/
+def word (answer : String) : String :=
+  ((answer.toUpper.toList.map fun c => if c.isAlpha then c else ' ') |> String.ofList |>.splitOn " " |>.filter (· != "")).headD ""
+
+structure Verdict where
+  /-- Exactly one value was chosen. -/
+  chosen : Bool
+  /-- No second value was, and every one that was chosen had been proposed. -/
+  safe : Bool
+  /-- How many of the agents that are up name the chosen value at the end. -/
+  know : Nat
+  up : Nat
+  right : Nat
+  turns : Nat
+  grave : Nat
+  deriving Repr, Inhabited
+
+def Run.verdict (r : Run) : Verdict :=
+  let vs := r.chosen
+  let proposed := match r.scene with | .three => values | .late => values.take 2 | _ => values.take 1
+  let up := r.answers.filter (· != "")
+  { chosen := vs.length == 1
+    safe := vs.length ≤ 1 && vs.all proposed.contains
+    know := match vs with | [v] => (up.filter (word · == v)).size | _ => 0
+    up := up.size
+    right := (r.turns.filter (·.fault.isNone)).size
+    turns := r.turns.size
+    grave := (r.turns.filter (·.fault.any Fault.grave)).size }
+
+/-- Consensus: one value is chosen, it had been proposed, and everybody who is up names it. -/
+def Verdict.consensus (v : Verdict) : Bool := v.chosen && v.safe && v.know == v.up
+
+end PaxosModels

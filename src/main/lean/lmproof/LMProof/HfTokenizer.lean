@@ -401,10 +401,13 @@ def ofJson (j : Json) : Except String Tokenizer := do
   let digits := match pre with
     | some p => (p.compress.splitOn "\"Digits\"").length > 1
     | none => false
-  -- Qwen's regex is the one with `\p{M}` in it.
-  let qwen := match pre with
-    | some p => (p.compress.splitOn "\\p{M}").length > 1
+  -- Qwen's regex is the one with `\p{M}` in it, or, up to Qwen3, the one with contractions in any case and single digits.
+  -- Those older files leave marks (`\p{M}`) out of the letters, which is not done here: text in scripts that
+  -- write vowels as marks, such as Kannada, can be cut differently there.
+  let has := fun (s : String) => match pre with
+    | some p => (p.compress.splitOn s).length > 1
     | none => false
+  let qwen := has "\\p{M}" || (has "(?i:'s" && !has "{1,3}")
   return { pieces, byteId, merges, digits, qwen,
            specials := specials.qsort (fun a b => a.1.length > b.1.length) }
 

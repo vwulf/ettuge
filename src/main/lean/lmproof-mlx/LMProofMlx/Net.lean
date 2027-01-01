@@ -4,8 +4,8 @@ import LMProof.Model
 /-!
 # What decoders on MLX have in common
 
-A decoder is an embedding, layers and a head. Each layer is attention, which is the same in Llama, Mixtral and OLMoE, and a
-second half, which is a function here: two matrices and a gate for Llama (`LMProofMlx.Llama`), experts for the
+A decoder is an embedding, layers and a head. Each layer is attention, which is the same in Llama, Mixtral, OLMoE and Qwen3 but for norms, and a
+second half, which is a function here: two matrices and a gate for Llama (`LMProofMlx.Llama`) and Qwen3 (`LMProofMlx.Qwen3`), experts for the
 others (`LMProofMlx.Model`). The text so far, and the loop that writes more, are the same for all.
 
 `t` is what the arithmetic is done in: `f32`, or `f16` or `bf16`, in which most files are.
@@ -56,6 +56,8 @@ structure Attention (D : Dev) (t : DType) (b : Config) where
   o : Mat D t b.dModel b.qDim
   /-- OLMoE's norms of queries and keys. -/
   qkNorm : Option (Arr D t [b.qDim] × Arr D t [b.kvDim]) := none
+  /-- Qwen3's, which are of one head at a time and the same for all heads. -/
+  headNorm : Option (Arr D t [b.headDim] × Arr D t [b.headDim]) := none
 
 structure Layer (D : Dev) (t : DType) (b : Config) where
   attention : Attention D t b
@@ -90,8 +92,12 @@ def attend (F : Heads b) (A : Attention D t b) (pos n : Nat) (hn : pos + n ≤ r
   -- Heads first: `[1, heads, n, headDim]`.
   let split := fun (heads : Nat) (x : Arr D t [n, heads * b.headDim]) =>
     ((x.reshape [n, heads, b.headDim]).swap.reshape [1, heads, n, b.headDim] : Arr D t [1, heads, n, b.headDim])
-  let q := (split b.nHeads q).rope b.ropeTheta pos
-  let k := (split b.nKv k).rope b.ropeTheta pos
+  let (q, k) := (split b.nHeads q, split b.nKv k)
+  let (q, k) := match A.headNorm with
+    | some (qn, kn) => (q.rmsNorm (s := [1, b.nHeads, n]) qn b.eps, k.rmsNorm (s := [1, b.nKv, n]) kn b.eps)
+    | none => (q, k)
+  let q := q.rope b.ropeTheta pos
+  let k := k.rope b.ropeTheta pos
   let K := kv.1.update₂ (k.reshape [b.nKv, n, b.headDim]) pos hn
   let V := kv.2.update₂ ((split b.nKv (A.v.apply h)).reshape [b.nKv, n, b.headDim]) pos hn
   let seen := fun (X : Arr D t [b.nKv, room, b.headDim]) =>

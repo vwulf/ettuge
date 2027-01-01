@@ -10,6 +10,8 @@ import LMProof.BackendCheck
   plain weights, against `LMProof.Decode` in float64.
 * `--smollm`: SmolLM2-135M (`../lmproof/scripts/fetch-smollm2.sh`) against PyTorch in float64, from
   `../lmproof/test/smollm2-logits.safetensors`, and the text that both write.
+* `--qwen3`: 4-bit Qwen3-0.6B (`scripts/fetch-qwen3.sh 0.6B`) against MLX's own in float32, from `test/qwen3-logits.safetensors`:
+  the tokens of a text, the logits after each, and the text that both write.
 * `--olmoe [f32|f16]`: MLX's published 4-bit OLMoE (`../lmproof-experts/scripts/fetch-olmoe-mlx4.sh`) against
   PyTorch in float64, from `../lmproof-experts/test/olmoe-mlx4.safetensors`.
 * `--run f32|f16 PROMPT COUNT [wait|layers]`: the same model, timed as one times MLX from
@@ -186,6 +188,27 @@ def smollm : IO Bool := do
   IO.println (if ok then "agrees" else "FAIL")
   return ok
 
+def qwen3 : IO Bool := do
+  let D ← best
+  let dir : System.FilePath := ".lake/qwen3/0.6B"
+  let ⟨b, M⟩ ← openDecoder D .f32 dir
+  let tok ← HfTokenizer.load (dir / "tokenizer.json")
+  let fx := (← Safetensors.load "test/qwen3-logits.safetensors").data
+  let (ids, cols, text, want) := (nats (fx "ids"), nats (fx "cols"), nats (fx "greedy"), fx "logits")
+  let words := (String.fromUTF8? ⟨(nats (fx "text")).map (·.toUInt8)⟩).getD ""
+  let tokens := tok.encode words == some ids.toList
+  let mut ok := tokens && want.size > 0
+  IO.println s!"Qwen3's tokens of a text, against Hugging Face's: {tokens}"
+  for parts in [[ids], pieces 7 ids] do
+    let l ← allLogits M parts
+    let got : FloatArray := ⟨(Array.range (ids.size * cols.size)).map fun j => l[j / cols.size * b.vocab + cols[j % cols.size]!]!⟩
+    let far := apart got want
+    let same := ids ++ (← M.generate parts (text.size - ids.size)) == text
+    ok := ok && far ≤ 1e-4 && same
+    IO.println s!"4-bit Qwen3-0.6B on the {show' D} in float32, {ids.size} tokens in {parts.length} pieces, against MLX's own: logits {sci far} (relative), the same {text.size - ids.size} tokens written: {same}"
+  IO.println (if ok then "agrees" else "FAIL")
+  return ok
+
 /-- `Net.write`, but waiting for each layer's attention, and with it for what its router sees. -/
 def writeLayers {D : Dev} {t : DType} {b : LMProof.Model.Config} {room : Nat} (M : Net D t b) (count : Nat)
     (l : Arr D t [1, b.vocab]) (p : Past D t b room) (seen : Nat → IO Unit) : IO (Array Nat) := do
@@ -247,10 +270,11 @@ def main (args : List String) : IO UInt32 := do
     IO.println (if ok then "all checks pass" else "FAIL")
     return if ok then 0 else 1
   | ["--smollm"] => return if ← smollm then 0 else 1
+  | ["--qwen3"] => return if ← qwen3 then 0 else 1
   | ["--olmoe"] => return if ← olmoe .f32 1e-5 then 0 else 1
   | ["--olmoe", t] => return if ← olmoe (kind t) (if kind t == .f32 then 1e-5 else 1e-1) then 0 else 1
   | "--run" :: t :: prompt :: count :: rest =>
     let (some prompt, some count) := (prompt.toNat?, count.toNat?) | IO.eprintln "PROMPT and COUNT are numbers"; return 2
     time (kind t) prompt count (match rest with | ["wait"] => .token | ["layers"] => .layer | _ => .none)
     return 0
-  | _ => IO.eprintln "usage: lmproof-mlx-check [--smollm | --olmoe [f32|f16] | --run f32|f16 PROMPT COUNT [wait|layers]]"; return 2
+  | _ => IO.eprintln "usage: lmproof-mlx-check [--smollm | --qwen3 | --olmoe [f32|f16] | --run f32|f16 PROMPT COUNT [wait|layers]]"; return 2
