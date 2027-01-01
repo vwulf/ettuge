@@ -1,3 +1,5 @@
+import PaxosModels.Proof
+import PaxosModels.Progress
 import Ledger
 
 /-! The claims of this package in the stack's ledger, checked as it builds: [`../ledger`](../ledger). -/
@@ -10,4 +12,19 @@ claim "If answers fail only in ways that the judge calls harmless, never are two
     exe "paxos-models/paxos-models"
 claim "An agent that breaks one rule is found out, and nobody else is blamed" tested
     exe "paxos-models/paxos-models"
-claim "Without a grave fault, at most one value is chosen" open "this is Paxos's own theorem; here only random runs were tried"
+claim "Two proposers that always interrupt each other get nothing chosen, in 20 rounds without a mistake or a lost message" tested
+    exe "paxos-models/paxos-models"
+claim "In a run without a grave fault two values are never chosen, for any numbers of proposers and acceptors and any loss or delay of messages" proved
+    PaxosModels.agreement
+claim "A value that is chosen is one that a proposer brought" proved PaxosModels.validity
+claim "A value that is announced was chosen" proved PaxosModels.news_true
+claim "A value that was chosen stays chosen" proved PaxosModels.stays
+claim "What the code answers is never a fault, whatever its state" proved PaxosModels.code_sound
+claim "A proposer whose exchange with a majority is not interrupted gets a value chosen, after any run without a grave fault" proved
+    PaxosModels.exchange_chooses
+claim "With random waiting, a run that chooses nothing had no round in which one proposer was first by itself" proved
+    PaxosModels.lucky_chooses
+claim "The share of the picks in which that happens n times is exactly the share for one round to the power n" proved PaxosModels.runs_unlucky
+claim "That share is below 1 with two slots or more" proved PaxosModels.unlucky_lt
+claim "So it falls below every bound" proved PaxosModels.surely
+claim "The networks of a real cluster deliver in time often enough for a round to be finished" open "an assumption about the network, and not about Paxos"

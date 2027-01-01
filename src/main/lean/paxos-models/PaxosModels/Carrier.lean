@@ -19,25 +19,31 @@ structure Agent where
   /-- Answer a question without remembering it. -/
   ask : String → IO String
 
-/-- An agent that follows the protocol, and sees only the lines that a model would see. -/
-def Agent.code (me : Nat) (value : String) : IO Agent := do
+/-- The event that a line tells of. -/
+def Event.read (line : String) : Event :=
+  match line with
+  | "START" => .start
+  | "TIMER" => .timer
+  | _ => match line.splitOn ": " with
+    | [who, text] => match (who.drop 11).toNat?, parse text with
+      | some i, .msg m => .mail i m
+      | _, _ => .timer
+    | _ => .timer
+
+#guard [Event.start, .timer, .mail 12 (.promise 4 (some (1, "MANGO"))), .mail 3 (.chosen "FIG")].all fun e => .read e.text == e
+
+/-- An agent that follows the protocol, and sees only the lines that a model would see. `slip` is what becomes of an answer before it is sent;
+the agent knows what it did send. -/
+def Agent.code (me : Nat) (value : String) (slip : String → IO String := pure) : IO Agent := do
   let s ← IO.mkRef ({ me, value } : State)
-  let read := fun (line : String) => match line with
-    | "START" => Event.start
-    | "TIMER" => .timer
-    | _ => match line.splitOn ": " with
-      | [who, text] => match (who.drop 11).toNat?, parse text with
-        | some i, .msg m => .mail i m
-        | _, _ => .timer
-      | _ => .timer
   return {
     name := "code"
     hear := fun line => do
-      let e := read line
+      let e := Event.read line
       s.modify (·.hear e)
-      let x := (← s.get).answer e
-      s.modify (·.sent x)
-      return x.text
+      let x ← slip ((← s.get).answer e).text
+      s.modify (·.sent (parse x))
+      return x
     ask := fun _ => return (← s.get).knows.getD "UNKNOWN" }
 
 /-- One turn of one agent. -/
@@ -79,6 +85,11 @@ structure Run where
   /-- Stopped with messages still on their way. -/
   cut : Bool
 
+/-- The run as the proofs see it, with the newest step first. -/
+def Run.steps (r : Run) : List Step := (r.turns.toList.map fun t => { agent := t.agent, event := t.event, said := t.said }).reverse
+
+def value (i : Nat) : String := if i == 0 then "" else values.getD (i - 1) ""
+
 /-- Turns after which a run is stopped. The code never needs as many. -/
 def most : Nat := 400
 /-- How often timers ring in a run. -/
@@ -88,7 +99,7 @@ def timers : Nat := 6
 def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO Unit := fun _ => pure ()) : IO Run := do
   let count := proposers + acceptors
   let mut gen := mkStdGen (seed * 7919 + 17)
-  let mut states : Array State := (Array.range count).map fun i => { me := i + 1, value := values.getD i "" }
+  let mut states : Array State := (Array.range count).map fun i => World.init value (i + 1)
   let mut down := (List.range count).map (· + 1) |>.filter fun i => scene == .down && i > count - (acceptors - majority)
   let mut way : Array (Nat × Event) := match scene with
     | .three => (Array.range proposers).map fun i => (i + 1, .start)
@@ -137,14 +148,9 @@ def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO 
 
 /-! ## The verdict -/
 
-/-- Every value that a majority of the acceptors accepted under one number. -/
-def Run.chosen (r : Run) : List String := Id.run do
-  let mut votes : List (Nat × String × Nat) := []
-  for t in r.turns do
-    if let .msg (.accepted n v) := t.said then
-      if !isProposer t.agent && !votes.contains (n, v, t.agent) then votes := votes ++ [(n, v, t.agent)]
-  let whole := votes.filter fun (n, v, _) => (votes.filter fun (m, w, _) => m == n && w == v).length ≥ majority
-  return (whole.map fun (_, v, _) => v).eraseDups
+/-- The run meets what `agreement` and `validity` ask for: no step has a grave fault, and the carrier brought only what was sent. So at most one value is
+chosen in it, one of the proposers' own; that needs no further check. -/
+def Run.proved (r : Run) : Bool := (replay value r.steps).isSome
 
 /-- The first word of an answer at the end. -/
 def word (answer : String) : String :=
@@ -164,7 +170,7 @@ structure Verdict where
   deriving Repr, Inhabited
 
 def Run.verdict (r : Run) : Verdict :=
-  let vs := r.chosen
+  let vs := chosen r.steps
   let proposed := match r.scene with | .three => values | .late => values.take 2 | _ => values.take 1
   let up := r.answers.filter (· != "")
   { chosen := vs.length == 1
@@ -177,5 +183,17 @@ def Run.verdict (r : Run) : Verdict :=
 
 /-- Consensus: one value is chosen, it had been proposed, and everybody who is up names it. -/
 def Verdict.consensus (v : Verdict) : Bool := v.chosen && v.safe && v.know == v.up
+
+/-- Judge answers once more, by who was brought what and answered what. -/
+def again (turns : Array (Nat × String × Event × String)) : Array Turn := Id.run do
+  let W := World.init value
+  let mut states : Array State := (Array.range (proposers + acceptors + 1)).map W
+  let mut out := #[]
+  for (i, name, e, raw) in turns do
+    let s := states[i]!.hear e
+    let said := parse raw
+    out := out.push { agent := i, name, event := e, raw, said, due := s.answer e, fault := s.judge e said }
+    states := states.set! i (s.sent said)
+  return out
 
 end PaxosModels

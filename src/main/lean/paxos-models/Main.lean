@@ -10,6 +10,7 @@ import PaxosModels
                                                             SCENES: a comma-separated
                                                             list of one, late, three, down. SEEDS: how many orders of the messages.
                                                             OUT gets a line of JSON for each turn and each run
+    paxos-models judge FILE …                               judge the answers in such files again, with today's rules
     paxos-models prompts STYLE                              what the models are told
 -/
 
@@ -29,8 +30,8 @@ def turnJson (r : Scene × Nat) (t : Turn) : Lean.Json := .mkObj
 
 def runJson (r : Run) : Lean.Json :=
   let v := r.verdict
-  .mkObj [("scene", r.scene.name), ("seed", r.seed), ("chosen", Lean.toJson r.chosen), ("answers", Lean.toJson r.answers), ("cut", r.cut),
-    ("consensus", v.consensus), ("safe", v.safe), ("turns", v.turns), ("right", v.right), ("unsafe", v.grave)]
+  .mkObj [("scene", r.scene.name), ("seed", r.seed), ("chosen", Lean.toJson (chosen r.steps)), ("answers", Lean.toJson r.answers), ("cut", r.cut),
+    ("consensus", v.consensus), ("safe", v.safe), ("turns", v.turns), ("right", v.right), ("unsafe", v.grave), ("proved", r.proved)]
 
 /-- Who the twelve are. -/
 def casts (args : List String) : IO (Array (Option Brain)) :=
@@ -42,8 +43,44 @@ def casts (args : List String) : IO (Array (Option Brain)) :=
 def agents (style : Style) (brains : Array (Option Brain)) : IO (Array Agent) :=
   (Array.range (proposers + acceptors)).mapM fun i => do
     match brains[i % brains.size]! with
-    | none => Agent.code (i + 1) (values.getD i "")
+    | none => Agent.code (i + 1) (value (i + 1))
     | some B => B.agent (promptFor style (i + 1))
+
+/-- How often each model was right in each role. -/
+def summary (all : Array Turn) : IO Unit := do
+  for name in (all.map (·.name)).toList.eraseDups do
+    for (role, is) in [("proposer", true), ("acceptor", false)] do
+      let mine := all.filter fun t => t.name == name && isProposer t.agent == is
+      if mine.isEmpty then continue
+      let right := fun (ts : Array Turn) => percent (ts.filter (·.fault.isNone)).size ts.size
+      let due := mine.filter (·.due != .wait)
+      IO.println s!"{name} as {role}: {right mine} of {mine.size} turns right, {right due} of the {due.size} where a message was due"
+      IO.println (faults mine)
+
+/-- Read a file of `play`'s and judge its runs again. -/
+def judge (path : String) : IO Unit := do
+  let mut all : Array Turn := #[]
+  let mut mine := #[]
+  let mut table : List (String × List Verdict) := []
+  for line in ← IO.FS.lines path do
+    let .ok j := Lean.Json.parse line | continue
+    let get := fun (α : Type) [Lean.FromJson α] (k : String) => IO.ofExcept (j.getObjValAs? α k)
+    let some scene := Scene.of? (← get String "scene") | continue
+    if (j.getObjVal? "agent").isOk then
+      mine := mine.push (← get Nat "agent", ← get String "name", Event.read (← get String "event"), ← get String "raw")
+    else
+      let r : Run := { scene, seed := ← get Nat "seed", turns := again mine, answers := ← get (Array String) "answers", cut := ← get Bool "cut" }
+      mine := #[]
+      all := all ++ r.turns
+      let v := r.verdict
+      if r.proved != (v.grave == 0) then throw (.userError "the judge and the proofs differ on a run")
+      table := match table.find? (·.1 == scene.name) with
+        | some _ => table.map fun (n, vs) => (n, if n == scene.name then vs ++ [v] else vs)
+        | none => table ++ [(scene.name, [v])]
+  IO.println s!"{path}"
+  for (n, vs) in table do
+    IO.println s!"{n}: consensus in {vs.countP (·.consensus)} of {vs.length}, a value chosen in {vs.countP (·.chosen)}, two values or a foreign one in {vs.countP (!·.safe)}, no grave fault in {vs.countP (·.grave == 0)}"
+  summary all
 
 def play (style : Style) (out scenes seeds : String) (args : List String) : IO UInt32 := do
   let scenes ← (scenes.splitOn ",").mapM fun s => do
@@ -66,17 +103,10 @@ def play (style : Style) (out scenes seeds : String) (args : List String) : IO U
       let v := r.verdict
       all := all ++ r.turns
       if v.consensus then done := done + 1
-      IO.println s!"{scene.name} {seed}: chosen {r.chosen}, known to {v.know} of {v.up}, {v.right} of {v.turns} turns right, {v.grave} unsafe{if r.cut then ", cut off" else ""}, {((← IO.monoMsNow) - t0) / 1000} s"
+      IO.println s!"{scene.name} {seed}: chosen {(chosen r.steps)}, known to {v.know} of {v.up}, {v.right} of {v.turns} turns right, {v.grave} unsafe{if r.cut then ", cut off" else ""}, {((← IO.monoMsNow) - t0) / 1000} s"
       (← IO.getStdout).flush
     IO.println s!"{scene.name}: consensus in {done} of {seeds}"
-  for name in (all.map (·.name)).toList.eraseDups do
-    for (role, is) in [("proposer", true), ("acceptor", false)] do
-      let mine := all.filter fun t => t.name == name && isProposer t.agent == is
-      if mine.isEmpty then continue
-      let right := fun (ts : Array Turn) => percent (ts.filter (·.fault.isNone)).size ts.size
-      let due := mine.filter (·.due != .wait)
-      IO.println s!"{name} as {role}: {right mine} of {mine.size} turns right, {right due} of the {due.size} where a message was due"
-      IO.println (faults mine)
+  summary all
   IO.println s!"peak {(← peakMemory) / 1000000} MB"
   return 0
 
@@ -92,10 +122,10 @@ def codeAgrees : IO Bool := do
       let r ← run (← agents .rules #[none]) scene seed
       let v := r.verdict
       turns := max turns v.turns
-      if r.chosen != ["MANGO"] then others := others + 1
-      if !(v.consensus && v.right == v.turns && !r.cut) then
+      if (chosen r.steps) != ["MANGO"] then others := others + 1
+      if !(v.consensus && v.right == v.turns && !r.cut && r.proved) then
         ok := false
-        IO.println s!"{scene.name} {seed}: {repr v} {r.chosen}"
+        IO.println s!"{scene.name} {seed}: {repr v} {(chosen r.steps)}"
     IO.println s!"{scene.name}: 300 orders, at most {turns} turns; another value than the first proposer's in {others}"
   return ok
 
@@ -106,16 +136,16 @@ def harmless : IO Bool := do
     let mut all := 0
     for seed in [0:300] do
       let dice ← IO.mkRef (mkStdGen (seed + 1000))
-      let as := (← agents .rules #[none]).map fun A => { A with hear := fun l => do
-        let a ← A.hear l
+      let slip := fun (a : String) => do
         let k ← dice.modifyGet fun g => randNat g 0 7
-        return if k == 0 then "" else if k == 1 && a.startsWith "PROMISE" then "REFUSE 1" else a }
+        return if k == 0 then "" else if k == 1 && a.startsWith "PROMISE" then "REFUSE 1" else a
+      let as ← (Array.range (proposers + acceptors)).mapM fun i => Agent.code (i + 1) (value (i + 1)) slip
       let r ← run as scene seed
       let v := r.verdict
       if v.consensus then all := all + 1
-      if !v.safe || r.answers.any fun a => a != "" && a != "UNKNOWN" && !r.chosen.contains a then
+      if !r.proved || !v.safe || r.answers.any fun a => a != "" && a != "UNKNOWN" && !(chosen r.steps).contains a then
         ok := false
-        IO.println s!"{scene.name} {seed}: {repr v} {r.chosen} {r.answers}"
+        IO.println s!"{scene.name} {seed}: {repr v} {(chosen r.steps)} {r.answers}"
     IO.println s!"{scene.name}, with answers that fail: never two values in 300 orders, and consensus in {all}"
   return ok
 
@@ -141,16 +171,39 @@ def found : IO Bool := do
     IO.println s!"one that {what}: found in {times} of 20 runs"
   return ok
 
+/-- Without random waiting, two proposers can go on for ever: each asks for promises just before the other's `ACCEPT` arrives. Nobody breaks a
+rule, every message arrives, and nothing is chosen. -/
+def duel (rounds : Nat) : List (Nat × Event) :=
+  let Q := [4, 5, 6, 7, 8]
+  let number := fun r => 3 * (r / 2) + 1 + r % 2
+  (List.range rounds).flatMap fun r =>
+    let p := 1 + r % 2
+    [(p, .timer)] ++ Q.map (fun a => (a, .mail p (.prepare (number r))))
+      ++ Q.map (fun a => (p, .mail a (.promise (number r) none)))
+      ++ if r == 0 then [] else Q.map fun a => (a, .mail (3 - p) (.accept (number (r - 1)) (value (3 - p))))
+
+def duels : IO Bool := do
+  let rounds := 20
+  let (H, _) := bring (duel rounds) ([], .init value)
+  let asked := H.countP fun t => match t.said with | .msg (.accept ..) => true | _ => false
+  let ok := (replay value H).isSome && chosen H == [] && asked == rounds
+  IO.println s!"two proposers that always interrupt each other: {asked} times asked to accept, and chosen: {chosen H}"
+  -- The share of picks in which no proposer is first by itself.
+  let shares := [2, 5, 10, 20].map fun k => ((unlucky k).length, k ^ proposers)
+  IO.println s!"with a random wait of 2, 5, 10 or 20 slots, nobody is first by itself in {shares} of the picks"
+  return ok && shares == [(5, 8), (35, 125), (145, 1000), (590, 8000)]
+
 def main : List String → IO UInt32
   | "run" :: out :: style :: scenes :: seeds :: args => do
     let some style := Style.of? style | IO.eprintln s!"no style {style}"; return 2
     play style out scenes seeds args
+  | "judge" :: files => do files.forM judge; return 0
   | ["prompts", style] => do
     let some style := Style.of? style | IO.eprintln s!"no style {style}"; return 2
     IO.println s!"{promptFor style 1}\n\n---\n\n{promptFor style 4}"
     return 0
   | [] => do
-    let ok := (← codeAgrees) && (← harmless) && (← found)
+    let ok := (← codeAgrees) && (← harmless) && (← found) && (← duels)
     IO.println (if ok then "all checks pass" else "FAIL")
     return if ok then 0 else 1
   | _ => do IO.eprintln "see the head of Main.lean for how to use this"; return 2

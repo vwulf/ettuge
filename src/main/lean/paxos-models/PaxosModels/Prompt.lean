@@ -9,6 +9,9 @@ There are three ways of telling it.
 
 namespace PaxosModels
 
+/-- Who takes part in the experiment: three that propose and nine that accept, so a majority is five. -/
+instance : Size := ⟨3, 9, by decide⟩
+
 inductive Style where
   /-- The rules. -/
   | rules

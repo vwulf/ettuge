@@ -112,6 +112,6 @@ def Brain.agent (B : Brain) (prompt : String) : IO Agent := do
     ask := fun line => return (← B.answer (← talk.get) (← turn line)).1 }
 
 def promptFor (style : Style) (me : Nat) : String :=
-  if isProposer me then proposerPrompt style me (values.getD (me - 1) "") else acceptorPrompt style me
+  if isProposer me then proposerPrompt style me (value me) else acceptorPrompt style me
 
 end PaxosModels

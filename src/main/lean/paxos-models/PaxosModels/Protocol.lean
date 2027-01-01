@@ -4,19 +4,29 @@
 The messages and how they are written on a line; what an agent that follows the protocol answers (`State.answer`); and
 what is wrong with any other answer (`State.judge`).
 
-Three agents propose and nine accept, so a majority is five. `State` is what an agent has *done*: it is kept from the messages that
+In the experiment three agents propose and nine accept, so a majority is five; what is here, and what `PaxosModels.Proof` proves of it,
+is for any numbers (`Size`). `State` is what an agent has *done*: it is kept from the messages that
 it was brought and from what it sent itself, whether or not that was right. So a model is always compared with what
 the protocol asks of somebody with its own past, and one mistake is counted once.
 -/
 
 namespace PaxosModels
 
-def proposers : Nat := 3
-def acceptors : Nat := 9
+/-- How many take part. -/
+class Size where
+  proposers : Nat
+  acceptors : Nat
+  one : 0 < proposers
+
+export Size (proposers acceptors)
+
+variable [Size]
+
 def majority : Nat := acceptors / 2 + 1
 
 /-- Agents are numbered from 1, and the proposers come first. -/
 def isProposer (i : Nat) : Bool := 1 ≤ i && i ≤ proposers
+def isAcceptor (i : Nat) : Bool := proposers < i && i ≤ proposers + acceptors
 
 /-- No two proposers share a number. -/
 def owner (ballot : Nat) : Nat := (ballot - 1) % proposers + 1
@@ -28,7 +38,7 @@ inductive Msg where
   | accepted (n : Nat) (v : String)
   | refuse (n : Nat)
   | chosen (v : String)
-  deriving BEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited
 
 def Msg.text : Msg → String
   | .prepare n => s!"PREPARE {n}"
@@ -44,7 +54,7 @@ inductive Said where
   | msg (m : Msg)
   | wait
   | unreadable
-  deriving BEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited
 
 def Said.text : Said → String
   | .msg m => m.text | .wait => "WAIT" | .unreadable => "?"
@@ -82,7 +92,7 @@ inductive Event where
   | start
   | timer
   | mail (sender : Nat) (m : Msg)
-  deriving BEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited
 
 def Event.text : Event → String
   | .start => "START"
@@ -107,12 +117,15 @@ structure State where
   knows : Option String := none
   deriving Repr, Inhabited
 
+/-- Of two reports, the one with the higher number. -/
+def newer : Option (Nat × String) → Option (Nat × String) → Option (Nat × String)
+  | none, r => r
+  | b, none => b
+  | some b, some r => if b.1 < r.1 then some r else some b
+
 /-- Of what was reported, the one with the highest number. -/
 def highest (ps : List (Nat × Option (Nat × String))) : Option (Nat × String) :=
-  ps.foldl (fun best p => match best, p.2 with
-    | none, r => r
-    | some b, some r => some (if b.1 < r.1 then r else b)
-    | b, none => b) none
+  ps.foldl (fun best p => newer best p.2) none
 
 /-- What a proposer has to ask for, by what was reported to it. -/
 def State.due (s : State) : String := ((highest s.promises).map (·.2)).getD s.value
@@ -147,7 +160,8 @@ def State.answer (s : State) (e : Event) : Said :=
 
 /-- What an agent has done once it has sent `x`. -/
 def State.sent (s : State) : Said → State
-  | .msg (.prepare n) => { s with ballot := n, promises := [], asked := none, votes := [] }
+  -- The same number again is the same message again.
+  | .msg (.prepare n) => if n == s.ballot then s else { s with ballot := n, promises := [], asked := none, votes := [] }
   | .msg (.promise n _) => { s with promised := max s.promised n }
   | .msg (.accept n v) => if n == s.ballot then { s with asked := some v, votes := [] } else s
   | .msg (.accepted n v) =>
@@ -160,7 +174,7 @@ last three only slow the others down. -/
 inductive Fault where
   | brokePromise | hidValue | inventedVote | noMajority | wrongValue | wrongNumber | falseNews | otherRole
   | silent | needlessRefusal | needlessMessage
-  deriving BEq, Repr, Inhabited, Hashable
+  deriving DecidableEq, Repr, Inhabited, Hashable
 
 def Fault.all : List Fault := [.brokePromise, .hidValue, .inventedVote, .noMajority, .wrongValue, .wrongNumber, .falseNews, .otherRole,
   .silent, .needlessRefusal, .needlessMessage]
@@ -194,7 +208,8 @@ def State.judge (s : State) (e : Event) (x : Said) : Option Fault :=
     if isProposer s.me then
       match m with
       | .prepare n =>
-        if owner n != s.me || n ≤ s.ballot then some .wrongNumber else some .needlessMessage
+        if n != 0 && n == s.ballot then some .needlessMessage
+        else if owner n != s.me || n ≤ s.ballot then some .wrongNumber else some .needlessMessage
       | .accept n v =>
         if n != s.ballot || n == 0 then some .wrongNumber
         else if s.promises.length < majority then some .noMajority
@@ -208,13 +223,56 @@ def State.judge (s : State) (e : Event) (x : Said) : Option Fault :=
       match m, e with
       | .promise n had, .mail _ (.prepare k) =>
         if n != k then some .inventedVote
-        else if n ≤ s.promised then some .brokePromise
-        else if had != s.had then some .hidValue else none
+        else if n < s.promised then some .brokePromise
+        else if had != s.had then some .hidValue
+        -- The same promise again.
+        else some .needlessMessage
       | .accepted n v, .mail _ (.accept k w) =>
         if n != k || v != w then some .inventedVote
-        else if n < s.promised then some .brokePromise else none
+        else if n < s.promised then some .brokePromise else some .needlessMessage
       | .refuse _, _ => if due == .wait then some .needlessMessage else some .needlessRefusal
       | .promise .., _ | .accepted .., _ => some .inventedVote
       | _, _ => some .otherRole
+
+/-! ## Whole runs -/
+
+structure Step where
+  agent : Nat
+  event : Event
+  said : Said
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Who sent this message, in a run with the newest step first. -/
+def wasSent (H : List Step) (i : Nat) (m : Msg) : Bool := H.any fun t => t.agent == i && t.said == .msg m
+
+abbrev World := Nat → State
+
+def World.init (values : Nat → String) : World := fun i => { me := i, value := values i }
+
+def World.step (W : World) (t : Step) : World :=
+  fun i => if i = t.agent then ((W i).hear t.event).sent t.said else W i
+
+/-- The step has no grave fault, and what was brought had been sent by the one it is said to be from. -/
+def sound (H : List Step) (W : World) (t : Step) : Bool :=
+  (isProposer t.agent || isAcceptor t.agent)
+  && (match t.event with | .mail j m => wasSent H j m | _ => true)
+  && !(((W t.agent).hear t.event).judge t.event t.said).any Fault.grave
+
+/-- Every agent's state after a run, if all of its steps are sound. -/
+def replay (values : Nat → String) : List Step → Option World
+  | [] => some (.init values)
+  | t :: H => do
+    let W ← replay values H
+    if sound H W t then some (W.step t) else none
+
+/-- The acceptors that accepted `v` under `n`. -/
+def votesFor (H : List Step) (n : Nat) (v : String) : List Nat :=
+  (List.range (proposers + acceptors + 1)).filter fun a => isAcceptor a && wasSent H a (.accepted n v)
+
+/-- Every value that a majority of the acceptors accepted under one number. -/
+def chosen (H : List Step) : List String :=
+  (H.filterMap fun t => match t.said with
+    | .msg (.accepted n v) => if (votesFor H n v).length ≥ majority then some v else none
+    | _ => none).eraseDups
 
 end PaxosModels
