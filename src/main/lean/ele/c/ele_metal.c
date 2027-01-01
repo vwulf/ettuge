@@ -94,6 +94,8 @@ typedef struct {
   /* Waits are numbered: how many have begun, and the last that is over. */
   uint64_t begun, over;
   int refs;             /* Lean's, and one for each ele_metal_slots */
+  id kept;              /* buffers that stay in reach of the GPU between commands, or NULL before macOS 15 */
+  pthread_mutex_t kept_lock;
 } ele_metal;
 
 /* Places of one size, `per` of them to a buffer. A place that was given back is used again
@@ -126,14 +128,28 @@ static void device_drop(ele_metal *d) {
   if (d->enc) CALL0(void, d->enc, "endEncoding");
   release(d->enc); release(d->cmd);
   for (size_t i = 0; i < d->nsent; i++) release(d->sent[i]);
-  release(d->queue); release(d->device);
+  release(d->kept); release(d->queue); release(d->device);
   M.pop(pool);
   free(d->sent);
   pthread_mutex_destroy(&d->lock);
+  pthread_mutex_destroy(&d->kept_lock);
   free(d);
+}
+/* Otherwise the system takes memory out of the GPU's reach when it has not been used for a moment, and to put gigabytes back
+   takes a good part of a second. */
+static void keep(ele_metal *d, id buffer, int yes) {
+  if (!d->kept) return;
+  void *pool = M.push();
+  pthread_mutex_lock(&d->kept_lock);
+  CALL1(void, d->kept, yes ? "addAllocation:" : "removeAllocation:", id, buffer);
+  CALL0(void, d->kept, "commit");
+  if (yes) CALL0(void, d->kept, "requestResidency");
+  pthread_mutex_unlock(&d->kept_lock);
+  M.pop(pool);
 }
 static void slots_drop(ele_metal_slots *s) {
   if (__atomic_sub_fetch(&s->refs, 1, __ATOMIC_ACQ_REL) > 0) return;
+  for (size_t i = 0; i < s->nslabs; i++) keep(s->device, s->slabs[i].buffer, 0);
   for (size_t i = 0; i < s->nslabs; i++) release(s->slabs[i].buffer);
   device_drop(s->device);
   pthread_mutex_destroy(&s->lock);
@@ -179,12 +195,18 @@ LEAN_EXPORT lean_obj_res ele_metal_open(void) {
   void *pool = M.push();
   id device = M.create();
   id queue = device ? CALL0(id, device, "newCommandQueue") : NULL;
+  id settings = M.cls("MTLResidencySetDescriptor") ? CALL0(id, M.cls("MTLResidencySetDescriptor"), "new") : NULL;
+  id kept = queue && settings ? CALL2(id, device, "newResidencySetWithDescriptor:error:", id, settings, id *, NULL) : NULL;
+  if (kept) CALL1(void, queue, "addResidencySet:", id, kept);
+  release(settings);
   M.pop(pool);
   ele_metal *d = queue ? calloc(1, sizeof *d) : NULL;
-  if (!d) { release(queue); release(device); return fail("Metal has no GPU here"); }
+  if (!d) { release(kept); release(queue); release(device); return fail("Metal has no GPU here"); }
   d->device = device;
   d->queue = queue;
   d->refs = 1;
+  d->kept = kept;
+  pthread_mutex_init(&d->kept_lock, NULL);
   pthread_mutex_init(&d->lock, NULL);
   return lean_io_result_mk_ok(lean_alloc_external(device_class, d));
 }
@@ -200,6 +222,10 @@ LEAN_EXPORT lean_obj_res ele_metal_name(b_lean_obj_arg o) {
 
 LEAN_EXPORT lean_obj_res ele_metal_room(b_lean_obj_arg o) {
   return lean_io_result_mk_ok(lean_box_uint64(CALL0(uint64_t, DEVICE(o)->device, "recommendedMaxWorkingSetSize")));
+}
+
+LEAN_EXPORT lean_obj_res ele_metal_longest(b_lean_obj_arg o) {
+  return lean_io_result_mk_ok(lean_box_uint64(CALL0(unsigned long, DEVICE(o)->device, "maxBufferLength")));
 }
 
 /* ---- Buffers ---- */
@@ -253,6 +279,7 @@ static int more(ele_metal_slots *s, size_t step) {
   if (!(t->buffer = new_buffer(s->device, step * s->per, &t->bytes))) return 0;
   for (size_t j = s->per; j-- > 0;) s->back[s->nback++] = (ele_metal_place){s->nslabs, j, 0};
   s->nslabs++;
+  keep(s->device, t->buffer, 1);
   return 1;
 }
 
@@ -281,6 +308,29 @@ LEAN_EXPORT lean_obj_res ele_metal_take(b_lean_obj_arg o) {
   pthread_mutex_unlock(&s->lock);
   if (i == 0) { free(r); return no_room(step * s->per); }
   return lean_io_result_mk_ok(lean_alloc_external(buffer_class, r));
+}
+
+/* All of the large buffer that has places i * per to (i + 1) * per - 1. */
+LEAN_EXPORT lean_obj_res ele_metal_whole(b_lean_obj_arg o, uint64_t i) {
+  ele_metal_slots *s = SLOTS(o);
+  ele_metal_buffer *r = calloc(1, sizeof *r);
+  if (!r) return fail("out of memory");
+  pthread_mutex_lock(&s->lock);
+  if (i < s->nslabs) {
+    r->buffer = retain(s->slabs[i].buffer);
+    r->bytes = s->slabs[i].bytes;
+    r->size = (s->size + 255) / 256 * 256 * s->per;
+  }
+  pthread_mutex_unlock(&s->lock);
+  if (!r->buffer) { free(r); return lean_io_result_mk_ok(lean_box(0)); }
+  lean_object *some = lean_alloc_ctor(1, 1, 0);
+  lean_ctor_set(some, 0, lean_alloc_external(buffer_class, r));
+  return lean_io_result_mk_ok(some);
+}
+
+LEAN_EXPORT uint64_t ele_metal_place_of(b_lean_obj_arg b) {
+  ele_metal_buffer *x = BUFFER(b);
+  return x->slots ? x->place.slab * x->slots->per + x->place.slot : 0;
 }
 
 LEAN_EXPORT uint64_t ele_metal_size(b_lean_obj_arg b) { return BUFFER(b)->size; }
