@@ -2,6 +2,7 @@ name: holes — copy trained weights to Hugging Face
 
 # Copies the adapters of the training rounds from the Runpod volume to a private
 # Hugging Face repository, without a pod. Runs on a push to a branch holes-weights/….
+# Without the secret HF_TOKEN it only checks the files.
 
 on:
   push:
@@ -10,20 +11,39 @@ on:
 permissions:
   contents: read
 
+concurrency: holes-weights
+
 jobs:
-  look:
+  save:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: src/main/lean/holes/train
     steps:
-      - name: What is on the volume
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: pip install -q huggingface_hub==2.9.0 safetensors numpy
+      - name: Fetch from the volume
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.RUNPOD_S3_KEY }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.RUNPOD_S3_SECRET }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          [ -n "$HF_TOKEN" ] && echo "HF_TOKEN is set" || echo "HF_TOKEN is not set yet"
-          s3() { aws s3 --endpoint-url https://s3api-us-ks-2.runpod.io --region US-KS-2 "$@"; }
-          s3 ls --recursive --summarize s3://dnifs3kzpz/holes-train/ | grep -v '/\.'
           for r in first second third; do
-            echo "== $r"; s3 cp --only-show-errors s3://dnifs3kzpz/holes-train/$r/times.jsonl - || true
+            aws s3 cp --recursive --only-show-errors --exclude "*.partial/*" \
+              --endpoint-url https://s3api-us-ks-2.runpod.io --region US-KS-2 \
+              s3://dnifs3kzpz/holes-train/$r/ "$RUNNER_TEMP/volume/$r/" &
           done
+          wait
+          du -sh "$RUNNER_TEMP/volume"
+      - name: Lay out and check
+        run: python save.py prepare "$RUNNER_TEMP/volume" "$RUNNER_TEMP/out"
+      - name: Upload, then download and compare
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          NAME: qwen3.5-4b-lean-holes
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "HF_TOKEN is not set: nothing uploaded"; exit 0; }
+          python save.py upload "$RUNNER_TEMP/out" $NAME
+          python save.py check "$RUNNER_TEMP/out" $NAME
