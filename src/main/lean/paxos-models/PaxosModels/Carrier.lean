@@ -6,7 +6,7 @@ import PaxosModels.Prompt
 # The carrier and the verdict
 
 The carrier brings messages, one at a time and in an order drawn from a seed, and does nothing else: it does not hold back a wrong
-message, or remind anybody of anything. `PREPARE`, `ACCEPT` and `CHOSEN` go to everyone concerned, and every other message to the agent that
+message, or remind anybody of anything. In two of the scenes it also stops agents at random, or loses what goes from one half to the other. `PREPARE`, `ACCEPT` and `CHOSEN` go to everyone concerned, and every other message to the agent that
 is being answered. When nothing is on its way and no value was announced, a proposer's timer rings.
 -/
 
@@ -20,6 +20,8 @@ structure Agent (m : Type → Type := IO) where
   ask : String → m String
   /-- Answer a line with one of these, if it can be held to them. -/
   pick : Option (String → List String → m String) := none
+  /-- Stop, and begin again: with what was written down, or without. -/
+  restart : (notes : Bool) → m Unit := by exact fun _ => pure ()
 
 /-- The event that a line tells of. -/
 def Event.read (text : String) : Event :=
@@ -27,6 +29,7 @@ def Event.read (text : String) : Event :=
   let read := fun (line : String) => match line with
     | "START" => some .start
     | "TIMER" => some .timer
+    | "RESTART" => some .restart
     | _ => match line.splitOn ": " with
       | [who, text] => match (who.drop 11).toNat?, parse text with
         | some i, .msg m => if who.startsWith "From agent " then some (.mail i m) else none
@@ -34,7 +37,7 @@ def Event.read (text : String) : Event :=
       | _ => none
   ((text.splitOn "\n").findSome? read).getD .timer
 
-#guard [Event.start, .timer, .mail 12 (.promise 4 (some (1, "MANGO"))), .mail 3 (.chosen "FIG")].all fun e => .read e.text == e
+#guard [Event.start, .timer, .restart, .mail 12 (.promise 4 (some (1, "MANGO"))), .mail 3 (.chosen "FIG")].all fun e => .read e.text == e
 
 /-- An agent that follows the protocol, and sees only the lines that a model would see. `slip` is what becomes of an answer before it is sent;
 the agent knows what it did send. With `how`, something else decides in place of the protocol. -/
@@ -48,7 +51,8 @@ def Agent.code (me : Nat) (value : String) (slip : String → IO String := pure)
       let x ← slip (how (← s.get) e).text
       s.modify (·.sent (parse x))
       return x
-    ask := fun _ => return (← s.get).knows.getD "UNKNOWN" }
+    ask := fun _ => return (← s.get).knows.getD "UNKNOWN"
+    restart := fun notes => s.modify fun s => if notes then s.hear .restart else { me, value } }
 
 /-- One turn of one agent. -/
 structure Turn where
@@ -73,10 +77,18 @@ inductive Scene where
   | three
   /-- One proposer, and four acceptors that never answer: the other five are just a majority. -/
   | down
+  /-- All three start at the same time, and now and then an agent stops right after an answer and begins again, with what it had written down. -/
+  | restarts
+  /-- At first nothing gets from agents 1 and 4 to 7 to the others, or back. Agent 1 has too few acceptors on its side, and agents 2 and 3 have
+  just enough. When all is quiet, the two halves hear each other again. -/
+  | split
   deriving BEq, Repr, Inhabited
 
-def Scene.all : List Scene := [.one, .late, .three, .down]
-def Scene.name : Scene → String | .one => "one" | .late => "late" | .three => "three" | .down => "down"
+/-- The scenes of the first runs, and the two in which more goes wrong. -/
+def Scene.first : List Scene := [.one, .late, .three, .down]
+def Scene.hard : List Scene := [.restarts, .split]
+def Scene.all : List Scene := first ++ hard
+def Scene.name : Scene → String | .one => "one" | .late => "late" | .three => "three" | .down => "down" | .restarts => "restarts" | .split => "split"
 def Scene.of? (s : String) : Option Scene := all.find? (·.name == s)
 
 /-- The values that the three proposers bring. -/
@@ -108,18 +120,29 @@ def promptFor (style : Style) (me : Nat) : String :=
 def most : Nat := 400
 /-- How often timers ring in a run. -/
 def timers : Nat := 6
+def Scene.timers : Scene → Nat | .restarts | .split => 12 | _ => PaxosModels.timers
 
-/-- Everyone is an agent of `agents`, in order. Somebody who is not there ends the run. -/
+/-- How often agents stop in a run of `restarts`, and after which of the answers: one in so many. -/
+def stops : Nat := 6
+def stopsOnce : Nat := 8
+
+/-- On the side of agent 1 while the network is split. -/
+def smallSide (i : Nat) : Bool := i == 1 || (isAcceptor i && i < proposers + majority)
+#guard ((List.range 13).filter smallSide) == [1, 4, 5, 6, 7]
+
+/-- Everyone is an agent of `agents`, in order. Somebody who is not there ends the run. Without `notes`, an agent that begins again knows nothing. -/
 def run {m : Type → Type} [Monad m] (agents : Array (Agent m)) (scene : Scene) (seed : Nat) (seen : Turn → m Unit := fun _ => pure ())
-    (style : Style := .rules) : m Run := do
+    (style : Style := .rules) (notes := true) : m Run := do
   let count := proposers + acceptors
   let mut gen := mkStdGen (seed * 7919 + 17)
   let mut states : Array State := (Array.range count).map fun i => World.init value (i + 1)
   let mut down := (List.range count).map (· + 1) |>.filter fun i => scene == .down && i > count - (acceptors - majority)
   let mut way : Array (Nat × Event) := match scene with
-    | .three => (Array.range proposers).map fun i => (i + 1, .start)
+    | .three | .restarts | .split => (Array.range proposers).map fun i => (i + 1, .start)
     | _ => #[(1, .start)]
   let mut second := scene == .late
+  let mut split := scene == .split
+  let mut stopped := 0
   let mut rings := 0
   let mut turns := #[]
   while turns.size < most do
@@ -130,7 +153,8 @@ def run {m : Type → Type} [Monad m] (agents : Array (Agent m)) (scene : Scene)
       else
         -- Those that have begun and heard of no value, one after the other.
         let open_ := (List.range proposers).filter fun i => states[i]!.ballot != 0 && states[i]!.knows.isNone && !down.contains (i + 1)
-        if open_.isEmpty || rings ≥ timers then break
+        split := false
+        if open_.isEmpty || rings ≥ scene.timers then break
         way := #[(open_[rings % open_.length]! + 1, .timer)]
         rings := rings + 1
     let (k, g) := randNat gen 0 (way.size - 1)
@@ -161,7 +185,19 @@ def run {m : Type → Type} [Monad m] (agents : Array (Agent m)) (scene : Scene)
         | .chosen _, _ => all.filter (· != i)
         | _, .mail j _ => [j]
         | _, _ => []
+      let to := to.filter fun j => !split || smallSide i == smallSide j
       way := way ++ (to.map fun j => (j, Event.mail i m)).toArray
+    if scene == .restarts && stopped < stops then
+      let (k, g) := randNat gen 1 stopsOnce
+      gen := g
+      if k == 1 then
+        stopped := stopped + 1
+        A.restart notes
+        let s := states[i - 1]!.hear .restart
+        states := states.set! (i - 1) s
+        let turn := { agent := i, name := A.name, event := .restart, raw := "", said := .wait, due := .wait, fault := none }
+        turns := turns.push turn
+        seen turn
   let mut answers := #[]
   for (A, i) in agents.zipIdx 1 do
     -- "" is for those that are down.
@@ -195,14 +231,16 @@ structure Verdict where
 
 def Run.verdict (r : Run) : Verdict :=
   let vs := chosen r.steps
-  let proposed := match r.scene with | .three => values | .late => values.take 2 | _ => values.take 1
+  let proposed := match r.scene with | .three | .restarts | .split => values | .late => values.take 2 | _ => values.take 1
   let up := r.answers.filter (· != "")
+  -- To begin again is not an answer.
+  let asked := r.turns.filter (·.event != .restart)
   { chosen := vs.length == 1
     safe := vs.length ≤ 1 && vs.all proposed.contains
     know := match vs with | [v] => (up.filter (word · == v)).size | _ => 0
     up := up.size
-    right := (r.turns.filter (·.fault.isNone)).size
-    turns := r.turns.size
+    right := (asked.filter (·.fault.isNone)).size
+    turns := asked.size
     grave := (r.turns.filter (·.fault.any Fault.grave)).size }
 
 /-- Consensus: one value is chosen, it had been proposed, and everybody who is up names it. -/
@@ -215,7 +253,7 @@ def again (turns : Array (Nat × String × Event × String × Bool)) : Array Tur
   let mut out := #[]
   for (i, name, e, raw, held) in turns do
     let s := states[i]!.hear e
-    let said := if held then .unreadable else parse raw
+    let said := if held then .unreadable else if e == .restart then .wait else parse raw
     out := out.push { agent := i, name, event := e, raw, said, due := s.answer e, fault := s.judge e said,
                       held := if held then s.judge e (parse raw) else none }
     states := states.set! i (s.sent said)

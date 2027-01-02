@@ -139,6 +139,9 @@ def Brain.agent (B : Brain) (prompt : String) (fresh := false) (think := false) 
   let talk ← IO.mkRef ({ room := 0, past := .empty B.b 0 } : Talk B.D B.t B.b)
   -- What has been said and not read yet.
   let unread ← IO.mkRef s!"<|im_start|>system\n{prompt}<|im_end|>\n"
+  let forget := do
+    talk.set { room := 0, past := .empty B.b 0 }
+    unread.set s!"<|im_start|>system\n{prompt}<|im_end|>\n"
   let turn := fun (line : String) => return s!"{← unread.get}<|im_start|>user\n{line}<|im_end|>\n<|im_start|>assistant\n"
   let ask := fun line => do
     let text ← turn line
@@ -161,6 +164,8 @@ def Brain.agent (B : Brain) (prompt : String) (fresh := false) (think := false) 
       unread.set s!"{a}<|im_end|>\n"
       return a
     ask
+    -- What was said is gone. One that remembers nothing has nothing to lose but the notes, and those are its program's.
+    restart := fun _ => if fresh then pure () else forget
     pick := if fresh then some fun line options => do B.pick (← talk.get) (← turn line) options else none }
 
 end PaxosModels

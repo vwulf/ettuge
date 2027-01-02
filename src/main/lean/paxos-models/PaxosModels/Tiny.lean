@@ -182,6 +182,7 @@ theorem said_right (s : State) (e : Event) (hp : s.promises.length ≤ 9) (hv : 
     by_cases hi : isProposer s.me = true <;> simp [said, fields, State.answer, hi]
     rw [small_right _ (by simp) (by simp) (by simp) (by simp)]
     cases s.knows <;> simp [Fields.due]
+  | restart => by_cases hi : isProposer s.me = true <;> simp [said, fields, State.answer, hi]
   | mail j m =>
     cases m with
     | promise n had =>

@@ -93,12 +93,15 @@ def parse (line : String) : Said :=
 inductive Event where
   | start
   | timer
+  /-- It stopped, and begins again with what it had written down (`State.disk`). -/
+  | restart
   | mail (sender : Nat) (m : Msg)
   deriving DecidableEq, Repr, Inhabited
 
 def Event.text : Event → String
   | .start => "START"
   | .timer => "TIMER"
+  | .restart => "RESTART"
   | .mail i m => s!"From agent {i}: {m.text}"
 
 structure State where
@@ -135,8 +138,27 @@ def State.due (s : State) : String := ((highest s.promises).map (·.2)).getD s.v
 /-- The smallest of its own numbers above the last one. -/
 def State.next (s : State) : Nat := if s.ballot == 0 then s.me else s.ballot + proposers
 
+/-- What an agent writes down before it sends an answer, and still has after it was stopped. The promises and the votes that a proposer
+was counting are not in it, and neither is what it asked for. -/
+structure Disk where
+  me : Nat
+  value : String
+  promised : Nat
+  had : Option (Nat × String)
+  ballot : Nat
+  knows : Option String
+  deriving DecidableEq, Repr, Inhabited
+
+def State.disk (s : State) : Disk := { me := s.me, value := s.value, promised := s.promised, had := s.had, ballot := s.ballot, knows := s.knows }
+
+/-- Begin again. A proposer no longer knows whether it asked for a value under its number, so it gives that number up and goes to its next one:
+under the old one it might ask for a second value. -/
+def Disk.state (d : Disk) : State :=
+  { me := d.me, value := d.value, promised := d.promised, had := d.had, ballot := if d.ballot == 0 then 0 else d.ballot + proposers, knows := d.knows }
+
 /-- What an agent learns as it is brought `e`, before it answers. -/
 def State.hear (s : State) : Event → State
+  | .restart => s.disk.state
   | .mail i (.promise n had) =>
     if n == s.ballot && n != 0 && isProposer s.me && !s.promises.any (·.1 == i) then { s with promises := s.promises ++ [(i, had)] } else s
   | .mail i (.accepted n v) =>

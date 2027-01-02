@@ -214,6 +214,7 @@ def State.brief (s : State) (e : Event) : String :=
     | .mail _ (.prepare n) =>
       if n > s.promised then s!"The number is HIGH ENOUGH. Accepted before: {match s.had with | some (n, v) => s!"{n} {v}" | none => "NONE"}." else "The number is TOO LOW."
     | .mail _ (.accept n _) => if n ≥ s.promised then "The number is HIGH ENOUGH." else "The number is TOO LOW."
+    | .restart => "Begun again."
     | .mail _ (.chosen _) => "The value is known."
     | .mail _ (.refuse _) => "Somebody refused."
   s!"{e.text}\n{note}"

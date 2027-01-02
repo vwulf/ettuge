@@ -4,7 +4,8 @@ import PaxosModels.Protocol
 # Paxos is safe
 
 Everything here is about runs of *sound* steps (`replay`): what an agent was brought had been sent, and its answer has no grave fault.
-Nothing is assumed about the order, and a message may be lost, or come twice. The steps need not be those of the code: whoever makes
+Nothing is assumed about the order, and a message may be lost, or come twice. An agent may stop and begin again at any time (`Event.restart`),
+with what it had written down and no more. The steps need not be those of the code: whoever makes
 only harmless mistakes is covered, and so is a language model whose run was replayed.
 -/
 
@@ -139,6 +140,7 @@ structure Inv (values : Nat → String) (H : List Step) (W : World) : Prop where
   ballot : ∀ i, isProposer i = true → (W i).ballot = 0 ∨ owner (W i).ballot = i
   noVotes : ∀ i, (W i).asked = none → (W i).votes = []
   noPromises : ∀ i, (W i).ballot = 0 → (W i).promises = []
+  notAsked : ∀ i, (W i).ballot = 0 → (W i).asked = none
   votesNodup : ∀ i, (W i).votes.Nodup
   promisesNodup : ∀ i, ((W i).promises.map (·.1)).Nodup
   promises : ∀ i a had, (a, had) ∈ (W i).promises → Sent H a (.promise (W i).ballot had)
@@ -176,9 +178,66 @@ theorem Free.mono {H H' : List Step} {W W' : World} {i n : Nat} {v : String} (h 
     · exact h a ha k hk w h1
     · have := hP a ha; omega
 
+/-- To stop and begin again with what was written down keeps what is true. -/
+theorem Inv.restart {H : List Step} {W : World} (h : Inv values H W) (i : Nat) : Inv values H (W.set i (W i).disk.state) := by
+  have hsame : ∀ j, (W.set i (W i).disk.state j).promised = (W j).promised ∧ (W.set i (W i).disk.state j).had = (W j).had
+      ∧ (W.set i (W i).disk.state j).knows = (W j).knows
+      ∧ (W.set i (W i).disk.state j).me = (W j).me ∧ (W.set i (W i).disk.state j).value = (W j).value := by
+    intro j; simp only [World.set]; split
+    · rename_i hj; subst hj; simp [State.disk, Disk.state]
+    · simp
+  have hrest : ∀ j, j ≠ i → W.set i (W i).disk.state j = W j := by intro j hj; simp [World.set, hj]
+  have hi : W.set i (W i).disk.state i = (W i).disk.state := by simp [World.set]
+  generalize W.set i (W i).disk.state = W' at *
+  have hlost : (W' i).promises = [] ∧ (W' i).votes = [] ∧ (W' i).asked = none := by rw [hi]; simp [Disk.state]
+  have hone := Size.one
+  have hb : ((W i).ballot = 0 ∧ (W' i).ballot = 0) ∨ ((W i).ballot ≠ 0 ∧ (W' i).ballot = (W i).ballot + proposers) := by
+    rw [hi]; simp only [Disk.state, State.disk]; by_cases h0 : (W i).ballot = 0 <;> simp [h0]
+  constructor
+  case me => grind [h.me]
+  case value => grind [h.value]
+  case askedOnce => exact h.askedOnce
+  case news => exact h.news
+  case knows => intro j v hj; exact h.knows j v (by grind)
+  case accepted => intro a n v ha; have := h.accepted a n v ha; grind
+  case had => intro a m v ha; have := h.had a m v; grind
+  case promised => intro a n had ha; have := h.promised a n had ha; grind
+  case free =>
+    intro j n v hj
+    exact (h.free j n v hj).mono (fun a => by simp [hsame]) (by simp [hsame]) (fun _ _ h => h) fun _ _ _ h => .inl h
+  case ballot =>
+    intro j hp; by_cases hj : j = i
+    · subst hj
+      rcases hb with ⟨_, hb⟩ | ⟨h0, hb⟩
+      · exact .inl hb
+      · refine .inr ?_
+        have := (h.ballot j hp).resolve_left h0
+        rw [hb]; unfold owner at *
+        have h2 : (W j).ballot + proposers - 1 = (W j).ballot - 1 + proposers := by omega
+        rw [h2, Nat.add_mod_right]; exact this
+    · rw [hrest j hj]; exact h.ballot j hp
+  case asks =>
+    intro j n v hs; have h1 := h.asks j n v hs
+    by_cases hj : j = i
+    · subst hj
+      refine ⟨h1.1, h1.2.1, ?_⟩
+      rcases hb with ⟨h0, hb⟩ | ⟨h0, hb⟩
+      · have := h.notAsked j h0
+        have := h1.2.2.2 (by omega)
+        simp_all
+      · exact ⟨by omega, fun h2 => by omega⟩
+    · rw [hrest j hj]; exact h1
+  all_goals
+    intro j; by_cases hj : j = i
+    · subst hj; simp [hlost]
+    · rw [hrest j hj]
+      first | exact h.noVotes j | exact h.noPromises j | exact h.notAsked j | exact h.votesNodup j | exact h.promisesNodup j | exact h.promises j | exact h.votes j | exact h.asked j
+
 /-- Hearing something that was sent keeps what is true. -/
 theorem Inv.hear {H : List Step} {W : World} (h : Inv values H W) (i : Nat) (e : Event)
     (he : ∀ j m, e = .mail j m → Sent H j m) : Inv values H (W.set i ((W i).hear e)) := by
+  by_cases hr : e = .restart
+  · subst hr; exact h.restart i
   -- Most of a state stays as it is.
   have hsame : ∀ j, (W.set i ((W i).hear e) j).promised = (W j).promised ∧ (W.set i ((W i).hear e) j).had = (W j).had
       ∧ (W.set i ((W i).hear e) j).ballot = (W j).ballot ∧ (W.set i ((W i).hear e) j).asked = (W j).asked
@@ -188,7 +247,7 @@ theorem Inv.hear {H : List Step} {W : World} (h : Inv values H W) (i : Nat) (e :
     split
     · rename_i hj; subst hj
       unfold State.hear
-      split <;> (try split) <;> simp
+      split <;> (try split) <;> first | exact absurd rfl hr | simp
     · simp
   have hrest : ∀ j, j ≠ i → W.set i ((W i).hear e) j = W j := by intro j hj; simp [World.set, hj]
   have hi : W.set i ((W i).hear e) i = (W i).hear e := by simp [World.set]
@@ -210,40 +269,42 @@ theorem Inv.hear {H : List Step} {W : World} (h : Inv values H W) (i : Nat) (e :
   case noVotes =>
     intro j; by_cases hj : j = i
     · subst hj; rw [hi]; have h1 := h.noVotes j
-      unfold State.hear; split <;> (try split) <;> simp_all
+      unfold State.hear; split <;> (try exact absurd rfl hr) <;> (try split) <;> simp_all
     · rw [hrest j hj]; exact h.noVotes j
   case noPromises =>
     intro j; by_cases hj : j = i
     · subst hj; rw [hi]; have h1 := h.noPromises j
-      unfold State.hear; split <;> (try split) <;> grind
+      unfold State.hear; split <;> (try exact absurd rfl hr) <;> (try split) <;> grind
     · rw [hrest j hj]; exact h.noPromises j
+  case notAsked =>
+    intro j hj; have := h.notAsked j; grind
   case votesNodup =>
     intro j; by_cases hj : j = i
     · subst hj; rw [hi]; have h1 := h.votesNodup j
-      unfold State.hear; split <;> (try split) <;> simp_all [List.nodup_append]
+      unfold State.hear; split <;> (try exact absurd rfl hr) <;> (try split) <;> simp_all [List.nodup_append]
       grind
     · rw [hrest j hj]; exact h.votesNodup j
   case promisesNodup =>
     intro j; by_cases hj : j = i
     · subst hj; rw [hi]; have h1 := h.promisesNodup j
-      unfold State.hear; split <;> (try split) <;> simp_all [List.nodup_append]
+      unfold State.hear; split <;> (try exact absurd rfl hr) <;> (try split) <;> simp_all [List.nodup_append]
       grind
     · rw [hrest j hj]; exact h.promisesNodup j
   case promises =>
     intro j; by_cases hj : j = i
     · subst hj; rw [hi]; have h1 := h.promises j
-      unfold State.hear; split <;> (try split) <;> grind
+      unfold State.hear; split <;> (try exact absurd rfl hr) <;> (try split) <;> grind
     · rw [hrest j hj]; exact h.promises j
   case votes =>
     intro j; by_cases hj : j = i
     · subst hj; rw [hi]; have h1 := h.votes j
-      unfold State.hear; split <;> (try split) <;> grind
+      unfold State.hear; split <;> (try exact absurd rfl hr) <;> (try split) <;> grind
     · rw [hrest j hj]; exact h.votes j
   case knows =>
     intro j; by_cases hj : j = i
     · subst hj; rw [hi]; have h1 := h.knows j
       have h2 := h.news
-      unfold State.hear; split <;> (try split) <;> first | exact h1 | (intro v; cases hk : (W j).knows <;> simp <;> grind)
+      unfold State.hear; split <;> (try exact absurd rfl hr) <;> (try split) <;> first | exact h1 | (intro v; cases hk : (W j).knows <;> simp <;> grind)
     · rw [hrest j hj]; exact h.knows j
 
 theorem Report.mono {H H' : List Step} {a n : Nat} {had : Option (Nat × String)} {p : Nat} (h : Report H a n had) (hp : n ≤ p)
@@ -393,6 +454,11 @@ theorem Inv.send {H : List Step} {W : World} (h : Inv values H W) (t : Step) (hr
     · rename_i hj; subst hj; have h1 := h.noPromises j
       unfold State.sent; split <;> (try split) <;> grind
     · exact h.noPromises j
+  case notAsked =>
+    intro j; rw [hW']; split
+    · rename_i hj; subst hj; have h1 := h.notAsked j
+      unfold State.sent; split <;> (try split) <;> grind [Allowed]
+    · exact h.notAsked j
   case votesNodup =>
     intro j; rw [hW']; split
     · rename_i hj; subst hj; have h1 := h.votesNodup j

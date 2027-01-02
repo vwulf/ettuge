@@ -144,7 +144,7 @@ def play (style : Style) (out scenes seeds : String) (args : List String) : IO U
 
 /-- The kind of a turn, by who is asked and what is right. -/
 def kind (s : State) (e : Event) : String :=
-  let what := match e with | .start => "START" | .timer => "TIMER" | .mail _ m => (m.text.splitOn " ").headD ""
+  let what := match e with | .start => "START" | .timer => "TIMER" | .restart => "RESTART" | .mail _ m => (m.text.splitOn " ").headD ""
   let due := match s.answer e with
     | .msg (.promise _ (some _)) => "PROMISE with a value"
     | .msg (.accept ..) => if (highest s.promises).isSome then "ACCEPT with the reported value" else "ACCEPT with its own value"
@@ -318,6 +318,23 @@ def codeAgrees : IO Bool := do
     IO.println s!"{scene.name}: 300 orders, at most {turns} turns; another value than the first proposer's in {others}"
   return ok
 
+/-- What the notes on the disk are for: without them, agents that begin again can choose two values. -/
+def forgetful : IO Bool := do
+  let count := fun (notes : Bool) => do
+    let mut two := 0
+    let mut all := 0
+    let mut broke := 0
+    for seed in [0:1000] do
+      let r ← run (← agents .rules #[]) .restarts seed (notes := notes)
+      if (chosen r.steps).length > 1 then two := two + 1
+      if r.verdict.consensus then all := all + 1
+      if !r.proved then broke := broke + 1
+    IO.println s!"agents that stop at random and begin again {if notes then "with" else "without"} notes: consensus in {all} of 1000 runs, two values chosen in {two}, a rule broken in {broke}"
+    return (two, all, broke)
+  let (two, all, broke) ← count true
+  let (two', _, _) ← count false
+  return two == 0 && all == 1000 && broke == 0 && two' > 0
+
 /-- Agents that say nothing, or refuse, one time in four: a value may not be chosen, but never two, and nobody names another. -/
 def harmless : IO Bool := do
   let mut ok := true
@@ -359,7 +376,7 @@ def nonsense : IO Bool := do
       if !r.proved || (chosen r.steps).length > 1 then ok := false
       if (chosen r.steps).length == 1 then some_ := some_ + 1
       held := held + (r.turns.filter (·.held.isSome)).size
-  IO.println s!"agents that talk nonsense two times in five, behind the guard: never two values in 400 runs, one in {some_}, {held} messages held back"
+  IO.println s!"agents that talk nonsense two times in five, behind the guard: never two values in 600 runs, one in {some_}, {held} messages held back"
   return ok && held > 0
 
 /-- The notes and the message are enough to answer as the code does, also when answers are lost. -/
@@ -396,7 +413,7 @@ def tinyAgrees : IO Bool := do
     for seed in [0:100] do
       let r ← run (← agents .rules (.replicate 12 .tiny)) scene seed
       ok := ok && r.verdict.consensus && r.verdict.right == r.verdict.turns
-  IO.println s!"twelve networks of 41 numbers each reach consensus in {if ok then "all" else "NOT ALL"} of 400 runs, every turn right"
+  IO.println s!"twelve networks of 41 numbers each reach consensus in {if ok then "all" else "NOT ALL"} of 600 runs, every turn right"
   return ok
 
 /-- One agent that breaks a rule is found out. -/
@@ -474,7 +491,7 @@ def main : List String → IO UInt32
     IO.println s!"{promptFor style 1}\n\n---\n\n{promptFor style 4}"
     return 0
   | [] => do
-    let ok := (← codeAgrees) && (← harmless) && (← found) && (← nonsense) && (← readable) && (← tinyAgrees) && (← duels)
+    let ok := (← codeAgrees) && (← forgetful) && (← harmless) && (← found) && (← nonsense) && (← readable) && (← tinyAgrees) && (← duels)
     IO.println (if ok then "all checks pass" else "FAIL")
     return if ok then 0 else 1
   | _ => do IO.eprintln "see the head of Main.lean for how to use this"; return 2
