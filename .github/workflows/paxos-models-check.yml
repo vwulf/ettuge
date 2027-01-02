@@ -81,6 +81,10 @@ jobs:
       - name: Agents in code, right and wrong
         run: .lake/build/bin/paxos-models
 
+      # Twenty runs with a real SIGKILL now and then; and the same with the notes written too late, which has to be caught.
+      - name: Twelve processes, killed at random
+        run: .lake/build/bin/paxos-models killed 20
+
       - name: Twelve pods on a cluster, one of them taken away in the middle
         run: |
           kind create cluster --name ele --wait 120s
