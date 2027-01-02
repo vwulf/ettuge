@@ -290,7 +290,31 @@ small consensus protocols by itself, checked for up to four processes \cite{ggms
 \item The carrier loses no message between agents that are up. The theorems allow for loss and repetition.
 \item The agents agree on one value and not on a log. On the cluster a restarted agent still sits out: its notes are on a disk only when the agents are processes of one machine.
 \item The guard relies on the program's own record of the agent. A model that kept its own state could not be guarded in this way.
-\item The value is given to each proposer. Choosing what to propose would be a better use of a model, and is left for later.
+\item The value is given to each proposer. Choosing what to propose would be a better use of a model.
+\end{itemize}
+
+\section{Conclusions}
+
+\begin{itemize}[nosep]
+\item \textbf{Small models can take part in a consensus protocol if little is left to them.} Told the rules alone, they almost never agreed. With a program that keeps the notes and says in a few words what a message comes to, four of our six models agreed in every run, the smallest with 360 million parameters, and one of 135 million did when it
+  only chose between two messages.
+\item \textbf{The notes bring the progress, and the guard brings the safety.} Models without the guard got there in our runs. Models with the guard and without the notes mostly did not. But only the guard makes it impossible to choose two values, whatever a model says, and only for it is there a theorem.
+\item \textbf{The same definition should judge, guard and be proved.} Writing the judge first made the proof about the guard short, and the recorded runs can be checked by the function in the theorem. It carried over to agents that crash with one more event and the question what they have to write down.
+\item \textbf{Agreement is no sign of understanding.} An agent without any model in it also agrees behind the guard, and three of the four models that always succeed do not follow a changed rule. What shows understanding is the same question under two rules.
+\item \textbf{Lean code can tell a rule, and training on proofs does not help with that.} Models of 4 billion parameters followed the simplest changed rule when it was given only as a short definition, often better than in words. Statements of theorems without the definition did not do it. To the two smaller models on which we tried it, an edit of the cache did not teach the rule either.
+\end{itemize}
+
+For somebody who builds agents this suggests a division of labour. What can be written as a rule belongs in code, where it can be proved. A model should be asked only for what no rule decides.
+
+\section{Future work}
+
+\begin{itemize}[nosep]
+\item \textbf{A list of values.} With Multi-Paxos the agents would agree on a value for each place of a list, and share one round of promises among the places. What happens at one place is then a run for one value, so the theorems here should carry over.
+\item \textbf{A real decision.} Here the value to propose is given. The models should choose it, for instance as an answer, a plan or the next step of a task, while the program keeps to the protocol. Then it matters how good the chosen value is, and the protocol cannot say that.
+\item \textbf{Pods that come back.} On the cluster a restarted agent has lost its notes. It needs a drive to which its program may write, and then the kills of \cref{sec:restart} can be repeated there.
+\item \textbf{The harder rules.} Only the count was followed with some reliability. Larger models, and training on many changed rules in place of proofs, could show whether the other two can be learned.
+\item \textbf{Other edits of the cache.} We changed the values of one token. A hidden reminder in a few chosen layers \cite{inception} can say more than a mean difference can.
+\item \textbf{Agents that lie.} The guard is a part of each agent's own program and is trusted. If some agents run without it, a protocol against Byzantine faults is needed, and with it another proof.
 \end{itemize}
 
 \section*{Tool and computational resource disclosure}
@@ -326,6 +350,7 @@ paper's content. In line with arXiv's policy \cite{arxivpolicy} and with Tao's v
 \bibitem{smollm2} L.~B.~Allal et al. SmolLM2: when smol goes big, data-centric training of a small language model. arXiv:2502.02737, 2025.
 \bibitem{qwen3} Qwen Team. Qwen3 technical report. arXiv:2505.09388, 2025.
 \bibitem{steering} M.~Belitsky et al. KV cache steering for controlling frozen LLMs. arXiv:2507.08799, 2025.
+\bibitem{inception} A.~Z.~Liu et al. Memory Inception: latent-space KV cache manipulation for steering LLMs. arXiv:2605.06225, 2026.
 \bibitem{goedel} Y.~Lin et al. Goedel-Prover-V2: scaling formal theorem proving with scaffolded data synthesis and self-correction. arXiv:2508.03613, 2025.
 \bibitem{tamev} Tamkimd. TAMEV-Micro. Hugging Face, \href{https://huggingface.co/Tamkimd/tamev-micro-minilm}{\texttt{Tamkimd/tamev-micro-minilm}}, revision \texttt{c1b9567}, 2026.
 \bibitem{arxivpolicy} arXiv. arXiv policy for authors' use of generative AI language tools, 2023.
