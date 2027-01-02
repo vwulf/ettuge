@@ -103,7 +103,11 @@ class MiniF2F:
             return None, "statement changed"
         if BANNED.search(src):
             return None, "banned"
-        return "\n".join(l for l in src.split("\n") if not l.startswith("import ")) + "\n", ""
+        # Slips that say nothing about the proof are forgiven: the comment before the theorem ends in `-/]`, or the
+        # lines that open the namespaces were left out.
+        src = re.sub(r"/--(?:(?!-/).)*-/[^\n]*\n(?=\s*theorem )", "", src, flags=re.S)
+        src = "\n".join(l for l in src.split("\n") if not l.startswith("import ")) + "\n"
+        return ("" if re.search(r"^open ", src, re.M) else HEADER.split("\n\n", 1)[1]) + src, ""
 
 
 class Holes:

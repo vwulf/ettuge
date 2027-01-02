@@ -3,7 +3,7 @@ name: holes — judge the comparison with Pythagoras
 # The other half of src/main/lean/holes/compare/pod.sh, started once the pod is done. By a push, since a
 # workflow can't be started by hand before it is on the main branch:
 #   holes-compare/judge-RUN   judges the answers of that run, from the Runpod volume
-#                             (judge-RUN.minif2f and judge-RUN.holes do one set)
+#                             (judge-RUN.holes does one set, judge-RUN.minif2f-pythagoras one model of it)
 #   holes-compare/ANYTHING    a trial on answers whose verdicts are known
 
 on:
@@ -29,7 +29,7 @@ jobs:
   minif2f:
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    if: ${{ !endsWith(github.ref_name, '.holes') }}
+    if: ${{ !contains(github.ref_name, '.holes') }}
     strategy:
       fail-fast: false
       matrix:
@@ -90,7 +90,7 @@ jobs:
           echo "BEGIN-DATA"; base64 -w 0 out/v.jsonl.gz; echo; echo "END-DATA"
 
   holes:
-    if: ${{ !endsWith(github.ref_name, '.minif2f') }}
+    if: ${{ !contains(github.ref_name, '.minif2f') }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
