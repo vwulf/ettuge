@@ -189,7 +189,7 @@ def Style.tells : Style → Option (State → Event → String)
 def Style.asks (style : Style) (s : State) : String := match style with
   | .shown | .guarded => s!"{s.fullNotes .timer}\n{question}"
   | .notes | .think | .plain => s!"{s.notes}\n{question}"
-  | .brief => s!"{question}\nChosen value: {s.knows.getD "UNKNOWN"}."
+  | .brief => s!"Which value was chosen?\nChosen value: {s.knows.getD "UNKNOWN"}."
   | _ => question
 
 /-- Examples of every kind of turn, answered by the code, with values and numbers that do not come up in the experiment. -/
@@ -289,7 +289,7 @@ ACCEPT, and HIGH ENOUGH: ACCEPTED, the number and the value of the message.
 ACCEPT, and TOO LOW: REFUSE and the number of the message.
 CHOSEN: WAIT.")
   ++ examples ((briefTurns (isProposer me) ++ shownTurns (isProposer me)).map (fun (s, e) => (s.brief e, (s.answer e).text))
-    ++ [some "FIG", none].map fun v => (Style.brief.asks { me, knows := v }, v.getD "UNKNOWN"))
+    ++ [some "FIG", none, some "PLUM", some "GRAPE"].map fun v => (Style.brief.asks { me, knows := v }, v.getD "UNKNOWN"))
 
 def notesProposer (me : Nat) (value : String) : String :=
 s!"You are agent {me}, a proposer in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value. Your own value is {value}.
