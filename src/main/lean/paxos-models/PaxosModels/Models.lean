@@ -115,7 +115,7 @@ def Brain.answer (B : Brain) (T : Talk B.D B.t B.b) (text : String) : IO (String
   return (lossy ⟨(B.tok.decode (out.filter (!special.contains ·)).toList).toArray⟩, { room := T.room, past := before })
 
 /-- An agent that is this model and was told `prompt`, and remembers nothing else if `fresh`. As in the templates, a thought is not kept in the conversation. -/
-def Brain.agent (B : Brain) (prompt : String) (fresh := false) (think := false) : IO Agent := do
+def Brain.agent (B : Brain) (prompt : String) (fresh := false) (think := false) (thought? : String → IO Unit := fun _ => pure ()) : IO Agent := do
   let talk ← IO.mkRef ({ room := 0, past := .empty B.b 0 } : Talk B.D B.t B.b)
   -- What has been said and not read yet.
   let unread ← IO.mkRef s!"<|im_start|>system\n{prompt}<|im_end|>\n"
@@ -124,6 +124,7 @@ def Brain.agent (B : Brain) (prompt : String) (fresh := false) (think := false) 
     let text ← turn line
     if think && B.thought != "" then
       let thought ← B.think (← talk.get) text
+      thought? thought
       return (← { B with thought := "" }.answer (← talk.get) s!"{text}<think>\n{thought.trimAscii}\n</think>\n\n").1
     return (← B.answer (← talk.get) text).1
   if fresh then

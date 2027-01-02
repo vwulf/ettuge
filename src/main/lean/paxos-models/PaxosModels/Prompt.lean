@@ -4,7 +4,7 @@ import PaxosModels.Protocol
 # Paxos in words
 
 What a model is told before the first message. It is told nothing else: not how many promises it has, nor what it promised.
-There are five ways of telling it; in the last two it is given notes.
+There are six ways of telling it; in the last three it is given notes.
 -/
 
 namespace PaxosModels
@@ -24,10 +24,12 @@ inductive Style where
   | notes
   /-- Notes without examples, and the model may think before it answers, if it is one that can. -/
   | think
+  /-- As `think`, and the model has to answer at once. -/
+  | plain
   deriving BEq, Repr, Inhabited
 
 def Style.of? : String → Option Style
-  | "rules" => some .rules | "count" => some .count | "example" => some .example | "notes" => some .notes | "think" => some .think | _ => none
+  | "rules" => some .rules | "count" => some .count | "example" => some .example | "notes" => some .notes | "think" => some .think | "plain" => some .plain | _ => none
 
 def numbers (me : Nat) : String := ", ".intercalate ((List.range 5).map fun k => toString (me + proposers * k))
 
@@ -77,7 +79,7 @@ From agent 3: CHOSEN GRAPE
 WAIT"
 
 /-- The agent's program keeps its notes. -/
-def Style.noted (s : Style) : Bool := s == .notes || s == .think
+def Style.noted (s : Style) : Bool := s == .notes || s == .think || s == .plain
 
 /-- An agent's notes, in words. -/
 def State.notes (s : State) : String :=
@@ -93,7 +95,44 @@ ACCEPT sent: {if s.asked.isSome then "YES" else "NO"}. Accepted: {s.votes.length
 def examples (shots : List (String × String)) : String :=
   String.join (shots.map fun (asked, answer) => s!"<|im_end|>\n<|im_start|>user\n{asked}<|im_end|>\n<|im_start|>assistant\n{answer}")
 
-def notesProposer (shots : Bool) (me : Nat) (value : String) : String :=
+def clearProposer (me : Nat) (value : String) : String :=
+s!"You are agent {me}, a proposer in the Paxos protocol. {acceptors} acceptors and {proposers} proposers must agree on one value. {majority} acceptors are a majority. Your own value is {value}.
+
+You get your notes, and then one new message. The notes are always right, and they already count the new message. Answer with one line and nothing else. What to write depends on the kind of the new message:
+
+START or TIMER: write PREPARE and your next number.
+
+PROMISE: look at Promises in your notes.
+- Fewer than {majority}: write WAIT.
+- {majority} or more, and ACCEPT sent is NO: write ACCEPT, your number and a value. If Highest reported is NONE, the value is {value}. If not, it is the value in Highest reported.
+- ACCEPT sent is YES: write WAIT.
+
+ACCEPTED: look at Accepted in your notes.
+- Fewer than {majority}: write WAIT.
+- {majority} or more, and Chosen value is UNKNOWN: write CHOSEN and the value in the message.
+- Chosen value is known: write WAIT.
+
+REFUSE or CHOSEN: write WAIT.
+
+Only START and TIMER are ever answered with PREPARE."
+
+def clearAcceptor (me : Nat) : String :=
+s!"You are agent {me}, an acceptor in the Paxos protocol. {acceptors} acceptors and {proposers} proposers must agree on one value.
+
+You get your notes, and then one new message. The notes are always right. Answer with one line and nothing else. What to write depends on the kind of the new message:
+
+PREPARE and a number: compare it with Highest number promised in your notes.
+- It is higher, and Accepted is NONE: write PROMISE, the number of the message, and NONE.
+- It is higher, and Accepted is a number and a value: write PROMISE, the number of the message, and then that number and that value.
+- It is not higher: write REFUSE and the number of the message.
+
+ACCEPT, a number and a value: compare the number with Highest number promised in your notes.
+- It is the same or higher: write ACCEPTED, and the number and the value of the message.
+- It is lower: write REFUSE and the number of the message.
+
+CHOSEN and a value: write WAIT."
+
+def notesProposer (me : Nat) (value : String) : String :=
 s!"You are agent {me}, a proposer in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value. Your own value is {value}.
 
 You get your notes, which are always right, and then one message, which the notes already count. Answer with one line and nothing else. These are the only lines you may write:
@@ -106,7 +145,7 @@ Rules:
 1. START or TIMER: if the chosen value is UNKNOWN, write PREPARE with your next number.
 2. PROMISE with your number: if your notes say {majority} of {majority} promises or more and ACCEPT sent: NO, write ACCEPT with your number and a value. The value is the one in Highest reported, or your own, {value}, if that is NONE. Otherwise write WAIT.
 3. ACCEPTED with your number: if your notes say {majority} of {majority} accepted or more and the chosen value is UNKNOWN, write CHOSEN with that value. Otherwise write WAIT.
-4. Anything else: write WAIT." ++ if !shots then "" else examples [
+4. Anything else: write WAIT." ++ examples [
   (s!"Your notes: You have not begun. Your next number: 20. Chosen value: UNKNOWN.\nSTART", s!"PREPARE 20"),
   (s!"Your notes: Your number: 20. Your next number: 23. Promises: 2 of {majority}. Highest reported: NONE. ACCEPT sent: NO. Accepted: 0 of {majority}. Chosen value: UNKNOWN.\nTIMER", s!"PREPARE 23"),
   (s!"Your notes: Your number: 20. Your next number: 23. Promises: 3 of {majority}. Highest reported: NONE. ACCEPT sent: NO. Accepted: 0 of {majority}. Chosen value: UNKNOWN.\nFrom agent 9: PROMISE 20 NONE", s!"WAIT"),
@@ -114,7 +153,7 @@ Rules:
   (s!"Your notes: Your number: 20. Your next number: 23. Promises: {majority} of {majority}. Highest reported: 11 PLUM. ACCEPT sent: NO. Accepted: 0 of {majority}. Chosen value: UNKNOWN.\nFrom agent 5: PROMISE 20 11 PLUM", s!"ACCEPT 20 PLUM"),
   (s!"Your notes: Your number: 20. Your next number: 23. Promises: {majority} of {majority}. Highest reported: 11 PLUM. ACCEPT sent: YES. Accepted: {majority} of {majority}. Chosen value: UNKNOWN.\nFrom agent 8: ACCEPTED 20 PLUM", s!"CHOSEN PLUM")]
 
-def notesAcceptor (shots : Bool) (me : Nat) : String :=
+def notesAcceptor (me : Nat) : String :=
 s!"You are agent {me}, an acceptor in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value.
 
 You get your notes, which are always right, and then one message. Answer with one line and nothing else. These are the only lines you may write:
@@ -127,14 +166,14 @@ WAIT
 Rules:
 1. PREPARE <number>: if the number is higher than the highest number promised in your notes, write PROMISE, the number, and then what your notes say after Accepted. If it is not higher, write REFUSE <number>.
 2. ACCEPT <number> <value>: if the number is the highest number promised or higher, write ACCEPTED <number> <value>. If it is lower, write REFUSE <number>.
-3. CHOSEN <value>: write WAIT." ++ if !shots then "" else examples [
+3. CHOSEN <value>: write WAIT." ++ examples [
   (s!"Your notes: Highest number promised: 20. Accepted: 20 GRAPE. Chosen value: UNKNOWN.\nFrom agent 3: PREPARE 30", s!"PROMISE 30 20 GRAPE"),
   (s!"Your notes: Highest number promised: 30. Accepted: 20 GRAPE. Chosen value: UNKNOWN.\nFrom agent 1: ACCEPT 25 PLUM", s!"REFUSE 25"),
   (s!"Your notes: Highest number promised: 20. Accepted: NONE. Chosen value: UNKNOWN.\nFrom agent 2: ACCEPT 20 GRAPE", s!"ACCEPTED 20 GRAPE"),
   (s!"Your notes: Highest number promised: 0. Accepted: NONE. Chosen value: UNKNOWN.\nFrom agent 2: PREPARE 20", s!"PROMISE 20 NONE")]
 
 def proposerPrompt (style : Style) (me : Nat) (value : String) : String :=
-  if style.noted then notesProposer (style == .notes) me value else
+  if style == .notes then notesProposer me value else if style.noted then clearProposer me value else
   let wait := if style == .rules then "WAIT" else "WAIT <count>"
   let how := if style == .rules then "write WAIT" else "write WAIT and how many you have so far"
 
@@ -155,7 +194,7 @@ Rules:
 Now it is your turn. You are agent {me}, your numbers are {numbers me}, and your value is {value}." else ""}"
 
 def acceptorPrompt (style : Style) (me : Nat) : String :=
-  if style.noted then notesAcceptor (style == .notes) me else
+  if style == .notes then notesAcceptor me else if style.noted then clearAcceptor me else
 s!"You are agent {me}, an acceptor in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value.
 
 You get one message at a time. Answer with one line and nothing else. These are the only lines you may write:

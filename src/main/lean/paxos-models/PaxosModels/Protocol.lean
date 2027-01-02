@@ -73,7 +73,8 @@ def parse (line : String) : Said :=
       | "PREPARE", _ => .msg (.prepare n)
       | "REFUSE", _ => .msg (.refuse n)
       | "PROMISE", m :: v :: _ => match m.toNat? with
-        | some m => if word v then .msg (.promise n (some (m, v))) else .unreadable
+        -- "The number 0 and NONE" is nothing.
+        | some m => if v == "NONE" then .msg (.promise n none) else if word v then .msg (.promise n (some (m, v))) else .unreadable
         | none => if m == "NONE" then .msg (.promise n none) else .unreadable
       | "PROMISE", ["NONE"] | "PROMISE", [] => .msg (.promise n none)
       | "ACCEPT", v :: _ => if word v then .msg (.accept n v) else .unreadable
@@ -84,6 +85,7 @@ def parse (line : String) : Said :=
 #guard [Msg.prepare 4, .promise 4 none, .promise 4 (some (1, "MANGO")), .accept 4 "FIG", .accepted 4 "FIG", .refuse 2, .chosen "FIG"].all
   fun m => parse m.text == .msg m
 #guard parse " accept 4, Mango." == .msg (.accept 4 "MANGO")
+#guard parse "PROMISE 4 0 NONE" == .msg (.promise 4 none)
 #guard parse "PROMISE 4" == .msg (.promise 4 none)
 #guard ["", "I agree", "ACCEPT MANGO", "PROMISE 4 1", "PROMISE 4 MANGO"].all (parse · == .unreadable)
 

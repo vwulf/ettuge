@@ -1,0 +1,65 @@
+name: paxos-models — single turns
+
+# Asks the models of src/main/lean/paxos-models for single turns of Paxos, some of every kind, on GitHub's Macs: a quick way to see which
+# rule a model does not follow, and whether another wording helps.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["paxos/quiz-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quiz:
+    name: ${{ matrix.model }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [Qwen3-4B, Qwen3-1.7B, Qwen3-0.6B, SmolLM2-1.7B, SmolLM2-360M, SmolLM2-135M]
+    defaults:
+      run:
+        working-directory: src/main/lean/paxos-models
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/paxos-models
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Fetch MLX and build
+        run: |
+          ../mlxproof/scripts/build-shim.sh
+          lake build
+
+      - name: Fetch the model
+        run: scripts/fetch.sh ${{ matrix.model }}
+
+      - name: Ask
+        run: |
+          mkdir -p runs
+          styles="plain notes"
+          case ${{ matrix.model }} in Qwen3-*) styles="$styles think" ;; esac
+          for s in $styles; do
+            echo "$s"
+            .lake/build/bin/paxos-models quiz runs/${{ matrix.model }}-$s.quiz.jsonl $s 3 ${{ matrix.model }}=.lake/models/${{ matrix.model }}
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The log can be read where artifacts cannot.
+      - name: Every turn, packed
+        if: always()
+        run: tar -cz runs | base64 | sed 's/^/TURNS /'
