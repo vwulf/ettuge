@@ -1,4 +1,5 @@
 import PaxosModels
+import LMProof.Tamev
 
 /-!
 `paxos-models`:
@@ -20,6 +21,7 @@ import PaxosModels
                                                            or in Lean; --telling leaves out questions that no changed rule answers differently
     paxos-models changed-lean                              the texts in Lean of that, with what is due as checks
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
+    paxos-models tamev DIR EACH OUT                        a decision model on single turns; DIR as from ../lmproof/scripts/fetch-tamev.sh
     paxos-models tiny UNITS SEEDS STEPS SCALE FAR           train such a network, until one is right in every trial
     paxos-models lean proofs|claims                         the protocol in Lean, to put before the prompt: with its proofs, or only what
                                                             they prove
@@ -200,6 +202,54 @@ def quiz (out : String) (style : Style) (each : Nat) (args : List String) : IO U
       let mine := right.filter (·.1 == k)
       IO.println s!"  {(mine.filter (·.2)).size} of {mine.size}  {k}"
     (← IO.getStdout).flush
+  return 0
+
+/-! ## A decision model -/
+
+/-- TAMEV-Micro (22 million numbers) scores the messages that answer an event, against a text. Told nothing but the message and the note, or the rules
+of its role before them. Then the same encoder with a last layer of our own: on the vector of each text, a weight for each of its numbers, trained to say
+"go ahead" on two thirds of the turns. Only turns with a choice count. -/
+def tamev (dir : System.FilePath) (each : Nat) (out : String) : IO UInt32 := do
+  let c ← LMProof.Tamev.loadConfig dir
+  let w ← LMProof.Safetensors.loadWeights (dir / "model.safetensors") c.specs
+  let v ← LMProof.Tamev.loadVocab (dir / "tokenizer.json")
+  let file ← IO.FS.Handle.mk out .write
+  let qs := (← questions each).filter fun (_, s, e) => (s.options e false).length > 1
+  let rules := fun (s : State) => ((briefPrompt s.me).splitOn "<|im_end|>").headD ""
+  let mut tally : Array (String × Bool × Bool × Bool) := #[]
+  let mut vectors : Array (FloatArray × Bool × String) := #[]
+  for (k, s, e) in qs do
+    let options := (s.options e false).map (·.text) |>.toArray
+    let due := (s.answer e).text
+    let pick := fun (state : String) => do
+      let some d := LMProof.Tamev.decideText c w v state "What does the agent answer?" options | throw (IO.userError "not ASCII")
+      return (options[LMProof.Tamev.argmax d.logits]!, d.ctx)
+    let (bare, vec) ← pick (s.brief e)
+    let (told, _) ← pick s!"{s.brief e}\n{rules s}"
+    tally := tally.push (k, bare == due, told == due, options[0]! == due)
+    vectors := vectors.push (vec, options[0]! == due, k)
+    file.putStrLn (Lean.Json.mkObj [("kind", k), ("asked", s.brief e), ("due", due), ("bare", bare), ("told", told)]).compress
+    file.flush
+  for k in (tally.map (·.1)).toList.eraseDups do
+    let mine := tally.filter (·.1 == k)
+    IO.println s!"  {k}: {mine.countP (·.2.1)} with the note, {mine.countP (·.2.2.1)} with the rules too, of {mine.size}"
+  IO.println s!"TAMEV-Micro as it is: {tally.countP (·.2.1)} with the note, {tally.countP (·.2.2.1)} with the rules too, {tally.countP (·.2.2.2)} if always the first, of {tally.size}"
+  -- A last layer: logistic, one for all kinds of turn.
+  let n := c.bert.dModel
+  let (test, train) := (vectors.zipIdx.partition fun (_, i) => i % 3 == 0)
+  let mut a : FloatArray := ⟨.replicate (n + 1) 0⟩
+  let score := fun (a : FloatArray) (x : FloatArray) => Id.run do
+    let mut z := a.get! n
+    for i in [0:n] do z := z + a.get! i * x.get! i
+    return z
+  for _ in [0:2000] do
+    for ((x, y, _), _) in train do
+      let t := if y then 1.0 else -1.0
+      let d := 0.1 * t / (1 + Float.exp (t * score a x))
+      for i in [0:n] do a := a.set! i (a.get! i * 0.99999 + d * x.get! i)
+      a := a.set! n (a.get! n + d)
+  let ok := fun (xs : Array ((FloatArray × Bool × String) × Nat)) => xs.countP fun ((x, y, _), _) => (score a x > 0) == y
+  IO.println s!"with a last layer of {n + 1} numbers trained on {train.size} turns: {ok train} of those right, and {ok test} of {test.size} others"
   return 0
 
 /-! ## A changed rule -/
@@ -411,6 +461,9 @@ def main : List String → IO UInt32
       (← IO.getStdout).flush
       if r.wrong == 0 then IO.println (repr r.net); return 0
     return 1
+  | ["tamev", dir, each, out] => do
+    let some each := each.toNat? | IO.eprintln "tamev DIR EACH OUT"; return 2
+    tamev dir each out
   | "judge" :: files => do files.forM judge; return 0
   | ["lean", what] => do
     let some text := lean? what | IO.eprintln "proofs or claims"; return 2
