@@ -47,6 +47,8 @@ Where a meaning is special to this project, the entry says "here".
 - **retrieval-test**: the experiment that asks whether the right passage helps a small model, all in Lean.
 - **lmproof-experts**: runs a [mixture of experts](#models) that is larger than memory, on a CPU or a Mac's GPU.
 - **servesim**: a simulator of a cluster that serves a language model, on Ele's virtual clock.
+- **lmproof-cluster**: a server for a small model and programs that share it, on a local Kubernetes.
+- **paxos-models**: twelve small models that are told [Paxos](#effects) in words and have to agree, with the protocol, its proofs and the judge in Lean.
 
 **Problems and records**
 
@@ -215,13 +217,16 @@ A small [re-reader](#retrieval) was also fine-tuned for 15 minutes on 8,000 ques
 
 - **Cassette**: a recording of a program's calls to a model, which can be played back in tests without the network.
 - **Channel**: a queue through which fibers pass values to each other.
+- **Consensus**: several computers settle on one value, and keep it, though messages are lost and some computers stop.
 - **Effect**: something that a function does besides giving a result, such as reading a file or asking a model.
 - **Fiber**: a light thread. A program can have thousands.
 - **Finalizer**: the clean-up that must run when work ends, also when it is interrupted.
+- **Guard**: here, the part of an agent's program that holds back an answer that would break a promise. Behind it, two values are never chosen, whatever the model says.
 - **Handler**: what gives an effect its meaning. The same program can run against the real disk or against a pretend one.
 - **Interrupt**: to ask a fiber to stop. Its finalizers still run.
 - **Jail**: a folder that a program's file access can't leave.
 - **Linearizable**: operations that overlapped in time have answers that fit some order of doing them one by one.
+- **Paxos**: Leslie Lamport's protocol for consensus. A *proposer* asks the *acceptors* for a promise under a number, and then asks them to accept a value. What a majority accepts is *chosen*.
 - **Reconciler**: a loop that compares what should be running with what is, and corrects the difference. Kubernetes is built from such loops, and Ele's is proved.
 - **Row**: the list of effects that a function may use, as part of its type.
 - **Sandbox**: a closed container for code that nobody has checked.

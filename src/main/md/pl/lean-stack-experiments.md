@@ -18,6 +18,7 @@
 - [GPU kernels](#kernels): are kernels written in Lean right, and fast enough?
 - [Effects and concurrency](#effects): what do random tests find in an effect system?
 - [Long documents](#rlm): splitting a text that a model can't read whole
+- [Small models and a protocol](#paxos): can a dozen of them agree on one value?
 - [What did not work](#negative), in one list
 
 Dates are the days on which the pull requests were merged, in California time. Most speeds are from single runs on shared cloud machines, so small differences mean little.
@@ -190,7 +191,19 @@ See [λ-RLM in Lean](rlm-paper.pdf).
 | Dec 20, [#322](https://github.com/vwulf/ettuge/pull/322) | Does it summarise well? | Not at first: it described a quarter of a log as the whole log, because nothing told a part that it was one. Each part now knows its place, and it is proved that only the last step speaks for the whole document ([#326](https://github.com/vwulf/ettuge/pull/326)). |
 | Dec 29, [#467](https://github.com/vwulf/ettuge/pull/467) | Is it better than looking up one passage? | Not for single facts. On reworded questions the 1.7B model, when it has to answer, gets 52% from one passage, 50% from the whole page and 27% from λ-RLM's tree, whose own instructions are written for larger models. |
 
-## 11. What did not work {#negative}
+## 11. Small models and a protocol {#paxos}
+
+Twelve agents, each a small model that was told the Paxos protocol in words, have to agree on one value: three propose, nine accept, and five acceptors are a majority. A judge in Lean checks every answer, and what it counts as a grave mistake is what the theorems about Paxos need not to happen. The package is [`paxos-models`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/paxos-models).
+
+| When | Question | What came out |
+| --- | --- | --- |
+| Jan 1 | Do twelve copies of one small model agree if they are told the rules? | Almost never. Of six models (SmolLM2 135M to 1.7B, Qwen3 0.6B to 4B) only Qwen3 4B did, in 3 of 20 runs. Qwen3 1.7B chose two values in 8 of 20. They forget what they promised and count wrongly. |
+| Jan 1 | Does an example of a whole conversation help? | Only Qwen3 4B, and only with one proposer: 10 of 10. With competing proposers it was 0 of 10, with two values in 8. |
+| Jan 1 | Do different models agree with each other? | No. Five models side by side on a MacBook Air: 0 of 72 runs. |
+| Jan 1 | Is a model that was trained on Lean proofs better, if it is also shown Paxos in Lean with its proofs? | No. The 22,000 tokens fit in the prompt. Qwen3.5 4B agreed in 0 to 2 of 12 runs, trained or not. But with the Lean code in the prompt it broke its promises far less often: 3 times instead of 618. |
+NEWROWS
+
+## 12. What did not work {#negative}
 
 - **Found theorems for a 4B model.** They did not help untrained, and practice did not teach it to use them (section 1).
 - **Original proofs as extra examples.** The model's own proofs were enough (section 1).

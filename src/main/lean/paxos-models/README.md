@@ -7,15 +7,29 @@ mistake is what the theorems need not to happen.
 
 ## What came out
 
-ROWS
+Consensus means: one value is chosen, a proposer had brought it, and everybody who is up names it at the end. Twelve copies of one model, in four scenes with
+five orders of the messages each, so 20 runs a field (Jan 1 and 2, 2027, on GitHub's Macs). Two values chosen, in brackets, is what Paxos must never allow:
+
+TABLE
+
+"Notes", "with thought" and "brief" are ways of telling it, explained below. Other runs:
+
+- **Different models side by side** (five, from SmolLM2 135M to Qwen3 4B, on an M1 MacBook Air): no consensus in 72 runs.
+- **Qwen3.5 4B that was [trained on Lean proofs](../holes)**, shown the protocol in Lean with all its proofs (22,000 tokens): consensus in 1 of 12 runs, and in 2 of 12
+  without the training. The Lean code did make it keep its promises: 3 were broken instead of 618.
+- **On Kubernetes**, every agent in a pod of its own: SmolLM2 360M, one run of each scene, consensus in all four.
 
 Three things decide whether a model gets there:
 
 1. **Memory and counting.** With the rules alone, models forget what they promised and count promises wrongly. If the agent's own program keeps notes,
-   the model has one decision to make per message.
-2. **Clear words.** Qwen3 4B, with notes and time to think, gets 43 of 45 single turns right, and 30 without the time to think.
+   the model has one decision to make for each message.
+2. **Few words, the decisive ones last.** A small model answers with what stood just before. Of 45 single turns SmolLM2 360M got 19 right when the notes said
+   everything, and 44 when they said only what the message comes to for this agent, after the message. The wording was tuned on these turns; the runs are other ones.
 3. **A guard for safety.** The program holds back an answer that breaks a promise. Then two values are never chosen, whatever the model says. That is proved
    (`guarded_agreement`), and the model decides only whether there is progress.
+
+With `brief` the program does most of the protocol, and what is left to the model is to choose the right message and to copy a number and a value into it. A
+program that only reads the text does that without a mistake (`readAnswer`). So this shows how little can be left to such a model, and not that it understands Paxos.
 
 ## What is proved
 
@@ -45,6 +59,7 @@ slots. With three proposers and 20 slots, nobody is first by itself in 590 of 8,
 | `notes`, `plain`, `think` | its notes with every message, and nothing of earlier turns; with `think`, 600 tokens to think first |
 | `shown` | notes in which counting and comparing are done (`ENOUGH`, `HIGHER`), and an example of every kind of turn |
 | `guarded` | the same, one prompt for all acceptors and one for all proposers, and the guard |
+| `brief` | the message and then a note of a few words, such as `Promises: MAJORITY. Value: MANGO.`, an example of every kind of turn, and the guard |
 
 ## On Kubernetes
 
@@ -64,7 +79,9 @@ Two things can go wrong there that cannot in one program:
 
 `check-cluster.sh` runs this with the pretend model, and again with an acceptor's pod deleted in the middle.
 
-CLUSTER
+With SmolLM2 360M (Jan 2, 2027, kind on four processors, one run of each scene): consensus in all four, 279 turns in 15 minutes. In the scene with the late proposer
+all nine acceptors first got their promise wrong, and nothing was sent. The proposer's timer rang, it tried again with a higher number, and then they
+reported the first proposer's value, which stayed chosen.
 
 The model server keeps the keys and values of the last two long prompts, so that the instruction is read once for all agents.
 
@@ -74,18 +91,18 @@ The model server keeps the keys and values of the last two long prompts, so that
 ../mlxproof/scripts/build-shim.sh && lake build
 .lake/build/bin/paxos-models                                               # the checks that need no model
 scripts/fetch.sh Qwen3-4B                                                  # into .lake/models
-.lake/build/bin/paxos-models run out.jsonl guarded one,late,three,down 5 Qwen3-4B=.lake/models/Qwen3-4B
+.lake/build/bin/paxos-models run out.jsonl brief one,late,three,down 5 Qwen3-4B=.lake/models/Qwen3-4B
 .lake/build/bin/paxos-models judge out.jsonl
 
 (cd ../ele && lake build ele-cluster) && (cd ../lmproof-cluster && lake build)   # and on a cluster: kind create cluster --name ele
 ./check-cluster.sh
-MODEL=.lake/models/SmolLM2-1.7B SCENES=one SEEDS=1 ./check-cluster.sh
+MODEL=.lake/models/SmolLM2-360M MEMORY=3072 SEEDS=1 ./check-cluster.sh
 ```
 
 The scenes: `one` proposer; a second one that comes `late`, after the first has fallen silent; all `three` at once; and one proposer with four acceptors `down`.
 
 ## Limits
 
-- Each setting was run a few times to twenty times, with the likeliest token each time. The numbers show what fails, and are no fine ranking.
+- Each setting was run once to twenty times, with the likeliest token each time. The numbers show what fails, and are no fine ranking.
 - The carrier loses no messages between agents that are up, but it reorders them. The theorems allow for loss and repetition too.
 - One value is agreed on, and not a log of them.
