@@ -14,7 +14,7 @@ five orders of the messages each, so 20 runs a field (Jan 1 and 2, 2027, on GitH
 |---|---|---|---|---|---|---|
 | SmolLM2 135M | 0 | 0 | 0 | 0 | - | 0 |
 | SmolLM2 360M | 0 | 0 | 0 | 0 (11) | - | **20** |
-| SmolLM2 1.7B | 0 | 0 | 0 | 0 | - | PENDING17 |
+| SmolLM2 1.7B | 0 | 0 | 0 | 0 | - | **20** |
 | Qwen3 0.6B | 0 | 0 | 0 | 0 | - | 0 |
 | Qwen3 1.7B | 0 (8) | 0 (7) | 0 (8) | 0 | - | **20** |
 | Qwen3 4B | 3 | 6 (3) | 10 (8) | 0 | 9 of 12 | **20** |
@@ -51,11 +51,33 @@ lowest number is taken. Only questions with two different answers count, and onl
 in words, or as a Lean definition with the protocol's names (`lean`), one whose names say nothing and a question that is a term (`bare`), only theorem statements (`facts`), or words, definition and
 theorems with their proofs (`proofs`). `changed-lean` writes all of those Lean texts into a file with what is due as checks, and GitHub compiles it.
 
-CHANGEDTABLE
+Right under both rules, with the three changes side by side: how many are needed (of 48), which number wins (of 24), which value is taken (of 24). Half of the questions came with no examples and half with
+examples that are right under every rule:
+
+<!-- changed-table -->
+| Model | `words` | `lean` | `bare` | `facts` | `proofs` |
+|---|---|---|---|---|---|
+| SmolLM2 360M | 0 · 0 · 0 | 0 · 0 · 0 | 0 · 0 · 0 | 0 · 0 · 0 | 0 · 0 · 0 |
+| Qwen3 0.6B | 1 · 0 · 0 |  |  |  |  |
+| SmolLM2 1.7B | 1 · 0 · 0 | 2 · 0 · 0 | 1 · 0 · 0 | 2 · 0 · 0 | 4 · 0 · 0 |
+| Qwen3 1.7B | 0 · 0 · 4 | 2 · 0 · 0 | 7 · 0 · 1 | 0 · 1 · 0 | 0 · 0 · 1 |
+| Qwen3 4B | 17 · 0 · 1 | 9 · 1 · 0 | 37 · 9 · 1 | 3 · 1 · 0 | 41 · 2 · 7 |
+| Qwen3.5 4B | 21 · 1 · 4 | 10 · 5 · 0 | 38 · 12 · 1 | 4 · 5 · 0 | 29 · 0 · 1 |
+| Qwen3.5 4B, trained on Lean proofs | 20 · 2 · 4 | 17 · 3 · 0 | 42 · 12 · 1 | 5 · 4 · 0 | 25 · 2 · 1 |
+| Qwen3 8B | 22 · 1 · 0 | 12 · 6 · 0 | 22 · 7 · 1 | 7 · 6 · 0 | 36 · 0 · 4 |
+<!-- /changed-table -->
+
+- **Up to 1.7B parameters, almost never.** These models give the same answer whatever the rule says.
+- **From 4B on, often for the count**, also if the rule is given as Lean code only. The bare definition works better than the one with the protocol's names, where models tend to write the
+  function's argument (`.promise 7 …`) in place of its value. Theorem statements alone do not help.
+- **The other two rules are harder.** The lower number wins is followed in up to half of the questions, and the lowest value almost never.
+- **Training on Lean proofs changed nothing** that can be seen here: 138 of 480 for Qwen3.5 4B, 131 before the training.
+- **Thinking first** (600 tokens, rules in words, a third of the questions) helps Qwen3 4B: with fair examples 6 of 8, 2 of 4 and 3 of 4. Qwen3 1.7B stays at 0.
 
 ## How small can it be?
 
-- **A choice of messages.** With `brief-event` the model can only write one of the two messages that answer the event. TYPED
+- **A choice of messages.** With `brief-event` the model can only write one of the two messages that answer the event. SmolLM2 135M, which got nowhere when it wrote freely, then reaches consensus in 20 of 20 runs, with and without the guard, and all of its 1,147 turns are
+  right. SmolLM2 360M also gets 20 of 20, with 98% of its turns as a proposer right and every one as an acceptor. Offered all messages of its role (`brief-role`), 135M is back at 0: asked to accept, it promises again.
 - **A decision model.** TAMEV-Micro (22 million parameters) picks right in 54 of 90 turns, which is what always picking the first option gets, and in 36 with the rules in the text. With a last layer of 385 numbers trained on
   60 of those turns it is right in all 30 others, which are worded alike (`paxos-models tamev`).
 - **A network of 41 whole numbers** (`PaxosModels/Tiny.lean`) reads the notes as numbers, and decides only whether to go ahead. It was trained in Lean on 548 small cases. `said_right` proves that it answers as the protocol does in every state with at most nine
@@ -77,7 +99,7 @@ proposer that begins again goes to its next number, because it no longer knows w
 
 The processes (`paxos-models killed 20`) get a real SIGKILL and keep their notes in an [`Ele.Journal`](../ele), which is proved to hold, after a crash in the middle of a write, what it held before or that and the new entry.
 
-HARD
+With a model inside (`brief`, five runs of each scene): SmolLM2 360M reaches consensus in all ten. HARDREST
 
 ## What is proved
 
