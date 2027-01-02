@@ -22,6 +22,8 @@ structure Agent (m : Type → Type := IO) where
   pick : Option (String → List String → m String) := none
   /-- Stop, and begin again: with what was written down, or without. -/
   restart : (notes : Bool) → m Unit := by exact fun _ => pure ()
+  /-- For one that may stop by itself: how often it had begun again when it gave its last answer. -/
+  begun : Option (m Nat) := none
 
 /-- The event that a line tells of. -/
 def Event.read (text : String) : Event :=
@@ -145,6 +147,7 @@ def run {m : Type → Type} [Monad m] (agents : Array (Agent m)) (scene : Scene)
   let mut stopped := 0
   let mut rings := 0
   let mut turns := #[]
+  let mut begun : Array Nat := .replicate count 0
   while turns.size < most do
     if way.isEmpty then
       if second then
@@ -163,13 +166,23 @@ def run {m : Type → Type} [Monad m] (agents : Array (Agent m)) (scene : Scene)
     way := way.eraseIdx! k
     if down.contains i then continue
     let some A := agents[i - 1]? | break
-    let s := states[i - 1]!.hear e
+    let mut s := states[i - 1]!.hear e
     let line := match style.tells with | some f => f s e | none => e.text
     let raw ← match style.options, A.pick with
       | some options, some pick => match options s e with
         | [x] => pure x.text
         | xs => pick line (xs.map (·.text))
       | _, _ => A.hear line
+    -- It stopped since its last answer: that is a step of its own, before this one.
+    if let some now := A.begun then
+      let now ← now
+      for _ in [begun[i - 1]!:now] do
+        states := states.set! (i - 1) (states[i - 1]!.hear .restart)
+        let turn := { agent := i, name := A.name, event := .restart, raw := "", said := .wait, due := .wait, fault := none }
+        turns := turns.push turn
+        seen turn
+      if begun[i - 1]! != now then s := states[i - 1]!.hear e
+      begun := begun.set! (i - 1) now
     let wanted := parse raw
     let said := if style.guards then s.guard e wanted else wanted
     let turn := { agent := i, name := A.name, event := e, raw, said, due := s.answer e, fault := s.judge e said,
@@ -193,8 +206,7 @@ def run {m : Type → Type} [Monad m] (agents : Array (Agent m)) (scene : Scene)
       if k == 1 then
         stopped := stopped + 1
         A.restart notes
-        let s := states[i - 1]!.hear .restart
-        states := states.set! (i - 1) s
+        states := states.set! (i - 1) (states[i - 1]!.hear .restart)
         let turn := { agent := i, name := A.name, event := .restart, raw := "", said := .wait, due := .wait, fault := none }
         turns := turns.push turn
         seen turn

@@ -12,7 +12,7 @@ import LMProof.Tamev
                                                            In place of NAME=DIR, `first` always picks the first message on offer in the last three,
                                                            and `tiny` is the network of 41 numbers, which is told nothing.
                                                             SCENES: a comma-separated
-                                                            list of one, late, three, down. SEEDS: how many orders of the messages.
+                                                            list of one, late, three, down, restarts, split. SEEDS: how many orders of the messages.
                                                             NAME=run:COMMAND is a model in another program, as scripts/talker.py.
                                                             OUT gets a line of JSON for each turn and each run
     paxos-models quiz OUT STYLE EACH NAME=DIR …             single turns in place of runs: EACH of every kind that comes up. STYLE: notes, think, plain, shown, guarded or brief
@@ -21,6 +21,7 @@ import LMProof.Tamev
                                                            or in Lean; --telling leaves out questions that no changed rule answers differently
     paxos-models changed-lean                              the texts in Lean of that, with what is due as checks
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
+    paxos-models killed RUNS                               twelve processes that are killed at random, with their notes on the drive
     paxos-models tamev DIR EACH OUT                        a decision model on single turns; DIR as from ../lmproof/scripts/fetch-tamev.sh
     paxos-models tiny UNITS SEEDS STEPS SCALE FAR           train such a network, until one is right in every trial
     paxos-models lean proofs|claims                         the protocol in Lean, to put before the prompt: with its proofs, or only what
@@ -335,6 +336,28 @@ def forgetful : IO Bool := do
   let (two', _, _) ← count false
   return two == 0 && all == 1000 && broke == 0 && two' > 0
 
+/-- Twelve processes with their notes on the drive, killed at random. In the wrong order, an answer leaves before it is written down. -/
+def killed (runs : Nat) (wrongOrder := false) (oneIn := 40) : IO Bool := do
+  let program := (← IO.appPath).toString
+  let kills ← IO.mkRef 0
+  let t0 ← IO.monoMsNow
+  let mut (all, broke, wrong) := (0, 0, 0)
+  for seed in [0:runs] do
+    let base ← IO.FS.createTempDir
+    let (as, ends) := (← (Array.range (proposers + acceptors)).mapM fun i => Agent.process program (i + 1) (base / s!"{i + 1}") wrongOrder kills oneIn).unzip
+    try
+      for scene in [if seed % 2 == 0 then Scene.three else .late] do
+        let r ← run as scene seed
+        if r.verdict.consensus then all := all + 1
+        if !r.proved then broke := broke + 1
+        if r.turns.any (·.fault.isSome) then wrong := wrong + 1
+    finally
+      for e in ends do e
+      IO.FS.removeDirAll base
+  IO.println s!"twelve processes, killed {← kills.get} times in {runs} runs, that write their notes {if wrongOrder then "after" else "before"} they answer: consensus in {all}, a rule broken in {broke}, {((← IO.monoMsNow) - t0) / 1000} s"
+  -- Whoever is killed too often at the wrong moments gets nowhere, so consensus is not certain.
+  return 2 * all ≥ runs && broke == 0 && wrong == 0
+
 /-- Agents that say nothing, or refuse, one time in four: a value may not be chosen, but never two, and nobody names another. -/
 def harmless : IO Bool := do
   let mut ok := true
@@ -467,6 +490,12 @@ def main : List String → IO UInt32
   | "quiz" :: out :: style :: each :: args => do
     let (some style, some each) := (Style.of? style, each.toNat?) | IO.eprintln "quiz OUT STYLE EACH NAME=DIR …"; return 2
     quiz out style each args
+  | "node" :: me :: path :: more => do nodeLoop (me.toNat?.getD 0) (value (me.toNat?.getD 0)) path (more == ["--wrong-order"]); return 0
+  | ["killed", runs] => do
+    let runs := (runs.toNat?).getD 20
+    let right ← killed runs
+    let wrong ← killed runs true 4
+    return if right && !wrong then 0 else 1
   | ["changed-lean"] => do IO.println (Changed.written 3); return 0
   | "changed" :: out :: each :: args => do
     let some each := each.toNat? | IO.eprintln "changed OUT EACH … NAME=DIR …"; return 2
