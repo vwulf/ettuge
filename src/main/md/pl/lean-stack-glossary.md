@@ -225,6 +225,7 @@ A small [re-reader](#retrieval) was also fine-tuned for 15 minutes on 8,000 ques
 - **Handler**: what gives an effect its meaning. The same program can run against the real disk or against a pretend one.
 - **Interrupt**: to ask a fiber to stop. Its finalizers still run.
 - **Jail**: a folder that a program's file access can't leave.
+- **Journal**: a file to which entries are only added. If the program stops while it writes, whoever opens the file finds the earlier entries whole, and the last one whole or not at all. Ele's is proved.
 - **Linearizable**: operations that overlapped in time have answers that fit some order of doing them one by one.
 - **Paxos**: Leslie Lamport's protocol for consensus. A *proposer* asks the *acceptors* for a promise under a number, and then asks them to accept a value. What a majority accepts is *chosen*.
 - **Reconciler**: a loop that compares what should be running with what is, and corrects the difference. Kubernetes is built from such loops, and Ele's is proved.

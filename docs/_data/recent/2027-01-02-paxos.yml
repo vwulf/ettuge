@@ -1,0 +1,2 @@
+text: >-
+  [Small models and a protocol](FP/lean-stack-experiments#paxos): a dozen small models that were told Paxos, a guard behind which they can never choose two values, and the proof of that in Lean · *The Lean Stack*
