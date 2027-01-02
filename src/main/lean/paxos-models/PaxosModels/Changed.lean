@@ -114,23 +114,29 @@ def words : Array String := #["MANGO", "PEACH", "LEMON", "OLIVE", "MELON"]
 
 def other (k : Nat) : Nat := 4 + (5 * k + 3) % 9
 
-/-- The questions, `each` of every kind. -/
-def Family.asks (f : Family) (each : Nat) : List Ask :=
+/-- Questions, `each` of every kind, with these values, and with numbers that are `up` higher. -/
+def Family.asksWith (f : Family) (words : Array String) (up each : Nat) : List Ask :=
   let r := List.range each
   let v := fun k => words[k % words.size]!
   match f with
   | .need => (List.range 7).flatMap fun c => r.flatMap fun k =>
-      [promises (other (k + c)) (4 + 3 * k + c) (c + 2) (v (k + c)), accepted (other (k + 2 * c)) (5 + 3 * k + c) (c + 2) (v (k + c + 1))]
+      [promises (other (k + c)) (up + 4 + 3 * k + c) (c + 2) (v (k + c)), accepted (other (k + 2 * c)) (up + 5 + 3 * k + c) (c + 2) (v (k + c + 1))]
   | .order => r.flatMap fun k =>
-      let (a, b) := (6 + 2 * k, 11 + 5 * k)
+      let (a, b) := (up + 6 + 2 * k, up + 11 + 5 * k)
       [prepare (1 + k % 3) a b, prepare (1 + (k + 1) % 3) b a, accept (1 + k % 3) b a (v k), accept (1 + (k + 2) % 3) a b (v (k + 1))]
   | .pick => r.flatMap fun k =>
-      let (a, b) := ((6 + 2 * k, v k), (11 + 5 * k, v (k + 1)))
+      let (a, b) := ((up + 6 + 2 * k, v k), (up + 11 + 5 * k, v (k + 1)))
       let own := v (k + 2)
-      [reports (other k) (40 + k) own [a, b], reports (other (k + 1)) (41 + k) own [b, a],
-       reports (other (k + 2)) (42 + k) own [(b.1 + 3, v (k + 3)), a, b], reports (other (k + 3)) (43 + k) own [b, (a.1 - 2, v (k + 3)), a]]
+      [reports (other k) (up + 40 + k) own [a, b], reports (other (k + 1)) (up + 41 + k) own [b, a],
+       reports (other (k + 2)) (up + 42 + k) own [(b.1 + 3, v (k + 3)), a, b], reports (other (k + 3)) (up + 43 + k) own [b, (a.1 - 2, v (k + 3)), a]]
   | .compare => (List.range 7).map fun c => compares (c + 2)
   | .read => [{ text := "QUESTION: How many promises are needed? Answer with one number.", due := fun b => toString b.need }]
+
+/-- The questions, `each` of every kind. -/
+def Family.asks (f : Family) (each : Nat) : List Ask := f.asksWith words 0 each
+
+/-- Others, with other values and numbers, to learn from. -/
+def Family.others (f : Family) (each : Nat) : List Ask := f.asksWith #["CHERRY", "BANANA", "PAPAYA", "GUAVA", "LYCHEE"] 50 each
 
 /-- Examples in the words that do not come up in the questions. -/
 def Family.shots (f : Family) : Examples → List Ask
@@ -411,6 +417,8 @@ def right (raw due : String) : Bool :=
 #guard [Family.need, .order, .pick].all fun f => f.books.all fun b => (f.asks 5).all (fun a => right (a.due b) (a.due b) && parse (a.due b) != .unreadable)
 -- No question is an example.
 #guard Family.all.all fun f => [Examples.fair, .usual].all fun x => (f.asks 5).all fun a => (f.shots x).all (·.text != a.text)
+-- What is learned from is not asked.
+#guard Family.all.all fun f => f == .compare || f == .read || (f.asks 5).all fun a => (f.others 5).all (·.text != a.text)
 -- Under the rule about numbers and the rule about values, the changed answer differs in every question.
 #guard [Family.order, .pick].all fun f => f.changed.all fun b => (f.asks 5).all fun a => a.due b != a.due usual
 

@@ -9,4 +9,5 @@ import PaxosModels.Lines
 import PaxosModels.Reader
 import PaxosModels.Changed
 import PaxosModels.Tiny
+import PaxosModels.Steer
 import PaxosModels.Notes

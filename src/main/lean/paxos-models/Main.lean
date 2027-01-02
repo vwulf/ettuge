@@ -20,6 +20,7 @@ import LMProof.Tamev
                                                            the same questions under the usual rules and under changed ones, told in words
                                                            or in Lean; --telling leaves out questions that no changed rule answers differently
     paxos-models changed-table FILE …                      what came out of that, in one table
+    paxos-models steer OUT [--need] [--order] [--pick] NAME=DIR …   the rule as an edit of what the model kept of its prompt, and the same questions
     paxos-models changed-lean                              the texts in Lean of that, with what is due as checks
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
     paxos-models killed RUNS                               twelve processes that are killed at random, with their notes on the drive
@@ -301,6 +302,65 @@ def changed (out : String) (each : Nat) (args : List String) : IO UInt32 := do
         (← IO.getStdout).flush
   return 0
 
+/-- How strong an edit may be: times the mean difference. -/
+def strengths : List Float := [1, 3, 6, 10]
+
+/-- The questions about changed rules again, with the rule told in words and examples that are right under every rule. The rule is helped along in five ways: not at all, said again at the
+end, with telling examples in the prompt, or by an edit of what was kept of the last token, learned from either. An edit's strength is the one that did best on the questions it was
+learned from, and the scores are on the others. -/
+def steer (out : String) (args : List String) : IO UInt32 := do
+  limitCache 268435456
+  let (flags, models) := args.partition (·.startsWith "--")
+  let families := [("--need", Changed.Family.need), ("--order", .order), ("--pick", .pick)].filter fun (flag, _) => flags.isEmpty || flags.contains flag
+  let file ← IO.FS.Handle.mk out .write
+  for B in ← casts models do
+    let .brain B := B | IO.eprintln "only models"; return 2
+    IO.println s!"{B.name}: right under the usual rule and under the changed one"
+    for (_, f) in families do
+      let telling := fun (a : Changed.Ask) => f.books.any fun b => a.due b != a.due Changed.usual
+      let learn := (f.others 3).filter telling
+      let score := (f.asks 3).filter telling
+      -- way, whether learned from, rule, question: right?
+      let got ← IO.mkRef (Std.HashMap.emptyWithCapacity : Std.HashMap (String × Bool × String × String) Bool)
+      for b in f.books do
+        let plain ← B.told (f.prompt b .fair)
+        let shown ← B.told (f.told b ++ examples (f.answered b))
+        let rival ← B.told (f.told b ++ examples (f.answered (f.rival b)))
+        let again := fun (a : Changed.Ask) => s!"{a.text} {f.reminder b}"
+        let all := f.others 3
+        let fromWords ← difference plain plain (all.map fun a => (again a, a.text))
+        let fromExamples ← difference shown rival (all.map fun a => (a.text, a.text))
+        let note := fun (way : String) (learned : Bool) (a : Changed.Ask) (raw : String) => do
+          let ok := Changed.right raw (a.due b)
+          got.modify (·.insert (way, learned, b.name, a.text) ok)
+          file.putStrLn (Lean.Json.mkObj [("name", B.name), ("family", f.name), ("rule", b.name), ("way", way), ("learned", learned), ("asked", a.text), ("raw", raw),
+            ("due", a.due b), ("usual", a.due Changed.usual), ("right", ok)]).compress
+          file.flush
+        for (learned, asks) in [(true, learn), (false, score)] do
+          for a in asks do
+            let read ← plain.ask a.text
+            let raw ← B.say read
+            note "told" learned a raw
+            if (← B.say read (some (fromWords, 0))) != raw then throw (.userError "an edit of strength 0 changed an answer")
+            note "said again" learned a (← B.say (← plain.ask (again a)))
+            note "examples" learned a (← B.say (← shown.ask a.text))
+            for c in strengths do
+              note s!"edit from words, {c}" learned a (← B.say read (some (fromWords, c)))
+              note s!"edit from examples, {c}" learned a (← B.say read (some (fromExamples, c)))
+      let got ← got.get
+      -- Right under both, of all pairs of a rule and a question that it answers differently.
+      let both := fun (way : String) (learned : Bool) =>
+        let pairs := f.changed.flatMap fun b => ((if learned then learn else score).filter fun a => a.due b != a.due Changed.usual).map fun a => (b, a)
+        ((pairs.filter fun (b, a) => got.getD (way, learned, Changed.usual.name, a.text) false && got.getD (way, learned, b.name, a.text) false).length, pairs.length)
+      for way in ["told", "said again", "examples"] do
+        IO.println s!"  {f.name}, {way}: {(both way false).1} of {(both way false).2}"
+      for edit in ["edit from words", "edit from examples"] do
+        let best := strengths.foldl (fun x c => if (both s!"{edit}, {c}" true).1 > (both s!"{edit}, {x}" true).1 then c else x) 1
+        let each := ", ".intercalate (strengths.map fun c => toString (both s!"{edit}, {c}" false).1)
+        IO.println s!"  {f.name}, {edit}, strength {best}: {(both s!"{edit}, {best}" false).1} of {(both s!"{edit}, {best}" false).2} (learned from: {(both s!"{edit}, {best}" true).1} of {(both s!"{edit}, {best}" true).2}; at each strength {each})"
+      (← IO.getStdout).flush
+  return 0
+
 /-- From files of `changed`: how often each model was right under the usual rule and under the changed one too, a line for each model, form and kind of
 examples. Only questions that every file has are counted (`EACH` 3), and only those with two different answers. -/
 def changedTable (paths : List String) : IO Unit := do
@@ -531,6 +591,7 @@ def main : List String → IO UInt32
     let often ← killed runs false 4
     let wrong ← killed runs true 4
     return if right && often && !wrong then 0 else 1
+  | "steer" :: out :: args => steer out args
   | ["changed-lean"] => do IO.println (Changed.written 3); return 0
   | "changed" :: out :: each :: args => do
     let some each := each.toNat? | IO.eprintln "changed OUT EACH … NAME=DIR …"; return 2
