@@ -63,7 +63,7 @@ structure Mine where
 def consult (i : Nat) (text : String) : Pending (NodeRow i) (Except AiError String) :=
   let cfg := { OpenAI.localServer "any" with retries := 6, timeoutMs := some 600000 }
   let ask : Pending (LLM :: NodeRow i) (Except AiError LLM.Completion) :=
-    LLM.attempt { messages := messages (promptFor .guarded i) ++ [.user text], maxTokens := some 24 }
+    LLM.attempt { messages := messages (promptFor .brief i) ++ [.user text], maxTokens := some 24 }
   -- An answer is a line.
   let line := fun (c : LLM.Completion) => ((c.text.splitOn "\n").find? fun l => l.trimAscii.toString != "").getD ""
   (ask |> LLM.via OpenAI.provider cfg (fun _ => pure ()) |> Service.via "model").bind fun r => .pure (r.map line)
@@ -72,7 +72,7 @@ def consult (i : Nat) (text : String) : Pending (NodeRow i) (Except AiError Stri
 def turn (i : Nat) (M : Mine) (number : Nat) (line : String) : Pending (NodeRow i) Mine := do
   let e := Event.read line
   let s := M.state.hear e
-  let (raw, trouble) ← match ← consult i (s.fullNotes e ++ "\n" ++ line) with
+  let (raw, trouble) ← match ← consult i (s.brief e) with
     | .ok raw => pure (raw, Json.null)
     | .error x => pure ("", Json.str x.explain)
   let said := s.guard e (parse raw)
@@ -99,7 +99,7 @@ def node (i : Nat) (_ : List String) : Pending (NodeRow i) UInt32 := do
       | "/hear", some M | "/ask", some M =>
         if text "run" != M.run then unknown c; go n (some M) else
         if c.path == "/ask" then
-          let answer ← consult i (M.state.fullNotes .timer ++ "\n" ++ text "line")
+          let answer ← consult i (Style.brief.asks M.state)
           reply c 200 (Json.mkObj [("said", answer.toOption.getD "")]).compress
           go n (some M)
         else

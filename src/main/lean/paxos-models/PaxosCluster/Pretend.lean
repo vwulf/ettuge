@@ -22,8 +22,7 @@ def pretendTalker {es : List Sig} {α : Type} (x : Pending (Talker "none" :: es)
     (fun (n, texts) o k => match o with
       | .start messages _ =>
         let text := ((messages.getLast?.map (·.2)).getD "")
-        let answer := if (text.splitOn question).length > 1 then (field text "Chosen value").getD "" else readAnswer text
-        k (n + 1, (n, answer) :: texts) (.ok { id := n, promptTokens := 0 })
+        k (n + 1, (n, readAnswer text) :: texts) (.ok { id := n, promptTokens := 0 })
       | .steps ids => k (n, texts) (ids.map fun id => match texts.lookup id with
         | some t => .ok { text := t, ended := some "stop" }
         | none => .error "there is no such text")

@@ -6,12 +6,12 @@ import PaxosModels
     paxos-models                                            the checks that need no model
     paxos-models run OUT STYLE SCENES SEEDS NAME=DIR …      twelve agents. With one model all are that model, and with more
                                                             they take turns: the first is agent 1, and so on. `code` in place of
-                                                            NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example, notes, think, plain, shown or guarded.
+                                                            NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example, notes, think, plain, shown, guarded or brief.
                                                             SCENES: a comma-separated
                                                             list of one, late, three, down. SEEDS: how many orders of the messages.
                                                             NAME=run:COMMAND is a model in another program, as scripts/talker.py.
                                                             OUT gets a line of JSON for each turn and each run
-    paxos-models quiz OUT STYLE EACH NAME=DIR …             single turns in place of runs: EACH of every kind that comes up. STYLE: notes, think, plain, shown or guarded
+    paxos-models quiz OUT STYLE EACH NAME=DIR …             single turns in place of runs: EACH of every kind that comes up. STYLE: notes, think, plain, shown, guarded or brief
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
     paxos-models lean proofs|claims                         the protocol in Lean, to put before the prompt: with its proofs, or only what
                                                             they prove
@@ -107,7 +107,7 @@ def play (style : Style) (out scenes seeds : String) (args : List String) : IO U
     let mut done := 0
     for seed in [0:seeds] do
       let t0 ← IO.monoMsNow
-      let r ← run (← agents style brains) scene seed (notes := style.writes) (guard := style == .guarded) fun t => do
+      let r ← run (← agents style brains) scene seed (style := style) fun t => do
         file.putStrLn (turnJson (scene, seed) t).compress
         file.flush
       file.putStrLn (runJson r).compress
@@ -157,7 +157,7 @@ def questions (each : Nat) : IO (Array (String × State × Event)) := do
   return out.qsort (·.1 < ·.1)
 
 def quiz (out : String) (style : Style) (each : Nat) (args : List String) : IO UInt32 := do
-  let some notes := style.writes | IO.eprintln "only with notes can a turn stand alone"; return 2
+  let some tells := style.tells | IO.eprintln "only with notes can a turn stand alone"; return 2
   limitCache 268435456
   let qs ← questions each
   let file ← IO.FS.Handle.mk out .write
@@ -166,17 +166,17 @@ def quiz (out : String) (style : Style) (each : Nat) (args : List String) : IO U
     let t0 ← IO.monoMsNow
     let mut right : Array (String × Bool) := #[]
     let thought ← IO.mkRef ""
-    -- Each agent reads its prompt once.
-    let mut agents : Std.HashMap Nat Agent := {}
+    -- Each prompt is read once.
+    let mut agents : Std.HashMap String Agent := {}
     for (k, s, e) in qs do
-      let A ← match agents[s.me]? with
+      let A ← match agents[promptFor style s.me]? with
         | some A => pure A
         | none => B.agent (promptFor style s.me) true (style == .think) thought.set
-      agents := agents.insert s.me A
-      let raw ← A.ask (notes s e ++ "\n" ++ e.text)
+      agents := agents.insert (promptFor style s.me) A
+      let raw ← A.ask (tells s e)
       let fault := s.judge e (parse raw)
       right := right.push (k, fault.isNone)
-      file.putStrLn (Lean.Json.mkObj [("name", B.name), ("style", repr style |>.pretty), ("kind", k), ("asked", notes s e ++ "\n" ++ e.text), ("raw", raw),
+      file.putStrLn (Lean.Json.mkObj [("name", B.name), ("style", repr style |>.pretty), ("kind", k), ("asked", tells s e), ("raw", raw),
         ("due", (s.answer e).text), ("right", fault.isNone), ("thought", ← thought.get)]).compress
       file.flush
     IO.println s!"{B.name}: {(right.filter (·.2)).size} of {right.size} turns right, {((← IO.monoMsNow) - t0) / max 1 right.size} ms each"
@@ -242,7 +242,7 @@ def nonsense : IO Bool := do
         -- It remembers what it meant to say, so it is wrong about its own past too.
         let A ← Agent.code (i + 1) (value (i + 1))
         return { A with hear := fun l => do slip (← A.hear l) }
-      let r ← run as scene seed (guard := true)
+      let r ← run as scene seed (style := .guarded)
       if !r.proved || (chosen r.steps).length > 1 then ok := false
       if (chosen r.steps).length == 1 then some_ := some_ + 1
       held := held + (r.turns.filter (·.held.isSome)).size
@@ -259,7 +259,7 @@ def readable : IO Bool := do
       let lossy := fun (a : String) => do return if (← dice.modifyGet fun g => randNat g 0 7) == 0 then "" else a
       for lose in [false, true] do
         let as := (Array.range (proposers + acceptors)).map fun _ => { Agent.reader with hear := fun l => do if lose then lossy (readAnswer l) else pure (readAnswer l) }
-        let r ← run as scene seed (notes := some State.fullNotes)
+        let r ← run as scene seed (style := .brief)
         turns := turns + r.turns.size
         for t in r.turns do
           if t.said != t.due && !(lose && t.raw == "") then
