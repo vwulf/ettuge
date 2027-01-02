@@ -64,18 +64,16 @@ ask plain "$FAST/base" minif2f continue 0 32
 # The first eight tries of Pythagoras, in the form it was trained on. Its failing answers run on to 30,000 tokens, so
 # this takes two hours, and everything cheaper comes before more of it.
 ask "${P[@]}" minif2f chat 0 8 --dtype bfloat16
-ask plain "$FAST/base" holes continue 0 8
+# Ours and plain Qwen have answered the holes, 8 times each and in this form, in the training runs.
 for m in second-own third-own; do
   adapters=("$VOL/first/own.adapter" "$VOL/second/own.adapter"); [ $m = third-own ] && adapters+=("$VOL/third/own.adapter")
   [ -e "$FAST/$m/config.json" ] || python "$here/../train/merge.py" --model "$FAST/base" --out "$FAST/$m" "${adapters[@]}"
   ask $m "$FAST/$m" minif2f continue 0 32
-  ask $m "$FAST/$m" holes continue 0 8
 done
 # The same question as ours get: the file, carried on.
 ask "${P[@]}" holes continue 0 8 --dtype bfloat16
 # Its own form on our holes, and then the rest of the 32 tries its published score is from, as far as the time goes.
 # An answer that says the same thing 20 times over is stopped there.
-ask "${P[@]}" holes chat 0 4 --dtype bfloat16 --stop-loops
-ask "${P[@]}" holes chat 4 4 --dtype bfloat16 --stop-loops
+for first in 0 2 4 6; do ask "${P[@]}" holes chat $first 2 --dtype bfloat16 --stop-loops; done
 for first in 8 16 24; do ask "${P[@]}" minif2f chat $first 8 --dtype bfloat16 --stop-loops; done
 echo "all done"

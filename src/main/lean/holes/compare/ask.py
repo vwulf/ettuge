@@ -13,7 +13,7 @@ from plan import write
 def vllm(a, jobs, sampling):
     from vllm import LLM, SamplingParams, TokensPrompt
     llm = LLM(model=a.model, dtype=a.dtype, max_model_len=32768, enable_prefix_caching=True, generation_config="vllm",
-              gpu_memory_utilization=0.92, max_num_seqs=256, **({"language_model_only": True} if a.how == "continue" else {}))
+              gpu_memory_utilization=0.92, max_num_seqs=64 if a.how == "chat" else 256, **({"language_model_only": True} if a.how == "continue" else {}))
     tok = llm.get_tokenizer()
     ids = [tok.apply_chat_template([{"role": "user", "content": q}], tokenize=True, add_generation_prompt=True, return_dict=False)
            if a.how == "chat" else tok(q, add_special_tokens=False)["input_ids"] for q, _ in jobs]
