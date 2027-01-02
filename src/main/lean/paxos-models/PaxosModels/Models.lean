@@ -70,7 +70,7 @@ def Talk.widen {D : Dev} {t : DType} {b : LMProof.Model.Config} (T : Talk D t b)
   else T
 
 /-- The longest answer that is read, in tokens. -/
-def longest : Nat := 24
+def longest : Nat := 48
 
 /-- Read `text`; also what follows its last token. -/
 def Brain.read (B : Brain) (T : Talk B.D B.t B.b) (text : String) (room := 0) : IO (Arr B.D B.t [1, B.b.vocab] × Talk B.D B.t B.b) := do

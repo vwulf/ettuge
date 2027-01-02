@@ -15,6 +15,8 @@ import LMProof.Tamev
                                                             list of one, late, three, down, restarts, split. SEEDS: how many orders of the messages.
                                                             NAME=run:COMMAND is a model in another program, as scripts/talker.py.
                                                             OUT gets a line of JSON for each turn and each run
+    paxos-models list OUT STYLE SCENES SEEDS NAME=DIR …     the same for a list of three values; STYLE: brief, brief-unguarded, brief-event or brief-event-unguarded
+    paxos-models lists                                      the checks for lists, without a model
     paxos-models quiz OUT STYLE EACH NAME=DIR …             single turns in place of runs: EACH of every kind that comes up. STYLE: notes, think, plain, shown, guarded or brief
     paxos-models changed OUT EACH [--think] [--telling] [--forms=words,lean,bare,facts,proofs] [--examples=none,fair,near,usual] NAME=DIR …
                                                            the same questions under the usual rules and under changed ones, told in words
@@ -89,15 +91,34 @@ def summary (all : Array Turn) : IO Unit := do
       let held := (mine.filter (·.held.isSome)).size
       if held > 0 then IO.println s!"  {held} held back by the guard"
 
+/-- A turn on a list, as far as the summary looks at it. -/
+def PaxosModels.Log.Turn.plain (t : Log.Turn) : PaxosModels.Turn :=
+  { agent := t.agent, name := t.name, event := .timer, raw := t.raw, said := .wait, due := if t.due == .wait then .wait else .unreadable, fault := t.fault, held := t.held }
+
 /-- Read a file of `play`'s and judge its runs again. -/
 def judge (path : String) : IO Unit := do
   let mut all : Array Turn := #[]
   let mut mine := #[]
+  let mut mine' := #[]
+  let lines ← IO.FS.lines path
+  -- A run on a list says so in its last line.
+  let list := lines.any fun l => l.contains "\"lists\":"
   let mut table : List (String × List Verdict) := []
-  for line in ← IO.FS.lines path do
+  for line in lines do
     let .ok j := Lean.Json.parse line | continue
     let get := fun (α : Type) [Lean.FromJson α] (k : String) => IO.ofExcept (j.getObjValAs? α k)
     let some scene := Scene.of? (← get String "scene") | continue
+    if list then
+      if (j.getObjVal? "agent").isOk then
+        mine' := mine'.push (← get Nat "agent", ← get String "name", Log.Event.read (← get String "event"), ← get String "raw", (j.getObjValAs? String "held").isOk)
+      else
+        let r : Log.Run := { scene, seed := ← get Nat "seed", turns := Log.again mine', answers := ← get (Array String) "answers", cut := ← get Bool "cut" }
+        mine' := #[]
+        all := all ++ (r.turns.map Log.Turn.plain)
+        let v := r.verdict
+        if r.proved != (v.grave == 0) then throw (.userError "the judge and the proofs differ on a run")
+        table := if table.any (·.1 == scene.name) then table.map fun (n, vs) => (n, if n == scene.name then vs ++ [v] else vs) else table ++ [(scene.name, [v])]
+      continue
     if (j.getObjVal? "agent").isOk then
       mine := mine.push (← get Nat "agent", ← get String "name", Event.read (← get String "event"), ← get String "raw", (j.getObjValAs? String "held").isOk)
     else
@@ -141,6 +162,44 @@ def play (style : Style) (out scenes seeds : String) (args : List String) : IO U
     IO.println s!"{scene.name}: consensus in {done} of {seeds}"
   summary all
   IO.println s!"peak {(← peakMemory) / 1000000} MB"
+  return 0
+
+/-- As `play`, for a list of three values. -/
+def playList (style : Style) (out scenes seeds : String) (args : List String) : IO UInt32 := do
+  if style.told != .brief then IO.eprintln "a list needs brief, brief-unguarded, brief-event or brief-event-unguarded"; return 2
+  let scenes ← (scenes.splitOn ",").mapM fun s => do
+    let some x := Scene.of? s | throw (.userError s!"no scene {s}")
+    return x
+  let some seeds := seeds.toNat? | IO.eprintln "SEEDS is a number"; return 2
+  limitCache 268435456
+  let minds ← casts args
+  if minds.isEmpty then IO.eprintln "no model"; return 2
+  let file ← IO.FS.Handle.mk out .write
+  let mut all : Array Turn := #[]
+  for scene in scenes do
+    let mut done := 0
+    for seed in [0:seeds] do
+      let t0 ← IO.monoMsNow
+      let as ← (Array.range (proposers + acceptors)).mapM fun i => do
+        let me := i + 1
+        match minds.getD (i % minds.size) .code with
+        | .code => Log.code me
+        | .brain B => B.agent (Log.prompt me) true
+        | .outside O => O.agent me (Log.prompt me)
+        | .first => return { Log.reader with name := "first", pick := some fun _ xs => return xs.headD "" }
+        | .tiny => throw (.userError "the network knows no lists")
+      let r ← Log.run as scene seed (style := style) fun t => do
+        file.putStrLn (Log.turnJson (scene, seed) t).compress
+        file.flush
+      file.putStrLn (Log.runJson r).compress
+      file.flush
+      let v := r.verdict
+      all := all ++ (r.turns.map Log.Turn.plain)
+      if v.consensus then done := done + 1
+      IO.println s!"{scene.name} {seed}: chosen {Log.everyPlace.map fun k => Log.chosenAt k r.steps}, known to {v.know} of {v.up}, {v.right} of {v.turns} turns right, {v.grave} unsafe{if r.cut then ", cut off" else ""}, {((← IO.monoMsNow) - t0) / 1000} s"
+      (← IO.getStdout).flush
+    IO.println s!"{scene.name}: one list in {done} of {seeds}"
+  summary all
   return 0
 
 /-! ## Single turns -/
@@ -525,6 +584,49 @@ def readable : IO Bool := do
   IO.println s!"a program that sees only the notes and the message answers as the code does in {turns} turns"
   return ok
 
+/-- A list of three values, by agents in code: every order, answers that fail, nonsense behind the guard, and a program that sees only the text. -/
+def lists : IO Bool := do
+  let mut ok := true
+  let count := proposers + acceptors
+  for scene in Scene.all do
+    let mut (most, prepares, singles) := (0, 0, 0)
+    for seed in [0:100] do
+      let r ← Log.run (← (Array.range count).mapM fun i => Log.code (i + 1)) scene seed
+      let v := r.verdict
+      most := max most v.turns
+      prepares := prepares + v.turns
+      singles := singles + (← run (← agents .rules #[]) scene seed).verdict.turns
+      if !(v.consensus && v.right == v.turns && !r.cut && r.proved) then
+        ok := false
+        IO.println s!"{scene.name} {seed}: {repr v} {Log.everyPlace.map fun k => Log.chosenAt k r.steps} {r.answers}"
+      let text ← Log.run (.replicate count Log.reader) scene seed
+      for t in text.turns do
+        if t.said != t.due then ok := false; IO.println s!"{scene.name} {seed}, agent {t.agent}: {t.event.text}: {t.raw} and not {t.due.text}"
+      if scene != .restarts && !text.verdict.consensus then ok := false
+      let held ← Log.run (.replicate count { Log.reader with pick := some fun l xs => return if xs.contains (Log.readAnswer l) then Log.readAnswer l else "ACCEPT 0 0 NOTHING" }) scene seed (style := .pickEvent)
+      if held.turns.any fun t => t.said != t.due then ok := false; IO.println s!"{scene.name} {seed}: what is due is not among the options"
+    IO.println s!"a list of three, {scene.name}: the same list in 100 orders, {prepares / 100} turns on average and at most {most}; three runs for one value take {3 * singles / 100}"
+  let mut (two, some_, held) := (0, 0, 0)
+  for scene in Scene.all do
+    for seed in [0:50] do
+      for guards in [true, false] do
+        let dice ← IO.mkRef (mkStdGen (seed + 7))
+        let roll := fun (k : Nat) => dice.modifyGet fun g => randNat g 0 (k - 1)
+        let slip := fun (a : String) => do
+          if (← roll 5) < 3 then return a
+          let (n, k, m, v) := (1 + (← roll 6), 1 + (← roll 3), 1 + (← roll 6), Log.value (1 + (← roll 3)) (1 + (← roll 3)))
+          return [s!"PREPARE {n}", s!"PROMISE {n} NONE", s!"PROMISE {n} {k} {m} {v}", s!"ACCEPT {n} {k} {v}", s!"ACCEPTED {n} {k} {v}", s!"REFUSE {n}", s!"CHOSEN {k} {v}", "WAIT"][← roll 8]!
+        let as := (Array.range count).map fun _ => { Log.reader with hear := fun l => slip (Log.readAnswer l) }
+        let r ← Log.run as scene seed (style := if guards then .brief else .briefFree)
+        let double := Log.everyPlace.any fun k => (Log.chosenAt k r.steps).length > 1
+        if guards then
+          if !r.proved || double then ok := false
+          if r.verdict.chosen then some_ := some_ + 1
+          held := held + (r.turns.filter (·.held.isSome)).size
+        else if double then two := two + 1
+  IO.println s!"nonsense two times in five about lists: behind the guard never two values for one place in 300 runs, a full list in {some_}, {held} messages held back; without the guard two values in {two}"
+  return ok && two > 0
+
 /-- Twelve of the small networks in the place of models, with no guard. -/
 def tinyAgrees : IO Bool := do
   let mut ok := true
@@ -583,6 +685,11 @@ def main : List String → IO UInt32
   | "run" :: out :: style :: scenes :: seeds :: args => do
     let some style := Style.of? style | IO.eprintln s!"no style {style}"; return 2
     play style out scenes seeds args
+  | "list" :: out :: style :: scenes :: seeds :: args => do
+    let some style := Style.of? style | IO.eprintln s!"no style {style}"; return 2
+    playList style out scenes seeds args
+  | ["list-prompts"] => do IO.println s!"{Log.prompt 1}\n\n---\n\n{Log.prompt 4}"; return 0
+  | ["lists"] => do return if ← lists then 0 else 1
   | "quiz" :: out :: style :: each :: args => do
     let (some style, some each) := (Style.of? style, each.toNat?) | IO.eprintln "quiz OUT STYLE EACH NAME=DIR …"; return 2
     quiz out style each args
@@ -620,7 +727,7 @@ def main : List String → IO UInt32
     IO.println s!"{promptFor style 1}\n\n---\n\n{promptFor style 4}"
     return 0
   | [] => do
-    let ok := (← codeAgrees) && (← forgetful) && (← harmless) && (← found) && (← nonsense) && (← readable) && (← tinyAgrees) && (← duels)
+    let ok := (← codeAgrees) && (← forgetful) && (← harmless) && (← found) && (← nonsense) && (← readable) && (← tinyAgrees) && (← lists) && (← duels)
     IO.println (if ok then "all checks pass" else "FAIL")
     return if ok then 0 else 1
   | _ => do IO.eprintln "see the head of Main.lean for how to use this"; return 2

@@ -11,3 +11,5 @@ import PaxosModels.Changed
 import PaxosModels.Tiny
 import PaxosModels.Steer
 import PaxosModels.Notes
+import PaxosModels.Log
+import PaxosModels.LogRun

@@ -17,7 +17,7 @@ on:
         description: "The scenes of each job"
         default: '["one,late,three,down"]'
   push:
-    branches: ["paxos/try-*"]
+    branches: ["paxos/try-*", "paxos/list-*"]
 
 permissions:
   contents: read
@@ -35,10 +35,10 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        style: ${{ fromJSON(inputs.styles || '["think"]') }}
-        model: ${{ fromJSON(inputs.models || '["Qwen3-4B"]') }}
+        style: ${{ fromJSON(inputs.styles || (startsWith(github.ref_name, 'paxos/list-') && '["list-brief", "list-brief-unguarded", "list-brief-event"]') || '["think"]') }}
+        model: ${{ fromJSON(inputs.models || (startsWith(github.ref_name, 'paxos/list-') && '["SmolLM2-360M", "SmolLM2-1.7B", "Qwen3-1.7B", "Qwen3-4B", "SmolLM2-135M", "Qwen3-0.6B"]') || '["Qwen3-4B"]') }}
         # One job for each: a model that thinks takes 20 seconds a turn here.
-        scenes: ${{ fromJSON(inputs.scenes || '["one", "down", "late", "three"]') }}
+        scenes: ${{ fromJSON(inputs.scenes || (startsWith(github.ref_name, 'paxos/list-') && '["one,late,three,down,restarts,split"]') || '["one", "down", "late", "three"]') }}
     defaults:
       run:
         working-directory: src/main/lean/paxos-models
@@ -78,8 +78,11 @@ jobs:
               ${{ matrix.model }}=.lake/models/${{ matrix.model }} | tee -a "$GITHUB_STEP_SUMMARY"
             exit
           fi
+          # `list-brief` is `brief` with a list of three values.
+          style="${{ matrix.style }}" && what=run
+          [[ "$style" == list-* ]] && what=list && style="${style#list-}"
           # Broken off after two and a half hours, so that what there is gets out.
-          perl -e 'alarm 9000; exec @ARGV' .lake/build/bin/paxos-models run runs/${{ matrix.model }}-${{ matrix.style }}-${{ matrix.scenes }}.jsonl ${{ matrix.style }} ${{ matrix.scenes }} ${{ matrix.style == 'think' && 3 || 5 }} \
+          perl -e 'alarm 9000; exec @ARGV' .lake/build/bin/paxos-models $what runs/${{ matrix.model }}-${{ matrix.style }}-${{ matrix.scenes }}.jsonl "$style" ${{ matrix.scenes }} ${{ matrix.style == 'think' && 3 || 5 }} \
             ${{ matrix.model }}=.lake/models/${{ matrix.model }} | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The log can be read where artifacts cannot.

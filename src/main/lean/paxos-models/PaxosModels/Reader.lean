@@ -1,4 +1,4 @@
-import PaxosModels.Carrier
+import PaxosModels.LogRun
 
 /-!
 # Answering from the text alone
@@ -34,5 +34,22 @@ def readAnswer (text : String) : String :=
 
 /-- An agent that is this program. -/
 def Agent.reader : Agent := { name := "reader", hear := fun text => pure (readAnswer text), ask := fun text => pure (readAnswer text) }
+
+/-- The same for a list of values. -/
+def Log.readAnswer (text : String) : String :=
+  let lines := text.splitOn "\n"
+  let note := lines.getLastD ""
+  let has := fun (s : String) => (note.splitOn s).length > 1
+  let get := fun k => (field note k).getD ""
+  match (((lines.headD "").splitOn ": ").getLastD "").splitOn " " with
+  | ["START"] | ["TIMER"] => if has "Next number" then s!"PREPARE {get "Next number"}" else "WAIT"
+  | "PROMISE" :: _ | ["NEXT"] => if has "MAJORITY" then s!"ACCEPT {get "Number"} {get "Entry"}" else "WAIT"
+  | "ACCEPTED" :: _ => if has " is CHOSEN" then s!"CHOSEN {(note.splitOn " is ").headD ""}" else "WAIT"
+  | ["PREPARE", n] => if has "HIGH ENOUGH" then s!"PROMISE {n} {get "Accepted before"}" else s!"REFUSE {n}"
+  | ["ACCEPT", n, k, v] => if has "HIGH ENOUGH" then s!"ACCEPTED {n} {k} {v}" else s!"REFUSE {n}"
+  | "CHOSEN" :: _ | "REFUSE" :: _ => "WAIT"
+  | _ => get "Chosen values"
+
+def Log.reader : Agent := { name := "reader", hear := fun text => pure (Log.readAnswer text), ask := fun text => pure (Log.readAnswer text) }
 
 end PaxosModels
