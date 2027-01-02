@@ -670,4 +670,36 @@ theorem stays {H : List Step} {v : String} (T : List Step) (hv : Chosen H v) : C
 /-- The code's own answer is never a fault, so all of this holds for the code. -/
 theorem code_sound (s : State) (e : Event) : s.judge e (s.answer e) = none := by simp [State.judge]
 
+/-- **Behind the guard no agent can do harm**, whatever it is and whatever it says. -/
+theorem guard_sound (s : State) (e : Event) (x : Said) : ((s.judge e (s.guard e x)).any Fault.grave) = false := by
+  unfold State.guard
+  split
+  · simp only [State.judge]
+    repeat' split
+    all_goals simp [Fault.grave]
+  · rename_i h; simpa using h
+
+/-- What agents behind guards do: any agent, any answer, and any message that was sent, as often as you like. -/
+inductive Guarded (values : Nat → String) : List Step × World → Prop where
+  | start : Guarded values ([], .init values)
+  | step {H : List Step} {W : World} (h : Guarded values (H, W)) (i : Nat) (e : Event) (x : Said)
+      (hi : isProposer i = true ∨ isAcceptor i = true) (he : ∀ j m, e = .mail j m → wasSent H j m = true) :
+      Guarded values (⟨i, e, ((W i).hear e).guard e x⟩ :: H, W.step ⟨i, e, ((W i).hear e).guard e x⟩)
+
+theorem Guarded.replay {r : List Step × World} (h : Guarded values r) : replay values r.1 = some r.2 := by
+  induction h with
+  | start => rfl
+  | @step H W h i e x hi he ih =>
+    have hs : sound H W ⟨i, e, ((W i).hear e).guard e x⟩ = true := by
+      simp only [sound, guard_sound, Bool.not_false, Bool.and_true, Bool.and_eq_true, Bool.or_eq_true]
+      refine ⟨hi, ?_⟩
+      cases e with
+      | mail j m => exact he j m rfl
+      | _ => rfl
+    simp [PaxosModels.replay, ih, hs]
+
+/-- **With guards, two values are never chosen**, by any agents at all. -/
+theorem guarded_agreement {r : List Step × World} (h : Guarded values r) {v w : String} (hv : Chosen r.1 v) (hw : Chosen r.1 w) : v = w :=
+  agreement (values := values) (by simp [h.replay]) hv hw
+
 end PaxosModels

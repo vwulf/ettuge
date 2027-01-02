@@ -236,6 +236,10 @@ def State.judge (s : State) (e : Event) (x : Said) : Option Fault :=
       | .promise .., _ | .accepted .., _ => some .inventedVote
       | _, _ => some .otherRole
 
+/-- A guard between an agent and the others: what has a grave fault is not sent. Nobody is told that it was held back. -/
+def State.guard (s : State) (e : Event) (x : Said) : Said :=
+  if (s.judge e x).any Fault.grave then .unreadable else x
+
 /-! ## Whole runs -/
 
 structure Step where

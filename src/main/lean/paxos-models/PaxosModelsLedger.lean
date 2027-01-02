@@ -20,6 +20,7 @@ claim "A value that is chosen is one that a proposer brought" proved PaxosModels
 claim "A value that is announced was chosen" proved PaxosModels.news_true
 claim "A value that was chosen stays chosen" proved PaxosModels.stays
 claim "What the code answers is never a fault, whatever its state" proved PaxosModels.code_sound
+claim "Behind a guard that holds back grave faults, two values are never chosen, whatever the agents say" proved PaxosModels.guarded_agreement
 claim "A proposer whose exchange with a majority is not interrupted gets a value chosen, after any run without a grave fault" proved
     PaxosModels.exchange_chooses
 claim "With random waiting, a run that chooses nothing had no round in which one proposer was first by itself" proved

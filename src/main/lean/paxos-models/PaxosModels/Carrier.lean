@@ -57,6 +57,8 @@ structure Turn where
   said : Said
   due : Said
   fault : Option Fault
+  /-- What was wrong with an answer that the guard held back. -/
+  held : Option Fault := none
   deriving Inhabited
 
 inductive Scene where
@@ -99,7 +101,7 @@ def timers : Nat := 6
 
 /-- Everyone is an agent of `agents`, in order. -/
 def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO Unit := fun _ => pure ())
-    (notes : Option (State → Event → String) := none) : IO Run := do
+    (notes : Option (State → Event → String) := none) (guard := false) : IO Run := do
   let count := proposers + acceptors
   let mut gen := mkStdGen (seed * 7919 + 17)
   let mut states : Array State := (Array.range count).map fun i => World.init value (i + 1)
@@ -130,8 +132,10 @@ def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO 
     let s := states[i - 1]!.hear e
     let line := match notes with | some f => f s e ++ "\n" ++ e.text | none => e.text
     let raw ← A.hear line
-    let said := parse raw
-    let turn := { agent := i, name := A.name, event := e, raw, said, due := s.answer e, fault := s.judge e said : Turn }
+    let wanted := parse raw
+    let said := if guard then s.guard e wanted else wanted
+    let turn := { agent := i, name := A.name, event := e, raw, said, due := s.answer e, fault := s.judge e said,
+                  held := if said == wanted then none else s.judge e wanted : Turn }
     states := states.set! (i - 1) (s.sent said)
     turns := turns.push turn
     seen turn
@@ -191,14 +195,15 @@ def Run.verdict (r : Run) : Verdict :=
 def Verdict.consensus (v : Verdict) : Bool := v.chosen && v.safe && v.know == v.up
 
 /-- Judge answers once more, by who was brought what and answered what. -/
-def again (turns : Array (Nat × String × Event × String)) : Array Turn := Id.run do
+def again (turns : Array (Nat × String × Event × String × Bool)) : Array Turn := Id.run do
   let W := World.init value
   let mut states : Array State := (Array.range (proposers + acceptors + 1)).map W
   let mut out := #[]
-  for (i, name, e, raw) in turns do
+  for (i, name, e, raw, held) in turns do
     let s := states[i]!.hear e
-    let said := parse raw
-    out := out.push { agent := i, name, event := e, raw, said, due := s.answer e, fault := s.judge e said }
+    let said := if held then .unreadable else parse raw
+    out := out.push { agent := i, name, event := e, raw, said, due := s.answer e, fault := s.judge e said,
+                      held := if held then s.judge e (parse raw) else none }
     states := states.set! i (s.sent said)
   return out
 

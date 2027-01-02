@@ -9,7 +9,7 @@ on:
     inputs:
       styles:
         description: "How the protocol is told"
-        default: '["rules", "count", "example", "notes", "shown"]'
+        default: '["rules", "count", "example", "notes", "shown", "guarded"]'
       models:
         description: "The models"
         default: '["Qwen3-0.6B", "Qwen3-1.7B", "Qwen3-4B", "SmolLM2-135M", "SmolLM2-360M", "SmolLM2-1.7B"]'

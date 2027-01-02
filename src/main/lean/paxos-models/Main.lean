@@ -6,12 +6,12 @@ import PaxosModels
     paxos-models                                            the checks that need no model
     paxos-models run OUT STYLE SCENES SEEDS NAME=DIR …      twelve agents. With one model all are that model, and with more
                                                             they take turns: the first is agent 1, and so on. `code` in place of
-                                                            NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example, notes, think, plain or shown.
+                                                            NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example, notes, think, plain, shown or guarded.
                                                             SCENES: a comma-separated
                                                             list of one, late, three, down. SEEDS: how many orders of the messages.
                                                             NAME=run:COMMAND is a model in another program, as scripts/talker.py.
                                                             OUT gets a line of JSON for each turn and each run
-    paxos-models quiz OUT STYLE EACH NAME=DIR …             single turns in place of runs: EACH of every kind that comes up. STYLE: notes, think, plain or shown
+    paxos-models quiz OUT STYLE EACH NAME=DIR …             single turns in place of runs: EACH of every kind that comes up. STYLE: notes, think, plain, shown or guarded
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
     paxos-models lean proofs|claims                         the protocol in Lean, to put before the prompt: with its proofs, or only what
                                                             they prove
@@ -30,7 +30,7 @@ def faults (turns : Array Turn) : String :=
 
 def turnJson (r : Scene × Nat) (t : Turn) : Lean.Json := .mkObj
   [("scene", r.1.name), ("seed", r.2), ("agent", t.agent), ("name", t.name), ("event", t.event.text), ("raw", t.raw), ("said", t.said.text),
-   ("due", t.due.text), ("fault", match t.fault with | some f => f.text | none => .null)]
+   ("due", t.due.text), ("fault", match t.fault with | some f => f.text | none => .null), ("held", match t.held with | some f => f.text | none => .null)]
 
 def runJson (r : Run) : Lean.Json :=
   let v := r.verdict
@@ -74,6 +74,8 @@ def summary (all : Array Turn) : IO Unit := do
       let due := mine.filter (·.due != .wait)
       IO.println s!"{name} as {role}: {right mine} of {mine.size} turns right, {right due} of the {due.size} where a message was due"
       IO.println (faults mine)
+      let held := (mine.filter (·.held.isSome)).size
+      if held > 0 then IO.println s!"  {held} held back by the guard"
 
 /-- Read a file of `play`'s and judge its runs again. -/
 def judge (path : String) : IO Unit := do
@@ -85,7 +87,7 @@ def judge (path : String) : IO Unit := do
     let get := fun (α : Type) [Lean.FromJson α] (k : String) => IO.ofExcept (j.getObjValAs? α k)
     let some scene := Scene.of? (← get String "scene") | continue
     if (j.getObjVal? "agent").isOk then
-      mine := mine.push (← get Nat "agent", ← get String "name", Event.read (← get String "event"), ← get String "raw")
+      mine := mine.push (← get Nat "agent", ← get String "name", Event.read (← get String "event"), ← get String "raw", (j.getObjValAs? String "held").isOk)
     else
       let r : Run := { scene, seed := ← get Nat "seed", turns := again mine, answers := ← get (Array String) "answers", cut := ← get Bool "cut" }
       mine := #[]
@@ -114,7 +116,7 @@ def play (style : Style) (out scenes seeds : String) (args : List String) : IO U
     let mut done := 0
     for seed in [0:seeds] do
       let t0 ← IO.monoMsNow
-      let r ← run (← agents style brains) scene seed (notes := style.writes) fun t => do
+      let r ← run (← agents style brains) scene seed (notes := style.writes) (guard := style == .guarded) fun t => do
         file.putStrLn (turnJson (scene, seed) t).compress
         file.flush
       file.putStrLn (runJson r).compress
@@ -232,6 +234,30 @@ def harmless : IO Bool := do
     IO.println s!"{scene.name}, with answers that fail: never two values in 300 orders, and consensus in {all}"
   return ok
 
+/-- Agents that say whatever comes to mind, behind the guard. -/
+def nonsense : IO Bool := do
+  let mut ok := true
+  let mut some_ := 0
+  let mut held := 0
+  for scene in Scene.all do
+    for seed in [0:100] do
+      let dice ← IO.mkRef (mkStdGen (seed + 7))
+      let slip := fun (a : String) => do
+        let roll := fun (k : Nat) => dice.modifyGet fun g => randNat g 0 (k - 1)
+        if (← roll 5) < 3 then return a
+        let (n, m, v) := (1 + (← roll 6), 1 + (← roll 6), values[← roll 3]!)
+        return [s!"PREPARE {n}", s!"PROMISE {n} NONE", s!"PROMISE {n} {m} {v}", s!"ACCEPT {n} {v}", s!"ACCEPTED {n} {v}", s!"REFUSE {n}", s!"CHOSEN {v}", "WAIT"][← roll 8]!
+      let as ← (Array.range (proposers + acceptors)).mapM fun i => do
+        -- It remembers what it meant to say, so it is wrong about its own past too.
+        let A ← Agent.code (i + 1) (value (i + 1))
+        return { A with hear := fun l => do slip (← A.hear l) }
+      let r ← run as scene seed (guard := true)
+      if !r.proved || (chosen r.steps).length > 1 then ok := false
+      if (chosen r.steps).length == 1 then some_ := some_ + 1
+      held := held + (r.turns.filter (·.held.isSome)).size
+  IO.println s!"agents that talk nonsense two times in five, behind the guard: never two values in 400 runs, one in {some_}, {held} messages held back"
+  return ok && held > 0
+
 /-- One agent that breaks a rule is found out. -/
 def found : IO Bool := do
   let mut ok := true
@@ -293,7 +319,7 @@ def main : List String → IO UInt32
     IO.println s!"{promptFor style 1}\n\n---\n\n{promptFor style 4}"
     return 0
   | [] => do
-    let ok := (← codeAgrees) && (← harmless) && (← found) && (← duels)
+    let ok := (← codeAgrees) && (← harmless) && (← found) && (← nonsense) && (← duels)
     IO.println (if ok then "all checks pass" else "FAIL")
     return if ok then 0 else 1
   | _ => do IO.eprintln "see the head of Main.lean for how to use this"; return 2
