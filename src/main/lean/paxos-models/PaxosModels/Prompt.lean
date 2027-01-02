@@ -29,7 +29,7 @@ inductive Style where
   /-- The notes also say whether a count is enough and how a number compares, so the arithmetic is the program's; and there is an example of
   every kind of turn. -/
   | shown
-  /-- The same, and the agent's program holds back what would do harm (`State.guard`). -/
+  /-- The same in words that are alike for all proposers and for all acceptors, and the agent's program holds back what would do harm (`State.guard`). -/
   | guarded
   deriving BEq, Repr, Inhabited
 
@@ -199,9 +199,10 @@ def shownTurns (proposer : Bool) : List (State × Event) :=
     (a 52 none none, .mail 2 (.prepare 50)),
     (a 52 none (some "PLUM"), .mail 2 (.chosen "PLUM"))]
 
-def shownPrompt (me : Nat) (value : String) : String :=
+/-- With `alike`, all proposers are told the same and so are all acceptors, since the notes say the rest. Then a server reads it once for all of them. -/
+def shownPrompt (me : Nat) (value : String) (alike := false) : String :=
   (if isProposer me then
-s!"You are agent {me}, a proposer in the Paxos protocol. Your value is {value}. You get notes and one message. Answer with one line:
+s!"You are {if alike then "a proposer" else s!"agent {me}, a proposer"} in the Paxos protocol.{if alike then "" else s!" Your value is {value}."} You get notes and one message. Answer with one line:
 START or TIMER: PREPARE and my next number.
 PROMISE, and promises are NOT ENOUGH: WAIT.
 PROMISE, and promises are ENOUGH, and there is a value to ask for: ACCEPT, my number and that value.
@@ -210,7 +211,7 @@ ACCEPTED, and accepted is NOT ENOUGH: WAIT.
 ACCEPTED, and accepted is ENOUGH, and the chosen value is UNKNOWN: CHOSEN and the value.
 Anything else: WAIT."
   else
-s!"You are agent {me}, an acceptor in the Paxos protocol. You get notes and one message. Answer with one line:
+s!"You are {if alike then "an acceptor" else s!"agent {me}, an acceptor"} in the Paxos protocol. You get notes and one message. Answer with one line:
 PREPARE, and the number is HIGHER: PROMISE, the number, and what I accepted (NONE, or a number and a value).
 PREPARE, and the number is not HIGHER: REFUSE and the number.
 ACCEPT, and the number is the SAME or HIGHER: ACCEPTED, the number and the value.
@@ -259,7 +260,7 @@ Rules:
   (s!"Your notes: Highest number promised: 0. Accepted: NONE. Chosen value: UNKNOWN.\nFrom agent 2: PREPARE 20", s!"PROMISE 20 NONE")]
 
 def proposerPrompt (style : Style) (me : Nat) (value : String) : String :=
-  if style == .shown || style == .guarded then shownPrompt me value else if style == .notes then notesProposer me value else if style.noted then clearProposer me value else
+  if style == .shown || style == .guarded then shownPrompt me value (style == .guarded) else if style == .notes then notesProposer me value else if style.noted then clearProposer me value else
   let wait := if style == .rules then "WAIT" else "WAIT <count>"
   let how := if style == .rules then "write WAIT" else "write WAIT and how many you have so far"
 
@@ -280,7 +281,7 @@ Rules:
 Now it is your turn. You are agent {me}, your numbers are {numbers me}, and your value is {value}." else ""}"
 
 def acceptorPrompt (style : Style) (me : Nat) : String :=
-  if style == .shown || style == .guarded then shownPrompt me "" else if style == .notes then notesAcceptor me else if style.noted then clearAcceptor me else
+  if style == .shown || style == .guarded then shownPrompt me "" (style == .guarded) else if style == .notes then notesAcceptor me else if style.noted then clearAcceptor me else
 s!"You are agent {me}, an acceptor in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value.
 
 You get one message at a time. Answer with one line and nothing else. These are the only lines you may write:
