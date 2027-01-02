@@ -41,6 +41,17 @@ Three things decide whether a model gets there:
 its mistakes, and in 17 of 20 without it. So consensus alone shows no understanding. The share of right answers tells more: as a proposer, `first` is right in 49% of its turns, Qwen3 1.7B in 54%,
 SmolLM2 360M in 93% and Qwen3 4B in 98%.
 
+**Notes or guard?** Consensus in 20 runs each; in brackets, runs in which one value was chosen, if that is more. (Two values were chosen in none of them.)
+
+| Model | `brief`: both | notes, no guard | guard, rules only | guard, example |
+|---|---|---|---|---|
+| SmolLM2 360M | 20 | 20 | 0 | 0 |
+| SmolLM2 1.7B | 20 | 20 | 0 | 0 |
+| Qwen3 1.7B | 20 | 20 | 0 (20) | 0 (15) |
+| Qwen3 4B | 20 | 20 | 2 (5) | 10 (20) |
+
+So the notes bring the progress. The guard brings the certainty: without it SmolLM2 360M sent messages of the wrong role in most of its turns, and nothing but luck kept them harmless.
+
 With `brief` the program does most of the protocol, and what is left to the model is to choose the right message and to copy a number and a value into it. A
 program that only reads the text does that without a mistake (`readAnswer`). So this shows how little can be left to such a model, and not that it understands Paxos.
 
@@ -64,14 +75,18 @@ examples that are right under every rule:
 | Qwen3 4B | 17 · 0 · 1 | 9 · 1 · 0 | 37 · 9 · 1 | 3 · 1 · 0 | 41 · 2 · 7 |
 | Qwen3.5 4B | 21 · 1 · 4 | 10 · 5 · 0 | 38 · 12 · 1 | 4 · 5 · 0 | 29 · 0 · 1 |
 | Qwen3.5 4B, trained on Lean proofs | 20 · 2 · 4 | 17 · 3 · 0 | 42 · 12 · 1 | 5 · 4 · 0 | 25 · 2 · 1 |
+| Goedel-Prover-V2-8B | 0 · 0 · 0 | 0 · 0 · 0 | 0 · 0 · 0 | 0 · 0 · 0 | 0 · 0 · 0 |
 | Qwen3 8B | 22 · 1 · 0 | 12 · 6 · 0 | 22 · 7 · 1 | 7 · 6 · 0 | 36 · 0 · 4 |
 <!-- /changed-table -->
+
+A model that answers every question under one rule in the same way, whatever the count, can still be right both times in up to half of them. So only scores above 24 · 12 · 12 are sure to come from reading.
 
 - **Up to 1.7B parameters, almost never.** These models give the same answer whatever the rule says.
 - **From 4B on, often for the count**, also if the rule is given as Lean code only. The bare definition works better than the one with the protocol's names, where models tend to write the
   function's argument (`.promise 7 …`) in place of its value. Theorem statements alone do not help.
 - **The other two rules are harder.** The lower number wins is followed in up to half of the questions, and the lowest value almost never.
-- **Training on Lean proofs changed nothing** that can be seen here: 138 of 480 for Qwen3.5 4B, 131 before the training.
+- **Training on Lean proofs changed nothing** that can be seen here: 138 of 480 for Qwen3.5 4B, 131 before the training. Goedel-Prover-V2 8B, which was made from Qwen3 8B with much more
+  such training, scores 0: it writes Lean code or a discussion where one line is asked for, also if the rules are in words.
 - **Thinking first** (600 tokens, rules in words, a third of the questions) helps Qwen3 4B: with fair examples 6 of 8, 2 of 4 and 3 of 4. Qwen3 1.7B stays at 0.
 
 ## How small can it be?
@@ -99,7 +114,7 @@ proposer that begins again goes to its next number, because it no longer knows w
 
 The processes (`paxos-models killed 20`) get a real SIGKILL and keep their notes in an [`Ele.Journal`](../ele), which is proved to hold, after a crash in the middle of a write, what it held before or that and the new entry.
 
-With a model inside (`brief`, five runs of each scene): SmolLM2 360M reaches consensus in all ten. HARDREST
+With a model inside (`brief`, five runs of each scene): SmolLM2 360M reaches consensus in all ten. Qwen3 4B as well, and Qwen3 1.7B in nine: in the tenth a value was chosen, and not everybody heard of it.
 
 ## What is proved
 

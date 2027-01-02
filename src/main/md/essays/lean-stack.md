@@ -42,6 +42,7 @@ Each of these is a large piece of its own, most with a paper, and each has a pag
 10. [**lmproof**](../FP/lmproof): a language-model pipeline in core Lean, from tokenizers to training, fine-tuning and evals, checked against PyTorch, with eleven more architectures. Papers: [The Models of lmproof](../FP/lmproof-paper.pdf) and [The Shared Core](../FP/lmproof-core.pdf).
 11. [**lmproof-kv**](../FP/lmproof-kv): a server for small models, with a cache on disk, speculative decoding and a paged engine, each proved to change no token. Paper: [Serving a Small Language Model from Lean](../FP/lmproof-kv-paper.pdf).
 12. [**Lookup**](../FP/lookup): answers from a store of documents with a citation that carries its proof, or says that nothing fits. Paper: [Look It Up, or Say That Nothing Fits](../FP/lookup-paper.pdf).
+13. [**paxos-models**](../FP/paxos-models): twelve small models that are told Paxos and have to agree, behind a guard that is proved to keep them from ever choosing two values. Paper: [Paxos Told to Small Language Models](../FP/paxos-paper.pdf).
 
 All the papers are PDFs and drafts.
 
