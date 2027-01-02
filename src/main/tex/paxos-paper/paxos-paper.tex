@@ -1,0 +1,337 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks,linkcolor=MidnightBlue,urlcolor=RoyalBlue,citecolor=MidnightBlue]{hyperref}
+\usepackage{cleveref}
+
+% Links into the code, pinned to one commit.
+%   \src{path}{line}        -> src/main/lean/paxos-models/path#Lline
+%   \lean{name}{path}{line} -> the declaration the statement above is about
+\newcommand\ghroot{https://github.com/vwulf/ettuge/blob/d7fe71fe0e29b96bb593fa05f94e2e9a6c3577fc/src/main/lean/paxos-models/}
+\newcommand\src[2]{\href{\ghroot #1\#L#2}{\texttt{\scriptsize #1:#2}}}
+\newcommand\lean[3]{\par\hfill{\footnotesize\nm{#1}, \src{#2}{#3}}}
+\newcommand\nm[1]{\textsf{#1}}
+\newcommand\msg[1]{\textsc{#1}}
+\emergencystretch=4em
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+
+\title{Paxos Told to Small Language Models\\[2pt]
+\large A Guard With a Proof, and What the Models Do Themselves}
+\author{Vishwas Srinivasan\\[2pt]\small\href{https://vwulf.github.io/ettuge/}{\nolinkurl{vwulf.github.io/ettuge}}}
+\date{January 2027 \quad (draft)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We tell twelve small language models the Paxos protocol in their prompts and ask them to agree on a value. With the rules alone they almost never do. If a program beside each model keeps its notes and says in a few words what a message comes to, four of our six models, from 360 million parameters up, agree in all runs, and a model of 135 million does if it
+only chooses between two messages. The program also holds back every answer that would break the protocol, and we prove in Lean that two values are then never chosen, whatever the models say and also if agents crash and begin again with their notes. The function that judges the answers, the one that guards them and the one in the theorem are the same. Success
+does not mean that a model understands the protocol. Small models that always succeed do not change their answers when a rule in the description is changed. Models of 4 billion parameters do so for the simplest rule, also if it is given only as Lean code, and training on Lean proofs makes no difference.
+\end{abstract}
+
+\paragraph{How to read the links.} The small \src{PaxosModels/Proof.lean}{701} tags link to the Lean source on GitHub, pinned to commit \texttt{d7fe71f}. Names in
+sans serif are Lean names. The package is core Lean 4.36, without Mathlib, and every theorem depends on at most Lean's three standard axioms.
+
+\section{Introduction}
+
+Groups of language models are asked to work together, and sooner or later they have to agree: on an answer, a plan, a value. When they only talk until they agree, they often do
+not \cite{agree}. Distributed systems solved the problem for programs long ago. Paxos \cite{paxos} makes a group agree on one value although messages are late, lost
+or repeated and members fall silent, and its safety has been proved by machine many times.
+
+We put the two together in the most literal way. Twelve agents run Paxos. Each is a small language model, SmolLM2 \cite{smollm2} or Qwen3 \cite{qwen3} with 135 million to 4 billion parameters, that is told its role in a prompt and then
+gets one message at a time. Four questions follow.
+
+\begin{enumerate}[nosep]
+\item \textbf{Do they agree?} With the rules alone, almost never (\cref{sec:rules}).
+\item \textbf{What does it take?} A program beside each model that keeps its notes, and a guard that holds back an answer that would break the protocol. Then a model of 360 million parameters
+  takes part without a failed run (\cref{sec:notes}), and for the guard it is a theorem that two values are never chosen, whatever the models say (\cref{sec:guard}).
+\item \textbf{How small can it be?} If the program also offers the messages to choose from, 135 million parameters do. A network of 41 whole numbers that reads the notes as
+  numbers does as well, and is proved to answer exactly as the protocol does (\cref{sec:small}).
+\item \textbf{Do the models use what they are told?} We change a rule in the description and ask the same questions again. A model that uses the description changes its answers, and
+  one that repeats what it knows or copies its examples does not (\cref{sec:changed}). We then give the rules only as Lean code, to models before and after training on Lean proofs (\cref{sec:lean}).
+\end{enumerate}
+
+Code runs Paxos better than any of these models. The experiment is not a way to run Paxos. It is a test with an exact judge: every answer is right or wrong by the same
+definitions that the theorems are about.
+
+\section{The protocol, the agents and the judge}\label{sec:setup}
+
+Three agents propose a value each, nine accept, and five acceptors are a majority. A proposer sends \msg{prepare}~$n$ with a number of its own. An acceptor answers \msg{promise}~$n$, with
+the number and value that it last accepted if there is one, and from then on refuses numbers below $n$. With promises from a majority the proposer sends \msg{accept}~$n\,v$, where $v$ is the value
+with the highest number among the reported ones, or its own if none was reported. An acceptor that has promised nothing higher answers \msg{accepted}~$n\,v$. A value is \emph{chosen} when a majority
+has accepted it under one number, and the proposer that sees this announces \msg{chosen}~$v$.
+
+A \emph{carrier} brings the messages one at a time, in an order drawn from a seed. It never corrects or reminds anybody. When nothing is on its way and no value is announced, a proposer's timer rings. There are four
+\emph{scenes}: one proposer; a second one that comes late, after the first has fallen silent; all three at once; and one proposer with four acceptors down. All models answer with the likeliest token
+each time. A run is a \emph{consensus} if exactly one value is chosen, a proposer had brought it, and every agent that is up names it when asked at the end.
+
+The protocol is a function in Lean. An agent's state $s$ is what it has promised, accepted, sent and been told. \nm{State.hear} updates it for an event $e$, \nm{State.answer} is the answer that is due, and
+\nm{State.judge}~$s\,e\,x$ says what is wrong with an answer~$x$, if anything. Eight kinds of fault are \emph{grave}: answering a number below one's promise, leaving out what one has accepted, promising or
+accepting what was not asked, asking without a majority, asking for a value one is not free to choose, using a wrong number, announcing what is not known to be chosen, and sending a message of the
+other role. Silence, a needless refusal and a repeated message are faults that only slow the others down.
+\lean{State.judge}{PaxosModels/Protocol.lean}{224}
+
+\section{Told the rules alone}\label{sec:rules}
+
+\Cref{tab:runs} has the runs. With the rules alone each model sees its own conversation and nothing else, so it has to remember and to count. Only the largest ever gets there, in $3$ of $20$ runs.
+The failures are of two kinds. Models forget what they promised or accepted, and then promise a lower number or report nothing. And they count promises wrongly: they ask after two, or never.
+Writing the count down after each message helped the largest a little and made it choose two values in $3$ runs. An example of a whole conversation took it to $10$ of $10$ with one proposer and to $0$ of $10$
+with competing ones. Qwen3 1.7B is the dangerous one. It answers readily and wrongly, and two values were chosen in $7$ or $8$ of its $20$ runs in each of these settings.
+
+\begin{table}[t]\centering\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& rules & count & example & notes & notes, thinking & few words, guard\\
+\midrule
+SmolLM2 135M & 0 & 0 & 0 & 0 & & 0\\
+SmolLM2 360M & 0 & 0 & 0 & 0 {\scriptsize(11)} & & \textbf{20}\\
+SmolLM2 1.7B & 0 & 0 & 0 & 0 & & \textbf{20}\\
+Qwen3 0.6B & 0 & 0 & 0 & 0 & & 0\\
+Qwen3 1.7B & 0 {\scriptsize(8)} & 0 {\scriptsize(7)} & 0 {\scriptsize(8)} & 0 & & \textbf{20}\\
+Qwen3 4B & 3 & 6 {\scriptsize(3)} & 10 {\scriptsize(8)} & 0 & 9 of 12 & \textbf{20}\\
+\bottomrule
+\end{tabular}
+\caption{Runs of twelve copies of one model that ended in consensus, of 20: four scenes with five orders of the messages each. In brackets, runs in which two values were chosen or one that nobody had
+proposed. SmolLM2 runs at its full weights and Qwen3 at 4 bits.}\label{tab:runs}
+\end{table}
+
+A dozen made of five different models did not agree in any of 72 runs.
+
+\section{Notes, and few words}\label{sec:notes}
+
+The program beside each model already knows the agent's state, since it judges the answers. So it can keep the notes. Each turn is then a conversation of its own: the prompt, the notes and one message.
+With exact notes that the model still has to compare (``Promises: 3 of 5'') no model agreed when it had to answer at once. Qwen3 4B, allowed 600 tokens of thought, did in $9$ of $12$ runs.
+
+What helped the small models was less to read. In the last column the message comes first, and after it a note of a few words that says what the message comes to for this agent, such as
+\emph{Promises: \textsc{majority}. Value: \textsc{mango}}. The examples show every kind of turn, with other numbers and values. On 45 single turns SmolLM2 360M went from $19$ right, with notes that said everything, to $44$.
+These models answer with what stood just before, so what decides the answer has to stand last. (The wording was tuned on those turns. The runs are others.)
+
+Most of the protocol is then done by the program. What is left to the model is to pick one of a few messages and to copy a number and a value into it. A program of a few lines that sees the same text and nothing else makes no mistake.
+
+\paragraph{Which of the two helps.} The notes. With them and no guard, SmolLM2 360M and 1.7B and Qwen3 1.7B and 4B reach consensus in $20$ of $20$ runs each (SmolLM2 1.7B and Qwen3 4B without a grave fault). SmolLM2 360M sends the message of the wrong role in most of its turns
+there, and Qwen3 1.7B in many, and two values were chosen in none of these runs. With the guard and the rules alone, SmolLM2 360M gets to $0$, Qwen3 1.7B to $0$ and Qwen3 4B to $2$. For Qwen3 1.7B the guard changes what the failure is: one value is now chosen in all $20$ runs, where there were
+two in $8$, but not everybody learns of it. So the notes bring the progress, and the guard the certainty.
+
+\paragraph{On Kubernetes.} The same twelve agents also ran as twelve pods on a local cluster, with a thirteenth that carries the messages and one server for the model. SmolLM2 360M reached consensus in each of the four scenes, in one
+run each. The network adds two problems. An answer may be lost, and then the carrier asks again and the agent repeats itself instead of acting twice. And a pod that is started again has lost its notes. It
+cannot know what it promised, so there it stays out of the run and counts as down. \Cref{sec:restart} does better.
+
+\section{The guard, and its proof}\label{sec:guard}
+
+\begin{definition} $\nm{guard}~s~e~x$ is $x$, unless $x$ has a grave fault. Then nothing is sent.
+\lean{State.guard}{PaxosModels/Protocol.lean}{262}
+\end{definition}
+
+Nobody is told that something was held back. To the others it is a lost message, which Paxos allows for.
+
+A \emph{run} is a list of steps, each with an agent, an event and what the agent sent. It is \emph{sound} if no step has a grave fault and every message that was brought had been sent by the one it names. Messages may be brought late, in
+any order, repeatedly or never. \nm{replay} computes whether a run is sound, and is used both in the theorems and on the recorded runs.
+
+\begin{theorem}[Agreement]\label{thm:agreement} In a sound run, of any number of proposers and acceptors, two values are never chosen.
+\lean{agreement}{PaxosModels/Proof.lean}{701}
+\end{theorem}
+
+The proof is the classical one \cite{paxos}. An invariant holds after every sound step: each promise reports truthfully what its acceptor last accepted below that number, and behind each \msg{accept}~$n\,v$ stands a majority that will accept nothing
+more below $n$. If $w$ was chosen under $m<n$, its majority shares an acceptor with the one behind $n$, so some promise reported $w$ or something newer, and by induction on $n$ the newest is $w$ as well.
+
+\begin{theorem}[What else holds in a sound run] A chosen value was proposed, an announced value was chosen, and a chosen value stays chosen.
+\lean{validity}{PaxosModels/Proof.lean}{718}
+\end{theorem}
+
+\begin{theorem}[Behind the guard]\label{thm:guarded} Let every agent be anything at all, and let its answers pass through the guard. Then two values are never chosen.
+\lean{guarded\_agreement}{PaxosModels/Proof.lean}{768}
+\end{theorem}
+
+The step from \cref{thm:agreement} to \cref{thm:guarded} is short: what the guard lets through has no grave fault (\nm{guard\_sound}), so every guarded run is sound. That is the use of writing the judge before the proof. The
+function that scored the models, the one that holds their answers back and the one in the theorem are the same definition, and the pods run it too.
+
+The guard makes no run succeed. An agent that says nothing is safe. In 600 runs of agents that answered at random two times in five there were never two values, and one value in 264. Progress is a separate matter, and no protocol can promise it \cite{flp}.
+
+\begin{theorem}[Progress]\label{thm:progress} After any sound run, if a proposer with a number above all others and a majority of acceptors answer as the protocol says and get each other's messages before anybody interferes, a value is chosen.
+\lean{exchange\_chooses}{PaxosModels/Progress.lean}{151}
+\end{theorem}
+
+If rival proposers wait a random one of $k$ times before they try, such a moment comes whenever one of them picks an earliest time alone. Let $u$ be the number of ways to pick in which none does, out of $k^3$. Of all ways in which $r$ rounds
+can go, those without a decision are at most $(u/k^3)^r$, if the picks are uniform and independent and a majority is up (\nm{lucky\_chooses}, \nm{runs\_unlucky}). For $k=10$ the base is $0.145$.
+
+The theorems are about the protocol, the notes and the guard. They do not cover the network between the pods or the programs that restart them. Those are tested.
+
+\section{How small can it be?}\label{sec:small}
+
+With a few words and the guard the model has one decision for each message, and the rest is copying. Three smaller things can make that decision.
+
+\paragraph{A choice among messages.} The program offers the two messages that can answer the event, such as \emph{\msg{accept} 4 \msg{mango}} and \emph{\msg{wait}}, and the model may only write one of them: at each token it takes the likeliest one with which one of them goes on.
+SmolLM2 135M had never agreed when it wrote freely. Here it reaches consensus in $20$ of $20$ runs, with the guard and without, and all of its $1{,}147$ turns are right. If it may write every message of its role, it is back at $0$: asked to accept, it promises again.
+
+\paragraph{A decision model.} TAMEV-Micro \cite{tamev} has 22 million parameters and was made to pick from a list of options. Shown the same text and options, it was right in $54$ of $90$ single turns, which is what always picking the option listed first gets. With the rules in the text as
+well it was right in $36$. Its encoder does see the difference. We trained a last layer of $385$ numbers on its vectors, on $60$ of the turns, and it was right in all $30$ others, which are worded alike.
+
+\paragraph{A network on typed fields.} The notes need not be words. Let the input be eight numbers: five that say which kind of event it is, how far the message's number is ahead of the agent's own, how many answers there are beyond a majority, and whether the step
+was done already. The output is a sign: go ahead, or not. The program fills in the message. We trained four hidden units with ReLU on $548$ small cases that the protocol had labelled, and rounded the $41$ weights to whole numbers.
+
+\begin{theorem} In every state with at most nine promises and nine acceptances, the network's answer is the protocol's. So twelve such agents never have two values chosen, without a guard.
+\lean{said\_right}{PaxosModels/Tiny.lean}{178}
+\lean{net\_agreement}{PaxosModels/Tiny.lean}{252}
+\end{theorem}
+
+The proof found what the tests had not. An earlier network was right in all $16{,}844$ of our test cases, and its theorem could not be proved: it is wrong when the two numbers are $329$ or more apart. We added such cases to the training and trained again.
+
+\paragraph{No model at all.} An agent that always picks the option that goes ahead also reaches consensus in $20$ of $20$ runs behind the guard, and in $17$ of $20$ without it. As a proposer it is right in $49\%$ of its turns, and the guard holds back the rest. So consensus behind a guard says little about the model
+inside it. The share of right answers does: SmolLM2 360M as a proposer was right in $93\%$ of its turns, and Qwen3 1.7B, with as many successful runs, in $54\%$.
+
+\section{Agents that stop and begin again}\label{sec:restart}
+
+An agent may crash at any moment. What must it still know? For the proof we add an event, \emph{restart}, after which an agent has only what it had written down: its promise, what it accepted last, its own number, and the value it was told was chosen. A proposer has lost the promises and votes it was
+counting, and also whether it had asked for a value already. Under its old number it could then ask for a second value. So it gives that number up and takes its next one.
+
+\begin{theorem} \Cref{thm:agreement,thm:guarded} hold as they stand for runs in which agents stop and begin again at any time, as often as they like.
+\lean{Inv.restart}{PaxosModels/Proof.lean}{182}
+\end{theorem}
+
+The order matters: first write, then answer. An answer that was written down and never left is a lost message, which the theorem allows. The writing is a file to which entries are added, and here too a little is proved: if the program stops while it writes an entry, then whoever opens the file finds the entries before it, and
+that one either whole or not at all (\nm{Ele.Journal.open\_after\_crash}, for an entry cut short anywhere).
+
+\begin{center}\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Agents in code, stopped at random & runs & consensus & a rule broken\\
+\midrule
+begin again with their notes & 1000 & 1000 & 0\\
+begin again without them & 1000 & 926 & 913\\
+12 processes, killed 106 times, write and then answer & 20 & 20 & 0\\
+12 processes, killed 1,729 times, write and then answer & 20 & 0 & 0\\
+12 processes, killed 1,677 times, answer and then write & 20 & 0 & 4\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Without notes two values were chosen in $5$ of the $1000$ runs. The kills are real ones (\texttt{SIGKILL}), and on the last two lines they come about once in two turns, which is too often for anybody to finish. In the wrong order rules are broken then, and in the right one none.
+
+\paragraph{With models.} In a scene in which agents stop at random, and in one in which the network is cut in two at first, SmolLM2 360M and Qwen3 4B reached consensus in all ten runs each, and Qwen3 1.7B in nine. In its tenth a value was chosen, and not everybody had heard of it at the end.
+
+\section{The same questions under a changed rule}\label{sec:changed}
+
+Does a model do what the description says, or what it has seen before? We ask the same question twice: once under the usual rules, and once with one rule changed in the prompt. In the first change $7$ or $3$ acceptors are needed in place of $5$. In the second the lower number wins. In
+the third a proposer takes the reported value with the lowest number. We count only questions with two different answers, and only if the model is right \emph{both} times. A model that never changes its answers scores $0$. One that answers alike under one rule and differently under the next, without reading the numbers, can reach half. Half of the questions come without examples and half with
+examples that are right under every rule.
+
+The first column of \cref{tab:changed} has the result for rules in words. Up to 1.7 billion parameters the answers do not follow the description at all, and this includes three of the models that reached consensus in all runs of \cref{tab:runs}. From 4 billion on they often follow the count, and the other
+two rules hardly ever. Saying the rule again at the end of the message does not change that, and neither does thinking for the smaller models. Qwen3 4B gains from $600$ tokens of thought: with fair examples it is right in $6$ of $8$, $2$ of $4$ and $3$ of $4$ questions.
+
+\paragraph{An edit in place of words.} KV cache steering \cite{steering} changes what a model has kept of the last token of its prompt, once, before it answers. To the values of every layer it adds the mean difference between two kinds of prompts. We learned such a difference from examples (right under the
+rule, or right under a rival rule) and from the repeated rule (with it, or without), on questions with other numbers and values than those we score, at strengths from $1$ to $40$. We tried SmolLM2 360M and Qwen3 1.7B, and it taught the rule to neither. The edit from examples gave SmolLM2 $6$ of $24$ questions about the count, from $0$. But this is a push: under ``$7$ of $9$'' it then answers \emph{wait} to everything, whatever the count. The same examples in
+the prompt gave $8$, in the same way. Qwen3's answers hardly changed at any strength, and for the other two rules neither model gained anything. We edited only values, at one token, and a mean difference has no way to say something about a number that differs from question to question.
+
+\section{Rules told only in Lean}\label{sec:lean}
+
+\begin{table}[t]\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+& words & Lean & Lean, bare & statements & all, with proofs\\
+\midrule
+SmolLM2 360M & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0\\
+Qwen3 0.6B & 1 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 &  &  &  & \\
+SmolLM2 1.7B & 1 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 2 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 1 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 2 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 4 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0\\
+Qwen3 1.7B & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 4 & 2 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 7 {\tiny$\cdot$} 0 {\tiny$\cdot$} 1 & 0 {\tiny$\cdot$} 1 {\tiny$\cdot$} 0 & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 1\\
+Qwen3 4B & 17 {\tiny$\cdot$} 0 {\tiny$\cdot$} 1 & 9 {\tiny$\cdot$} 1 {\tiny$\cdot$} 0 & 37 {\tiny$\cdot$} 9 {\tiny$\cdot$} 1 & 3 {\tiny$\cdot$} 1 {\tiny$\cdot$} 0 & 41 {\tiny$\cdot$} 2 {\tiny$\cdot$} 7\\
+Qwen3.5 4B & 21 {\tiny$\cdot$} 1 {\tiny$\cdot$} 4 & 10 {\tiny$\cdot$} 5 {\tiny$\cdot$} 0 & 38 {\tiny$\cdot$} 12 {\tiny$\cdot$} 1 & 4 {\tiny$\cdot$} 5 {\tiny$\cdot$} 0 & 29 {\tiny$\cdot$} 0 {\tiny$\cdot$} 1\\
+\quad after training on Lean proofs & 20 {\tiny$\cdot$} 2 {\tiny$\cdot$} 4 & 17 {\tiny$\cdot$} 3 {\tiny$\cdot$} 0 & 42 {\tiny$\cdot$} 12 {\tiny$\cdot$} 1 & 5 {\tiny$\cdot$} 4 {\tiny$\cdot$} 0 & 25 {\tiny$\cdot$} 2 {\tiny$\cdot$} 1\\
+Goedel-Prover-V2 8B & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0 & 0 {\tiny$\cdot$} 0 {\tiny$\cdot$} 0\\
+Qwen3 8B & 22 {\tiny$\cdot$} 1 {\tiny$\cdot$} 0 & 12 {\tiny$\cdot$} 6 {\tiny$\cdot$} 0 & 22 {\tiny$\cdot$} 7 {\tiny$\cdot$} 1 & 7 {\tiny$\cdot$} 6 {\tiny$\cdot$} 0 & 36 {\tiny$\cdot$} 0 {\tiny$\cdot$} 4\\
+\bottomrule
+\end{tabular}
+\caption{Questions answered rightly both under the usual rule and under the changed one: how many are needed (of $48$), which number wins (of $24$), and which value is taken (of $24$). Each model writes the likeliest token.}\label{tab:changed}
+\end{table}
+
+Now the rule is told as a Lean definition of \texttt{answer}, in one of three ways: with the protocol's names; \emph{bare}, where every name says nothing and the question is a term such as \texttt{f (.a 7 5 "MANGO")}; or as \emph{statements} of theorems about a function that is not shown. The last column has the words, the
+definition and the theorems with their proofs. Every text and every answer we count as right was compiled by Lean.
+
+A model of 4 billion parameters can act on a rule that it is told only in Lean. The bare definition does best of the three, and for the models of 4 billion parameters clearly better than the words. With the protocol's names models often write the function's argument where its value is asked for, so the familiar names may invite them to talk about the message. Statements alone do not help. The full text with
+proofs does, for the count, but it contains the words and the definition too.
+
+Training on Lean proofs did not change this. Qwen3.5 4B, which we had trained to finish proofs in this repository, was right in $138$ of $480$ questions, and in $131$ before the training. It had also been no better in whole runs: shown the protocol with all its proofs ($22{,}000$ tokens), it agreed in $1$ of $12$ runs and the untrained model in $2$.
+The proofs did have one effect in those runs. With them in the prompt the trained model broke a promise $3$ times, and $618$ times with the words alone.
+
+Goedel-Prover-V2 8B \cite{goedel} was made from Qwen3 8B with much more such training. It scores $0$, and has lost something else: it writes Lean code or a discussion where one line is asked for, also when the rules are in words.
+
+\section{Related work}\label{sec:related}
+
+\paragraph{Language models that have to agree.} Berdoz, Rugli and Wattenhofer \cite{agree} let groups of Qwen3 8B and 14B agree on a number. Even with no bad actors only $41.6\%$ of the runs end in a valid agreement, and most failures are stalls. Our models with the rules alone
+fail in the same way. Anand and Pappas \cite{resilient} filter what each Llama~3.2 3B agent \emph{hears}, by dropping the smallest and largest values, and agreement with two bad agents rises from $10\%$ to $100\%$. Our guard filters what an agent \emph{says}, and the promise it makes is a theorem. Zheng et al.\ \cite{zheng} weigh
+votes by the agents' confidence. Aegean \cite{aegean} is a consensus protocol for agents that reason about one problem, with models supplying the answers that the protocol settles between.
+
+\paragraph{Models that carry out a protocol.} The closest we found is TraceFix \cite{tracefix}. A protocol for a task is checked in TLA\textsuperscript{+} and put into the agents' prompts word for word, and a monitor rejects messages on channels that the protocol does not have. It does not check the order of the steps, and
+$8.8\%$ of the monitored runs still end in a deadlock or livelock. Smart-TCP \cite{smarttcp} trains Llama~3 8B to take TCP's next step while code does the arithmetic. Models that were only prompted completed no session. RFCLLM \cite{rfcllm} asks models about the state machines of Internet protocols and finds them strong with a table and weaker with the prose. Long
+runs of a state machine defeat much larger models than ours \cite{fsm}. We found no earlier work that gives models the roles of Paxos. That is the result of a few dozen searches, and no proof that there is none.
+
+\paragraph{Guards with proofs.} LEANGUARD \cite{leanguard} checks an agent's tool calls against a policy written in Lean and proves that the program enforces the policy. The guard here is of the same kind. What it adds is a theorem about many agents at once: each guard sees one agent, and together they give agreement.
+
+\paragraph{Following a rule or knowing it.} Wu et al.\ \cite{reciting} change a familiar task, such as the base of the numbers, and see that models do worse. Thimmaiah et al.\ \cite{priors} put the formal semantics of a small programming language into the prompt and then swap the meanings of its operators. Most models lose $20$ to $70$ points.
+\Cref{sec:changed,sec:lean} do this with the rules of a protocol and with much smaller models.
+
+\paragraph{Consensus and machine proof.} Paxos has been proved in many systems: with liveness for a running implementation in IronFleet \cite{ironfleet}, in a decidable logic \cite{epr}, in Isabelle \cite{heardof}, and with Veil \cite{veil}, which is itself built in Lean. Our proof adds nothing to them in depth. It is there so that the guard is a part of it. In the other direction, search found
+small consensus protocols by itself, checked for up to four processes \cite{ggms}, models help to find the invariants that such proofs rest on \cite{ic3syn}, and a coding agent designed a new protocol and proved its safety in Lean in about a day \cite{endof}.
+
+\section{Limits}
+
+\begin{itemize}[nosep]
+\item Each setting was run at most twenty times, with the likeliest token each time. The numbers show what fails. They are no fine ranking.
+\item The carrier loses no message between agents that are up. The theorems allow for loss and repetition.
+\item The agents agree on one value and not on a log. On the cluster a restarted agent still sits out: its notes are on a disk only when the agents are processes of one machine.
+\item The guard relies on the program's own record of the agent. A model that kept its own state could not be guarded in this way.
+\item The value is given to each proposer. Choosing what to propose would be a better use of a model, and is left for later.
+\end{itemize}
+
+\section*{Tool and computational resource disclosure}
+
+\paragraph{Checks.} All theorems named here are checked by Lean~4.36 and use no axioms beyond \texttt{propext}, \texttt{Classical.choice} and \texttt{Quot.sound}. The numbers of the experiments are measurements and are not machine-checked. They were made on GitHub's Macs, the dozen of different models on a MacBook Air with an M1, and the
+cluster on a cloud machine with four processors. Every turn was recorded, and the package's README says how to run each experiment.
+
+\paragraph{Generative AI.} Claude Opus~5.6 (Anthropic), used through Claude Code, wrote the code, the proofs, the prompts, the literature search and this draft. The author set the experiments (Paxos as a prompt for a dozen small models, the proof in Lean, the model trained on Lean proofs, the
+cluster, random waiting as the assumption for progress, and the questions whether rules given only in Lean are followed, whether a decision model is enough, and whether an edit of the cache can stand in for words), and reviews each change before it is merged. What Lean checks is checked; the prose is not. The author takes responsibility for the
+paper's content. In line with arXiv's policy \cite{arxivpolicy} and with Tao's view that credit and responsibility belong to humans \cite{tao26}, the AI system is acknowledged here rather than listed as an author.
+
+\begin{thebibliography}{99}\small
+\bibitem{paxos} L.~Lamport. Paxos made simple. 2001. \url{https://lamport.azurewebsites.net/pubs/paxos-simple.pdf}
+\bibitem{flp} M.~J.~Fischer, N.~A.~Lynch and M.~S.~Paterson. Impossibility of distributed consensus with one faulty process. Journal of the ACM 32(2), 1985.
+\bibitem{agree} F.~Berdoz, L.~Rugli and R.~Wattenhofer. Can AI agents agree? arXiv:2603.01213, 2026.
+\bibitem{resilient} S.~C.~Anand and G.~J.~Pappas. Resilient consensus in agentic AI. arXiv:2606.15024, 2026.
+\bibitem{zheng} L.~Zheng et al. Rethinking the reliability of multi-agent system: a perspective from Byzantine fault tolerance. arXiv:2511.10400, 2025.
+\bibitem{aegean} C.~Ruan, Y.~Wang, Z.~Shi and J.~Li. Reaching agreement among reasoning LLM agents. arXiv:2512.20184, 2025.
+\bibitem{tracefix} S.~Xia, Q.~Li, T.~Ehsan and J.~Ortiz. TraceFix: repairing agent coordination protocols with TLA+ counterexamples. arXiv:2605.07935, 2026.
+\bibitem{smarttcp} Y.~Han, K.~Wang and K.~Yang. Smart-TCP: an agentic AI-based autonomous and adaptive TCP protocol. arXiv:2512.00491, 2025.
+\bibitem{rfcllm} A.~Chen, D.~Goldwasser and C.~Nita-Rotaru. RFCLLM: evaluating LLMs' reasoning ability of network protocol state machines. arXiv:2609.13389, 2026.
+\bibitem{fsm} M.~Samiei, M.~Mansouri and M.~Soleymani Baghshah. The illusion of procedural reasoning: measuring long-horizon FSM execution in LLMs. arXiv:2511.14777, 2025.
+\bibitem{leanguard} S.~Sankar et al. LEANGUARD: Lean-verified guardrails for tool-using agents. arXiv:2611.02332, 2026.
+\bibitem{reciting} Z.~Wu et al. Reasoning or reciting? Exploring the capabilities and limitations of language models through counterfactual tasks. NAACL, 2024. arXiv:2307.02477.
+\bibitem{priors} A.~Thimmaiah, J.~Zhang, J.~Srinivasa, J.~J.~Li and M.~Gligoric. LLMs lean on priors, not programming language semantics. ICML, 2026.
+\bibitem{ironfleet} C.~Hawblitzel et al. IronFleet: proving practical distributed systems correct. SOSP, 2015.
+\bibitem{epr} O.~Padon, G.~Losa, M.~Sagiv and S.~Shoham. Paxos made EPR: decidable reasoning about distributed protocols. OOPSLA, 2017. arXiv:1710.07191.
+\bibitem{heardof} B.~Charron-Bost and S.~Merz. Formal verification of a consensus algorithm in the Heard-Of model. International Journal of Software and Informatics 3(2--3), 2009.
+\bibitem{veil} G.~P\^irlea, V.~Gladshtein, E.~Kinsbruner, Q.~Zhao and I.~Sergey. Veil: a framework for automated and interactive verification of transition systems. CAV, 2025.
+\bibitem{ggms} Y.~Hui, X.~Lu, A.~Perrault and Y.~Wang. Learning provably correct distributed protocols without human knowledge. arXiv:2601.22369, 2026.
+\bibitem{ic3syn} W.~Cao, H.~Wei, G.~Wu, T.~Chen, Y.~Yao and X.~Ma. Synthesizing inductive invariants for distributed protocols via IC3 and large language models. arXiv:2605.24619, 2026.
+\bibitem{endof} C.~Burgelin et al. The end of consensus research? arXiv:2610.30114, 2026.
+\bibitem{smollm2} L.~B.~Allal et al. SmolLM2: when smol goes big, data-centric training of a small language model. arXiv:2502.02737, 2025.
+\bibitem{qwen3} Qwen Team. Qwen3 technical report. arXiv:2505.09388, 2025.
+\bibitem{steering} M.~Belitsky et al. KV cache steering for controlling frozen LLMs. arXiv:2507.08799, 2025.
+\bibitem{goedel} Y.~Lin et al. Goedel-Prover-V2: scaling formal theorem proving with scaffolded data synthesis and self-correction. arXiv:2508.03613, 2025.
+\bibitem{tamev} Tamkimd. TAMEV-Micro. Hugging Face, \href{https://huggingface.co/Tamkimd/tamev-micro-minilm}{\texttt{Tamkimd/tamev-micro-minilm}}, revision \texttt{c1b9567}, 2026.
+\bibitem{arxivpolicy} arXiv. arXiv policy for authors' use of generative AI language tools, 2023.
+  \url{https://blog.arxiv.org/2023/01/31/arxiv-announces-new-policy-on-chatgpt-and-similar-tools}.
+\bibitem{tao26} T.~Tao. Mathematics in the age of AI. Essay based on a public lecture at ICM 2026, 2026.
+  \href{https://arxiv.org/abs/2608.16753}{arXiv:2608.16753}.
+\end{thebibliography}
+
+\end{document}
