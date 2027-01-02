@@ -15,7 +15,7 @@ from safetensors.torch import load_file
 from transformers import AutoConfig, AutoModel, AutoTokenizer
 
 WHEN = {"PROMISE": "the number is HIGH ENOUGH", "ACCEPTED": "the number is HIGH ENOUGH", "REFUSE": "the number is TOO LOW", "ACCEPT": "promises are a MAJORITY",
-        "CHOSEN": "a value is CHOSEN", "WAIT": "TOO FEW, or an OLD number, or ACCEPT was sent, or the value is known"}
+        "CHOSEN": "a value is CHOSEN", "PREPARE": "no value is chosen yet", "WAIT": "TOO FEW, or an OLD number, or ACCEPT was sent, or the value is known"}
 
 
 class Laya(nn.Module):

@@ -40,6 +40,8 @@ jobs:
           - { model: Laya-typed-decisions, style: brief }
     defaults:
       run:
+        # With this, a failure before a pipe is a failure.
+        shell: bash
         working-directory: src/main/lean/paxos-models
     steps:
       - uses: actions/checkout@v7

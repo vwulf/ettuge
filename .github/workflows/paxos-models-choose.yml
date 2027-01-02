@@ -26,6 +26,8 @@ jobs:
         model: [Qwen3-8B, Qwen3-4B, Qwen3-1.7B, SmolLM2-1.7B, SmolLM2-360M, SmolLM2-135M]
     defaults:
       run:
+        # With this, a failure before a pipe is a failure.
+        shell: bash
         working-directory: src/main/lean/paxos-models
     steps:
       - uses: actions/checkout@v7
