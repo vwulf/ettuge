@@ -28,13 +28,14 @@ jobs:
   minif2f:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    if: ${{ !endsWith(github.ref_name, '.holes') }}
     strategy:
       fail-fast: false
       matrix:
         # 4.9 is what Pythagoras was trained and scored with, in the Mathlib its authors name: xinhjBrant/mathlib4
         # at 2f65ba7, which is this commit but for its Lake files, and so has no cache of its own. 4.36 is ours.
         lean: ["4.9", "4.36"]
-        shard: ${{ fromJSON(contains(github.ref_name, '/judge-') && '[0,1,2,3,4,5]' || '[0]') }}
+        shard: ${{ fromJSON(contains(github.ref_name, '/judge-') && '[0,1,2,3,4,5,6,7,8,9]' || '[0]') }}
         include:
           - { lean: "4.9", repo: leanprover-community/mathlib4, rev: d1d1e4b72c6e009edd97cabe1d661b021fe8eeae }
           - { lean: "4.36", repo: leanprover-community/mathlib4, rev: fc4f59e577feb1a4956671bc04ac18aaaf8cd842 }
@@ -78,7 +79,7 @@ jobs:
           P=$(cat "$RUNNER_TEMP/lean-prefix"); mkdir -p out; chmod 777 out
           # job-total counts both versions of Lean.
           N=$((${SHARD#*/} / 2)); [ "$N" -ge 1 ] || N=1
-          docker run --rm --network none --user 1000:1000 --memory 15g -v "$P:$P:ro" -v "$PWD/mathlib:$PWD/mathlib:ro" \
+          docker run --rm --network none --user 1000:1000 --memory 13g --memory-swap 13g -v "$P:$P:ro" -v "$PWD/mathlib:$PWD/mathlib:ro" \
             -v "$PWD/src/main/lean/holes:/holes:ro" -v "$PWD/answers:/answers:ro" -v "$PWD/out:/out" \
             -e "PATH=$P/bin:/usr/local/bin:/usr/bin:/bin" -e "LEAN_PATH=$(cat "$RUNNER_TEMP/lean-path")" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
             python:3.12-slim sh -c "python3 /holes/compare/check.py --lean ${{ matrix.lean }} --shard ${SHARD%/*}/$N --out /out/v.jsonl.gz /answers/*.jsonl.gz"
@@ -88,6 +89,7 @@ jobs:
           echo "BEGIN-DATA"; base64 -w 0 out/v.jsonl.gz; echo; echo "END-DATA"
 
   holes:
+    if: ${{ !endsWith(github.ref_name, '.minif2f') }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:

@@ -4,7 +4,8 @@ set -euo pipefail
 mkdir -p answers
 case ${GITHUB_REF_NAME:-} in
   */judge-*)
-    run=${GITHUB_REF_NAME##*/judge-}; dc=$(echo "$DATACENTER" | tr '[:upper:]' '[:lower:]')
+    run=${GITHUB_REF_NAME##*/judge-}; run=${run%%.*};  # judge-RUN, or judge-RUN.minif2f and judge-RUN.holes for one set
+    dc=$(echo "$DATACENTER" | tr '[:upper:]' '[:lower:]')
     aws s3 cp --only-show-errors --recursive --endpoint-url "https://s3api-$dc.runpod.io" --region "$DATACENTER" \
       --exclude "*" --include "$1-*.jsonl.gz" "s3://$VOLUME/holes-train/$run/outbox/" answers/
     # The holes were put to plain Qwen and to our trained models in the training runs.

@@ -12,6 +12,7 @@ import argparse, json, os, pathlib, queue, re, selectors, signal, subprocess, te
 from forms import HERE, MiniF2F
 from plan import read, write
 
+MEMORY_KB = 3_500_000  # for each Lean, its copy of Mathlib not counted
 STANDARD = {"propext", "Classical.choice", "Quot.sound"}
 # `∑ x in s` became `∑ x ∈ s`. Both are read by Lean 4.9's Mathlib, and only the second by 4.36's.
 SUMS = re.compile(r"([∑∏][^,∑∏\n]*?) in ")
@@ -29,9 +30,16 @@ class Lean:
 
     def line(self, seconds):
         # One line for one question, so nothing is left in Python's buffer between calls.
+        end = time.time() + seconds
         with selectors.DefaultSelector() as s:
             s.register(self.p.stdout, selectors.EVENT_READ)
-            return self.p.stdout.readline().strip() if s.select(seconds) else None
+            while time.time() < end:
+                if s.select(0.5):
+                    return self.p.stdout.readline().strip()
+                # Some answers take all the memory there is, and the machine with it.
+                own = re.search(r"RssAnon:\s*(\d+) kB", pathlib.Path(f"/proc/{self.p.pid}/status").read_text())
+                if own and int(own[1]) > MEMORY_KB:
+                    return "memory"
 
     def stop(self):
         if self.p:
@@ -46,6 +54,9 @@ class Lean:
             dead = got == ""
             self.stop()
             return {"why": "crash" if dead else "time"}
+        if got == "memory":
+            self.stop()
+            return {"why": "memory"}
         r = json.loads(got)
         used = set(re.findall(r"[\w.]+", r["axioms"].split("axioms:")[1])) if "axioms:" in r["axioms"] else set()
         if r["errors"] or not r["axioms"].startswith(f"'{name}' "):
@@ -61,7 +72,7 @@ def main():
     a.add_argument("--out", required=True)
     a.add_argument("--shard", default="0/1")
     a.add_argument("--seconds", type=int, default=120)
-    a.add_argument("--procs", type=int, default=4)
+    a.add_argument("--procs", type=int, default=3)
     a = a.parse_args()
     s = MiniF2F(HERE.parent / "data" / "minif2f.jsonl.gz")
     i, n = map(int, a.shard.split("/"))
@@ -89,6 +100,8 @@ def main():
             path = pathlib.Path(tmp) / f"{w}.lean"
             path.write_text(key[1])
             got = lean.check(path, key[0], a.seconds)
+            if got["why"] == "crash":  # Perhaps for what another one did.
+                got = lean.check(path, key[0], a.seconds)
             for v in whose[key]:
                 v.update(got)
     ts = [threading.Thread(target=work, args=(w,)) for w in range(a.procs)]
