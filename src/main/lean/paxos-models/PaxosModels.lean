@@ -8,3 +8,4 @@ import PaxosModels.Outside
 import PaxosModels.Lines
 import PaxosModels.Reader
 import PaxosModels.Changed
+import PaxosModels.Tiny

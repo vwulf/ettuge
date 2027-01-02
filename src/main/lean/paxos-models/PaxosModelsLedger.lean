@@ -1,5 +1,6 @@
 import PaxosModels.Proof
 import PaxosModels.Progress
+import PaxosModels.Tiny
 import Ledger
 
 /-! The claims of this package in the stack's ledger, checked as it builds: [`../ledger`](../ledger). -/
@@ -18,6 +19,8 @@ claim "Agents that talk nonsense two times in five, behind the guard, never have
     exe "paxos-models/paxos-models"
 claim "The notes and the message that a model is shown are enough to answer as the code does" tested
     exe "paxos-models/paxos-models"
+claim "Twelve trained networks of 41 numbers each reach consensus in every scene, in 100 orders of the messages each" tested
+    exe "paxos-models/paxos-models"
 claim "Twelve pods on a cluster reach consensus with a model that follows the text, also when an acceptor's pod is taken away" tested
     step "paxos-models-check.yml" "Twelve pods on a cluster, one of them taken away in the middle"
 claim "In a run without a grave fault two values are never chosen, for any numbers of proposers and acceptors and any loss or delay of messages" proved
@@ -27,6 +30,9 @@ claim "A value that is announced was chosen" proved PaxosModels.news_true
 claim "A value that was chosen stays chosen" proved PaxosModels.stays
 claim "What the code answers is never a fault, whatever its state" proved PaxosModels.code_sound
 claim "Behind a guard that holds back grave faults, two values are never chosen, whatever the agents say" proved PaxosModels.guarded_agreement
+claim "A trained network of 41 whole numbers answers as the protocol does, in every state with at most nine promises and nine acceptances" proved
+    PaxosModels.Tiny.said_right
+claim "Twelve such networks never choose two values, and nothing is held back" proved PaxosModels.Tiny.net_agreement
 claim "A proposer whose exchange with a majority is not interrupted gets a value chosen, after any run without a grave fault" proved
     PaxosModels.exchange_chooses
 claim "With random waiting, a run that chooses nothing had no round in which one proposer was first by itself" proved

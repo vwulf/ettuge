@@ -37,15 +37,15 @@ def Event.read (text : String) : Event :=
 #guard [Event.start, .timer, .mail 12 (.promise 4 (some (1, "MANGO"))), .mail 3 (.chosen "FIG")].all fun e => .read e.text == e
 
 /-- An agent that follows the protocol, and sees only the lines that a model would see. `slip` is what becomes of an answer before it is sent;
-the agent knows what it did send. -/
-def Agent.code (me : Nat) (value : String) (slip : String → IO String := pure) : IO Agent := do
+the agent knows what it did send. With `how`, something else decides in place of the protocol. -/
+def Agent.code (me : Nat) (value : String) (slip : String → IO String := pure) (how : State → Event → Said := State.answer) : IO Agent := do
   let s ← IO.mkRef ({ me, value } : State)
   return {
     name := "code"
     hear := fun line => do
       let e := Event.read line
       s.modify (·.hear e)
-      let x ← slip ((← s.get).answer e).text
+      let x ← slip (how (← s.get) e).text
       s.modify (·.sent (parse x))
       return x
     ask := fun _ => return (← s.get).knows.getD "UNKNOWN" }

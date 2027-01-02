@@ -8,7 +8,8 @@ import PaxosModels
                                                             they take turns: the first is agent 1, and so on. `code` in place of
                                                             NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example, notes, think, plain, shown, guarded or brief;
                                                            also brief-unguarded, rules-guarded, example-guarded, brief-role, brief-event and brief-event-unguarded.
-                                                           In place of NAME=DIR, `first` always picks the first message on offer in the last three.
+                                                           In place of NAME=DIR, `first` always picks the first message on offer in the last three,
+                                                           and `tiny` is the network of 41 numbers, which is told nothing.
                                                             SCENES: a comma-separated
                                                             list of one, late, three, down. SEEDS: how many orders of the messages.
                                                             NAME=run:COMMAND is a model in another program, as scripts/talker.py.
@@ -19,6 +20,7 @@ import PaxosModels
                                                            or in Lean; --telling leaves out questions that no changed rule answers differently
     paxos-models changed-lean                              the texts in Lean of that, with what is due as checks
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
+    paxos-models tiny UNITS SEEDS STEPS SCALE FAR           train such a network, until one is right in every trial
     paxos-models lean proofs|claims                         the protocol in Lean, to put before the prompt: with its proofs, or only what
                                                             they prove
     paxos-models prompts STYLE                              what the models are told
@@ -40,8 +42,10 @@ inductive Mind where
   | outside (O : Outside)
   /-- Always picks the first of the messages on offer, which is the one that goes ahead. What it gets done is not the work of a model. -/
   | first
+  /-- The network of 41 numbers in `PaxosModels/Tiny.lean`. -/
+  | tiny
 
-def Mind.name : Mind → String | .code => "code" | .brain B => B.name | .outside O => O.name | .first => "first"
+def Mind.name : Mind → String | .code => "code" | .brain B => B.name | .outside O => O.name | .first => "first" | .tiny => "tiny"
 
 /-- Who the twelve are. A model that is named twice is in memory once. -/
 def casts (args : List String) : IO (Array Mind) := do
@@ -49,6 +53,7 @@ def casts (args : List String) : IO (Array Mind) := do
   for a in args do
     if a == "code" then out := out.push .code; continue
     if a == "first" then out := out.push .first; continue
+    if a == "tiny" then out := out.push .tiny; continue
     let name :: where_ := a.splitOn "=" | throw (.userError s!"not NAME=DIR: {a}")
     let where_ := "=".intercalate where_
     if where_ == "" then throw (.userError s!"not NAME=DIR: {a}")
@@ -61,6 +66,7 @@ def agents (style : Style) (minds : Array Mind) : IO (Array Agent) :=
   (Array.range (proposers + acceptors)).mapM fun i => do
     match minds[i % minds.size]? with
     | none | some .code => Agent.code (i + 1) (value (i + 1))
+    | some .tiny => return { ← Agent.code (i + 1) (value (i + 1)) (how := Tiny.said Tiny.small) with name := "tiny" }
     | some .first => return { name := "first", hear := fun _ => return "", ask := fun l => return if (l.splitOn "UNKNOWN").length > 1 then "UNKNOWN" else ((l.splitOn ": ").getLastD "").replace "." "", pick := some fun _ xs => return xs.headD "" }
     | some (.brain B) => B.agent (promptFor style (i + 1)) style.noted (style == .think)
     | some (.outside O) => O.agent (i + 1) (promptFor style (i + 1))
@@ -209,7 +215,7 @@ def changed (out : String) (each : Nat) (args : List String) : IO UInt32 := do
   let examples := Changed.Examples.all.filter fun x => ((pick "--examples").getD ["none", "fair", "near", "usual"]).contains x.word
   let file ← IO.FS.Handle.mk out .write
   for B in ← casts models do
-    match B with | .code | .first => IO.eprintln "only models"; return 2 | _ => pure ()
+    match B with | .code | .first | .tiny => IO.eprintln "only models"; return 2 | _ => pure ()
     IO.println s!"{B.name}{if think then ", thinking" else ""}: right under the usual rule, under the changed rule, and under both, where the answers differ"
     for form in forms do for x in examples do for f in Changed.Family.all do
       if (x != .none || form != .words) && (f == .compare || f == .read) then continue
@@ -333,6 +339,16 @@ def readable : IO Bool := do
   IO.println s!"a program that sees only the notes and the message answers as the code does in {turns} turns"
   return ok
 
+/-- Twelve of the small networks in the place of models, with no guard. -/
+def tinyAgrees : IO Bool := do
+  let mut ok := true
+  for scene in Scene.all do
+    for seed in [0:100] do
+      let r ← run (← agents .rules (.replicate 12 .tiny)) scene seed
+      ok := ok && r.verdict.consensus && r.verdict.right == r.verdict.turns
+  IO.println s!"twelve networks of 41 numbers each reach consensus in {if ok then "all" else "NOT ALL"} of 400 runs, every turn right"
+  return ok
+
 /-- One agent that breaks a rule is found out. -/
 def found : IO Bool := do
   let mut ok := true
@@ -388,6 +404,13 @@ def main : List String → IO UInt32
   | "changed" :: out :: each :: args => do
     let some each := each.toNat? | IO.eprintln "changed OUT EACH … NAME=DIR …"; return 2
     changed out each args
+  | ["tiny", hidden, seeds, steps, scale, far] => do
+    for seed in [1:seeds.toNat! + 1] do
+      let r := Tiny.train hidden.toNat! seed steps.toNat! far.toNat! scale.toNat!.toFloat
+      IO.println s!"{hidden} units, seed {seed}: {r.wrong} of {Tiny.trials.length} cases wrong"
+      (← IO.getStdout).flush
+      if r.wrong == 0 then IO.println (repr r.net); return 0
+    return 1
   | "judge" :: files => do files.forM judge; return 0
   | ["lean", what] => do
     let some text := lean? what | IO.eprintln "proofs or claims"; return 2
@@ -398,7 +421,7 @@ def main : List String → IO UInt32
     IO.println s!"{promptFor style 1}\n\n---\n\n{promptFor style 4}"
     return 0
   | [] => do
-    let ok := (← codeAgrees) && (← harmless) && (← found) && (← nonsense) && (← readable) && (← duels)
+    let ok := (← codeAgrees) && (← harmless) && (← found) && (← nonsense) && (← readable) && (← tinyAgrees) && (← duels)
     IO.println (if ok then "all checks pass" else "FAIL")
     return if ok then 0 else 1
   | _ => do IO.eprintln "see the head of Main.lean for how to use this"; return 2
