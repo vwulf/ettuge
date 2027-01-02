@@ -130,6 +130,21 @@ The processes (`paxos-models killed 20`) get a real SIGKILL and keep their notes
 
 With a model inside (`brief`, five runs of each scene): SmolLM2 360M reaches consensus in all ten. Qwen3 4B as well, and Qwen3 1.7B in nine: in the tenth a value was chosen, and not everybody heard of it.
 
+## A list of values
+
+One value is rarely enough: programs that keep copies of something agree on a list of steps. With `list` in place of `run` the twelve agree on three values, one for each place of a list (Multi-Paxos; `PaxosModels/Log.lean`, `PaxosModels/LogRun.lean`).
+The places share the first half of the protocol. One `PREPARE` asks for a promise in all places, a `PROMISE` reports what was accepted in each, and then a proposer needs only an `ACCEPT` for one place after the other. When a value is settled, the
+proposer's program tells it `NEXT`.
+
+| Agents in code, 100 orders each | one | late | three | down | restarts | split |
+|---|---|---|---|---|---|---|
+| turns for a list of three | 109 | 131 | 162 | 65 | 171 | 192 |
+| turns for three runs for one value | 144 | 213 | 294 | 84 | 326 | 289 |
+
+All of them end with the same full list. Agents that talk nonsense two times in five never have two values for one place behind the guard (300 runs, and a full list in 158). Without the guard it happened in 60 of 300.
+
+@@RESULTS@@
+
 ## What is proved
 
 For any numbers of proposers and acceptors (`PaxosModels/Proof.lean`, `PaxosModels/Progress.lean`; the axioms are Lean's usual three):
@@ -142,6 +157,9 @@ For any numbers of proposers and acceptors (`PaxosModels/Proof.lean`, `PaxosMode
 | `guard_sound`, `guarded_agreement` | behind the guard, agents that say anything at all never have two values chosen |
 | `Inv.restart` | all of this also holds if agents stop and begin again with what they had written down |
 | `said_right`, `net_agreement` | the network of 41 numbers answers as the protocol does, so it needs no guard |
+| `Log.replay_on` | what a run on a list does at one place is a run for one value, so everything above holds for each place |
+| `Log.agreement`, `Log.guarded_agreement`, `Log.same_list` | two values are never chosen for one place, with the guard whatever the agents say; and two agents that know a place know the same |
+| `Log.code_passes` | what the code for a list answers is never a fault, in any run |
 | `exchange_chooses` | a proposer that is not interrupted by others while it talks to a majority gets a value chosen |
 | `lucky_chooses`, `runs_unlucky`, `unlucky_lt`, `surely` | with a random wait, the share of picks in which no round is free of interruption is the share for one round to the power *n*, and falls below every bound |
 
@@ -195,6 +213,7 @@ The model server keeps the keys and values of the last two long prompts, so that
 .lake/build/bin/paxos-models                                               # the checks that need no model
 scripts/fetch.sh Qwen3-4B                                                  # into .lake/models
 .lake/build/bin/paxos-models run out.jsonl brief one,late,three,down 5 Qwen3-4B=.lake/models/Qwen3-4B
+.lake/build/bin/paxos-models list out.jsonl brief three 5 Qwen3-4B=.lake/models/Qwen3-4B   # a list of three values
 .lake/build/bin/paxos-models judge out.jsonl
 
 (cd ../ele && lake build ele-cluster) && (cd ../lmproof-cluster && lake build)   # and on a cluster: kind create cluster --name ele
@@ -208,4 +227,4 @@ The scenes: `one` proposer; a second one that comes `late`, after the first has 
 
 - Each setting was run once to twenty times, with the likeliest token each time. The numbers show what fails, and are no fine ranking.
 - The carrier loses no messages between agents that are up, but it reorders them. The theorems allow for loss and repetition too.
-- One value is agreed on, and not a log of them.
+- A list has three places, fixed beforehand. Progress is proved for one value and only tested for a list.

@@ -51,6 +51,7 @@ claim "With one round of promises for the whole list, two values are never chose
 claim "A value that is chosen for a place is one that a proposer wanted there" proved PaxosModels.Log.validity
 claim "Two agents that know the value of a place know the same" proved PaxosModels.Log.same_list
 claim "Behind guards, two values are never chosen for one place of a list, whatever the agents say" proved PaxosModels.Log.guarded_agreement
+claim "What the code for a list answers is never a fault, in any run" proved PaxosModels.Log.code_passes
 claim "Twelve agents that follow the protocol for a list agree on all three values in every scene, in 100 orders of the messages each" tested
     exe "paxos-models/paxos-models"
 claim "The networks of a real cluster deliver in time often enough for a round to be finished" open "an assumption about the network, and not about Paxos"

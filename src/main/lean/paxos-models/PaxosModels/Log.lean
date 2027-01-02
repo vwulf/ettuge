@@ -384,4 +384,200 @@ theorem guarded_same_list {r : List Step × World} (h : Guarded values r) {k : N
     (hi : (r.2 i k).knows = some v) (hj : (r.2 j k).knows = some w) : v = w :=
   same_list h.replay hk hi hj
 
+/-! ## The code keeps to all of this by itself -/
+
+omit [Size] [Length] in
+theorem find_places {f : Nat → Option (Nat × String)} {k : Nat} : ∀ {l : List Nat}, k ∈ l →
+    ((l.filterMap fun k => (f k).map fun (m, v) => (k, m, v)).find? (·.1 == k)).map (·.2) = f k
+  | a :: l, h => by
+    by_cases ha : a = k
+    · subst ha
+      cases hf : f a with
+      | some r => simp [hf]
+      | none =>
+        simp only [List.filterMap_cons, hf, Option.map_none]
+        rw [Option.map_eq_none_iff, List.find?_eq_none]
+        intro x hx
+        simp only [List.mem_filterMap, Option.map_eq_some_iff] at hx
+        obtain ⟨b, -, r, hr, rfl⟩ := hx
+        intro hb
+        simp only [beq_iff_eq] at hb
+        subst hb
+        simp [hf] at hr
+    · have hk : k ∈ l := by simpa [Ne.symm ha] using h
+      have ih := find_places (f := f) hk
+      have hb : (a == k) = false := by simpa using ha
+      cases hf : f a with
+      | none => simpa only [List.filterMap_cons, hf, Option.map_none] using ih
+      | some r => simpa only [List.filterMap_cons, hf, Option.map_some, List.find?_cons, hb] using ih
+
+omit [Size] in
+theorem entry_had (s : State) {k : Nat} (hk : k ∈ everyPlace) : entry s.had k = (s k).had := find_places hk
+
+omit [Size] [Length] in
+theorem le_foldl (f : Nat → Nat) : ∀ (l : List Nat) (b : Nat), b ≤ l.foldl (fun b k => max b (f k)) b ∧ ∀ k ∈ l, f k ≤ l.foldl (fun b k => max b (f k)) b
+  | [], b => by simp
+  | a :: l, b => by
+    have ⟨h1, h2⟩ := le_foldl f l (max b (f a))
+    refine ⟨by simp only [List.foldl_cons]; omega, fun k hk => ?_⟩
+    simp only [List.foldl_cons]
+    rcases List.mem_cons.mp hk with rfl | hk
+    · omega
+    · exact h2 k hk
+
+omit [Size] in
+theorem promised_le (s : State) {k : Nat} (hk : k ∈ everyPlace) : (s k).promised ≤ s.promised :=
+  (le_foldl (fun k => (s k).promised) everyPlace 0).2 k hk
+
+/-- What is the same at each place: who the agent is, and its number. -/
+def State.Even (s : State) (i : Nat) : Prop := ∀ k, (s k).me = i ∧ (s k).ballot = (s 1).ballot
+
+omit [Length] in
+theorem Even.hear {s : State} {i : Nat} (h : s.Even i) (e : Event) : (s.hear e).Even i := by
+  have one : ∀ k, ((s k).hear (e.on k)).me = (s k).me ∧ ((s k).hear (e.on k)).ballot = if e = .restart then (if (s k).ballot == 0 then 0 else (s k).ballot + proposers) else (s k).ballot := by
+    intro k
+    cases e with
+    | mail j m =>
+      cases m <;> simp only [Event.on, Msg.on] <;> (repeat' split) <;> (try simp_all) <;>
+        simp only [PaxosModels.State.hear] <;> (repeat' split) <;> simp_all
+    | _ => simp [Event.on, PaxosModels.State.hear, PaxosModels.State.disk, Disk.state]
+  intro k
+  simp only [State.hear, one, h k, true_and]
+
+omit [Size] [Length] in
+theorem Even.sent {s : State} {i : Nat} (h : s.Even i) (x : Said) : (s.sent x).Even i := by
+  have one : ∀ k, ((s k).sent (x.on k)).me = (s k).me ∧ ((s k).sent (x.on k)).ballot = match x with | .msg (.prepare n) => n | _ => (s k).ballot := by
+    intro k
+    cases x with
+    | msg m =>
+      cases m <;> simp only [Said.on, Msg.on] <;> (repeat' split) <;> (try simp_all) <;>
+        simp only [PaxosModels.State.sent] <;> (repeat' split) <;> simp_all
+    | _ => simp [Said.on, PaxosModels.State.sent]
+  intro k
+  simp only [State.sent, one, h k, true_and]
+
+theorem Even.replay {values : Nat → Nat → String} : ∀ {H : List Step} {W : World}, Log.replay values H = some W → ∀ i, (W i).Even i
+  | [], W, h => by simp [Log.replay] at h; subst h; intro i k; simp [World.init]
+  | t :: H, W, h => by
+    simp only [Log.replay, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨W₀, h0, h⟩ := h
+    split at h
+    case isFalse => cases h
+    cases h
+    intro i
+    simp only [World.step]
+    split
+    · rename_i hi; subst hi; exact Even.sent (Even.hear (Even.replay h0 _) _) _
+    · exact Even.replay h0 i
+
+/-- What the code answers is no fault, if the places agree about who the agent is and what its number is. -/
+theorem code_sound {s : State} {i : Nat} (hs : s.Even i) (hb : ∀ k ∈ everyPlace, isProposer (s k).me = true → (s k).ballot = 0 ∨ owner (s k).ballot = (s k).me) (e : Event) :
+    s.judge e (s.answer e) = none := by
+  have all : ∀ k ∈ everyPlace, (((s k).judge (e.on k) ((s.answer e).on k)).filter Fault.grave) = none := by
+    intro k hk
+    have hme : (s 1).me = (s k).me := by rw [(hs 1).1, (hs k).1]
+    have hba : (s 1).ballot = (s k).ballot := (hs k).2.symm
+    have hnext : (s 1).next = (s k).next := by simp [PaxosModels.State.next, hme, hba]
+    by_cases hp : isProposer (s k).me = true
+    · have hn := owner_next hp (hb k hk hp)
+      have prep : ∀ e', ((s k).judge e' (.msg (.prepare (s k).next))).filter Fault.grave = none := by
+        intro e'
+        simp only [PaxosModels.State.judge, hp, ite_true, hn.1]
+        repeat' split
+        all_goals first | rfl | (exfalso; simp_all; omega) | skip
+      have wait : ∀ e', ((s k).judge e' .wait).filter Fault.grave = none := by
+        intro e'; simp only [PaxosModels.State.judge]; split <;> rfl
+      have ask : ∀ e', ((s k).judge e' (s.ask.on k)).filter Fault.grave = none := by
+        intro e'
+        unfold State.ask
+        split
+        · rename_i j hj
+          split
+          · rename_i hc
+            simp only [Said.on, Msg.on]
+            by_cases hjk : j = k
+            · subst hjk
+              simp only [beq_self_eq_true, ite_true, PaxosModels.State.judge, hp]
+              simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, Option.isNone_iff_eq_none] at hc
+              have : ¬ (s j).promises.length < majority := by omega
+              simp only [hc.1.2, this]
+              repeat' split
+              all_goals simp_all [Fault.grave]
+            · simp only [beq_iff_eq, hjk, ite_false]; exact wait _
+          · exact wait _
+        · exact wait _
+      simp only [State.answer, hme, hp, ite_true, hnext]
+      split
+      · split
+        · exact wait _
+        · exact prep _
+      · split
+        · exact wait _
+        · exact prep _
+      · exact ask _
+      · split
+        · exact ask _
+        · exact wait _
+      · rename_i j n l v
+        split
+        · rename_i hc
+          simp only [Said.on, Msg.on, Event.on]
+          by_cases hjk : l = k
+          · subst hjk
+            simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
+            simp [PaxosModels.State.judge, PaxosModels.State.answer, hp, hc]
+          · simp only [beq_iff_eq, hjk, ite_false]; exact wait _
+        · exact wait _
+      · exact wait _
+    · have hp' : isProposer (s k).me = false := by simpa using hp
+      have wait : ∀ e', ((s k).judge e' .wait).filter Fault.grave = none := by
+        intro e'; simp only [PaxosModels.State.judge]; split <;> rfl
+      have refuse : ∀ e' n, ((s k).judge e' (.msg (.refuse n))).filter Fault.grave = none := by
+        intro e' n; simp only [PaxosModels.State.judge, hp']; repeat' split
+        all_goals first | rfl | simp_all
+      have hle := promised_le s hk
+      simp only [State.answer, hme, hp', Bool.false_eq_true, ite_false]
+      split
+      · rename_i j n
+        split
+        · have : n > (s k).promised := by omega
+          simp [Said.on, Msg.on, Event.on, PaxosModels.State.judge, PaxosModels.State.answer, hp', this, entry_had s hk]
+        · exact refuse _ _
+      · rename_i j n l v
+        split
+        · have : n ≥ (s k).promised := by omega
+          by_cases hjk : l = k
+          · simp [Said.on, Msg.on, Event.on, PaxosModels.State.judge, PaxosModels.State.answer, hp', this, hjk]
+          · simp only [Said.on, Msg.on, beq_iff_eq, hjk, ite_false]; exact wait _
+        · exact refuse _ _
+      · exact wait _
+  have none' : (everyPlace.findSome? fun k => ((s k).judge (e.on k) ((s.answer e).on k)).filter Fault.grave) = none := by
+    rw [List.findSome?_eq_none_iff]; exact all
+  have low : (match s.answer e with
+      | .msg (.promise n _) => if n < s.promised then some Fault.brokePromise else none
+      | .msg (.accepted n _ _) => if n < s.promised then some Fault.brokePromise else none
+      | _ => none) = none := by
+    unfold State.answer State.ask
+    repeat' split
+    all_goals first | rfl | (simp_all; done) | grind
+  simp only [State.judge, none', beq_self_eq_true, ite_true]
+  simp only [ite_eq_right_iff]
+  exact fun _ => low
+/-- **The protocol for a list never breaks its own rules**: in any run, what the code answers is no fault at any place. -/
+theorem code_passes {values : Nat → Nat → String} {H : List Step} {W : World} (h : Log.replay values H = some W) (i : Nat) (e : Event) : ((W i).hear e).judge e (((W i).hear e).answer e) = none := by
+  have hs := Even.hear (Even.replay h i) e
+  refine code_sound hs (fun k hk hp => ?_) e
+  have inv := replay_inv (replay_on hk h)
+  have hm : (((W i).hear e) k).me = i := (hs k).1
+  rw [hm] at hp ⊢
+  cases e with
+  | mail j m =>
+    have same : (((W i).hear (.mail j m)) k).ballot = (W i k).ballot := by
+      simp only [State.hear, Event.on]
+      split <;> simp only [PaxosModels.State.hear] <;> (repeat' split) <;> first | rfl | contradiction
+    rw [same]; exact inv.ballot i hp
+  | restart => simpa [PaxosModels.World.set, State.hear, Event.on] using (inv.hear i .restart (by rintro j m ⟨⟩)).ballot i hp
+  | start => simpa [PaxosModels.World.set, State.hear, Event.on] using (inv.hear i .start (by rintro j m ⟨⟩)).ballot i hp
+  | _ => simpa [PaxosModels.World.set, State.hear, Event.on] using (inv.hear i .timer (by rintro j m ⟨⟩)).ballot i hp
+
 end PaxosModels.Log
