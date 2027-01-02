@@ -201,7 +201,10 @@ Twelve agents, each a small model that was told the Paxos protocol in words, hav
 | Jan 1 | Does an example of a whole conversation help? | Only Qwen3 4B, and only with one proposer: 10 of 10. With competing proposers it was 0 of 10, with two values in 8. |
 | Jan 1 | Do different models agree with each other? | No. Five models side by side on a MacBook Air: 0 of 72 runs. |
 | Jan 1 | Is a model that was trained on Lean proofs better, if it is also shown Paxos in Lean with its proofs? | No. The 22,000 tokens fit in the prompt. Qwen3.5 4B agreed in 0 to 2 of 12 runs, trained or not. But with the Lean code in the prompt it broke its promises far less often: 3 times instead of 618. |
-NEWROWS
+| Jan 2 | Can it be made impossible to choose two values, whatever a model says? | Yes, and it is proved. The agent's own program keeps its notes and holds back an answer that breaks a promise. That says nothing about getting to a decision. |
+| Jan 2 | What does a very small model need to get there? | Little to decide, and few words. If the program counts and compares, and a note of a few words after each message says what it comes to, SmolLM2 360M, Qwen3 1.7B and Qwen3 4B agree in 20 of 20 runs each PENDING17R. SmolLM2 135M and Qwen3 0.6B never do. Most of the protocol is then done by the program. |
+| Jan 2 | Does thinking before the answer help, if the model only gets its notes and has to compare by itself? | Qwen3 4B, yes: 9 of 12 runs, against 0 of 20 at once. It takes about 20 seconds an answer. |
+| Jan 2 | Does it work with every agent in a pod of its own on Kubernetes? | Yes. Twelve pods that share one SmolLM2 360M agree in all four scenes, one run each. That a stopped acceptor does no harm was checked with a stand-in for the model. |
 
 ## 12. What did not work {#negative}
 

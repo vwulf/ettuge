@@ -10,7 +10,16 @@ mistake is what the theorems need not to happen.
 Consensus means: one value is chosen, a proposer had brought it, and everybody who is up names it at the end. Twelve copies of one model, in four scenes with
 five orders of the messages each, so 20 runs a field (Jan 1 and 2, 2027, on GitHub's Macs). Two values chosen, in brackets, is what Paxos must never allow:
 
-TABLE
+| Model | rules | count | example | notes | with thought | brief |
+|---|---|---|---|---|---|---|
+| SmolLM2 135M | 0 | 0 | 0 | 0 | - | 0 |
+| SmolLM2 360M | 0 | 0 | 0 | 0 (11) | - | **20** |
+| SmolLM2 1.7B | 0 | 0 | 0 | 0 | - | PENDING17 |
+| Qwen3 0.6B | 0 | 0 | 0 | 0 | - | 0 |
+| Qwen3 1.7B | 0 (8) | 0 (7) | 0 (8) | 0 | - | **20** |
+| Qwen3 4B | 3 | 6 (3) | 10 (8) | 0 | 9 of 12 | **20** |
+
+(SmolLM2 360M's 11 with notes include values that nobody had proposed.)
 
 "Notes", "with thought" and "brief" are ways of telling it, explained below. Other runs:
 
