@@ -4,6 +4,7 @@
   score.py VERDICTS ...      of check.py (miniF2F) or `holes judge` on unpack.py's answers, and its .none file
 """
 import collections, sys
+from forms import HERE  # noqa: F401, it makes `plan` known
 from plan import read
 
 got = collections.defaultdict(lambda: collections.defaultdict(dict))

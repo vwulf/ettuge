@@ -31,11 +31,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 4.9 is what Pythagoras was trained and scored with, in the Mathlib its authors name. 4.36 is ours.
+        # 4.9 is what Pythagoras was trained and scored with, in the Mathlib its authors name: xinhjBrant/mathlib4
+        # at 2f65ba7, which is this commit but for its Lake files, and so has no cache of its own. 4.36 is ours.
         lean: ["4.9", "4.36"]
         shard: ${{ fromJSON(contains(github.ref_name, '/judge-') && '[0,1,2,3,4,5]' || '[0]') }}
         include:
-          - { lean: "4.9", repo: xinhjBrant/mathlib4, rev: 2f65ba7f1a9144b20c8e7358513548e317d26de1 }
+          - { lean: "4.9", repo: leanprover-community/mathlib4, rev: d1d1e4b72c6e009edd97cabe1d661b021fe8eeae }
           - { lean: "4.36", repo: leanprover-community/mathlib4, rev: fc4f59e577feb1a4956671bc04ac18aaaf8cd842 }
     steps:
       - uses: actions/checkout@v7
