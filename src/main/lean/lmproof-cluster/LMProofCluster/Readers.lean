@@ -30,7 +30,7 @@ def answer (d question : String) : Pending (ReaderRow d) (Except AiError (Outcom
     match ← find d 5 q with
     | .ok found => return found
     | .error e => Abort.fail (AiError.tool "search" e.message)
-  let cfg := { OpenAI.localServer "smollm2" with retries := 4, timeoutMs := some 60000 }
+  let cfg := { OpenAI.localServer "smollm2" with retries := 4, timeoutMs := some 300000 }
   let x : Pending rest (Outcome rule question) :=
     Lookup.answer rule search question { maxTokens := some 32 } |> LLM.via OpenAI.provider cfg (fun _ => pure ()) |> Service.via "model"
   Abort.run AiError x

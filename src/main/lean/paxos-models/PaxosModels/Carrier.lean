@@ -12,25 +12,25 @@ is being answered. When nothing is on its way and no value was announced, a prop
 
 namespace PaxosModels
 
-/-- Somebody who reads a line and answers with a line. -/
-structure Agent where
+/-- Somebody who reads a line and answers with a line, by `m`: in this program, or over the network. -/
+structure Agent (m : Type → Type := IO) where
   name : String
-  hear : String → IO String
+  hear : String → m String
   /-- Answer a question without remembering it. -/
-  ask : String → IO String
+  ask : String → m String
 
 /-- The event that a line tells of. -/
 def Event.read (text : String) : Event :=
-  -- Notes come first, on a line of their own.
-  let line := (text.splitOn "\n").getLastD ""
-  match line with
-  | "START" => .start
-  | "TIMER" => .timer
-  | _ => match line.splitOn ": " with
-    | [who, text] => match (who.drop 11).toNat?, parse text with
-      | some i, .msg m => .mail i m
-      | _, _ => .timer
-    | _ => .timer
+  -- There may be notes, on lines of their own.
+  let read := fun (line : String) => match line with
+    | "START" => some .start
+    | "TIMER" => some .timer
+    | _ => match line.splitOn ": " with
+      | [who, text] => match (who.drop 11).toNat?, parse text with
+        | some i, .msg m => if who.startsWith "From agent " then some (.mail i m) else none
+        | _, _ => none
+      | _ => none
+  ((text.splitOn "\n").findSome? read).getD .timer
 
 #guard [Event.start, .timer, .mail 12 (.promise 4 (some (1, "MANGO"))), .mail 3 (.chosen "FIG")].all fun e => .read e.text == e
 
@@ -94,14 +94,18 @@ def Run.steps (r : Run) : List Step := (r.turns.toList.map fun t => { agent := t
 
 def value (i : Nat) : String := if i == 0 then "" else values.getD (i - 1) ""
 
+/-- What agent `me` is told. -/
+def promptFor (style : Style) (me : Nat) : String :=
+  if isProposer me then proposerPrompt style me (value me) else acceptorPrompt style me
+
 /-- Turns after which a run is stopped. The code never needs as many. -/
 def most : Nat := 400
 /-- How often timers ring in a run. -/
 def timers : Nat := 6
 
-/-- Everyone is an agent of `agents`, in order. -/
-def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO Unit := fun _ => pure ())
-    (notes : Option (State → Event → String) := none) (guard := false) : IO Run := do
+/-- Everyone is an agent of `agents`, in order. Somebody who is not there ends the run. -/
+def run {m : Type → Type} [Monad m] (agents : Array (Agent m)) (scene : Scene) (seed : Nat) (seen : Turn → m Unit := fun _ => pure ())
+    (style : Style := .rules) : m Run := do
   let count := proposers + acceptors
   let mut gen := mkStdGen (seed * 7919 + 17)
   let mut states : Array State := (Array.range count).map fun i => World.init value (i + 1)
@@ -128,12 +132,12 @@ def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO 
     let (i, e) := way[k]!
     way := way.eraseIdx! k
     if down.contains i then continue
-    let some A := agents[i - 1]? | throw (.userError s!"there is no agent {i}")
+    let some A := agents[i - 1]? | break
     let s := states[i - 1]!.hear e
-    let line := match notes with | some f => f s e ++ "\n" ++ e.text | none => e.text
+    let line := match style.tells with | some f => f s e | none => e.text
     let raw ← A.hear line
     let wanted := parse raw
-    let said := if guard then s.guard e wanted else wanted
+    let said := if style.guards then s.guard e wanted else wanted
     let turn := { agent := i, name := A.name, event := e, raw, said, due := s.answer e, fault := s.judge e said,
                   held := if said == wanted then none else s.judge e wanted : Turn }
     states := states.set! (i - 1) (s.sent said)
@@ -152,7 +156,7 @@ def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO 
   for (A, i) in agents.zipIdx 1 do
     -- "" is for those that are down.
     if down.contains i then answers := answers.push ""; continue
-    let a ← A.ask (match notes with | some f => f states[i - 1]! .timer ++ "\n" ++ question | none => question)
+    let a ← A.ask (style.asks states[i - 1]!)
     answers := answers.push (if a == "" then "?" else a)
   return { scene, seed, turns, answers, cut := !way.isEmpty }
 

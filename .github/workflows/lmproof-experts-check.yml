@@ -3,7 +3,7 @@ name: lmproof-experts — a mixture of experts read from the SSD
 # Builds src/main/lean/lmproof-experts (its proofs run as it compiles) and runs
 # lmproof-experts-check on small random models: the C against its definitions, the model
 # against lmproof's, many memories against each other, and damaged files. A second job does the
-# same on a Mac's GPU. OLMoE (13.8 GB) is compared with PyTorch by hand: see the README. Core Lean and
+# same on a Mac's GPU. OLMoE (13.8 GB) and Qwen3.6 35B (20.4 GB) are compared with PyTorch by hand: see the README. Core Lean and
 # a little C.
 
 on:

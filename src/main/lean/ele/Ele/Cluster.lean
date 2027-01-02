@@ -112,7 +112,7 @@ structure Reached where
   name    : String
   address : String
   port    : Nat
-  deriving Repr, BEq, ToJson, FromJson
+  deriving Repr, BEq, Inhabited, ToJson, FromJson
 
 def Reached.way (r : Reached) : Gate.Way := { address := r.address, port := r.port }
 
@@ -124,7 +124,7 @@ structure Answered where
   port    : Nat
   /-- The port in the pod. -/
   inner   : Nat
-  deriving Repr, BEq, ToJson, FromJson
+  deriving Repr, BEq, Inhabited, ToJson, FromJson
 
 /-- Each gets a port of its own in the pod. -/
 def answered (l : List Served) : List Answered :=
@@ -151,6 +151,10 @@ structure App where
   serving. A program that ends right after its start then does not push out
   the revision before it. -/
   steady   : Nat := 5
+  /-- How much memory a copy may use. With more it is killed, and another takes its place. -/
+  memoryMb : Nat := 2048
+  /-- And how many processors' time. -/
+  cpus     : Nat := 2
   deriving Repr, BEq, Inhabited, ToJson, FromJson
 
 /-- The FNV-1a hash, which is easy to keep the same for good. -/
@@ -163,13 +167,22 @@ def hex (n : UInt64) : String := String.ofList ((List.range 16).reverse.map fun 
 part of it, so a change of that starts nothing anew. -/
 def App.rev (a : App) : String :=
   hex (fnv (Json.arr (#[.str a.image, toJson a.args, .bool a.net] ++ (if a.data.isEmpty then #[] else #[toJson a.data]) ++
-    if a.reach.isEmpty then #[] else #[.str "reach", toJson a.reach] ++
+    (if a.reach.isEmpty then #[] else #[.str "reach", toJson a.reach]) ++
     (if a.secrets.isEmpty then #[] else #[.str "secrets", toJson a.secrets]) ++
-    if a.serves.isEmpty then #[] else #[.str "serves", toJson a.serves])).compress)
+    (if a.serves.isEmpty then #[] else #[.str "serves", toJson a.serves]) ++
+    if (a.memoryMb, a.cpus) == (2048, 2) then #[] else #[.str "size", toJson a.memoryMb, toJson a.cpus])).compress)
+
+/-- The same app with other limits. -/
+def App.sized (a : App) (memoryMb cpus : Nat) : App := { a with memoryMb, cpus }
 
 def App.want (a : App) : Want := { rev := a.rev, replicas := a.replicas, surge := a.surge }
 
 #guard fnv "a" == 0xaf63dc4c8601ec8c
+deriving instance Inhabited for Shared, Held
+-- Each part of an app counts, also if the others are not there.
+#guard let a : App := { name := "a", image := "i" }
+  ([a, { a with data := [default] }, { a with reach := [default] }, { a with secrets := [default] }, { a with serves := [default] }, a.sized 4096 2, a.sized 2048 4].map
+    App.rev).eraseDups.length == 7
 
 /-! ## The pod of an app -/
 
@@ -187,6 +200,7 @@ structure Container where
   /-- Rights beyond an ordinary user's. -/
   rights   : List String := []
   memoryMb : Nat := 2048
+  cpus     : Nat := 2
   /-- The datasets it is shown. There is no way to say that one can be written to. -/
   data     : List Shared := []
   /-- The secrets it is given. -/
@@ -246,7 +260,7 @@ structure Spec where
 def App.spec (a : App) : Spec where
   first := if a.net then [] else if a.reach.isEmpty && a.serves.isEmpty then [cut] else
     [gate (a.reach.map Reached.way) (a.serves.map (·.inner))]
-  main := { name := "main", image := a.image, args := a.args, data := a.data, secrets := a.secrets, ports := a.serves.map (·.inner)
+  main := { name := "main", image := a.image, args := a.args, data := a.data, secrets := a.secrets, memoryMb := a.memoryMb, cpus := a.cpus, ports := a.serves.map (·.inner)
             env := (insideVar, "1") :: ((if a.data.isEmpty then [] else [(foldersVar, foldersJson a.data)]) ++
               (if a.reach.isEmpty then [] else [(Service.envVar, servicesJson a.reach)]) ++
               if a.serves.isEmpty then [] else [(Serve.envVar, servesJson a.serves)]) }
@@ -264,6 +278,10 @@ theorem App.gated (a : App) (h : a.net = false) (h' : a.reach ≠ [] ∨ a.serve
 
 /-- **The program is an ordinary user with no rights**, so it cannot undo that. -/
 theorem App.no_rights (a : App) : a.spec.main.rights = [] ∧ a.spec.main.user = 65534 := ⟨rfl, rfl⟩
+
+/-- Its limits change nothing of what it may touch. -/
+theorem App.sized_same (a : App) (memoryMb cpus : Nat) : (a.sized memoryMb cpus).spec.first = a.spec.first ∧
+    (a.sized memoryMb cpus).spec.main = { a.spec.main with memoryMb, cpus } := ⟨rfl, rfl⟩
 
 /-- Nor does it get to say what comes first. -/
 theorem App.first_eq (a : App) (args : List String) : ({ a with args } : App).spec.first = a.spec.first := rfl
@@ -339,19 +357,16 @@ def Mount.json (m : Mount) : Json := Json.mkObj <|
    ("readOnly", .bool true), ("recursiveReadOnly", .str "Enabled")]
   ++ if m.folder.isEmpty then [] else [("subPath", .str m.folder)]
 
-/-- How many processors' time a container may use. -/
-def cpus : Nat := 2
-
 /-- Libraries of linear algebra start a thread for every processor of the machine, not for those that they may use, and then
 wait for each other. This tells them. -/
-def threads : String × String := ("OMP_NUM_THREADS", toString cpus)
+def threads (cpus : Nat) : String × String := ("OMP_NUM_THREADS", toString cpus)
 
 def Container.json (c : Container) : Json := Json.mkObj <|
   [("name", .str c.name), ("image", .str c.image),
    -- The images are put there beforehand. The cluster fetches none.
    ("imagePullPolicy", .str "Never"),
    ("args", toJson c.args),
-   ("env", .arr ((threads :: c.env).map fun (k, v) => Json.mkObj [("name", .str k), ("value", .str v)]).toArray),
+   ("env", .arr ((threads c.cpus :: c.env).map fun (k, v) => Json.mkObj [("name", .str k), ("value", .str v)]).toArray),
    ("securityContext", Json.mkObj [
      ("runAsUser", toJson c.user), ("runAsGroup", toJson c.user), ("runAsNonRoot", .bool (c.user != 0)),
      ("privileged", .bool false),
@@ -361,7 +376,7 @@ def Container.json (c : Container) : Json := Json.mkObj <|
      ("seccompProfile", Json.mkObj [("type", .str "RuntimeDefault")])]),
    ("resources", Json.mkObj [
      ("requests", Json.mkObj [("cpu", .str "10m"), ("memory", .str "16Mi")]),
-     ("limits", Json.mkObj [("cpu", toJson (toString cpus)), ("memory", .str s!"{c.memoryMb}Mi")])]),
+     ("limits", Json.mkObj [("cpu", toJson (toString c.cpus)), ("memory", .str s!"{c.memoryMb}Mi")])]),
    ("volumeMounts", .arr (Json.mkObj [("name", .str "tmp"), ("mountPath", .str "/tmp")] :: (c.mounts.map Mount.json ++
      if c.secrets.isEmpty then [] else [Json.mkObj [("name", .str secretsVolume), ("mountPath", .str Secret.root), ("readOnly", .bool true)]])).toArray)]
   ++ (if c.command.isEmpty then [] else [("command", toJson c.command)])

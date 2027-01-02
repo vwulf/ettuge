@@ -19,6 +19,7 @@
   - [5.4 The one for Galois representations](#s5-4)
   - [5.5 Is the shift by log p really Frobenius?](#s5-5)
 - [6. OpenAI's arithmetic tensor curve](#s6)
+  - [6.1 Number fields as covers, and what happens at ramified primes](#s6-1)
 - [7. What this says about number](#s7)
 - [8. What is checked and what is not](#s8)
 - [Tool and computational resource disclosure](#tool-and-computational-resource-disclosure)
@@ -172,6 +173,40 @@ The [guide](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e68
 
 The papers do not cite `constantterm/gln`, and we did not compare the two constructions.
 
+### 6.1 Number fields as covers, and what happens at ramified primes {#s6-1}
+
+[Paper I](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e688ca75185/preprints/The-arithmetic-tensor-curve-December-30-2026/I/paper.tex#L412) describes how the spaces for different number fields fit together. The space C_F is a cover of C_ℚ, and the arithmetic of F shows up as the shape of that cover.
+
+- **Sheets are embeddings.** The number of sheets is the degree of F over ℚ, one for each way of embedding F in the algebraic numbers.
+- **Frobenius shuffles the sheets.** Going once round the loop at p takes time log p. It permutes the sheets, once sheets that inertia exchanges are grouped together.
+- **Places are cycles.** A place v above p is one cycle of this shuffle. It closes up after f_v laps, where f_v is the residue degree, so its loop has length f_v·log p = log q_v.
+
+The simplest example is F = ℚ(i), with two sheets (our example, not the paper's):
+
+| Prime | In ℚ(i) | Loops above p | Sheets in each loop's group |
+|---|---|---|---|
+| 5 | Splits into two places | Two, each of length log 5 | 1 |
+| 3 | Stays prime, f = 2 | One, of length 2·log 3 | 1 |
+| 2 | Ramifies, e = 2 and f = 1 | One, of length log 2 | 2 |
+
+The last row is the catch. At 2 there is one loop of length log 2, the same length as the loop at 2 for ℚ itself. Loop length gives f but says nothing about e, so **loop length alone cannot see ramification**.
+
+The paper's answer is to keep track of the symmetries that fix a position. In its words, "To recover its ramification we must retain the symmetries that fix a position." This is why C_F is a stack, a space whose points carry their own symmetry groups:
+
+```text
+C_ℚ = [K \ Y]        C_F = [K_F \ Y]
+
+Y     the positions
+K     a compact group of symmetries that maps onto the Galois group of ℚ
+K_F   the part of K that lies over the Galois group of F
+```
+
+The symmetries that fix a position at p and take no time map onto inertia. Passing from C_ℚ to C_F shrinks that group, and the index is exactly the ramification index e (Paper I, Theorem 1.2). So nothing is lost: f is in the length of the loop, and e is in the symmetry of its points.
+
+With the symmetries kept, the cover has no branching, "even at a ramified prime". An orbifold works in a similar way. The map z ↦ z² branches at 0, but it becomes an honest two-sheeted cover once 0 remembers its symmetry of order 2. That comparison is ours.
+
+**How near is this to a shtuka?** On X, Chojecki wrote that the arithmetic tensor curve "looks like the closest we have to the absolute shtuka". We would put it a little differently: it is closer to the space that a shtuka over ℤ would live on. A shtuka would also need a bundle on that space, or on its powers, that matches its own Frobenius shift except at a few legs. We found no such definition in the papers.
+
 [↑ Contents](#contents)
 
 ## 7. What this says about number {#s7}
@@ -197,7 +232,7 @@ This is our reading, put together from the sources above. None of them states it
 - **Our reading of the library was partial.** We read the definitions and top-level statements at commit `9924a35`, still the latest on Jan 1. We compiled nothing, and we did not read the proofs that the intersection numbers in [§5.3](#s5-3) exist.
 - **Scholze's notes are preliminary.** We read the version dated Dec 29, 2026, which stops at Lecture VIII for the Christmas break. We read the introduction, the program and Lectures VI to VIII directly, and the rest partly through summaries.
 
-- **OpenAI's series is new and we read little of it.** We read parts of the guide, the passages in Papers I, VII, VII.A and XV.B that mention shtukas, and the [Lean scope note](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e688ca75185/lean/docs/389.md), which lists Papers I–VIII and XI–XIII but not VII.A. We checked no proof and ran no Lean.
+- **OpenAI's series is new and we read little of it.** We read parts of the guide, parts of the introduction to Paper I, the passages in Papers I, VII, VII.A and XV.B that mention shtukas, and the [Lean scope note](https://github.com/openai/math/blob/a2bbc6fd79ca59f967fa6599169d1e688ca75185/lean/docs/389.md), which lists Papers I–VIII and XI–XIII but not VII.A. We checked no proof and ran no Lean.
 
 What would change this page: later lectures in Scholze's course, a paper or expert account of the library's definitions, or a proof that connects any of these to Scholze's space.
 
@@ -217,6 +252,7 @@ Claude Opus 5.6 (Anthropic), used through Claude Code, was used extensively to r
 - Georgios Pappas and Michael Rapoport, [p-adic shtukas and the theory of global and local Shimura varieties](https://arxiv.org/abs/2106.08270).
 - Vincent Lafforgue, [Shtukas for reductive groups and Langlands correspondence for function fields](https://arxiv.org/abs/1803.03791).
 - Christopher Deninger, [arXiv:math/0204110](https://arxiv.org/abs/math/0204110), on flows and the primes.
+- Przemysław Chojecki, post on X about the arithmetic tensor curve, Jan 1, 2027.
 - Przemysław Chojecki, [arithmetic shtukas](https://www.ulam.ai/archive/arithmetic_shtukas.pdf), Sept 26, 2026.
 - ULAM.AI, [shtukas over Spec ℤ](https://www.ulam.ai/archive/shtukas-over-spec-z.pdf), Dec 15, 2026.
 - [constantterm/gln](https://github.com/constantterm/gln/tree/9924a353b78b2920c20fdf585ae0e302d6206451), anonymous Lean 4 library, December 2026, read at commit `9924a35`.

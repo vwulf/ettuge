@@ -142,7 +142,4 @@ def Brain.agent (B : Brain) (prompt : String) (fresh := false) (think := false) 
       return a
     ask }
 
-def promptFor (style : Style) (me : Nat) : String :=
-  if isProposer me then proposerPrompt style me (value me) else acceptorPrompt style me
-
 end PaxosModels
