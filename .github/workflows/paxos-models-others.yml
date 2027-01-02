@@ -32,8 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ${{ fromJSON(inputs.models || '["LFM2.5-230M", "LFM2.5-350M", "LFM2.5-1.2B", "Laya"]') }}
-        style: ${{ fromJSON(inputs.styles || '["brief", "brief-event"]') }}
+        model: ${{ fromJSON(inputs.models || '["LFM2.5-230M", "LFM2.5-350M", "LFM2.5-1.2B", "Laya-typed-decisions"]') }}
+        style: ${{ fromJSON(inputs.styles || '["list-brief-event"]') }}
         scene: [one, late, three, down]
         exclude:
           - { model: Laya, style: brief }
