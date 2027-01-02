@@ -1,0 +1,66 @@
+name: paxos-models — models that choose
+
+# Models of src/main/lean/paxos-models that only choose between messages, with the rules kept as keys and values, on GitHub's Macs: how often they are right, what
+# keeping the rules saves, and whether they follow a changed rule.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["paxos/choose-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  choose:
+    name: ${{ matrix.model }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [Qwen3-8B, Qwen3-4B, Qwen3-1.7B, SmolLM2-1.7B, SmolLM2-360M, SmolLM2-135M]
+    defaults:
+      run:
+        working-directory: src/main/lean/paxos-models
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/paxos-models
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Fetch MLX and build
+        run: |
+          ../mlxproof/scripts/build-shim.sh
+          lake build
+
+      - name: Fetch the model
+        run: |
+          if [ "${{ matrix.model }}" = Qwen3-8B ]; then
+            python3 -m venv /tmp/v && /tmp/v/bin/pip install -q huggingface_hub
+            /tmp/v/bin/hf download mlx-community/Qwen3-8B-4bit --revision 545dc4251c05440727734bcd94334791f6ab0192 --local-dir .lake/models/Qwen3-8B
+          else
+            scripts/fetch.sh ${{ matrix.model }}
+          fi
+
+      - name: Choose
+        run: |
+          mkdir -p runs
+          .lake/build/bin/paxos-models choose runs/${{ matrix.model }}-choose.jsonl 9 ${{ matrix.model }}=.lake/models/${{ matrix.model }} | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The log can be read where artifacts cannot.
+      - name: Every turn, packed
+        if: always()
+        run: tar -cz runs | base64 | sed 's/^/TURNS /'

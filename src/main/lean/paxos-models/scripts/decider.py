@@ -3,6 +3,7 @@
 and the options once, and gives each option a probability.
 
   decider.py DIR [--form bare|rules|when]                 for `paxos-models run OUT brief-event … Laya=run:…`, a line of JSON in and one out
+  decider.py DIR --changed FILE                           the turns of `paxos-models changed-turns`, under the usual rule and under a changed one
   decider.py DIR --turns FILE [--last N]                  the turns of `paxos-models turns`, told in each way, with the options in both orders; and then with a last layer of our own
 
 DIR is a checkpoint as on Hugging Face, convaiinnovations/laya for one. `bare`: the message and the note, and a plain question. `rules`: the question is the rules of the role. `when`: each option comes with when it is
@@ -88,15 +89,39 @@ def turns(M, path, last):
             print(f"  a last layer of {x.shape[1] + 1} numbers, trained on {int((~test).sum())} of the turns: {int(ok[~test].sum())} of those right, and {int(ok[test].sum())} of {int(test.sum())} others")
 
 
+def changed(M, path):
+    """The same question under the usual rule and under a changed one. Right both times takes more than one answer for all."""
+    qs = [json.loads(l) for l in open(path)]
+    for form in ["rules", "when"]:
+        for turned in [False, True]:
+            rows = {}
+            for q in qs:
+                got = []
+                for rule in ["usual", "changed"]:
+                    o, when = q["options"], q[rule]["when"]
+                    if turned:
+                        o, when = o[::-1], when[::-1]
+                    said = [f"{x}: {w}" for x, w in zip(o, when)] if form == "when" else o
+                    s, _ = M(q["asked"], q[rule]["rules"] if form == "rules" else "What does the agent answer?", said)
+                    got.append(o[int(s.argmax())] == q[rule]["due"])
+                rows.setdefault(q["kind"], []).append(got)
+            print(f"{form}{', options the other way round' if turned else ''}:", flush=True)
+            for k, v in rows.items():
+                print(f"    {k}: {sum(a for a, _ in v)}, {sum(b for _, b in v)}, {sum(a and b for a, b in v)} of {len(v)}", flush=True)
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("dir", type=pathlib.Path)
     a.add_argument("--form", default="when", choices=["bare", "rules", "when"])
     a.add_argument("--turns")
+    a.add_argument("--changed")
     a.add_argument("--last", type=int, default=0)
     a = a.parse_args()
     M = Laya(a.dir)
     print(f"{sum(p.numel() for p in M.parameters()) / 1e6:.0f} million numbers, reads {M.cfg['max_len']} tokens", file=sys.stderr)
+    if a.changed:
+        return changed(M, a.changed)
     if a.turns:
         return turns(M, a.turns, a.last)
     rules = {}

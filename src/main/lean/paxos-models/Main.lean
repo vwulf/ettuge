@@ -27,6 +27,8 @@ import LMProof.Tamev
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
     paxos-models killed RUNS                               twelve processes that are killed at random, with their notes on the drive
     paxos-models tamev DIR EACH OUT                        a decision model on single turns; DIR as from ../lmproof/scripts/fetch-tamev.sh
+    paxos-models choose OUT EACH NAME=DIR …                 models that choose: single turns with the rules kept and read anew, and changed rules
+    paxos-models changed-turns OUT EACH                     the questions about changed rules, for scripts/decider.py
     paxos-models turns OUT EACH                             single turns with a choice, EACH of every kind, for scripts/decider.py
     paxos-models tiny UNITS SEEDS STEPS SCALE FAR           train such a network, until one is right in every trial
     paxos-models lean proofs|claims                         the protocol in Lean, to put before the prompt: with its proofs, or only what
@@ -362,6 +364,65 @@ def changed (out : String) (each : Nat) (args : List String) : IO UInt32 := do
         (← IO.getStdout).flush
   return 0
 
+/-- Models that choose. First single turns of Paxos, with the rules read once and kept, and a few with the rules read anew for each. Then the changed rules, told in words or as bare
+Lean: how often a model chose right under the usual rule, under the changed one, and both times. To choose always alike is never right both times. -/
+def choose (out : String) (each : Nat) (args : List String) : IO UInt32 := do
+  limitCache 268435456
+  let file ← IO.FS.Handle.mk out .write
+  for M in ← casts args do
+    let make : String → IO Agent ← match M with
+      | .brain B => pure fun prompt => B.agent prompt true
+      | .outside O => pure fun prompt => O.agent 1 prompt (fresh := true)
+      | _ => throw (.userError "only models")
+    let pick := fun (A : Agent) (line : String) (options : List String) => do
+      let some pick := A.pick | throw (.userError "cannot choose")
+      pick line options
+    let qs := (← questions each).filter fun (_, s, e) => (s.options e false).length > 1
+    let ms := fun (t : Nat) (n : Nat) => s!"{t / max 1 n} ms"
+    -- The first use of a model takes longer.
+    discard <| pick (← make "You are an agent.") "START" ["WAIT", "PREPARE 1"]
+    let mut (right, kept, reading, anew, n) := (0, 0, 0, 0, 0)
+    for role in [true, false] do
+      let mine := qs.filter fun (_, s, _) => isProposer s.me == role
+      let some (_, s, _) := mine[0]? | continue
+      let prompt := briefPrompt s.me
+      let t ← IO.monoMsNow
+      let A ← make prompt
+      reading := reading + ((← IO.monoMsNow) - t)
+      for (k, s, e) in mine do
+        let options := (s.options e false).map (·.text)
+        let t ← IO.monoMsNow
+        let a ← pick A (s.brief e) options
+        kept := kept + ((← IO.monoMsNow) - t)
+        if a == (s.answer e).text then right := right + 1
+        file.putStrLn (Lean.Json.mkObj [("name", M.name), ("kind", k), ("asked", s.brief e), ("raw", a), ("due", (s.answer e).text)]).compress
+      for (_, s, e) in mine.toList.take 6 do
+        let t ← IO.monoMsNow
+        discard <| pick (← make prompt) (s.brief e) ((s.options e false).map (·.text))
+        anew := anew + ((← IO.monoMsNow) - t)
+        n := n + 1
+    IO.println s!"{M.name}: {right} of {qs.size} turns right; {ms kept qs.size} a turn with the rules kept, {ms reading 2} to read them once, {ms anew n} a turn if they are read each time"
+    (← IO.getStdout).flush
+    for form in [Changed.Form.words, .bare] do for x in [Changed.Examples.none, .fair] do for f in [Changed.Family.need, .order, .pick] do
+      let U ← make (f.prompt Changed.usual x form)
+      for b in f.changed do
+        let C ← make (f.prompt b x form)
+        let asks := f.telling b each
+        let mut (usual, new, both) := (0, 0, 0)
+        for a in asks do
+          let u ← pick U (f.says Changed.usual x a form) a.options
+          let c ← pick C (f.says b x a form) a.options
+          let (u', c') := (u == a.due Changed.usual, c == a.due b)
+          if u' then usual := usual + 1
+          if c' then new := new + 1
+          if u' && c' then both := both + 1
+          file.putStrLn (Lean.Json.mkObj [("name", M.name), ("form", form.name), ("examples", x.name), ("family", f.name), ("rule", b.name), ("asked", a.text), ("usual", u), ("changed", c),
+            ("dueUsual", a.due Changed.usual), ("due", a.due b)]).compress
+        file.flush
+        IO.println s!"  {form.name}, {x.name}, {f.name}, {b.name}: {usual}, {new}, {both} of {asks.length}"
+        (← IO.getStdout).flush
+  return 0
+
 /-- How strong an edit may be: times the mean difference. -/
 def strengths : List Nat := [1, 3, 6, 10, 20, 40]
 
@@ -691,6 +752,15 @@ def main : List String → IO UInt32
     let qs := (← questions each).filter fun (_, s, e) => (s.options e false).length > 1
     IO.FS.writeFile out (String.join (qs.toList.map fun (k, s, e) => (Lean.Json.mkObj [("kind", k), ("asked", s.brief e), ("options", Lean.toJson ((s.options e false).map (·.text))),
       ("due", (s.answer e).text), ("rules", ((briefPrompt s.me).splitOn "<|im_end|>").headD "")]).compress ++ "\n"))
+    return 0
+  | "choose" :: out :: each :: args => do
+    let some each := each.toNat? | IO.eprintln "choose OUT EACH NAME=DIR …"; return 2
+    choose out each args
+  | ["changed-turns", out, each] => do
+    let some each := each.toNat? | IO.eprintln "changed-turns OUT EACH"; return 2
+    let row := fun (f : Changed.Family) (b : Changed.Book) (a : Changed.Ask) => Lean.Json.mkObj [("rules", f.told b), ("when", Lean.toJson (a.options.map (f.when b))), ("due", a.due b)]
+    IO.FS.writeFile out (String.join ([Changed.Family.need, .order, .pick].flatMap fun f => f.changed.flatMap fun b => (f.telling b each).map fun a =>
+      (Lean.Json.mkObj [("kind", s!"{f.name}, {b.name}"), ("asked", a.text), ("options", Lean.toJson a.options), ("usual", row f Changed.usual a), ("changed", row f b a)]).compress ++ "\n"))
     return 0
   | "list" :: out :: style :: scenes :: seeds :: args => do
     let some style := Style.of? style | IO.eprintln s!"no style {style}"; return 2

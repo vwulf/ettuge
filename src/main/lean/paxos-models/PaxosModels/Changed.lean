@@ -74,6 +74,8 @@ structure Ask where
   /-- The same for the rule in Lean: which kind of message, and what the function is given. -/
   call : Nat × List String := (0, [])
   due : Book → String
+  /-- What can be picked from, if the answer is a choice. The rule that is being asked about never decides what stands here. -/
+  options : List String := []
   deriving Inhabited
 
 /-- `k` promises have come. -/
@@ -81,11 +83,13 @@ def promises (agent n k : Nat) (v : String) : Ask where
   text := s!"From agent {agent}: PROMISE {n} NONE\nPromises so far: {k}. Value: {v}."
   call := (0, [toString n, toString k, v.quote])
   due b := if k ≥ b.need then s!"ACCEPT {n} {v}" else "WAIT"
+  options := [s!"ACCEPT {n} {v}", "WAIT"]
 
 def accepted (agent n k : Nat) (v : String) : Ask where
   text := s!"From agent {agent}: ACCEPTED {n} {v}\nAccepted so far: {k}."
   call := (1, [toString n, toString k, v.quote])
   due b := if k ≥ b.need then s!"CHOSEN {v}" else "WAIT"
+  options := [s!"CHOSEN {v}", "WAIT"]
 
 def wins (b : Book) (n promised : Nat) : Bool := promised == 0 || n == promised || (if b.lowWins then n < promised else n > promised)
 
@@ -93,11 +97,13 @@ def prepare (agent n promised : Nat) : Ask where
   text := s!"From agent {agent}: PREPARE {n}\nPromised before: {if promised == 0 then "NONE" else toString promised}."
   call := (0, [toString n, if promised == 0 then "none" else s!"(some {promised})"])
   due b := if wins b n promised then s!"PROMISE {n}" else s!"REFUSE {n}"
+  options := [s!"PROMISE {n}", s!"REFUSE {n}"]
 
 def accept (agent n promised : Nat) (v : String) : Ask where
   text := s!"From agent {agent}: ACCEPT {n} {v}\nPromised before: {if promised == 0 then "NONE" else toString promised}."
   call := (1, [toString n, if promised == 0 then "none" else s!"(some {promised})", v.quote])
   due b := if wins b n promised then s!"ACCEPTED {n} {v}" else s!"REFUSE {n}"
+  options := [s!"ACCEPTED {n} {v}", s!"REFUSE {n}"]
 
 def reports (agent n : Nat) (own : String) (rs : List (Nat × String)) : Ask where
   text := s!"From agent {agent}: PROMISE {n} NONE\nPromises: MAJORITY. Reported: {if rs.isEmpty then "NONE" else ", ".intercalate (rs.map fun r => s!"{r.1} {r.2}")}. Own value: {own}."
@@ -105,6 +111,7 @@ def reports (agent n : Nat) (own : String) (rs : List (Nat × String)) : Ask whe
   due b := s!"ACCEPT {n} {((rs.foldl (fun best r => match best with
     | .none => some r
     | some x => if (if b.lowest then r.1 < x.1 else r.1 > x.1) then some r else some x) none).map (·.2)).getD own}"
+  options := ((rs.map (·.2)) ++ [own]).eraseDups.map fun v => s!"ACCEPT {n} {v}"
 
 def compares (k : Nat) (b' : Nat := 0) : Ask where
   text := s!"The count is {k}."
@@ -176,6 +183,21 @@ ACCEPT, and its number is {lose} than the one promised before: REFUSE and the nu
 PROMISE, and nothing is reported: ACCEPT, the number of the message, and the own value.
 PROMISE, and values are reported, each after its number: ACCEPT, the number of the message, and the reported value with the {which} number."
   | .compare => s!"At least {b.need} are needed. You get a count. Is it enough? Answer with one word: YES or NO."
+
+/-- When an option is right, for a decision model that is told so with each option. -/
+def Family.when (f : Family) (b : Book) (option : String) : String :=
+  let go := !option.startsWith "WAIT" && !option.startsWith "REFUSE"
+  match f with
+  | .order =>
+    let (win, lose) := if b.lowWins then ("lower", "higher") else ("higher", "lower")
+    if go then s!"the number is {win} than the one promised before, or none was promised" else s!"the number is {lose} than the one promised before"
+  | .pick => s!"if this is the reported value with the {if b.lowest then "lowest" else "highest"} number"
+  | _ => if go then s!"{b.need} or more so far" else s!"fewer than {b.need} so far"
+
+/-- The questions on which the usual rule and a changed one differ. -/
+def Family.telling (f : Family) (b : Book) (each : Nat) : List Ask := (f.asks each).filter fun a => a.due b != a.due usual
+
+#guard [Family.need, .order, .pick].all fun f => f.books.all fun b => (f.asks 5).all fun a => a.options.contains (a.due b)
 
 /-! ### The same rules in Lean
 
