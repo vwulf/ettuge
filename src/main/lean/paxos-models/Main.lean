@@ -6,12 +6,12 @@ import PaxosModels
     paxos-models                                            the checks that need no model
     paxos-models run OUT STYLE SCENES SEEDS NAME=DIR …      twelve agents. With one model all are that model, and with more
                                                             they take turns: the first is agent 1, and so on. `code` in place of
-                                                            NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example, notes, think or plain.
+                                                            NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example, notes, think, plain or shown.
                                                             SCENES: a comma-separated
                                                             list of one, late, three, down. SEEDS: how many orders of the messages.
                                                             NAME=run:COMMAND is a model in another program, as scripts/talker.py.
                                                             OUT gets a line of JSON for each turn and each run
-    paxos-models quiz OUT STYLE EACH NAME=DIR …             single turns in place of runs: EACH of every kind that comes up. STYLE: notes, think or plain
+    paxos-models quiz OUT STYLE EACH NAME=DIR …             single turns in place of runs: EACH of every kind that comes up. STYLE: notes, think, plain or shown
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
     paxos-models lean proofs|claims                         the protocol in Lean, to put before the prompt: with its proofs, or only what
                                                             they prove
@@ -114,7 +114,7 @@ def play (style : Style) (out scenes seeds : String) (args : List String) : IO U
     let mut done := 0
     for seed in [0:seeds] do
       let t0 ← IO.monoMsNow
-      let r ← run (← agents style brains) scene seed (notes := style.noted) fun t => do
+      let r ← run (← agents style brains) scene seed (notes := style.writes) fun t => do
         file.putStrLn (turnJson (scene, seed) t).compress
         file.flush
       file.putStrLn (runJson r).compress
@@ -164,7 +164,7 @@ def questions (each : Nat) : IO (Array (String × State × Event)) := do
   return out.qsort (·.1 < ·.1)
 
 def quiz (out : String) (style : Style) (each : Nat) (args : List String) : IO UInt32 := do
-  if !style.noted then IO.eprintln "only with notes can a turn stand alone"; return 2
+  let some notes := style.writes | IO.eprintln "only with notes can a turn stand alone"; return 2
   limitCache 268435456
   let qs ← questions each
   let file ← IO.FS.Handle.mk out .write
@@ -180,10 +180,10 @@ def quiz (out : String) (style : Style) (each : Nat) (args : List String) : IO U
         | some A => pure A
         | none => B.agent (promptFor style s.me) true (style == .think) thought.set
       agents := agents.insert s.me A
-      let raw ← A.ask (s.notes ++ "\n" ++ e.text)
+      let raw ← A.ask (notes s e ++ "\n" ++ e.text)
       let fault := s.judge e (parse raw)
       right := right.push (k, fault.isNone)
-      file.putStrLn (Lean.Json.mkObj [("name", B.name), ("style", repr style |>.pretty), ("kind", k), ("asked", s.notes ++ "\n" ++ e.text), ("raw", raw),
+      file.putStrLn (Lean.Json.mkObj [("name", B.name), ("style", repr style |>.pretty), ("kind", k), ("asked", notes s e ++ "\n" ++ e.text), ("raw", raw),
         ("due", (s.answer e).text), ("right", fault.isNone), ("thought", ← thought.get)]).compress
       file.flush
     IO.println s!"{B.name}: {(right.filter (·.2)).size} of {right.size} turns right, {((← IO.monoMsNow) - t0) / max 1 right.size} ms each"

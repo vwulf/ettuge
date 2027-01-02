@@ -4,7 +4,7 @@ import PaxosModels.Protocol
 # Paxos in words
 
 What a model is told before the first message. It is told nothing else: not how many promises it has, nor what it promised.
-There are six ways of telling it; in the last three it is given notes.
+There are seven ways of telling it; in the last four it is given notes.
 -/
 
 namespace PaxosModels
@@ -26,10 +26,13 @@ inductive Style where
   | think
   /-- As `think`, and the model has to answer at once. -/
   | plain
+  /-- The notes also say whether a count is enough and how a number compares, so the arithmetic is the program's; and there is an example of
+  every kind of turn. -/
+  | shown
   deriving BEq, Repr, Inhabited
 
 def Style.of? : String → Option Style
-  | "rules" => some .rules | "count" => some .count | "example" => some .example | "notes" => some .notes | "think" => some .think | "plain" => some .plain | _ => none
+  | "rules" => some .rules | "count" => some .count | "example" => some .example | "notes" => some .notes | "think" => some .think | "plain" => some .plain | "shown" => some .shown | _ => none
 
 def numbers (me : Nat) : String := ", ".intercalate ((List.range 5).map fun k => toString (me + proposers * k))
 
@@ -79,7 +82,7 @@ From agent 3: CHOSEN GRAPE
 WAIT"
 
 /-- The agent's program keeps its notes. -/
-def Style.noted (s : Style) : Bool := s == .notes || s == .think || s == .plain
+def Style.noted (s : Style) : Bool := s == .notes || s == .think || s == .plain || s == .shown
 
 /-- An agent's notes, in words. -/
 def State.notes (s : State) : String :=
@@ -132,6 +135,80 @@ ACCEPT, a number and a value: compare the number with Highest number promised in
 
 CHOSEN and a value: write WAIT."
 
+/-- Notes in which the counting and comparing is done. -/
+def State.fullNotes (s : State) (e : Event) : String :=
+  let pair := fun (r : Option (Nat × String)) => match r with | some (n, v) => s!"{n} {v}" | none => "NONE"
+  let count := fun (k : Nat) => if k ≥ majority then "ENOUGH" else "NOT ENOUGH"
+  let news := s!"Chosen value: {s.knows.getD "UNKNOWN"}."
+  if isProposer s.me then
+    if s.ballot == 0 then s!"Notes: My next number: {s.next}. My value: {s.value}. {news}"
+    else
+      let wanted := if s.asked.isSome then "Value asked for" else "Value to ask for"
+      s!"Notes: My number: {s.ballot}. My next number: {s.next}. Promises: {count s.promises.length}. {wanted}: {s.asked.getD s.due}. Accepted: {count s.votes.length}. {news}"
+  else
+    let against := fun (n : Nat) => if n > s.promised then " The number is HIGHER." else if n == s.promised then " The number is the SAME." else " The number is LOWER."
+    let compared := match e with | .mail _ (.prepare n) | .mail _ (.accept n _) => against n | _ => ""
+    s!"Notes: I promised: {s.promised}. I accepted: {pair s.had}. {news}{compared}"
+
+/-- What the agent's program writes before each message. -/
+def Style.writes : Style → Option (State → Event → String)
+  | .shown => some State.fullNotes
+  | .notes | .think | .plain => some fun s _ => s.notes
+  | _ => none
+
+/-- Examples of every kind of turn, answered by the code, with values and numbers that do not come up in the experiment. -/
+def shownTurns (proposer : Bool) : List (State × Event) :=
+  let p := fun (ballot k : Nat) (report : Option (Nat × String)) (asked : Option String) (votes : Nat) (knows : Option String) =>
+    ({ me := 2, value := "GRAPE", ballot, promises := (List.range k).map fun i => (i + 4, if i == 1 then report else none), asked,
+       votes := (List.range votes).map (· + 4), knows } : State)
+  let a := fun (promised : Nat) (had : Option (Nat × String)) (knows : Option String) => ({ me := 9, promised, had, knows } : State)
+  if proposer then [
+    (p 0 0 none none 0 none, .start),
+    (p 20 1 none none 0 none, .mail 7 (.promise 20 none)),
+    (p 20 5 none none 0 none, .mail 5 (.promise 20 none)),
+    (p 20 6 none (some "GRAPE") 0 none, .mail 11 (.promise 20 none)),
+    (p 20 6 none (some "GRAPE") 3 none, .mail 6 (.accepted 20 "GRAPE")),
+    (p 20 6 none (some "GRAPE") 5 none, .mail 8 (.accepted 20 "GRAPE")),
+    (p 23 5 (some (19, "PLUM")) none 0 none, .mail 5 (.promise 23 (some (19, "PLUM")))),
+    (p 20 2 none none 0 none, .mail 10 (.refuse 20)),
+    (p 20 2 none none 0 none, .timer),
+    (p 41 5 (some (36, "FIG")) none 0 none, .mail 12 (.promise 41 none)),
+    (p 41 5 (some (36, "FIG")) (some "FIG") 5 none, .mail 4 (.accepted 41 "FIG")),
+    (p 41 3 none none 0 (some "FIG"), .mail 3 (.chosen "FIG")),
+    (p 50 5 none (some "GRAPE") 1 none, .timer),
+    (p 53 4 none none 0 none, .mail 9 (.promise 53 none))]
+  else [
+    (a 0 none none, .mail 2 (.prepare 20)),
+    (a 20 none none, .mail 2 (.accept 20 "GRAPE")),
+    (a 20 (some (20, "GRAPE")) none, .mail 3 (.prepare 30)),
+    (a 30 (some (20, "GRAPE")) none, .mail 1 (.prepare 25)),
+    (a 30 none none, .mail 1 (.accept 25 "PLUM")),
+    (a 30 (some (30, "FIG")) (some "FIG"), .mail 3 (.chosen "FIG")),
+    (a 25 none none, .mail 2 (.prepare 41)),
+    (a 41 (some (36, "PLUM")) none, .mail 2 (.accept 41 "PLUM")),
+    (a 41 (some (41, "PLUM")) none, .mail 1 (.prepare 52)),
+    (a 52 none none, .mail 2 (.prepare 50)),
+    (a 52 none (some "PLUM"), .mail 2 (.chosen "PLUM"))]
+
+def shownPrompt (me : Nat) (value : String) : String :=
+  (if isProposer me then
+s!"You are agent {me}, a proposer in the Paxos protocol. Your value is {value}. You get notes and one message. Answer with one line:
+START or TIMER: PREPARE and my next number.
+PROMISE, and promises are NOT ENOUGH: WAIT.
+PROMISE, and promises are ENOUGH, and there is a value to ask for: ACCEPT, my number and that value.
+PROMISE, and the value was asked for already: WAIT.
+ACCEPTED, and accepted is NOT ENOUGH: WAIT.
+ACCEPTED, and accepted is ENOUGH, and the chosen value is UNKNOWN: CHOSEN and the value.
+Anything else: WAIT."
+  else
+s!"You are agent {me}, an acceptor in the Paxos protocol. You get notes and one message. Answer with one line:
+PREPARE, and the number is HIGHER: PROMISE, the number, and what I accepted (NONE, or a number and a value).
+PREPARE, and the number is not HIGHER: REFUSE and the number.
+ACCEPT, and the number is the SAME or HIGHER: ACCEPTED, the number and the value.
+ACCEPT, and the number is LOWER: REFUSE and the number.
+CHOSEN: WAIT.")
+  ++ examples ((shownTurns (isProposer me)).map fun (s, e) => (s!"{s.fullNotes e}\n{e.text}", (s.answer e).text))
+
 def notesProposer (me : Nat) (value : String) : String :=
 s!"You are agent {me}, a proposer in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value. Your own value is {value}.
 
@@ -173,7 +250,7 @@ Rules:
   (s!"Your notes: Highest number promised: 0. Accepted: NONE. Chosen value: UNKNOWN.\nFrom agent 2: PREPARE 20", s!"PROMISE 20 NONE")]
 
 def proposerPrompt (style : Style) (me : Nat) (value : String) : String :=
-  if style == .notes then notesProposer me value else if style.noted then clearProposer me value else
+  if style == .shown then shownPrompt me value else if style == .notes then notesProposer me value else if style.noted then clearProposer me value else
   let wait := if style == .rules then "WAIT" else "WAIT <count>"
   let how := if style == .rules then "write WAIT" else "write WAIT and how many you have so far"
 
@@ -194,7 +271,7 @@ Rules:
 Now it is your turn. You are agent {me}, your numbers are {numbers me}, and your value is {value}." else ""}"
 
 def acceptorPrompt (style : Style) (me : Nat) : String :=
-  if style == .notes then notesAcceptor me else if style.noted then clearAcceptor me else
+  if style == .shown then shownPrompt me "" else if style == .notes then notesAcceptor me else if style.noted then clearAcceptor me else
 s!"You are agent {me}, an acceptor in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value.
 
 You get one message at a time. Answer with one line and nothing else. These are the only lines you may write:
