@@ -28,15 +28,6 @@ def faults (turns : Array Turn) : String :=
     if n == 0 then none else some s!"  {n} × {f.text}"
   "\n".intercalate fs
 
-def turnJson (r : Scene × Nat) (t : Turn) : Lean.Json := .mkObj
-  [("scene", r.1.name), ("seed", r.2), ("agent", t.agent), ("name", t.name), ("event", t.event.text), ("raw", t.raw), ("said", t.said.text),
-   ("due", t.due.text), ("fault", match t.fault with | some f => f.text | none => .null), ("held", match t.held with | some f => f.text | none => .null)]
-
-def runJson (r : Run) : Lean.Json :=
-  let v := r.verdict
-  .mkObj [("scene", r.scene.name), ("seed", r.seed), ("chosen", Lean.toJson (chosen r.steps)), ("answers", Lean.toJson r.answers), ("cut", r.cut),
-    ("consensus", v.consensus), ("safe", v.safe), ("turns", v.turns), ("right", v.right), ("unsafe", v.grave), ("proved", r.proved)]
-
 inductive Mind where
   | code
   | brain (B : Brain)
@@ -258,6 +249,25 @@ def nonsense : IO Bool := do
   IO.println s!"agents that talk nonsense two times in five, behind the guard: never two values in 400 runs, one in {some_}, {held} messages held back"
   return ok && held > 0
 
+/-- The notes and the message are enough to answer as the code does, also when answers are lost. -/
+def readable : IO Bool := do
+  let mut ok := true
+  let mut turns := 0
+  for scene in Scene.all do
+    for seed in [0:100] do
+      let dice ← IO.mkRef (mkStdGen (seed + 3))
+      let lossy := fun (a : String) => do return if (← dice.modifyGet fun g => randNat g 0 7) == 0 then "" else a
+      for lose in [false, true] do
+        let as := (Array.range (proposers + acceptors)).map fun _ => { Agent.reader with hear := fun l => do if lose then lossy (readAnswer l) else pure (readAnswer l) }
+        let r ← run as scene seed (notes := some State.fullNotes)
+        turns := turns + r.turns.size
+        for t in r.turns do
+          if t.said != t.due && !(lose && t.raw == "") then
+            ok := false
+            IO.println s!"{scene.name} {seed}, agent {t.agent}: {t.event.text}: {t.raw} and not {t.due.text}"
+  IO.println s!"a program that sees only the notes and the message answers as the code does in {turns} turns"
+  return ok
+
 /-- One agent that breaks a rule is found out. -/
 def found : IO Bool := do
   let mut ok := true
@@ -319,7 +329,7 @@ def main : List String → IO UInt32
     IO.println s!"{promptFor style 1}\n\n---\n\n{promptFor style 4}"
     return 0
   | [] => do
-    let ok := (← codeAgrees) && (← harmless) && (← found) && (← nonsense) && (← duels)
+    let ok := (← codeAgrees) && (← harmless) && (← found) && (← nonsense) && (← readable) && (← duels)
     IO.println (if ok then "all checks pass" else "FAIL")
     return if ok then 0 else 1
   | _ => do IO.eprintln "see the head of Main.lean for how to use this"; return 2

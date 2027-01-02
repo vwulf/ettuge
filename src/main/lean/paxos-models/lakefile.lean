@@ -26,6 +26,16 @@ lean_exe «paxos-models» where
   root := `Main
   moreLinkArgs := shimLinkArgs
 
+/-- The same experiment with every agent in a pod of its own. -/
+@[default_target]
+lean_lib PaxosCluster where
+  globs := #[.submodules `PaxosCluster]
+
+/-- The agents and the carrier on a cluster. There is no MLX in it. -/
+@[default_target]
+lean_exe «paxos-cluster» where
+  root := `ClusterMain
+
 /-- This package's claims, each with its test. The commands come from lmproof's `Ledger` library. -/
 @[default_target]
 lean_lib PaxosModelsLedger

@@ -5,3 +5,5 @@ import PaxosModels.Prompt
 import PaxosModels.Carrier
 import PaxosModels.Models
 import PaxosModels.Outside
+import PaxosModels.Lines
+import PaxosModels.Reader

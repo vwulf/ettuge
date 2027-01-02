@@ -12,12 +12,12 @@ is being answered. When nothing is on its way and no value was announced, a prop
 
 namespace PaxosModels
 
-/-- Somebody who reads a line and answers with a line. -/
-structure Agent where
+/-- Somebody who reads a line and answers with a line, by `m`: in this program, or over the network. -/
+structure Agent (m : Type → Type := IO) where
   name : String
-  hear : String → IO String
+  hear : String → m String
   /-- Answer a question without remembering it. -/
-  ask : String → IO String
+  ask : String → m String
 
 /-- The event that a line tells of. -/
 def Event.read (text : String) : Event :=
@@ -94,14 +94,18 @@ def Run.steps (r : Run) : List Step := (r.turns.toList.map fun t => { agent := t
 
 def value (i : Nat) : String := if i == 0 then "" else values.getD (i - 1) ""
 
+/-- What agent `me` is told. -/
+def promptFor (style : Style) (me : Nat) : String :=
+  if isProposer me then proposerPrompt style me (value me) else acceptorPrompt style me
+
 /-- Turns after which a run is stopped. The code never needs as many. -/
 def most : Nat := 400
 /-- How often timers ring in a run. -/
 def timers : Nat := 6
 
-/-- Everyone is an agent of `agents`, in order. -/
-def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO Unit := fun _ => pure ())
-    (notes : Option (State → Event → String) := none) (guard := false) : IO Run := do
+/-- Everyone is an agent of `agents`, in order. Somebody who is not there ends the run. -/
+def run {m : Type → Type} [Monad m] (agents : Array (Agent m)) (scene : Scene) (seed : Nat) (seen : Turn → m Unit := fun _ => pure ())
+    (notes : Option (State → Event → String) := none) (guard := false) : m Run := do
   let count := proposers + acceptors
   let mut gen := mkStdGen (seed * 7919 + 17)
   let mut states : Array State := (Array.range count).map fun i => World.init value (i + 1)
@@ -128,7 +132,7 @@ def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO 
     let (i, e) := way[k]!
     way := way.eraseIdx! k
     if down.contains i then continue
-    let some A := agents[i - 1]? | throw (.userError s!"there is no agent {i}")
+    let some A := agents[i - 1]? | break
     let s := states[i - 1]!.hear e
     let line := match notes with | some f => f s e ++ "\n" ++ e.text | none => e.text
     let raw ← A.hear line
