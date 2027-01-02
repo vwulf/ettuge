@@ -14,6 +14,12 @@ claim "An agent that breaks one rule is found out, and nobody else is blamed" te
     exe "paxos-models/paxos-models"
 claim "Two proposers that always interrupt each other get nothing chosen, in 20 rounds without a mistake or a lost message" tested
     exe "paxos-models/paxos-models"
+claim "Agents that talk nonsense two times in five, behind the guard, never have two values chosen" tested
+    exe "paxos-models/paxos-models"
+claim "The notes and the message that a model is shown are enough to answer as the code does" tested
+    exe "paxos-models/paxos-models"
+claim "Twelve pods on a cluster reach consensus with a model that follows the text, also when an acceptor's pod is taken away" tested
+    step "paxos-models-check.yml" "Twelve pods on a cluster, one of them taken away in the middle"
 claim "In a run without a grave fault two values are never chosen, for any numbers of proposers and acceptors and any loss or delay of messages" proved
     PaxosModels.agreement
 claim "A value that is chosen is one that a proposer brought" proved PaxosModels.validity

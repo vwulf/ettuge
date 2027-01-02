@@ -1,7 +1,7 @@
 name: paxos-models — small models and Paxos, in Lean
 
 # Builds src/main/lean/paxos-models and runs what needs no model: twelve agents in code, in many orders of their messages, and agents
-# that break one rule each. The models are run in paxos-models-run.yml.
+# that break one rule each. Then the twelve in pods of their own, with a pretend model. The models are run in paxos-models-run.yml.
 
 on:
   push:
@@ -15,6 +15,8 @@ on:
       - "src/main/lean/lmproof-kv/**"
       - "src/main/lean/lmproof/LMProof/**"
       - "src/main/lean/ele/Ele/**"
+      - "src/main/lean/ele/EleAi/**"
+      - "src/main/lean/ele/EleCluster/**"
       - "src/main/lean/ele/c/**"
       - "src/main/lean/proofformer/ProofFormer/**"
       - "src/main/lean/ledger/**"
@@ -60,7 +62,9 @@ jobs:
         run: ../mlxproof/scripts/build-shim.sh
 
       - name: Build (#guard checks)
-        run: lake build
+        run: |
+          lake build
+          cd ../ele && lake build ele-cluster
 
       # The build above checked the claims in PaxosModelsLedger.lean; the page is made from this.
       - name: The ledger's copy of this package's claims is current
@@ -70,3 +74,8 @@ jobs:
 
       - name: Agents in code, right and wrong
         run: .lake/build/bin/paxos-models
+
+      - name: Twelve pods on a cluster, one of them taken away in the middle
+        run: |
+          kind create cluster --name ele --wait 120s
+          timeout 900 ./check-cluster.sh
