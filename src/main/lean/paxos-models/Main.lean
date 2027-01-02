@@ -20,7 +20,7 @@ import LMProof.Tamev
                                                            the same questions under the usual rules and under changed ones, told in words
                                                            or in Lean; --telling leaves out questions that no changed rule answers differently
     paxos-models changed-table FILE …                      what came out of that, in one table
-    paxos-models steer OUT [--need] [--order] [--pick] NAME=DIR …   the rule as an edit of what the model kept of its prompt, and the same questions
+    paxos-models steer OUT [--need] [--order] [--pick] [--strengths=1,3] NAME=DIR …   the rule as an edit of what the model kept of its prompt, and the same questions
     paxos-models changed-lean                              the texts in Lean of that, with what is due as checks
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
     paxos-models killed RUNS                               twelve processes that are killed at random, with their notes on the drive
@@ -303,7 +303,7 @@ def changed (out : String) (each : Nat) (args : List String) : IO UInt32 := do
   return 0
 
 /-- How strong an edit may be: times the mean difference. -/
-def strengths : List Float := [1, 3, 6, 10]
+def strengths : List Nat := [1, 3, 6, 10, 20, 40]
 
 /-- The questions about changed rules again, with the rule told in words and examples that are right under every rule. The rule is helped along in five ways: not at all, said again at the
 end, with telling examples in the prompt, or by an edit of what was kept of the last token, learned from either. An edit's strength is the one that did best on the questions it was
@@ -311,6 +311,10 @@ learned from, and the scores are on the others. -/
 def steer (out : String) (args : List String) : IO UInt32 := do
   limitCache 268435456
   let (flags, models) := args.partition (·.startsWith "--")
+  let strengths := match flags.find? (·.startsWith "--strengths=") with
+    | some a => (((a.splitOn "=").getD 1 "").splitOn ",").filterMap String.toNat?
+    | none => strengths
+  let flags := flags.filter (!·.startsWith "--strengths=")
   let families := [("--need", Changed.Family.need), ("--order", .order), ("--pick", .pick)].filter fun (flag, _) => flags.isEmpty || flags.contains flag
   let file ← IO.FS.Handle.mk out .write
   for B in ← casts models do
@@ -345,8 +349,8 @@ def steer (out : String) (args : List String) : IO UInt32 := do
             note "said again" learned a (← B.say (← plain.ask (again a)))
             note "examples" learned a (← B.say (← shown.ask a.text))
             for c in strengths do
-              note s!"edit from words, {c}" learned a (← B.say read (some (fromWords, c)))
-              note s!"edit from examples, {c}" learned a (← B.say read (some (fromExamples, c)))
+              note s!"edit from words, {c}" learned a (← B.say read (some (fromWords, c.toFloat)))
+              note s!"edit from examples, {c}" learned a (← B.say read (some (fromExamples, c.toFloat)))
       let got ← got.get
       -- Right under both, of all pairs of a rule and a question that it answers differently.
       let both := fun (way : String) (learned : Bool) =>
@@ -355,7 +359,7 @@ def steer (out : String) (args : List String) : IO UInt32 := do
       for way in ["told", "said again", "examples"] do
         IO.println s!"  {f.name}, {way}: {(both way false).1} of {(both way false).2}"
       for edit in ["edit from words", "edit from examples"] do
-        let best := strengths.foldl (fun x c => if (both s!"{edit}, {c}" true).1 > (both s!"{edit}, {x}" true).1 then c else x) 1
+        let best := strengths.foldl (fun x c => if (both s!"{edit}, {c}" true).1 > (both s!"{edit}, {x}" true).1 then c else x) (strengths.headD 1)
         let each := ", ".intercalate (strengths.map fun c => toString (both s!"{edit}, {c}" false).1)
         IO.println s!"  {f.name}, {edit}, strength {best}: {(both s!"{edit}, {best}" false).1} of {(both s!"{edit}, {best}" false).2} (learned from: {(both s!"{edit}, {best}" true).1} of {(both s!"{edit}, {best}" true).2}; at each strength {each})"
       (← IO.getStdout).flush

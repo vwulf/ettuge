@@ -5,6 +5,10 @@ name: paxos-models — a rule as an edit of the KV cache
 
 on:
   workflow_dispatch:
+    inputs:
+      strengths:
+        description: "How strong the edits are"
+        default: "1,3,6,10,20,40"
   # To try things out.
   push:
     branches: ["paxos/steer-*"]
@@ -65,7 +69,7 @@ jobs:
         run: |
           mkdir -p runs
           LD_PRELOAD=/usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblas.so.0 timeout 18000 .lake/build/bin/paxos-models steer \
-            runs/${{ matrix.model }}-steer-${{ matrix.family }}.jsonl --${{ matrix.family }} ${{ matrix.model }}=.lake/models/${{ matrix.model }} > table.txt
+            runs/${{ matrix.model }}-steer-${{ matrix.family }}.jsonl --${{ matrix.family }} --strengths=${{ inputs.strengths || '20,40' }} ${{ matrix.model }}=.lake/models/${{ matrix.model }} > table.txt
           tee -a "$GITHUB_STEP_SUMMARY" < table.txt
 
       # The log can be read where artifacts cannot.
