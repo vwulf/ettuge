@@ -72,6 +72,12 @@ jobs:
           lake env lean --run ../ledger/Export.lean PaxosModelsLedger > ../ledger/exported/PaxosModelsLedger.json
           git diff --exit-code ../ledger/exported/PaxosModelsLedger.json
 
+      # The rules in Lean that models are shown, with every question and what is due to it.
+      - name: The changed rules in Lean say the same as the words
+        run: |
+          .lake/build/bin/paxos-models changed-lean > /tmp/changed.lean
+          lake env lean /tmp/changed.lean
+
       - name: Agents in code, right and wrong
         run: .lake/build/bin/paxos-models
 

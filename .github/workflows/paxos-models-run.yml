@@ -69,7 +69,12 @@ jobs:
           mkdir -p runs
           if [[ "${{ matrix.style }}" == changed* ]]; then
             # The same questions under the usual rules and under changed ones, in place of runs.
-            perl -e 'alarm 9000; exec @ARGV' .lake/build/bin/paxos-models changed runs/${{ matrix.model }}-${{ matrix.style }}.jsonl ${{ matrix.style == 'changed-think' && '1 --think' || '5' }} \
+            case "${{ matrix.style }}" in
+              changed) how="5" ;;
+              changed-think) how="1 --think" ;;
+              changed-lean) how="3 --telling --forms=lean,bare,facts,proofs --examples=none,fair" ;;
+            esac
+            perl -e 'alarm 9000; exec @ARGV' .lake/build/bin/paxos-models changed runs/${{ matrix.model }}-${{ matrix.style }}.jsonl $how \
               ${{ matrix.model }}=.lake/models/${{ matrix.model }} | tee -a "$GITHUB_STEP_SUMMARY"
             exit
           fi

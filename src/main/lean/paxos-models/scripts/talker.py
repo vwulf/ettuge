@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Qwen3.5 as twelve agents, for models that the Lean side cannot run yet (its two kinds of attention are not in lmproof-mlx).
 
-  talker.py MODEL [--adapter DIR ...] [--first FILE]
+  talker.py MODEL [--adapter DIR ...] [--first FILE] [--think N]
 
 Reads a line of JSON and writes one: {"agent": 3, "system": "..."} begins agent 3's conversation anew, and
 {"agent": 3, "line": "...", "keep": true} is answered with {"text": "..."}; without "keep" it is as if never asked. Adapters are
 PEFT's, added one after the other as if each had been merged. --first is text that comes before every prompt; it is read once and shared.
+With --think the model first writes up to N tokens of thought, which are not kept.
 """
 import argparse, json, pathlib, re, sys
 import mlx.core as mx, mlx.nn as nn
@@ -51,8 +52,8 @@ def adapt(model, dirs):
 
 
 class Talker:
-    def __init__(self, model, tok, first):
-        self.model, self.tok = model, tok
+    def __init__(self, model, tok, first, think=0):
+        self.model, self.tok, self.think, self.thought = model, tok, think, ""
         self.end = tok.encode("<|im_end|>", add_special_tokens=False)[0]
         cache = make_prompt_cache(model)
         self.head = f"<|im_start|>system\n{first}"
@@ -98,14 +99,25 @@ class Talker:
 
     def begin(self, agent, system):
         head = "" if self.shared else self.head
-        self.agents[agent] = [self.start, f"{head}{system}<|im_end|>\n"]
+        cache = self.back(self.start)
+        self.feed(cache, self.ids(f"{head}{system}<|im_end|>\n"))
+        self.agents[agent] = [self.keep(cache), ""]
 
     def answer(self, agent, line, keep):
         kept, unread = self.agents[agent]
         cache = self.back(kept)
         self.feed(cache, self.ids(f"{unread}<|im_start|>user\n{line}<|im_end|>\n<|im_start|>assistant\n"))
         now = self.keep(cache) if keep else None
-        row, out = self.feed(cache, self.ids(THOUGHT)), []
+        if self.think:
+            row, out = self.feed(cache, self.ids("<think>\n")), []
+            stop = self.ids("</think>")[0]
+            while len(out) < self.think and int(mx.argmax(row)) not in (stop, self.end):
+                out.append(int(mx.argmax(row)))
+                row = self.feed(cache, [out[-1]])
+            self.thought = self.tok.decode(out)
+            row, out = self.feed(cache, self.ids("\n</think>\n\n")), []
+        else:
+            row, out = self.feed(cache, self.ids(THOUGHT)), []
         while len(out) < LONGEST:
             t = int(mx.argmax(row))
             if t == self.end or t in self.tok.eos_token_ids:
@@ -125,10 +137,11 @@ def main():
     a.add_argument("model")
     a.add_argument("--adapter", action="append", default=[])
     a.add_argument("--first", type=pathlib.Path)
+    a.add_argument("--think", type=int, default=0)
     a = a.parse_args()
     model, tok = load(a.model)
     adapt(model, a.adapter)
-    T = Talker(model, tok, a.first.read_text() + "\n\n" if a.first else "")
+    T = Talker(model, tok, a.first.read_text() + "\n\n" if a.first else "", a.think)
     print(f"{T.shared} tokens before every prompt", file=sys.stderr)
     for l in sys.stdin:
         q = json.loads(l)
@@ -136,7 +149,8 @@ def main():
             T.begin(q["agent"], q["system"])
             print("{}", flush=True)
         else:
-            print(json.dumps({"text": T.answer(q["agent"], q["line"], q.get("keep", False))}), flush=True)
+            text = T.answer(q["agent"], q["line"], q.get("keep", False))
+            print(json.dumps({"text": text, "thought": T.thought}), flush=True)
     print(f"peak {mx.get_peak_memory() / 1e6:.0f} MB", file=sys.stderr)
 
 

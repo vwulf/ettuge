@@ -12,7 +12,10 @@ import PaxosModels
                                                             NAME=run:COMMAND is a model in another program, as scripts/talker.py.
                                                             OUT gets a line of JSON for each turn and each run
     paxos-models quiz OUT STYLE EACH NAME=DIR …             single turns in place of runs: EACH of every kind that comes up. STYLE: notes, think, plain, shown, guarded or brief
-    paxos-models changed OUT EACH [--think] NAME=DIR …      the same questions under the usual rules and under changed ones
+    paxos-models changed OUT EACH [--think] [--telling] [--forms=words,lean,bare,facts,proofs] [--examples=none,fair,near,usual] NAME=DIR …
+                                                           the same questions under the usual rules and under changed ones, told in words
+                                                           or in Lean; --telling leaves out questions that no changed rule answers differently
+    paxos-models changed-lean                              the texts in Lean of that, with what is due as checks
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
     paxos-models lean proofs|claims                         the protocol in Lean, to put before the prompt: with its proofs, or only what
                                                             they prove
@@ -191,36 +194,47 @@ def quiz (out : String) (style : Style) (each : Nat) (args : List String) : IO U
 
 /-- For each rule that is changed, and among the questions whose answer it changes: how often a model was right under the usual rule, under the
 changed one, and under both. -/
-def changed (out : String) (each : Nat) (think : Bool) (args : List String) : IO UInt32 := do
+def changed (out : String) (each : Nat) (args : List String) : IO UInt32 := do
   limitCache 268435456
+  let (flags, models) := args.partition (·.startsWith "--")
+  let think := flags.contains "--think"
+  let pick := fun (flag : String) => (flags.find? (·.startsWith s!"{flag}=")).map fun a => (((a.splitOn "=").getD 1 "").splitOn ",")
+  let forms := Changed.Form.all.filter fun x => ((pick "--forms").getD ["words"]).contains x.name
+  let examples := Changed.Examples.all.filter fun x => ((pick "--examples").getD ["none", "fair", "near", "usual"]).contains x.word
   let file ← IO.FS.Handle.mk out .write
-  for B in ← casts args do
-    let .brain B := B | IO.eprintln "only models on MLX"; return 2
+  for B in ← casts models do
+    if let .code := B then IO.eprintln "only models"; return 2
     IO.println s!"{B.name}{if think then ", thinking" else ""}: right under the usual rule, under the changed rule, and under both, where the answers differ"
-    for x in Changed.Examples.all do
-      for f in Changed.Family.all do
-        if x != .none && (f == .compare || f == .read) then continue
-        let asks := (f.asks each).toArray
-        let mut rows : Array (Changed.Book × Array (Bool × String)) := #[]
-        for b in f.books do
-          let thought ← IO.mkRef ""
-          let A ← B.agent (f.prompt b x) true think thought.set
-          let mut row := #[]
-          for a in asks do
-            thought.set ""
-            let raw ← A.ask (f.says b x a)
-            let ok := Changed.right raw (a.due b)
-            row := row.push (ok, raw)
-            file.putStrLn (Lean.Json.mkObj [("name", B.name), ("think", think), ("examples", x.name), ("family", f.name), ("rule", b.name), ("asked", f.says b x a),
-              ("raw", raw), ("due", a.due b), ("usual", a.due Changed.usual), ("right", ok), ("thought", ← thought.get)]).compress
-            file.flush
-          rows := rows.push (b, row)
-        let some (_, base) := rows[0]? | continue
-        for (b, row) in rows.toList.drop 1 do
-          let tell := (List.range asks.size).filter fun i => asks[i]!.due b != asks[i]!.due Changed.usual
-          let n := fun (p : Nat → Bool) => (tell.filter p).length
-          IO.println s!"  {x.name}, {f.name}, {b.name}: {n fun i => base[i]!.1}, {n fun i => row[i]!.1}, {n fun i => base[i]!.1 && row[i]!.1} of {tell.length}"
-          (← IO.getStdout).flush
+    for form in forms do for x in examples do for f in Changed.Family.all do
+      if (x != .none || form != .words) && (f == .compare || f == .read) then continue
+      -- Said again in words, a rule in Lean would be given away.
+      if x == .near && form != .words then continue
+      let asks := (f.asks each).toArray.filter fun a => !flags.contains "--telling" || f.books.any fun b => a.due b != a.due Changed.usual
+      let mut rows : Array (Changed.Book × Array (Bool × String)) := #[]
+      for b in f.books do
+        let thought ← IO.mkRef ""
+        let prompt := f.prompt b x form
+        let A ← match B with
+          | .brain B => B.agent prompt true think thought.set
+          | .outside O => O.agent 1 prompt thought.set
+          | .code => throw (.userError "only models")
+        let mut row := #[]
+        for a in asks do
+          thought.set ""
+          let asked := f.says b x a form
+          let raw ← A.ask asked
+          let ok := Changed.right raw (a.due b)
+          row := row.push (ok, raw)
+          file.putStrLn (Lean.Json.mkObj [("name", B.name), ("think", think), ("form", form.name), ("examples", x.name), ("family", f.name), ("rule", b.name),
+            ("asked", asked), ("raw", raw), ("due", a.due b), ("usual", a.due Changed.usual), ("right", ok), ("thought", ← thought.get)]).compress
+          file.flush
+        rows := rows.push (b, row)
+      let some (_, base) := rows[0]? | continue
+      for (b, row) in rows.toList.drop 1 do
+        let tell := (List.range asks.size).filter fun i => asks[i]!.due b != asks[i]!.due Changed.usual
+        let n := fun (p : Nat → Bool) => (tell.filter p).length
+        IO.println s!"  {form.name}, {x.name}, {f.name}, {b.name}: {n fun i => base[i]!.1}, {n fun i => row[i]!.1}, {n fun i => base[i]!.1 && row[i]!.1} of {tell.length}"
+        (← IO.getStdout).flush
   return 0
 
 /-! ## Checks -/
@@ -356,9 +370,10 @@ def main : List String → IO UInt32
   | "quiz" :: out :: style :: each :: args => do
     let (some style, some each) := (Style.of? style, each.toNat?) | IO.eprintln "quiz OUT STYLE EACH NAME=DIR …"; return 2
     quiz out style each args
+  | ["changed-lean"] => do IO.println (Changed.written 3); return 0
   | "changed" :: out :: each :: args => do
-    let some each := each.toNat? | IO.eprintln "changed OUT EACH [--think] NAME=DIR …"; return 2
-    changed out each (args.contains "--think") (args.filter (· != "--think"))
+    let some each := each.toNat? | IO.eprintln "changed OUT EACH … NAME=DIR …"; return 2
+    changed out each args
   | "judge" :: files => do files.forM judge; return 0
   | ["lean", what] => do
     let some text := lean? what | IO.eprintln "proofs or claims"; return 2

@@ -39,4 +39,10 @@ plain = talk("", "The text that all share. You are 1.", lines, False)
 assert plain == talk("", "The text that all share. You are 1.", lines, True)
 assert plain == talk("The text that all share. ", "You are 1.", lines, True)
 assert len(set(plain)) == 3, "the tiny model says the same to everything, so this shows nothing"
+
+# A thought is as long as allowed, and is forgotten: asked again, the same thought and the same answer.
+T = talker.Talker(model, Tok(), "", 5)
+T.begin(1, "You are 1.")
+a = T.answer(1, lines[0], False), T.thought
+assert len(a[1]) == 5 and a == (T.answer(1, lines[0], False), T.thought)
 print("talker: same answers")

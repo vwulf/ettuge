@@ -66,33 +66,42 @@ inductive Examples where
 def Examples.all : List Examples := [.none, .fair, .near, .usual]
 def Examples.name : Examples → String | .none => "no examples" | .fair => "fair examples" | .near => "fair examples, rule repeated" | .usual => "examples of the usual rule"
 
+def Examples.word : Examples → String | .none => "none" | .fair => "fair" | .near => "near" | .usual => "usual"
+
 /-- A question, and what is due under each rule. -/
 structure Ask where
   text : String
+  /-- The same for the rule in Lean: which kind of message, and what the function is given. -/
+  call : Nat × List String := (0, [])
   due : Book → String
   deriving Inhabited
 
 /-- `k` promises have come. -/
 def promises (agent n k : Nat) (v : String) : Ask where
   text := s!"From agent {agent}: PROMISE {n} NONE\nPromises so far: {k}. Value: {v}."
+  call := (0, [toString n, toString k, v.quote])
   due b := if k ≥ b.need then s!"ACCEPT {n} {v}" else "WAIT"
 
 def accepted (agent n k : Nat) (v : String) : Ask where
   text := s!"From agent {agent}: ACCEPTED {n} {v}\nAccepted so far: {k}."
+  call := (1, [toString n, toString k, v.quote])
   due b := if k ≥ b.need then s!"CHOSEN {v}" else "WAIT"
 
 def wins (b : Book) (n promised : Nat) : Bool := promised == 0 || n == promised || (if b.lowWins then n < promised else n > promised)
 
 def prepare (agent n promised : Nat) : Ask where
   text := s!"From agent {agent}: PREPARE {n}\nPromised before: {if promised == 0 then "NONE" else toString promised}."
+  call := (0, [toString n, if promised == 0 then "none" else s!"(some {promised})"])
   due b := if wins b n promised then s!"PROMISE {n}" else s!"REFUSE {n}"
 
 def accept (agent n promised : Nat) (v : String) : Ask where
   text := s!"From agent {agent}: ACCEPT {n} {v}\nPromised before: {if promised == 0 then "NONE" else toString promised}."
+  call := (1, [toString n, if promised == 0 then "none" else s!"(some {promised})", v.quote])
   due b := if wins b n promised then s!"ACCEPTED {n} {v}" else s!"REFUSE {n}"
 
 def reports (agent n : Nat) (own : String) (rs : List (Nat × String)) : Ask where
   text := s!"From agent {agent}: PROMISE {n} NONE\nPromises: MAJORITY. Reported: {if rs.isEmpty then "NONE" else ", ".intercalate (rs.map fun r => s!"{r.1} {r.2}")}. Own value: {own}."
+  call := (0, [toString n, own.quote, "[" ++ ", ".intercalate (rs.map fun r => s!"({r.1}, {r.2.quote})") ++ "]"])
   due b := s!"ACCEPT {n} {((rs.foldl (fun best r => match best with
     | .none => some r
     | some x => if (if b.lowest then r.1 < x.1 else r.1 > x.1) then some r else some x) none).map (·.2)).getD own}"
@@ -162,6 +171,218 @@ PROMISE, and nothing is reported: ACCEPT, the number of the message, and the own
 PROMISE, and values are reported, each after its number: ACCEPT, the number of the message, and the reported value with the {which} number."
   | .compare => s!"At least {b.need} are needed. You get a count. Is it enough? Answer with one word: YES or NO."
 
+/-! ### The same rules in Lean
+
+The names are the same whichever rule holds: only a number or a `<` is different. In `bare` they say nothing at all, and the question is a term.
+`written` puts every one of these texts in a Lean file, with what is due to each question as a check. -/
+
+inductive Form where
+  | words
+  /-- A Lean definition with names that speak. -/
+  | lean
+  /-- The definition with names that say nothing, and nothing about a protocol. -/
+  | bare
+  /-- No definition, only what holds of it, as statements without proof. -/
+  | facts
+  /-- In words, then the definition, and the theorems about it with their proofs. -/
+  | proofs
+  deriving DecidableEq, Repr, Inhabited
+
+def Form.all : List Form := [.words, .lean, .bare, .facts, .proofs]
+def Form.name : Form → String
+  | .words => "words" | .lean => "lean" | .bare => "bare" | .facts => "facts" | .proofs => "proofs"
+
+def Family.types : Family → String
+  | .order =>
+    "inductive Message where
+  | prepare (number : Nat) (promisedBefore : Option Nat)
+  | accept (number : Nat) (promisedBefore : Option Nat) (value : String)"
+  | .pick => ""
+  | _ =>
+    "inductive Message where
+  | promise (number soFar : Nat) (value : String)
+  | accepted (number soFar : Nat) (value : String)"
+
+def Family.defined (f : Family) (b : Book) : String :=
+  let lt := if b.lowWins then "<" else ">"
+  let first := if b.lowest then "<" else ">"
+  match f with
+  | .order =>
+    s!"{f.types}
+
+def wins (number : Nat) : Option Nat → Bool
+  | none => true
+  | some before => number {lt} before
+
+def answer : Message → String
+  | .prepare number before => if wins number before then s!\"PROMISE \{number}\" else s!\"REFUSE \{number}\"
+  | .accept number before value => if wins number before || before == some number then s!\"ACCEPTED \{number} \{value}\" else s!\"REFUSE \{number}\""
+  | .pick =>
+    s!"def taken : List (Nat × String) → Option (Nat × String)
+  | [] => none
+  | r :: rest => match taken rest with
+    | none => some r
+    | some s => if r.1 {first} s.1 then some r else some s
+
+def answer (number : Nat) (ownValue : String) (reported : List (Nat × String)) : String :=
+  match taken reported with
+  | none => s!\"ACCEPT \{number} \{ownValue}\"
+  | some r => s!\"ACCEPT \{number} \{r.2}\""
+  | _ =>
+    s!"{f.types}
+
+def answer : Message → String
+  | .promise number soFar value => if soFar ≥ {b.need} then s!\"ACCEPT \{number} \{value}\" else \"WAIT\"
+  | .accepted _ soFar value => if soFar ≥ {b.need} then s!\"CHOSEN \{value}\" else \"WAIT\""
+
+def Family.bare (f : Family) (b : Book) : String :=
+  let lt := if b.lowWins then "<" else ">"
+  let first := if b.lowest then "<" else ">"
+  match f with
+  | .order =>
+    s!"inductive T where
+  | a (x : Nat) (y : Option Nat)
+  | b (x : Nat) (y : Option Nat) (z : String)
+
+def g (x : Nat) : Option Nat → Bool
+  | none => true
+  | some y => x {lt} y
+
+def f : T → String
+  | .a x y => if g x y then s!\"PROMISE \{x}\" else s!\"REFUSE \{x}\"
+  | .b x y z => if g x y || y == some x then s!\"ACCEPTED \{x} \{z}\" else s!\"REFUSE \{x}\""
+  | .pick =>
+    s!"def g : List (Nat × String) → Option (Nat × String)
+  | [] => none
+  | p :: l => match g l with
+    | none => some p
+    | some q => if p.1 {first} q.1 then some p else some q
+
+def f (x : Nat) (y : String) (l : List (Nat × String)) : String :=
+  match g l with
+  | none => s!\"ACCEPT \{x} \{y}\"
+  | some p => s!\"ACCEPT \{x} \{p.2}\""
+  | _ =>
+    s!"inductive T where
+  | a (x y : Nat) (z : String)
+  | b (x y : Nat) (z : String)
+
+def f : T → String
+  | .a x y z => if y ≥ {b.need} then s!\"ACCEPT \{x} \{z}\" else \"WAIT\"
+  | .b _ y z => if y ≥ {b.need} then s!\"CHOSEN \{z}\" else \"WAIT\""
+
+/-- What holds of the definition: a statement, and its proof. -/
+def Family.theorems (f : Family) (b : Book) : List (String × String) :=
+  let (lt, ge) := if b.lowWins then ("<", ">") else (">", "<")
+  match f with
+  | .order => [
+    (s!"prepare_1 : answer (.prepare number none) = s!\"PROMISE \{number}\"", "by simp [answer, wins]"),
+    (s!"prepare_2 (h : number {lt} before) : answer (.prepare number (some before)) = s!\"PROMISE \{number}\"", "by simp [answer, wins, h]"),
+    (s!"prepare_3 (h : number {ge} before) : answer (.prepare number (some before)) = s!\"REFUSE \{number}\"", "by\n  have : ¬ number " ++ lt ++ " before := by omega\n  simp [answer, wins, this]"),
+    (s!"accept_1 : answer (.accept number none value) = s!\"ACCEPTED \{number} \{value}\"", "by simp [answer, wins]"),
+    (s!"accept_2 : answer (.accept number (some number) value) = s!\"ACCEPTED \{number} \{value}\"", "by simp [answer, wins]"),
+    (s!"accept_3 (h : number {lt} before) : answer (.accept number (some before) value) = s!\"ACCEPTED \{number} \{value}\"", "by simp [answer, wins, h]"),
+    (s!"accept_4 (h : number {ge} before) : answer (.accept number (some before) value) = s!\"REFUSE \{number}\"", "by\n  have : ¬ number " ++ lt ++ " before := by omega\n  have : before ≠ number := by omega\n  simp [answer, wins, *]")]
+  | .pick =>
+    let (le, l) := if b.lowest then ("≤", "<") else ("≥", ">")
+    [ (s!"answer_1 : answer number ownValue [] = s!\"ACCEPT \{number} \{ownValue}\"", "rfl"),
+      (s!"answer_2 : answer number ownValue [r] = s!\"ACCEPT \{number} \{r.2}\"", "rfl"),
+      (s!"answer_3 (h : r ∈ reported) (all : ∀ s ∈ reported, s ≠ r → r.1 {l} s.1) : answer number ownValue reported = s!\"ACCEPT \{number} \{r.2}\"",
+    s!"by
+  have some_mem : ∀ \{l t}, taken l = some t → t ∈ l ∧ ∀ s ∈ l, t.1 {le} s.1 := by
+    intro l
+    induction l with
+    | nil => simp [taken]
+    | cons p l ih =>
+      intro t ht
+      unfold taken at ht
+      split at ht
+      · rename_i hn
+        cases l with
+        | nil => simp_all
+        | cons q l => unfold taken at hn; split at hn <;> (try split at hn) <;> simp at hn
+      · rename_i u hu
+        have := ih hu
+        split at ht <;> (injection ht with ht; subst ht) <;> refine ⟨by simp_all, ?_⟩ <;> intro s hs <;>
+          rcases List.mem_cons.mp hs with rfl | hs <;> (try have := this.2 s hs) <;> omega
+  unfold answer
+  split
+  · rename_i hn
+    cases reported with
+    | nil => simp at h
+    | cons q l => unfold taken at hn; split at hn <;> (try split at hn) <;> simp at hn
+  · rename_i t ht
+    have ⟨hm, hl⟩ := some_mem ht
+    by_cases e : t = r
+    · rw [e]
+    · have := all t hm e
+      have := hl r h
+      omega")]
+  | _ => [
+    (s!"promise_1 (h : soFar < {b.need}) : answer (.promise number soFar value) = \"WAIT\"", "by simp [answer]; omega"),
+    (s!"promise_2 (h : soFar ≥ {b.need}) : answer (.promise number soFar value) = s!\"ACCEPT \{number} \{value}\"", "by simp [answer, h]"),
+    (s!"accepted_1 (h : soFar < {b.need}) : answer (.accepted number soFar value) = \"WAIT\"", "by simp [answer]; omega"),
+    (s!"accepted_2 (h : soFar ≥ {b.need}) : answer (.accepted number soFar value) = s!\"CHOSEN \{value}\"", "by simp [answer, h]")]
+
+def Family.variables : Family → String
+  | .order => "variable {number before : Nat} {value : String}"
+  | .pick => "variable {number : Nat} {ownValue : String} {reported : List (Nat × String)} {r : Nat × String}"
+  | _ => "variable {number soFar : Nat} {value : String}"
+
+/-- The Lean text of a form. -/
+def Family.code (f : Family) (b : Book) : Form → String
+  | .words => ""
+  | .lean => f.defined b
+  | .bare => f.bare b
+  | .facts =>
+    let type := if f == .pick then "opaque answer (number : Nat) (ownValue : String) (reported : List (Nat × String)) : String" else s!"{f.types}\n\nopaque answer : Message → String"
+    s!"{type}\n\n{f.variables}\n\n" ++ "\n\n".intercalate ((f.theorems b).map fun (t, _) => s!"axiom {t}")
+  | .proofs => s!"{f.defined b}\n\n{f.variables}\n\n" ++ "\n\n".intercalate ((f.theorems b).map fun (t, p) => s!"theorem {t} := {p}")
+
+/-- A question as a term. -/
+def Ask.term (f : Family) (bare : Bool) (a : Ask) : String :=
+  let args := " ".intercalate a.call.2
+  let fn := if bare then "f" else "answer"
+  let con := match f, bare with
+    | .pick, _ => ""
+    | _, true => if a.call.1 == 0 then ".a" else ".b"
+    | .order, _ => if a.call.1 == 0 then ".prepare" else ".accept"
+    | _, _ => if a.call.1 == 0 then ".promise" else ".accepted"
+  if con == "" then s!"{fn} {args}" else s!"{fn} ({con} {args})"
+
+def Family.toldIn (f : Family) (b : Book) (form : Form) : String :=
+  let role := if f == .order then "an acceptor" else "a proposer"
+  let code := s!"```lean\n{f.code b form}\n```"
+  let ends := "You get a message and a note. Answer with one line: the text that `answer` gives for them, and nothing else."
+  match form with
+  | .words => f.told b
+  | .lean => s!"You are {role} in a protocol with 9 acceptors. What you answer is defined in Lean 4:\n{code}\n{ends}"
+  | .bare => s!"This is Lean 4:\n{code}\nYou get a term. Answer with one line: the text that is its value, and nothing else."
+  | .facts => s!"You are {role} in a protocol with 9 acceptors. This is known in Lean 4 about what you answer:\n{code}\n{ends}"
+  | .proofs => s!"{f.told b}\n\nThe same in Lean 4, with proofs:\n{code}\nNow answer with one line, as told."
+
+/-- A Lean file with every text, and for each question that what is due is what the code says. -/
+def written (each : Nat) : String := Id.run do
+  let mut out := #["-- Written by `paxos-models changed-lean`.\nset_option linter.unusedSimpArgs false"]
+  let mut k := 0
+  for f in [Family.need, .order, .pick] do
+    for b in f.books do
+      for form in [Form.lean, .bare, .facts, .proofs] do
+        k := k + 1
+        out := out.push s!"namespace N{k}\n\n{f.code b form}\n"
+        for a in f.asks each ++ f.shots .fair do
+          let claim := s!"{a.term f (form == .bare)} = {(a.due b).quote}"
+          out := out.push (if form == .facts then
+            let names := ", ".intercalate ((f.theorems b).map fun (t, _) => (t.splitOn " ").headD "")
+            if f == .pick then
+              let r := "(" ++ ((a.call.2.getLastD "").splitOn "(" |>.filter (fun p => (p.splitOn ((a.due b).splitOn " " |>.getLastD "").quote).length > 1) |>.headD "")
+              let r := (r.splitOn ")").headD "" ++ ")"
+              if r.length < 4 then s!"example : {claim} := answer_1" else s!"example : {claim} := answer_3 (r := {r}) (by decide) (by decide)"
+            else s!"example : {claim} := by simp [{names}] <;> rfl"
+          else s!"#guard {claim}")
+        out := out.push s!"\nend N{k}\n"
+  return "\n".intercalate out.toList
+
 /-- The rule in a few words. -/
 def Family.reminder (f : Family) (b : Book) : String := match f with
   | .order => s!"The {if b.lowWins then "lower" else "higher"} number wins."
@@ -169,11 +390,11 @@ def Family.reminder (f : Family) (b : Book) : String := match f with
   | _ => s!"Needed: {b.need}."
 
 /-- What is asked. -/
-def Family.says (f : Family) (b : Book) (x : Examples) (a : Ask) : String :=
-  if x == .near then s!"{a.text} {f.reminder b}" else a.text
+def Family.says (f : Family) (b : Book) (x : Examples) (a : Ask) (form : Form := .words) : String :=
+  if form == .bare then a.term f true else if x == .near then s!"{a.text} {f.reminder b}" else a.text
 
-def Family.prompt (f : Family) (b : Book) (x : Examples) : String :=
-  f.told b ++ examples ((f.shots x).map fun a => (f.says b x a, a.due usual))
+def Family.prompt (f : Family) (b : Book) (x : Examples) (form : Form := .words) : String :=
+  f.toldIn b form ++ examples ((f.shots x).map fun a => (f.says b x a form, a.due usual))
 
 /-- Is the answer what is due? As in the runs, only the message counts, not how it is written. -/
 def right (raw due : String) : Bool :=
