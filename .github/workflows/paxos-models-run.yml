@@ -35,10 +35,10 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        style: ${{ fromJSON(inputs.styles || '["think"]') }}
-        model: ${{ fromJSON(inputs.models || '["Qwen3-4B"]') }}
+        style: ${{ fromJSON(inputs.styles || '["brief-event", "brief-event-unguarded", "brief-role"]') }}
+        model: ${{ fromJSON(inputs.models || '["SmolLM2-135M", "SmolLM2-360M"]') }}
         # One job for each: a model that thinks takes 20 seconds a turn here.
-        scenes: ${{ fromJSON(inputs.scenes || '["one", "down", "late", "three"]') }}
+        scenes: ${{ fromJSON(inputs.scenes || '["one,late,three,down"]') }}
     defaults:
       run:
         working-directory: src/main/lean/paxos-models
