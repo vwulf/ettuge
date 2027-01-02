@@ -9,7 +9,13 @@ on:
     inputs:
       styles:
         description: "How the protocol is told"
-        default: '["rules", "count", "example", "notes", "think"]'
+        default: '["rules", "count", "example", "notes", "shown"]'
+      models:
+        description: "The models"
+        default: '["Qwen3-0.6B", "Qwen3-1.7B", "Qwen3-4B", "SmolLM2-135M", "SmolLM2-360M", "SmolLM2-1.7B"]'
+      scenes:
+        description: "The scenes of each job"
+        default: '["one,late,three,down"]'
   push:
     branches: ["paxos/try-*"]
 
@@ -22,20 +28,17 @@ concurrency:
 
 jobs:
   run:
-    name: ${{ matrix.model }} ${{ matrix.style }}
+    name: ${{ matrix.model }} ${{ matrix.style }} ${{ matrix.scenes }}
     runs-on: macos-15
     timeout-minutes: 200
     strategy:
       fail-fast: false
       max-parallel: 5
       matrix:
-        style: ${{ fromJSON(inputs.styles || '["think", "notes"]') }}
-        model: [Qwen3-0.6B, Qwen3-1.7B, Qwen3-4B, SmolLM2-135M, SmolLM2-360M, SmolLM2-1.7B]
-        # These do not think.
-        exclude:
-          - { style: think, model: SmolLM2-135M }
-          - { style: think, model: SmolLM2-360M }
-          - { style: think, model: SmolLM2-1.7B }
+        style: ${{ fromJSON(inputs.styles || '["think"]') }}
+        model: ${{ fromJSON(inputs.models || '["Qwen3-4B"]') }}
+        # One job for each: a model that thinks takes 20 seconds a turn here.
+        scenes: ${{ fromJSON(inputs.scenes || '["one", "down", "late", "three"]') }}
     defaults:
       run:
         working-directory: src/main/lean/paxos-models
@@ -65,7 +68,7 @@ jobs:
         run: |
           mkdir -p runs
           # Broken off after two and a half hours, so that what there is gets out.
-          perl -e 'alarm 9000; exec @ARGV' .lake/build/bin/paxos-models run runs/${{ matrix.model }}-${{ matrix.style }}.jsonl ${{ matrix.style }} one,late,three,down ${{ matrix.style == 'think' && 2 || 5 }} \
+          perl -e 'alarm 9000; exec @ARGV' .lake/build/bin/paxos-models run runs/${{ matrix.model }}-${{ matrix.style }}-${{ matrix.scenes }}.jsonl ${{ matrix.style }} ${{ matrix.scenes }} ${{ matrix.style == 'think' && 3 || 5 }} \
             ${{ matrix.model }}=.lake/models/${{ matrix.model }} | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The log can be read where artifacts cannot.
@@ -76,5 +79,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: runs-${{ matrix.model }}-${{ matrix.style }}
+          name: runs-${{ matrix.model }}-${{ matrix.style }}-${{ matrix.scenes }}
           path: src/main/lean/paxos-models/runs
