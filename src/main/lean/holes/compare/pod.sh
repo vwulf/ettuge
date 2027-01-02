@@ -56,14 +56,16 @@ ask() {
   grep '^{"step": "ask"' "$OUT/logs/$3-$1-$4-$5.log" >> "$OUT/times.jsonl"
 }
 
+for r in first second third; do [ -e "$VOL/$r/own.adapter/adapter_config.json" ] || { echo "no adapter of round $r"; exit 1; }; done
+
 P=(pythagoras "$FAST/pythagoras")
+# Ours answer at once, without a plan, so all 32 tries are cheap.
+ask plain "$FAST/base" minif2f continue 0 32
 # The first eight tries of Pythagoras, in the form it was trained on, on both sets.
 ask "${P[@]}" minif2f chat 0 8 --dtype bfloat16
 ask "${P[@]}" holes chat 0 8 --dtype bfloat16
 # The same question as ours get: the file, carried on.
 ask "${P[@]}" holes continue 0 8 --dtype bfloat16
-# Ours answer at once, without a plan, so all 32 tries are cheap.
-ask plain "$FAST/base" minif2f continue 0 32
 ask plain "$FAST/base" holes continue 0 8
 for m in second-own third-own; do
   adapters=("$VOL/first/own.adapter" "$VOL/second/own.adapter"); [ $m = third-own ] && adapters+=("$VOL/third/own.adapter")
