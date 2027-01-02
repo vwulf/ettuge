@@ -1,0 +1,140 @@
+name: holes — judge the comparison with Pythagoras
+
+# The other half of src/main/lean/holes/compare/pod.sh, started once the pod is done. By a push, since a
+# workflow can't be started by hand before it is on the main branch:
+#   holes-compare/judge-RUN   judges the answers of that run, from the Runpod volume
+#   holes-compare/ANYTHING    a trial on answers whose verdicts are known
+
+on:
+  push:
+    branches: ["holes-compare/**"]
+    paths:
+      - "src/main/lean/holes/compare/**"
+      - "src/main/lean/holes/data/minif2f.jsonl.gz"
+      - ".github/workflows/holes-compare.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VOLUME: dnifs3kzpz
+  DATACENTER: US-KS-2
+
+jobs:
+  minif2f:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        # 4.9 is what Pythagoras was trained and scored with, in the Mathlib its authors name. 4.36 is ours.
+        lean: ["4.9", "4.36"]
+        shard: ${{ fromJSON(contains(github.ref_name, '/judge-') && '[0,1,2,3,4,5]' || '[0]') }}
+        include:
+          - { lean: "4.9", repo: xinhjBrant/mathlib4, rev: 2f65ba7f1a9144b20c8e7358513548e317d26de1 }
+          - { lean: "4.36", repo: leanprover-community/mathlib4, rev: fc4f59e577feb1a4956671bc04ac18aaaf8cd842 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.rev }}
+          path: mathlib
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: mathlib
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+      - name: Mathlib as its own project built it
+        working-directory: mathlib
+        run: |
+          lake exe cache get
+          # The cache is unpacked for its owner alone, and the container runs as somebody else.
+          chmod -R a+rX .lake
+          lake env printenv LEAN_PATH | tr ':' '\n' | sed "s#^\./#$PWD/#; s#^\.lake#$PWD/.lake#" | paste -sd: > "$RUNNER_TEMP/lean-path"
+          lake env lean --print-prefix > "$RUNNER_TEMP/lean-prefix"
+          docker pull -q python:3.12-slim
+      - name: Answers
+        env:
+          AWS_ACCESS_KEY_ID: ${{ contains(github.ref_name, '/judge-') && secrets.RUNPOD_S3_KEY || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ contains(github.ref_name, '/judge-') && secrets.RUNPOD_S3_SECRET || '' }}
+        run: src/main/lean/holes/compare/answers.sh minif2f
+      - name: Check them, in a container without a network
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          P=$(cat "$RUNNER_TEMP/lean-prefix"); mkdir -p out; chmod 777 out
+          # job-total counts both versions of Lean.
+          N=$((${SHARD#*/} / 2)); [ "$N" -ge 1 ] || N=1
+          docker run --rm --network none --user 1000:1000 --memory 15g -v "$P:$P:ro" -v "$PWD/mathlib:$PWD/mathlib:ro" \
+            -v "$PWD/src/main/lean/holes:/holes:ro" -v "$PWD/answers:/answers:ro" -v "$PWD/out:/out" \
+            -e "PATH=$P/bin:/usr/local/bin:/usr/bin:/bin" -e "LEAN_PATH=$(cat "$RUNNER_TEMP/lean-path")" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+            python:3.12-slim sh -c "python3 /holes/compare/check.py --lean ${{ matrix.lean }} --shard ${SHARD%/*}/$N --out /out/v.jsonl.gz /answers/*.jsonl.gz"
+          case "$GITHUB_REF_NAME" in */judge-*) ;; *) python3 src/main/lean/holes/compare/trial.py see out/v.jsonl.gz ;; esac
+          python3 src/main/lean/holes/compare/score.py out/v.jsonl.gz
+          # Artifacts are not readable from every place the analysis runs; the job log is.
+          echo "BEGIN-DATA"; base64 -w 0 out/v.jsonl.gz; echo; echo "END-DATA"
+
+  holes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      CUT: ${{ github.workspace }}/cut/src/main/lean
+    defaults:
+      run:
+        working-directory: src/main/lean/holes
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The graded problems were cut from this commit, and are refused on later files.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: db271cb1737c2ae448dd3aabefa4f4fed9201bc3
+          path: cut
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/holes
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+      - name: Build the judge and the packages the problems come from
+        run: |
+          lake build
+          (cd $CUT/ele && lake build Ele EleAi EleRlm EleTts EleMedia)
+          (cd $CUT/lmproof && lake build LMProof)
+          (cd $CUT/lmproof-kv && lake build LMProofKv)
+          (cd $CUT/tileproof && lake build TileProof)
+          (cd $CUT/pingala && lake build Pingala)
+          (cd $CUT/no-magic && lake build NoMagic NoMagicCompile)
+          (cd $CUT/panini && lake build Panini)
+          gunzip -c data/problems.jsonl.gz > problems.jsonl
+          docker pull -q debian:stable-slim
+      - name: Answers
+        working-directory: .
+        env:
+          AWS_ACCESS_KEY_ID: ${{ contains(github.ref_name, '/judge-') && secrets.RUNPOD_S3_KEY || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ contains(github.ref_name, '/judge-') && secrets.RUNPOD_S3_SECRET || '' }}
+        run: src/main/lean/holes/compare/answers.sh holes
+      - name: Judge them
+        run: |
+          python3 compare/unpack.py --root $CUT --out answers.jsonl $GITHUB_WORKSPACE/answers/*.jsonl.gz
+          compare/judge-once.sh answers.jsonl verdicts.jsonl
+          case "$GITHUB_REF_NAME" in */judge-*) ;; *) python3 compare/trial.py see verdicts.jsonl answers.jsonl.none ;; esac
+          python3 compare/score.py verdicts.jsonl answers.jsonl.none
+          echo "BEGIN-DATA"; cat verdicts.jsonl answers.jsonl.none | gzip -9 | base64 -w 0; echo; echo "END-DATA"
