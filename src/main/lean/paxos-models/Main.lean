@@ -7,7 +7,8 @@ import PaxosModels
     paxos-models run OUT STYLE SCENES SEEDS NAME=DIR …      twelve agents. With one model all are that model, and with more
                                                             they take turns: the first is agent 1, and so on. `code` in place of
                                                             NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example, notes, think, plain, shown, guarded or brief;
-                                                           also brief-unguarded, rules-guarded and example-guarded.
+                                                           also brief-unguarded, rules-guarded, example-guarded, brief-role, brief-event and brief-event-unguarded.
+                                                           In place of NAME=DIR, `first` always picks the first message on offer in the last three.
                                                             SCENES: a comma-separated
                                                             list of one, late, three, down. SEEDS: how many orders of the messages.
                                                             NAME=run:COMMAND is a model in another program, as scripts/talker.py.
@@ -37,14 +38,17 @@ inductive Mind where
   | code
   | brain (B : Brain)
   | outside (O : Outside)
+  /-- Always picks the first of the messages on offer, which is the one that goes ahead. What it gets done is not the work of a model. -/
+  | first
 
-def Mind.name : Mind → String | .code => "code" | .brain B => B.name | .outside O => O.name
+def Mind.name : Mind → String | .code => "code" | .brain B => B.name | .outside O => O.name | .first => "first"
 
 /-- Who the twelve are. A model that is named twice is in memory once. -/
 def casts (args : List String) : IO (Array Mind) := do
   let mut out : Array Mind := #[]
   for a in args do
     if a == "code" then out := out.push .code; continue
+    if a == "first" then out := out.push .first; continue
     let name :: where_ := a.splitOn "=" | throw (.userError s!"not NAME=DIR: {a}")
     let where_ := "=".intercalate where_
     if where_ == "" then throw (.userError s!"not NAME=DIR: {a}")
@@ -57,6 +61,7 @@ def agents (style : Style) (minds : Array Mind) : IO (Array Agent) :=
   (Array.range (proposers + acceptors)).mapM fun i => do
     match minds[i % minds.size]? with
     | none | some .code => Agent.code (i + 1) (value (i + 1))
+    | some .first => return { name := "first", hear := fun _ => return "", ask := fun l => return if (l.splitOn "UNKNOWN").length > 1 then "UNKNOWN" else ((l.splitOn ": ").getLastD "").replace "." "", pick := some fun _ xs => return xs.headD "" }
     | some (.brain B) => B.agent (promptFor style (i + 1)) style.noted (style == .think)
     | some (.outside O) => O.agent (i + 1) (promptFor style (i + 1))
 
@@ -204,7 +209,7 @@ def changed (out : String) (each : Nat) (args : List String) : IO UInt32 := do
   let examples := Changed.Examples.all.filter fun x => ((pick "--examples").getD ["none", "fair", "near", "usual"]).contains x.word
   let file ← IO.FS.Handle.mk out .write
   for B in ← casts models do
-    if let .code := B then IO.eprintln "only models"; return 2
+    match B with | .code | .first => IO.eprintln "only models"; return 2 | _ => pure ()
     IO.println s!"{B.name}{if think then ", thinking" else ""}: right under the usual rule, under the changed rule, and under both, where the answers differ"
     for form in forms do for x in examples do for f in Changed.Family.all do
       if (x != .none || form != .words) && (f == .compare || f == .read) then continue
@@ -218,7 +223,7 @@ def changed (out : String) (each : Nat) (args : List String) : IO UInt32 := do
         let A ← match B with
           | .brain B => B.agent prompt true think thought.set
           | .outside O => O.agent 1 prompt thought.set
-          | .code => throw (.userError "only models")
+          | _ => throw (.userError "only models")
         let mut row := #[]
         for a in asks do
           thought.set ""
@@ -317,6 +322,14 @@ def readable : IO Bool := do
           if t.said != t.due && !(lose && t.raw == "") then
             ok := false
             IO.println s!"{scene.name} {seed}, agent {t.agent}: {t.event.text}: {t.raw} and not {t.due.text}"
+        -- What is due is always among the messages that can be picked.
+        for style in [Style.pickRole, .pickEvent] do
+          let held := as.map fun A => { A with pick := some fun l options => do let a ← A.hear l; return if a == "" || options.contains a then a else "ACCEPT 0 NOTHING" }
+          let r ← run held scene seed (style := style)
+          for t in r.turns do
+            if t.said != t.due && !(lose && t.raw == "") then
+              ok := false
+              IO.println s!"{scene.name} {seed}, agent {t.agent}: {t.event.text}: {t.due.text} is not among the options"
   IO.println s!"a program that sees only the notes and the message answers as the code does in {turns} turns"
   return ok
 

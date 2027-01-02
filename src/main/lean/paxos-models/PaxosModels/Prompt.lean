@@ -39,11 +39,18 @@ inductive Style where
   | rulesKept
   /-- As `example`, behind the guard. -/
   | exampleKept
+  /-- As `brief`, and the model can only pick one of the messages of its role, which its program has filled in. -/
+  | pickRole
+  /-- As `brief`, and it can only pick one of the messages that answer this kind of event. -/
+  | pickEvent
+  /-- As `pickEvent`, and nothing is held back. -/
+  | pickFree
   deriving BEq, Repr, Inhabited
 
 def Style.of? : String → Option Style
   | "rules" => some .rules | "count" => some .count | "example" => some .example | "notes" => some .notes | "think" => some .think | "plain" => some .plain | "shown" => some .shown | "guarded" => some .guarded | "brief" => some .brief
-  | "brief-unguarded" => some .briefFree | "rules-guarded" => some .rulesKept | "example-guarded" => some .exampleKept | _ => none
+  | "brief-unguarded" => some .briefFree | "rules-guarded" => some .rulesKept | "example-guarded" => some .exampleKept
+  | "brief-role" => some .pickRole | "brief-event" => some .pickEvent | "brief-event-unguarded" => some .pickFree | _ => none
 
 def numbers (me : Nat) : String := ", ".intercalate ((List.range 5).map fun k => toString (me + proposers * k))
 
@@ -94,13 +101,35 @@ WAIT"
 
 /-- What is told, whatever the guard does. -/
 def Style.told : Style → Style
-  | .briefFree => .brief | .rulesKept => .rules | .exampleKept => .example | s => s
+  | .briefFree | .pickRole | .pickEvent | .pickFree => .brief | .rulesKept => .rules | .exampleKept => .example | s => s
 
 /-- The agent's program keeps its notes. -/
 def Style.noted (s : Style) : Bool := let s := s.told; s == .notes || s == .think || s == .plain || s == .shown || s == .guarded || s == .brief
 
 /-- The agent's program holds back what would do harm. -/
-def Style.guards (s : Style) : Bool := s == .guarded || s == .brief || s == .rulesKept || s == .exampleKept
+def Style.guards (s : Style) : Bool := s == .guarded || s == .brief || s == .rulesKept || s == .exampleKept || s == .pickRole || s == .pickEvent
+
+/-- The messages that an agent can pick from, each with its numbers and values: all of its role, or those that answer this kind of event. What is
+due is always among them. Where there is one, there is no choice. -/
+def State.options (s : State) (e : Event) (role : Bool) : List Said :=
+  let chosen := match s.asked with | some v => [Said.msg (.chosen v)] | none => []
+  if isProposer s.me then
+    if role then [.msg (.prepare s.next), .msg (.accept s.ballot s.due)] ++ chosen ++ [.wait] else
+    match e with
+    | .start | .timer => if s.knows.isSome then [.msg (.prepare s.next), .wait] else [.msg (.prepare s.next)]
+    | .mail _ (.promise ..) => [.msg (.accept s.ballot s.due), .wait]
+    | .mail _ (.accepted ..) => chosen ++ [.wait]
+    | _ => [.wait]
+  else
+    match e with
+    | .mail _ (.prepare n) => [.msg (.promise n s.had), .msg (.refuse n)] ++ if role then [.wait] else []
+    | .mail _ (.accept n v) => [.msg (.accepted n v), .msg (.refuse n)] ++ if role then [.msg (.promise n s.had), .wait] else []
+    | _ => [.wait]
+
+def Style.options : Style → Option (State → Event → List Said)
+  | .pickRole => some fun s e => s.options e true
+  | .pickEvent | .pickFree => some fun s e => s.options e false
+  | _ => none
 
 /-- An agent's notes, in words. -/
 def State.notes (s : State) : String :=

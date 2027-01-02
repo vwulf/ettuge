@@ -18,6 +18,8 @@ structure Agent (m : Type → Type := IO) where
   hear : String → m String
   /-- Answer a question without remembering it. -/
   ask : String → m String
+  /-- Answer a line with one of these, if it can be held to them. -/
+  pick : Option (String → List String → m String) := none
 
 /-- The event that a line tells of. -/
 def Event.read (text : String) : Event :=
@@ -139,7 +141,11 @@ def run {m : Type → Type} [Monad m] (agents : Array (Agent m)) (scene : Scene)
     let some A := agents[i - 1]? | break
     let s := states[i - 1]!.hear e
     let line := match style.tells with | some f => f s e | none => e.text
-    let raw ← A.hear line
+    let raw ← match style.options, A.pick with
+      | some options, some pick => match options s e with
+        | [x] => pure x.text
+        | xs => pick line (xs.map (·.text))
+      | _, _ => A.hear line
     let wanted := parse raw
     let said := if style.guards then s.guard e wanted else wanted
     let turn := { agent := i, name := A.name, event := e, raw, said, due := s.answer e, fault := s.judge e said,
