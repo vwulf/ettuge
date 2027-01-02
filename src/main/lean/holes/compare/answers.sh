@@ -6,7 +6,12 @@ case ${GITHUB_REF_NAME:-} in
   */judge-*)
     run=${GITHUB_REF_NAME##*/judge-}; dc=$(echo "$DATACENTER" | tr '[:upper:]' '[:lower:]')
     aws s3 cp --only-show-errors --recursive --endpoint-url "https://s3api-$dc.runpod.io" --region "$DATACENTER" \
-      --exclude "*" --include "$1-*.jsonl.gz" "s3://$VOLUME/holes-train/$run/outbox/" answers/ ;;
+      --exclude "*" --include "$1-*.jsonl.gz" "s3://$VOLUME/holes-train/$run/outbox/" answers/
+    # The holes were put to plain Qwen and to our trained models in the training runs.
+    [ "$1" != holes ] || for f in first/inbox/before second/inbox/after-own third/inbox/after-own; do
+      aws s3 cp --only-show-errors --endpoint-url "https://s3api-$dc.runpod.io" --region "$DATACENTER" \
+        "s3://$VOLUME/holes-train/$f.jsonl.gz" "earlier/${f//\//-}.jsonl.gz"
+    done ;;
   *)
     mkdir -p trial; CUT=${CUT:-}
     [ -n "$CUT" ] || { mkdir -p cut; git fetch -q --depth 1 origin db271cb1737c2ae448dd3aabefa4f4fed9201bc3; git archive FETCH_HEAD src/main/lean | tar x -C cut; CUT=cut/src/main/lean; }

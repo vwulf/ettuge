@@ -137,5 +137,7 @@ jobs:
           python3 compare/unpack.py --root $CUT --out answers.jsonl $GITHUB_WORKSPACE/answers/*.jsonl.gz
           compare/judge-once.sh answers.jsonl verdicts.jsonl
           case "$GITHUB_REF_NAME" in */judge-*) ;; *) python3 compare/trial.py see verdicts.jsonl answers.jsonl.none ;; esac
-          python3 compare/score.py verdicts.jsonl answers.jsonl.none
-          echo "BEGIN-DATA"; cat verdicts.jsonl answers.jsonl.none | gzip -9 | base64 -w 0; echo; echo "END-DATA"
+          : > earlier.jsonl
+          [ ! -d $GITHUB_WORKSPACE/earlier ] || python3 compare/earlier.py $GITHUB_WORKSPACE/earlier/*.jsonl.gz > earlier.jsonl
+          python3 compare/score.py verdicts.jsonl earlier.jsonl answers.jsonl.none
+          echo "BEGIN-DATA"; cat verdicts.jsonl earlier.jsonl answers.jsonl.none | gzip -9 | base64 -w 0; echo; echo "END-DATA"
