@@ -20,6 +20,9 @@ def vllm(a, jobs, sampling):
     for i, (_, m) in zip(ids, jobs):
         if len(i) + min(m, 1024) > 32768:
             raise SystemExit(f"a question of {len(i)} tokens is too long")
+    if a.stop_loops:
+        from vllm.sampling_params import RepetitionDetectionParams
+        sampling = {**sampling, "repetition_detection": RepetitionDetectionParams(max_pattern_size=60, min_pattern_size=1, min_count=20)}
     started = time.time()
     outs = llm.generate([TokensPrompt(prompt_token_ids=i) for i in ids],
                         [SamplingParams(n=a.tries, max_tokens=min(m, 32768 - len(i)), **sampling) for i, (_, m) in zip(ids, jobs)])
@@ -51,6 +54,7 @@ def main():
     a.add_argument("--tries", type=int, default=8)
     a.add_argument("--root", help="the packages at the commit the holes were cut from")
     a.add_argument("--dtype", default="float16")
+    a.add_argument("--stop-loops", action="store_true", help="end an answer that repeats up to 60 tokens 20 times over")
     a.add_argument("--server", help="a llama.cpp server, for a trial")
     a.add_argument("--only", type=int, default=10**9)
     a.add_argument("--most-tokens", type=int, default=30000, help="with --server")
