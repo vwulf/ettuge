@@ -3,6 +3,7 @@ name: holes — judge the comparison with Pythagoras
 # The other half of src/main/lean/holes/compare/pod.sh, started once the pod is done. By a push, since a
 # workflow can't be started by hand before it is on the main branch:
 #   holes-compare/judge-RUN   judges the answers of that run, from the Runpod volume
+#                             (judge-RUN.minif2f and judge-RUN.holes do one set)
 #   holes-compare/ANYTHING    a trial on answers whose verdicts are known
 
 on:
