@@ -26,6 +26,12 @@ namespace PaxosCluster
 open Lean (Json)
 open Ele EleAi PaxosModels
 
+/-- Print, and not only once there is a page of it: a pod's output is read while it runs. -/
+def outLoud (o : Console.Op) : IO (Console.Ret o) := do
+  let r ← Console.io o
+  (← IO.getStdout).flush
+  return r
+
 def nodeName (i : Nat) : String := s!"agent-{i}"
 
 abbrev NodeRow (i : Nat) := [Async, Serve (nodeName i), Service "model", Clock, Random, Log, Console]
@@ -77,6 +83,9 @@ def turn (i : Nat) (M : Mine) (number : Nat) (line : String) : Pending (NodeRow 
 def node (i : Nat) (_ : List String) : Pending (NodeRow i) UInt32 := do
   Console.println s!"{nodeName i} is listening"
   let reply := fun (c : Serve.Call) (status : Nat) (body : String) => discard <| Serve.reply (es := NodeRow i) (nodeName i) c.id { status, body }
+  let unknown := fun (c : Serve.Call) => do
+    Console.println "a run that I did not see begin"
+    reply c 409 "I did not see this run begin"
   let rec go : Nat → Option Mine → Pending (NodeRow i) Unit
     | 0, _ => .pure ()
     | n + 1, M => do
@@ -88,7 +97,7 @@ def node (i : Nat) (_ : List String) : Pending (NodeRow i) UInt32 := do
         reply c 200 "ok"
         go n (some { run := text "run", state := { me := i, value := value i } })
       | "/hear", some M | "/ask", some M =>
-        if text "run" != M.run then reply c 409 "I did not see this run begin"; go n (some M) else
+        if text "run" != M.run then unknown c; go n (some M) else
         if c.path == "/ask" then
           let answer ← consult i (M.state.fullNotes .timer ++ "\n" ++ text "line")
           reply c 200 (Json.mkObj [("said", answer.toOption.getD "")]).compress
@@ -98,7 +107,7 @@ def node (i : Nat) (_ : List String) : Pending (NodeRow i) UInt32 := do
           let M ← if number ≤ M.turn then pure M else turn i M number (text "line")
           reply c 200 M.answer
           go n (some M)
-      | "/hear", none | "/ask", none => reply c 409 "I did not see this run begin"; go n none
+      | "/hear", none | "/ask", none => unknown c; go n none
       | _, _ => reply c 404 "begin, hear or ask"; go n M
   go (2 ^ 62) none
   return 0
@@ -108,6 +117,6 @@ def runNode (i : Nat) (args : List String) : IO UInt32 :=
     Http.withStreams fun s => do
       let l ← Serve.inside (nodeName i)
       go (Exec.cons (Serve.io l) (Exec.cons (← Service.io "model" s) (Exec.cons Clock.io (Exec.cons Random.io
-        (Exec.cons (Log.io .warn) (Exec.cons Console.io Exec.nil))))))
+        (Exec.cons (Log.io .warn) (Exec.cons outLoud Exec.nil))))))
 
 end PaxosCluster

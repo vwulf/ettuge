@@ -43,14 +43,17 @@ def remote (call : Call) (run : String) : Agent (Pending CarrierRow) :=
     hear := fun line => do return said (← insist call "/hear" (.mkObj [("run", run), ("turn", ← Clock.now), ("line", line)]) 30)
     ask := fun line => do return said (← insist call "/ask" (.mkObj [("run", run), ("line", line)]) 30) }
 
-/-- `SCENES SEEDS`: play them all, and then do nothing for ever. -/
+/-- `SCENES SEEDS [PAUSE]`: play them all, with so many milliseconds after each turn, and then do nothing for ever. -/
 def carrier (args : List String) : Pending CarrierRow UInt32 := do
-  let [scenes, seeds] := args | Console.println "SCENES SEEDS"; return 2
+  let scenes :: seeds :: pause := args | Console.println "SCENES SEEDS [PAUSE]"; return 2
+  let pause := ((pause.head?.bind (·.toNat?))).getD 0
   for scene in (scenes.splitOn ",").filterMap Scene.of? do
     for seed in List.range (seeds.toNat?.getD 1) do
       let name := s!"{scene.name} {seed}, begun at {← Clock.now}"
       for call in calls.toList do discard <| insist call "/begin" (.mkObj [("run", name)]) 120
-      let r ← run (m := Pending CarrierRow) (calls.map (remote · name)) scene seed fun t => Console.println (turnJson (scene, seed) t).compress
+      let r ← run (m := Pending CarrierRow) (calls.map (remote · name)) scene seed fun t => do
+        Console.println (turnJson (scene, seed) t).compress
+        if pause != 0 then Clock.sleep pause
       Console.println (runJson r).compress
   Console.println "played"
   let rec rest : Nat → Pending CarrierRow UInt32
@@ -65,6 +68,6 @@ def runCarrier (args : List String) : IO UInt32 :=
         (Exec.cons (← Service.io "agent-4" s) (Exec.cons (← Service.io "agent-5" s) (Exec.cons (← Service.io "agent-6" s)
         (Exec.cons (← Service.io "agent-7" s) (Exec.cons (← Service.io "agent-8" s) (Exec.cons (← Service.io "agent-9" s)
         (Exec.cons (← Service.io "agent-10" s) (Exec.cons (← Service.io "agent-11" s) (Exec.cons (← Service.io "agent-12" s)
-        (Exec.cons Clock.io (Exec.cons Console.io Exec.nil))))))))))))))
+        (Exec.cons Clock.io (Exec.cons outLoud Exec.nil))))))))))))))
 
 end PaxosCluster

@@ -15,7 +15,8 @@ for. What lies next to each other is read in one go: in OLMoE's files that is al
 
 A matrix of 4-bit weights is three tensors, `weight`, `scales` and `biases`, as MLX writes them.
 MLX also joins the same matrix of all of a layer's experts into one tensor; an expert is then a
-slice of each, and so nine reads. `Files.quantize` (`Convert.lean`) makes files where it is one.
+slice of each, and so nine reads. `quantizeModel` (`Convert.lean`) makes files where it is one. Qwen's own files join the
+experts in another way, with gate and up in one tensor. `Files.open` takes those apart (`unjoin`), so nothing else sees them.
 
 Reading ahead is Ele's (`Ele.Ahead`), and so are the files (`Ele.RandomAccess`). With `uncached`
 the system keeps no copy of its own, so the only memory used is what the pool has, and what is
@@ -61,6 +62,22 @@ def readAll (f : File) (off len : Nat) : IO ByteArray := do
   if bs.size != len then bad s!"the file ends after {off + bs.size} bytes, expected {off + len}"
   return bs
 
+/-- Qwen's files have two tensors for the experts of a layer: `gate_up_proj`, which for each has the gate matrix and then the up
+matrix, and `down_proj`. Here they are as matrices with names of their own. -/
+def unjoin (name : String) (p : Place) : List (String × Place) :=
+  let parts := fun (base : String) (names : List String) => match p.shape with
+    | [E, o, i] =>
+      let o' := o / names.length
+      if o' * names.length != o then [(name, p)] else
+      (List.range E).flatMap fun e => names.zipIdx.map fun (n, j) =>
+        let q := { p with shape := [o', i] }
+        (s!"{base}{e}.{n}.weight", { q with start := p.start + (e * names.length + j) * q.bytes })
+    | _ => [(name, p)]
+  let cut := fun (suffix : String) => (name.dropEnd suffix.length).toString
+  if name.endsWith ".experts.gate_up_proj" then parts (cut "gate_up_proj") ["gate_proj", "up_proj"]
+  else if name.endsWith ".experts.down_proj" then parts (cut "down_proj") ["down_proj"]
+  else [(name, p)]
+
 /-- The headers of every `.safetensors` file in a directory. -/
 def Files.open (dir : System.FilePath) (uncached := false) : IO Files := do
   let paths := (← dir.readDir).map (·.path) |>.filter (·.extension == some "safetensors")
@@ -74,8 +91,9 @@ def Files.open (dir : System.FilePath) (uncached := false) : IO Files := do
     if 8 + n > size then bad s!"{what}: header length {n} runs past the end of the file"
     let (es, _) ← orFail what (Safetensors.entries (← readAll file 8 n) (size - (8 + n)))
     for e in es do
-      if out.contains e.name then bad s!"{e.name} is in two files"
-      out := out.insert e.name { file, id, start := 8 + n + e.start, dtype := e.dtype, shape := e.shape }
+      for (name, p) in unjoin e.name { file, id, start := 8 + n + e.start, dtype := e.dtype, shape := e.shape } do
+        if out.contains name then bad s!"{name} is there twice"
+        out := out.insert name p
   return out
 
 def Files.find (fs : Files) (name : String) : IO Place := do
@@ -163,15 +181,15 @@ def Files.vector (fs : Files) (name : String) (n : Nat) : IO FloatArray := do
 /-! ## Names in the files -/
 
 inductive Arch where
-  | mixtral | olmoe
+  | mixtral | olmoe | qwen
   deriving BEq, Repr
 
 def Arch.router (_ : Arch) : String := "gate"
 def Arch.half : Arch → String
-  | .mixtral => "block_sparse_moe." | .olmoe => "mlp."
+  | .mixtral => "block_sparse_moe." | .olmoe | .qwen => "mlp."
 /-- An expert's gate, up and down matrices. -/
 def Arch.parts : Arch → String × String × String
-  | .mixtral => ("w1", "w3", "w2") | .olmoe => ("gate_proj", "up_proj", "down_proj")
+  | .mixtral => ("w1", "w3", "w2") | .olmoe | .qwen => ("gate_proj", "up_proj", "down_proj")
 
 /-- The same where one tensor holds that matrix of every expert, as in MLX's files. -/
 def joined : String × String × String := ("switch_mlp.gate_proj", "switch_mlp.up_proj", "switch_mlp.down_proj")
@@ -184,7 +202,24 @@ def checkQuant (j : Json) : Except String Unit := do
       if let .ok m := q.getObjVal? "mode" then
         if m != Json.str "affine" then throw s!"quantization mode {m.compress} is not supported"
 
-/-- An `OlmoeForCausalLM` or `MixtralForCausalLM` `config.json`. -/
+/-- Qwen3.5's and Qwen3.6's mixtures, of which only the text model is run. -/
+def qwenConfig (j : Json) : Except String Config := do
+  let t := (j.getObjVal? "text_config").toOption.getD j
+  let ffn ← HfJson.nat t "moe_intermediate_size"
+  let y ← Qwen35.config (t.setObjVal! "intermediate_size" ffn)
+  if HfJson.flag t "attention_bias" false then throw "biases are not supported"
+  if HfJson.flag t "tie_word_embeddings" false then throw "a tied head is not supported"
+  if let some act := HfJson.str? t "hidden_act" then
+    if act != "silu" then throw s!"hidden_act {act} is not supported"
+  if y.full.size != y.nLayers then throw s!"{y.full.size} kinds of layers for {y.nLayers}"
+  if y.nKv == 0 || y.nHeads % y.nKv != 0 || y.kHeads == 0 || y.vHeads % y.kHeads != 0 || y.convK == 0 || y.rotary % 2 != 0
+      || y.rotary > y.headDim then throw s!"inconsistent sizes {repr y}"
+  return { base := { vocab := y.vocab, dModel := y.dModel, nLayers := y.nLayers, nHeads := y.nHeads, nKv := y.nKv, headDim := y.headDim
+                     ffn, ropeTheta := y.theta, eps := y.eps }
+           experts := ← HfJson.nat t "num_experts", topK := ← HfJson.nat t "num_experts_per_tok"
+           sharedFfn := ← HfJson.nat t "shared_expert_intermediate_size", hybrid := some y }
+
+/-- The `config.json` of an `OlmoeForCausalLM`, a `MixtralForCausalLM`, or a Qwen3.5 or Qwen3.6 with experts. -/
 def config (j : Json) : Except String (Arch × Config) := do
   checkQuant j
   if (HfJson.expectArch j "OlmoeForCausalLM").toBool then
@@ -195,6 +230,8 @@ def config (j : Json) : Except String (Arch × Config) := do
     return (.olmoe, { base := { base with eps := HfJson.numD j "rms_norm_eps" 1e-5 }
                       experts := ← HfJson.nat j "num_experts", topK := ← HfJson.nat j "num_experts_per_tok"
                       qkNorm := true, normTopK := HfJson.flag j "norm_topk_prob" false })
+  else if ["Qwen3_5MoeForConditionalGeneration", "Qwen3_5MoeForCausalLM"].any fun a => (HfJson.expectArch j a).toBool then
+    return (.qwen, ← qwenConfig j)
   else
     let c ← Moe.config j
     return (.mixtral, { base := c.base, experts := c.experts, topK := c.topK })
@@ -223,24 +260,68 @@ structure Model where
   /-- By layer and number. -/
   homes : Array (Array ExpertHome)
 
+/-- A Qwen layer's attention, from the tensors whose names begin with `p`. The norms in `zero` files are stored less 1. -/
+def Files.hybrid (fs : Files) (y : Qwen35.Config) (zero : Bool) (p : String) (i : Nat) : IO Mixer := do
+  let d := y.dModel
+  let norm := fun (name : String) (n : Nat) => do
+    let w ← fs.vector name n
+    return if zero then mapArr (1 + ·) w else w
+  if y.full.getD i false then
+    let p := p ++ "self_attn."
+    let kvd := y.nKv * y.headDim
+    return .gated (← fs.packed (p ++ "q_proj") (y.nHeads * 2 * y.headDim) d) (← fs.packed (p ++ "k_proj") kvd d)
+      (← fs.packed (p ++ "v_proj") kvd d) (← fs.packed (p ++ "o_proj") d (y.nHeads * y.headDim))
+      (← norm (p ++ "q_norm.weight") y.headDim) (← norm (p ++ "k_norm.weight") y.headDim)
+  else
+    let p := p ++ "linear_attn."
+    let name := p ++ "conv1d.weight"
+    let conv ← fs.find name
+    -- PyTorch's order of the last two dimensions, and MLX's: the numbers lie the same way.
+    if conv.shape != [y.convDim, 1, y.convK] && conv.shape != [y.convDim, y.convK, 1] then
+      bad s!"{name} has shape {conv.shape}, expected {[y.convDim, 1, y.convK]}"
+    return .delta {
+      qkv := ← fs.packed (p ++ "in_proj_qkv") y.convDim d, z := ← fs.packed (p ++ "in_proj_z") y.valueDim d
+      b := ← fs.packed (p ++ "in_proj_b") y.vHeads d, a := ← fs.packed (p ++ "in_proj_a") y.vHeads d
+      o := ← fs.packed (p ++ "out_proj") d y.valueDim
+      conv := widen (← kindOf name conv) (← readAll conv.file conv.start conv.bytes) 0 (y.convDim * y.convK)
+      aLog := ← fs.vector (p ++ "A_log") y.vHeads, dtBias := ← fs.vector (p ++ "dt_bias") y.vHeads
+      -- This one is stored as it is.
+      norm := ← fs.vector (p ++ "norm.weight") y.dv }
+
 /-- Read what stays in memory, and find the experts. -/
 def Model.open (dir : System.FilePath) (uncached := false) : IO Model := do
   let (arch, c) ← HfJson.load LMProofExperts.config (dir / "config.json")
   let fs ← Files.open dir uncached
   let b := c.base
   let d := b.dModel
-  let vec := fs.vector
+  -- MLX puts its name for the text model first, and stores Qwen's norms whole.
+  let mlx := fs.contains "language_model.model.norm.weight"
+  let root := if mlx then "language_model.model."
+    else if fs.contains "model.language_model.norm.weight" then "model.language_model." else "model."
+  let zero := arch == .qwen && !mlx
+  let vec := fun (name : String) (n : Nat) => do
+    let w ← fs.vector name n
+    return if zero then mapArr (1 + ·) w else w
   let mut blocks := #[]
   let mut homes := #[]
   for i in [0:b.nLayers] do
-    let p := s!"model.layers.{i}."
+    let p := root ++ s!"layers.{i}."
     let proj := fun name o i => fs.packed (p ++ s!"self_attn.{name}_proj") o i
     let half := p ++ arch.half
+    let mixer ← match c.hybrid with
+      | some y => fs.hybrid y zero p i
+      | none => do
+        let norm := fun (name : String) (n : Nat) => if c.qkNorm then vec (p ++ s!"self_attn.{name}_norm.weight") n else pure FloatArray.empty
+        pure (.attention (← proj "q" b.qDim d) (← proj "k" b.kvDim d) (← proj "v" b.kvDim d) (← proj "o" d b.qDim)
+          (← norm "q" b.qDim) (← norm "k" b.kvDim))
+    let shared ← if arch != .qwen then pure none else
+      let part := fun name o i => fs.packed (half ++ "shared_expert." ++ name) o i
+      pure <| some { expert := { gate := ← part "gate_proj" c.sharedFfn d, up := ← part "up_proj" c.sharedFfn d
+                                 down := ← part "down_proj" d c.sharedFfn }
+                     gate := ← fs.packed (half ++ "shared_expert_gate") 1 d }
     blocks := blocks.push {
       attnNorm := ← vec (p ++ "input_layernorm.weight") d
-      q := ← proj "q" b.qDim d, k := ← proj "k" b.kvDim d, v := ← proj "v" b.kvDim d, o := ← proj "o" d b.qDim
-      qNorm := ← if c.qkNorm then vec (p ++ "self_attn.q_norm.weight") b.qDim else pure .empty
-      kNorm := ← if c.qkNorm then vec (p ++ "self_attn.k_norm.weight") b.kvDim else pure .empty
+      mixer, shared
       mlpNorm := ← vec (p ++ "post_attention_layernorm.weight") d
       router := ← fs.packed (half ++ arch.router) c.experts d }
     let one := fs.contains (half ++ joined.1 ++ ".weight")
@@ -249,8 +330,8 @@ def Model.open (dir : System.FilePath) (uncached := false) : IO Model := do
         if one then fs.home (half ++ name) o i (some (e, c.experts)) else fs.home (half ++ s!"experts.{e}." ++ name) o i
       let (gate, up, down) := if one then joined else arch.parts
       return { gate := ← find gate b.ffn d, up := ← find up b.ffn d, down := ← find down d b.ffn })
-  let weights := { embed := ← fs.packed "model.embed_tokens" b.vocab d, blocks
-                   norm := ← vec "model.norm.weight" d, head := ← fs.packed "lm_head" b.vocab d }
+  let weights := { embed := ← fs.packed (root ++ "embed_tokens") b.vocab d, blocks, norm := ← vec (root ++ "norm.weight") d
+                   head := ← fs.packed (if mlx then "language_model.lm_head" else "lm_head") b.vocab d }
   return { config := c, weights, homes }
 
 /-- What the drive was asked for, and how long the model stood still for it. -/

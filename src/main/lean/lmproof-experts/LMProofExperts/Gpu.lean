@@ -1,5 +1,6 @@
 import LMProofExperts.Device
 import LMProofExperts.Files
+import LMProofExperts.GpuHybrid
 import Ele.Metal
 
 /-!
@@ -32,7 +33,7 @@ def plainSource : String := "
 #include <metal_stdlib>
 using namespace metal;
 
-/* RMSNorm of a row of p[0] numbers, one group of NORM SIMD groups for each. p[1] is epsilon. */
+/* RMSNorm of a row of p[0] numbers, one group of NORM SIMD groups for each. p[1] is epsilon. The rows of x are p[2] apart. */
 #define NORM 8
 kernel void norm(device const float *x [[buffer(0)]], device const float *w [[buffer(1)]], device float *y [[buffer(2)]],
                  device const uint *halt [[buffer(3)]], constant uint *p [[buffer(4)]],
@@ -41,7 +42,7 @@ kernel void norm(device const float *x [[buffer(0)]], device const float *w [[bu
   threadgroup float sums[NORM];
   if (*halt) return;
   const uint d = p[0];
-  x += row * d; y += row * d;
+  x += row * p[2]; y += row * d;
   float s = 0;
   for (uint j = g * 32 + lane; j < d; j += NORM * 32) s += x[j] * x[j];
   s = simd_sum(s);
@@ -53,15 +54,15 @@ kernel void norm(device const float *x [[buffer(0)]], device const float *w [[bu
   for (uint j = g * 32 + lane; j < d; j += NORM * 32) y[j] = x[j] * inv * w[j];
 }
 
-/* RoPE in place: a row has p[0] heads of 2 * p[1] numbers. The tables have a row for each row. */
+/* RoPE in place on the first 2 * p[1] numbers of each head. A row has p[0] heads of p[2] numbers. The tables have a row for each row. */
 kernel void rope(device float *x [[buffer(0)]], device const float *c [[buffer(1)]], device const float *s [[buffer(2)]],
                  device const uint *halt [[buffer(3)]], constant uint *p [[buffer(4)]],
                  uint row [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]]) {
   if (*halt) return;
-  const uint heads = p[0], half_ = p[1];
-  x += row * heads * 2 * half_; c += row * half_; s += row * half_;
+  const uint heads = p[0], half_ = p[1], wide = p[2];
+  x += row * heads * wide; c += row * half_; s += row * half_;
   for (uint k = lane; k < heads * half_; k += 32) {
-    const uint i = k % half_, j = k / half_ * 2 * half_ + i;
+    const uint i = k % half_, j = k / half_ * wide + i;
     const float a = x[j], b = x[j + half_];
     x[j] = a * c[i] - b * s[i];
     x[j + half_] = b * c[i] + a * s[i];
@@ -317,6 +318,12 @@ structure Slots where
   size : Nat
   per : Nat
 
+/-- The kernels of Qwen's mixtures (`hybridSource`). -/
+structure HybridKernels where
+  gate : Kernel
+  convolve : Kernel
+  delta : Kernel
+
 /-- The GPU, and the kernels made so far. -/
 structure Gpu where
   dev : Ele.Metal.Device
@@ -325,6 +332,7 @@ structure Gpu where
   attend : Kernel
   gather : Kernel
   choose : Kernel
+  hybrid : Option HybridKernels
   ways : IO.Ref (List (Way × PackedKernels))
   /-- For how many experts there should be room. -/
   places : Nat
@@ -347,9 +355,13 @@ def Gpu.open (c : Config) (places : Nat := 512) : IO Gpu := do
   if c.topK > c.experts then bad s!"each token goes to {c.topK} of {c.experts} experts"
   let dev ← Ele.Metal.open'
   let sizes := s!"#define HEADS {b.nHeads}\n#define KV {b.nKv}\n#define HD {b.headDim}\n#define EXPERTS {c.experts}\n#define TOP {c.topK}\n"
+  let hybrid ← c.hybrid.mapM fun y => do
+    match ← compile dev (hybridSource y) #["gate", "convolve", "delta"] with
+    | #[gate, convolve, delta] => pure ({ gate, convolve, delta } : HybridKernels)
+    | _ => bad "missing kernels"
   match ← compile dev (sizes ++ plainSource) #["norm", "rope", "attend", "gather", "choose"] with
   | #[norm, rope, attend, gather, choose] =>
-    return { dev, norm, rope, attend, gather, choose, ways := ← IO.mkRef [], places, slots := ← IO.mkRef none, halt := ← dev.alloc 4 }
+    return { dev, norm, rope, attend, gather, choose, hybrid, ways := ← IO.mkRef [], places, slots := ← IO.mkRef none, halt := ← dev.alloc 4 }
   | _ => bad "missing kernels"
 
 /-- The kernels for a way to store weights, compiled when it is first met. -/
@@ -457,8 +469,8 @@ def Gpu.product (g : Gpu) (A : Mat) (n : Nat) (x y : Buffer × Nat) (add := fals
     (fours A.rows) n 32 ordered
 
 def Gpu.rmsnorm (g : Gpu) (eps : Float) (n d : Nat) (x : Buffer × Nat) (w : Buffer) (y : Buffer × Nat)
-    (ordered := true) : IO Unit :=
-  g.run g.norm #[x, (w, 0), y] [d.toUInt32, eps.toFloat32.toBits] n 1 256 ordered
+    (ordered := true) (apart : Nat := d) : IO Unit :=
+  g.run g.norm #[x, (w, 0), y] [d.toUInt32, eps.toFloat32.toBits, apart.toUInt32] n 1 256 ordered
 
 /-- How many rows' numbers fit in a kernel's constants. -/
 def most : Nat := 500
@@ -469,18 +481,20 @@ def chunks {α : Type} (xs : Array α) : List (Nat × List α) :=
 
 /-! ## A layer -/
 
+/-- A layer's attention, and what it remembers. -/
+inductive Mixer where
+  /-- The norms, with `qkNorm`, are for all heads of a row together. -/
+  | attention (q k v o : Mat) (norms : Option (Buffer × Buffer)) (keys values : Buffer)
+  | gated (q k v o : Mat) (qNorm kNorm : Buffer) (keys values : Buffer)
+  | delta (qkv z b a o : Mat) (conv aLog dtBias norm : Buffer) (window states : Buffer)
+
 structure Block where
   attnNorm : Buffer
-  q : Mat
-  k : Mat
-  v : Mat
-  o : Mat
-  /-- With `qkNorm`. -/
-  qkNorm : Option (Buffer × Buffer)
+  mixer : Mixer
   mlpNorm : Buffer
   router : Mat
-  keys : Buffer
-  values : Buffer
+  /-- The expert that every row goes to, and its gate. -/
+  shared : Option (Mat × Mat × Mat × Mat)
 
 /-- Buffers for up to `n` rows at a time. -/
 structure Rows where
@@ -505,15 +519,31 @@ structure Rows where
   l' : Buffer
   ids' : Buffer
   chosen' : Buffer
+  /-- For Qwen's layers: queries with their gates, or queries, keys and values; the same after the convolution; `z`, `a`, `b`;
+  and for the expert that every row goes to, its two halves, what it gives, and its weight. -/
+  wide : Buffer
+  u : Buffer
+  z : Buffer
+  ra : Buffer
+  rb : Buffer
+  sg : Buffer
+  su : Buffer
+  so : Buffer
+  sw : Buffer
 
 def Gpu.rows (g : Gpu) (c : Config) (n : Nat) : IO Rows := do
   let b := c.base
+  let (cd, vd, vh) := (c.hybrid.map fun y => (y.convDim, y.valueDim, y.vHeads)).getD (0, 0, 0)
+  let some' := fun k => g.floats (max 1 (n * k))
   return { n, x := ← g.floats (n * b.dModel), h := ← g.floats (n * b.dModel), q := ← g.floats (n * b.qDim)
-           a := ← g.floats (n * b.qDim), inner := ← g.floats (n * c.topK * b.ffn)
+           a := ← g.floats (n * max b.qDim vd), inner := ← g.floats (n * c.topK * b.ffn)
            outer := ← g.floats (n * c.topK * b.dModel), weights := ← g.floats (n * c.topK)
            h' := ← g.floats (n * b.dModel)
            l := ← g.floats (n * c.experts), ids := ← g.floats (n * c.topK), chosen := ← g.floats (n * c.topK)
-           l' := ← g.floats (n * c.experts), ids' := ← g.floats (n * c.topK), chosen' := ← g.floats (n * c.topK) }
+           l' := ← g.floats (n * c.experts), ids' := ← g.floats (n * c.topK), chosen' := ← g.floats (n * c.topK)
+           wide := ← some' (if c.hybrid.isSome then max cd (2 * b.qDim) else 0), u := ← some' cd, z := ← some' vd
+           ra := ← some' vh, rb := ← some' vh, sg := ← some' c.sharedFfn, su := ← some' c.sharedFfn
+           so := ← some' (if c.sharedFfn == 0 then 0 else b.dModel), sw := ← some' 1 }
 
 /-- An expert that was handed over: which rows of `inner` it fills, each with the row it is for. -/
 structure Job where
@@ -561,12 +591,23 @@ def Gpu.device (g : Gpu) (c : Config) (w : Weights) (room : Nat) : IO (Device IO
     | _ => bad "missing matrix"
   let mut made : Array Block := #[]
   for B in w.blocks do
-    made := made.push {
-      attnNorm := ← g.vector B.attnNorm
-      q := ← one b.qDim d B.q, k := ← one b.kvDim d B.k, v := ← one b.kvDim d B.v, o := ← one d b.qDim B.o
-      qkNorm := ← if c.qkNorm then (do pure (some (← g.vector B.qNorm, ← g.vector B.kNorm))) else pure none
-      mlpNorm := ← g.vector B.mlpNorm, router := ← one c.experts d B.router
-      keys := ← g.floats (room * b.kvDim), values := ← g.floats (room * b.kvDim) }
+    let cache := g.floats (room * b.kvDim)
+    let mixer ← match B.mixer, c.hybrid with
+      | .attention q k v o qn kn, _ => do
+        let norms ← if c.qkNorm then (do pure (some (← g.vector qn, ← g.vector kn))) else pure none
+        pure (Mixer.attention (← one b.qDim d q) (← one b.kvDim d k) (← one b.kvDim d v) (← one d b.qDim o) norms (← cache) (← cache))
+      | .gated q k v o qn kn, _ => do
+        pure (Mixer.gated (← one (2 * b.qDim) d q) (← one b.kvDim d k) (← one b.kvDim d v) (← one d b.qDim o)
+          (← g.vector qn) (← g.vector kn) (← cache) (← cache))
+      | .delta D, some y => do
+        pure (Mixer.delta (← one y.convDim d D.qkv) (← one y.valueDim d D.z) (← one y.vHeads d D.b) (← one y.vHeads d D.a)
+          (← one d y.valueDim D.o) (← g.vector D.conv) (← g.vector D.aLog) (← g.vector D.dtBias) (← g.vector D.norm)
+          (← g.floats (max 1 ((y.convK - 1) * y.convDim))) (← g.floats (y.vHeads * y.dk * y.dv)))
+      | .delta _, none => bad "a delta layer without its sizes"
+    let shared ← B.shared.mapM fun S => do
+      return (← one c.sharedFfn d S.expert.gate, ← one c.sharedFfn d S.expert.up, ← one d c.sharedFfn S.expert.down, ← one 1 d S.gate)
+    made := made.push { attnNorm := ← g.vector B.attnNorm, mixer, shared
+                        mlpNorm := ← g.vector B.mlpNorm, router := ← one c.experts d B.router }
   let embed ← one b.vocab d w.embed
   let head ← one b.vocab d w.head
   let norm ← g.vector w.norm
@@ -584,29 +625,74 @@ def Gpu.device (g : Gpu) (c : Config) (w : Weights) (room : Nat) : IO (Device IO
   let block := fun (i : Nat) => match blocks[i]? with
     | some B => (pure B : IO Block)
     | none => bad s!"there is no layer {i}"
-  let flag := if c.normTopK then 1 else 0
-  -- The attention half of layer `i`, and its router's logits.
-  let layer := fun (i : Nat) (R : Rows) => do
+  let flag : UInt32 := if c.normTopK then 1 else 0
+  let rotary := (c.hybrid.map (·.rotary)).getD b.headDim
+  let gather := fun (R : Rows) (y : Buffer) (weights : Buffer × Nat) (n k : Nat) =>
+    g.run g.gather #[(y, 0), weights, (R.x, 0)] [d.toUInt32, k.toUInt32] ((d + 255) / 256) n 32
+  let hybrid : IO HybridKernels := match g.hybrid with
+    | some H => pure H
+    | none => bad "missing kernels"
+  -- `gate` of `hybridSource`: rows of `w` numbers; those of `z` are `apart`, and begin at `from'`.
+  let gate := fun (x z : Buffer) (rows w apart from' mode : Nat) (ordered : Bool) => do
+    g.run (← hybrid).gate #[(x, 0), (z, 0)] [w.toUInt32, apart.toUInt32, from'.toUInt32, mode.toUInt32] rows 1 32 ordered
+  -- RoPE, attention and the keys and values of `n` rows from position `pos`, when queries and keys are ready.
+  let look := fun (R : Rows) (keys values : Buffer) => do
     let { pos, n, tables := some (cs, sn) } ← place.get | bad "no tokens were given"
+    let turn := fun (x : Buffer × Nat) (heads : Nat) (ordered : Bool) =>
+      g.run g.rope #[x, (cs, 0), (sn, 0)] [heads.toUInt32, (rotary / 2).toUInt32, b.headDim.toUInt32] n 1 32 ordered
+    turn (R.q, 0) b.nHeads true
+    turn (keys, 4 * pos * b.kvDim) b.nKv false
+    g.run g.attend #[(R.q, 0), (keys, 0), (values, 0), (R.a, 0)] [pos.toUInt32] b.nHeads n 256
+  -- The attention half of layer `i`, its router's logits, and the expert that every row goes to.
+  let layer := fun (i : Nat) (R : Rows) => do
+    let { pos, n, .. } ← place.get
     let B ← block i
     let kvAt := 4 * pos * b.kvDim
     g.rmsnorm b.eps n d (R.x, 0) B.attnNorm (R.h, 0)
-    g.product B.q n (R.h, 0) (R.q, 0)
-    g.product B.k n (R.h, 0) (B.keys, kvAt) (ordered := false)
-    g.product B.v n (R.h, 0) (B.values, kvAt) (ordered := false)
-    if let some (qn, kn) := B.qkNorm then
-      g.rmsnorm b.eps n b.qDim (R.q, 0) qn (R.q, 0)
-      g.rmsnorm b.eps n b.kvDim (B.keys, kvAt) kn (B.keys, kvAt) (ordered := false)
-    let turn := fun (x : Buffer × Nat) (heads : Nat) (ordered : Bool) =>
-      g.run g.rope #[x, (cs, 0), (sn, 0)] [heads.toUInt32, (b.headDim / 2).toUInt32] n 1 32 ordered
-    turn (R.q, 0) b.nHeads true
-    turn (B.keys, kvAt) b.nKv false
-    g.run g.attend #[(R.q, 0), (B.keys, 0), (B.values, 0), (R.a, 0)] [pos.toUInt32] b.nHeads n 256
-    g.product B.o n (R.a, 0) (R.x, 0) (add := true)
+    match B.mixer with
+    | .attention q k v o norms keys values =>
+      g.product q n (R.h, 0) (R.q, 0)
+      g.product k n (R.h, 0) (keys, kvAt) (ordered := false)
+      g.product v n (R.h, 0) (values, kvAt) (ordered := false)
+      if let some (qn, kn) := norms then
+        g.rmsnorm b.eps n b.qDim (R.q, 0) qn (R.q, 0)
+        g.rmsnorm b.eps n b.kvDim (keys, kvAt) kn (keys, kvAt) (ordered := false)
+      look R keys values
+      g.product o n (R.a, 0) (R.x, 0) (add := true)
+    | .gated q k v o qn kn keys values =>
+      let hd := b.headDim
+      g.product q n (R.h, 0) (R.wide, 0)
+      g.product k n (R.h, 0) (keys, kvAt) (ordered := false)
+      g.product v n (R.h, 0) (values, kvAt) (ordered := false)
+      g.rmsnorm b.eps (n * b.nHeads) hd (R.wide, 0) qn (R.q, 0) (apart := 2 * hd)
+      g.rmsnorm b.eps (n * b.nKv) hd (keys, kvAt) kn (keys, kvAt) (ordered := false)
+      look R keys values
+      gate R.a R.wide (n * b.nHeads) hd (2 * hd) hd 0 true
+      g.product o n (R.a, 0) (R.x, 0) (add := true)
+    | .delta qkv z bb a o conv aLog dtBias norm window states =>
+      let some y := c.hybrid | bad "a delta layer without its sizes"
+      let H ← hybrid
+      let first := if pos == 0 then 1 else 0
+      g.product qkv n (R.h, 0) (R.wide, 0)
+      g.product z n (R.h, 0) (R.z, 0) (ordered := false)
+      g.product a n (R.h, 0) (R.ra, 0) (ordered := false)
+      g.product bb n (R.h, 0) (R.rb, 0) (ordered := false)
+      g.run H.convolve #[(R.wide, 0), (window, 0), (conv, 0), (R.u, 0)] [n.toUInt32, first] ((y.convDim + 31) / 32) 1 32
+      g.run H.delta #[(R.u, 0), (R.ra, 0), (R.rb, 0), (aLog, 0), (dtBias, 0), (states, 0), (R.a, 0)] [n.toUInt32, first]
+        ((y.dv + 31) / 32) y.vHeads 32
+      g.rmsnorm b.eps (n * y.vHeads) y.dv (R.a, 0) norm (R.a, 0)
+      gate R.a R.z n y.valueDim y.valueDim 0 1 true
+      g.product o n (R.a, 0) (R.x, 0) (add := true)
     g.rmsnorm b.eps n d (R.x, 0) B.mlpNorm (R.h, 0)
     g.product B.router n (R.h, 0) (R.l, 0)
-  let gather := fun (R : Rows) (weights : Buffer × Nat) (n : Nat) =>
-    g.run g.gather #[(R.outer, 0), weights, (R.x, 0)] [d.toUInt32, k.toUInt32] ((d + 255) / 256) n 32
+    if let some (sg, su, so, sw) := B.shared then
+      g.product sg n (R.h, 0) (R.sg, 0) (ordered := false)
+      g.product su n (R.h, 0) (R.su, 0) (ordered := false)
+      g.product sw n (R.h, 0) (R.sw, 0) (ordered := false)
+      gate R.su R.sg n c.sharedFfn c.sharedFfn 0 1 true
+      gate R.sw R.sw n 1 1 0 2 false
+      g.product so n (R.su, 0) (R.so, 0)
+      gather R R.so (R.sw, 0) n 1
   -- The logits after row `r`, into `out`.
   let final := fun (R : Rows) (r : Nat) => do
     g.rmsnorm b.eps 1 d (R.x, 4 * r * d) norm (last, 0)
@@ -622,7 +708,7 @@ def Gpu.device (g : Gpu) (c : Config) (w : Weights) (room : Nat) : IO (Device IO
       ready.set false
       -- New buffers, not new contents: commands on their way may still read the old ones.
       if n > (← rows.get).n then rows.set (← g.rows c n)
-      let (cs, sn) := ropeTablesFrom b.ropeTheta pos n b.headDim
+      let (cs, sn) := ropeTablesFrom b.ropeTheta pos n rotary
       place.set { pos, n, tables := some (← g.vector cs, ← g.vector sn) }
       let R ← rows.get
       for (at', part) in chunks ids do
@@ -657,7 +743,7 @@ def Gpu.device (g : Gpu) (c : Config) (w : Weights) (room : Nat) : IO (Device IO
       let R ← rows.get
       ready.set false
       g.start R (← jobs.modifyGet fun js => (js, #[]))
-      gather R (R.weights, 0) (← place.get).n
+      gather R R.outer (R.weights, 0) (← place.get).n k
     logits := fun r => do
       let R ← rows.get
       if r ≥ (← place.get).n then bad s!"there is no row {r}"
@@ -691,7 +777,7 @@ def Gpu.device (g : Gpu) (c : Config) (w : Weights) (room : Nat) : IO (Device IO
           ([E.gate.cols.toUInt32, E.gate.rows.toUInt32, row] ++ sizes ++ at' E.gate ++ at' E.up) (fours E.gate.rows) k 32
         g.run E.down.kernels.outerAt (pools ++ #[(table, 0), (ids, 4 * j * k), (R.inner, 0), (R.outer, 0)])
           ([E.down.cols.toUInt32, E.down.rows.toUInt32, row] ++ sizes ++ at' E.down) (fours E.down.rows) k 32
-        gather R (chosen, 4 * j * k) 1
+        gather R R.outer (chosen, 4 * j * k) 1 k
       if i + n == b.nLayers then final R 0
       g.dev.wait
       let stopped := ((← g.halt.read 0 4).get! 0).toNat

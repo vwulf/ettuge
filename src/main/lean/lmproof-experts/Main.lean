@@ -15,7 +15,10 @@ import LMProof.BackendCheck
    `generate_same`; here the files are tested as one), and the pool stays within its size.
    The same for a random OLMoE, and for copies of both with 4-bit weights, one laid out as this
    package writes them and one as MLX does, with the experts joined.
-4. **Damage**: a file that was cut short, or lacks a tensor, or has one of another shape, is
+4. **Qwen**: a small random model in the layout of Qwen3.6's own files (`test/qwen-small`, `scripts/make-qwen-fixtures.py`). Its two
+   kinds of attention are `Qwen35.deltaMixer` and `Qwen35.attnMixer` bit for bit, a text fed whole or in pieces; its logits
+   are PyTorch's; and many memories give the same bits, as above.
+5. **Damage**: a file that was cut short, or lacks a tensor, or has one of another shape, is
    refused.
 
 `--olmoe` compares OLMoE-1B-7B (`scripts/fetch-olmoe.sh`) with PyTorch in float64, as recorded
@@ -37,7 +40,7 @@ memories, and `--gpu-olmoe` compares MLX's OLMoE on it with PyTorch. `--gpu-run`
 -/
 
 open LMProof LMProof.Check LMProofExperts
-open LMProof.Model (sci Rng matNT embedRows)
+open LMProof.Model (sci Rng matNT embedRows zeros mapArr)
 open ProofFormer (Buffer.ofFn)
 open Ele (Cache)
 
@@ -160,6 +163,7 @@ def olmoeName (s : String) : String :=
 
 /-- A copy with each matrix of a layer's experts joined into one tensor, as MLX's files have them. -/
 def joinExperts (src dst : System.FilePath) (arch : Arch) (layers experts : Nat) : IO Unit := do
+  let root := if arch == .qwen then "model.language_model." else "model."
   let fs ← Files.open src
   let (g, u, d) := arch.parts
   let (g', u', d') := joined
@@ -169,7 +173,7 @@ def joinExperts (src dst : System.FilePath) (arch : Arch) (layers experts : Nat)
   for l in [0:layers] do
     for (name, name') in [(d, d'), (g, g'), (u, u')] do
       for part in [".scales", ".weight", ".biases"] do
-        let half := s!"model.layers.{l}." ++ arch.half
+        let half := root ++ s!"layers.{l}." ++ arch.half
         let mut shape := []
         let mut dtype := .u32
         for e in [0:experts] do
@@ -272,6 +276,55 @@ def checkSmall (dir : System.FilePath) (arch : Arch) (ids : Array Nat) : IO (Nat
   return (runs + runs', ok && ok' && one && sameArr l (allLogits c' ws' W' 5 ids) && same L.weights.embed ws.embed
     && same L.weights.head ws.head)
 
+/-- The largest difference, relative to the largest number. -/
+def apart (a b : FloatArray) : Float :=
+  if a.size != b.size then 1e300 else
+  let m := b.foldl (fun m v => max m v.abs) 1e-300
+  (List.range a.size).foldl (fun w j => let d := (a[j]! - b[j]!).abs / m; if d ≤ w then w else d) 0
+
+/-- Qwen's two kinds of attention, on a text in pieces, against lmproof's for a whole text. -/
+def checkMixers (M : Model) : IO Bool := do
+  let some y := M.config.hybrid | return false
+  let n := 11
+  let x := randFloats (n * y.dModel) 5
+  let mut ok := true
+  for B in M.weights.blocks do
+    let want ← match B.mixer with
+      | .delta D => do
+        let w : String → FloatArray := fun name => match name with
+          | "in_proj_qkv.weight" => D.qkv.floats (y.convDim * y.dModel)
+          | "in_proj_z.weight" => D.z.floats (y.valueDim * y.dModel)
+          | "in_proj_b.weight" => D.b.floats (y.vHeads * y.dModel)
+          | "in_proj_a.weight" => D.a.floats (y.vHeads * y.dModel)
+          | "out_proj.weight" => D.o.floats (y.dModel * y.valueDim)
+          | "conv1d.weight" => D.conv | "A_log" => D.aLog | "dt_bias" => D.dtBias | _ => D.norm
+        pure (Qwen35.deltaMixer y w "" n x .seq)
+      | .gated q k v o _ _ => do
+        let w : String → FloatArray := fun name => match name with
+          | "q_proj.weight" => q.floats (y.nHeads * 2 * y.headDim * y.dModel)
+          | "k_proj.weight" => k.floats (y.nKv * y.headDim * y.dModel)
+          | "v_proj.weight" => v.floats (y.nKv * y.headDim * y.dModel)
+          | "o_proj.weight" => o.floats (y.dModel * (y.nHeads * y.headDim))
+          | _ => zeros y.headDim
+        pure (Qwen35.attnMixer y w "" n x)
+      | .attention .. => return false
+    -- The norms of gated attention are kept whole here and less 1 there. To compare bits, all are 1. PyTorch is the test of the others.
+    let ones := mapArr (1 + ·) (zeros y.headDim)
+    let mixer := match B.mixer with
+      | .gated q k v o _ _ => .gated q k v o ones ones
+      | M => M
+    for cuts in [[11], [1, 10], [2, 1, 1, 7], List.replicate 11 1] do
+      let mut out := FloatArray.empty
+      let mut K := FloatArray.empty
+      let mut V := FloatArray.empty
+      let mut pos := 0
+      for m in cuts do
+        let (o, K', V') := mix M.config mixer pos m (LMProofKv.Batch.cut x (pos * y.dModel) ((pos + m) * y.dModel)) K V
+        out := Decode.appendRow out o
+        (K, V, pos) := (K', V', pos + m)
+      ok := ok && sameArr out want
+  return ok
+
 def refused (act : IO α) : IO Bool := do
   try discard act; return false catch _ => return true
 
@@ -306,6 +359,21 @@ def small : IO UInt32 := do
     failures := failures + (← say s!"OLMoE of the same size: {runs} memories, the same logits and text, bit for bit" ok)
     let (runs, ok) ← checkSmall dir' .olmoe ids
     failures := failures + (← say s!"  with 4-bit weights, in two layouts: {runs} memories, the same logits and text, bit for bit" ok)
+  -- Qwen.
+  let dir : System.FilePath := "test" / "qwen-small"
+  let fx := (← Safetensors.load "test/qwen-small.safetensors").data
+  let ids := (fx "ids").data.map (·.toUInt64.toNat)
+  failures := failures + (← say "Qwen's two kinds of attention, whole and in pieces = lmproof's for a whole text, bit for bit" (← checkMixers (← Model.open dir)))
+  let (runs, ok, c, ws, W) ← checkMemory dir ids
+  let far := apart (allLogits c ws W 5 ids) (fx "logits")
+  failures := failures + (← say s!"A small Qwen mixture, {c.experts} experts, top {c.topK}: logits {sci far} from PyTorch's in float64 (relative)" (far < 1e-12))
+  failures := failures + (← say s!"  {runs} memories, the same logits and text, bit for bit, and no pool too large" ok)
+  let copy := root / "qwen"
+  if ← copy.pathExists then IO.FS.removeDirAll copy
+  IO.FS.createDirAll copy
+  for f in ["config.json", "model.safetensors"] do IO.FS.writeBinFile (copy / f) (← IO.FS.readBinFile (dir / f))
+  let (runs, ok) ← checkSmall copy .qwen ids
+  failures := failures + (← say s!"  with 4-bit weights, in two layouts: {runs} memories, the same logits and text, bit for bit" ok)
   -- Damage.
   let dir := root / "mixtral-0"
   let a := dir / "a.safetensors"
@@ -354,7 +422,7 @@ def compare (fx : String → FloatArray) (out : Array FloatArray) : Float × Flo
     top := top && Decode.argmax l == (nats (fx "argmax"))[r]!
   return (worst / scale, lse, top)
 
-def olmoe (name : String) : IO UInt32 := do
+def real (name : String) : IO UInt32 := do
   let fx ← fixture name
   let M ← Model.open (".lake" / name)
   let c := M.config
@@ -415,12 +483,19 @@ def loss (dir ids : System.FilePath) : IO UInt32 := do
   IO.println s!"all: {total.2.1} tokens, {fmt (total.1 / total.2.1.toFloat)} bits each, {total.2.2} guessed right"
   return 0
 
+/-- The recorded tokens for a model: those of its own tokenizer, if there are any. -/
+def idsFor (dir : System.FilePath) (n : Nat) : IO (Array Nat) := do
+  let name := dir.fileName.getD ""
+  let fx ← fixture (if (name.splitOn "qwen36").length > 1 then "qwen36-mlx4" else "olmoe")
+  let ids := nats (fx "ids")
+  if n > ids.size then throw (.userError s!"only {ids.size} tokens are recorded")
+  return ids.extract 0 n
+
 def run (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Expert) (plan : Plan) (prompt count : Nat) : IO UInt32 := do
-  let fx ← fixture
   let M ← Model.open dir (uncached := true)
   let c := M.config
   let one := ((M.homes[0]? >>= (·[0]?)).map (·.bytes)).getD 0
-  let ids := (nats (fx "ids")).extract 0 prompt
+  let ids ← idsFor dir prompt
   let (S, reads) ← M.source plan.inflight
   let t0 ← IO.monoMsNow
   let (s, P) ← prefillM S cap keep plan c M.weights (pieces 128 ids) {}
@@ -437,12 +512,6 @@ def run (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Expert) (plan : P
   return 0
 
 /-! ## The Mac's GPU -/
-
-/-- The largest difference, relative to the largest number. -/
-def apart (a b : FloatArray) : Float :=
-  if a.size != b.size then 1e300 else
-  let m := b.foldl (fun m v => max m v.abs) 1e-300
-  (List.range a.size).foldl (fun w j => let d := (a[j]! - b[j]!).abs / m; if d ≤ w then w else d) 0
 
 /-- Products on the GPU against the CPU's: the largest difference. -/
 def checkProducts (g : Gpu.Gpu) : IO Float := do
@@ -524,11 +593,19 @@ def gpu : IO UInt32 := do
     let what := s!"{if olmoe then "OLMoE" else "Mixtral"}, {E} experts, top {k}, {bits} bits"
     failures := failures + (← say s!"{what}: logits at most {sci far} from the CPU's (relative)" (far < 1e-4))
     failures := failures + (← say s!"  {runs} memories, the same logits and text, bit for bit, and no pool too large" ok)
+  let fx := (← Safetensors.load "test/qwen-small.safetensors").data
+  for bits in [4, 8] do
+    let small := root / s!"gpu-qwen-{bits}"
+    if ← small.pathExists then IO.FS.removeDirAll small
+    quantizeModel ("test" / "qwen-small") small bits 8
+    let (far, runs, ok) ← checkGpuModel small ((fx "ids").data.map (·.toUInt64.toNat))
+    failures := failures + (← say s!"Qwen, {bits} bits: logits at most {sci far} from the CPU's (relative)" (far < 1e-4))
+    failures := failures + (← say s!"  {runs} memories, the same logits and text, bit for bit, and no pool too large" ok)
   if failures == 0 then IO.println "all checks pass" else IO.println s!"{failures} failures"
   return if failures == 0 then 0 else 1
 
-/-- A 4-bit OLMoE on the GPU against PyTorch. -/
-def gpuOlmoe (name : String) : IO UInt32 := do
+/-- A 4-bit model on the GPU against PyTorch. -/
+def gpuReal (name : String) : IO UInt32 := do
   let fx ← fixture name
   let M ← Model.open (".lake" / name)
   let c := M.config
@@ -551,11 +628,10 @@ def gpuOlmoe (name : String) : IO UInt32 := do
 
 /-- `run` on the GPU. -/
 def gpuRun (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Gpu.Expert) (plan : Plan) (prompt count : Nat) : IO UInt32 := do
-  let fx ← fixture
   let M ← Model.open dir (uncached := true)
   let c := M.config
   let one := ((M.homes[0]? >>= (·[0]?)).map (·.bytes)).getD 0
-  let ids := (nats (fx "ids")).extract 0 prompt
+  let ids ← idsFor dir prompt
   let g ← Gpu.Gpu.open c (min cap (c.base.nLayers * c.experts) + c.experts)
   let D ← g.device c M.weights (prompt + count)
   let (S, reads) ← M.sourceFor plan.inflight (g.expert c)
@@ -583,13 +659,15 @@ def gpuRun (dir : System.FilePath) (cap : Nat) (keep : Cache.Keep Gpu.Expert) (p
 def main (args : List String) : IO UInt32 := do
   match args with
   | [] => small
-  | ["--olmoe"] => olmoe "olmoe"
-  | ["--olmoe-mlx4"] => olmoe "olmoe-mlx4"
+  | ["--olmoe"] => real "olmoe"
+  | ["--olmoe-mlx4"] => real "olmoe-mlx4"
+  | ["--qwen36"] => real "qwen36-mlx4"
   | ["--quantize", src, dst] => quantizeModel src dst; return 0
   | ["--quantize", src, dst, bits] => quantizeModel src dst (bits.toNat?.getD 0); return 0
   | ["--loss", dir, ids] => loss dir ids
   | ["--gpu"] => gpu
-  | ["--gpu-olmoe"] => gpuOlmoe "olmoe-mlx4"
+  | ["--gpu-olmoe"] => gpuReal "olmoe-mlx4"
+  | ["--gpu-qwen36"] => gpuReal "qwen36-mlx4"
   | ["--gpu-run", dir, cap, keep, window, guess, reach, prompt, count] =>
     match cap.toNat?, ([("lru", .lru), ("lfu", .lfu), ("fifo", .fifo)] : List (String × Cache.Keep Gpu.Expert)).lookup keep,
       window.toNat?, guess.toNat?, reach.toNat?, prompt.toNat?, count.toNat? with
@@ -599,4 +677,4 @@ def main (args : List String) : IO UInt32 := do
     match cap.toNat?, keeps.lookup keep, window.toNat?, guess.toNat?, prompt.toNat?, count.toNat? with
     | some cap, some keep, some window, some guess, some prompt, some count => run dir cap keep { window, guess } prompt count
     | _, _, _, _, _, _ => IO.eprintln "--run DIR CAP lru|lfu|fifo WINDOW GUESS PROMPT COUNT"; return 2
-  | _ => IO.eprintln "usage: lmproof-experts-check [--olmoe | --olmoe-mlx4 | --quantize FROM TO [BITS] | --loss DIR IDS | --run DIR CAP KEEP WINDOW GUESS PROMPT COUNT | --gpu | --gpu-olmoe | --gpu-run DIR CAP KEEP WINDOW GUESS REACH PROMPT COUNT]"; return 2
+  | _ => IO.eprintln "usage: lmproof-experts-check [--olmoe | --olmoe-mlx4 | --qwen36 | --quantize FROM TO [BITS] | --loss DIR IDS | --run DIR CAP KEEP WINDOW GUESS PROMPT COUNT | --gpu | --gpu-olmoe | --gpu-qwen36 | --gpu-run DIR CAP KEEP WINDOW GUESS REACH PROMPT COUNT]"; return 2

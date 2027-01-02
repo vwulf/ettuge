@@ -1,4 +1,5 @@
 import EleAi.ChatServer
+import PaxosCluster.Node
 import PaxosModels.Reader
 import EleSandbox.Connects
 
@@ -23,9 +24,9 @@ def pretendTalker {es : List Sig} {α : Type} (x : Pending (Talker "none" :: es)
         let text := ((messages.getLast?.map (·.2)).getD "")
         let answer := if (text.splitOn question).length > 1 then (field text "Chosen value").getD "" else readAnswer text
         k (n + 1, (n, answer) :: texts) (.ok { id := n, promptTokens := 0 })
-      | .step id => match texts.lookup id with
-        | some t => k (n, texts) (.ok { text := t, ended := some "stop" })
-        | none => k (n, texts) (.error "there is no such text")
+      | .steps ids => k (n, texts) (ids.map fun id => match texts.lookup id with
+        | some t => .ok { text := t, ended := some "stop" }
+        | none => .error "there is no such text")
       | .drop id => k (n, texts.filter (·.1 != id)) ()) (0, []) x
 
 def pretend (_ : List String) : Pending PretendRow UInt32 := do
@@ -36,6 +37,6 @@ def pretend (_ : List String) : Pending PretendRow UInt32 := do
 
 def runPretend (args : List String) : IO UInt32 :=
   Sealed.main "paxos" pretend (before := ["pretend"]) (args := args) fun _ go => do
-    go (Exec.cons (Serve.io (← Serve.inside "model")) (Exec.cons Console.io Exec.nil))
+    go (Exec.cons (Serve.io (← Serve.inside "model")) (Exec.cons outLoud Exec.nil))
 
 end PaxosCluster

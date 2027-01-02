@@ -3,7 +3,8 @@
 # Needs a cluster (kind create cluster --name ele), the models and questions in ../retrieval-test/.lake/retrieval (its
 # README says how to get them), and `lake build` here and in ../ele. About two and a half minutes.
 #
-#   ./check.sh [QUESTIONS]      so many from each of the two sets, 6 if not said
+#   ./check.sh [QUESTIONS]               so many from each of the two sets, 6 if not said
+#   MODEL=1.7B ./check.sh [QUESTIONS]    with the large model, which takes 8 GB of memory, and about five minutes on four processors
 set -euo pipefail
 cd "$(dirname "$0")"
 ASK=$PWD/.lake/build/bin/lmproof-ask SERVE=$PWD/.lake/build/bin/lmproof-serve
@@ -14,6 +15,7 @@ address() { k get service "$1" -o jsonpath='{.spec.clusterIP}'; }
 at="$(at_ wiki small wiki),$(at_ site small site),$(at_ smollm2 small smollm2)"
 places() { echo "{\"datasets\":{$at},\"services\":{$1}}" > "$D/places.json"; }
 
+case $MODEL in 1.7B) size="--memory 10240 --cpus 4" ;; 360M) size="--memory 3072" ;; *) size= ;; esac
 apps="model ask-wiki ask-site"
 for a in $apps; do $B remove $a > /dev/null 2>&1 || true; done
 images_there
@@ -39,7 +41,7 @@ api=$(kubectl --context "kind-$C" -n default get service kubernetes -o jsonpath=
 dns=$(kubectl --context "kind-$C" -n kube-system get service kube-dns -o jsonpath='{.spec.clusterIP}')
 tries=("try:$(address other):80" "try:$node:6443" "try:$node:10250" "try:$api:443" "try:$dns:53")
 t=$SECONDS
-$SERVE model --deploy model -- "${tries[@]}"; keep model; serve model 1
+$SERVE model --deploy model $size -- "${tries[@]}"; keep model; serve model 1
 echo "the model answers after $((SECONDS - t)) s, its image made and loaded"
 
 # Both are asked the same questions: the first of each set.
@@ -57,7 +59,7 @@ for d in wiki site; do
 done
 log() { k logs -l "ele.app=$1" -c main --tail=-1; }
 answered() { # HOW-MANY
-  for _ in $(seq 600); do
+  for _ in $(seq 1800); do
     [ "$(log ask-wiki 2> /dev/null | grep -c '"question"')" -ge "$1" ] && [ "$(log ask-site 2> /dev/null | grep -c '"question"')" -ge "$1" ] && return
     sleep 0.5
   done; fail "no answers: $(log ask-wiki) $(log ask-site)"

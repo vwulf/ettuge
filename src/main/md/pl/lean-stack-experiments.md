@@ -119,7 +119,7 @@ See [Look It Up, or Say Nothing Fits](lookup-with-a-source). The packages are [`
 
 ## 6. Models larger than memory {#experts}
 
-A mixture of experts uses few of its weights for each token, so the rest can wait on the SSD. The model is OLMoE-1B-7B, and the package is [`lmproof-experts`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/lmproof-experts). The text is proved to be the same however little memory there is.
+A mixture of experts uses few of its weights for each token, so the rest can wait on the SSD. The model is OLMoE-1B-7B, except in the last row, and the package is [`lmproof-experts`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/lmproof-experts). The text is proved to be the same however little memory there is.
 
 | When | Question | What came out |
 | --- | --- | --- |
@@ -128,6 +128,7 @@ A mixture of experts uses few of its weights for each token, so the rest can wai
 | Dec 31, [#504](https://github.com/vwulf/ettuge/pull/504) | How fast is it on a Mac's GPU? | On an M1 with 16 GB, 10.8 tokens a second with half of the experts in memory and 14.6 with all of them. Apple's own MLX reaches 60. |
 | Jan 1, [#510](https://github.com/vwulf/ettuge/pull/510) | Why is MLX four times as fast, and can the gap be closed? | Mostly. When the GPU chooses the experts itself and runs many layers without waiting for the CPU, it writes 48 to 51 tokens a second with all experts in memory, and MLX 59 to 62. With half of them in memory the drive is the limit, and the gain is 2 to 3%. |
 | Jan 1, [#509](https://github.com/vwulf/ettuge/pull/509) | How fast is MLX itself, called from Lean? | 71 tokens a second with the whole model in memory, against 62 for MLX's own Python script. The Lean program prepares the next token early. When it waits for each token as the script does, it writes 64. |
+| Jan 1, [#526](https://github.com/vwulf/ettuge/pull/526) | Does a model that is really larger than memory run? | Yes. Qwen3.6 35B, 20.4 GB at 4 bits, writes 4.7 tokens a second on the same Mac with a fifth of its 10,240 experts in memory (5.8 GB in all), and 2.9 with a twentieth (4.0 GB). At 4.7, about 40% of the time goes to waiting for the drive. Other applications were open. |
 
 ## 7. libtorch, XLA and MLX {#frameworks}
 
@@ -175,6 +176,7 @@ These are tests of [Ele](ele-effects). Most of them looked for bugs, and the one
 | Dec 30, [#492](https://github.com/vwulf/ettuge/pull/492) to [#495](https://github.com/vwulf/ettuge/pull/495) | What does Kubernetes do without saying so? | A folder mounted read-only can hold an inner drive that is still writable, and a misspelt folder name gives a new, empty one. Ele now checks for both before a program starts. |
 | Jan 1, [#513](https://github.com/vwulf/ettuge/pull/513) | Do the Kubernetes checks pass on a Mac too? | After one fix. All four (copies kept running, datasets, services, secrets) pass on an M1 MacBook Air with Docker Desktop. The step that cuts a program off from the network had stopped at a file that Docker's Linux on a Mac has among the network interfaces. |
 | Jan 1, [#521](https://github.com/vwulf/ettuge/pull/521) | Can programs with different rights share a small model? | Yes. SmolLM2, served from Lean on a local cluster, answers two programs that each see their own documents only. Neither reaches anything but the model, and the model reaches nobody. When its only copy was deleted in the middle, no answer was lost, after one fix: a call to a copy that was gone had waited a minute. |
+| Jan 1, [#525](https://github.com/vwulf/ettuge/pull/525) | What does a larger model on that cluster bring, and can it answer several callers at once? | SmolLM2-1.7B answers 64% of the questions in plain words that are about a program's own documents, against 38% for the 135M, and is wrong half as often when it answers. It takes 7.6 GB and about 10 seconds an answer on four processors. Four callers in one pass are done in 60 seconds instead of 111. |
 
 One small experiment shows why shared values need atomic updates: 1,000 fibers that each read a counter and then wrote it back left it at 236.
 
