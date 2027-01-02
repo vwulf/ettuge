@@ -98,6 +98,10 @@ def value (i : Nat) : String := if i == 0 then "" else values.getD (i - 1) ""
 def promptFor (style : Style) (me : Nat) : String :=
   if isProposer me then proposerPrompt style me (value me) else acceptorPrompt style me
 
+-- These differ in the guard alone.
+#guard [(Style.brief, Style.briefFree), (.rulesKept, .rules), (.exampleKept, .example)].all fun (a, b) =>
+  a.guards && !b.guards && a.noted == b.noted && (List.range 12).all fun i => promptFor a (i + 1) == promptFor b (i + 1)
+
 /-- Turns after which a run is stopped. The code never needs as many. -/
 def most : Nat := 400
 /-- How often timers ring in a run. -/

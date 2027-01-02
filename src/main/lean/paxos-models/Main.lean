@@ -6,7 +6,8 @@ import PaxosModels
     paxos-models                                            the checks that need no model
     paxos-models run OUT STYLE SCENES SEEDS NAME=DIR …      twelve agents. With one model all are that model, and with more
                                                             they take turns: the first is agent 1, and so on. `code` in place of
-                                                            NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example, notes, think, plain, shown, guarded or brief.
+                                                            NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example, notes, think, plain, shown, guarded or brief;
+                                                           also brief-unguarded, rules-guarded and example-guarded.
                                                             SCENES: a comma-separated
                                                             list of one, late, three, down. SEEDS: how many orders of the messages.
                                                             NAME=run:COMMAND is a model in another program, as scripts/talker.py.

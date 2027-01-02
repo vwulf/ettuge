@@ -4,7 +4,7 @@ import PaxosModels.Protocol
 # Paxos in words
 
 What a model is told before the first message. It is told nothing else: not how many promises it has, nor what it promised.
-There are nine ways of telling it; in the last six it is given notes.
+There are nine ways of telling it, and some with the guard added or taken away.
 -/
 
 namespace PaxosModels
@@ -33,10 +33,17 @@ inductive Style where
   | guarded
   /-- The guard, and with each message a note of a few words that says what it comes to for this agent (`State.brief`). -/
   | brief
+  /-- As `brief`, and nothing is held back: what the notes are worth without the guard. -/
+  | briefFree
+  /-- As `rules`, behind the guard: what the guard is worth without the notes. -/
+  | rulesKept
+  /-- As `example`, behind the guard. -/
+  | exampleKept
   deriving BEq, Repr, Inhabited
 
 def Style.of? : String → Option Style
-  | "rules" => some .rules | "count" => some .count | "example" => some .example | "notes" => some .notes | "think" => some .think | "plain" => some .plain | "shown" => some .shown | "guarded" => some .guarded | "brief" => some .brief | _ => none
+  | "rules" => some .rules | "count" => some .count | "example" => some .example | "notes" => some .notes | "think" => some .think | "plain" => some .plain | "shown" => some .shown | "guarded" => some .guarded | "brief" => some .brief
+  | "brief-unguarded" => some .briefFree | "rules-guarded" => some .rulesKept | "example-guarded" => some .exampleKept | _ => none
 
 def numbers (me : Nat) : String := ", ".intercalate ((List.range 5).map fun k => toString (me + proposers * k))
 
@@ -85,11 +92,15 @@ REFUSE 25
 From agent 3: CHOSEN GRAPE
 WAIT"
 
+/-- What is told, whatever the guard does. -/
+def Style.told : Style → Style
+  | .briefFree => .brief | .rulesKept => .rules | .exampleKept => .example | s => s
+
 /-- The agent's program keeps its notes. -/
-def Style.noted (s : Style) : Bool := s == .notes || s == .think || s == .plain || s == .shown || s == .guarded || s == .brief
+def Style.noted (s : Style) : Bool := let s := s.told; s == .notes || s == .think || s == .plain || s == .shown || s == .guarded || s == .brief
 
 /-- The agent's program holds back what would do harm. -/
-def Style.guards (s : Style) : Bool := s == .guarded || s == .brief
+def Style.guards (s : Style) : Bool := s == .guarded || s == .brief || s == .rulesKept || s == .exampleKept
 
 /-- An agent's notes, in words. -/
 def State.notes (s : State) : String :=
@@ -179,14 +190,14 @@ def State.brief (s : State) (e : Event) : String :=
   s!"{e.text}\n{note}"
 
 /-- What an agent reads when it is brought a message, if its program writes notes. -/
-def Style.tells : Style → Option (State → Event → String)
+def Style.tells (style : Style) : Option (State → Event → String) := match style.told with
   | .shown | .guarded => some fun s e => s!"{s.fullNotes e}\n{e.text}"
   | .notes | .think | .plain => some fun s e => s!"{s.notes}\n{e.text}"
   | .brief => some State.brief
   | _ => none
 
 /-- What it reads at the end. -/
-def Style.asks (style : Style) (s : State) : String := match style with
+def Style.asks (style : Style) (s : State) : String := match style.told with
   | .shown | .guarded => s!"{s.fullNotes .timer}\n{question}"
   | .notes | .think | .plain => s!"{s.notes}\n{question}"
   | .brief => s!"Which value was chosen?\nChosen value: {s.knows.getD "UNKNOWN"}."
@@ -332,6 +343,7 @@ Rules:
   (s!"Your notes: Highest number promised: 0. Accepted: NONE. Chosen value: UNKNOWN.\nFrom agent 2: PREPARE 20", s!"PROMISE 20 NONE")]
 
 def proposerPrompt (style : Style) (me : Nat) (value : String) : String :=
+  let style := style.told
   if style == .brief then briefPrompt me else if style == .shown || style == .guarded then shownPrompt me value (style == .guarded) else if style == .notes then notesProposer me value else if style.noted then clearProposer me value else
   let wait := if style == .rules then "WAIT" else "WAIT <count>"
   let how := if style == .rules then "write WAIT" else "write WAIT and how many you have so far"
@@ -353,6 +365,7 @@ Rules:
 Now it is your turn. You are agent {me}, your numbers are {numbers me}, and your value is {value}." else ""}"
 
 def acceptorPrompt (style : Style) (me : Nat) : String :=
+  let style := style.told
   if style == .brief then briefPrompt me else if style == .shown || style == .guarded then shownPrompt me "" (style == .guarded) else if style == .notes then notesAcceptor me else if style.noted then clearAcceptor me else
 s!"You are agent {me}, an acceptor in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value.
 
