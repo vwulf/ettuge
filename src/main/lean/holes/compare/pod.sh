@@ -64,7 +64,7 @@ ask plain "$FAST/base" minif2f continue 0 32
 # The first eight tries of Pythagoras, in the form it was trained on. Its failing answers run on to 30,000 tokens, so
 # this takes two hours, and everything cheaper comes before more of it.
 ask "${P[@]}" minif2f chat 0 8 --dtype bfloat16
-# Ours and plain Qwen have answered the holes, 8 times each and in this form, in the training runs.
+# Ours (8 tries) and plain Qwen (4) have answered the holes in this form in the training runs, the first try without chance.
 for m in second-own third-own; do
   adapters=("$VOL/first/own.adapter" "$VOL/second/own.adapter"); [ $m = third-own ] && adapters+=("$VOL/third/own.adapter")
   [ -e "$FAST/$m/config.json" ] || python "$here/../train/merge.py" --model "$FAST/base" --out "$FAST/$m" "${adapters[@]}"
