@@ -72,11 +72,11 @@ def Talk.widen {D : Dev} {t : DType} {b : LMProof.Model.Config} (T : Talk D t b)
 /-- The longest answer that is read, in tokens. -/
 def longest : Nat := 24
 
-/-- Read `text` and answer with a line: the answer, and the conversation before it. -/
-def Brain.answer (B : Brain) (T : Talk B.D B.t B.b) (text : String) : IO (String × Talk B.D B.t B.b) := do
+/-- Read `text`; also what follows its last token. -/
+def Brain.read (B : Brain) (T : Talk B.D B.t B.b) (text : String) : IO (Arr B.D B.t [1, B.b.vocab] × Talk B.D B.t B.b) := do
   let ids ← B.ids text
-  let thought ← B.ids B.thought
-  let need := T.past.len + ids.size + thought.size + longest
+  -- With room for an answer.
+  let need := T.past.len + ids.size + 8 + longest
   let T := if need ≤ T.room then T else T.widen ((need / 512 + 1) * 512)
   let mut past := T.past
   let mut row : Arr B.D B.t [1, B.b.vocab] := .full 0 _
@@ -86,6 +86,15 @@ def Brain.answer (B : Brain) (T : Talk B.D B.t B.b) (text : String) : IO (String
     past := p
     if h : part.size - 1 + 1 ≤ part.size then row := B.net.logits (x.slice (part.size - 1) 1 h)
     Raw.eval (past.kv.flatMap fun (k, v) => #[k.raw, v.raw]) false
+  return (row, { room := T.room, past })
+
+/-- Read `text` and answer with a line: the answer, and the conversation before it. -/
+def Brain.answer (B : Brain) (T : Talk B.D B.t B.b) (text : String) : IO (String × Talk B.D B.t B.b) := do
+  let (start, T) ← B.read T text
+  let thought ← B.ids B.thought
+  if thought.size > 8 then throw (.userError "no room for the thought")
+  let mut past := T.past
+  let mut row := start
   let before := past
   if h : thought.size - 1 + 1 ≤ thought.size then
     let (x, p) ← B.net.feed past thought
@@ -96,20 +105,27 @@ def Brain.answer (B : Brain) (T : Talk B.D B.t B.b) (text : String) : IO (String
   let special := B.tok.specials.map (·.2)
   return (lossy ⟨(B.tok.decode (out.filter (!special.contains ·)).toList).toArray⟩, { room := T.room, past := before })
 
-/-- An agent that is this model and was told `prompt`. As in the templates, a thought is not kept in the conversation. -/
-def Brain.agent (B : Brain) (prompt : String) : IO Agent := do
+/-- An agent that is this model and was told `prompt`, and remembers nothing else if `fresh`. As in the templates, a thought is not kept in the conversation. -/
+def Brain.agent (B : Brain) (prompt : String) (fresh := false) : IO Agent := do
   let talk ← IO.mkRef ({ room := 0, past := .empty B.b 0 } : Talk B.D B.t B.b)
   -- What has been said and not read yet.
   let unread ← IO.mkRef s!"<|im_start|>system\n{prompt}<|im_end|>\n"
   let turn := fun (line : String) => return s!"{← unread.get}<|im_start|>user\n{line}<|im_end|>\n<|im_start|>assistant\n"
+  let ask := fun line => return (← B.answer (← talk.get) (← turn line)).1
+  if fresh then
+    -- The prompt itself is read only once.
+    let before ← unread.get
+    let (_, T) ← B.read (← talk.get) before
+    talk.set T
+    unread.set ""
   return {
     name := B.name
-    hear := fun line => do
+    hear := if fresh then ask else fun line => do
       let (a, T) ← B.answer (← talk.get) (← turn line)
       talk.set T
       unread.set s!"{a}<|im_end|>\n"
       return a
-    ask := fun line => return (← B.answer (← talk.get) (← turn line)).1 }
+    ask }
 
 def promptFor (style : Style) (me : Nat) : String :=
   if isProposer me then proposerPrompt style me (value me) else acceptorPrompt style me

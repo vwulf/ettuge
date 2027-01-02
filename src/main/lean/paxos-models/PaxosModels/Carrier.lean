@@ -20,7 +20,9 @@ structure Agent where
   ask : String → IO String
 
 /-- The event that a line tells of. -/
-def Event.read (line : String) : Event :=
+def Event.read (text : String) : Event :=
+  -- Notes come first, on a line of their own.
+  let line := (text.splitOn "\n").getLastD ""
   match line with
   | "START" => .start
   | "TIMER" => .timer
@@ -96,7 +98,8 @@ def most : Nat := 400
 def timers : Nat := 6
 
 /-- Everyone is an agent of `agents`, in order. -/
-def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO Unit := fun _ => pure ()) : IO Run := do
+def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO Unit := fun _ => pure ())
+    (notes := false) : IO Run := do
   let count := proposers + acceptors
   let mut gen := mkStdGen (seed * 7919 + 17)
   let mut states : Array State := (Array.range count).map fun i => World.init value (i + 1)
@@ -125,7 +128,8 @@ def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO 
     if down.contains i then continue
     let some A := agents[i - 1]? | throw (.userError s!"there is no agent {i}")
     let s := states[i - 1]!.hear e
-    let raw ← A.hear e.text
+    let line := if notes then s.notes ++ "\n" ++ e.text else e.text
+    let raw ← A.hear line
     let said := parse raw
     let turn := { agent := i, name := A.name, event := e, raw, said, due := s.answer e, fault := s.judge e said : Turn }
     states := states.set! (i - 1) (s.sent said)
@@ -143,7 +147,9 @@ def run (agents : Array Agent) (scene : Scene) (seed : Nat) (seen : Turn → IO 
   let mut answers := #[]
   for (A, i) in agents.zipIdx 1 do
     -- "" is for those that are down.
-    answers := answers.push (← if down.contains i then pure "" else (fun a => if a == "" then "?" else a) <$> A.ask question)
+    if down.contains i then answers := answers.push ""; continue
+    let a ← A.ask (if notes then states[i - 1]!.notes ++ "\n" ++ question else question)
+    answers := answers.push (if a == "" then "?" else a)
   return { scene, seed, turns, answers, cut := !way.isEmpty }
 
 /-! ## The verdict -/

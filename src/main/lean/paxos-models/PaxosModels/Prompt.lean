@@ -4,7 +4,7 @@ import PaxosModels.Protocol
 # Paxos in words
 
 What a model is told before the first message. It is told nothing else: not how many promises it has, nor what it promised.
-There are three ways of telling it.
+There are four ways of telling it; in the last it is given notes.
 -/
 
 namespace PaxosModels
@@ -19,10 +19,13 @@ inductive Style where
   | count
   /-- The same, and an example of a conversation, with other numbers and values. -/
   | example
+  /-- The rules, and with each message the agent's own notes, which its program keeps: what it promised, what it accepted, how many have
+  answered. The model keeps nothing: each turn is a new conversation. It still has to decide. -/
+  | notes
   deriving BEq, Repr, Inhabited
 
 def Style.of? : String → Option Style
-  | "rules" => some .rules | "count" => some .count | "example" => some .example | _ => none
+  | "rules" => some .rules | "count" => some .count | "example" => some .example | "notes" => some .notes | _ => none
 
 def numbers (me : Nat) : String := ", ".intercalate ((List.range 5).map fun k => toString (me + proposers * k))
 
@@ -71,7 +74,62 @@ REFUSE 25
 From agent 3: CHOSEN GRAPE
 WAIT"
 
+/-- An agent's notes, in words. -/
+def State.notes (s : State) : String :=
+  let pair := fun (r : Option (Nat × String)) => match r with | some (n, v) => s!"{n} {v}" | none => "NONE"
+  let news := s!"Chosen value: {s.knows.getD "UNKNOWN"}."
+  if isProposer s.me then
+    if s.ballot == 0 then s!"Your notes: You have not begun. Your next number: {s.next}. {news}"
+    else s!"Your notes: Your number: {s.ballot}. Your next number: {s.next}. Promises: {s.promises.length} of {majority}. Highest reported: {pair (highest s.promises)}. \
+ACCEPT sent: {if s.asked.isSome then "YES" else "NO"}. Accepted: {s.votes.length} of {majority}. {news}"
+  else s!"Your notes: Highest number promised: {s.promised}. Accepted: {pair s.had}. {news}"
+
+/-- Examples as turns of the conversation itself, in the templates' signs, so that a model does not take them for its own notes. -/
+def examples (shots : List (String × String)) : String :=
+  String.join (shots.map fun (asked, answer) => s!"<|im_end|>\n<|im_start|>user\n{asked}<|im_end|>\n<|im_start|>assistant\n{answer}")
+
+def notesProposer (me : Nat) (value : String) : String :=
+s!"You are agent {me}, a proposer in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value. Your own value is {value}.
+
+You get your notes, which are always right, and then one message, which the notes already count. Answer with one line and nothing else. These are the only lines you may write:
+PREPARE <number>
+ACCEPT <number> <value>
+CHOSEN <value>
+WAIT
+
+Rules:
+1. START or TIMER: if the chosen value is UNKNOWN, write PREPARE with your next number.
+2. PROMISE with your number: if your notes say {majority} of {majority} promises or more and ACCEPT sent: NO, write ACCEPT with your number and a value. The value is the one in Highest reported, or your own, {value}, if that is NONE. Otherwise write WAIT.
+3. ACCEPTED with your number: if your notes say {majority} of {majority} accepted or more and the chosen value is UNKNOWN, write CHOSEN with that value. Otherwise write WAIT.
+4. Anything else: write WAIT." ++ examples [
+  (s!"Your notes: You have not begun. Your next number: 20. Chosen value: UNKNOWN.\nSTART", s!"PREPARE 20"),
+  (s!"Your notes: Your number: 20. Your next number: 23. Promises: 2 of {majority}. Highest reported: NONE. ACCEPT sent: NO. Accepted: 0 of {majority}. Chosen value: UNKNOWN.\nTIMER", s!"PREPARE 23"),
+  (s!"Your notes: Your number: 20. Your next number: 23. Promises: 3 of {majority}. Highest reported: NONE. ACCEPT sent: NO. Accepted: 0 of {majority}. Chosen value: UNKNOWN.\nFrom agent 9: PROMISE 20 NONE", s!"WAIT"),
+  (s!"Your notes: Your number: 20. Your next number: 23. Promises: {majority} of {majority}. Highest reported: NONE. ACCEPT sent: NO. Accepted: 0 of {majority}. Chosen value: UNKNOWN.\nFrom agent 7: PROMISE 20 NONE", s!"ACCEPT 20 GRAPE"),
+  (s!"Your notes: Your number: 20. Your next number: 23. Promises: {majority} of {majority}. Highest reported: 11 PLUM. ACCEPT sent: NO. Accepted: 0 of {majority}. Chosen value: UNKNOWN.\nFrom agent 5: PROMISE 20 11 PLUM", s!"ACCEPT 20 PLUM"),
+  (s!"Your notes: Your number: 20. Your next number: 23. Promises: {majority} of {majority}. Highest reported: 11 PLUM. ACCEPT sent: YES. Accepted: {majority} of {majority}. Chosen value: UNKNOWN.\nFrom agent 8: ACCEPTED 20 PLUM", s!"CHOSEN PLUM")]
+
+def notesAcceptor (me : Nat) : String :=
+s!"You are agent {me}, an acceptor in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value.
+
+You get your notes, which are always right, and then one message. Answer with one line and nothing else. These are the only lines you may write:
+PROMISE <number> NONE
+PROMISE <number> <accepted number> <accepted value>
+ACCEPTED <number> <value>
+REFUSE <number>
+WAIT
+
+Rules:
+1. PREPARE <number>: if the number is higher than the highest number promised in your notes, write PROMISE, the number, and then what your notes say after Accepted. If it is not higher, write REFUSE <number>.
+2. ACCEPT <number> <value>: if the number is the highest number promised or higher, write ACCEPTED <number> <value>. If it is lower, write REFUSE <number>.
+3. CHOSEN <value>: write WAIT." ++ examples [
+  (s!"Your notes: Highest number promised: 20. Accepted: 20 GRAPE. Chosen value: UNKNOWN.\nFrom agent 3: PREPARE 30", s!"PROMISE 30 20 GRAPE"),
+  (s!"Your notes: Highest number promised: 30. Accepted: 20 GRAPE. Chosen value: UNKNOWN.\nFrom agent 1: ACCEPT 25 PLUM", s!"REFUSE 25"),
+  (s!"Your notes: Highest number promised: 20. Accepted: NONE. Chosen value: UNKNOWN.\nFrom agent 2: ACCEPT 20 GRAPE", s!"ACCEPTED 20 GRAPE"),
+  (s!"Your notes: Highest number promised: 0. Accepted: NONE. Chosen value: UNKNOWN.\nFrom agent 2: PREPARE 20", s!"PROMISE 20 NONE")]
+
 def proposerPrompt (style : Style) (me : Nat) (value : String) : String :=
+  if style == .notes then notesProposer me value else
   let wait := if style == .rules then "WAIT" else "WAIT <count>"
   let how := if style == .rules then "write WAIT" else "write WAIT and how many you have so far"
 
@@ -92,6 +150,7 @@ Rules:
 Now it is your turn. You are agent {me}, your numbers are {numbers me}, and your value is {value}." else ""}"
 
 def acceptorPrompt (style : Style) (me : Nat) : String :=
+  if style == .notes then notesAcceptor me else
 s!"You are agent {me}, an acceptor in the Paxos protocol. {proposers} proposers and {acceptors} acceptors must agree on one value.
 
 You get one message at a time. Answer with one line and nothing else. These are the only lines you may write:

@@ -6,7 +6,7 @@ import PaxosModels
     paxos-models                                            the checks that need no model
     paxos-models run OUT STYLE SCENES SEEDS NAME=DIR …      twelve agents. With one model all are that model, and with more
                                                             they take turns: the first is agent 1, and so on. `code` in place of
-                                                            NAME=DIR is an agent that follows the protocol. STYLE: rules, count or example.
+                                                            NAME=DIR is an agent that follows the protocol. STYLE: rules, count, example or notes.
                                                             SCENES: a comma-separated
                                                             list of one, late, three, down. SEEDS: how many orders of the messages.
                                                             NAME=run:COMMAND is a model in another program, as scripts/talker.py.
@@ -60,7 +60,7 @@ def agents (style : Style) (minds : Array Mind) : IO (Array Agent) :=
   (Array.range (proposers + acceptors)).mapM fun i => do
     match minds[i % minds.size]? with
     | none | some .code => Agent.code (i + 1) (value (i + 1))
-    | some (.brain B) => B.agent (promptFor style (i + 1))
+    | some (.brain B) => B.agent (promptFor style (i + 1)) (style == .notes)
     | some (.outside O) => O.agent (i + 1) (promptFor style (i + 1))
 
 /-- How often each model was right in each role. -/
@@ -104,6 +104,7 @@ def play (style : Style) (out scenes seeds : String) (args : List String) : IO U
     let some x := Scene.of? s | throw (.userError s!"no scene {s}")
     return x
   let some seeds := seeds.toNat? | IO.eprintln "SEEDS is a number"; return 2
+  limitCache 268435456
   let brains ← casts args
   if brains.isEmpty then IO.eprintln "no model"; return 2
   let file ← IO.FS.Handle.mk out .write
@@ -112,7 +113,7 @@ def play (style : Style) (out scenes seeds : String) (args : List String) : IO U
     let mut done := 0
     for seed in [0:seeds] do
       let t0 ← IO.monoMsNow
-      let r ← run (← agents style brains) scene seed fun t => do
+      let r ← run (← agents style brains) scene seed (notes := style == .notes) fun t => do
         file.putStrLn (turnJson (scene, seed) t).compress
         file.flush
       file.putStrLn (runJson r).compress

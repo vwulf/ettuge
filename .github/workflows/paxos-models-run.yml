@@ -6,6 +6,10 @@ name: paxos-models — twelve small models and Paxos
 on:
   # By hand, or by a push to a branch for trying things out.
   workflow_dispatch:
+    inputs:
+      styles:
+        description: "How the protocol is told"
+        default: '["rules", "count", "example", "notes"]'
   push:
     branches: ["paxos/try-*"]
 
@@ -25,7 +29,7 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        style: [rules, count, example]
+        style: ${{ fromJSON(inputs.styles || '["notes"]') }}
         model: [SmolLM2-135M, SmolLM2-360M, SmolLM2-1.7B, Qwen3-0.6B, Qwen3-1.7B, Qwen3-4B]
     defaults:
       run:
