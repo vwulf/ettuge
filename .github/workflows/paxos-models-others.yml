@@ -1,0 +1,97 @@
+name: paxos-models — Laya and Liquid's models
+
+# The experiment of src/main/lean/paxos-models with models that run in Python: Liquid AI's LFM2.5 and the decision model Laya. A job for each scene.
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "The models"
+        default: '["LFM2.5-230M", "LFM2.5-350M", "LFM2.5-1.2B", "Laya"]'
+      styles:
+        description: "How the protocol is told; with list- before it, for a list of values. Laya can only choose"
+        default: '["brief", "brief-event"]'
+      form:
+        description: "How Laya is told what to do: bare, rules or when"
+        default: "when"
+  push:
+    branches: ["paxos/others-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: ${{ matrix.model }} ${{ matrix.style }} ${{ matrix.scene }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models || '["LFM2.5-230M", "LFM2.5-350M", "LFM2.5-1.2B", "Laya"]') }}
+        style: ${{ fromJSON(inputs.styles || '["brief", "brief-event"]') }}
+        scene: [one, late, three, down]
+        exclude:
+          - { model: Laya, style: brief }
+          - { model: Laya-typed-decisions, style: brief }
+    defaults:
+      run:
+        working-directory: src/main/lean/paxos-models
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/paxos-models
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - uses: actions/cache@v6
+        with:
+          path: src/main/lean/mlxproof/.lake/shim
+          key: mlxproof-shim-v1-ubuntu-latest-${{ hashFiles('src/main/lean/mlxproof/ffi/**', 'src/main/lean/mlxproof/scripts/**', 'src/main/lean/mlxproof/lean-toolchain') }}
+
+      - name: Build
+        run: |
+          ../mlxproof/scripts/build-shim.sh
+          lake build paxos-models
+
+      - name: Fetch the model
+        run: |
+          pip install -q torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers==5.27.1 safetensors==0.8.0 huggingface_hub==2.9.0
+          scripts/fetch-others.sh ${{ matrix.model }}
+
+      - name: Run
+        env:
+          # The program around the model is a child of the Lean one.
+          TRANSFORMERS_VERBOSITY: error
+        run: |
+          mkdir -p runs
+          style="${{ matrix.style }}" && what=run && m="${{ matrix.model }}"
+          if [[ "$style" == list-* ]]; then what=list && style="${style#list-}"; fi
+          case "$m" in
+            Laya*) how="python3 scripts/decider.py .lake/models/$m --form ${{ inputs.form || 'when' }}" ;;
+            *) how="python3 scripts/writer.py .lake/models/$m" ;;
+          esac
+          timeout 9000 .lake/build/bin/paxos-models $what "runs/$m-${{ matrix.style }}-${{ matrix.scene }}.jsonl" "$style" ${{ matrix.scene }} 5 "$m=run:$how" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The log can be read where artifacts cannot.
+      - name: Every turn, packed
+        if: always()
+        run: tar -cz runs | base64 | sed 's/^/TURNS /'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: others-${{ matrix.model }}-${{ matrix.style }}-${{ matrix.scene }}
+          path: src/main/lean/paxos-models/runs

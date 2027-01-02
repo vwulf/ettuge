@@ -26,13 +26,16 @@ def Outside.open (name : String) (command : String) : IO Outside := do
     if line == "" then throw (.userError s!"{name} has stopped")
     IO.ofExcept (Json.parse line) }
 
-def Outside.agent (O : Outside) (me : Nat) (prompt : String) (thought? : String → IO Unit := fun _ => pure ()) : IO Agent := do
+def Outside.agent (O : Outside) (me : Nat) (prompt : String) (thought? : String → IO Unit := fun _ => pure ()) (fresh := false) : IO Agent := do
   discard <| O.say (.mkObj [("agent", me), ("system", prompt)])
   let ask := fun (keep : Bool) (line : String) => do
     let a ← O.say (.mkObj [("agent", me), ("line", line), ("keep", keep)])
     if let .ok t := a.getObjValAs? String "thought" then thought? t
     IO.ofExcept (a.getObjValAs? String "text")
-  return { name := O.name, hear := ask true, ask := ask false }
+  return {
+    name := O.name, hear := ask (!fresh), ask := ask false
+    pick := if fresh then some fun line options => do
+      IO.ofExcept ((← O.say (.mkObj [("agent", me), ("line", line), ("options", Lean.toJson options)])).getObjValAs? String "text") else none }
 
 /-! ## The protocol in Lean, to read before the prompt -/
 

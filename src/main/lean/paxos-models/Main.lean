@@ -27,6 +27,7 @@ import LMProof.Tamev
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
     paxos-models killed RUNS                               twelve processes that are killed at random, with their notes on the drive
     paxos-models tamev DIR EACH OUT                        a decision model on single turns; DIR as from ../lmproof/scripts/fetch-tamev.sh
+    paxos-models turns OUT EACH                             single turns with a choice, EACH of every kind, for scripts/decider.py
     paxos-models tiny UNITS SEEDS STEPS SCALE FAR           train such a network, until one is right in every trial
     paxos-models lean proofs|claims                         the protocol in Lean, to put before the prompt: with its proofs, or only what
                                                             they prove
@@ -76,7 +77,7 @@ def agents (style : Style) (minds : Array Mind) : IO (Array Agent) :=
     | some .tiny => return { ← Agent.code (i + 1) (value (i + 1)) (how := Tiny.said Tiny.small) with name := "tiny" }
     | some .first => return { name := "first", hear := fun _ => return "", ask := fun l => return if (l.splitOn "UNKNOWN").length > 1 then "UNKNOWN" else ((l.splitOn ": ").getLastD "").replace "." "", pick := some fun _ xs => return xs.headD "" }
     | some (.brain B) => B.agent (promptFor style (i + 1)) style.noted (style == .think)
-    | some (.outside O) => O.agent (i + 1) (promptFor style (i + 1))
+    | some (.outside O) => O.agent (i + 1) (promptFor style (i + 1)) (fresh := style.noted)
 
 /-- How often each model was right in each role. -/
 def summary (all : Array Turn) : IO Unit := do
@@ -185,7 +186,7 @@ def playList (style : Style) (out scenes seeds : String) (args : List String) : 
         match minds.getD (i % minds.size) .code with
         | .code => Log.code me
         | .brain B => B.agent (Log.prompt me) true
-        | .outside O => O.agent me (Log.prompt me)
+        | .outside O => O.agent me (Log.prompt me) (fresh := true)
         | .first => return { Log.reader with name := "first", pick := some fun _ xs => return xs.headD "" }
         | .tiny => throw (.userError "the network knows no lists")
       let r ← Log.run as scene seed (style := style) fun t => do
@@ -685,6 +686,12 @@ def main : List String → IO UInt32
   | "run" :: out :: style :: scenes :: seeds :: args => do
     let some style := Style.of? style | IO.eprintln s!"no style {style}"; return 2
     play style out scenes seeds args
+  | ["turns", out, each] => do
+    let some each := each.toNat? | IO.eprintln "turns OUT EACH"; return 2
+    let qs := (← questions each).filter fun (_, s, e) => (s.options e false).length > 1
+    IO.FS.writeFile out (String.join (qs.toList.map fun (k, s, e) => (Lean.Json.mkObj [("kind", k), ("asked", s.brief e), ("options", Lean.toJson ((s.options e false).map (·.text))),
+      ("due", (s.answer e).text), ("rules", ((briefPrompt s.me).splitOn "<|im_end|>").headD "")]).compress ++ "\n"))
+    return 0
   | "list" :: out :: style :: scenes :: seeds :: args => do
     let some style := Style.of? style | IO.eprintln s!"no style {style}"; return 2
     playList style out scenes seeds args
