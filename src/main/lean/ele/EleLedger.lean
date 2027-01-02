@@ -13,6 +13,7 @@ import Ele.Examples
 import Ele.Files
 import Ele.Linearize
 import Ele.KeywordsOnDisk
+import Ele.Journal
 import Ele.Lines
 import Ele.Meter
 import Ele.ChanSched
@@ -119,6 +120,9 @@ claim "The pieces of that copy, written one after another, are the copy of the w
 claim "It does so on real files too, with several threads at once, and a table that was cut short is refused" tested
     exe "ele-props/ele-props"
 claim "A file of records gives back the records that were written" proved Ele.Records.runMemory_get Ele.Records.runMemory_layout
+claim "A journal opened after a crash in the middle of a write holds what was there before, or that and the new entry" proved
+    Ele.Journal.open_after_crash Ele.Journal.entries_cut Ele.Journal.entries_whole
+claim "So does a real file, also if the last entry is damaged and not only cut short" tested exe "ele-props/ele-props"
 claim "The keyword search in a file gives the same list as the one in memory, to the last bit of every score" proved
     Ele.Keywords.runMemory_search Ele.Keywords.runMemory_ask Ele.Keywords.runMemory_directory
 claim "Records and word indexes written a piece at a time are the files that the proofs are about, and several threads may search them" tested

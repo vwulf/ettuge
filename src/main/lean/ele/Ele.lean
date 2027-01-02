@@ -38,6 +38,7 @@ import Ele.Vectors
 import Ele.OnDisk
 import Ele.Parts
 import Ele.Records
+import Ele.Journal
 import Ele.KeywordsOnDisk
 import Ele.Keywords
 import Ele.Config
