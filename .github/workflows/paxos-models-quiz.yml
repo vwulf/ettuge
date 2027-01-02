@@ -56,7 +56,7 @@ jobs:
       - name: Ask
         run: |
           mkdir -p runs
-          for s in ${{ inputs.styles || 'shown' }}; do
+          for s in ${{ inputs.styles || 'guarded' }}; do
             echo "$s"
             .lake/build/bin/paxos-models quiz runs/${{ matrix.model }}-$s.quiz.jsonl $s 3 ${{ matrix.model }}=.lake/models/${{ matrix.model }}
           done | tee -a "$GITHUB_STEP_SUMMARY"
