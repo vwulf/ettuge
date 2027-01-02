@@ -191,6 +191,7 @@ A small [re-reader](#retrieval) was also fine-tuned for 15 minutes on 8,000 ques
 - **Drafter**: what makes the guesses in speculative decoding. It may be a smaller model, or a copy from earlier in the text (*lookup*).
 - **Greedy**: always taking the most likely token.
 - **KV cache**: the stored keys and values of past tokens, kept so that they are not computed again. It grows with the text.
+- **KV cache steering**: changing what a model has kept of its prompt, once, before it answers, to push the answer some way without more words or training.
 - **Paged engine**: serves many requests from one bounded memory, in blocks that requests can share.
 - **Picker**: here, the rule that chooses which blocks to load for a token.
 - **Pool**: here, what is kept in memory of something larger on the disk. When it is full, the piece unused for the longest time usually goes first (*least recently used*).

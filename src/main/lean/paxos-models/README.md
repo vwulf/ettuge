@@ -89,6 +89,20 @@ A model that answers every question under one rule in the same way, whatever the
   such training, scores 0: it writes Lean code or a discussion where one line is asked for, also if the rules are in words.
 - **Thinking first** (600 tokens, rules in words, a third of the questions) helps Qwen3 4B: with fair examples 6 of 8, 2 of 4 and 3 of 4. Qwen3 1.7B stays at 0.
 
+## Can an edit stand in for the words?
+
+[KV cache steering](https://arxiv.org/abs/2507.08799) changes, once and before the answer, what a model has kept of the last token of its prompt. `PaxosModels/Steer.lean` adds to the values of every layer
+the mean difference between two kinds of prompts: with the rule said again at the end or without, or with examples of the rule or of a rival rule. The differences are learned on questions with
+other numbers and values than those that are scored, and so is the strength, from 1 to 40. The prompt tells the rule in words, with fair examples. Right under both rules, for count (of 24), order (of 12) and value (of 12):
+
+| Model | told | said again | examples of the rule | edit from words | edit from examples |
+|---|---|---|---|---|---|
+| SmolLM2 360M | 0 · 0 · 0 | 1 · 0 · 0 | 8 · 0 · 1 | 0 · 0 · 0 | 6 · 0 · 0 |
+| Qwen3 1.7B | 0 · 0 · 4 | 0 · 0 · 0 | 0 · 0 · 3 | 0 · 0 · 4 | 0 · 0 · 4 |
+
+The edit does not teach a rule to either model. SmolLM2's 6 are a push and no reading: under "7 of 9" it then answers `WAIT` to every question, and under the usual rule as before, whatever the count. Its 8 with the examples in the prompt are of the same kind. Qwen3's answers
+hardly change at any strength. Only this one form was tried: values and not keys, and one token. (`paxos-models steer`; the runs of Jan 2, 2027 are in `paxos-models-steer.yml`. What holds behind the guard holds whatever is edited.)
+
 ## How small can it be?
 
 - **A choice of messages.** With `brief-event` the model can only write one of the two messages that answer the event. SmolLM2 135M, which got nowhere when it wrote freely, then reaches consensus in 20 of 20 runs, with and without the guard, and all of its 1,147 turns are
