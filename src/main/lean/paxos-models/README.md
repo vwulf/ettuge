@@ -37,8 +37,47 @@ Three things decide whether a model gets there:
 3. **A guard for safety.** The program holds back an answer that breaks a promise. Then two values are never chosen, whatever the model says. That is proved
    (`guarded_agreement`), and the model decides only whether there is progress.
 
+**How much is a run behind the guard worth?** An agent that always goes ahead, with no model in it (`first`), also reaches consensus in 20 of 20 runs behind the guard, which holds back
+its mistakes, and in 17 of 20 without it. So consensus alone shows no understanding. The share of right answers tells more: as a proposer, `first` is right in 49% of its turns, Qwen3 1.7B in 54%,
+SmolLM2 360M in 93% and Qwen3 4B in 98%.
+
 With `brief` the program does most of the protocol, and what is left to the model is to choose the right message and to copy a number and a value into it. A
 program that only reads the text does that without a mistake (`readAnswer`). So this shows how little can be left to such a model, and not that it understands Paxos.
+
+## Do they use the description?
+
+`paxos-models changed` asks the same questions under the usual rules and under a changed one: seven or three acceptors are needed in place of five, the lower number wins, or the reported value with the
+lowest number is taken. Only questions with two different answers count, and only if a model is right both times. One that repeats what it knows, or copies its examples, is right once at most. The rules are told
+in words, or as a Lean definition with the protocol's names (`lean`), one whose names say nothing and a question that is a term (`bare`), only theorem statements (`facts`), or words, definition and
+theorems with their proofs (`proofs`). `changed-lean` writes all of those Lean texts into a file with what is due as checks, and GitHub compiles it.
+
+CHANGEDTABLE
+
+## How small can it be?
+
+- **A choice of messages.** With `brief-event` the model can only write one of the two messages that answer the event. TYPED
+- **A decision model.** TAMEV-Micro (22 million parameters) picks right in 54 of 90 turns, which is what always picking the first option gets, and in 36 with the rules in the text. With a last layer of 385 numbers trained on
+  60 of those turns it is right in all 30 others, which are worded alike (`paxos-models tamev`).
+- **A network of 41 whole numbers** (`PaxosModels/Tiny.lean`) reads the notes as numbers, and decides only whether to go ahead. It was trained in Lean on 548 small cases. `said_right` proves that it answers as the protocol does in every state with at most nine
+  promises and nine acceptances, and `net_agreement` that twelve of them never have two values chosen, with no guard. An earlier one was right in all 16,844 test cases and its proof failed: it is wrong
+  when two numbers are 329 or more apart.
+
+## Agents that stop
+
+Two scenes go further than those of the table: in `restarts` agents stop at random and begin again, and in `split` the network is cut in two at first. What an agent must still know is `State.disk`: what it promised and accepted, its number, and the value it was told of. A
+proposer that begins again goes to its next number, because it no longer knows whether it asked for a value under the old one. The theorems cover this (`Event.restart`, `Inv.restart`).
+
+| Agents in code | Runs | Consensus | A rule broken |
+|---|---|---|---|
+| stop at random, with their notes | 1,000 | 1,000 | 0 |
+| stop at random, without notes | 1,000 | 926 | 913, and two values chosen in 5 |
+| 12 processes, killed 106 times, that write and then answer | 20 | 20 | 0 |
+| the same, killed 1,729 times | 20 | 0 | 0 |
+| killed 1,677 times, that answer and then write | 20 | 0 | 4 |
+
+The processes (`paxos-models killed 20`) get a real SIGKILL and keep their notes in an [`Ele.Journal`](../ele), which is proved to hold, after a crash in the middle of a write, what it held before or that and the new entry.
+
+HARD
 
 ## What is proved
 
@@ -50,6 +89,8 @@ For any numbers of proposers and acceptors (`PaxosModels/Proof.lean`, `PaxosMode
 | `validity`, `news_true`, `stays` | a chosen value was proposed; an announced one was chosen; a chosen one stays chosen |
 | `code_sound` | what the code answers is never a fault |
 | `guard_sound`, `guarded_agreement` | behind the guard, agents that say anything at all never have two values chosen |
+| `Inv.restart` | all of this also holds if agents stop and begin again with what they had written down |
+| `said_right`, `net_agreement` | the network of 41 numbers answers as the protocol does, so it needs no guard |
 | `exchange_chooses` | a proposer that is not interrupted by others while it talks to a majority gets a value chosen |
 | `lucky_chooses`, `runs_unlucky`, `unlucky_lt`, `surely` | with a random wait, the share of picks in which no round is free of interruption is the share for one round to the power *n*, and falls below every bound |
 
@@ -69,6 +110,8 @@ slots. With three proposers and 20 slots, nobody is first by itself in 590 of 8,
 | `shown` | notes in which counting and comparing are done (`ENOUGH`, `HIGHER`), and an example of every kind of turn |
 | `guarded` | the same, one prompt for all acceptors and one for all proposers, and the guard |
 | `brief` | the message and then a note of a few words, such as `Promises: MAJORITY. Value: MANGO.`, an example of every kind of turn, and the guard |
+| `brief-unguarded`, `rules-guarded`, `example-guarded` | the same as `brief` without the guard, and as `rules` and `example` with it |
+| `brief-role`, `brief-event`, `brief-event-unguarded` | as `brief`, and the model can only write one of the messages on offer: those of its role, or the two that answer the event |
 
 ## On Kubernetes
 
@@ -84,7 +127,7 @@ Two things can go wrong there that cannot in one program:
 
 - **A lost answer.** The carrier asks again, and the agent, which knows the turn's number, repeats its answer and does nothing twice.
 - **A lost agent.** An agent's notes are in its memory. A pod that is started anew does not know what was promised, so it takes no part in a run that it did
-  not see begin. To the others it is an acceptor that is down. (Keeping the notes on a disk would let it go on; that is not built.)
+  not see begin. To the others it is an acceptor that is down. (Notes on a disk are built for processes on one machine, above. For pods, Ele would need a drive that a program may write to.)
 
 `check-cluster.sh` runs this with the pretend model, and again with an acceptor's pod deleted in the middle.
 
@@ -108,7 +151,7 @@ scripts/fetch.sh Qwen3-4B                                                  # int
 MODEL=.lake/models/SmolLM2-360M MEMORY=3072 SEEDS=1 ./check-cluster.sh
 ```
 
-The scenes: `one` proposer; a second one that comes `late`, after the first has fallen silent; all `three` at once; and one proposer with four acceptors `down`.
+The scenes: `one` proposer; a second one that comes `late`, after the first has fallen silent; all `three` at once; and one proposer with four acceptors `down`. Also `restarts` and `split`.
 
 ## Limits
 

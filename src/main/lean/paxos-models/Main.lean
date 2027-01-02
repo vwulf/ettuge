@@ -19,6 +19,7 @@ import LMProof.Tamev
     paxos-models changed OUT EACH [--think] [--telling] [--forms=words,lean,bare,facts,proofs] [--examples=none,fair,near,usual] NAME=DIR …
                                                            the same questions under the usual rules and under changed ones, told in words
                                                            or in Lean; --telling leaves out questions that no changed rule answers differently
+    paxos-models changed-table FILE …                      what came out of that, in one table
     paxos-models changed-lean                              the texts in Lean of that, with what is due as checks
     paxos-models judge FILE …                               judge the answers in such files again, with today's rules
     paxos-models killed RUNS                               twelve processes that are killed at random, with their notes on the drive
@@ -300,6 +301,37 @@ def changed (out : String) (each : Nat) (args : List String) : IO UInt32 := do
         (← IO.getStdout).flush
   return 0
 
+/-- From files of `changed`: how often each model was right under the usual rule and under the changed one too, a line for each model, form and kind of
+examples. Only questions that every file has are counted (`EACH` 3), and only those with two different answers. -/
+def changedTable (paths : List String) : IO Unit := do
+  let mut right : Std.HashMap String Bool := {}
+  let mut rows : Array (String × String × String) := #[]
+  let key := fun (row : String × String × String) (family rule asked : String) => "|".intercalate [row.1, row.2.1, row.2.2, family, rule, asked]
+  for path in paths do
+    for line in ← IO.FS.lines path do
+      let .ok j := Lean.Json.parse line | continue
+      let get := fun (k : String) => ((j.getObjValAs? String k).toOption).getD ""
+      let think := ((j.getObjValAs? Bool "think").toOption).getD false
+      let row := (get "name" ++ (if think then ", thinking" else ""), if get "form" == "" then "words" else get "form", get "examples")
+      if !rows.contains row then rows := rows.push row
+      right := right.insert (key row (get "family") (get "rule") (get "asked")) (((j.getObjValAs? Bool "right").toOption).getD false)
+  IO.println "| Model | Rules told in | Examples | how many are needed | which number wins | which value is taken |\n|---|---|---|---|---|---|"
+  for row in rows do
+    let mut cells := #[]
+    for f in [Changed.Family.need, .order, .pick] do
+      let form := (Changed.Form.all.find? (·.name == row.2.1)).getD .words
+      let x := (Changed.Examples.all.find? (·.name == row.2.2)).getD .none
+      let mut (both, all) := (0, 0)
+      for b in f.changed do
+        for a in f.asks 3 do
+          if a.due b == a.due Changed.usual then continue
+          let asked := f.says b x a form
+          let (some r, some r') := (right[key row f.name "usual" (f.says Changed.usual x a form)]?, right[key row f.name b.name asked]?) | continue
+          all := all + 1
+          if r && r' then both := both + 1
+      cells := cells.push (if all == 0 then "" else s!"{both} of {all}")
+    IO.println s!"| {row.1} | {row.2.1} | {row.2.2} | {" | ".intercalate cells.toList} |"
+
 /-! ## Checks -/
 
 /-- Twelve agents in code reach consensus in every scene, whatever the order. -/
@@ -356,7 +388,7 @@ def killed (runs : Nat) (wrongOrder := false) (oneIn := 40) : IO Bool := do
       IO.FS.removeDirAll base
   IO.println s!"twelve processes, killed {← kills.get} times in {runs} runs, that write their notes {if wrongOrder then "after" else "before"} they answer: consensus in {all}, a rule broken in {broke}, {((← IO.monoMsNow) - t0) / 1000} s"
   -- Whoever is killed too often at the wrong moments gets nowhere, so consensus is not certain.
-  return 2 * all ≥ runs && broke == 0 && wrong == 0
+  return (oneIn < 40 || 2 * all ≥ runs) && broke == 0 && wrong == 0
 
 /-- Agents that say nothing, or refuse, one time in four: a value may not be chosen, but never two, and nobody names another. -/
 def harmless : IO Bool := do
@@ -490,12 +522,15 @@ def main : List String → IO UInt32
   | "quiz" :: out :: style :: each :: args => do
     let (some style, some each) := (Style.of? style, each.toNat?) | IO.eprintln "quiz OUT STYLE EACH NAME=DIR …"; return 2
     quiz out style each args
+  | "changed-table" :: files => do changedTable files; return 0
   | "node" :: me :: path :: more => do nodeLoop (me.toNat?.getD 0) (value (me.toNat?.getD 0)) path (more == ["--wrong-order"]); return 0
   | ["killed", runs] => do
     let runs := (runs.toNat?).getD 20
     let right ← killed runs
+    -- So often that nobody finishes. What is written first keeps the rules all the same.
+    let often ← killed runs false 4
     let wrong ← killed runs true 4
-    return if right && !wrong then 0 else 1
+    return if right && often && !wrong then 0 else 1
   | ["changed-lean"] => do IO.println (Changed.written 3); return 0
   | "changed" :: out :: each :: args => do
     let some each := each.toNat? | IO.eprintln "changed OUT EACH … NAME=DIR …"; return 2
