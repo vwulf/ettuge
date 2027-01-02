@@ -9,7 +9,7 @@ on:
     inputs:
       styles:
         description: "How the protocol is told"
-        default: '["rules", "count", "example", "notes"]'
+        default: '["rules", "count", "example", "notes", "think"]'
   push:
     branches: ["paxos/try-*"]
 
@@ -24,13 +24,18 @@ jobs:
   run:
     name: ${{ matrix.model }} ${{ matrix.style }}
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       max-parallel: 5
       matrix:
-        style: ${{ fromJSON(inputs.styles || '["notes"]') }}
-        model: [SmolLM2-135M, SmolLM2-360M, SmolLM2-1.7B, Qwen3-0.6B, Qwen3-1.7B, Qwen3-4B]
+        style: ${{ fromJSON(inputs.styles || '["think", "notes"]') }}
+        model: [Qwen3-0.6B, Qwen3-1.7B, Qwen3-4B, SmolLM2-135M, SmolLM2-360M, SmolLM2-1.7B]
+        # These do not think.
+        exclude:
+          - { style: think, model: SmolLM2-135M }
+          - { style: think, model: SmolLM2-360M }
+          - { style: think, model: SmolLM2-1.7B }
     defaults:
       run:
         working-directory: src/main/lean/paxos-models
@@ -59,7 +64,8 @@ jobs:
       - name: Run
         run: |
           mkdir -p runs
-          .lake/build/bin/paxos-models run runs/${{ matrix.model }}-${{ matrix.style }}.jsonl ${{ matrix.style }} one,late,three,down 5 \
+          # Broken off after two and a half hours, so that what there is gets out.
+          perl -e 'alarm 9000; exec @ARGV' .lake/build/bin/paxos-models run runs/${{ matrix.model }}-${{ matrix.style }}.jsonl ${{ matrix.style }} one,late,three,down ${{ matrix.style == 'think' && 2 || 5 }} \
             ${{ matrix.model }}=.lake/models/${{ matrix.model }} | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The log can be read where artifacts cannot.
