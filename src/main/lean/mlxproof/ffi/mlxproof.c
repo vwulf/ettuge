@@ -519,6 +519,13 @@ LEAN_EXPORT lean_obj_res mlxp_has_gpu(b_lean_obj_arg u) {
   if (mlx_metal_is_available(&b)) return io_last();
   return lean_io_result_mk_ok(lean_box(b));
 }
+// What MLX keeps of freed memory, to use again. By default that is nearly all of a Mac's.
+LEAN_EXPORT lean_obj_res mlxp_cache_limit(size_t bytes) {
+  size_t before;
+  if (mlx_set_cache_limit(&before, bytes)) return io_last();
+  return lean_io_result_mk_ok(lean_box(0));
+}
+
 LEAN_EXPORT lean_obj_res mlxp_peak(uint8_t reset) {
   size_t n = 0;
   if (reset ? mlx_reset_peak_memory() : mlx_get_peak_memory(&n)) return io_last();

@@ -1,0 +1,89 @@
+name: paxos-models — a rule as an edit of the KV cache
+
+# `paxos-models steer`. SmolLM2 360M runs on Linux, on the processor, with OpenBLAS, which is about ten times as fast as MLX's own matrix product there.
+# Qwen3 1.7B, whose weights are of 4 bits, is too slow there (5 hours were not enough) and runs on a Mac's GPU.
+# Every answer is kept as an artifact, and the table is in the log.
+
+on:
+  workflow_dispatch:
+    inputs:
+      strengths:
+        description: "How strong the edits are"
+        default: "1,3,6,10,20,40"
+      models:
+        description: "The models"
+        default: '["SmolLM2-360M", "Qwen3-1.7B"]'
+  # To try things out.
+  push:
+    branches: ["paxos/steer-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  steer:
+    name: ${{ matrix.model }} ${{ matrix.family }}
+    runs-on: ${{ startsWith(matrix.model, 'Qwen3') && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models || '["Qwen3-1.7B"]') }}
+        family: ["need", "order", "pick"]
+    defaults:
+      run:
+        working-directory: src/main/lean/paxos-models
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/paxos-models
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - uses: actions/cache@v6
+        with:
+          path: src/main/lean/mlxproof/.lake/shim
+          key: mlxproof-shim-v1-${{ startsWith(matrix.model, 'Qwen3') && 'macos-15' || 'ubuntu-latest' }}-${{ hashFiles('src/main/lean/mlxproof/ffi/**', 'src/main/lean/mlxproof/scripts/**', 'src/main/lean/mlxproof/lean-toolchain') }}
+
+      - name: Fetch MLX and build the shim
+        run: ../mlxproof/scripts/build-shim.sh
+
+      - name: Build
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y libopenblas0-pthread; fi
+          lake build paxos-models
+
+      - name: Fetch the model
+        run: scripts/fetch.sh ${{ matrix.model }}
+
+      - name: Run
+        env:
+          OMP_NUM_THREADS: 4
+        run: |
+          mkdir -p runs
+          if [ "$RUNNER_OS" = Linux ]; then export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblas.so.0; fi
+          perl -e 'alarm 18000; exec @ARGV' .lake/build/bin/paxos-models steer runs/${{ matrix.model }}-steer-${{ matrix.family }}.jsonl \
+            --${{ matrix.family }} --strengths=${{ inputs.strengths || '1,3,6,10,20,40' }} ${{ matrix.model }}=.lake/models/${{ matrix.model }} > table.txt
+          tee -a "$GITHUB_STEP_SUMMARY" < table.txt
+
+      # The log can be read where artifacts cannot.
+      - name: Every answer, packed
+        if: always()
+        run: tar -cz runs | base64 | sed 's/^/TURNS /'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: steer-${{ matrix.model }}-${{ matrix.family }}
+          path: src/main/lean/paxos-models/runs

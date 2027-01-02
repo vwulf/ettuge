@@ -20,6 +20,7 @@ One habit runs through all three pieces. Each claim is sorted into *proved* or *
 - [Look It Up, or Say That Nothing Fits](../FP/lookup-paper.pdf) (PDF, draft): the lookup in full, with what is proved about it, every table, and what did not help.
 - [The Models of lmproof](../FP/lmproof-paper.pdf) (PDF, draft): the decoder underneath, and the eleven other architectures. Sections on LastKV, which keeps one layer's cache for the past, and on decoding from the compressed cache of latent attention are new.
 - [Ele](../FP/ele-paper.pdf) and [EleAi](../FP/eleai-paper.pdf) (PDFs, draft): what this work needed from the effect system, such as files read at a position, the batching loop, exact search and containers, and the lookup that cannot cite without a proof.
+- [Paxos Told to Small Language Models](../FP/paxos-paper.pdf) (PDF, draft): twelve small models that have to agree, a guard with a proof, and a test of whether they use what they are told.
 
 ## What is next
 

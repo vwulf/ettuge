@@ -246,7 +246,7 @@ jobs:
           cp src/main/md/pl/transformer-torch-jax-triton.md docs/FP/
           cp src/main/md/pl/lean-stack-why.md docs/FP/
           # The Lean Stack's components without an article of their own
-          for f in eleai eletts ele-lambda proofformer jaxproof mlxproof lmproof lmproof-kv lookup; do
+          for f in eleai eletts ele-lambda proofformer jaxproof mlxproof lmproof lmproof-kv lookup paxos-models; do
             cp "src/main/md/pl/$f.md" docs/FP/
           done
           cp src/main/md/pl/lean-stack-glossary.md src/main/md/pl/lean-stack-experiments.md docs/FP/
@@ -257,6 +257,7 @@ jobs:
           cp src/main/md/pl/lmproof-core.pdf docs/FP/
           cp src/main/md/pl/lmproof-kv-paper.pdf docs/FP/
           cp src/main/md/pl/lookup-paper.pdf docs/FP/
+          cp src/main/md/pl/paxos-paper.pdf docs/FP/
           cp src/main/md/pl/serving-from-lean.md docs/FP/
           cp src/main/md/pl/chunked-prefill.svg src/main/md/pl/split-or-chunks.svg docs/FP/
           cp src/main/md/pl/lookup-with-a-source.md docs/FP/
@@ -1170,9 +1171,10 @@ jobs:
                   ('docs/FP/lmproof.md',                  'lmproof: a Language-Model Pipeline', 11),
                   ('docs/FP/lmproof-kv.md',               'lmproof-kv: Serving a Small Model', 12),
                   ('docs/FP/lookup.md',                   'Lookup: an Answer with Its Source', 13),
-                  ('docs/FP/lean-ledger.md',              'The Ledger: Proved, Tested, Trusted', 14),
-                  ('docs/FP/lean-stack-glossary.md',      'Glossary: Terms, Names, Training Methods', 15),
-                  ('docs/FP/lean-stack-experiments.md',   'A History of Experiments', 16),
+                  ('docs/FP/paxos-models.md',             'paxos-models: a Proved Guard', 14),
+                  ('docs/FP/lean-ledger.md',              'The Ledger: Proved, Tested, Trusted', 15),
+                  ('docs/FP/lean-stack-glossary.md',      'Glossary: Terms, Names, Training Methods', 16),
+                  ('docs/FP/lean-stack-experiments.md',   'A History of Experiments', 17),
               ]),
               ('small-models.md', 'Small Models in Lean', 5, [], [
                   ('docs/FP/serving-from-lean.md',        'Serving a Small Model from Lean', 1),

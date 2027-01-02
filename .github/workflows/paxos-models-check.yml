@@ -1,0 +1,91 @@
+name: paxos-models — small models and Paxos, in Lean
+
+# Builds src/main/lean/paxos-models and runs what needs no model: twelve agents in code, in many orders of their messages, and agents
+# that break one rule each. Then the twelve in pods of their own, with a pretend model. The models are run in paxos-models-run.yml.
+
+on:
+  push:
+    branches: ["master"]
+    paths: &paths
+      - "src/main/lean/paxos-models/**"
+      - "src/main/lean/lmproof-mlx/**"
+      - "src/main/lean/lmproof-experts/LMProofExperts/**"
+      - "src/main/lean/lmproof-experts/c/**"
+      - "src/main/lean/mlxproof/**"
+      - "src/main/lean/lmproof-kv/**"
+      - "src/main/lean/lmproof/LMProof/**"
+      - "src/main/lean/ele/Ele/**"
+      - "src/main/lean/ele/EleAi/**"
+      - "src/main/lean/ele/EleCluster/**"
+      - "src/main/lean/ele/c/**"
+      - "src/main/lean/proofformer/ProofFormer/**"
+      - "src/main/lean/ledger/**"
+      - ".github/workflows/paxos-models-check.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/main/lean/paxos-models
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/paxos-models
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - uses: actions/cache@v6
+        with:
+          path: src/main/lean/mlxproof/.lake/shim
+          key: mlxproof-shim-v1-ubuntu-latest-${{ hashFiles('src/main/lean/mlxproof/ffi/**', 'src/main/lean/mlxproof/scripts/**', 'src/main/lean/mlxproof/lean-toolchain') }}
+
+      - name: Fetch MLX and build the shim
+        run: ../mlxproof/scripts/build-shim.sh
+
+      - name: Build (#guard checks)
+        run: |
+          lake build
+          cd ../ele && lake build ele-cluster
+
+      # The build above checked the claims in PaxosModelsLedger.lean; the page is made from this.
+      - name: The ledger's copy of this package's claims is current
+        run: |
+          lake env lean --run ../ledger/Export.lean PaxosModelsLedger > ../ledger/exported/PaxosModelsLedger.json
+          git diff --exit-code ../ledger/exported/PaxosModelsLedger.json
+
+      # The rules in Lean that models are shown, with every question and what is due to it.
+      - name: The changed rules in Lean say the same as the words
+        run: |
+          .lake/build/bin/paxos-models changed-lean > /tmp/changed.lean
+          lake env lean /tmp/changed.lean
+
+      - name: Agents in code, right and wrong
+        run: .lake/build/bin/paxos-models
+
+      # Twenty runs with a real SIGKILL now and then; and the same with the notes written too late, which has to be caught.
+      - name: Twelve processes, killed at random
+        run: .lake/build/bin/paxos-models killed 20
+
+      - name: Twelve pods on a cluster, one of them taken away in the middle
+        run: |
+          kind create cluster --name ele --wait 120s
+          timeout 900 ./check-cluster.sh

@@ -1,0 +1,119 @@
+name: paxos-models — rules told in Lean
+
+# Can a model act on a rule that it gets only in Lean? The questions of PaxosModels/Changed.lean, for two models before and after they were
+# trained on Lean proofs: Qwen3.5 4B and our own practice (src/main/lean/holes/train), and Qwen3 8B and Goedel-Prover-V2 8B, which was made
+# from it. Nothing is written to the volume.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["paxos/changed-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: ${{ matrix.model }}, ${{ matrix.how }}
+    runs-on: macos-15
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        model: [Qwen3.5-4B, Qwen3.5-4B-trained, Qwen3-8B, Goedel-Prover-V2-8B]
+        # At once in every form; and with a thought of at most 800 tokens, one form at a time.
+        how: [at-once, think-words, think-lean, think-bare]
+        # Our practice was on proofs without a thought before them.
+        exclude:
+          - { model: Qwen3.5-4B, how: think-words }
+          - { model: Qwen3.5-4B, how: think-lean }
+          - { model: Qwen3.5-4B, how: think-bare }
+          - { model: Qwen3.5-4B-trained, how: think-words }
+          - { model: Qwen3.5-4B-trained, how: think-lean }
+          - { model: Qwen3.5-4B-trained, how: think-bare }
+    defaults:
+      run:
+        working-directory: src/main/lean/paxos-models
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/paxos-models
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Fetch MLX and build
+        run: |
+          ../mlxproof/scripts/build-shim.sh &
+          python -m venv /tmp/venv && /tmp/venv/bin/pip install -q mlx-lm==0.32.2
+          wait
+          lake build paxos-models
+          /tmp/venv/bin/python scripts/test-talker.py
+
+      - name: Fetch the model
+        run: |
+          hf=/tmp/venv/bin/hf
+          case "${{ matrix.model }}" in
+            Qwen3.5-4B*) $hf download mlx-community/Qwen3.5-4B-4bit --revision 0e7ffd5c629ef7719d4cbc04069232580bfa9d9c --local-dir /tmp/model ;;
+            Qwen3-8B) $hf download mlx-community/Qwen3-8B-4bit --revision 545dc4251c05440727734bcd94334791f6ab0192 --local-dir /tmp/model ;;
+            # There is no such copy in 4 bits, so it is made here, in the same way.
+            Goedel-Prover-V2-8B)
+              $hf download Goedel-LM/Goedel-Prover-V2-8B --revision dfd02e6271a58375dfbf3ece0175277cf6b6a89a --local-dir /tmp/whole
+              /tmp/venv/bin/python -m mlx_lm convert --hf-path /tmp/whole --mlx-path /tmp/model -q --q-bits 4 --q-group-size 64
+              rm -r /tmp/whole ;;
+          esac
+
+      # Two rounds of practice, each an adapter on the model that the one before had left.
+      - name: Fetch what it learned
+        if: matrix.model == 'Qwen3.5-4B-trained'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.RUNPOD_S3_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RUNPOD_S3_SECRET }}
+          VOLUME: dnifs3kzpz
+          DATACENTER: US-KS-2
+        run: |
+          for r in first second; do
+            mkdir -p /tmp/$r
+            for f in adapter_config.json adapter_model.safetensors; do ../holes/train/volume.sh get holes-train/$r/own.adapter/$f /tmp/$r/$f; done
+          done
+
+      - name: Run
+        run: |
+          mkdir -p runs
+          talker="/tmp/venv/bin/python scripts/talker.py /tmp/model"
+          if [ ${{ matrix.model }} = Qwen3.5-4B-trained ]; then talker="$talker --adapter /tmp/first --adapter /tmp/second"; fi
+          case "${{ matrix.how }}" in
+            at-once) how="3 --telling --forms=words,lean,bare,facts,proofs --examples=none,fair" ;;
+            think-*) how="1 --think --telling --forms=$(echo ${{ matrix.how }} | cut -d- -f2) --examples=fair"; talker="$talker --think 800" ;;
+          esac
+          # Broken off after two and a half hours, so that what there is gets out.
+          perl -e 'alarm 9000; exec @ARGV' .lake/build/bin/paxos-models changed runs/${{ matrix.model }}-changed-${{ matrix.how }}.jsonl $how \
+            "${{ matrix.model }}=run:$talker" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The log can be read where artifacts cannot.
+      - name: Every turn, packed
+        if: always()
+        run: tar -cz runs | base64 | sed 's/^/TURNS /'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: changed-${{ matrix.model }}-${{ matrix.how }}
+          path: src/main/lean/paxos-models/runs

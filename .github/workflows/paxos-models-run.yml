@@ -1,0 +1,94 @@
+name: paxos-models — twelve small models and Paxos
+
+# The experiment of src/main/lean/paxos-models on GitHub's Macs, which have a GPU: twelve agents of one model at a time. Every turn
+# is kept as an artifact, and the table is in the log.
+
+on:
+  # By hand, or by a push to a branch for trying things out.
+  workflow_dispatch:
+    inputs:
+      styles:
+        description: "How the protocol is told"
+        default: '["rules", "count", "example", "notes", "shown", "guarded"]'
+      models:
+        description: "The models"
+        default: '["Qwen3-0.6B", "Qwen3-1.7B", "Qwen3-4B", "SmolLM2-135M", "SmolLM2-360M", "SmolLM2-1.7B"]'
+      scenes:
+        description: "The scenes of each job"
+        default: '["one,late,three,down"]'
+  push:
+    branches: ["paxos/try-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: ${{ matrix.model }} ${{ matrix.style }} ${{ matrix.scenes }}
+    runs-on: macos-15
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        style: ${{ fromJSON(inputs.styles || '["think"]') }}
+        model: ${{ fromJSON(inputs.models || '["Qwen3-4B"]') }}
+        # One job for each: a model that thinks takes 20 seconds a turn here.
+        scenes: ${{ fromJSON(inputs.scenes || '["one", "down", "late", "three"]') }}
+    defaults:
+      run:
+        working-directory: src/main/lean/paxos-models
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/paxos-models
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - name: Fetch MLX and build
+        run: |
+          ../mlxproof/scripts/build-shim.sh
+          lake build
+
+      - name: Fetch the model
+        run: scripts/fetch.sh ${{ matrix.model }}
+
+      - name: Run
+        run: |
+          mkdir -p runs
+          if [[ "${{ matrix.style }}" == changed* ]]; then
+            # The same questions under the usual rules and under changed ones, in place of runs.
+            case "${{ matrix.style }}" in
+              changed) how="5" ;;
+              changed-think) how="1 --think" ;;
+              changed-lean) how="3 --telling --forms=lean,bare,facts,proofs --examples=none,fair" ;;
+            esac
+            perl -e 'alarm 9000; exec @ARGV' .lake/build/bin/paxos-models changed runs/${{ matrix.model }}-${{ matrix.style }}.jsonl $how \
+              ${{ matrix.model }}=.lake/models/${{ matrix.model }} | tee -a "$GITHUB_STEP_SUMMARY"
+            exit
+          fi
+          # Broken off after two and a half hours, so that what there is gets out.
+          perl -e 'alarm 9000; exec @ARGV' .lake/build/bin/paxos-models run runs/${{ matrix.model }}-${{ matrix.style }}-${{ matrix.scenes }}.jsonl ${{ matrix.style }} ${{ matrix.scenes }} ${{ matrix.style == 'think' && 3 || 5 }} \
+            ${{ matrix.model }}=.lake/models/${{ matrix.model }} | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The log can be read where artifacts cannot.
+      - name: Every turn, packed
+        if: always()
+        run: tar -cz runs | base64 | sed 's/^/TURNS /'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runs-${{ matrix.model }}-${{ matrix.style }}-${{ matrix.scenes }}
+          path: src/main/lean/paxos-models/runs

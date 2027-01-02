@@ -18,6 +18,7 @@
 - [GPU kernels](#kernels): are kernels written in Lean right, and fast enough?
 - [Effects and concurrency](#effects): what do random tests find in an effect system?
 - [Long documents](#rlm): splitting a text that a model can't read whole
+- [Small models and a protocol](#paxos): can a dozen of them agree on one value?
 - [What did not work](#negative), in one list
 
 Dates are the days on which the pull requests were merged, in California time. Most speeds are from single runs on shared cloud machines, so small differences mean little.
@@ -190,8 +191,31 @@ See [λ-RLM in Lean](rlm-paper.pdf).
 | Dec 20, [#322](https://github.com/vwulf/ettuge/pull/322) | Does it summarise well? | Not at first: it described a quarter of a log as the whole log, because nothing told a part that it was one. Each part now knows its place, and it is proved that only the last step speaks for the whole document ([#326](https://github.com/vwulf/ettuge/pull/326)). |
 | Dec 29, [#467](https://github.com/vwulf/ettuge/pull/467) | Is it better than looking up one passage? | Not for single facts. On reworded questions the 1.7B model, when it has to answer, gets 52% from one passage, 50% from the whole page and 27% from λ-RLM's tree, whose own instructions are written for larger models. |
 
-## 11. What did not work {#negative}
+## 11. Small models and a protocol {#paxos}
 
+Twelve agents, each a small model that was told the Paxos protocol in words, have to agree on one value: three propose, nine accept, and five acceptors are a majority. A judge in Lean checks every answer, and what it counts as a grave mistake is what the theorems about Paxos need not to happen. The package is [`paxos-models`](https://github.com/vwulf/ettuge/tree/master/src/main/lean/paxos-models).
+
+| When | Question | What came out |
+| --- | --- | --- |
+| Jan 1 | Do twelve copies of one small model agree if they are told the rules? | Almost never. Of six models (SmolLM2 135M to 1.7B, Qwen3 0.6B to 4B) only Qwen3 4B did, in 3 of 20 runs. Qwen3 1.7B chose two values in 8 of 20. They forget what they promised and count wrongly. |
+| Jan 1 | Does an example of a whole conversation help? | Only Qwen3 4B, and only with one proposer: 10 of 10. With competing proposers it was 0 of 10, with two values in 8. |
+| Jan 1 | Do different models agree with each other? | No. Five models side by side on a MacBook Air: 0 of 72 runs. |
+| Jan 1 | Is a model that was trained on Lean proofs better, if it is also shown Paxos in Lean with its proofs? | No. The 22,000 tokens fit in the prompt. Qwen3.5 4B agreed in 0 to 2 of 12 runs, trained or not. But with the Lean code in the prompt it broke its promises far less often: 3 times instead of 618. |
+| Jan 2 | Can it be made impossible to choose two values, whatever a model says? | Yes, and it is proved. The agent's own program keeps its notes and holds back an answer that breaks a promise. That says nothing about getting to a decision. |
+| Jan 2 | What does a very small model need to get there? | Little to decide, and few words. If the program counts and compares, and a note of a few words after each message says what it comes to, SmolLM2 360M and 1.7B and Qwen3 1.7B and 4B agree in 20 of 20 runs each. SmolLM2 135M and Qwen3 0.6B never do. But if 135M may only write one of the two messages that answer the event, it agrees in 20 of 20 too, without a guard, with all of its 1,147 turns right. Most of the protocol is then done by the program. |
+| Jan 2 | Does thinking before the answer help, if the model only gets its notes and has to compare by itself? | Qwen3 4B, yes: 9 of 12 runs, against 0 of 20 at once. It takes about 20 seconds an answer. |
+| Jan 2 | Does it work with every agent in a pod of its own on Kubernetes? | Yes. Twelve pods that share one SmolLM2 360M agree in all four scenes, one run each. That a stopped acceptor does no harm was checked with a stand-in for the model. |
+| Jan 2 | Which of the two helps, the notes or the guard? | The notes, for getting there: with them and no guard four models agree in 20 of 20 runs each, and with the guard and only the rules in 0, 0, 0 and 2. The guard is what makes it certain that two values are never chosen. Qwen3 1.7B chose two in 8 of 20 runs with the rules alone, and behind the guard one value in all 20. |
+| Jan 2 | Does a model act on a changed rule, if only the description changes? | Up to 1.7B parameters, almost never: the answers stay the same. From 4B on often for how many acceptors are needed, partly for which number wins, and almost never for which value is taken. |
+| Jan 2 | Can the rule be given in Lean alone? | Yes, from 4B on, and a bare definition worked better than words: Qwen3 4B was right under both counts in 37 of 48 questions, against 17. Theorem statements without the definition did not help. Our training on Lean proofs changed nothing: 138 of 480, and 131 before it. Goedel-Prover-V2 8B scores 0, because it writes Lean code or a discussion where one line is asked for. |
+| Jan 2 | Can an edit of the KV cache after the prompt stand in for the changed rule? | No, for SmolLM2 360M and Qwen3 1.7B. A mean difference learned from other questions was added to the values of the last token, at strengths from 1 to 40. SmolLM2 was pushed to one answer for every question, and Qwen3 hardly changed. Examples of the rule in the prompt did not teach it either. |
+| Jan 2 | Does agreement behind the guard show that a model understood anything? | Not by itself. A program that always goes ahead, with no model in it, also agrees in 20 of 20 runs. The guard holds back its mistakes. The share of right answers tells more: as a proposer that program is right in 49% of its turns, SmolLM2 360M in 93%. |
+| Jan 2 | Can something smaller than a language model decide? | Yes, if it reads typed fields. A network of 41 whole numbers agreed in all 400 runs without a guard, and is proved to answer as the protocol does. Its predecessor had passed 16,844 tests, and the proof found the case where it was wrong. TAMEV-Micro, which picks from a list, was no better than always picking the first option (54 of 90 turns). With a last layer trained on 60 turns it was right in the 30 others, which are worded alike. |
+| Jan 2 | What must an agent still know if it crashes and begins again? | What it promised and accepted, its number, and the value it was told of, written down before it answers. With that the proof of agreement still holds, and 1,000 of 1,000 runs agreed. Without it 2 values were chosen in 5 runs. Real processes that were killed at random broke no rule, unless they answered first and wrote afterwards. With models inside, and with a network that is split at first, 29 of 30 runs agreed. |
+
+## 12. What did not work {#negative}
+
+- **Telling a small model a rule by an edit of its KV cache** (section 11).
 - **Found theorems for a 4B model.** They did not help untrained, and practice did not teach it to use them (section 1).
 - **Original proofs as extra examples.** The model's own proofs were enough (section 1).
 - **Mathlib practice for our own code.** It helped on Mathlib only (section 1).
@@ -208,4 +232,4 @@ The Lean code, the experiments and this page were written in sessions with Claud
 ## References {#references}
 
 - The packages and their READMEs: [`src/main/lean`](https://github.com/vwulf/ettuge/tree/master/src/main/lean).
-- The papers: [Ele](ele-paper.pdf), [EleAi](eleai-paper.pdf), [λ-RLM in Lean](rlm-paper.pdf), [ProofFormer](proofformer-paper.pdf), [torchproof](torchproof-paper.pdf), [jaxproof](jaxproof-paper.pdf), [tileproof](tileproof-paper.pdf), [lmproof](lmproof-paper.pdf), [Serving](lmproof-kv-paper.pdf) and [Look It Up](lookup-paper.pdf) (PDFs, drafts). Each names the outside work it builds on.
+- The papers: [Ele](ele-paper.pdf), [EleAi](eleai-paper.pdf), [λ-RLM in Lean](rlm-paper.pdf), [ProofFormer](proofformer-paper.pdf), [torchproof](torchproof-paper.pdf), [jaxproof](jaxproof-paper.pdf), [tileproof](tileproof-paper.pdf), [lmproof](lmproof-paper.pdf), [Serving](lmproof-kv-paper.pdf), [Look It Up](lookup-paper.pdf) and [Paxos Told to Small Language Models](paxos-paper.pdf) (PDFs, drafts). Each names the outside work it builds on.

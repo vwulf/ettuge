@@ -1,0 +1,98 @@
+name: paxos-models — a model trained on Lean proofs
+
+# The model of src/main/lean/holes/train, which practised on accepted Lean proofs, in the experiment of src/main/lean/paxos-models: told
+# the protocol, and the protocol with its Lean proofs; and the same model before that practice. Nothing is written to the volume.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["paxos/lean-try-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: ${{ matrix.model }}, ${{ matrix.lean }}
+    runs-on: macos-15
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [untrained, trained]
+        # The protocol in words alone, with its Lean definitions and theorems, and with the proofs too (22,000 tokens).
+        lean: [words, claims, proofs]
+    defaults:
+      run:
+        working-directory: src/main/lean/paxos-models
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Lean
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: src/main/lean/paxos-models
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          use-github-cache: "false"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Fetch MLX and build
+        run: |
+          ../mlxproof/scripts/build-shim.sh &
+          python -m venv /tmp/venv && /tmp/venv/bin/pip install -q mlx-lm==0.32.2
+          wait
+          lake build paxos-models
+          /tmp/venv/bin/python scripts/test-talker.py
+
+      - name: Fetch the model
+        run: /tmp/venv/bin/hf download mlx-community/Qwen3.5-4B-4bit --revision 0e7ffd5c629ef7719d4cbc04069232580bfa9d9c --local-dir /tmp/model
+
+      # Two rounds of practice, each an adapter on the model that the one before had left.
+      - name: Fetch what it learned
+        if: matrix.model == 'trained'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.RUNPOD_S3_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RUNPOD_S3_SECRET }}
+          VOLUME: dnifs3kzpz
+          DATACENTER: US-KS-2
+        run: |
+          for r in first second; do
+            mkdir -p /tmp/$r
+            for f in adapter_config.json adapter_model.safetensors; do ../holes/train/volume.sh get holes-train/$r/own.adapter/$f /tmp/$r/$f; done
+          done
+
+      - name: Run
+        run: |
+          mkdir -p runs
+          talker="/tmp/venv/bin/python scripts/talker.py /tmp/model"
+          if [ ${{ matrix.model }} = trained ]; then talker="$talker --adapter /tmp/first --adapter /tmp/second"; fi
+          if [ ${{ matrix.lean }} != words ]; then
+            .lake/build/bin/paxos-models lean ${{ matrix.lean }} > /tmp/first.txt
+            talker="$talker --first /tmp/first.txt"
+          fi
+          .lake/build/bin/paxos-models run runs/Qwen3.5-4B-${{ matrix.model }}-${{ matrix.lean }}.jsonl rules one,late,three,down 3 \
+            "${{ matrix.model }}=run:$talker" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The log can be read where artifacts cannot.
+      - name: Every turn, packed
+        if: always()
+        run: tar -cz runs | base64 | sed 's/^/TURNS /'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runs-${{ matrix.model }}-${{ matrix.lean }}
+          path: src/main/lean/paxos-models/runs

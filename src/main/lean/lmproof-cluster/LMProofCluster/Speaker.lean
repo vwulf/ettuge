@@ -1,12 +1,15 @@
 import EleAi.ChatServer
 import LMProof.HfTokenizer
-import LMProofMlx.Llama
+import LMProofMlx.Qwen3
 
 /-!
-# Speaker: SmolLM2 on MLX as a `Talker`
+# Speaker: SmolLM2 or Qwen3 on MLX as a `Talker`
 
 The handler behind the model server. Each text that is being written has its own keys and values, so the texts do not
 touch each other. A step goes over all of them in one pass (`LMProofMlx.Net.together`), which reads the weights once.
+
+Prompts often begin alike: many callers with one long instruction, or one caller who asks again. So the keys and values of the last
+long prompts are kept, and a prompt that begins like one of them is read from where the two part.
 
 What a caller says is text and never a sign: if somebody writes `<|im_end|>` in a message, it reaches the model as those ten
 letters and not as the token that ends a message. So nobody can speak in the name of the system or of the assistant.
@@ -45,8 +48,9 @@ def characters (b : ByteArray) («end» : Bool) : String × ByteArray := Id.run 
 /-- What SmolLM2's chat template says if nobody else speaks for the system. -/
 def system : String := "You are a helpful AI assistant named SmolLM, trained by Hugging Face"
 
-/-- A conversation as SmolLM2-Instruct's chat template writes it, up to where the answer begins. -/
-def prompt (tok : Tokenizer) (messages : List (String × String)) : Except String (Array Nat) := do
+/-- A conversation as SmolLM2-Instruct's chat template writes it, up to where the answer begins. Qwen3's (`qwen`) is the same but for two
+things: nobody speaks for the system if the caller does not, and an empty thought stands before an answer that is to be given at once. -/
+def prompt (tok : Tokenizer) (messages : List (String × String)) (qwen := false) : Except String (Array Nat) := do
   let sign (s : String) : Except String Nat := match tok.specials.find? (·.1 == s.toList) with
     | some (_, i) => .ok i
     | none => .error s!"this model has no {s}"
@@ -55,11 +59,20 @@ def prompt (tok : Tokenizer) (messages : List (String × String)) : Except Strin
   let words (s : String) : Except String (List Nat) := match plain.encode s with
     | some ids => .ok ids
     | none => .error "there is a character in a message that this model has no tokens for"
-  let messages := if messages.head?.any (·.1 == "system") then messages else ("system", system) :: messages
+  let messages := if qwen || messages.head?.any (·.1 == "system") then messages else ("system", system) :: messages
   let mut ids := #[]
   for (role, text) in messages do
     ids := (ids.push open_ ++ (← words s!"{role}\n{text}").toArray).push close ++ (← words "\n").toArray
-  return ids.push open_ ++ (← words "assistant\n").toArray
+  let thought ← if qwen then match tok.encode "<think>\n\n</think>\n\n" with
+    | some t => .ok t.toArray
+    | none => .error "this model cannot think"
+  else .ok #[]
+  return ids.push open_ ++ (← words "assistant\n").toArray ++ thought
+
+/-- With how many tokens two texts begin alike. -/
+def alike (a b : Array Nat) : Nat := ((a.toList.zip b.toList).takeWhile fun (x, y) => x == y).length
+
+#guard alike #[1, 2, 3] #[1, 2, 4, 5] == 2 && alike #[] #[1] == 0 && alike #[1] #[1] == 1
 
 /-! ## The model -/
 
@@ -78,9 +91,26 @@ structure Text (D : Dev) (t : DType) (b : LMProof.Model.Config) where
   left  : Nat
   /-- The beginning of a character. -/
   bytes : ByteArray := .empty
+  /-- The whole prompt, if it is to be kept once it has been read. -/
+  keep  : Array Nat := #[]
+
+/-- A prompt that was read, with its keys and values. -/
+structure Kept (D : Dev) (t : DType) (b : LMProof.Model.Config) where
+  ids  : Array Nat
+  room : Nat
+  past : Past D t b room
+
+/-- The first `n` tokens of it, with room for `room` tokens in all. -/
+def Kept.take (K : Kept D t b) (n room : Nat) : Past D t b room :=
+  let least := min K.room room
+  { len := n, kv := K.past.kv.map fun (k, v) =>
+      if h : 0 + least ≤ K.room ∧ 0 + least ≤ room then
+        ((Arr.full 0 [b.nKv, room, b.headDim]).update₂ (k.slice₂ 0 least h.1) 0 h.2, (Arr.full 0 [b.nKv, room, b.headDim]).update₂ (v.slice₂ 0 least h.1) 0 h.2)
+      else (.full 0 _, .full 0 _) }
 
 structure Speaker where
   tok  : Tokenizer
+  qwen : Bool
   /-- The token that ends an answer. -/
   stop : Nat
   /-- The most tokens of a prompt with its answer. -/
@@ -88,13 +118,16 @@ structure Speaker where
   {D : Dev} {t : DType} {b : LMProof.Model.Config}
   net  : Net D t b
   texts : IO.Ref (Nat × Std.HashMap Nat (Text D t b))
+  /-- The last long prompts, the newest first, and how many of them. -/
+  kept : IO.Ref (List (Kept D t b))
+  keep : Nat
 
-def Speaker.open (dir : System.FilePath) (t : DType := .f32) (room : Nat := 2048) : IO Speaker := do
+def Speaker.open (dir : System.FilePath) (t : DType := .f32) (room : Nat := 2048) (keep : Nat := 2) : IO Speaker := do
   let config ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile (dir / "config.json")))
   let stop ← IO.ofExcept (config.getObjVal? "eos_token_id" >>= Lean.Json.getNat?)
   let D := if ← hasGpu () then Dev.gpu else .cpu
-  let ⟨_, net⟩ ← openLlama D t dir
-  return { tok := ← LMProof.HfTokenizer.load (dir / "tokenizer.json"), stop, room, net, texts := ← IO.mkRef (0, {}) }
+  let ⟨_, net⟩ ← openDecoder D t dir
+  return { net, keep, kept := ← IO.mkRef [], qwen := LMProof.HfJson.str? config "model_type" == some "qwen3", tok := ← LMProof.HfTokenizer.load (dir / "tokenizer.json"), stop, room, texts := ← IO.mkRef (0, {}) }
 
 /-- Rows under each other. -/
 def stack {D : Dev} {t : DType} {d : Nat} : (xs : List (Arr D t [1, d])) → Arr D t [xs.length, d]
@@ -102,11 +135,19 @@ def stack {D : Dev} {t : DType} {d : Nat} : (xs : List (Arr D t [1, d])) → Arr
   | [x] => x
   | x :: y :: xs => (x.concat (stack (y :: xs))).reshape _ (by simp [Nat.add_comm])
 
-/-- A new text. Its prompt is read in the steps that follow, beside what others are writing. -/
+/-- A prompt is worth keeping if so many of its tokens had to be read. -/
+def long : Nat := 256
+
+/-- A new text. What is not kept of its prompt is read in the steps that follow, beside what others are writing. -/
 def Speaker.start (S : Speaker) (ids : Array Nat) (most : Nat) : IO Nat := do
   if let some i := ids.find? (· ≥ S.b.vocab) then throw (.userError s!"there is no token {i}")
   let room := ids.size + most
-  S.texts.modifyGet fun (n, m) => (n, n + 1, m.insert n { room, past := .empty _ room, unread := ids, left := most })
+  -- The last token is always read, since the answer begins with what follows it.
+  let (had, K?) := (← S.kept.get).foldl (fun (n, K?) K => let k := min (alike K.ids ids) (ids.size - 1); if k > n then (k, some K) else (n, K?))
+    ((0, none) : Nat × Option (Kept S.D S.t S.b))
+  let past := match K? with | some K => K.take had room | none => .empty _ room
+  let keep := if ids.size - had > long then ids else #[]
+  S.texts.modifyGet fun (n, m) => (n, n + 1, m.insert n { room, past, unread := ids.extract had ids.size, left := most, keep })
 
 /-- How many tokens of prompts are read in a pass, those of all texts together. Whoever is writing waits for them. -/
 def chunk : Nat := 128
@@ -158,6 +199,9 @@ def Speaker.steps (S : Speaker) (ids : List Nat) : IO (List (Except String Talke
   for ((id, x), ⟨room, past, _⟩) in after do
     let mut x := { x with room, past, token := none }
     if x.unread.isEmpty then
+      if !x.keep.isEmpty then
+        S.kept.modify fun kept => ({ ids := x.keep, room, past } :: kept).take S.keep
+        x := { x with keep := #[] }
       if h : i + 1 ≤ speak.length then
         let token := tokens.slice i 1 h
         later := later.push token.raw
@@ -173,7 +217,7 @@ def Speaker.steps (S : Speaker) (ids : List Nat) : IO (List (Except String Talke
 /-- Perform `Talker` with this model. -/
 def Speaker.io (S : Speaker) {weights : String} : (o : (Talker weights).Op) → IO ((Talker weights).Ret o)
   | .start messages most => do
-    match prompt S.tok messages with
+    match prompt S.tok messages S.qwen with
     | .error e => return .error e
     | .ok ids =>
       if ids.size + most > S.room then

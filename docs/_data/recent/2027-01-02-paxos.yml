@@ -1,0 +1,2 @@
+text: >-
+  [Paxos Told to Small Language Models](FP/paxos-paper.pdf) (PDF): a dozen small models have to agree, a guard is proved to keep them from ever choosing two values, and a changed rule shows who reads the description · *The Lean Stack*

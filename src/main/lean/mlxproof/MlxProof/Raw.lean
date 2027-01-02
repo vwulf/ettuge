@@ -102,5 +102,7 @@ end Raw
 /-- The most memory that arrays took since the start, or since `resetPeak`, in bytes. -/
 def peakMemory : IO Nat := peakRaw false
 def resetPeak : IO Unit := do discard <| peakRaw true
+/-- The most freed memory that MLX keeps for later, in bytes. Without a limit that is nearly all that a Mac has, and other programs are short of it. -/
+@[extern "mlxp_cache_limit"] opaque limitCache (bytes : USize) : IO Unit
 
 end MlxProof

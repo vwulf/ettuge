@@ -19,8 +19,9 @@ namespace LMProof.Hf
 open LMProof.Model
 open Lean (Json)
 
-def config (j : Json) : Except String Config := do
-  HfJson.expectArch j "LlamaForCausalLM"
+/-- `arch` is the architecture that the file has to name; its sizes are written as Llama's. -/
+def config (j : Json) (arch := "LlamaForCausalLM") : Except String Config := do
+  HfJson.expectArch j arch
   let nat := HfJson.nat j
   let num := HfJson.num j
   let flag := HfJson.flag j
@@ -40,7 +41,7 @@ def config (j : Json) : Except String Config := do
   if !c.ok then throw s!"inconsistent sizes {repr c}"
   return c
 
-def loadConfig (path : System.FilePath) : IO Config := HfJson.load config path
+def loadConfig (path : System.FilePath) (arch := "LlamaForCausalLM") : IO Config := HfJson.load (config · arch) path
 
 /-- The weights of `c`, by name and shape, from a safetensors file. -/
 def weights (c : Config) (f : Safetensors.File) : Except String Params :=

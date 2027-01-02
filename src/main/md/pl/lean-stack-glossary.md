@@ -47,6 +47,8 @@ Where a meaning is special to this project, the entry says "here".
 - **retrieval-test**: the experiment that asks whether the right passage helps a small model, all in Lean.
 - **lmproof-experts**: runs a [mixture of experts](#models) that is larger than memory, on a CPU or a Mac's GPU.
 - **servesim**: a simulator of a cluster that serves a language model, on Ele's virtual clock.
+- **lmproof-cluster**: a server for a small model and programs that share it, on a local Kubernetes.
+- **paxos-models**: twelve small models that are told [Paxos](#effects) in words and have to agree, with the protocol, its proofs and the judge in Lean.
 
 **Problems and records**
 
@@ -189,6 +191,7 @@ A small [re-reader](#retrieval) was also fine-tuned for 15 minutes on 8,000 ques
 - **Drafter**: what makes the guesses in speculative decoding. It may be a smaller model, or a copy from earlier in the text (*lookup*).
 - **Greedy**: always taking the most likely token.
 - **KV cache**: the stored keys and values of past tokens, kept so that they are not computed again. It grows with the text.
+- **KV cache steering**: changing what a model has kept of its prompt, once, before it answers, to push the answer some way without more words or training.
 - **Paged engine**: serves many requests from one bounded memory, in blocks that requests can share.
 - **Picker**: here, the rule that chooses which blocks to load for a token.
 - **Pool**: here, what is kept in memory of something larger on the disk. When it is full, the piece unused for the longest time usually goes first (*least recently used*).
@@ -215,13 +218,17 @@ A small [re-reader](#retrieval) was also fine-tuned for 15 minutes on 8,000 ques
 
 - **Cassette**: a recording of a program's calls to a model, which can be played back in tests without the network.
 - **Channel**: a queue through which fibers pass values to each other.
+- **Consensus**: several computers settle on one value, and keep it, though messages are lost and some computers stop.
 - **Effect**: something that a function does besides giving a result, such as reading a file or asking a model.
 - **Fiber**: a light thread. A program can have thousands.
 - **Finalizer**: the clean-up that must run when work ends, also when it is interrupted.
+- **Guard**: here, the part of an agent's program that holds back an answer that would break a promise. Behind it, two values are never chosen, whatever the model says.
 - **Handler**: what gives an effect its meaning. The same program can run against the real disk or against a pretend one.
 - **Interrupt**: to ask a fiber to stop. Its finalizers still run.
 - **Jail**: a folder that a program's file access can't leave.
+- **Journal**: a file to which entries are only added. If the program stops while it writes, whoever opens the file finds the earlier entries whole, and the last one whole or not at all. Ele's is proved.
 - **Linearizable**: operations that overlapped in time have answers that fit some order of doing them one by one.
+- **Paxos**: Leslie Lamport's protocol for consensus. A *proposer* asks the *acceptors* for a promise under a number, and then asks them to accept a value. What a majority accepts is *chosen*.
 - **Reconciler**: a loop that compares what should be running with what is, and corrects the difference. Kubernetes is built from such loops, and Ele's is proved.
 - **Row**: the list of effects that a function may use, as part of its type.
 - **Sandbox**: a closed container for code that nobody has checked.

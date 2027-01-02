@@ -818,6 +818,18 @@ and at most `cap` are kept. Tested by `ele-props`: that a real file answers as t
 does, and that several threads working ahead do no piece of work twice. A failure while
 working ahead is not reported: `get` tries again, and its own failure is the one you see.
 
+**What must survive a crash** goes into an `Ele.Journal`: a file of entries, where a new one is written behind the others and
+`add` returns when the drive has it. A program that is stopped at any moment, also in the middle of `add`, and started again
+finds what was there before, or that and the new entry, and nothing in between (`Journal.open_after_crash`, for an entry of which any
+beginning was written). Each entry has a check sum, for drives that keep the end of a write and lose its beginning; that is tested, not proved.
+
+```lean
+let (journal, entries) ← Journal.open "notes"   -- the oldest first; an entry that is not all there is cut off
+journal.add bytes                               -- what is said after this is still known after a crash
+```
+
+[`../paxos-models`](../paxos-models) keeps its agents' promises in one.
+
 Only positions are checked, not paths: whoever opens the file decides which one it is,
 and a program that has the effect can reach no other.
 
@@ -1576,6 +1588,7 @@ that the four leaves were in flight at once.
 | OnDisk | `runMemory_nearest`: searching the file in parts gives the answer of `nearest`; `Nearest.merge_scan`: searching in two parts and merging is searching once; `runMemory_skipping`: so does the search that skips rows by a rough copy |
 | Rough | `upper_ge`: no row scores more than its copy says; `of_holds`: a copy that `of` made may be trusted |
 | Records | `runMemory_get`: what is read is what was written |
+| Journal | `entries_whole`: what was added is read back; `entries_cut`, `open_after_crash`: an entry that was cut short anywhere is as if it had never been begun, and the others are all there |
 | Keywords | `search_best`; `runMemory_search`: the search in the file gives the list of the search in memory |
 | Vectors | `dot_exact`, `nearest_best`: the rows returned have the largest exact dot products; `at_pushRow`: a new row is read back and the others stay; `decode_encode`: the file gives the table back |
 | Lookup | `Cite`: a citation's passage was found, scored enough, shares half of the answer's new words, and holds the quote; `flatten_sentences`; `answer_calls`: at most one model call, two with `memory`; `answer_nothing` |

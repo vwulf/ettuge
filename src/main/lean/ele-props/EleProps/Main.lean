@@ -120,6 +120,7 @@ def checkHandlers (a : Args) (seed : Nat) (web : String) : IO Bool := do
     explained "vectors searched on the disk give the answers of memory" a.real DiskWork.gen (·.check),
     explained "and so do they if rows are skipped" a.real DiskWork.gen (·.check skipSearch),
     explained "records on the disk are read as they were written" a.real RecordWork.gen (·.check),
+    explained "a journal holds what was added before the program stopped" a.real JournalWork.gen (·.check),
     explained "words searched on the disk give the answers of memory" a.real WordWork.gen (·.check),
     explained "the dot product in C is the one that is proved about" a.runs DotWork.gen (·.check), longDots,
     explained "and so is the rough product" a.runs DotWork.gen (·.checkRough), longRough].mapM id
@@ -134,6 +135,8 @@ def checkHandlers (a : Args) (seed : Nat) (web : String) : IO Bool := do
     good := (← caught name DiskWork.gen (·.check search)) && good
   for (name, get) in brokenRecords do
     good := (← caught name RecordWork.gen (·.check get)) && good
+  for (name, open') in brokenJournals do
+    good := (← caught name JournalWork.gen (·.check open')) && good
   for (name, search) in brokenWords do
     good := (← caught name WordWork.gen (·.check search)) && good
   for (name, dot) in brokenDots do

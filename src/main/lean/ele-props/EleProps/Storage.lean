@@ -333,6 +333,63 @@ def brokenRecords : List (String × ReadRecord) := [
     let a := Ele.u64 (← r.file.pread (r.layout.table + 8 * i) 8) 0
     if i < r.count then r.file.pread a (← r.file.size) else r.get i)]
 
+/-! ## A journal -/
+
+/-- Entries, and what happens to the last one: how much of it is missing, or which of its bytes is another. -/
+structure JournalWork where
+  entries : List (List UInt8)
+  hurt : Nat
+  cut : Bool
+  deriving Repr, Inhabited
+
+def JournalWork.gen (fibers acts : Nat) : IO JournalWork := do
+  return { entries := ← (List.range (← IO.rand 0 (fibers * acts))).mapM fun _ => do (List.range (← IO.rand 0 30)).mapM fun _ => return (← IO.rand 0 255).toUInt8,
+           hurt := ← IO.rand 0 60, cut := (← IO.rand 0 1) = 1 }
+
+abbrev OpenJournal := System.FilePath → IO (Journal × List ByteArray)
+
+/-- A program that is stopped after each entry, and once within one. -/
+def JournalWork.check (w : JournalWork) (open' : OpenJournal := Journal.open) : IO Outcome := do
+  let base ← IO.FS.createTempDir
+  try
+    let path := base / "journal"
+    let all : List ByteArray := w.entries.map fun r => ⟨r.toArray⟩
+    for (r, i) in all.zipIdx do
+      let (j, rs) ← open' path
+      if rs != all.take i then return .bad s!"{rs.length} entries after {i}"
+      j.add r
+    let bytes ← IO.FS.readBinFile path <|> pure .empty
+    if bytes != Journal.encode all then return .bad "the file is not the entries'"
+    let some last := all.getLast? | return .good
+    let size := (Journal.entry last).size
+    let k := w.hurt % size
+    let at_ := bytes.size - size + k
+    IO.FS.writeBinFile path (if w.cut then bytes.extract 0 at_ else bytes.set! at_ (bytes.get! at_ + 1))
+    let (j, rs) ← open' path
+    if rs != all.dropLast then return .bad s!"{rs.length} entries of {all.length}, the last one being {if w.cut then "cut short" else "damaged"}"
+    -- And it goes on from there.
+    j.add last
+    let j ← (do if w.hurt % 2 == 0 then j.restart last else pure j)
+    j.add last
+    let (_, rs) ← open' path
+    if rs != (if w.hurt % 2 == 0 then [last, last] else all ++ [last]) then return .bad "what was added afterwards is not there"
+    return .good
+  finally IO.FS.removeDirAll base
+
+def brokenJournals : List (String × OpenJournal) := [
+  ("a journal that does not look at the check sums", fun path => do
+    let bytes ← (IO.FS.readBinFile path <|> pure .empty)
+    let (j, rs) ← Journal.open path
+    -- The last entry as its length says.
+    let o := (Journal.encode rs).size
+    let n := u64 bytes o
+    return (j, if o + 16 ≤ bytes.size && o + 16 + n ≤ bytes.size then rs ++ [bytes.extract (o + 16) (o + 16 + n)] else rs)),
+  ("a journal that leaves the torn end where it is", fun path => do
+    let bytes ← (IO.FS.readBinFile path <|> pure .empty)
+    let (j, rs) ← Journal.open path
+    if bytes.size > 0 then j.file.pwrite 0 bytes; j.at_.set bytes.size
+    return (j, rs))]
+
 /-! ## Words on the disk -/
 
 structure WordWork where
